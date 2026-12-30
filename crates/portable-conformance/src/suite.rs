@@ -697,10 +697,8 @@ impl Run<'_> {
                 let fits = |c: &Capability| match c.source.as_str() {
                     HOST_RECORDS_SOURCE => c.candidates && c.operations == [Operation::Find],
                     HOST_REFERENCES_SOURCE => {
-                        let own = [Operation::Find, Operation::Write];
-                        !c.candidates
-                            && c.operations.len() == own.len()
-                            && own.iter().all(|of| c.operations.contains(of))
+                        use Operation::{Find, Write};
+                        !c.candidates && matches!(c.operations[..], [Find, Write] | [Write, Find])
                     }
                     source => named_by_version_2(source),
                 };
@@ -999,12 +997,6 @@ impl Run<'_> {
                 if let WriteBody::Answered(outcome) = &answer.body {
                     state.took_effect(write, outcome)?;
                 }
-                if let (WriteForm::Refer(refer), WriteExpect::WrittenReference) =
-                    (&sent.request.form, expect)
-                {
-                    let (key, revision) = (refer.key.clone(), refer.revision);
-                    state.referred.insert(HostPair { key, revision });
-                }
                 if let Some(name) = &write.name {
                     (state.writes).insert(name.clone(), (sent.request, answer.body));
                 }
@@ -1277,6 +1269,12 @@ impl CaseState {
                     WriteCallForm::Refer { .. } => {}
                 }
             }
+            (WriteExpect::WrittenReference, WriteOutcome::Written { key, revision })
+                if matches!(write.form, WriteCallForm::Refer { .. }) =>
+            {
+                let (key, revision) = (key.clone(), *revision);
+                self.referred.insert(HostPair { key, revision });
+            }
             (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
                 let head = &self.memories[memory];
                 if (key, *revision) != (&head.key, head.latest) {
@@ -1492,7 +1490,8 @@ impl Run<'_> {
         // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
         // answers from them alone, and any other result names a key a put returned, or is a statement that a Find with
         // `user_stated` counts, of a memory the binding reaches,
-        // that no hide or retirement named and whose head lies within its fields' bounds. A source of records, `memory` or
+        // that no hide or retirement named and whose head lies within its fields' bounds. A result of `host_references` is a
+        // pair that a `refer` of the case handed in, whether or not it stands retired. A source of records, `memory` or
         // an alias a `reach` mapped, returns it with the returned revision within those bounds too, at its latest
         // revision or, for `memory` alone and only where the answer reports
         // `memory` as `stale`, at the revision it held when a copy of `memory` last fell behind. The results of one answer
@@ -1545,9 +1544,8 @@ impl Run<'_> {
                     let (key, revision) = (result.key.clone(), result.revision);
                     if !state.referred.contains(&HostPair { key, revision })
                         || result.label.is_some()
-                        || result.provenance.is_some()
                     {
-                        return Err("a result of `host_references` is no pair that a `refer` of the case handed in, or carries a label or a provenance".into());
+                        return Err("a result of `host_references` is no pair that a `refer` of the case handed in, or carries a label".into());
                     }
                     continue;
                 }
@@ -1606,7 +1604,8 @@ impl Run<'_> {
         if !(of_records || of_copy) {
             return Err("the results of memory are neither all from its records nor all from the copy of memory behind them".into());
         }
-        // Each other result names a memory's key, as judged above, or is read below.
+        // Each other result names a memory's key, as judged above, or is read below. A reference names no memory, so it
+        // carries no provenance.
         let attributed = |result: &FindResult| {
             let mut memories = state.memories.values();
             let memory = memories.find(|m| m.key == result.key && !supplied(&sent.request, result));

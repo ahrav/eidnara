@@ -2100,13 +2100,16 @@ impl Grant {
             return self.version == Some(CONTRACT_VERSION_2)
                 && self.admits_under_version_2(source, operation);
         }
+        if source == HOST_REFERENCES_SOURCE
+            && (self.version != Some(CONTRACT_VERSION_2) || operation == Operation::Read)
+        {
+            return false;
+        }
         self.operations.iter().any(|word| word == operation.word())
             && self.sources.iter().any(|allowed| allowed == source)
-            && match self.version {
-                Some(CONTRACT_VERSION_2) => named_by_version_2(source) || self.of_records(source),
-                _ => source != HOST_REFERENCES_SOURCE,
-            }
-            && (source, operation) != (HOST_REFERENCES_SOURCE, Operation::Read)
+            && (self.version != Some(CONTRACT_VERSION_2)
+                || named_by_version_2(source)
+                || self.of_records(source))
     }
 
     /// Whether the binding's `operations` and `sources` admit a `write` or a `capture` of the source under version 2. A
@@ -3014,7 +3017,6 @@ impl WriteCall {
             declared.served(memory).is_ok() && declared.reaches(grant, &self.source, memory)
         });
         let sent = self.sent(declared);
-        let of_references = self.source == HOST_REFERENCES_SOURCE;
         let is_current = is_served
             && (sent.0.iter()).any(|(memory, held)| *held == declared.corrections(memory));
         let met = match &self.expect {
@@ -3022,11 +3024,13 @@ impl WriteCall {
             _ if !allowed => false,
             WriteExpect::Unavailable => declared.unavailable,
             _ if declared.unavailable => false,
-            WriteExpect::WrittenReference | WriteExpect::Missing { .. } if of_references => true,
-            WriteExpect::ChangedReference(pair) => {
-                of_references && declared.referred.contains(pair)
-            }
-            _ if of_references => false,
+            expect if self.source == HOST_REFERENCES_SOURCE => match expect {
+                WriteExpect::WrittenReference | WriteExpect::Missing { .. } => true,
+                WriteExpect::ChangedReference(pair) => {
+                    self.form.host_key() == Some(&pair.key) && declared.referred.contains(pair)
+                }
+                _ => false,
+            },
             // The first `write`'s effect answers for its `write_id` ahead of the record.
             WriteExpect::Refused(Refusal::WriteIdReused) => {
                 spent.is_some_and(|first| *first != sent)
@@ -3036,7 +3040,9 @@ impl WriteCall {
             WriteExpect::Refused(Refusal::RecordProtected) => is_current,
             WriteExpect::Changed { .. } => is_served && !is_current,
             WriteExpect::Missing { .. } => key.is_some() && !is_served,
-            WriteExpect::WrittenReference | WriteExpect::Refused(_) => false,
+            WriteExpect::WrittenReference
+            | WriteExpect::ChangedReference(_)
+            | WriteExpect::Refused(_) => false,
         };
         if !met && !declared.unavailable && spent.is_some() {
             return Err(format!(
@@ -3055,12 +3061,6 @@ impl WriteCall {
             && let Some(identity) = &identity
         {
             declared.spent.insert(identity.clone(), sent);
-        }
-        if self.expect == WriteExpect::WrittenReference
-            && let WriteCallForm::Refer { key, revision, .. } = &self.form
-        {
-            let (key, revision) = (key.clone(), *revision);
-            declared.referred.insert(HostPair { key, revision });
         }
         union(&mut declared.needed, needed.as_slice());
         self.joins(declared, identity)?;
@@ -3113,8 +3113,14 @@ impl WriteCall {
     }
 
     /// Holds the memory that the expectation names to the one of the form's key, and moves it by what is `written`, as a
-    /// setup statement moves one.
+    /// setup statement moves one. The pair of a `refer` that is `written` is known from here on.
     fn take_effect(&self, declared: &mut Declared) -> Result<(), String> {
+        if self.expect == WriteExpect::WrittenReference
+            && let WriteCallForm::Refer { key, revision, .. } = &self.form
+        {
+            let (key, revision) = (key.clone(), *revision);
+            declared.referred.insert(HostPair { key, revision });
+        }
         let (WriteExpect::Written { memory } | WriteExpect::Changed { memory }) = &self.expect
         else {
             return Ok(());
@@ -3308,11 +3314,22 @@ impl CaptureCall {
 }
 
 impl WriteCallForm {
-    /// The key reference of the form, `None` for a `put`, which names no pair.
+    /// The key reference of the form, `None` for a `put`, which names no pair, and for a `refer`, which holds the host's own.
     pub(crate) fn key(&self) -> Option<&KeyRef> {
         match self {
             Self::Put(_) | Self::Refer { .. } => None,
             Self::Correct { key, .. } | Self::Retire { key } => Some(key),
+        }
+    }
+
+    /// The host's own key that the form sends.
+    fn host_key(&self) -> Option<&String> {
+        match self {
+            Self::Refer { key, .. }
+            | Self::Retire {
+                key: KeyRef::Host(HostPair { key, .. }),
+            } => Some(key),
+            _ => None,
         }
     }
 }
@@ -4052,7 +4069,8 @@ impl Declared {
 
     /// The word a Find's report gives a source it searches where the case decides it: `current` for the empty query,
     /// which reads no record, the loss of the store, and else `stale` exactly where the source answers from a copy that
-    /// differs from the records the binding sees, so `current` for a source no step put behind. For another query with
+    /// differs from the records the binding sees, so `current` for a source no step put behind, but for `host_references`,
+    /// which is `stale` wherever a term was searched. For another query with
     /// no term by the contract crate's `query_terms` the word is `current` where that word is, and none else: which parts
     /// of a query count as terms is a provider's, and one that finds none reads no record and answers `current`. A
     /// caution changes no key or revision, and a write to a memory that neither state shows changes no record of them.
@@ -4062,15 +4080,13 @@ impl Declared {
         }
         let view = self.view(member, source);
         let grant = member.grant.as_ref();
-        let word = if source == HOST_REFERENCES_SOURCE {
-            Some(match member.lost {
-                true => Word::Lost,
-                false => Word::Fresh(Freshness::Stale),
-            })
-        } else if member.lost {
-            // A source of no records that no step put behind may answer apart from the store.
-            (view < member.step || member.of_records(source)).then_some(Word::Lost)
-        } else if self.records(grant, source, view) != self.records(grant, source, member.step) {
+        let of_references = source == HOST_REFERENCES_SOURCE;
+        let word = if member.lost {
+            // A source of no records that no step put behind may answer apart from the store, but for `host_references`.
+            (view < member.step || of_references || member.of_records(source)).then_some(Word::Lost)
+        } else if of_references
+            || self.records(grant, source, view) != self.records(grant, source, member.step)
+        {
             Some(Word::Fresh(Freshness::Stale))
         } else {
             Some(Word::Fresh(Freshness::Current))

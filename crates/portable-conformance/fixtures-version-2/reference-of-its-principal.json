@@ -14,7 +14,10 @@
     {"write": {"gateway": "j", "source": "host_references", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 6, "fields": ["delta"]}}, "expect": "denied"}},
     {"write": {"gateway": "h", "source": "host_references", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}}}, "expect": {"missing": {}}}},
     {"write": {"gateway": "h", "source": "host_references", "write_id": "a-fourth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 4, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "a-fifth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 3, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
-    {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 4}]}}}
+    {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 4}]}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 5, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 3}]}}}
   ]
 }

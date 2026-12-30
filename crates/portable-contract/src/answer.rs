@@ -987,7 +987,8 @@ pub struct FindResult {
     )]
     pub label: Option<Label>,
     /// Under version 2, what Read's provenance says of who can read the record, who made it and whom it applies to. A
-    /// version 1 binding is sent none, and a result of `host_records`, which names a record of the host's own, carries none.
+    /// version 1 binding is sent none, and a result of `host_records` or of `host_references`, which names a record of the
+    /// host's own, carries none.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -1234,11 +1235,13 @@ pub enum WriteBody {
 #[non_exhaustive]
 pub enum WriteOutcome {
     /// The write took effect, now or when it was first sent: the new record's first pair, the corrected record's new
-    /// pair or the pair that was retired.
+    /// pair, the pair that was retired or the pair of the reference that was handed in.
     Written { key: String, revision: u64 },
-    /// A `correct` or a `retire` wrote nothing: the record is current under this key and revision.
+    /// A `correct`, a `retire` or a `refer` wrote nothing: the record, or the host's reference, is current under this key
+    /// and revision.
     Changed { key: String, revision: u64 },
-    /// A `correct` or a `retire` wrote nothing: a Read of its pair answers `missing`.
+    /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
+    /// under the host's key.
     Missing,
     /// The binding forbids the `write` or was created while memory was off. An earlier `write` with the same `write_id` may
     /// have taken effect.

@@ -45,11 +45,12 @@
 //! under `unsupported`
 //! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-three of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-four of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
-//! record of `memory`, and `reference-order` and `reference-fields-bound` none for such a reference.
+//! record of `memory`, and `reference-order`, `reference-fields-bound` and `reference-forms-of-each-source` none for such a
+//! reference.
 //! `class-of-each-source`, `shared-case-3-transient-input` and `reference-capability` expect a
 //! retention class of each capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
 //! `write-at-an-older-revision`, `shared-case-2-second-harness-write`, each `write-again-*` but

@@ -38,9 +38,9 @@ use portable_contract::{
     HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_request, expired,
+    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
+    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WriteAnswer,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_request, expired,
     has_host_prefix, query_terms, rank,
 };
 use serde_json::json;
@@ -597,7 +597,7 @@ impl ScriptedProvider {
     /// The coverage of [`HOST_REFERENCES_SOURCE`], and the references of the binding's principal read up to the scan bound,
     /// each as a candidate of its key, its revision and its fields. The provider is not told what the host's records are, so
     /// what it searched is `stale`.
-    fn references(&self, binding: &Binding, query: &str) -> (Coverage, Vec<Candidate>) {
+    fn references(&self, binding: &Binding, query: &str) -> (Coverage, Vec<&Candidate>) {
         if query_terms(query).is_empty() {
             let freshness = Freshness::Current;
             return (Coverage::Complete { freshness }, Vec::new());
@@ -605,12 +605,9 @@ impl ScriptedProvider {
         if self.store.unavailable {
             return (Coverage::Unavailable, Vec::new());
         }
-        let own = |of: &(Owner, String, String)| {
-            of.0 == binding.owner && of.1 == binding.request.principal
-        };
-        let mut standing: Vec<Candidate> = (self.store.references.iter())
-            .filter(|(of, _)| own(of))
-            .filter_map(|(_, held)| held.standing.clone())
+        let mut standing: Vec<&Candidate> = (self.store.references.iter())
+            .filter(|(of, _)| of.0 == binding.owner && of.1 == binding.request.principal)
+            .filter_map(|(_, held)| held.standing.as_ref())
             .collect();
         standing.sort_by(|one, other| one.key.cmp(&other.key));
         let coverage = self.store.bounded(&mut standing, Freshness::Stale);
@@ -764,52 +761,45 @@ impl Store {
     }
 
     /// Takes a `refer` above the last order of its key, or a `retire` of the pair that stands, and answers any other from
-    /// what stands.
+    /// what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change nothing.
     fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
-        let of = |key: &String| (owner, principal, key.clone());
-        let stands = |held: &Reference| match &held.standing {
-            Some(Candidate { key, revision, .. }) => WriteOutcome::Changed {
-                key: key.clone(),
-                revision: *revision,
-            },
-            None => WriteOutcome::Missing,
+        let (WriteForm::Refer(ReferForm { key, revision, .. })
+        | WriteForm::Retire(RetireForm { key, revision })) = form
+        else {
+            return WriteOutcome::Denied;
         };
-        let (of, revision, next) = match form {
-            WriteForm::Refer(refer) => {
-                let of = of(&refer.key);
+        let (key, revision) = (key.clone(), *revision);
+        let of = (owner, principal, key.clone());
+        let held = self.references.get(&of);
+        let stands = held.and_then(|held| held.standing.as_ref());
+        let next = match (form, held) {
+            (WriteForm::Refer(ReferForm { order, fields, .. }), _) => {
                 let next = Reference {
-                    order: refer.order,
+                    order: *order,
                     standing: Some(Candidate {
                         source: HOST_REFERENCES_SOURCE.into(),
-                        key: refer.key.clone(),
-                        revision: refer.revision,
-                        fields: refer.fields.clone(),
+                        key: key.clone(),
+                        revision,
+                        fields: fields.clone(),
                     }),
                 };
-                match self.references.get(&of) {
-                    Some(held) if held.order >= next.order && *held != next => return stands(held),
-                    _ => (of, refer.revision, next),
-                }
+                held.is_none_or(|held| next.order > held.order || next == *held)
+                    .then_some(next)
             }
-            WriteForm::Retire(RetireForm { key, revision }) => {
-                let of = of(key);
-                match self.references.get(&of) {
-                    None => return WriteOutcome::Missing,
-                    Some(held)
-                        if (held.standing.iter())
-                            .any(|standing| standing.revision != *revision) =>
-                    {
-                        return stands(held);
-                    }
-                    Some(&Reference { order, .. }) => {
-                        let standing = None;
-                        (of, *revision, Reference { order, standing })
-                    }
-                }
+            (WriteForm::Retire(_), Some(&Reference { order, .. }))
+                if stands.is_none_or(|stands| stands.revision == revision) =>
+            {
+                let standing = None;
+                Some(Reference { order, standing })
             }
-            WriteForm::Put(_) | WriteForm::Correct(_) => return WriteOutcome::Denied,
+            _ => None,
         };
-        let key = of.2.clone();
+        let Some(next) = next else {
+            return stands.map_or(WriteOutcome::Missing, |stands| WriteOutcome::Changed {
+                key,
+                revision: stands.revision,
+            });
+        };
         self.references.insert(of, next);
         WriteOutcome::Written { key, revision }
     }
@@ -1071,7 +1061,7 @@ impl Provider for ScriptedProvider {
             let body = WriteBody::Refused { refusal };
             return Ok(WriteAnswer { request_id, body });
         }
-        // As for a Read, `denied` is decided from the binding alone, before any row is looked at.
+        // As for a Read, `denied` is decided ahead of every row: from the binding and the form alone.
         let binding = self
             .binding(gateway, &request.handle)
             .filter(|binding| self.serves_write(binding, request));
@@ -1079,14 +1069,14 @@ impl Provider for ScriptedProvider {
         let outcome = match binding {
             None => WriteOutcome::Denied,
             Some(_) if self.store.unavailable => WriteOutcome::Unavailable,
+            Some(binding) if request.source == HOST_REFERENCES_SOURCE => {
+                let owner = binding.owner.clone();
+                let principal = binding.request.principal.clone();
+                self.store.refer(owner, principal, &request.form)
+            }
             Some(binding) => {
                 let owner = binding.owner.clone();
                 let author = binding.request.principal.clone();
-                if request.source == HOST_REFERENCES_SOURCE {
-                    let outcome = self.store.refer(owner, author, &request.form);
-                    let body = WriteBody::Answered(outcome);
-                    return Ok(WriteAnswer { request_id, body });
-                }
                 let identity = (owner, author, request.write_id.clone());
                 // The first effect answers for its `write_id`, ahead of every judgment of the pair.
                 if let Some((form, written)) = self.store.receipts.get(&identity) {
@@ -1205,14 +1195,14 @@ impl Provider for ScriptedProvider {
         }
         let binding = self.binding(gateway, &request.handle);
         let mut scanned = Vec::new();
-        let mut candidates: Vec<(usize, Candidate)> = Vec::new();
+        let mut candidates: Vec<(usize, &Candidate)> = Vec::new();
         let mut sources = Vec::new();
         for (place, source) in request.sources.iter().enumerate() {
             let serving = binding.filter(|it| self.serves(it, source, Operation::Find));
             let coverage = match serving {
                 None => Coverage::Denied,
                 Some(_) if self.takes(source) => {
-                    let entries = request.candidates.iter().flatten().cloned();
+                    let entries = request.candidates.iter().flatten();
                     candidates.extend(entries.map(|entry| (place, entry)));
                     let freshness = Freshness::Current;
                     Coverage::Complete { freshness }
@@ -1258,7 +1248,7 @@ impl Provider for ScriptedProvider {
         // the order of the Find's sources, and then the keys' byte order.
         let orders: Vec<(u64, Vec<u8>)> = (scanned.iter())
             .map(|&(place, row)| (row.written, place, &row.key))
-            .chain((candidates.iter()).map(|(place, entry)| (0, *place, &entry.key)))
+            .chain((candidates.iter()).map(|&(place, entry)| (0, place, &entry.key)))
             .map(|(recency, place, key)| (recency, [&place.to_be_bytes(), key.as_bytes()].concat()))
             .collect();
         let entries: Vec<RankEntry<'_>> = (orders.iter().zip(&texts))
@@ -1272,7 +1262,7 @@ impl Provider for ScriptedProvider {
             .into_iter()
             .map(|position| {
                 let Some(&(place, row)) = scanned.get(position) else {
-                    let (_, entry) = &candidates[position - scanned.len()];
+                    let (_, entry) = candidates[position - scanned.len()];
                     return FindResult {
                         source: entry.source.clone(),
                         key: entry.key.clone(),
