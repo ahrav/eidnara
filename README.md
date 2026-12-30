@@ -20,8 +20,8 @@ sessions, and a long session keeps working inside its context window where the h
   ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is saved in the
   background, a later session of the same project may start with those statements, word for word, and a list of those
   files, in a `<project-memory>` block of at most 4,000 tokens by default. Where the harness manages the context
-  window itself, an open session keeps its block while every line in it still stands: what another session adds comes
-  in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
+  window itself and `compaction.edits` is not set, an open session keeps its block while every line in it still
+  stands: what another session adds comes in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
   built anew for the next request after another session has added to it, and the provider's cache of the conversation
   is written once more then. When the block is over its budget it tries the file and document lines first, then the
   lasting statements, newest first and with those that a model has sorted as remarks about one piece of work last
@@ -109,8 +109,8 @@ sessions, and a long session keeps working inside its context window where the h
   memory shows it. In a project with more memories than one read may hold (8,192, or 8 MiB), or where the list of the
   block's rules was too large to store, a subagent that is open can keep it. A rule that you add does not change the
   block. It comes in only where the block is built again. The project's documents come with it only where Eidnara does
-  not manage the context window. A rule that you state in the same message that sets the agent to work can still be
-  missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the
+  not manage the context window and `compaction.edits` is not set. A rule that you state in the same message that
+  sets the agent to work can still be missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the
   context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
   no notice says so.
 - **Where a rule came from.** `/eidnara-memory-mark show <object_id>` says what Eidnara holds of a memory's source: who
@@ -166,7 +166,10 @@ sessions, and a long session keeps working inside its context window where the h
   stands alone. With a model that reasons, that can be most of the output.
   Setting `compaction.enabled` to `false` stops Eidnara's folding and leaves the memory layer on; the harness's own
   compaction then runs as its settings stand, and [Turning Eidnara off](#turning-eidnara-off) lists the settings
-  Eidnara changes. In OpenCode, setup turned that compaction off while Eidnara folded: run
+  Eidnara changes. With `compaction.edits` set to `true` in your own file, the agent keeps `eidnara_reduce` where
+  Eidnara makes no summary, and the harness's own compaction stays the one that summarizes. A marked output leaves the
+  request when Eidnara next rewrites it, and the output of a step that was reasoning and tool calls alone stays.
+  In OpenCode, setup turned that compaction off while Eidnara folded: run
   `eidnara setup --harness opencode` again, answer its question on conflict fixes with yes and restart OpenCode, which
   turns it back on, or nothing compacts the session by itself. The same goes where you take the summarizer's model out
   by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
@@ -740,7 +743,7 @@ What a fresh install does:
   key for each project, it learns from the messages of the sessions with one of them alone. Use one key for all, or give
   each key a store of its own, as two accounts have it above.
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
-  `eidnara setup` asks for). Until then the harness keeps its own compaction.
+  `eidnara setup` asks for); `compaction.edits` gives you the agent's drops without one. Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
   After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. A
   daemon that `host.connection_file` names is restarted where it was started. Until then the daemon refuses the calls
@@ -1645,9 +1648,10 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too; a rule that you typed in a session which Eidnara folds is then gone from the session behind the fold, unless the summary repeats it, and `eidnara_search` finds it |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
-| `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew; `false` then takes `eidnara_reduce` from the agent's tools too. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
+| `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
+| `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type, and the messages wait for one |
-| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; `eidnara_reduce` leaves the agent's tools when the harness starts anew, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
+| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through

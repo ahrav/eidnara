@@ -274,7 +274,9 @@ chain clause of FA-N01 (`bd592e4a0`), and its merged history withdraws
 folding on an unresolved admission (`f5b10fefe`,
 `packages/opencode-plugin/src/config/fold-authority.ts:197-206`). The clauses
 "off omits `eidnara_reduce`" and "fold commands refuse while their
-definitions stay registered" survive unchanged. #900 and #904 consume the
+definitions stay registered" survive unchanged, the first until #2431, since when
+the user tier's `compaction.edits` set to `true` keeps the tool
+(`packages/opencode-plugin/src/config/agent-disable.ts#isReduceOffered`). #900 and #904 consume the
 predicate through `foldAuthorityOf` and do not change it.
 Exercised: yes - the `bun run check:repo` gates of #898 through #904 ran the
 updated predicate test, the tool-registry tests (including an empty chain
@@ -1593,7 +1595,9 @@ derived state. `apply_once` returns through `apply_additive_only` unless the
 session's stored authority folds (`crates/daemon/src/transform.rs:3217-3218`),
 the additive result carries `derived: None` (`:3162`), and a session adopts
 Eidnara folds only from a configuration with a non-empty user-tier chain
-(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:181-185` at `0ff62b29a`).
+(`DaemonConfig::eidnara_folds`, `crates/daemon/src/config.rs:181-185` at `0ff62b29a`)
+or, since #2431, with `compaction.edits` set to `true`
+(`crates/daemon/src/config.rs#serves_edits`).
 Status: active
 Exercised: yes - #906's recorded `cargo test --workspace --all-features
 --locked` gate runs the promotion family:
@@ -2487,7 +2491,9 @@ protections stay, and so do the dates in history headings. A pass whose
 request once. A changed `todo_tool_present` starts no rebuild.
 Check: `always` - captured `tool_present` equals whether `eidnara_reduce` is
 registered in the process (`!compactionOff`,
-`packages/pi-plugin/src/index.ts:527`, `:867`) and in Pi's registry
+`packages/pi-plugin/src/index.ts:527`, `:867`; since #2431 `!reduceOff` in
+`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`, which `compaction.edits`
+set to `true` turns off as well) and in Pi's registry
 (`hostKeepsTool`, `packages/pi-plugin/src/tools/index.ts:117-123`), and
 `todo_tool_present` equals the same of todowrite
 (`packages/pi-plugin/src/index.ts:868`), compared with the registration set,
@@ -2656,10 +2662,12 @@ Guarantee: Pi attempts a pass for every `context` event with a session id
 whose project identity is admitted or whose configuration lets Eidnara
 fold, in compaction-on, explicit compaction-off, and empty-chain modes; a
 compaction-off event for a session with no admitted project identity
-returns before the pipeline.
+returns before the pipeline, unless, since #2431, the user tier sets
+`compaction.edits` to `true`.
 Check: `always` - at context handling, an event with a session id enters the
 pass pipeline (`piTransform.run`, `index.ts:578`) unless
-`!eidnaraFolds && !deps.projectIdentity` (`index.ts:572`), the one return
+`!eidnaraFolds && !deps.projectIdentity` (`index.ts:572`; since #2431
+`!isReduceOffered(deps.config)` in the place of `!eidnaraFolds`), the one return
 before it. Falsifier: an off-mode event with an admitted project identity
 returns before the pipeline. Legal witness: the pipeline runs and the
 budget declines; a home-directory session without `allow_home_project`
@@ -2732,14 +2740,15 @@ Guarantee: Every Pi pass reports `tool_present` equal to whether
 both equal the registration alone.
 Check: `always` - at dispatch, `tool_present` is `!compactionOff` and
 `hostKeepsTool` of `eidnara_reduce`
-(`packages/pi-plugin/src/index.ts:867`), and `todo_tool_present` is
+(`packages/pi-plugin/src/index.ts:867`; since #2431 `!reduceOff`, as KD-E04 says), and `todo_tool_present` is
 `todowriteEnabled` and `hostKeepsTool` of todowrite
 (`packages/pi-plugin/src/index.ts:868`); the four registration pairs
 are asserted at `packages/pi-plugin/src/transform/pi-pass-inputs.test.ts:100`.
 Falsifier: `tool_present` `true` where `eidnara_reduce` is not registered, or
 where Pi's registry holds other tools and not this one; `todo_tool_present` `true`
 with todowrite disabled, or missing from the registry in the same way.
-Legal witness: off mode sends `false` while `todo_tool_present` stays `true`.
+Legal witness: off mode without `compaction.edits` sends `false` while
+`todo_tool_present` stays `true`; with it, both are `true`.
 Fault/timing angle: None.
 Required faults and enabling state: Both modes; todowrite enabled and
 disabled.
@@ -2771,7 +2780,9 @@ Check: `always` - at each relevant event return: the eviction scheduler
 returns before any branch sync (`packages/pi-plugin/src/index.ts:920`), the
 compaction gate passes the latch (`:996-999`) to
 `handlePiSessionBeforeCompact`, which returns `undefined` (`:154-157`), and
-the tag strip is skipped (`:987`). Falsifier: an additive success schedules
+the tag strip is skipped (`:987`). Since #2431 the strip goes by `reduceOff`
+(`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`): with `compaction.edits` set
+to `true` it runs in this mode too, behind a pass that is not additive. Falsifier: an additive success schedules
 `ctx.compact`.
 Fault/timing angle: An `agent_end` after an additive success whose reply
 names a boundary.
@@ -2961,7 +2972,8 @@ Check: `always` - at context handling, the unresolved project's events
 submit passes and Pi's compaction proceeds while `deps.projectIdentity` is
 non-empty; the one return before the pipeline is
 `!eidnaraFolds && !deps.projectIdentity` (`packages/pi-plugin/src/index.ts:581`),
-and an unresolved configuration makes `eidnaraFolds` false. Falsifier: an
+and an unresolved configuration makes `eidnaraFolds` false, as it does
+`isReduceOffered`, which that return reads since #2431. Falsifier: an
 unresolved project with an admitted identity returns before the pipeline.
 Fault/timing angle: None.
 Required faults and enabling state: A malformed project file at the boot cwd

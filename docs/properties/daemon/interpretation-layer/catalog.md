@@ -70,7 +70,9 @@ evidence, not proof.
   (`transform.rs:3406-3412`).
 - `explicit-config-only`: the fold path runs only when `eidnara_folds()`
   holds: an admitted configuration with `compaction_enabled` (default true,
-  `config.rs:273`) and a non-empty `model_chain`. On that path selection is
+  `config.rs:273`) and a non-empty `model_chain`; since #2431 it runs for an admitted
+  `compaction.edits` too (`crates/daemon/src/config.rs#serves_edits`), where
+  selection takes the agent's drops alone. On that path selection is
   called from `transform.rs:4179`, injection from `transform.rs:4113` and
   `:4497`, and reduced calls render from `transform.rs:5245` through
   `transform.rs:11941`. Class-driven supersession (edit markers, the

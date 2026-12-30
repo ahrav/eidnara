@@ -60,7 +60,8 @@ Labels are per record, with the evidence in each record's `Confidence` line
 and evidence file. Two engines are production: `DaemonConfig::default` has
 an empty model chain, so the default deployment runs the additive engine
 under native authority, and `eidnara_folds` (compaction on and a configured
-model chain) runs the folding engine. A record whose behavior differs by
+model chain) runs the folding engine, as `serves_edits` does since #2431 for the
+user tier's `compaction.edits`. A record whose behavior differs by
 engine names both in its `Confidence` line (bias B1).
 
 | Class | Records |
@@ -255,7 +256,7 @@ Confidence: high -
 `crates/daemon/src/transform.rs#apply_once` at the fold, the pressure refold,
 and the separate folding-subagent block creation and rebuild site.
 Only the additive site is
-reachable without `eidnara_folds`.
+reachable without `eidnara_folds` or, since #2431, `serves_edits`.
 Existing check:
 `crates/daemon/src/transform.rs#canonical_memory_composes_the_project_memory_block_and_pins_the_snapshot`;
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
