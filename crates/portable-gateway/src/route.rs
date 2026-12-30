@@ -33,6 +33,9 @@ pub const HARNESS: &str = "cli";
 /// The surface every page of a scan reads: the one the plugins' explicit search reads.
 const SURFACE: &str = "explicit_search";
 
+/// Prototype of outside seat h352: the surface the daemon selects a session's opening block from.
+const OPENING_SURFACE: &str = "auto_inject";
+
 /// The daemon's refusal of a request whose members or values it does not take.
 const INVALID_PARAMS: &str = "host.invalid_params";
 
@@ -350,6 +353,17 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// Prototype of outside seat h352: the first plain page, at the tip, of the ungated `kernel.read` of the surface
+    /// `auto_inject`, from which the daemon selects the block that opens a session of Pi or OpenCode. The default, for
+    /// an implementation that serves no opening selection, answers that the call failed.
+    fn opening(
+        &self,
+        _route: &Self::Route,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { Err(CallFailed::Answered) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -453,6 +467,13 @@ impl Daemon for Wire {
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
+        route.call(&body, limit).await
+    }
+
+    async fn opening(&self, route: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.read");
+        body["surface"] = json!(OPENING_SURFACE);
+        body["gated"] = json!(false);
         route.call(&body, limit).await
     }
 }

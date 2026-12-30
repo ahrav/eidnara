@@ -1586,6 +1586,133 @@ async fn served<D: Daemon>(
     Ok((keyed, gap, as_of.unwrap_or(0)))
 }
 
+/// Prototype of outside seat h352. One record of a binding's opening selection, as a Find of the binding names it and
+/// a Read of that pointer answers its summary.
+pub(crate) struct Opening {
+    pub(crate) key: String,
+    pub(crate) revision: u64,
+    pub(crate) summary: String,
+    /// Whether the record is kept for the binding's principal alone, which a version 2 binding alone is served.
+    pub(crate) is_own: bool,
+}
+
+/// The categories whose facts the block of a session's opening holds: the daemon's `POSITIVE_MEMORY_CATEGORIES`.
+const OPENING_CATEGORIES: [&str; 12] = [
+    "PROJECT_RULES",
+    "ARCHITECTURE",
+    "CONSTRAINTS",
+    "CONFIG_VALUES",
+    "NAMING",
+    "USER_DIRECTIVES",
+    "USER_PREFERENCES",
+    "CONFIG_DEFAULTS",
+    "ARCHITECTURE_DECISIONS",
+    "ENVIRONMENT",
+    "WORKFLOW_RULES",
+    "KNOWN_ISSUES",
+];
+
+/// Prototype of outside seat h352: the opening selection of `source`, newest first, and whether the surface holds more
+/// than it names. It is the rows of the first page of the daemon's `auto_inject` surface, read through the binding's own
+/// route, that the contract serves ([`Row::in_contract`]) and whose category a session's opening block holds, the newest
+/// [`LOOKUP_IDS`] of them, each confirmed as a result of a Find is: one chain lookup gives its key and tells that it
+/// is its chain's live head with no caution, and one read of the heads on the explicit-search surface tells that the
+/// daemon serves it there as the page had it. So the selection names no record that a Find of the binding would not
+/// name with no label. `None` where the page or the lookup fails or outlasts the budget; an empty selection where
+/// the route's memory is off, as the daemon answers such a route a page at 0.
+pub(crate) async fn opening<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+) -> Result<Option<(Vec<Opening>, bool)>, Lost> {
+    let left = budget.left();
+    if left.is_zero() {
+        return Ok(None);
+    }
+    let answer = daemon.opening(source.route, left).await;
+    let keep = |page: &Page| page.well_formed() && source.names_scopes_of(page);
+    let Some(page) = decoded(budget, source.is_own, answer, keep)? else {
+        return Ok(None);
+    };
+    let snapshot = page.known_as_of;
+    let mut has_more = page.truncated;
+    let mut texts = Vec::new();
+    let mut memories = Vec::new();
+    for row in page.rows {
+        if !row.in_contract() {
+            continue;
+        }
+        let Ok(revision) = u64::try_from(row.object.source_revision) else {
+            continue;
+        };
+        let Some(mut decision) = row.decision else {
+            continue;
+        };
+        if !OPENING_CATEGORIES.contains(&decision.decision_kind.as_str()) {
+            continue;
+        }
+        if memories.len() == LOOKUP_IDS {
+            has_more = true;
+            break;
+        }
+        let attribution = source.take_attribution(&row.scope_id, &mut decision.payload);
+        let is_own = (attribution.as_ref()).is_some_and(|stated| stated.scope == Scope::Principal);
+        let (summary, _) = decision.payload.answered();
+        texts.push((summary, is_own));
+        memories.push(Memory {
+            matched: 0,
+            recency: row.object.created_commit_seq,
+            object_id: row.object.object_id,
+            revision,
+            attribution,
+            is_undecided: false,
+        });
+    }
+    if memories.is_empty() {
+        return Ok(Some((Vec::new(), has_more)));
+    }
+    let ids: Vec<&str> = (memories.iter())
+        .map(|memory| memory.object_id.as_str())
+        .collect();
+    let Some(chains) = lookup(daemon, source, budget, &ids).await? else {
+        return Ok(None);
+    };
+    let mut keyed = Vec::with_capacity(memories.len());
+    for (rank, (memory, chain)) in memories.into_iter().zip(chains).enumerate() {
+        if let Chain::Resolved {
+            first_id,
+            head_id,
+            head_live: true,
+            caution: None,
+            ..
+        } = chain
+            && head_id == memory.object_id
+            && memory.is_carried()
+            && (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len())
+        {
+            keyed.push(Keyed {
+                rank,
+                memory,
+                first_id,
+                is_result: true,
+                caution: None,
+                served: None,
+            });
+        }
+    }
+    let (confirmed, _, _) = served(daemon, source, budget, keyed, snapshot, None).await?;
+    let selected = confirmed.into_iter().map(|keyed| {
+        let (summary, is_own) = texts[keyed.rank].clone();
+        Opening {
+            key: keyed.first_id,
+            revision: keyed.memory.revision,
+            summary,
+            is_own,
+        }
+    });
+    Ok(Some((selected.collect(), has_more)))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;

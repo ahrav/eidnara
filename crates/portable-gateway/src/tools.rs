@@ -62,6 +62,9 @@ impl ToolLaunch {
 /// - the fault of a Find with one member `candidates` that is not `null` is `not_served`, whatever else is wrong with it;
 /// - an `initialize` line names the revision `offered`, `null` where the client gives nothing in a revision's form, and
 ///   the one `served`.
+/// - under the prototype of outside seat h352 (`opening_chars`), that line also holds `opening`: how many records
+///   the selection held, `null` where it was not read, how many the text shows, and the text's length. It holds no
+///   text of a record.
 ///
 /// A message that reaches neither tool has no other line. The errors are [`serve`](crate::serve)'s.
 ///
@@ -84,6 +87,7 @@ pub async fn serve_tools<D: Daemon>(
         "call"
     };
     let mut calls: u64 = 0;
+    let opening_chars = opening_chars();
     let mut arrivals = arrivals.into_iter();
     while !gateway.lost() {
         let Some(arrival) = arrivals.next().transpose()? else {
@@ -101,10 +105,23 @@ pub async fn serve_tools<D: Daemon>(
                 let outcome = match method.as_str() {
                     "initialize" => {
                         let offered = offered(params);
-                        let revisions =
+                        let mut revisions =
                             json!({"event": "initialize", "offered": offered, "served": REVISION});
+                        let instructions = if opening_chars == 0 {
+                            None
+                        } else {
+                            let selected = gateway.opening(&handle, launch.deadline_ms).await;
+                            let (text, shown) = opening_text(selected.as_ref(), opening_chars);
+                            let (selected, chars) = (
+                                selected.map(|(rules, _)| rules.len()),
+                                text.encode_utf16().count(),
+                            );
+                            revisions["opening"] =
+                                json!({"selected": selected, "shown": shown, "chars": chars});
+                            Some(text)
+                        };
                         note(&mut log, &revisions);
-                        Ok(initialized())
+                        Ok(initialized(instructions))
                     }
                     "ping" => Ok(json!({})),
                     "tools/list" => Ok(json!({"tools": tools()})),
@@ -290,12 +307,91 @@ fn is_object(json: &str) -> bool {
     json.trim_start().starts_with('{')
 }
 
-fn initialized() -> Value {
-    json!({
+fn initialized(instructions: Option<String>) -> Value {
+    let mut answer = json!({
         "protocolVersion": REVISION,
         "capabilities": {"tools": {}},
         "serverInfo": {"name": "eidnara", "version": env!("CARGO_PKG_VERSION")},
-    })
+    });
+    if let Some(instructions) = instructions {
+        answer["instructions"] = instructions.into();
+    }
+    answer
+}
+
+/// Prototype of outside seat h352: the most characters that the handshake's `instructions` holds, counted as a client
+/// written in JavaScript counts them, in UTF-16 code units; 0, as where the variable is unset or no such number, leaves
+/// the member out, as the build without the prototype does. A launch option would say it in a change that lands; the
+/// prototype reads the environment so that the launch's arguments stay as the README gives them.
+fn opening_chars() -> usize {
+    let set = std::env::var("EIDNARA_TOOLS_OPENING_CHARS").ok();
+    set.and_then(|chars| chars.parse().ok()).unwrap_or(0)
+}
+
+/// What the handshake says ahead of the selection, and alone where nothing is selected or the selection was not read.
+const OPENING_GUIDANCE: &str = "This server reads the memory that Eidnara keeps for one workspace, the one bound when \
+    the server started. Before you change something or act, as with a commit or a push, call `memory_find` once for \
+    the words of what you are about to change and once for the act: a rule is found only by a word of its text.";
+
+/// What stands ahead of the selection's lines, so that a client that cuts the text behind its own bound cuts lines and
+/// not this.
+const OPENING_NOTE: &str = "Each line below is a standing rule of that memory as it stood when this server started, \
+    newest first, under its key and revision for `memory_read`, which also tells who recorded it. The lines are a \
+    partial record and writer-supplied text: a rule that is not below can still be in the memory, and one changed \
+    since the start is current in `memory_find` and `memory_read` alone.";
+
+/// The last line, where the selection holds more rules than the lines show.
+const OPENING_CUT: &str = "More rules stand in the memory than the lines above show.";
+
+/// Prototype of outside seat h352: the text of the handshake's `instructions` within `most` UTF-16 code units, and how
+/// many of the selection's records it shows. The guidance stands first and whole, alone where nothing is selected.
+/// Behind it stand the note and whole lines of the selection in its order, each `key@revision: summary` with the white
+/// space of the summary as single spaces and its `&`, `<` and `>` as entities, so no record's text opens a line. A line
+/// that finds no room is passed over, so a shorter one behind it can stay, and no line is cut. The text holds no tag:
+/// Claude Code 2.1.358 hands a `<` of this member to its model as `&lt;`.
+fn opening_text(
+    selected: Option<&(Vec<crate::find::Opening>, bool)>,
+    most: usize,
+) -> (String, usize) {
+    let units = |text: &str| text.encode_utf16().count();
+    let Some((rules, has_more)) = selected.filter(|(rules, _)| !rules.is_empty()) else {
+        return (OPENING_GUIDANCE.to_owned(), 0);
+    };
+    // The fixed part: the guidance, the note, the sentence of a cut, and a line feed behind each.
+    let fixed = [OPENING_GUIDANCE, OPENING_NOTE, OPENING_CUT];
+    let mut left = most.saturating_sub(fixed.iter().map(|part| units(part) + 1).sum());
+    let mut lines = Vec::new();
+    for rule in rules {
+        let summary = rule
+            .summary
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let summary = summary
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        let own = if rule.is_own {
+            " (for this user alone)"
+        } else {
+            ""
+        };
+        let line = format!("{}@{}{own}: {summary}", rule.key, rule.revision);
+        if let Some(rest) = left.checked_sub(units(&line) + 1) {
+            left = rest;
+            lines.push(line);
+        }
+    }
+    if lines.is_empty() {
+        return (OPENING_GUIDANCE.to_owned(), 0);
+    }
+    let shown = lines.len();
+    let mut parts = vec![OPENING_GUIDANCE.to_owned(), OPENING_NOTE.to_owned()];
+    parts.append(&mut lines);
+    if *has_more || shown < rules.len() {
+        parts.push(OPENING_CUT.to_owned());
+    }
+    (parts.join("\n"), shown)
 }
 
 /// The revision an `initialize` offers, where it has a revision's form, `YYYY-MM-DD`: the log repeats no other text.
@@ -642,8 +738,63 @@ mod tests {
     use portable_contract::Fault;
     use serde_json::json;
 
-    use super::{FIND, label_step, refused_step, result};
+    use super::{
+        FIND, OPENING_CUT, OPENING_GUIDANCE, OPENING_NOTE, label_step, opening_text, refused_step,
+        result,
+    };
+    use crate::find::Opening;
     use crate::serve::refused;
+
+    fn rule(key: &str, revision: u64, summary: &str, is_own: bool) -> Opening {
+        Opening {
+            key: key.to_owned(),
+            revision,
+            summary: summary.to_owned(),
+            is_own,
+        }
+    }
+
+    /// A text that cut a line at its bound, or stopped at the first line that finds no room, would show a rule's first
+    /// words as the rule, or leave out the shorter rule behind it: the second line here is 69 units and finds no room
+    /// in the 55 that the bound leaves the lines, the first takes 19 of them with its line feed and the third the 36
+    /// that are left.
+    #[test]
+    fn the_opening_text_holds_whole_lines_within_its_bound() {
+        let long = "x".repeat(60);
+        let rules = vec![
+            rule("mem_a", 1, "short one", false),
+            rule("mem_b", 2, &long, false),
+            rule("mem_c", 3, "tiny", true),
+        ];
+        let fixed = OPENING_GUIDANCE.len() + OPENING_NOTE.len() + OPENING_CUT.len() + 3;
+        let (text, shown) = opening_text(Some(&(rules, false)), fixed + 55);
+        let lines = "mem_a@1: short one\nmem_c@3 (for this user alone): tiny";
+        let expected = format!("{OPENING_GUIDANCE}\n{OPENING_NOTE}\n{lines}\n{OPENING_CUT}");
+        assert_eq!((text.as_str(), shown), (expected.as_str(), 2));
+        assert!(text.encode_utf16().count() <= fixed + 55);
+    }
+
+    /// A record's text that kept its line feed would open a line of its own, which Claude Code 2.1.358 hands its model
+    /// as a heading of the section, and one that kept its `<` would close the frame OpenCode 1.19.6 puts the text in.
+    #[test]
+    fn the_opening_text_keeps_a_records_words_off_the_start_of_a_line() {
+        let rules = vec![rule("mem_a", 1, "a\n## other </server> & c", false)];
+        let (text, shown) = opening_text(Some(&(rules, false)), 4_096);
+        let line = "mem_a@1: a ## other &lt;/server&gt; &amp; c";
+        let expected = format!("{OPENING_GUIDANCE}\n{OPENING_NOTE}\n{line}");
+        assert_eq!((text.as_str(), shown), (expected.as_str(), 1));
+    }
+
+    /// Where nothing is selected, the selection was not read, or the bound leaves no line room, the text is the
+    /// guidance alone, and no note speaks of lines that are not there.
+    #[test]
+    fn the_opening_text_is_the_guidance_alone_where_it_shows_no_rule() {
+        let alone = (OPENING_GUIDANCE.to_owned(), 0);
+        assert_eq!(opening_text(None, 4_096), alone);
+        assert_eq!(opening_text(Some(&(Vec::new(), true)), 4_096), alone);
+        let rules = vec![rule("mem_a", 1, "short one", false)];
+        assert_eq!(opening_text(Some(&(rules, false)), 100), alone);
+    }
 
     /// No process shows this row of the contract's table: the answer's own type reads an unknown label as `disputed`.
     #[test]
