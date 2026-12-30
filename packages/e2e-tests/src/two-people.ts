@@ -37,7 +37,7 @@ const TEXTS = Object.values(HELD);
 const said = (text: string): string => text.replace("User stated: ", "");
 /** Typed by the first person when all else is read. */
 const LAST = "Write every commit title in the present tense qn06.";
-/** The rule that each of the two typed, and what the other one is kept. */
+/** The rule that each of the two typed, and what is kept for the other one alone. */
 const READERS = {
     first: { own: HELD.typed, others: [HELD.second] },
     second: { own: HELD.second, others: [HELD.typed, HELD.noted] },
@@ -91,7 +91,7 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
         model.install(session.mock);
         const claimed = { project_root: workdir, harness: name, session: session.id };
         const identity = { ...claimed, ...PEOPLE[person] };
-        /** Waits until capture was offered `text`, where one is given, and has nothing more in its queue. */
+        /** Waits until capture offered the extractor `text`, where one is given, and has nothing more in its queue. */
         const read = (text?: string) => awaitCapture(model, host, identity, session, text);
         const type = async (text: string) => {
             await session.prompt(text);
@@ -138,7 +138,7 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
         await read();
         return { rules, hits, listed, got };
     };
-    // The second person is read first: had that person's words gone to the project, the first one would be given them too.
+    // Ahead of the first person's later session: in Pi all sessions share a mock, and `sent` runs to its end.
     const his = await givenTo(await begin("second"));
     const sent = second.session.mock.requests().slice(second.before);
     const later = await begin("first");
@@ -226,7 +226,8 @@ export function itKeepsEachPersonsWords(
 
     // Every request whole. A search repeats the token that it is asked for, so the sentences are looked for.
     it("sends the second person's model neither preference", () => {
-        expect(run.told).toContain(said(HELD.second));
-        for (const text of READERS.second.others) expect(run.told).not.toContain(said(text));
+        expect(run.told.includes(said(HELD.second))).toBe(true);
+        const { others } = READERS.second;
+        expect(others.filter((text) => run.told.includes(said(text)))).toEqual([]);
     });
 }

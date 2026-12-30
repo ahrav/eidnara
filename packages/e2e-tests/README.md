@@ -214,9 +214,10 @@ somebody else, and each has to stand in the block and be found as the user's. Th
 `two-people-pi` and `two-people-opencode` check that a named person's words stay that person's. Two homes name a person
 each in the user file and a third names nobody; all work on one project and one daemon. A sentence is typed under no name.
 The first person types a preference, and her agent notes a second one and a fact of the project; the second person types
-one too. A later session of each has to be given what is that person's and the project's, which are the first sentence and
-the fact, and nothing of the other's: in its block, by its search, in its list and by a `get` of each id. No request of the
-second person's sessions, capture's included, may hold a preference of the first. The shared part is `src/two-people.ts`.
+a rule too. A later session of each has to be given that person's own and the project's, which are the first sentence and
+the fact, by its search, in its list and by a `get` of each id; what was typed of them, in its block; and nothing of the
+other's. No request of the second person's sessions, capture's included, may hold a preference of the first. The shared
+part is `src/two-people.ts`.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
