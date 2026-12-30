@@ -56,7 +56,7 @@ pub(crate) fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<String>
     let mut statement = tx
         .prepare_cached(
             "SELECT c.operation_key,b.scope_id,b.object_id,b.observation_payload FROM observations b
-             JOIN commit_log c ON c.commit_seq=b.created_commit_seq
+             LEFT JOIN commit_log c ON c.commit_seq=b.created_commit_seq
              WHERE b.evidence_id=?1 AND b.observation_kind=?2 AND (?3 OR b.created_commit_seq=?4)",
         )
         .map_err(map_sqlite)?;
@@ -65,7 +65,10 @@ pub(crate) fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<String>
         .map_err(map_sqlite)?;
     let mut holder = None;
     while let Some(row) = descriptors.next().map_err(map_sqlite)? {
-        let key: String = row.get(0).map_err(map_sqlite)?;
+        // A descriptor whose commit is gone can have named another holder.
+        let Some(key) = row.get::<_, Option<String>>(0).map_err(map_sqlite)? else {
+            return Ok(None);
+        };
         // A descriptor under such a key is a route's row, whatever its scope says.
         if project_of_key(&key).is_none() {
             let object_id: String = row.get(2).map_err(map_sqlite)?;

@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "54330a6d29a75f84964b7babe1679e26c55dd7543645184f8b3bf9fc5b08f2df";
+    "66627c7cc2797e3de5e937c1b55e4b71de3b97c36f5a5933bf8b926c478f869e";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {

@@ -824,3 +824,29 @@ fn a_held_batch_names_a_full_device_under_each_of_its_commits() {
         assert_eq!(fixture.holder("held"), Some(fixture.ours.clone()));
     }
 }
+
+/// A descriptor whose commit is gone can have named another project, so its row is nobody's beside a descriptor that can
+/// be read. It rejects a read that passes over the descriptor it cannot place.
+#[test]
+fn a_descriptor_whose_commit_is_missing_names_nobody() {
+    let fixture = Fixture::open();
+    let retained = request("source-evidence:unit", "unit");
+    fixture.store.ingest_artifact(retained).unwrap();
+    let mut published = Vec::new();
+    for id in ["first", "second"] {
+        let described =
+            fixture
+                .store
+                .commit(intent(&format!("source-descriptor:{id}")), |envelope| {
+                    published.push(describe(envelope, "unit", id, Some("ours"))?);
+                    Ok(String::new())
+                });
+        described.unwrap();
+    }
+    assert_eq!(fixture.holder("unit"), Some(fixture.ours.clone()));
+    let db = Connection::open(fixture.dir.path().join("kernel/kernel.sqlite")).unwrap();
+    db.pragma_update(None, "foreign_keys", "OFF").unwrap();
+    let lay = "UPDATE observations SET created_commit_seq=9999 WHERE object_id=?1";
+    assert_eq!(db.execute(lay, [&published[1]]), Ok(1));
+    assert_eq!(fixture.holder("unit"), None);
+}

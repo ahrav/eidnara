@@ -808,6 +808,18 @@ fn a_damaged_class_is_the_strictest_to_its_holder_and_nothing_to_another() {
             let lay = format!("UPDATE evidence_meta SET {column}={class}");
             assert_eq!(db.execute(&lay, []).unwrap(), 1);
         };
+        // An evidence id that is no text fails the read that has to know whose the row is, live or behind a purge.
+        let lay_id = |id: &str| {
+            let lay = format!("UPDATE evidence_meta SET evidence_id={id}");
+            assert_eq!(db.execute(&lay, []).unwrap(), 1);
+        };
+        let unread = || {
+            lay_id(DAMAGED);
+            let unread = store.artifact_egress_facts_for(&w, &handle, ArtifactDestination::Remote);
+            lay_id("'evidence-x'");
+            unread.unwrap_err().kind()
+        };
+        assert_eq!(unread(), ArtifactErrorKind::ReferenceUnavailable);
         lay(DAMAGED);
         let reason = if column == "sensitivity_class" {
             EligibilityDeniedReason::Secret
@@ -820,6 +832,7 @@ fn a_damaged_class_is_the_strictest_to_its_holder_and_nothing_to_another() {
         // No purge runs over a damaged class, so the damage comes behind it.
         lay("''");
         purge(&store, &handle);
+        assert_eq!(unread(), ArtifactErrorKind::ReferenceUnavailable);
         lay(DAMAGED);
         assert_eq!(read_by(&store, &x, &handle), TOMBSTONED, "{column}");
         assert_eq!(read_by(&store, &w, &handle), NOBODYS, "{column}");
@@ -870,6 +883,9 @@ fn an_ended_reference_governs_a_live_row_of_no_readable_holder() {
         assert_eq!(class_of(root.path(), "unnamed"), stored(OPEN));
         let open = (ArtifactEligibility::Allowed, Some(OPEN));
         assert_eq!(read_by(&store, &x, &handle), [open; 3]);
+        // A reader that names no project is answered by every row's class.
+        let of_all = store.artifact_egress_facts(&handle, ArtifactDestination::Remote);
+        assert_eq!(of_all.unwrap().stored_class, Some(class));
         let behind_it = read_by(&store, &w, &handle);
         assert_eq!(behind_it, governed);
         assert_eq!(behind_it[0].1, Some(class));
@@ -1286,6 +1302,13 @@ fn only_a_secret_found_in_stored_bytes_crosses_holders() {
     };
     let again = store.ingest_artifact_held_by(replayed.clone(), &x).unwrap();
     assert_eq!(again.digest, digest);
+    let tip = store.tip().unwrap();
+    let of_another = store.ingest_artifact_held_by(replayed.clone(), &w);
+    assert_eq!(
+        of_another.unwrap_err().kind(),
+        ArtifactErrorKind::ReferenceCommit
+    );
+    assert_eq!(store.tip().unwrap(), tip);
     let both = (Sensitivity::Secret, ProviderEgress::LocalOnly);
     let expected = [
         ("unnamed-old", SECRET_CLASS),
@@ -1301,8 +1324,21 @@ fn only_a_secret_found_in_stored_bytes_crosses_holders() {
         assert_eq!(class_of(root.path(), key), stored(class), "{key}");
     }
     let tip = store.tip().unwrap();
-    store.ingest_artifact_held_by(replayed, &x).unwrap();
+    store.ingest_artifact_held_by(replayed.clone(), &x).unwrap();
     assert_eq!(store.tip().unwrap(), tip);
+    // A row that comes behind the repeat is not of its receipt: the next one writes it, and it alone.
+    earlier(Some(&w), "w-late");
+    assert_eq!(class_of(root.path(), "w-late"), stored(OPEN));
+    changes(&store);
+    store.ingest_artifact_held_by(replayed.clone(), &x).unwrap();
+    let object = "evidence-object-w-late".to_owned();
+    let late = (object, "classify".to_owned(), Some(stored(SECRET_CLASS)));
+    assert_eq!(changes(&store), [late]);
+    // Sent with no holder, the same repeat owes each row its provider permission as well.
+    store.ingest_artifact(replayed).unwrap();
+    for (key, _) in expected {
+        assert_eq!(class_of(root.path(), key), stored(both), "{key}");
+    }
 
     // The digests agree here, so nothing was found in stored bytes.
     let shared = b"made-up bytes that a replay declares secret";

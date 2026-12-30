@@ -1266,9 +1266,9 @@ impl KernelStore {
     /// secret in the bytes stored. Every consumer of the tightened evidence has to
     /// see it, so it commits under the store's own reserved producer, which no
     /// caller intent may name, with a key derived from the replayed intent, the
-    /// resulting classes and the first row that is looser. A row that was tightened
-    /// is not looser under that class again, so a later tightening has a key of its
-    /// own, and a replayed receipt can only be one this path wrote for this one.
+    /// first row that is looser and the class it is owed. Once written, that row is
+    /// never owed that class again, so a later tightening has a key of its own, and
+    /// a replayed receipt can only be one this path wrote for this one.
     fn merge_replayed_classification_inner(
         &self,
         writer: &mut Connection,
@@ -1295,7 +1295,7 @@ impl KernelStore {
             tx.commit().map_err(|_| commit_error())?;
             merged
         };
-        let Some((first, ..)) = merged.looser.first() else {
+        let Some((first, _, (sensitivity, egress))) = merged.looser.first() else {
             return Ok(());
         };
         let outcome = merged.outcome(digest);
@@ -1303,8 +1303,8 @@ impl KernelStore {
             "classification",
             &format!(
                 "classify:{}:{}:{first}",
-                merged.sensitivity.as_str(),
-                merged.egress.as_str()
+                sensitivity.as_str(),
+                egress.as_str()
             ),
         );
         let receipt = commit_with_writer(

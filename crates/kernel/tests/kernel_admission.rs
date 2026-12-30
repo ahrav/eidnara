@@ -6646,6 +6646,45 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
             kernel::SurfaceVisibility::Hidden
         };
         assert_eq!(projected, expected, "{road}, projected");
+        if road == "own trigger" {
+            store
+                .commit(intent("replace"), |envelope| {
+                    envelope.record_admission(subject_request("ours", EventKind::MarkStale))?;
+                    Ok(String::new())
+                })
+                .unwrap();
+            let (_, committed) = store
+                .preview(far_deadline(), |preview| {
+                    let served = preview.served_rows_for(&["ours"], None)?;
+                    Ok(served["ours"].visibility(Surface::ExplicitSearch))
+                })
+                .unwrap();
+            assert_eq!(committed, projected, "{road}, committed");
+        }
+        // A support on the bytes that comes behind a snapshot does not reach the read at it. The record cites other
+        // evidence, so the read at the snapshot asks about it.
+        if road == "own trigger, left behind" {
+            let pinned = store.tip().unwrap();
+            store
+                .commit(intent("support"), |envelope| {
+                    let event = kernel::DecisionEventSpec {
+                        event_kind: "memory_reviewer_support".to_string(),
+                        payload: kernel::DecisionEventPayload {
+                            summary: "supported".to_string(),
+                        },
+                        evidence_id: Some("backing-evidence".to_string()),
+                        recorded_at: 1,
+                    };
+                    envelope.append_decision_event("decision-ours", event)?;
+                    Ok(String::new())
+                })
+                .unwrap();
+            assert_eq!(served(), [true, false], "a support on the bytes");
+            assert!(
+                served_ids_at(&store, pinned).contains("ours"),
+                "ahead of the support"
+            );
+        }
     }
 }
 

@@ -212,14 +212,14 @@ impl ArtifactFacts<'_> {
         destination: ArtifactDestination,
     ) -> Result<ArtifactEgressFacts, KernelError> {
         match self {
-            Self::OfEveryHolder => egress_facts_tx(tx, digest, destination, None, false),
-            Self::Of(asker) => egress_facts_tx(tx, digest, destination, Some(asker), false),
+            Self::OfEveryHolder => egress_facts_tx(tx, digest, destination, None),
+            Self::Of(asker) => egress_facts_tx(tx, digest, destination, Some(asker)),
             Self::Judged(asker) => {
                 // Rows, live and ended, that allow the bytes to a local reader allow them by any part of the rows and by
                 // none, so whose they are is not read. This is the read behind each memory served, and a holder costs more than the
                 // rest of it.
                 if destination == ArtifactDestination::Local {
-                    let facts = egress_facts_tx(tx, digest, destination, None, true)?;
+                    let facts = egress_facts_tx(tx, digest, destination, None)?;
                     if facts.eligibility == ArtifactEligibility::Allowed {
                         return Ok(ArtifactEgressFacts {
                             stored_class: None,
@@ -227,20 +227,19 @@ impl ArtifactFacts<'_> {
                         });
                     }
                 }
-                egress_facts_tx(tx, digest, destination, Some(asker), false)
+                egress_facts_tx(tx, digest, destination, Some(asker))
             }
         }
     }
 }
 
-/// The facts over the live rows that `asker` counts among its own, or with none over every holder's live rows, with
-/// `ended_too` over the ended ones as well.
+/// The facts over the live rows that `asker` counts among its own, and with none over every holder's rows, the ended ones
+/// too where one is live.
 fn egress_facts_tx(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
     destination: ArtifactDestination,
     asker: Option<&ProjectScope>,
-    ended_too: bool,
 ) -> Result<ArtifactEgressFacts, KernelError> {
     let tombstoned = tx
         .query_row_cached(
@@ -263,11 +262,12 @@ fn egress_facts_tx(
     let mut statement = tx
         .prepare_cached(
             "SELECT evidence_id,sensitivity_class,provider_egress_class FROM evidence_meta
-             WHERE artifact_digest=?1 AND (?2 OR invalidated_commit_seq IS NULL)",
+             WHERE artifact_digest=?1 AND (invalidated_commit_seq IS NULL OR ?2 OR ?3 AND EXISTS(
+                SELECT 1 FROM evidence_meta WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL))",
         )
         .map_err(map_sqlite)?;
     let mut rows = statement
-        .query(params![digest, tombstoned || ended_too])
+        .query(params![digest, tombstoned, asker.is_none()])
         .map_err(map_sqlite)?;
     let mut stored_class: Option<(Sensitivity, ProviderEgress)> = None;
     let mut rests_on_nobodys = false;
