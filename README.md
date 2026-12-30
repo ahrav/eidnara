@@ -1125,7 +1125,7 @@ a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's
 `payload_dir` that the manifest names; it checks no sum, so check the file against the manifest's `build.sha256` first.
 A build later than this suite may add answer members, which the suite fails as it stands. For such a build ask the
 provider for a client's reading (`BuildProvider::read_as_a_client`, which the tag `contract-release-1` does not hold);
-the report then lists the first member of each answer line that the suite does not know.
+the report then lists the first member or word of each answer line that the suite does not know.
 
 A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
 `contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
