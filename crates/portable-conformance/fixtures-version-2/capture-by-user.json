@@ -1,0 +1,13 @@
+{
+  "name": "the words of a part that the user typed, quoted as the user's, are stored as what the user stated, beside parts of the assistant and of a tool",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta it is"}, {"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-first-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "taken"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "paper", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}
