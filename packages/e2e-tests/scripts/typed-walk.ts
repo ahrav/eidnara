@@ -491,19 +491,24 @@ async function readByTools(dataDir: string, directory: string, query: string): P
 /** The most that is read of a task's output, which is more than a result at the contract's bounds. */
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
-/** What `stream` gives until `isDone`, its end, the bound, or the end of the wait for it. The latter three may cut it. */
+/** What `stream` gives until `isDone` of its last lines, its end, the bound, or the end of the wait for it, which can cut it. */
 async function read(stream: Readable, isDone = (_: string) => false): Promise<string> {
-    let text = "";
+    const chunks: string[] = [];
+    // Each look is at what is new and at the longest line that it can end, so the work stays linear in the output.
+    let tail = "";
+    let length = 0;
     stream.setEncoding("utf8");
     try {
         for await (const chunk of stream) {
-            text += chunk;
-            if (isDone(text) || text.length > MAX_OUTPUT) break;
+            chunks.push(chunk);
+            tail = tail.slice(-8_192) + chunk;
+            length += chunk.length;
+            if (isDone(tail) || length > MAX_OUTPUT) break;
         }
     } catch (error) {
-        text += `\n${error}`;
+        chunks.push(`\n${error}`);
     }
-    return text;
+    return chunks.join("");
 }
 
 const isHalfWay = (said: string): boolean => /^resumed_task: half way; .*\n/m.test(said);
