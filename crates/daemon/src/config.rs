@@ -669,6 +669,8 @@ pub struct TierConfig {
     warning: Option<String>,
     /// A warning for each key that `value` held more than once, up to [`TOLD_REPEATS`].
     repeated_keys: Vec<String>,
+    /// Why the list of transient tools cannot be read where `value` held it, or its block, more than once.
+    repeated_list: Option<&'static str>,
     /// On a held document, when the lookup by which a route's load first found its file gone began and ended; see [`Admitted::misses_file`]. On the tier a load answers with, any value only keeps that tier from replacing an admission: it is a held document that stands in for its file, or a file found ahead of a miss. Whatever sets this clears `settled`, so the next load reads the file again.
     missed: Option<(Instant, Instant)>,
 }
@@ -687,6 +689,9 @@ impl TierConfig {
         if self.is_absent() {
             return Ok(TransientTools::default());
         }
+        if let Some(cause) = self.repeated_list {
+            return Err(cause.to_owned());
+        }
         // A file that could not be looked up can have a value that a file beside it gave.
         TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
     }
@@ -697,6 +702,12 @@ impl TierConfig {
             Ok(own) => effective.transient_tools.add(&own),
             Err(cause) => {
                 effective.transient_tools = TransientTools::every();
+                // Where the line names a list that stands twice, the warning on the same key goes.
+                if self.repeated_list.is_some() {
+                    let repeats = transient::REPEATED_LIST
+                        .map(|cause| format!("config file {}: {cause}.", self.shown));
+                    warnings.retain(|told| !repeats.iter().any(|repeat| told.starts_with(repeat)));
+                }
                 warnings.insert(0, transient::unread_line(&self.shown, &cause));
             }
         }
@@ -2403,15 +2414,17 @@ fn read_tier_cached(
     cache.path = path.to_path_buf();
     cache.shown = shown.to_string();
     cache.repeated_keys.clear();
+    cache.repeated_list = None;
     (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path, link) {
         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
-            Ok(TierDocument(value, repeated)) => {
+            Ok(TierDocument(value, repeated, list)) => {
                 let told = |key: String| {
                     format!(
                         "config file {shown}: {key} stands more than once. Only the last one counts, and nothing of the others does."
                     )
                 };
                 cache.repeated_keys = repeated.into_iter().map(told).collect();
+                cache.repeated_list = list.cause;
                 (Some(value), Some(stamp), None)
             }
             Err(error) => (
@@ -3601,8 +3614,9 @@ const TOLD_REPEATS: usize = 8;
 /// A tier's document, read as a `Value` parse reads it but for an object with the key [`RAW_VALUE_TOKEN`]. That parse can
 /// take such an object for the document in its string, which no other reader of the file does, so it fails here. Beside
 /// the value stand the pointers of the keys that an object of it held more than once. A document that a later one of the
-/// same key replaced is left out, as in `repeatedKeyPaths` of the plugins.
-struct TierDocument(Value, Vec<String>);
+/// same key replaced is left out, as in `repeatedKeyPaths` of the plugins. The user's list of transient tools is looked
+/// for beside those pointers, which are bounded in number and join the names as they stand.
+struct TierDocument(Value, Vec<String>, transient::ListRepeats);
 
 impl<'de> serde::Deserialize<'de> for TierDocument {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -3612,7 +3626,7 @@ impl<'de> serde::Deserialize<'de> for TierDocument {
 
 impl<T: Into<Value>> From<T> for TierDocument {
     fn from(value: T) -> Self {
-        Self(value.into(), Vec::new())
+        Self(value.into(), Vec::new(), transient::ListRepeats::default())
     }
 }
 
@@ -3651,12 +3665,12 @@ impl<'de> serde::de::Visitor<'de> for TierVisitor {
 
     fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<TierDocument, A::Error> {
         let (mut items, mut repeated) = (Vec::new(), Vec::new());
-        while let Some(TierDocument(item, keys)) = seq.next_element()? {
+        while let Some(TierDocument(item, keys, _)) = seq.next_element()? {
             let room = TOLD_REPEATS - repeated.len();
             repeated.extend(below(items.len(), keys).take(room));
             items.push(item);
         }
-        Ok(TierDocument(items.into(), repeated))
+        Ok(TierDocument(items.into(), repeated, Default::default()))
     }
 
     fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<TierDocument, A::Error> {
@@ -3669,18 +3683,20 @@ impl<'de> serde::de::Visitor<'de> for TierVisitor {
                     "the key {RAW_VALUE_TOKEN}, which the parser keeps for itself,"
                 )));
             }
-            let TierDocument(value, keys) = map.next_value()?;
-            inside.insert(key.clone(), keys);
+            let TierDocument(value, keys, list) = map.next_value()?;
+            inside.insert(key.clone(), (keys, list));
             if object.insert(key.clone(), value).is_some() {
                 own.insert(key);
             }
         }
-        let inside = inside.into_iter().flat_map(|(key, keys)| below(key, keys));
+        let block = inside.get("retention").map(|(_, list)| list);
+        let list = transient::ListRepeats::of(&own, block);
+        let inside = (inside.into_iter()).flat_map(|(key, (keys, _))| below(key, keys));
         let own = own
             .into_iter()
             .flat_map(|key| below(key, vec![String::new()]));
         let repeated = own.chain(inside).take(TOLD_REPEATS).collect();
-        Ok(TierDocument(object.into(), repeated))
+        Ok(TierDocument(object.into(), repeated, list))
     }
 }
 

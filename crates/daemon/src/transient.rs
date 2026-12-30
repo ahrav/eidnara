@@ -623,6 +623,35 @@ fn is_admissible(entry: &str) -> bool {
         && !crate::config::has_variable_reference(entry)
 }
 
+/// The causes of [`ListRepeats`], the block's first.
+pub(crate) const REPEATED_LIST: [&str; 2] = [
+    "/retention stands more than once",
+    "/retention/transient_tools stands more than once",
+];
+
+/// What an object of a file repeats of the user's list and its block. A file is read from the inside out, so each object
+/// tells the one around it whether it holds `transient_tools` more than once itself.
+#[derive(Default)]
+pub(crate) struct ListRepeats {
+    list: bool,
+    /// Why the list cannot be read, where the object is the whole file.
+    pub(crate) cause: Option<&'static str>,
+}
+
+impl ListRepeats {
+    /// `own` holds the keys that the object repeats, and `block` what its last `retention` told.
+    pub(crate) fn of(own: &BTreeSet<String>, block: Option<&Self>) -> Self {
+        let [block_cause, list_cause] = REPEATED_LIST;
+        let of_list = block.filter(|block| block.list).map(|_| list_cause);
+        let of_block = own.contains("retention").then_some(block_cause);
+        let list = own.contains("transient_tools");
+        Self {
+            list,
+            cause: of_block.or(of_list),
+        }
+    }
+}
+
 /// The warning on a user's file at `path` whose list cannot be read. The plugins write the same words from their own
 /// read of the file (`takeUnreadTransientTools` in `config/transient-tools.ts`).
 pub(crate) fn unread_line(path: impl std::fmt::Display, cause: &str) -> String {

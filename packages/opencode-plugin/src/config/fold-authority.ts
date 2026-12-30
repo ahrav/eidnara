@@ -236,11 +236,20 @@ export function readTierFile(
 /** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */
 const TOLD_REPEATS = 8;
 
-/** Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. */
-function repeatedKeyWarnings(rawText: string): string[] {
-    const keys = repeatedKeyPaths(parseJsoncTree(rawText)).map((path) =>
-        redactConfigIssuePath(path).join("."),
-    );
+/** Whether `path` is that of the user's list of transient tools or of its block. */
+export function isTransientListPath(path: readonly (string | number)[]): boolean {
+    const [block, key = "transient_tools", ...rest] = path;
+    return block === "retention" && key === "transient_tools" && rest.length === 0;
+}
+
+/**
+ * Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. In
+ * the user's own file the line on an unread list names a repeated list (`takeUnreadTransientTools`), so none stands here.
+ */
+function repeatedKeyWarnings(rawText: string, isUsersOwn = false): string[] {
+    const keys = repeatedKeyPaths(parseJsoncTree(rawText))
+        .filter((path) => !(isUsersOwn && isTransientListPath(path)))
+        .map((path) => redactConfigIssuePath(path).join("."));
     return [...new Set(keys)]
         .slice(0, TOLD_REPEATS)
         .map(
@@ -293,7 +302,7 @@ export function screenUserTier(rawText: string): {
         };
     }
     let text = rawText;
-    const warnings = repeatedKeyWarnings(rawText);
+    const warnings = repeatedKeyWarnings(rawText, true);
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         if (warning !== undefined) warnings.push(warning);

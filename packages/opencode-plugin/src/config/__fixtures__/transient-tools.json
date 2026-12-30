@@ -202,6 +202,46 @@
             "name": "a key in the block that no plugin's parser hands on",
             "user": "{\"retention\":{\"__proto__\":1,\"transient_tools\":[\"vault\"]}}",
             "cause": "/retention holds a key that the schema does not hold"
+        },
+        {
+            "name": "the block twice, each with a list, so that the last alone would keep the first one's tool",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"]}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the block twice, the list in the first",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the list twice in one block",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_tools\":[]}}",
+            "cause": "/retention/transient_tools stands more than once"
+        },
+        {
+            "name": "the block twice behind eight other keys that stand twice",
+            "user": "{\"compaction\":{},\"compaction\":{},\"context_researcher\":{},\"context_researcher\":{},\"contradiction_candidates\":{},\"contradiction_candidates\":{},\"disabled_hooks\":[],\"disabled_hooks\":[],\"history_summarizer\":{},\"history_summarizer\":{},\"language\":\"fr\",\"language\":\"fr\",\"memory\":{},\"memory\":{},\"memory_reviewer\":{},\"memory_reviewer\":{},\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"]}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the list twice behind eight other keys that stand twice",
+            "user": "{\"compaction\":{},\"compaction\":{},\"context_researcher\":{},\"context_researcher\":{},\"contradiction_candidates\":{},\"contradiction_candidates\":{},\"disabled_hooks\":[],\"disabled_hooks\":[],\"history_summarizer\":{},\"history_summarizer\":{},\"language\":\"fr\",\"language\":\"fr\",\"memory\":{},\"memory\":{},\"memory_reviewer\":{},\"memory_reviewer\":{},\"retention\":{\"transient_tools\":[\"vault\"],\"transient_tools\":[\"ledger\"]}}",
+            "cause": "/retention/transient_tools stands more than once"
+        },
+        {
+            "name": "the block twice, the second written with an escape",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"reten\\u0074ion\":{\"transient_tools\":[\"ledger\"]}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the block twice, and in the last one the list twice and no array, of which the block's cause alone is told",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"],\"transient_tools\":\"vault\"}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the list twice, the last no array",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_tools\":\"vault\"}}",
+            "cause": "/retention/transient_tools stands more than once"
         }
     ]
 }

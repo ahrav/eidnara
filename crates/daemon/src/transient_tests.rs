@@ -703,31 +703,74 @@ fn load(home: &Path, user: &str, project: &Path) -> (Arc<DaemonConfig>, Vec<Stri
 }
 
 /// A project's list changes nothing, whatever it names, beside a user's list and without one, and draws one warning. A
-/// key that a project can set would add its tool, or take the user's off.
+/// key that a project can set would add its tool, or take the user's off. Its block twice is the project's own slip, told
+/// as that of any other key: the rule of the user's file would list every tool there.
 #[test]
 fn a_projects_file_cannot_name_a_transient_tool() {
     let project = tempfile::tempdir().unwrap();
     std::fs::create_dir(project.path().join(".eidnara")).unwrap();
-    for theirs in [json!([LEDGER]), json!([]), json!("vault")] {
-        let text = json!({ "retention": { "transient_tools": theirs } }).to_string();
-        std::fs::write(project.path().join(".eidnara/eidnara.jsonc"), text).unwrap();
+    let ignored =
+        "ignoring /retention/transient_tools from project tier; setting is user-tier only";
+    let twice = "config file .eidnara/eidnara.jsonc of the bound project: /retention stands more than once. Only the last one counts, and nothing of the others does.";
+    for (theirs, told) in [
+        (
+            r#"{"retention":{"transient_tools":["mcp__made__ledger"]}}"#,
+            &[ignored][..],
+        ),
+        (r#"{"retention":{"transient_tools":[]}}"#, &[ignored]),
+        (r#"{"retention":{"transient_tools":"vault"}}"#, &[ignored]),
+        (
+            r#"{"retention":{"transient_tools":["mcp__made__ledger"]},"retention":{"transient_tools":[]}}"#,
+            &[ignored, twice],
+        ),
+    ] {
+        std::fs::write(project.path().join(".eidnara/eidnara.jsonc"), theirs).unwrap();
         for (user, own) in [
             (
                 r#"{ "retention": { "transient_tools": ["vault"] } }"#,
                 listed(&[VAULT]),
             ),
             ("{}", TransientTools::default()),
+            // The user's own block twice takes the warning on the user's key and leaves the project's.
+            (
+                r#"{"retention":{},"retention":{}}"#,
+                TransientTools::every(),
+            ),
         ] {
             let home = tempfile::tempdir().unwrap();
             let (config, warnings) = load(home.path(), user, project.path());
             assert_eq!(config.transient_tools, own, "{user} under {theirs}");
-            assert_eq!(
-                warnings,
-                [
-                    "ignoring /retention/transient_tools from project tier; setting is user-tier only"
-                ]
+            let (line, rest) = warnings.split_at(usize::from(own == TransientTools::every()));
+            assert_eq!(rest, told, "{user} under {theirs}");
+            let of_the_block = ": /retention stands more than once, so ";
+            assert!(
+                line.iter().all(|line| line.contains(of_the_block)),
+                "{line:?}"
             );
         }
+    }
+}
+
+/// A key at the top whose own name is `retention/transient_tools` is not the list, though a pointer that joins the
+/// names reads the same: a reader that compares those would list every tool under the first file. Under the second the
+/// list cannot be read for another cause, and the key's own warning stays: it goes with a list that stands twice alone.
+#[test]
+fn a_repeated_key_that_is_named_like_the_lists_path_is_not_the_list() {
+    // The same names at another depth are not the list either.
+    let elsewhere = r#""transient_tools":1,"transient_tools":2,"own":{"retention":1,"retention":2,"transient_tools":1,"transient_tools":2}"#;
+    let key = r#""retention/transient_tools":1,"retention/transient_tools":2"#;
+    for (list, tools) in [
+        (r#"["vault"]"#, listed(&[VAULT])),
+        (r#""vault""#, TransientTools::every()),
+    ] {
+        let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let user = format!(r#"{{{key},{elsewhere},"retention":{{"transient_tools":{list}}}}}"#);
+        let (config, warnings) = load(home.path(), &user, project.path());
+        assert_eq!(config.transient_tools, tools, "{user}");
+        let is_told = |words: &str| warnings.iter().any(|warning| warning.contains(words));
+        let of_the_key = ": /retention/transient_tools stands more than once. Only the last one";
+        assert!(is_told(of_the_key), "{warnings:?}");
+        assert!(!is_told("stands more than once, so "), "{warnings:?}");
     }
 }
 
@@ -762,7 +805,7 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
                 .replace("{cause}", cause)
         });
         let named: Vec<&String> = (warnings.iter())
-            .filter(|warning| warning.contains("transient"))
+            .filter(|warning| warning.contains("transient") || warning.contains("retention"))
             .collect();
         assert_eq!(
             named,
@@ -770,6 +813,12 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
             "{name}: {warnings:?}"
         );
         assert_eq!(warnings.first(), line.as_ref(), "{name}");
+        // The line takes the place of the warning on its own key alone.
+        let on_another = warnings.iter().filter(|warning| {
+            warning.contains(": /compaction stands more than once. Only the last one counts")
+        });
+        let repeats_another = row["user"].as_str().unwrap().contains(r#""compaction""#);
+        assert_eq!(on_another.count(), usize::from(repeats_another), "{name}");
     }
 }
 
@@ -867,6 +916,15 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             none(),
         ),
         ("{".to_owned(), None, every(), every(), none()),
+        // The block twice, of which the last lists nothing: a reader of the last one alone would hold no list here.
+        (
+            r#"{"retention":{"transient_tools":["vault"]},"retention":{"transient_tools":[]}}"#
+                .to_owned(),
+            None,
+            every(),
+            every(),
+            none(),
+        ),
         (
             beside("compaction", json!({ "enabled": "no" })),
             None,

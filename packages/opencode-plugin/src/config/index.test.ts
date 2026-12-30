@@ -2823,6 +2823,11 @@ describe("transient-tools fixture", () => {
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
             expect(warnings.join(), row.name).not.toContain("tool.txt");
+            // The line takes the place of the warning on its own key alone.
+            const onAnother = warnings.filter((warning) =>
+                warning.includes(": compaction stands more than once. Only the last one counts"),
+            );
+            expect(onAnother, row.name).toHaveLength(row.user.includes('"compaction"') ? 1 : 0);
             const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
             const named = warnings.filter((warning) => /retention|transient/.test(warning));
             expect(named, row.name).toEqual(
@@ -2836,6 +2841,20 @@ describe("transient-tools fixture", () => {
         }
     });
 
+    // Rejects a look at the last part of a path alone, and one that takes what lies inside the list for the list.
+    it("a key of the same name at another depth is not the list", () => {
+        for (const [user, first] of [
+            [
+                '{"cache_ttl":{"default":"5m","retention":"5m","retention":"1h"}}',
+                ": cache_ttl.<key> stands more than once. Only the last one counts",
+            ],
+            ['{"retention":{"transient_tools":[{"a":1,"a":2}]}}', ": entry 1 of /retention"],
+        ] as const) {
+            const { config } = loadDetailedWithTierFiles({ "eidnara.jsonc": user }, {});
+            expect(config.configWarnings?.[0], user).toContain(first);
+        }
+    });
+
     it("a file that parses and is not UTF-8 is none that the daemon reads", () => {
         const text = '{ "language": "fr" } // r\u00e9glages';
         const { config } = loadDetailedWithTierFiles(
@@ -2845,14 +2864,30 @@ describe("transient-tools fixture", () => {
         expect(config.configWarnings?.[0]).toContain("every tool's result is transient");
     });
 
-    it("a project's list draws the project's warning alone, also where it cannot be read", () => {
-        for (const list of ['["vault"]', '"vault"']) {
-            const project = `{ "retention": { "transient_tools": ${list} } }`;
+    it("a project's list draws the project's warnings alone, also where it cannot be read", () => {
+        // Rejects the rule of the user's file for a project's, and a project's repeat that nobody tells of.
+        const block = '{ "transient_tools": ["vault"] }';
+        for (const [user, project, isTwice] of [
+            ["{}", `{ "retention": ${block} }`, false],
+            ["{}", '{ "retention": { "transient_tools": "vault" } }', false],
+            [
+                '{ "retention": { "transient_tools": ["ledger"] } }',
+                `{ "retention": ${block}, "retention": ${block} }`,
+                true,
+            ],
+        ] as const) {
             const { config } = loadDetailedWithTierFiles(
-                { "eidnara.jsonc": "{}" },
+                { "eidnara.jsonc": user },
                 { "eidnara.jsonc": project },
             );
-            expect(config.configWarnings, list).toEqual([
+            expect(config.retention?.transient_tools, project).toEqual(
+                isTwice ? ["ledger"] : undefined,
+            );
+            const repeat = expect.stringMatching(
+                /^\[project config\] \/.*\/eidnara\.jsonc: retention stands more than once\. Only the last one counts, and nothing of the others does\.$/,
+            );
+            expect(config.configWarnings, project).toEqual([
+                ...(isTwice ? [repeat] : []),
                 "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
             ]);
         }
