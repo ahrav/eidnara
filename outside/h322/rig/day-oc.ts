@@ -381,6 +381,16 @@ async function awaitFold(): Promise<void> {
     }
     note(`await-fold: no fold within ${limit} ms${killedAt === undefined ? "" : ` (${Date.now() - t0 - killedAt} ms behind the kill)`}; the request still carries a listed result`);
 }
+interface Row { info?: { id?: string; role?: string }; parts?: Array<{ type?: string; text?: string }> }
+/** An undo in OpenCode to the typed line that asked for the probes 5 to 8, and another line in its place (H322_STEPBACK=1): the session no longer holds what Eidnara has folded. */
+async function stepBack(): Promise<void> {
+    const rows = (await h.listMessages(sessionId)) as Row[];
+    const row = rows.find((item) => item.info?.role === "user" && (item.parts ?? []).some((part) => part.type === "text" && (part.text ?? "").includes("Run probes 5 to 8.")));
+    if (!row?.info?.id) throw new Error("no message of the line for the probes 5 to 8");
+    await h.revertMessage(sessionId, row.info.id);
+    note(`step-back: undo to the line of the probes 5 to 8 (${rows.length} messages before it, ${((await h.listMessages(sessionId)) as Row[]).length} listed behind it), and another line in its place`);
+    await turn("Another way from here, an edit of the earlier line.");
+}
 const day: Array<[string, () => Promise<void>]> = [
     ["plant-1", () => plant(1, 4)],
     ["plant-2", () => plant(5, 8)],
@@ -393,6 +403,7 @@ const day: Array<[string, () => Promise<void>]> = [
     ["quote", () => turn("Quote what the probes said.", 2_000, `The probes said: ${words("l", "q", [1, 2, 3])}.`)],
     ["memory", () => calls("Store a memory about the probes.", "eidnara_memory", [{ action: "create", content: `Probe memo: ${words("l", "m", [1, 2, 3])}.`, category: "PROJECT_RULES" }], () => `toolu_h322_m1_${(round += 1)}`, "Stored.")],
     ["search", () => calls("Search for what the probes said.", "eidnara_search", [{ query: `${words("l", "k", [1, 2])} probe memo` }], () => `toolu_h322_k1_${(round += 1)}`, "Searched.")],
+    ...(process.env.H322_STEPBACK === "1" ? [["step-back", stepBack] as [string, () => Promise<void>]] : []),
     ["restart", restartBoth],
     ["fork", async () => {
         const done = await client().session.fork({ path: { id: sessionId }, body: {} });

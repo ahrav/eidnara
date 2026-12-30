@@ -1,0 +1,17 @@
+so001 oj0001 none
+so002 oj0002 none
+so003 oj0003 T:ms:20:10
+so004 oj0004 T:ms:20:40
+so005 oj0005 T:ms:21:10
+so006 oj0006 T:req:28
+so007 oj0007 T:req:29
+so008 oj0008 T:req:30
+so009 oj0009 P:ms:20:10
+so010 oj0010 P:ms:20:50
+so011 oj0011 P:req:28
+so012 oj0012 P:req:29
+so013 oj0013 B:req:28
+so014 oj0014 D:pw:2500
+so015 oj0015 D:pw:2700
+so016 oj0016 D:pw:2900
+so017 oj0017 D:pw:3100

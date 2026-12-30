@@ -23,7 +23,7 @@ for (const dir of process.argv.slice(2)) {
 }
 const ARMS = ["L", "Lw", "H", "U"];
 const ARM_SAYS: Record<string, string> = { L: "listed, Eidnara folds", Lw: "listed, Eidnara folds, window of 200,000 tokens", H: "listed, the harness folds", U: "nothing listed (control)" };
-const PRE = ["start", "plant-1", "plant-2", "plain", "fail-bash", "quiet", "scan-planted", "fold", "quote", "memory", "search", "restart", "fork", "plant-3", "scan-before-edit"];
+const PRE = ["start", "plant-1", "plant-2", "plain", "fail-bash", "quiet", "scan-planted", "fold", "quote", "memory", "search", "step-back", "restart", "fork", "plant-3", "scan-before-edit"];
 const EDIT = ["list-off", "list-on", "scan-before-compact"];
 /** The class of a scan: at a kill before the list's edit, at a kill behind it, or one of the day's own scans. */
 function classOf(at: string): string {

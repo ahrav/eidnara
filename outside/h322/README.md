@@ -41,6 +41,8 @@ started again; then every byte that any of them wrote is searched.
   Bedrock peer of `packages/e2e-tests/src/bedrock-peer/`; `H322_PI_INSTALL` names the directory (mode 0700) that
   keeps the closure's install between cells. There `R:<act>` has the peer keep the summarizer's request back and
   ends the daemon with the child in flight, and `M:<act>` ends the child itself.
+- `H322_STEPBACK=1` adds a rewrite of the session's history behind the search: in Pi a step back in the tree to the
+  typed line of the probes 5 to 8 and another line from there, in OpenCode an undo to that line and another line.
 - `table.ts`: the tables over the reports.
 - `run-batch.sh`: runs a list of cells, each under `env -i` with `HOME`, `TMPDIR` and the XDG directories inside the
   cell's own directory, and removes the directory behind the day.

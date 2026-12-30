@@ -57,6 +57,14 @@ export default function (pi) {
         parameters: { type: "object", properties: { n: { type: "number" } }, required: ["n"] },
         async execute(_id, params) { return { content: [{ type: "text", text: textOf("u:" + params.n) }], details: detailOf("u", params.n) }; },
     });
+    pi.registerCommand("h322-tree", {
+        description: "Go back to the entry that the argument names, with no summary.",
+        handler: async (args, ctx) => {
+            await ctx.waitForIdle();
+            const result = await ctx.navigateTree(String(args).trim(), { summarize: false });
+            ctx.ui.notify("h322-tree: " + JSON.stringify(result), "info");
+        },
+    });
 }
 `,
 );
@@ -530,6 +538,18 @@ async function awaitFold(): Promise<void> {
     }
     note(`await-fold: no fold within ${limit} ms${killedAt === undefined ? "" : ` (${Date.now() - t0 - killedAt} ms behind the kill)`}; the request still carries a listed result`);
 }
+interface Entry { id: string; type: string; message?: { role?: string; content?: unknown } }
+/** A step back in Pi's tree, with no summary, to the typed line that asked for the probes 5 to 8, and another line from there (H322_STEPBACK=1): the branch no longer holds what Eidnara has folded. */
+async function stepBack(): Promise<void> {
+    const { entries, leafId: before } = await command<{ entries: Entry[]; leafId: string }>("get_entries");
+    const entry = entries.find((item) => item.type === "message" && item.message?.role === "user" && JSON.stringify(item.message.content ?? "").includes("Run probes 5 to 8."));
+    if (!entry) throw new Error("no entry of the line for the probes 5 to 8");
+    await command("prompt", { message: `/h322-tree ${entry.id}` });
+    await Bun.sleep(500);
+    const after = (await command<{ leafId: string }>("get_entries")).leafId;
+    note(`step-back: back to the line of the probes 5 to 8 (${entry.id}); the leaf moved: ${before !== after}`);
+    await turn("Another way from here.");
+}
 const day: Array<[string, () => Promise<void>]> = [
     ["plant-1", () => plant(1, 4)],
     ["plant-2", async () => { await plant(5, 8); await refreshSession(); }],
@@ -542,6 +562,7 @@ const day: Array<[string, () => Promise<void>]> = [
     ["quote", () => turn("Quote what the probes said.", 2_000, `The probes said: ${words("l", "q", [1, 2, 3])}.`)],
     ["memory", () => calls("Store a memory about the probes.", "eidnara_memory", [{ action: "create", content: `Probe memo: ${words("l", "m", [1, 2, 3])}.`, category: "PROJECT_RULES" }], () => `toolu_h322_m1_${(round += 1)}`, "Stored.")],
     ["search", () => calls("Search for what the probes said.", "eidnara_search", [{ query: `${words("l", "k", [1, 2])} probe memo` }], () => `toolu_h322_k1_${(round += 1)}`, "Searched.")],
+    ...(process.env.H322_STEPBACK === "1" ? [["step-back", stepBack] as [string, () => Promise<void>]] : []),
     ["restart", restartBoth],
     ["fork", async () => { const before = sessionFile; await command("clone"); await refreshSession(); note(`fork: the session file changed: ${before !== sessionFile}`); await turn("A turn in the fork."); }],
     ["plant-3", () => plant(9, N)],
