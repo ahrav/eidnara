@@ -491,7 +491,11 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
             };
         }
         visibilityChanged = preview.visibility_changes;
-        if (preview.visibility_changes && !args.confirmed) {
+        // A mark that a named person types on a memory of the project's changes it for every session of the project,
+        // so it is asked about also where it changes no surface, as on a note that the memory tool wrote.
+        const reachesOthers =
+            wayBack.reach !== undefined && preview.disposition !== preview.previous_disposition;
+        if ((preview.visibility_changes || reachesOthers) && !args.confirmed) {
             const isGone = () => input.isCancelled?.() || input.signal?.aborted;
             const listed = isGone() ? undefined : await input.readListed?.().catch(() => undefined);
             if (isGone()) return refused("preview", { kind: "cancelled" }, earlier);
@@ -604,10 +608,15 @@ export function formatMemoryMarkConfirmation(
     listed?: string,
     { noWayBack, reach }: BehindMark = {},
 ): string {
+    const delta = formatVisibilityDelta(preview);
+    const marked = `${preview.event} on ${markableId(preview.object_id)}`;
+    const moved = `(${preview.previous_disposition} -> ${preview.disposition})`;
     return [
         ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
-        `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
-        formatVisibilityDelta(preview),
+        // A mark on a memory that the search alone is served changes its disposition and no surface.
+        ...(delta === ""
+            ? [`${marked} changes its mark ${moved} and no surface that serves it.`]
+            : [`${marked} changes what is served ${moved}:`, delta]),
         ...(noWayBack ? ["", NO_WAY_BACK] : []),
         ...(reach === undefined ? [] : [reach]),
     ].join("\n");

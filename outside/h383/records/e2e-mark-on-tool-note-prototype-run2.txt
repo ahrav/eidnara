@@ -1,0 +1,9 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/named-person-mark-on-tool-note-pi.test.ts:
+(pass) a named person's mark on a note of the project's > asks before it writes, and says in the question that the mark holds for every session of the project [1045.16ms]
+
+ 1 pass
+ 0 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [3.46s]

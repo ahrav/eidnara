@@ -11,6 +11,7 @@
 //      or {"project": dir, "session": id, "kind": "mark", "line": "mark_stale mem_... --yes"}
 //      or {"project": dir, "session": id, "kind": "list", "words": ["..."], "page": 1}
 //      or {"project": dir, "session": id, "kind": "show", "objectId": "mem_..."}
+//      or {"kind": "wait", "ms": n}, which holds the process, and with it its open route, for that long
 // One JSON line an answer on standard output. A new process is the plugin's process started again.
 const REPO = "/data/tsw/checkout/packages/opencode-plugin/src";
 const { kernelClientResolver, disconnectKernelTransports } = await import(`${REPO}/hooks/context/kernel-transport.ts`);
@@ -28,6 +29,7 @@ setHarness(harness as "pi" | "opencode");
 if (principal !== "-") configurePrincipal({ name: principal, file: "/rig/eidnara.jsonc", readAtMs: Date.now() });
 const resolver = kernelClientResolver({ host: { connection_file: connectionFile } });
 const actor = harness === "pi" ? "agent:pi" : "agent:opencode";
+const startedAt = Date.now();
 for (const step of JSON.parse(stepsJson) as Record<string, any>[]) {
     const client = resolver({ sessionId: step.session, projectRoot: step.project });
     let line: Record<string, unknown>;
@@ -76,11 +78,14 @@ for (const step of JSON.parse(stepsJson) as Record<string, any>[]) {
         } else if (step.kind === "show") {
             const shown = await show.renderMemoryShow(client, step.project, step.objectId);
             line = { show: shown?.text ?? null };
+        } else if (step.kind === "wait") {
+            await new Promise((resolve) => setTimeout(resolve, step.ms));
+            line = { waited: step.ms };
         } else line = { threw: `unknown kind ${String(step.kind)}` };
     } catch (error) {
         line = { threw: String(error) };
     }
-    console.log(JSON.stringify({ label: step.label, ...line }));
+    console.log(JSON.stringify({ label: step.label, atMs: Date.now() - startedAt, ...line }));
 }
 disconnectKernelTransports();
 process.exit(0);

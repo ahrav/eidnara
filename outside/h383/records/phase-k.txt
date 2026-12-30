@@ -1,0 +1,24 @@
+# Phase K: a write whose answer is lost (the daemon this rig started is stopped with SIGSTOP while the call is out, then continued), and the same call again (build 33bded449b, 2026-12-30T23:34:22Z)
+count before: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## K0-warm-route
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-k1 toolCallId=read action=get args={"objectIds":["mem_00000000000000000000000000000000"]}
+{"answer":"{\"action\":\"get\",\"knownAsOf\":36,\"memories\":[],\"missingObjectIds\":[\"mem_00000000000000000000000000000000\"]}"}
+count: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## SIGSTOP to the daemon (pid of the rig's own start)
+## K1-own-create-while-stopped (the call waits for its answer)
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-k1 toolCallId=toolu_K1 action=create
+{"answer":"Error: Memory is unavailable because the daemon is not running. If an earlier delivery of this call was stored, its memory is `mem_741655af5998d1ba523c2c25d876746d`: read it before you send the call again."}
+seconds the call took: 2.130597330
+## SIGCONT to the daemon
+count behind the continue: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## K2-own-create-again-same-call
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-k1 toolCallId=toolu_K1 action=create args={"content":"Alice keeps the echidna rota on the first Monday","category":"PROJECT_RULES"}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":37,\"knownAsOf\":37,\"objectId\":\"mem_741655af5998d1ba523c2c25d876746d\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_741655af5998d1ba523c2c25d876746d\"]}"}
+count: {"memories":1,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## K3-own-create-again-same-call-third
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=pi-k1 toolCallId=toolu_K1 action=create args={"content":"Alice keeps the echidna rota on the first Monday","category":"PROJECT_RULES"}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":37,\"knownAsOf\":37,\"objectId\":\"mem_741655af5998d1ba523c2c25d876746d\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_741655af5998d1ba523c2c25d876746d\"]}"}
+count: {"memories":1,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p3"}
+## K4-alice-list
+command: harness=opencode principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p3 session=ses_k1 /eidnara-memory-mark list 1
+{"list":"1 memory of /data/tsw/tmp/h383.p3Cubs/proj/p3, page 1 of 1.\nThis session reads as \"alice\": 1 of them are kept under that name, 0 for the project.\n\n- mem_741655af5998d1ba523c2c25d876746d\n  not in block (written with the memory tool; the list and get show it, a ranked search does not), yours: Alice keeps the echidna rota on the first Monday\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"yours\": kept under the name \"alice\", for the sessions of this project that name it. A mark changes it for them alone.\n\"the project's\": kept for every session of this project, whatever name it has. A mark changes it for all of them.\nA memory written with the memory tool is not in the block. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"}
