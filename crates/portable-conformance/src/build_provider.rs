@@ -113,10 +113,10 @@ pub struct Launch {
 /// reports `already_running` at the provider's first start fails that start and stays running. [`Launch`] lists the
 /// calls that a launcher gets.
 ///
-/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind, which starts a new
-/// gateway once the end of the old one is seen, and for a well-formed `end`, `write` or `capture`, whose call fails. A
-/// line that the contract's decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
-/// The report's `answered_in_place` counts these answers.
+/// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind that the contract
+/// decodes, which starts a new gateway once the end of the old one is seen, and for a well-formed `end`, `write` or
+/// `capture`, whose call fails. A line that the contract's decoder refuses is `malformed_request`, with no `request_id`
+/// where the decoder yields none. The report's `answered_in_place` counts these answers.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
 /// a panic unwinds; the data root stays, for its caller to remove, best behind the drop. A provider whose data root is
@@ -131,17 +131,15 @@ pub struct Launch {
 /// answers `lifecycle_busy`, which stops nothing; then run the same with `status` until it reads `stopped`, and only
 /// then remove the data root.
 ///
-/// The provider addresses its directory, a launcher and a build file by path. A process of the same user that
-/// replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
+/// The provider addresses its directory, a launcher, a named program and a build file by path. A process of the same user
+/// that replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
 /// runs a build that user chose. A child's standard error past 1 MiB comes back empty.
 pub struct BuildProvider {
     launch: Launch,
     data_root: PathBuf,
     identity: String,
-    /// The SHA-256 of the build's `eidnara-host`, where it is known.
-    program: Option<String>,
-    /// The file that [`BuildProvider::name_program`] took, which each start checks against `program`.
-    named: Option<PathBuf>,
+    /// The build's `eidnara-host` and its SHA-256, which each start checks again, where the provider knows which it is.
+    program: Option<(PathBuf, String)>,
     /// The calls answered for a gateway that had ended with its daemon.
     answered_in_place: u64,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
@@ -233,32 +231,25 @@ impl BuildProvider {
         regular(&launch.launcher, "the launcher")?;
         let (data_root, scratch) = Scratch::new(data_root)?;
         let identity = sha256(&launch.launcher)?;
-        let mut provider = Self::with(launch, data_root, identity, scratch);
+        let mut provider = Self::with(launch, data_root, identity, scratch)?;
         provider.direct = true;
-        let mut opening = [0; 4];
-        let read = std::fs::File::open(&provider.launch.launcher)
-            .and_then(|mut launcher| launcher.read_exact(&mut opening));
-        if read.is_ok() && opening == *b"\x7fELF" {
-            provider.program = Some(provider.identity.clone());
-        }
         Ok(provider)
     }
 
-    /// Names the `eidnara-host` that this provider's launcher starts, ahead of the first `open`, so that the report's
-    /// `program` is the SHA-256 of that file, which is hashed here and checked again at each start. With none named, a
-    /// script leaves the report's `program` empty, and so does any other launcher that does not begin with `\x7fELF`; one
-    /// that does is taken as the program itself, so name the program at a compiled launcher of your own too. The provider
-    /// does not check that the launcher starts the file named. A provider made from a build file knows its program and
-    /// refuses a name.
+    /// Names the `eidnara-host` that this provider's launcher starts, so that the report's `program` is the SHA-256 of that
+    /// file, which is hashed here and checked again at each start. It is refused behind the first `open`, whose start could
+    /// no longer check it. With none named, a launcher that begins with `\x7fELF` is taken as the program itself, also the
+    /// one in a build file, so name the program at a compiled launcher of your own too. Any other launcher, such as a
+    /// script, leaves the report's `program` empty. The provider does not check that the launcher starts the file named.
     pub fn name_program(&mut self, program: &Path) -> Result<(), ProviderError> {
-        if !self.direct {
-            return Err(error("the build file holds the program, so none is named"));
+        if self.cases > 0 {
+            return Err(error("the program is named ahead of the first `open`"));
         }
         let program =
             std::path::absolute(program).map_err(|cause| failed("the program's path", cause))?;
         regular(&program, "the program")?;
-        self.program = Some(sha256(&program)?);
-        self.named = Some(program);
+        let digest = sha256(&program)?;
+        self.program = Some((program, digest));
         Ok(())
     }
 
@@ -306,7 +297,7 @@ impl BuildProvider {
     /// `payload-manifest.json` without one trailing newline. Both paths are relative with normal components alone,
     /// and with their links resolved name a regular file, a directory and, in it, a manifest of at most 1 MiB inside
     /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks, and the
-    /// report's `program` is that of the launcher in the unpacked build.
+    /// report's `program` is what [`BuildProvider::name_program`] says of the launcher in the unpacked build.
     pub fn from_build_file(
         build_file: &Path,
         launcher: &Path,
@@ -388,7 +379,7 @@ impl BuildProvider {
                 .then_some(real)
                 .ok_or_else(|| error(format!("{named} has the wrong file type")))
         };
-        let program = sha256(&inside(launcher, std::fs::Metadata::is_file)?)?;
+        inside(launcher, std::fs::Metadata::is_file)?;
         inside(payload_dir, std::fs::Metadata::is_dir)?;
         let manifest = inside(
             &payload_dir.join("payload-manifest.json"),
@@ -413,9 +404,7 @@ impl BuildProvider {
             start_args,
             env,
         };
-        let mut provider = Self::with(launch, data_root, identity, scratch);
-        provider.program = Some(program);
-        Ok(provider)
+        Self::with(launch, data_root, identity, scratch)
     }
 
     /// The real path of `data_root` where the product takes it and no run has used it, and the lock that keeps a second
@@ -448,13 +437,25 @@ impl BuildProvider {
         Ok((data_root, lease))
     }
 
-    fn with(launch: Launch, data_root: PathBuf, identity: String, scratch: Scratch) -> Self {
-        Self {
+    /// A provider with no daemon started, whose program is `launch`'s launcher where that is an ELF file.
+    fn with(
+        launch: Launch,
+        data_root: PathBuf,
+        identity: String,
+        scratch: Scratch,
+    ) -> Result<Self, ProviderError> {
+        let (launcher, mut opening) = (&launch.launcher, Vec::new());
+        (std::fs::File::open(launcher).and_then(|file| file.take(4).read_to_end(&mut opening)))
+            .map_err(|cause| failed("the launcher", cause))?;
+        let program = match opening == b"\x7fELF" {
+            true => Some((launcher.clone(), sha256(launcher)?)),
+            false => None,
+        };
+        Ok(Self {
             launch,
             data_root,
             identity,
-            program: None,
-            named: None,
+            program,
             answered_in_place: 0,
             direct: false,
             passed_over: None,
@@ -466,7 +467,7 @@ impl BuildProvider {
             puts: 0,
             stated: HashSet::new(),
             store: Store::default(),
-        }
+        })
     }
 
     /// Has the provider read each later answer line of the build's gateways as a client of the contract does, for a build
@@ -570,10 +571,10 @@ impl BuildProvider {
                 return Err(error("the launcher changed after it was hashed"));
             }
         }
-        if let Some(named) = &self.named {
-            regular(named, "the program")?;
-            if Some(sha256(named)?) != self.program {
-                return Err(error("the program changed after it was named"));
+        if let Some((program, digest)) = &self.program {
+            regular(program, "the program")?;
+            if sha256(program)? != *digest {
+                return Err(error("the program changed after it was hashed"));
             }
         }
         // A daemon the provider may still run from a stop that failed is its own; any other running one is not.
@@ -830,7 +831,7 @@ impl Provider for BuildProvider {
     }
 
     fn build_program(&self) -> Option<String> {
-        self.program.clone()
+        self.program.as_ref().map(|(_, digest)| digest.clone())
     }
 
     fn answered_in_place(&self) -> u64 {
@@ -960,7 +961,7 @@ impl Provider for BuildProvider {
         loop {
             // `None`: the gateway ended for a lost daemon before it read the line, so the next pass starts a new
             // one, and `call` fails a new gateway whose output ends before it answers.
-            let Some(answer) = self.call::<BindAnswer>(gateway, true, &line, READY_WAIT)? else {
+            let Some(answer) = self.call::<BindAnswer>(gateway, valid, &line, READY_WAIT)? else {
                 continue;
             };
             let echoed = answer.request_id.as_deref() == Some(request.request.request_id.as_str());

@@ -74,8 +74,9 @@ pub struct Report {
     /// The case files of a [`run_dir`]; `None` for a [`run`], whose cases come from no directory.
     pub case_set: Option<CaseSet>,
     /// How many calls of the run the provider answered itself, for a gateway that had ended with its daemon
-    /// ([`Provider::answered_in_place`]). A client between the suite and the build changes which calls reach the provider,
-    /// so two runs on different roads can differ here.
+    /// ([`Provider::answered_in_place`]). It depends on when the provider sees that end, and a client between the suite and
+    /// the build changes which calls reach the provider, or answers one itself while it is still on its way there. So two
+    /// runs can differ here with no case's result another.
     pub answered_in_place: u64,
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that

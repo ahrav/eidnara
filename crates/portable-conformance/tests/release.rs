@@ -1,10 +1,6 @@
 //! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in,
 //! its pinned build against the suite, and what the contract says of that build's connections and of a data root it
-//! refuses against that build. The pinned build runs as it stands; one test builds the example `client_filter`.
-
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-#[path = "../../daemon/tests/support/cargo_build.rs"]
-mod cargo_build;
+//! refuses against that build. Nothing is rebuilt.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -385,13 +381,15 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
 }
 
 /// The pinned build has the `program` of the run at the interface, which the test above holds, on two further roads:
-/// behind `ThroughProgram`, and behind a launcher of the test's own that starts its unpacked program, once that is named.
-/// `build` stays what each road gave it, the build file's digest and the launcher's. A provider made from a build file
-/// takes no name. Rejects a wrapping provider that keeps the default, and a launcher's digest as the program's.
+/// behind `ThroughProgram`, here with `env` as the client's program, which hands each line on, and behind a launcher of the
+/// test's own that starts its unpacked program, once that is named. `build` stays what each road gave it, the build file's
+/// digest and the launcher's. An unpacked program that changed since fails the next start. Rejects a wrapping provider that
+/// keeps the default, a launcher's digest as the program's, and a start that checks a named program alone.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_pinned_build_has_one_program_behind_a_client_s_program_and_behind_a_launcher() {
-    use portable_conformance::{BuildProvider, Launch, ThroughProgram, run};
+    use portable_conformance::{BuildProvider, Launch, Provider as _, ThroughProgram, run};
+    use std::io::Write as _;
 
     let root = repository();
     let text = std::fs::read_to_string(fixtures_dir().join("round-trip.json"));
@@ -399,11 +397,15 @@ fn the_pinned_build_has_one_program_behind_a_client_s_program_and_behind_a_launc
     let cases = [case];
     let (data, pipes) = (Scratch::new("data"), Scratch::new("pipes"));
     let pinned = BuildProvider::from_release(&root, &data.0).expect("the pinned build");
-    let filter = cargo_build::example_of(&["-p", "portable-conformance"], "client_filter");
-    let mut form = ThroughProgram::new(pinned, vec![filter.into()], Vec::new(), pipes.0.clone());
+    let handed_on = vec!["env".into()];
+    let mut form = ThroughProgram::new(pinned, handed_on, Vec::new(), pipes.0.clone());
     let behind = run(&mut form, &cases, HOST_REVISION);
     let mut pinned = form.into_inner().expect("the program ends");
-    pinned.stop().expect("the daemon stops");
+    if let Err(failed) = pinned.stop().or_else(|_| pinned.stop()) {
+        // A daemon that did not stop keeps the only launcher that stops it, and its data root.
+        std::mem::forget((pinned, data, pipes));
+        panic!("{failed}");
+    }
     assert!(behind.passed, "{:?}", behind.cases);
     assert_eq!(behind.program.as_deref(), Some(PINNED_PROGRAM));
     assert_eq!(behind.build, manifest(&root)["build"]["sha256"]);
@@ -411,12 +413,11 @@ fn the_pinned_build_has_one_program_behind_a_client_s_program_and_behind_a_launc
     // The build that `pinned` unpacked stands until its drop.
     let payload = data.0.join("portable-conformance/build/build");
     let program = payload.join("payload/bin/eidnara-host");
-    assert!(pinned.name_program(&program).is_err(), "a second name");
     let scratch = Scratch::new("launcher");
     let (launcher, own) = (scratch.0.join("launcher"), Scratch::new("own"));
-    let script = format!("#!/bin/sh\nexec '{}' \"$@\"\n", program.display());
+    const SCRIPT: &str = "#!/bin/sh\nexec \"$PINNED_HOST\" \"$@\"\n";
     // Another process makes the program, so that no child of a test beside this one holds it open for writing.
-    std::fs::write(scratch.0.join("text"), &script).expect("the launcher's text");
+    std::fs::write(scratch.0.join("text"), SCRIPT).expect("the launcher's text");
     let made = std::process::Command::new("install")
         .args(["-T", "-m", "700"])
         .args([&scratch.0.join("text"), &launcher])
@@ -432,17 +433,27 @@ fn the_pinned_build_has_one_program_behind_a_client_s_program_and_behind_a_launc
             "--payload-manifest-digest".into(),
             format!("{:x}", Sha256::digest(manifest)).into(),
         ],
-        env: Vec::new(),
+        env: vec![("PINNED_HOST".into(), program.clone().into_os_string())],
     };
     let mut provider = BuildProvider::new(launch, &own.0).expect("the provider");
     provider
         .name_program(&program)
         .expect("the program is named");
     let report = run(&mut provider, &cases, HOST_REVISION);
-    provider.stop().expect("the daemon stops");
+    if let Err(failed) = provider.stop().or_else(|_| provider.stop()) {
+        std::mem::forget((provider, pinned, data, scratch, own));
+        panic!("{failed}");
+    }
     assert!(report.passed, "{:?}", report.cases);
     assert_eq!(report.program.as_deref(), Some(PINNED_PROGRAM));
-    assert_eq!(report.build, format!("{:x}", Sha256::digest(&script)));
+    assert_eq!(report.build, format!("{:x}", Sha256::digest(SCRIPT)));
+
+    let changed = std::fs::OpenOptions::new().append(true).open(&program);
+    let changed = changed.and_then(|mut program| program.write_all(b"\0"));
+    changed.expect("the unpacked program changes");
+    let refused = pinned.open(None).err().map(|error| error.0);
+    let refused = refused.unwrap_or_default();
+    assert!(refused.contains("the program changed after"), "{refused}");
 }
 
 /// CF2 on what the contract says of the pinned build: the build binds as many gateways as the document counts

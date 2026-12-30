@@ -220,9 +220,9 @@ impl Drop for Running {
 /// - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), whose calls
 ///   [`Launch`](crate::Launch) lists, the report's build identity is the digest of the launcher that
 ///   [`BuildProvider::new`](crate::BuildProvider::new) took, and its `program` that of the file named with
-///   [`BuildProvider::name_program`](crate::BuildProvider::name_program). The client's program ends as a gateway ends:
-///   with 0 at the end of its input and 1 behind a lost daemon. There it is the provider's gateway, so its failures open
-///   "the provider failed: ".
+///   [`BuildProvider::name_program`](crate::BuildProvider::name_program), whose page says what it is with none named. The
+///   client's program ends as a gateway ends: with 0 at the end of its input and 1 behind a lost daemon. There it is the
+///   provider's gateway, so its failures open "the provider failed: ".
 pub struct ThroughProgram<P> {
     /// Rust drops fields in declaration order, so every program and far end goes before `inner`.
     running: HashMap<String, Running>,

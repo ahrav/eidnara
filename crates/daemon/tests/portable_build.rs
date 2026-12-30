@@ -253,6 +253,8 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         .expect("the outage case");
     let build = Build::new();
     let mut provider = build.provider();
+    let named = provider.name_program(Path::new(BIN));
+    named.expect("the program is named");
     let began = Instant::now();
     let report = run_dir(&mut provider, &fixtures_dir(), HOST_REVISION).expect("the cases load");
     let took = began.elapsed();
@@ -277,6 +279,10 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     assert_eq!(
         report.build,
         format!("{:x}", sha2::Sha256::digest(launcher))
+    );
+    assert_eq!(
+        report.program.as_deref(),
+        binary.trim().strip_prefix("sha256 ")
     );
     assert_eq!(report.host_revision, HOST_REVISION);
     assert_eq!(report.cases.len(), cases.len());
@@ -1028,9 +1034,9 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
 /// behind its answer has no word left, and the provider gives `unavailable` for what the binding reached alone. A source
 /// or an operation that Bind did not list, another gateway's handle and a `reach` that the binding does not allow stay
 /// `denied`, and a malformed line of each kind stays malformed ahead of all of them. Each of these answers is counted
-/// once. The gateway's own answer, though it is `unavailable`, an `end`, whose call fails, and a Bind, which starts a new
-/// gateway, are not. Rejects a count that leaves one of the four places out, one of each call that found its gateway
-/// ended, and one of the calls that a gateway answered.
+/// once, a malformed Bind's among them. The gateway's own answer, though it is `unavailable`, an `end`, whose call fails,
+/// and a Bind that the contract decodes, which starts a new gateway, are not. Rejects a count that leaves one of the four
+/// places out, one of each call that found its gateway ended, and one of the calls that a gateway answered.
 #[test]
 fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow() {
     let recorded = Recorded::new();
@@ -1120,9 +1126,16 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
     assert_eq!(provider.answered_in_place(), 7, "three refused lines");
     let gateways = |calls: &[String]| calls.iter().filter(|call| *call == "gateway").count();
     assert_eq!(gateways(&recorded.calls()), 1);
+    let mut bind = sent(bind_ws());
+    bind.extra = Map::from_iter([("end".to_owned(), Value::from(true))]);
+    let answer = provider.bind("g", &bind).expect("a malformed Bind");
+    let versions = None;
+    assert_eq!(answer.body, BindBody::Refused { refusal, versions });
+    assert_eq!(provider.answered_in_place(), 8, "a malformed Bind");
+    assert_eq!(gateways(&recorded.calls()), 1, "a malformed Bind");
     provider.bind("g", &sent(bind_ws())).expect("a Bind");
     assert_eq!(gateways(&recorded.calls()), 2, "a Bind's new gateway");
-    assert_eq!(provider.answered_in_place(), 7, "a Bind");
+    assert_eq!(provider.answered_in_place(), 8, "a Bind");
 }
 
 /// The provider answers a `reach` in the place of an ended gateway in the order the contract gives a live one: a line
@@ -1729,11 +1742,12 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
     );
 }
 
-/// A launcher that is a script leaves the report's `program` empty where none is named, as does one that is neither a
-/// script nor an ELF file, and one that is the build's own binary is the program itself. A named file gives its digest, here
-/// that of `abc` in FIPS 180-2; one that changed since fails the start ahead of any call of the launcher, and serves again
-/// once its bytes are back. A FIFO in its place is refused ahead of a read that would wait for a writer. Rejects a script's
-/// digest under the name of a build, and a report that names a program which the start did not find.
+/// A launcher that is a script leaves the report's `program` empty where none is named, as does one that lacks the last or
+/// more of an ELF file's first four bytes, and one that is the build's own binary is the program itself. A named file gives
+/// its digest, here that of `abc` in FIPS 180-2, also at each of these launchers; one that changed since fails the start
+/// ahead of any call of the launcher, and serves again once its bytes are back. A name behind the first `open` is refused and
+/// changes nothing. A FIFO in the file's place is refused ahead of a read that would wait for a writer. Rejects a script's
+/// digest under the name of a build, and a start with a program that is no longer the one named.
 #[test]
 fn a_script_that_names_no_program_leaves_it_empty_and_a_named_one_that_changed_fails_the_start() {
     const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -1768,6 +1782,13 @@ fn a_script_that_names_no_program_leaves_it_empty_and_a_named_one_that_changed_f
     assert_eq!(recorded.calls(), Vec::<String>::new());
     std::fs::write(&program, "abc").expect("the program's own bytes");
     provider.open(None).expect("the launcher starts");
+    let late = provider.name_program(Path::new(BIN)).err();
+    assert!(
+        late.as_ref()
+            .is_some_and(|error| error.0.contains("ahead of the first")),
+        "{late:?}"
+    );
+    assert_eq!(provider.build_program().as_deref(), Some(ABC));
     provider.stop().expect("the launcher stops");
     std::fs::remove_file(&program).expect("the program goes");
     let made = Command::new("mkfifo").arg(&program).status();
@@ -1781,19 +1802,25 @@ fn a_script_that_names_no_program_leaves_it_empty_and_a_named_one_that_changed_f
     );
 
     let binary = sha2::Sha256::digest(std::fs::read(BIN).expect("the binary reads"));
-    let neither = recorded.scratch.path().join("neither");
-    std::fs::write(&neither, "neither of the two").expect("a file that is neither");
+    let [near, short] = [("near", "\x7fELG, no ELF file"), ("short", "abc")].map(|(name, text)| {
+        let file = recorded.scratch.path().join(name);
+        std::fs::write(&file, text).expect("a launcher that is no ELF file");
+        file
+    });
     for (launcher, program) in [
-        (neither, None),
-        (PathBuf::from(BIN), Some(format!("{binary:x}"))),
+        (&near, None),
+        (&short, None),
+        (&PathBuf::from(BIN), Some(format!("{binary:x}"))),
     ] {
         let launch = Launch {
-            launcher,
+            launcher: launcher.clone(),
             ..Launch::default()
         };
         let data = private_dir();
-        let provider = BuildProvider::new(launch, data.path()).expect("the provider");
+        let mut provider = BuildProvider::new(launch, data.path()).expect("the provider");
         assert_eq!(provider.build_program(), program);
+        provider.name_program(&short).expect("a named program");
+        assert_eq!(provider.build_program().as_deref(), Some(ABC));
     }
 }
 
@@ -2930,7 +2957,8 @@ fn open_reads_the_status_again_while_the_store_is_starting() {
 /// A release's build file, the base32 text of a `tar.xz`, is decoded and unpacked: the provider starts the
 /// launcher inside it with the payload directory inside it, where the manifest stands, and the SHA-256 of the
 /// payload manifest without one trailing newline, names the file's SHA-256 as the build, and stops the launcher at
-/// its end; a path that leaves the archive is refused.
+/// its end; a path that leaves the archive is refused. The launcher in this one is a script, so the provider knows no
+/// program until one is named.
 #[test]
 fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -3020,6 +3048,12 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
     }
     from("bin/inner", "payload").expect("a link inside the archive is taken");
     let mut provider = from("bin/launcher", "payload").expect("the build file unpacks");
+    assert_eq!(provider.build_program(), None);
+    provider
+        .name_program(Path::new(BIN))
+        .expect("the program is named");
+    let binary = sha2::Sha256::digest(std::fs::read(BIN).expect("the binary reads"));
+    assert_eq!(provider.build_program(), Some(format!("{binary:x}")));
     assert_eq!(
         provider.build_identity(),
         format!("{:x}", sha2::Sha256::digest(&encoded.stdout))

@@ -67,8 +67,9 @@ pub trait Provider {
     fn build_identity(&self) -> String;
 
     /// The SHA-256 of the build's own `eidnara-host` in lower-case hex, the same whichever way the build was started,
-    /// which the report names as its `program`. The default is `None`, for a provider that does not know it. A provider that
-    /// wraps another hands on this and [`answered_in_place`](Self::answered_in_place), as it does the build's identity.
+    /// which the report names as its `program`. The default is `None`, for a provider that does not know it; a provider over
+    /// processes says when it takes a launcher for it, as `BuildProvider::name_program` does. A provider that wraps
+    /// another hands on this and [`answered_in_place`](Self::answered_in_place), as it does the build's identity.
     fn build_program(&self) -> Option<String> {
         None
     }
