@@ -11139,7 +11139,7 @@ impl HandlerCore {
             );
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
-            .then(|| Arc::new(project_docs::DocumentReads::default()));
+            .then(|| project_docs::DocumentReads::new(binding.config.project_doc_files_refused));
         let capture = consents.then(|| source_capture::Offer {
             profile: serializer_profile,
             session_id: parsed.session_id.clone(),
@@ -33291,6 +33291,7 @@ mod tests {
             user_profile_budget_tokens: 4_000.0,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths(),
+            project_doc_files_refused: false,
             temporal_awareness: true,
             prompt_surface_guidance_override: None,
             smart_drops: false,
