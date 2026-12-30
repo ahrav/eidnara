@@ -141,11 +141,11 @@ let typed = 0;
 const pKills = kills.filter((kill) => /^[PTB]:/.test(kill)).map((kill) => kill.split(":"));
 let tSpec: string | undefined;
 /** Ends the daemon at once, as the rig's own instant says: T:toolend:<k>, T:req:<k> or T:ms:<k>:<delay>. The watcher starts it again. */
-function killDaemon(spec: string): void {
+function killDaemon(spec: string, signal: NodeJS.Signals = "SIGKILL"): void {
     const child = inner.child;
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
     tSpec = spec;
-    child.kill("SIGKILL");
+    child.kill(signal);
 }
 /** P ends the harness, T the daemon, B both at one instant. */
 function fire(spec: string): void {
@@ -292,7 +292,7 @@ async function revive(): Promise<void> {
     daemonKills += 1;
     const starts = existsSync(join(records, "starts")) ? Number(readFileSync(join(records, "starts"), "utf8")) : 0;
     const spec = tSpec ?? kills.filter((kill) => kill.startsWith("D:"))[starts - 1] ?? "D:unplanned";
-    const how = tSpec ? "SIGKILL sent by the rig at its own instant" : lastCalls();
+    const how = tSpec ? (tSpec.startsWith("G:") ? "SIGTERM sent by the rig while a model call of the daemon's own was held" : tSpec.startsWith("C:") ? "the fixture's orderly shutdown, asked by the rig while a model call of the daemon's own was held" : "SIGKILL sent by the rig at its own instant") : lastCalls();
     tSpec = undefined;
     const act = currentAct;
     const atMs = Date.now() - t0;
@@ -423,7 +423,8 @@ function plantFaults(): void {
     }
 }
 
-const fKills = kills.filter((kill) => kill.startsWith("F:")).map((kill) => kill.slice(2));
+// F:<act> ends the daemon with SIGKILL while the call is held; G:<act> with SIGTERM; C:<act> by the fixture's own orderly shutdown.
+const fKills = new Map(kills.filter((kill) => /^[FGC]:/.test(kill)).map((kill) => [kill.slice(2), kill[0] as string]));
 /** F:<act>: holds the daemon's next model call of its own open (the fixture's control), and ends the daemon while the
  * call is held: inside a fold where it is the summarizer's firing, inside an extraction where it is memory capture's. */
 async function holdAndKill(act: string): Promise<void> {
@@ -438,7 +439,11 @@ async function holdAndKill(act: string): Promise<void> {
             const live = await stack.historySummarizerLive().catch(() => false);
             note(`a model call of the daemon's own is held open in act ${currentAct} (a summarizer's firing is live: ${live}); the daemon is ended now`);
             try { scanNow(`held:${currentAct}`); } catch (error) { note(`scan at the hold: ${String(error).slice(0, 200)}`); }
-            killDaemon(`F:${act}:${live ? "summarizer" : "other"}`);
+            const kind = fKills.get(act) ?? "F";
+            const spec = `${kind}:${act}:${live ? "summarizer" : "other"}`;
+            if (kind === "F") killDaemon(spec);
+            else if (kind === "G") killDaemon(spec, "SIGTERM");
+            else { tSpec = spec; await (stack as unknown as { control: { gracefulShutdown(): Promise<void> } | null }).control?.gracefulShutdown().catch((error) => note(`orderly shutdown: ${String(error).slice(0, 160)}`)); }
             return;
         }
         note(`no model call of the daemon's own was held within 20 s of act ${act}`);
@@ -502,7 +507,7 @@ try {
     for (const [name, act] of day) {
         if (only && !only.includes(name)) continue;
         currentAct = name;
-        if (fKills.includes(name)) await holdAndKill(name).catch((error) => note(`hold in ${name}: ${String(error).slice(0, 200)}`));
+        if (fKills.has(name)) await holdAndKill(name).catch((error) => note(`hold in ${name}: ${String(error).slice(0, 200)}`));
         const from = Date.now();
         let ok = true;
         try { await act(); } catch (error) { ok = false; note(`act ${name} failed: ${String(error).slice(0, 500)}`); }

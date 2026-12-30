@@ -30,6 +30,12 @@ started again; then every byte that any of them wrote is searched.
   or `<delay>` ms behind the k-th typed line. `P:` ends the harness's process (the plugin runs in it) at the same
   instants. `B:` ends both at once. Behind every kill the cell's directory is searched, the process is started again,
   and the day goes on.
+- More kills: `F:<act>` holds the daemon's next model call of its own open (the fixture's control), waits until a
+  call is held, searches, and ends the daemon with SIGKILL: a kill inside a fold where a summarizer's firing is live.
+  `G:<act>` does the same with SIGTERM and `C:<act>` with the fixture's orderly shutdown (Pi's day). In OpenCode's
+  day `H322_PSIGNAL` names another signal than SIGKILL for the `P` kills of the server.
+- `H322_ACTS=...,fold,await-fold` (Pi's day) adds one long turn every two seconds behind the fold, until the request
+  no longer carries a listed result or `H322_AWAIT` seconds have gone by: the wait for the next fold behind a kill.
 - `table.ts`: the tables over the reports.
 - `run-batch.sh`: runs a list of cells, each under `env -i` with `HOME`, `TMPDIR` and the XDG directories inside the
   cell's own directory, and removes the directory behind the day.

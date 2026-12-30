@@ -1,0 +1,6 @@
+y11 pz0011 G:fold
+y12 pz0012 G:fold
+y13 pz0013 C:fold
+y14 pz0014 C:fold
+y15 pz0015 T:ms:9:10
+y16 pz0016 T:ms:11:10

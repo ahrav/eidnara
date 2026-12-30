@@ -216,7 +216,7 @@ function lastCalls(): string {
 async function revive(): Promise<void> {
     const starts = existsSync(join(records, "starts")) ? Number(readFileSync(join(records, "starts"), "utf8")) : 0;
     const spec = tSpec ?? kills.filter((kill) => kill.startsWith("D:"))[starts - 1] ?? "D:unplanned";
-    const how = tSpec ? "SIGKILL sent by the rig at its own instant" : lastCalls();
+    const how = tSpec ? (tSpec.startsWith("G:") ? "SIGTERM sent by the rig while a model call of the daemon's own was held" : tSpec.startsWith("C:") ? "the fixture's orderly shutdown, asked by the rig while a model call of the daemon's own was held" : "SIGKILL sent by the rig at its own instant") : lastCalls();
     tSpec = undefined;
     const act = currentAct;
     const atMs = Date.now() - t0;
