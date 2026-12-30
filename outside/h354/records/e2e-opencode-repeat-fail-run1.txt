@@ -1,0 +1,49 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/repeated-tool-call-id-opencode.test.ts:
+first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_095161e7dc9b5b02702388a1f04868dd\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_095161e7dc9b5b02702388a1f04868dd\"]}","status":"completed","resultsSentToProvider":1}
+second: {"text":"Error: The operation key was already used.","status":"completed","resultsSentToProvider":2}
+ 99 |                 content: "Never force-push to the release branch.",
+100 |             });
+101 |             console.log(`first: ${JSON.stringify(first)}`);
+102 |             console.log(`second: ${JSON.stringify(second)}`);
+103 |             expect(JSON.parse(first.text).outcome).toBe("applied");
+104 |             expect(second.text).not.toStartWith("Error:");
+                                          ^
+error: expect(received).not.toStartWith(expected)
+
+Expected to not start with: "Error:"
+Received: "Error: The operation key was already used."
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-opencode.test.ts:104:37)
+      at async withOpenCode (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-opencode.test.ts:78:15)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-opencode.test.ts:90:15)
+(fail) OpenCode under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [6544.68ms]
+first: {"text":"one\n","status":"completed","resultsSentToProvider":1}
+second: {"text":"two\n","status":"completed","resultsSentToProvider":2}
+(pass) OpenCode under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of OpenCode's own bash [6571.63ms]
+first: {"text":"Saved session note #1.","status":"completed","resultsSentToProvider":1}
+second: {"text":"Saved session note #1.","status":"completed","resultsSentToProvider":2}
+read: {"text":"## Session Notes\n\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","status":"completed","resultsSentToProvider":1}
+134 |             const read = await toolCall(h, sessionId, "eidnara_note", "read-1", { action: "read" });
+135 |             console.log(`first: ${JSON.stringify(first)}`);
+136 |             console.log(`second: ${JSON.stringify(second)}`);
+137 |             console.log(`read: ${JSON.stringify(read)}`);
+138 |             expect(read.text).toContain("Note one: the release is cut on Fridays.");
+139 |             expect(read.text).toContain("Note two: the staging database is read-only.");
+                                    ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "Note two: the staging database is read-only."
+Received: "## Session Notes\n\n- **#1**: Note one: the release is cut on Fridays.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-opencode.test.ts:139:31)
+      at async withOpenCode (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-opencode.test.ts:78:15)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-opencode.test.ts:125:15)
+(fail) OpenCode under a provider whose tool-call ids repeat > saves the second turn's session note though its call carries the first turn's id [6674.39ms]
+
+ 1 pass
+ 2 fail
+ 8 expect() calls
+Ran 3 tests across 1 file. [20.19s]
+exit 1

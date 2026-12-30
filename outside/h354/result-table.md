@@ -74,22 +74,29 @@ Base: Pi, `sess-3`, `call-20`, target `mem_ad23d25b...`, reason "the staging dat
 | Z9 | id `0`, create B | `Error: The operation key was already used.` | 7 |
 | Z10 | Z2 again behind a restart of the daemon | `Error: The operation key was already used.` | no change |
 
-## 5. The same in real Pi (`records/e2e-pi-repeat-fail-run1.txt` to `run3.txt`, `records/e2e-pi-repeat-prototype-run1.txt` to `run3.txt`, `records/e2e-what-the-provider-is-sent.txt`, `records/e2e-note-repeat-id.txt`)
+## 5. The same in real Pi and in real OpenCode
 
-`packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts`: one Pi session, the repository's mock provider, two turns,
-each with one tool call that the provider names `0`. "Tip": the plugins built from the source of `e5bbd3833`.
-"Prototype": the plugins built from `e91ca4b1d` (a call whose id already has a result on the session's branch is a
-later execution; Pi's wrappers alone). Three runs of three each.
+`packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts` and `repeated-tool-call-id-opencode.test.ts`: one session
+of Pi 1.10.0 or of OpenCode 1.19.6, the repository's mock provider, two turns, each with one tool call that the
+provider names `0`. "Tip": the plugins built from the source of `e5bbd3833`. "Prototype": the plugins built from the
+branch (`e91ca4b1d` for Pi: a call whose id already has a result on the session's branch is a later execution;
+`2bc88232c` for OpenCode: a call is named by its id and the message that made it). Three runs of three in each cell
+that names a test. Records: `records/e2e-pi-repeat-fail-run*.txt`, `records/e2e-pi-repeat-prototype-run*.txt`,
+`records/e2e-opencode-repeat-fail-run*.txt`, `records/e2e-opencode-repeat-prototype-run*.txt`,
+`records/e2e-what-the-provider-is-sent.txt`, `records/e2e-note-repeat-id.txt`.
 
-| Cell | What the turns do | Tip | Prototype |
+| Cell | Harness, what the turns do | Tip | Prototype |
 | --- | --- | --- | --- |
-| P1 | turn 1: `eidnara_memory` create A | `"outcome":"applied"` | the same |
-| P2 | turn 2: `eidnara_memory` create B | `Error: The operation key was already used.`; the store holds 1 memory of 2 (`records/e2e-pi-repeat-count.txt`, a run of an earlier form of the test); test fails 3 of 3 | `"outcome":"applied"`, an id of its own; test passes 3 of 3 |
-| P3 | turns 1 and 2: Pi's own `bash`, `echo one` and `echo two` | both run; the provider is sent 1 `tool_result` of 2, and the daemon's log holds `duplicate_tool_use_id ... first_id=0 ... action=drop_later`; test fails 3 of 3 | the same; test fails 3 of 3 |
+| P1 | Pi, turn 1: `eidnara_memory` create A | `"outcome":"applied"` | the same |
+| P2 | Pi, turn 2: `eidnara_memory` create B | `Error: The operation key was already used.`; the store holds 1 memory of 2 (`records/e2e-pi-repeat-count.txt`, a run of an earlier form of the test); test fails 3 of 3 | `"outcome":"applied"`, an id of its own; test passes 3 of 3 |
+| P3 | Pi, turns 1 and 2: Pi's own `bash`, `echo one` and `echo two` | both run; the provider is sent 1 `tool_result` of 2, and the daemon's log holds `duplicate_tool_use_id ... first_id=0 ... action=drop_later`; test fails 3 of 3 | the same; test fails 3 of 3 |
 | P4 | P3 with Eidnara's `enabled` set to `false` | the provider is sent both pairs | not run |
 | P5 | P3 under the ids `a1` and `a2` | the provider is sent both pairs | not run |
-| P6 | turns 1 and 2: `eidnara_note` write of note one and of note two; turn 3: read | `Saved session note #1.` twice; the read lists note one alone; test fails 3 of 3 | `Saved session note #1.`, `Saved session note #2.`; the read lists both; test passes 3 of 3 |
+| P6 | Pi, turns 1 and 2: `eidnara_note` write of note one and of note two; turn 3: read | `Saved session note #1.` twice; the read lists note one alone; test fails 3 of 3 | `Saved session note #1.`, `Saved session note #2.`; the read lists both; test passes 3 of 3 |
 | P7 | P6 under the ids `n1` and `n2` | `Saved session note #1.`, `Saved session note #2.`; both listed | not run |
+| C2 | OpenCode, turns 1 and 2: `eidnara_memory` create A, then B | `Error: The operation key was already used.`; test fails 3 of 3 | `"outcome":"applied"`; test passes 3 of 3 |
+| C3 | OpenCode, turns 1 and 2: OpenCode's own `bash` | the provider is sent both pairs (`"resultsSentToProvider":2`); test passes 3 of 3 | the same |
+| C6 | OpenCode, turns 1 and 2: `eidnara_note` write; turn 3: read | `Saved session note #1.` twice; the read lists note one alone; test fails 3 of 3 | `Saved session note #2.`; the read lists both; test passes 3 of 3 |
 
 ## 6. `/eidnara-memory-mark`, the person's own mark (`records/mark-1.txt`)
 

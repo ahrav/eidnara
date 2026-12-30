@@ -11,8 +11,8 @@ at `e5bbd3833`. Host x86_64, 30 December 2026, 17:41 to 21:41 UTC. No pull reque
 | `proposed-wire-section.md` | a draft of the section that states a commit's identity, each sentence with its cell or its line of code |
 | `records/` | one file a road, as the runs printed them; `e2e-pi-repeat-fail-run*.txt` are the tests at the tip, `e2e-pi-repeat-prototype-run*.txt` at the prototype |
 | `rig/env.sh`, `rig/tool.ts` | the seat's driver: the fixture daemon on a data root of its own, and the plugins' own memory tool body and mark command over the plugins' transport, one process a call (after the rigs of seats h249 and h313) |
-| `../../packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts` | three tests in real Pi under a provider that names each turn's tool call `0` |
-| commit `e91ca4b1d` | the prototype: a Pi tool call under an id that already has a result is another execution |
+| `../../packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts`, `repeated-tool-call-id-opencode.test.ts` | three tests each in real Pi and in real OpenCode under a provider that names each turn's tool call `0` |
+| commits `e91ca4b1d`, `2bc88232c` | the prototype: a Pi tool call under an id that already has a result is another execution; an OpenCode tool call is named by its id and the message that made it |
 
 ## The findings, as filed with the lead
 
@@ -41,7 +41,7 @@ EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN=$PWD/../../target/release/examples/direct_ho
   bun test tests/repeated-tool-call-id-pi.test.ts
 ```
 
-At the tip's plugin source all three fail. At this branch's head the first and the third pass, and the second fails.
+At the tip's plugin source all three of Pi fail, and of OpenCode the first and the third (OpenCode sends the provider both results of `bash`). At this branch's head Pi's second test alone fails: the daemon still leaves the later tool turn out of the provider's request. For OpenCode's file put `opencode` 1.19.6 on the PATH and name it in place of the Pi file.
 
 ## To run a cell of the table
 
@@ -54,5 +54,5 @@ runs one call of the memory tool and prints the count, `markcell` one mark, `see
 ## Limits
 
 Each cell was run once, but for the three tests (three runs each at the tip and at the prototype). The repeated id
-came from the repository's mock provider; no server of another maker was run. OpenCode was run at the tool's body
-alone, not as a process. The contract's `write` answers `denied` at the tip, so none of its sentences was run.
+came from the repository's mock provider; no server of another maker was run. OpenCode was run as a process in the three tests and at the tool's body in the cells of the table.
+The contract's `write` answers `denied` at the tip, so none of its sentences was run.
