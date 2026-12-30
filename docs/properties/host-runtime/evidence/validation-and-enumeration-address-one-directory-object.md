@@ -36,11 +36,11 @@ Inside `generation.rs`, no third instance of that shape exists. Every
 directory-relative operation in production code resolves against a pinned
 descriptor - `root_fd`, `generations_fd`, `temp_fd`, or a `dir`/`parent`
 argument. The only non-descriptor filesystem call in production code is
-`open_source_file` (`generation.rs:2154-2167`), which opens a pathname from `CWD`
+`open_source_file` (`generation.rs:2157-2170`), which opens a pathname from `CWD`
 with `O_NOFOLLOW`, and its subject is a staging
-*source*, not a store object; `preflight_source` (`:2144`) uses it for capacity
-sizing, and `copy_source_into` re-opens the same source by pathname at `:2192`
-under a before/after identity check (`:2193`, `:2219`).
+*source*, not a store object; `preflight_source` (`:2147`) uses it for capacity
+sizing, and `copy_source_into` re-opens the same source by pathname at `:2195`
+under a before/after identity check (`:2196`, `:2222`).
 
 The class does survive, in two weaker forms.
 
@@ -60,24 +60,24 @@ different embedding bytes under a generation the daemon still reported as valid"
 content. So two store objects are addressed by re-resolved pathname, guarded by
 content hash rather than by descriptor pinning.
 
-Second, entry-level double resolution under an identical pinned parent, at three
-sites. In `prune`, a name comes from the pinned listing (`:1962`),
-`is_quarantined_schema` re-opens it (`:2010`, opening at `:1808`),
-`rename_to_temp` moves it to a staging temp's name (`:2015`), and `remove_tree`
-opens that name, a third open
-(`:2016`, then `store_fs.rs:239`): the classification descriptor and the
-removal
-descriptor are distinct opens. In `promote_temp`, `validate(digest)` at
-`generation.rs:1329`
-and again at `:1371` each open the digest name fresh (`:944`), and the
-`ValidatedGeneration` from `:1371` is discarded. In `walk_generation_tree`,
-`statat` decides an entry's type (`:1985`) and `open_child_dir` then opens it
-(`:2000`), while the `S_IFREG` arm (`:2004-2005`) records a name from `statat`
-alone even though the hash check opened that file separately at `:1068`.
+Second, entry-level double resolution under an identical pinned parent, at four
+sites. In `prune`, a name comes from the pinned listing (`generation.rs:1964`),
+`is_quarantined_schema` re-opens it (`:2012`, opening at `:1808`),
+`rename_to_temp` moves a directory to a staging temp's name (`:2018`), and
+`remove_tree` opens that name, a third open
+(`:2019`, then `store_fs.rs:239`): the classification descriptor and the
+removal descriptor are distinct opens. `discard_unselected` validates the
+directory of the digest (`generation.rs:1875`), then renames what stands under
+the digest's name (`:1884`). In `promote_temp`, `validate_full_start(digest)` at
+`:1570` and again at `:1609` each open the digest name fresh (`:1087`), and both
+generations are discarded. In `walk_generation_tree`, `statat` decides an entry's
+type (`generation.rs:2353`) and `open_child_dir` then opens it (`:2368`), while
+the `S_IFREG` arm (`:2372-2373`) records a name from `statat` alone even though
+the hash check opened that file separately at `:1222`.
 
 These are not the fixed shape: the parent is identical in each, so nothing at the
 `generations` name can redirect them, and `open_child_dir` re-applies the
-owner-only predicate on every open (`:1915-1922`). What they share with the class
+owner-only predicate on every open (`generation.rs:2269-2276`). What they share with the class
 is exactly what the property statement names - the read, walk, or removal does not
 go through a descriptor the operation pinned for that entry. One limit is
 structural: `remove_tree`'s final `unlinkat(parent, name, AtFlags::REMOVEDIR)`
