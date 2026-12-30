@@ -32,6 +32,9 @@ pub enum KernelOutcome {
     },
     Invalid {
         reason: InvalidReason,
+        /// The path of the daemon that refused, which [`InvalidReason::UnsupportedRetention`] alone names.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<&'static str>,
     },
 }
 
@@ -79,7 +82,8 @@ pub enum InvalidReason {
     InvalidInput,
     /// The Kernel's admission policy or a check of the daemon's own refused the content, or, on a route whose
     /// memory is off, an artifact's upload came, or a `kernel.commit` from another harness than `cli` that section 7.12
-    /// of the wire document does not except. It does not tell which.
+    /// of the wire document does not except, or the project is archived and `kernel.commit` holds no operator's order.
+    /// It does not tell which.
     AdmissionPolicy,
     /// The named object does not exist, is not live, or is not scoped to the
     /// bound project.
@@ -112,6 +116,9 @@ pub enum InvalidReason {
     /// An artifact is referenced but not live, or the payload holds a secret
     /// the redactor cannot rewrite.
     ArtifactUnusable,
+    /// The write stands in the model's answer to a result that the user lists as transient, and it would keep what the
+    /// user keeps out (`crate::transient`).
+    UnsupportedRetention,
     /// A kernel outcome no `kernel.*` route can produce reached the mapping.
     Internal,
 }
@@ -126,7 +133,11 @@ impl KernelOutcome {
     }
 
     pub const fn invalid(reason: InvalidReason) -> Self {
-        Self::Invalid { reason }
+        let path = match reason {
+            InvalidReason::UnsupportedRetention => Some(crate::transient::MEMORY_WRITE),
+            _ => None,
+        };
+        Self::Invalid { reason, path }
     }
 
     pub const fn is_available(&self) -> bool {
@@ -186,6 +197,7 @@ pub(crate) const ALL_INVALID: &[InvalidReason] = &[
     InvalidReason::UploadNotFound,
     InvalidReason::IngestionFailClosed,
     InvalidReason::ArtifactUnusable,
+    InvalidReason::UnsupportedRetention,
     InvalidReason::Internal,
 ];
 
@@ -230,12 +242,13 @@ const _: () = {
             InvalidReason::UploadNotFound => 14,
             InvalidReason::IngestionFailClosed => 15,
             InvalidReason::ArtifactUnusable => 16,
-            InvalidReason::Internal => 17,
+            InvalidReason::UnsupportedRetention => 17,
+            InvalidReason::Internal => 18,
         }
     }
     assert!(ALL_UNAVAILABLE.len() == 7);
     assert!(ALL_CONFLICT.len() == 3);
-    assert!(ALL_INVALID.len() == 18);
+    assert!(ALL_INVALID.len() == 19);
     let mut index = 0;
     while index < ALL_UNAVAILABLE.len() {
         assert!(position_of_unavailable(ALL_UNAVAILABLE[index]) == index);

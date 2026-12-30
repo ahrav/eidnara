@@ -7,8 +7,8 @@
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Output, Stdio};
-use std::time::Duration;
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use portable_contract::MAX_LINE_BYTES;
@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 
 use super::Daemon;
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, ended, find, gateway_command, handle_of, private_dir, put,
-    read, seeding_command, signals_child, text,
+    GatewayProcess as Process, WAIT, bind, ended, find, gateway_command, handle_of, private_dir,
+    put, read, seeding_command, signals_child, text,
 };
 #[cfg(target_os = "linux")]
 use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
@@ -113,8 +113,8 @@ fn nothing_found(request_id: &str, report: Value) -> Value {
 /// standard error nor the session's holds the handle, the query, the memory text, the key, the workspace id or the
 /// daemon key, though the session's names each request id with its outcome word. With the default scan bound a Find
 /// reads past one matching row. ID5: the store's tip, as an ungated `kernel.read` reports it, is the same after the
-/// session as before it, so the session committed nothing. An `offer` on the session is denied in one line, and the id and
-/// the text of its part reach neither standard error.
+/// session as before it, so the session committed nothing. An `offer` and a `result` on the session are denied in one line
+/// each, and the id and the text of the part, the `work_id` and the `output` reach neither standard error.
 #[tokio::test]
 async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text() {
     let daemon = Daemon::start().await;
@@ -175,10 +175,19 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     assert_eq!(provenance["source_kind"], "assistant", "{content}");
     assert_eq!(provenance["lineage"], "eidnara_memory", "{content}");
     let (part, said) = ("a-wren-kite", "the wren sleeps in the east gable");
-    let offer = json!({"capture": {"request_id": "c-1", "handle": handle, "deadline_ms": 5000,
-        "offer": {"parts": [{"id": part, "by": "user", "text": said}]}}});
-    let denied = json!({"request_id": "c-1", "outcome": "denied"});
-    assert_eq!(process.exchange(&offer), denied);
+    let (lease, output) = ("a-wren-lease", "the wren was quoted");
+    for (id, word, form) in [
+        (
+            "c-1",
+            "offer",
+            json!({"parts": [{"id": part, "by": "user", "text": said}]}),
+        ),
+        ("c-2", "result", json!({"work_id": lease, "output": output})),
+    ] {
+        let sent = json!({"capture": {"request_id": id, "handle": handle, "deadline_ms": 5000, word: form}});
+        let denied = json!({"request_id": id, "outcome": "denied"});
+        assert_eq!(process.exchange(&sent), denied);
+    }
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
     daemon.await_live_connections(1).await;
@@ -202,6 +211,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
             ["answered", "f-1", "complete"],
             ["answered", "r-1", "content"],
             ["answered", "c-1", "denied"],
+            ["answered", "c-2", "denied"],
             ["input_ended", "", ""],
         ]
     );
@@ -224,6 +234,8 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
                 workspace,
                 part,
                 said,
+                lease,
+                output,
             ])
             .enumerate()
         {
@@ -278,6 +290,195 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (1, Vec::<String>::new()), "{stderr}");
     assert!(stderr.contains("daemon_lost"), "{stderr}");
+}
+
+/// A gateway does not connect again: two processes that bound ahead of the daemon's stop are asked only once another
+/// daemon runs over the same store and data root and serves a new gateway. The Find on one and the Read on the other
+/// answer `unavailable`, the line behind each, whose `denied` takes no daemon, gets no answer, and both processes exit
+/// 1 with their input still open.
+#[tokio::test]
+async fn a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let kept = seeded(&daemon, &put("ws-kept", "term", "term notes")).await;
+    let key = kept["object_id"].as_str().expect("an id");
+    let serving = |root: &Path| {
+        let mut process = Process::start(root, &[]);
+        let handle = handle_of(&process.exchange(&bind("b-1", "ws-kept")), "b-1");
+        let found = process.exchange(&find("f-1", &handle, "term"));
+        assert_eq!(found["results"][0]["key"], key, "{found}");
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        (process, handle)
+    };
+    let root = daemon.fixture.root().to_owned();
+    let ((finds, of_finds), (reads, of_reads)) = (serving(&root), serving(&root));
+    daemon.fixture.kill();
+    let _daemon = Daemon::start_over(daemon._state).await;
+    let (new, _) = serving(&root);
+
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    let asked = [
+        (
+            finds,
+            find("q-1", &of_finds, "term"),
+            nothing_found("q-1", unavailable),
+        ),
+        (
+            reads,
+            read("q-1", &of_reads, key, 1),
+            json!({"request_id": "q-1", "outcome": "unavailable"}),
+        ),
+    ];
+    let behind = read("q-2", "no-gateway-issued-this", key, 1);
+    for (mut process, request, answer) in asked {
+        process.send(format!("{request}\n{behind}").as_bytes());
+        assert_eq!(process.answer(), answer);
+        process.wait_for_exit("the process waited for input behind the loss");
+        let (status, left, stderr) = process.finish();
+        assert_eq!((status, left), (1, Vec::<String>::new()), "{stderr}");
+    }
+    let (status, left, _) = new.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+}
+
+/// A serving gateway under `data_root` whose input and output are pipes, the output still to be read.
+fn serving(data_root: &Path) -> Child {
+    gateway_command(data_root, &[])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("eidnara-host gateway starts")
+}
+
+/// Writes `input` to `child` and closes its input behind it.
+fn close_behind(child: &mut Child, input: &[u8]) {
+    let mut stdin = child.stdin.take().expect("standard input");
+    stdin.write_all(input).expect("the input is written");
+}
+
+/// A serving gateway under `data_root` whose input is closed behind `input`, with its output still to be read.
+fn closed_behind(data_root: &Path, input: &[u8]) -> Child {
+    let mut child = serving(data_root);
+    close_behind(&mut child, input);
+    child
+}
+
+/// The exit code of `child`. One that still runs at [`WAIT`] is killed, which gives it none.
+fn exit_code(mut child: Child) -> Option<i32> {
+    let deadline = Instant::now() + WAIT;
+    while child.try_wait().expect("the process's status").is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = child.kill();
+    child.wait().expect("the process's status").code()
+}
+
+/// [`exit_code`] of `child` while its output is read to the end, and the output.
+fn read_to_exit(mut child: Child) -> (Option<i32>, String) {
+    let output = child.stdout.take().expect("standard output");
+    let reader = std::thread::spawn(|| std::io::read_to_string(output));
+    let code = exit_code(child);
+    let output = reader.join().expect("the reader ends");
+    (code, output.expect("UTF-8 output"))
+}
+
+/// Each line ahead of the close of the input is answered, in its order and past the 1,024 that the process reads ahead of
+/// its work, and the close ends an unfinished line as a line feed does: the first part of a request with no line feed is
+/// refused as malformed with no request id. The process exits 0. No line of these reaches a daemon, so none waits long.
+#[test]
+fn each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line() {
+    let root = private_dir();
+    let ids: Vec<String> = (1..=1100).map(|sent| format!("r-{sent}")).collect();
+    let whole: Vec<String> = (ids.iter())
+        .map(|id| read(id, "no-binding-yet", "k", 1).to_string())
+        .collect();
+    let part = &whole[0][..whole[0].len() / 2];
+    let input = format!("{}\n{part}", whole.join("\n"));
+    let (code, answers) = read_to_exit(closed_behind(root.path(), input.as_bytes()));
+    let answers: Vec<Value> = (answers.lines())
+        .map(|line| serde_json::from_str(line).expect("an answer line is JSON"))
+        .collect();
+    let denied = |id: &String| json!({"request_id": id, "outcome": "denied"});
+    let mut expected: Vec<Value> = ids.iter().map(denied).collect();
+    expected.push(json!({"refusal": "malformed_request"}));
+    let (count, mut pairs) = (answers.len(), answers.iter().zip(&expected));
+    let differs = pairs.find(|(answer, due)| answer != due);
+    assert!(
+        answers == expected,
+        "{count} answers; the first that differs: {differs:?}"
+    );
+    assert_eq!(code, Some(0));
+}
+
+/// The bytes that the pipe of `child`'s output holds when it is full, which Linux tells.
+#[cfg(target_os = "linux")]
+fn output_size(child: &Child) -> usize {
+    let output = child.stdout.as_ref().expect("standard output");
+    rustix::pipe::fcntl_getpipe_size(output).expect("the pipe's size")
+}
+
+/// Waits until the pipe of `child`'s output is full, and requires at each look that the process still runs. The pipe
+/// is full at its size, since an answer's 32 bytes divide a page.
+#[cfg(target_os = "linux")]
+fn await_full_output(child: &mut Child) {
+    let size = output_size(child) as u64;
+    let deadline = Instant::now() + WAIT;
+    loop {
+        let output = child.stdout.as_ref().expect("standard output");
+        let unread = rustix::io::ioctl_fionread(output).expect("the unread bytes");
+        let status = child.try_wait().expect("the process's status");
+        assert_eq!(
+            status, None,
+            "the process exited with {unread} bytes of its output unread"
+        );
+        if unread == size {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the output never filled: it holds {unread} of {size} bytes"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A host that closes the input and waits for the exit without reading the output holds the gateway. Each of two
+/// gateways is sent empty lines whose answers are twice what the pipe of its output holds and 64 lines more, while the
+/// lines, a byte each, are fewer than a pipe of that size holds, as the pipe of its input is, so the write of them
+/// returns. Each fills its output and still runs a second behind the look that finds it full, its output unread all
+/// that time: a gateway that gives a full output up inside that second has exited by then. One exits 0 once its output
+/// is read to the end, every line answered, which a process that had exited with its output unread could not have
+/// written; the other exits 3 once its output is closed unread.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_unread_output_holds_the_exit_until_it_is_read_or_closed() {
+    const REFUSED: &str = "{\"refusal\":\"malformed_request\"}\n";
+    let root = private_dir();
+    let mut unread = [(); 2].map(|()| {
+        let mut child = serving(root.path());
+        let lines = 2 * output_size(&child) / REFUSED.len() + 64;
+        close_behind(&mut child, &vec![b'\n'; lines]);
+        (child, lines)
+    });
+    for (child, _) in &mut unread {
+        await_full_output(child);
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    for (child, _) in &mut unread {
+        let status = child.try_wait().expect("the process's status");
+        assert_eq!(
+            status, None,
+            "the process exited a second behind its full output, which nobody read"
+        );
+    }
+    let [(read, lines), (mut closed, _)] = unread;
+    let (code, answers) = read_to_exit(read);
+    assert_eq!(code, Some(0));
+    let every = REFUSED.repeat(lines);
+    assert!(answers == every, "{} bytes of answers", answers.len());
+    drop(closed.stdout.take());
+    assert_eq!(exit_code(closed), Some(3));
 }
 
 /// The process reads its input on a thread of its own: of two Finds written in one write, the second waits while the
@@ -1128,6 +1329,13 @@ fn help_exits_0_with_the_usage_in_lines() {
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
 ";
     assert!(usage.contains(delete), "{usage}");
+    let archive = "
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+";
+    assert!(usage.contains(archive), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
     let named = |command: &str| {
         let starts = |line: &&str| {
@@ -1177,7 +1385,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["workspace", "--help"],
-            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, or show --workspace <id> [--directory <dir>]",
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");

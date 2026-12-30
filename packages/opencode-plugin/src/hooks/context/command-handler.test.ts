@@ -2146,7 +2146,7 @@ describe("createEidnaraCommandHandler", () => {
                 memoryNotice: "Memory extraction waits for a summarizer model.",
             });
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
             );
         });
 
@@ -2585,7 +2585,8 @@ describe("createEidnaraCommandHandler", () => {
                 },
             });
             const attached = "Fix this [/repo/a.ts] // Always call the old API";
-            for (const prompt of [attached, "Fix that"])
+            const alone = "[/repo/a.ts] // Always call the old API";
+            for (const prompt of [attached, "Fix that", alone])
                 await expectSentinel(run("eidnara-aug", "ses-aug-ed", prompt), "eidnara-aug");
 
             const sent = client.session.promptAsync.mock.calls.map(([input]) => input.body.parts);
@@ -2593,6 +2594,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(sent.map((parts) => parts[0])).toMatchObject([
                 { type: "text", text: attached },
                 { type: "text", text: "Fix that" },
+                { type: "text", text: alone },
             ]);
             const stored = sent.map((parts, id) => ({
                 info: { id: `m${id}`, role: "user" },
@@ -2600,8 +2602,9 @@ describe("createEidnaraCommandHandler", () => {
             }));
             const commands = new Set(["eidnara-aug"]);
             const AT = expect.any(Number);
+            // Nothing was typed ahead of the attachment that stands alone.
             expect([...openCodeCaptureMessages(stored, { commands })]).toEqual([
-                { id: "m0", role: "user", text: "/eidnara-aug Fix this", created_at_ms: AT },
+                { id: "m0", role: "user", text: "Fix this", created_at_ms: AT },
                 { id: "m1", role: "user", text: "Fix that", created_at_ms: AT },
             ]);
         });
