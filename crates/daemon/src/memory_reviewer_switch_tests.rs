@@ -255,6 +255,7 @@ impl Rig {
                 documents: None,
                 candidates: true,
                 transient_tools: Default::default(),
+                transient_answers: TransientAnswers::default(),
             })
             .expect("a charged window")
             .run();
@@ -3774,17 +3775,13 @@ async fn a_statement_replaced_in_part_stays_delivered_and_is_marked_contested() 
             ActivationState::Open,
             "{apply:?}"
         );
-        // A row's id and the dates of its contest belong to the rig, so the two modes are compared by the statements they deliver. A delivered statement's line opens with its memory id, which starts with `mem_`, and the statement follows the first `": "`.
+        // A row's id and the dates of its contest belong to the rig, so the two modes are compared by the statements they deliver. A delivered statement's line opens with its memory id, which starts with `mem_`, and with the mark of its contest, and the statement follows the last `": User stated: "`, since a contest quotes its statement behind a quotation mark.
         let mut statements: Vec<String> = block
             .lines()
-            .filter_map(|line| line.split_once(": "))
-            .filter(|(id, _)| id.starts_with("mem_"))
-            .map(|(_, statement)| {
-                statement
-                    .split(" (stated ")
-                    .next()
-                    .unwrap_or(statement)
-                    .to_string()
+            .filter(|line| line.starts_with("mem_"))
+            .map(|line| {
+                let marked = line.rsplit_once(": User stated: ");
+                marked.map_or_else(|| line.to_owned(), |(_, statement)| stated(statement))
             })
             .collect();
         statements.sort();
@@ -6997,15 +6994,12 @@ async fn a_replacement_typed_alone_ahead_of_a_relayed_note_replaces_the_statemen
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 2);
     let block = rig.block().await;
-    // A statement's line: its text alone, or its text and the note of a contest behind it.
+    // A statement's line ends with its text, behind the memory's id and the mark of a contest where it has one.
     let own = |sentence: &str| {
-        block.lines().any(|line| {
-            line.starts_with("mem_")
-                && line
-                    .split_once(": ")
-                    .and_then(|(_, text)| text.strip_prefix(stated(sentence).as_str()))
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(" (stated "))
-        })
+        let text = format!(": {}", stated(sentence));
+        block
+            .lines()
+            .any(|line| line.starts_with("mem_") && line.ends_with(&text))
     };
     assert!(
         own(typed),
@@ -7997,6 +7991,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 documents: None,
                 candidates: true,
                 transient_tools: Default::default(),
+                transient_answers: TransientAnswers::default(),
             })
             .expect("a charged window")
             .run();

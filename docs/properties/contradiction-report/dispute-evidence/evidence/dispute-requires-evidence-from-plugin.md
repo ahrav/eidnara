@@ -12,14 +12,14 @@ None`. PR A adds the fields and the requirement.
 
 - The operation carries two optional fields, `evidence_id` and
   `evidence_ref`, under `deny_unknown_fields`
-  (`crates/daemon/src/kernel_routes/commit.rs:137`, `:155-172`). The
-  `reason` field is `#[serde(skip)]` (`:168-171`), so a body that sends
+  (`crates/daemon/src/kernel_routes/commit.rs:139`, `:174-191`). The
+  `reason` field is `#[serde(skip)]` (`:187-190`), so a body that sends
   `reason` is refused as an unknown field and the caller cannot supply it.
   `a_disposition_carrying_its_own_reason_is_refused_as_an_unknown_field`
   (`crates/daemon/tests/kernel_routes.rs:6260`) sends such a body and
   asserts an error with the four row counts unchanged; it asserts the
   error variant, not the refusal name.
-- `compose_reason` (`commit.rs:208-236`) routes dispute events to
+- `compose_reason` (`commit.rs:227-255`) routes dispute events to
   `DisputeReason::validated` and refuses evidence on every other event
   with `InvalidReason::InvalidInput` (`:230-231`); non-dispute events get
   `ADMISSION_REASON` (`:233`, constant at `:100`).
@@ -27,7 +27,7 @@ None`. PR A adds the fields and the requirement.
   empty `evidence_id` (`crates/daemon/src/kernel_routes/dispute.rs:55-59`).
 - The handler runs `compose_reason` for every operation after
   `resolve_classes` and before the intent, preview, or commit
-  (`commit.rs:1137-1151`), and answers `state_only(invalid(reason))`, so
+  (`commit.rs:1156-1170`), and answers `state_only(invalid(reason))`, so
   no transaction starts.
 - The module header states the requirement and the refusal names
   (`commit.rs:12-15`, `:46-53`).
@@ -61,7 +61,7 @@ would fall to Candidate on assertion alone.
 ## Timing windows and dependencies
 
 None in time. The check depends on the handler loop running before
-`if parsed.preview` (`commit.rs:1179`); it does, so preview and commit
+`if parsed.preview` (`commit.rs:1198`); it does, so preview and commit
 share it.
 
 ## What a test must construct
@@ -79,7 +79,7 @@ name (`dispute.rs:401`), and the parser test at
 `memory-mark-command.test.ts:282`. The tool arm (#1161) refuses before
 sending: `refuses missing evidence and unsupported events before sending;
 renders denials and refusals`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1799`)
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1808`)
 calls `dispute` with neither evidence input, with an empty `evidenceId`,
 with empty `path` and `gitObjectId`, with `path` and no `gitObjectId`,
 and with no `objectId`, and asserts the usage error with no daemon call;

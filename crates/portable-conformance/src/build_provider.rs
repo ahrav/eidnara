@@ -23,10 +23,10 @@ use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
 use crate::case::{Grant, ReachEntry, of_contract};
-use crate::decoded::{StandIn, decoded};
+use crate::decoded::{StandIn, Unkept, compared};
 use crate::provider::{
-    Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
-    make_directory,
+    DELETES_NO_PROJECT, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
+    StoreState, Stored, make_directory,
 };
 use crate::suite::judged;
 
@@ -38,16 +38,22 @@ const SEEDING_MARKER: &str = "portable-seeding.marker";
 const MAX_ARGUMENT_BYTES: usize = 131_071;
 const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 const MAX_OUTPUT_BYTES: u64 = 1 << 20;
-const SEED_REFUSED: &str = "seeding refused with ";
 const SEED_UNKNOWN: &str = "seeding outcome unknown (";
 /// The seeding mode prints a withheld reason or code as `reason_withheld` or `unavailable: reason_withheld`, so one
 /// withheld word can stand for different reasons or codes across sends.
 const SEED_WITHHELD: &str = "reason_withheld";
-/// The bound of a lifecycle command, a seed and a status read; `start` bounds its own work at 60 s.
+/// The bound of a lifecycle command, a seed, a status read and one run of an operator's command; `start` bounds its own
+/// work at 60 s.
 const COMMAND_WAIT: Duration = Duration::from_secs(90);
 const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
+/// How long behind its first run an operator's command is run again while it answers `pending`, as the daemon's isolation
+/// tests repeat an erase on a real build. [`COMMAND_WAIT`] bounds each run, the last among them.
+const PENDING_WINDOW: Duration = Duration::from_secs(60);
+const PENDING_PAUSE: Duration = Duration::from_millis(250);
+/// Who orders each erase and each delete, which the build stores with what it takes.
+const OPERATOR: &str = "portable-conformance";
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
 /// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line: the one
 /// long wait of the teardown `eidnara-host` runs behind a lost daemon with its input still open, which is the host
@@ -57,6 +63,8 @@ const CLOSE_WAIT: Duration = Duration::from_secs(10);
 /// its gateways with standard error on the null device, which takes each line at once.
 const EXIT_PROBE: Duration = Duration::from_secs(6);
 const MAX_UNKNOWN_RESENDS: usize = 8;
+/// What the strict reading's failure at a place says of the other reading.
+const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_client`) passes over a member that a later build adds";
 
 /// How a build is started: the launcher's path, the arguments `start` takes after its name, and the environment
 /// every child runs with beside the data root variable.
@@ -72,6 +80,14 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 ///   serves the contract's lines on its standard input and output, and its standard error is the null device.
 /// - `gateway --seed <part>`, with a further `--seed <part>` for each further part of a long statement: one write of
 ///   the build's seeding mode.
+/// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
+///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
+///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` in words and ends with 1, the provider sends
+///   the same command again, but at the `cause` `search_projection`; so it does for up to 10 s where the first line on
+///   standard error says that the act was `refused with daemon_busy` or `daemon_unreachable`, and up to eight times where
+///   it says that the act's `outcome` is `unknown`.
+/// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
+///   memory, with the answers of an erase.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
 ///   get ready, and in a case whose store goes down or restarts. It prints a JSON object with `ok` true and `state`
 ///   `stopped`, at a restart with `reason` `stopped` too, and ends with 0.
@@ -91,7 +107,8 @@ pub struct Launch {
 ///
 /// It writes a case's memories by the build's seeding mode, and a memory with an `author` in that name. This source's
 /// build refuses a later `correct` or `retire` of such a memory, unless it is the author's `own` or its `lineage` is
-/// `eidnara_memory`. That is this build's rule and none of the contract's.
+/// `eidnara_memory`. That is this build's rule and none of the contract's. It erases a memory and deletes a workspace's by
+/// the build's operator commands, which the pinned build of release 1 lacks.
 ///
 /// The data root a constructor takes is an existing directory with neither an `eidnara` nor a `portable-conformance`
 /// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and
@@ -137,6 +154,8 @@ pub struct BuildProvider {
     identity: String,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
+    /// The places that a client's reading passed over; `None` under the strict reading, the default.
+    passed_over: Option<Vec<String>>,
     scratch: Scratch,
     /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
     running: bool,
@@ -414,6 +433,7 @@ impl BuildProvider {
             data_root,
             identity,
             direct: false,
+            passed_over: None,
             scratch,
             running: false,
             ready: false,
@@ -423,6 +443,26 @@ impl BuildProvider {
             stated: HashSet::new(),
             store: Store::default(),
         }
+    }
+
+    /// Has the provider read each later answer line of the build's gateways as a client of the contract does, for a build
+    /// later than this crate: an answer member that this crate's decoding does not keep is passed over, and an unknown word
+    /// reads as its fallback. For each line that this crate's decoding does not keep whole, the first place of the line
+    /// that the decoded answer does not encode stands in [`Report::passed_over`](crate::Report::passed_over). That place
+    /// is an added member, the member of an unknown word, a member that this crate knows and the word's fallback does not
+    /// carry, or a fault of the build in a line that holds no unknown word, such as a `handle` beside a `refusal`. Where a
+    /// Find's report holds a `freshness` ahead of an unknown `outcome`, the list holds the `freshness` and nothing names
+    /// the outcome. A place behind the first in the same line, an unknown word behind an added member among them, is read
+    /// the same way and is listed nowhere.
+    /// By default such a line fails its call, and one that does not decode fails it in both readings. A case over an
+    /// unknown word may pass or fail. The suite refuses an unknown `gap`, `scope` or `unsupported` reason and an unknown
+    /// `outcome` of a `reach` or an `end`, so that case fails. An unknown `outcome` of any other answer reads as
+    /// `unavailable`, and an unknown `freshness`, `label` or `retention` as `stale`, `disputed` or `durable`, as the
+    /// contract has a client read them. The suite judges the fallback as it judges any answer, so a case can fail on it:
+    /// an unknown `retention` of `host_records` reads `durable`, which the suite refuses of that source, whatever the case
+    /// expects. A case that passes says nothing of what was passed over: read the report's list before relying on a pass.
+    pub fn read_as_a_client(&mut self) {
+        self.passed_over.get_or_insert_default();
     }
 
     /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
@@ -578,6 +618,13 @@ impl BuildProvider {
         Ok(())
     }
 
+    /// Refuses a write behind this provider's stop, or on a data root that is no longer its own: the daemon there would be
+    /// another run's.
+    fn runs_its_own_daemon(&self) -> Result<(), ProviderError> {
+        ((self.ready && self.scratch.root_stands()).then_some(()))
+            .ok_or_else(|| error("no daemon of this run takes a write"))
+    }
+
     /// Writes `write` for `workspace` through the seeding mode and returns the head it printed. A retryable refusal
     /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
     /// arguments, and fails past [`MAX_UNKNOWN_RESENDS`] resends or when two consecutive sends print the same kept
@@ -599,7 +646,6 @@ impl BuildProvider {
         if memory.own {
             statement["own"] = json!(true);
         }
-        self.mark()?;
         let text = statement.to_string();
         let mut args = vec!["gateway"];
         for part in arguments(&text) {
@@ -608,6 +654,8 @@ impl BuildProvider {
         let deadline = Instant::now() + RESEND_WINDOW;
         let (mut unknown, mut unknown_sends) = (None::<String>, 0);
         loop {
+            self.runs_its_own_daemon()?;
+            self.mark()?;
             let ran = finish(&mut self.command(&args))?;
             if ran.status.success() {
                 let head = serde_json::from_slice(&ran.stdout);
@@ -616,12 +664,7 @@ impl BuildProvider {
             let said = String::from_utf8_lossy(&ran.stderr).trim().to_owned();
             // The outcome is the first line; a line behind it can name a path that holds any words.
             let line = said.lines().next().unwrap_or_default();
-            let refused =
-                (line.split_once(SEED_REFUSED)).and_then(|(_, rest)| rest.split_once(';'));
-            if refused.is_some_and(|(word, _)| retryable(word))
-                && self.ready
-                && Instant::now() < deadline
-            {
+            if refused_unwritten(line) && Instant::now() < deadline {
                 unknown = None;
                 thread::sleep(RESEND_PAUSE);
                 continue;
@@ -675,7 +718,22 @@ impl BuildProvider {
         }
         let gateway = self.store.gateways.get_mut(name).expect("started");
         let answer = (gateway.answer(line, wait)).and_then(|answer| {
-            let read = |line| decoded(line, "the gateway's").map_err(ProviderError);
+            let read = |line| {
+                compared(line, "the gateway's").or_else(|Unkept { said, place }| {
+                    let Some(place) = place else {
+                        return Err(error(said));
+                    };
+                    let Some(places) = &mut self.passed_over else {
+                        return Err(error(format!("{said}{CLIENTS_READING}")));
+                    };
+                    // The compare may have put words of its own into the answer it decoded, so this decodes the line anew.
+                    let answer = decode_answer(line).ok_or_else(|| error(said))?;
+                    if !places.contains(&place) {
+                        places.push(place);
+                    }
+                    Ok(answer)
+                })
+            };
             answer.as_deref().map(read).transpose()
         });
         if answer.is_err() {
@@ -694,19 +752,73 @@ impl BuildProvider {
         answer
     }
 
-    fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
-        let held = self
-            .store
-            .memories
-            .get(key)
-            .is_some_and(|kept| kept.head.revision == revision);
-        (held.then(|| self.store.memories.remove(key)).flatten())
+    /// Runs the operator's command `workspace` with `act` behind it until it answers `done`. It runs again while it answers
+    /// `pending`, and at an unknown outcome up to [`MAX_UNKNOWN_RESENDS`] times, within [`PENDING_WINDOW`] of the start; and
+    /// in that window at a refusal that [wrote nothing](refused_unwritten) within [`RESEND_WINDOW`] of the last `pending` or
+    /// unknown outcome, or of the start where neither came. Any other end fails with the last answer, and so does the cause
+    /// `search_projection` at once, which asks for a rebuild of the search ahead of a repeat. `clock` is read at the start and
+    /// behind each run that did not answer `done`.
+    fn operated(&self, act: &[&str], clock: impl Fn() -> Instant) -> Result<(), ProviderError> {
+        let mut args = vec!["workspace"];
+        args.extend(act);
+        args.extend(["--operator", OPERATOR]);
+        let (mut answered, mut unknown_runs) = (clock(), 0);
+        let deadline = answered + PENDING_WINDOW;
+        loop {
+            self.runs_its_own_daemon()?;
+            let ran = finish(&mut self.command(&args))?;
+            let answer: Value = serde_json::from_slice(&ran.stdout).unwrap_or_default();
+            let status = ran.status;
+            if answer["state"] == "done" && status.success() {
+                return Ok(());
+            }
+            let clears = |cause: &str| cause != "search_projection";
+            let pending = answer["state"] == "pending"
+                && answer["cause"].as_str().is_some_and(clears)
+                && status.code() == Some(1);
+            let [answer, said] = [&ran.stdout, &ran.stderr]
+                .map(|said| String::from_utf8_lossy(said).trim().to_owned());
+            let now = clock();
+            let line = said.lines().next().filter(|_| answer.is_empty());
+            let unknown = line.is_some_and(|line| line.contains(" outcome unknown ("));
+            unknown_runs += usize::from(unknown);
+            if pending || unknown {
+                answered = now;
+            }
+            let again = pending
+                || unknown && unknown_runs <= MAX_UNKNOWN_RESENDS
+                || line.is_some_and(refused_unwritten) && now < answered + RESEND_WINDOW;
+            if !again || now >= deadline {
+                let name = act[0];
+                return Err(error(format!(
+                    "`workspace {name}` ended with {status}, {answer}: {said}"
+                )));
+            }
+            thread::sleep(PENDING_PAUSE);
+        }
+    }
+
+    fn kept(&self, key: &str, revision: u64) -> Result<&Kept, ProviderError> {
+        (self.store.memories.get(key))
+            .filter(|kept| kept.head.revision == revision)
             .ok_or_else(|| error("no memory is stored under that pair"))
+    }
+
+    fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
+        self.kept(key, revision)?;
+        Ok(self.store.memories.remove(key).expect("kept"))
     }
 }
 
 fn retryable(word: &str) -> bool {
     serde_json::from_value::<Refusal>(json!(word)).is_ok_and(Refusal::retryable)
+}
+
+/// Whether the first line of a seed or of an operator's command that printed no answer says that a busy or an unreachable
+/// daemon refused it, where nothing was written.
+fn refused_unwritten(line: &str) -> bool {
+    let refused = (line.split_once(" refused with ")).and_then(|(_, rest)| rest.split_once(';'));
+    refused.is_some_and(|(word, _)| retryable(word))
 }
 
 /// A head the seeding mode printed for another write than the one sent leaves that write's outcome unknown.
@@ -741,6 +853,10 @@ fn with_grace(deadline_ms: u32) -> Duration {
 impl Provider for BuildProvider {
     fn build_identity(&self) -> String {
         self.identity.clone()
+    }
+
+    fn passed_over(&self) -> Vec<String> {
+        self.passed_over.clone().unwrap_or_default()
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
@@ -821,6 +937,29 @@ impl Provider for BuildProvider {
                     self.seeded(&kept.workspace, &kept.memory, retire)?,
                     |head| *head == kept.head,
                 )?;
+                return Ok(None);
+            }
+            Statement::Erase { key, revision } => {
+                let kept = self.kept(key, *revision)?;
+                let stated = &self.store.workspaces[&kept.workspace];
+                let mut act = vec!["erase-record", "--workspace", &kept.workspace, "--key", key];
+                if let Some(directory) = stated["directory"].as_str()
+                    && stated["existing_project"] == true
+                {
+                    act.extend(["--directory", directory]);
+                }
+                self.operated(&act, Instant::now)?;
+                self.store.memories.remove(key);
+                return Ok(None);
+            }
+            Statement::Delete { workspace } => {
+                let stated = self.store.workspaces.get(workspace);
+                if stated.is_none_or(|stated| stated["existing_project"] == true) {
+                    return Err(error(DELETES_NO_PROJECT));
+                }
+                let act = ["delete-memory", "--workspace", workspace];
+                self.operated(&act, Instant::now)?;
+                (self.store.memories).retain(|_, kept| kept.workspace != *workspace);
                 return Ok(None);
             }
             Statement::Caution { .. } => return Err(error("the build serves no caution")),
@@ -1474,6 +1613,8 @@ impl Drop for Scratch {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
 
     /// The marker is laid as a new file and through no link: a link at its path is refused, to a file, whose bytes stay,
@@ -1498,6 +1639,65 @@ mod tests {
             assert!(stands.is_file() && stands.len() == 0);
         }
         std::fs::remove_dir_all(&dir).expect("the directory goes");
+    }
+
+    /// The launcher gives the row's answers one a run and `done` behind them, so a provider that passes over the end of a
+    /// window takes the `done`. Each row states the seconds that the clock reads at the start and behind each run, so no
+    /// time that passes moves a row: at 60 the window of the act is over, and at 30 that of a refusal alone. An unknown
+    /// outcome asks for the same command again there all the same, and a refusal behind it or behind a `pending` has a
+    /// window of its own.
+    #[test]
+    fn a_window_that_is_over_ends_the_runs_of_a_command_but_behind_an_unknown_outcome() {
+        let base = std::env::temp_dir().join(format!("window-{}", std::process::id()));
+        std::fs::create_dir(&base).expect("a directory");
+        let launcher = base.join("launcher");
+        let text = r#"#!/bin/sh
+echo run >> "$XDG_DATA_HOME/runs"
+line=$(printf '%s\n' "$ANSWERS" | sed -n "$(wc -l < "$XDG_DATA_HOME/runs")p")
+case "$line" in
+  '') echo '{"state":"done"}'; exit 0 ;;
+  '{'*) echo "$line" ;;
+  *) echo "$line" >&2 ;;
+esac
+exit 1
+"#;
+        std::fs::write(&launcher, text).expect("the launcher");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        std::fs::set_permissions(&launcher, mode).expect("the mode");
+        let pending = r#"{"state":"pending","cause":"claim_artifacts"}"#;
+        let unknown = "delete outcome unknown (deadline_expired: reason_withheld); run it again";
+        let busy = "delete refused with daemon_busy; nothing was written";
+        let ended = [
+            (vec![0, 60], pending.to_owned()),
+            (vec![0, 60], unknown.to_owned()),
+            (vec![0, 30], busy.to_owned()),
+            (vec![0, 30], unknown.to_owned()),
+            (vec![0, 30, 31], format!("{unknown}\n{busy}")),
+            (vec![0, 30, 31], format!("{pending}\n{busy}")),
+        ]
+        .map(|(seconds, answers)| {
+            let data = base.join("data");
+            std::fs::create_dir(&data).expect("the data root");
+            let launch = Launch {
+                launcher: launcher.clone(),
+                env: vec![("ANSWERS".into(), answers.clone().into())],
+                ..Launch::default()
+            };
+            let mut provider = BuildProvider::new(launch, &data).expect("the provider");
+            provider.ready = true;
+            let (start, readings) = (Instant::now(), RefCell::new(seconds.into_iter()));
+            let read = || readings.borrow_mut().next().expect("a reading");
+            let clock = || start + Duration::from_secs(read());
+            let ended = provider.operated(&["delete-memory"], clock);
+            drop(provider);
+            std::fs::remove_dir_all(&data).expect("the data root goes");
+            ended.map_err(|error| error.0.contains(&answers))
+        });
+        std::fs::remove_dir_all(&base).expect("the directory goes");
+        assert_eq!(
+            ended,
+            [Err(true), Err(true), Err(true), Ok(()), Ok(()), Ok(())]
+        );
     }
 
     /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its

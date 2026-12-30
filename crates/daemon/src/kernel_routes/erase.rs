@@ -314,12 +314,13 @@ fn left_outside(
     }
 }
 
-/// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
-/// the messages for the sessions they came from.
+/// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
+/// the messages for the sessions they came from, and the routes, which hold those that no pass has shown.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
     pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
+    pub(super) routes: Arc<Mutex<crate::RouteBindings>>,
 }
 
 impl WaitingMessages {
@@ -368,6 +369,9 @@ impl WaitingMessages {
         let store = self.store.as_ref()?;
         let found = {
             let gate = self.hold_gate(budget)?;
+            let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
+            routes.drop_held_of(project);
+            drop(routes);
             self.abandon_by(&gate, OperatorAct::Delete, project, budget)?
         };
         (!budget.is_exhausted()).then(|| (found, store.truncate_write_ahead_log().is_ok()))
@@ -978,6 +982,7 @@ mod tests {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
                 held: Arc::default(),
+                routes: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -1028,6 +1033,7 @@ mod tests {
             store: None,
             gate: Arc::default(),
             held: Arc::default(),
+            routes: Arc::default(),
         };
         let other = ProjectBinding::new(&dir.path().join("kernel"));
         std::thread::scope(|scope| {
