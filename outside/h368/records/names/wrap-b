@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$H368_HOST_FILE" "$@"

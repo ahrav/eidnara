@@ -1,0 +1,49 @@
+authority.json	pass
+behind-the-end.json	pass
+bind-accepted.json	pass
+bind-second.json	pass
+bind-unknown-version.json	pass
+changed-after-two-corrections.json	pass
+denied.json	pass
+find-expiry.json	pass
+find-limit.json	pass
+find-matched-text.json	pass
+find-no-match.json	pass
+find-no-term.json	pass
+find-prefix.json	pass
+find-scan-bound-lifted.json	pass
+find-scan-bound-visible.json	pass
+find-scan-bound.json	pass
+find-stale-corrected.json	not_served	-	{"source":"derived","operation":"find"}
+find-stale-retired.json	not_served	-	{"source":"derived","operation":"find"}
+find-stale-scan-bound.json	not_served	-	{"source":"derived","operation":"find"}
+find-stale.json	not_served	-	{"source":"derived","operation":"find"}
+find-term-ranks-ahead.json	pass
+hide.json	not_served	-	{"source":"cautioned","operation":"find"}
+host-records-behind-a-restart.json	not_served	-	{"source":"host_records","operation":"find"}
+host-records-beside-hidden.json	not_served	-	{"source":"host_records","operation":"find"}
+host-records-beside-memory.json	not_served	-	{"source":"host_records","operation":"find"}
+host-records-withheld.json	not_served	-	{"source":"host_records","operation":"find"}
+identity-project.json	pass
+label-cautioned.json	not_served	-	{"source":"cautioned","operation":"find"}
+label-inferred.json	pass
+out-of-range.json	pass
+pair-equal-directories.json	pass
+pair-no-directory.json	pass
+pair-one-mapped.json	pass
+read-changed.json	pass
+read-missing.json	pass
+read-out-of-bounds.json	pass
+read-restart.json	pass
+rebind-to-another-workspace.json	pass
+retired-behind-a-restart.json	pass
+round-trip.json	pass
+shared-case-2-delayed-search.json	not_served	-	{"source":"derived","operation":"find"}
+shared-case-2-in-a-repository-shared-record.json	pass
+shared-case-2-outside-a-repository.json	pass
+shared-case-3-fresh-run-behind-a-hide.json	not_served	-	{"source":"cautioned","operation":"find"}
+shared-case-3-fresh-run-behind-a-retirement.json	pass
+shared-case-3-replay-and-fresh-work.json	pass
+unavailable.json	pass
+workspaces-that-read-alike.json	pass
+writers.json	pass

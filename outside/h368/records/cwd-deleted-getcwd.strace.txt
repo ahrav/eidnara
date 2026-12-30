@@ -1,0 +1,6 @@
+298499 execve("/data/tsw/tmp/h368.mfq44y/pinned/build/payload/bin/eidnara-host", ["/data/tsw/tmp/h368.mfq44y/pinned"..., "start", "--payload-dir", "/data/tsw/tmp/h368.mfq44y/pinned"..., "--payload-manifest-digest", "d7be7d4a09072691d1f2f56f4eef432a"...], 0x7ffd00652e70 /* 1 var */) = 0
+298500 +++ exited with 0 +++
+298499 getcwd(0x494e7ed1000, 512)       = -1 ENOENT (No such file or directory)
+298502 +++ exited with 0 +++
+298501 +++ exited with 0 +++
+298499 +++ exited with 1 +++

@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /data/tsw/tmp/h368.mfq44y/pinned/build/payload/bin/eidnara-host "$@"

@@ -1,0 +1,49 @@
+authority.json	pass
+behind-the-end.json	fail	4	the provider failed: `stop` ended with exit status: 1, "running", "authentication_failed"
+bind-accepted.json	pass
+bind-second.json	fail	10	expected Bound { version: None, retention: {}, unsupported: [] }, it is DaemonBusy
+bind-unknown-version.json	pass
+changed-after-two-corrections.json	pass
+denied.json	fail	5	expected Bound { version: None, retention: {}, unsupported: [] }, it is DaemonBusy
+find-expiry.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-limit.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-matched-text.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-no-match.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-no-term.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-prefix.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-scan-bound-lifted.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-scan-bound-visible.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-scan-bound.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-stale-corrected.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-stale-retired.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-stale-scan-bound.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-stale.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+find-term-ranks-ahead.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+hide.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+host-records-behind-a-restart.json	fail	1	expected Bound { version: None, retention: {}, unsupported: [] }, it is DaemonBusy
+host-records-beside-hidden.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+host-records-beside-memory.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+host-records-withheld.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+identity-project.json	fail	3	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+label-cautioned.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+label-inferred.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+out-of-range.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+pair-equal-directories.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+pair-no-directory.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+pair-one-mapped.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+read-changed.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+read-missing.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+read-out-of-bounds.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+read-restart.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+rebind-to-another-workspace.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+retired-behind-a-restart.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+round-trip.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+shared-case-2-delayed-search.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+shared-case-2-in-a-repository-shared-record.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+shared-case-2-outside-a-repository.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+shared-case-3-fresh-run-behind-a-hide.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+shared-case-3-fresh-run-behind-a-retirement.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+shared-case-3-replay-and-fresh-work.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+unavailable.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+workspaces-that-read-alike.json	fail	2	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written
+writers.json	fail	1	the provider failed: the seeding mode failed: eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written

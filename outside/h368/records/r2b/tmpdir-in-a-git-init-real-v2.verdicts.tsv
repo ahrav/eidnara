@@ -1,0 +1,72 @@
+author-of-a-note.json	pass
+candidates-under-both-versions.json	pass
+capture-alone.json	not_served	-	{"source":"memory","operation":"capture"}
+capture-answered.json	not_served	-	{"source":"memory","operation":"capture"}
+capture-before-bind.json	pass
+capture-by-no-author.json	not_served	-	{"source":"memory","operation":"capture"}
+capture-by-tool-and-assistant.json	not_served	-	{"source":"memory","operation":"capture"}
+capture-by-user.json	not_served	-	{"source":"memory","operation":"capture"}
+capture-not-listed.json	pass
+capture-of-an-alias-binding.json	pass
+capture-offer-twice.json	not_served	-	{"source":"memory","operation":"capture"}
+capture-on-version-1.json	pass
+capture-result-twice.json	not_served	-	{"source":"memory","operation":"capture"}
+capture-with-a-member-that-turns-a-word-on.json	pass
+capture-without-infer.json	not_served	-	{"source":"memory","operation":"capture"}
+capture-work-of-another-binding.json	not_served	-	{"source":"memory","operation":"capture"}
+class-of-each-source.json	pass
+coverage-of-each-source.json	pass
+deleted-beside-a-workspace.json	pass
+edit-alone.json	not_served	-	{"source":"memory","operation":"edit"}
+end-ahead-of-a-reach.json	pass
+end-denied.json	pass
+end-of-a-binding.json	pass
+end-of-an-alias.json	pass
+erased-behind-a-restart.json	pass
+existing-project.json	pass
+four-workspaces.json	pass
+host-records-change-between-finds.json	pass
+host-records-key-and-revision.json	pass
+members-name-no-workspace.json	pass
+own-note.json	pass
+principals-that-read-alike.json	pass
+reach-denied.json	pass
+reach-once.json	pass
+reach-refused-sets-nothing.json	pass
+records-of-an-alias.json	pass
+select-alone.json	not_served	-	{"source":"memory","operation":"select"}
+select-and-edit-without-infer.json	not_served	-	{"source":"memory","operation":"select"}
+shared-case-2-in-a-repository-under-a-scan-bound.json	pass
+shared-case-2-in-a-repository.json	pass
+shared-case-2-second-harness-write.json	not_served	-	{"source":"memory","operation":"write"}
+shared-case-3-fresh-run-behind-an-end.json	pass
+shared-case-3-transient-input.json	pass
+sources-not-reached.json	pass
+summarize-alone.json	not_served	-	{"source":"memory","operation":"summarize"}
+summarize-without-infer.json	not_served	-	{"source":"memory","operation":"summarize"}
+version-1-binding.json	pass
+words-on-version-1.json	not_served	-	{"source":"memory","operation":"capture"}
+write-acceptance-in-a-repository.json	not_served	-	{"source":"memory","operation":"write"}
+write-acceptance-of-an-unmapped-workspace.json	not_served	-	{"source":"memory","operation":"write"}
+write-acceptance-reversed.json	not_served	-	{"source":"memory","operation":"write"}
+write-acceptance-without-a-repository.json	fail	0	the provider failed: "/data/tsw/tmp/h368.mfq44y/w/checkout" holds a .git entry, so "/data/tsw/tmp/h368.mfq44y/w/checkout/tmp/.tmpl4fAHH/data/portable-conformance/cases/52/shop" is no directory without a repository: choose a root outside every checkout
+write-again-behind-a-later-correct.json	not_served	-	{"source":"memory","operation":"write"}
+write-again-by-two-principals.json	not_served	-	{"source":"memory","operation":"write"}
+write-again-correct.json	not_served	-	{"source":"memory","operation":"write"}
+write-again-put.json	not_served	-	{"source":"memory","operation":"write"}
+write-again-retire.json	not_served	-	{"source":"memory","operation":"write"}
+write-again-with-other-members.json	not_served	-	{"source":"memory","operation":"write"}
+write-at-a-later-revision.json	not_served	-	{"source":"memory","operation":"write"}
+write-at-an-older-revision.json	not_served	-	{"source":"memory","operation":"write"}
+write-before-bind.json	pass
+write-behind-an-end.json	pass
+write-correct.json	not_served	-	{"source":"memory","operation":"write"}
+write-not-listed.json	pass
+write-of-a-key-out-of-reach.json	not_served	-	{"source":"memory","operation":"write"}
+write-of-an-alias.json	pass
+write-of-host-records.json	pass
+write-of-memory-not-listed.json	pass
+write-on-version-1.json	pass
+write-put.json	not_served	-	{"source":"memory","operation":"write"}
+write-retire.json	not_served	-	{"source":"memory","operation":"write"}
+write-under-another-handle.json	pass
