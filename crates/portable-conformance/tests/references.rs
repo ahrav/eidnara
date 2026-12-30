@@ -1000,18 +1000,18 @@ fn decoded(case: Value) -> Case {
 fn a_wrong_result_fails_a_find_that_states_a_count_alone() {
     let (capability, order) = ("reference-capability", "reference-order");
     let (own, again) = ("reference-of-its-principal", "reference-handed-in-again");
-    let scan = "reference-under-a-scan-bound";
+    let (scan, stale) = ("reference-under-a-scan-bound", "reference-stale");
     let rows = [
-        (Fault::TrimsAKey, capability, 3, 1),
-        (Fault::EndsARevisionEarly, capability, 3, 1),
-        (Fault::SaysCurrent, capability, 3, 1),
-        (Fault::SaysCurrentPastTheBound, scan, 8, 2),
-        (Fault::FindsAnothersInstead, own, 14, 1),
-        (Fault::FindsTheFirstRevision, order, 10, 1),
-        (Fault::KeepsARetired, again, 6, 1),
-        (Fault::PassesOverTheLoss, "reference-stale", 10, 0),
+        (Fault::TrimsAKey, capability, 3, 1, "no pair"),
+        (Fault::EndsARevisionEarly, capability, 3, 1, "no pair"),
+        (Fault::SaysCurrent, capability, 3, 1, "`current`"),
+        (Fault::SaysCurrentPastTheBound, scan, 8, 2, "`current`"),
+        (Fault::FindsAnothersInstead, own, 14, 1, "no pair"),
+        (Fault::FindsTheFirstRevision, order, 10, 1, "no pair"),
+        (Fault::KeepsARetired, again, 6, 1, "no pair"),
+        (Fault::PassesOverTheLoss, stale, 10, 0, "unavailable store"),
     ];
-    for (fault, file, step, count) in rows {
+    for (fault, file, step, count, words) in rows {
         let at = format!("/steps/{step}/find/expect");
         let mut case = changed(encoded(file), &at, json!({ "count": count }));
         if fault == Fault::PassesOverTheLoss {
@@ -1022,7 +1022,7 @@ fn a_wrong_result_fails_a_find_that_states_a_count_alone() {
         assert_eq!(one_result(&mut kept, &case), CaseResult::Pass, "{fault:?}");
         let result = one_result(&mut Faulty::new(fault), &case);
         assert!(
-            matches!(&result, CaseResult::Fail { step: Some(at), .. } if *at == step),
+            matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
             "{fault:?}: {result:?}"
         );
     }
