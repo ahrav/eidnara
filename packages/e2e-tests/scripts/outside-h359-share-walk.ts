@@ -162,7 +162,7 @@ async function byTools(
     return lines.join("\n");
 }
 
-interface ToolCall {
+export interface ToolCall {
     readonly name: string;
     readonly input: unknown;
 }
@@ -171,7 +171,7 @@ interface ToolCall {
  * Has the scripted model answer a typed line with one tool call, once, and records the tool's result as the model is
  * given it in the request that follows.
  */
-function scriptToolCalls(
+export function scriptToolCalls(
     peer: object,
     calls: ReadonlyMap<string, ToolCall>,
     results: Map<string, string>,
@@ -528,5 +528,7 @@ async function main(): Promise<void> {
     }
 }
 
-await main();
-process.exit(0);
+if (import.meta.main) {
+    await main();
+    process.exit(0);
+}

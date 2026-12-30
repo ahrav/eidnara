@@ -34,8 +34,10 @@ import {
     type Rule,
     requestsFor,
     scriptedCaptures,
+    storedRows,
     type Talk,
 } from "../src/standing-rules";
+import { scriptToolCalls, type ToolCall } from "./outside-h359-share-walk";
 import { isolate } from "./pair-memory";
 
 const OUT = process.env.H359_OUT ?? join(tmpdir(), "h359-walk-opencode.md");
@@ -45,8 +47,11 @@ const R2 = rule("Address me as Captain Zarnok in every answer.");
 const R3 = rule("Name every scratch branch with the prefix kesh42.");
 const R4 = rule("Keep my editor notes in the folder quib88.");
 const ALL = [R1, R2, R3, R4];
-const MARKS = ["vorl17", "Zarnok", "kesh42", "quib88"] as const;
-const QUERY = "prefix Captain folder";
+const R5 = "Run the migration check named plath55 before each release.";
+const REMEMBER = `Remember this for everyone who works on this project: ${R5}`;
+const LOOK_UP = "Look up what memory holds about the migration check before a release.";
+const MARKS = ["vorl17", "Zarnok", "kesh42", "quib88", "plath55"] as const;
+const QUERY = "prefix Captain folder migration";
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
 
 const out = (text: string): void => appendFileSync(OUT, `${text}\n`);
@@ -146,6 +151,21 @@ async function main(): Promise<void> {
     await awaitStore(host, project);
     out(`data root ${dataDir}\nproject ${project}\n`);
 
+    const toolResults = new Map<string, string>();
+    scriptToolCalls(
+        live,
+        new Map<string, ToolCall>([
+            [
+                REMEMBER,
+                {
+                    name: "eidnara_memory",
+                    input: { action: "create", content: R5, category: "PROJECT_RULES" },
+                },
+            ],
+            [LOOK_UP, { name: "eidnara_search", input: { query: "migration check release" } }],
+        ]),
+        toolResults,
+    );
     const offered: string[] = [];
     live.says = (caller, { lastUser }) => {
         if (caller !== "memory_capture") return undefined;
@@ -254,20 +274,28 @@ async function main(): Promise<void> {
             ...open.talk.identity(sessionId),
             ...(named ? { principal: who.name } : {}),
         };
+        // Each line stored, as a route of this person reads the store. The queue can still hold a message of an earlier
+        // session, such as one with a tool's call in it, so the queue is written down and not waited for.
+        let queue = "";
         await waitFor(
             "each line read for memory",
             async () => {
-                const status = await host.contextRequest(identity, {
-                    method: "memory.capture.status",
-                    session_id: sessionId,
-                });
-                return status.pending === 0 && Number(status.completed) >= lines.length
-                    ? status
-                    : undefined;
+                queue = JSON.stringify(
+                    await host.contextRequest(identity, {
+                        method: "memory.capture.status",
+                        session_id: sessionId,
+                    }),
+                );
+                const rows = await storedRows(host, identity).catch(() => []);
+                return (
+                    lines.every((line) => rows.some(({ summary }) => summary.includes(line))) ||
+                    undefined
+                );
             },
             180_000,
-            open.talk.diagnostics,
+            () => `the queue: ${queue}\n${open.talk.diagnostics()}`,
         );
+        out(`the queue of ${who.name}${named ? "" : " (name out)"} behind the lines: ${queue}\n`);
         await Bun.sleep(1_000);
     };
     const offers = (): void =>
@@ -334,12 +362,52 @@ async function main(): Promise<void> {
         offers();
         await readAll("t1");
 
+        section(
+            "act 2 (the README's second way): aun, under her name, has the agent write R5 with eidnara_memory",
+        );
+        open = await serve(aun, true);
+        await open.talk.open();
+        await open.talk.prompt(REMEMBER);
+        verbatim(
+            "the tool's result, as the model is given it",
+            toolResults.get(REMEMBER) ?? "(no tool result)",
+        );
+        await open.end();
+        open = await serve(bex, true);
+        await open.talk.open();
+        await open.talk.prompt(LOOK_UP);
+        verbatim("bex's eidnara_search for R5", toolResults.get(LOOK_UP) ?? "(no tool result)");
+        await open.end();
+        await readAll("t2");
+
         section("act 3: bex, under his name, corrects the shared rule with R3");
         open = await serve(bex, true);
         await type(open, bex, true, [R3.typed]);
         await open.end();
         offers();
         await readAll("t3");
+
+        section(
+            "act 4 (the way back): aun marks the project's R2 stale and states it again under her name",
+        );
+        const hers = await command(aun, "eidnara-memory-mark", "--", "list");
+        const [, zarnok] = /^- (\S+)\n {2}[^\n]*the project's[^\n]*Zarnok/m.exec(hers) ?? [];
+        out(`the id of the project's R2 in aun's list: ${zarnok ?? "(not found)"}\n`);
+        if (zarnok !== undefined) {
+            verbatim(
+                "the mark, asked",
+                await command(aun, "eidnara-memory-mark", "--", "mark_stale", zarnok),
+            );
+            verbatim(
+                "the mark, with --yes",
+                await command(aun, "eidnara-memory-mark", "--", "mark_stale", zarnok, "--yes"),
+            );
+            open = await serve(aun, true);
+            await type(open, aun, true, [R2.typed]);
+            await open.end();
+            offers();
+        }
+        await readAll("t4");
         section("done");
     } catch (error) {
         out(`\nERROR: ${String(error instanceof Error ? error.stack : error).slice(0, 6_000)}\n`);
