@@ -878,7 +878,8 @@ one to four objects in the order of the model chain, each with `model` and
 `cause`, and with `content_filter` or `over_host_bound` where the table says so. It is present from the end of a run that gave no summary until a
 model gives an answer that passes validation, or until a transform pass under
 Eidnara's folds finds no run in flight and a configuration that names another
-model chain. It is absent where the applied fold authority is the harness's own.
+model chain. It is absent where the applied fold authority is the harness's own, and
+where the daemon makes no summary in the session.
 A placeholder that the daemon publishes in a model's place leaves it standing. A
 run that is reattached or published again when the firing that started it is
 gone, as after a restart of the daemon, reports its success and not its failure,
