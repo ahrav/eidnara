@@ -305,8 +305,8 @@ impl Site {
         site
     }
 
-    /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
-    /// nothing the probes send calls it.
+    /// Names a model in the site's user tier. Capture issues a plugin's route no lease and the daemon folds no session
+    /// without one, and nothing the probes send calls it.
     pub fn name_a_model(&self) {
         self.user_tier(json!({"history_summarizer": {"model": "test/model"}}));
     }

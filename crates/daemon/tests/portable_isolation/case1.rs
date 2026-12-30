@@ -20,7 +20,8 @@ const NAMES: [&str; 23] = [
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
-/// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
+/// each. Under version 2 the first separates the records that are kept for one of them alone, the notes that each wrote for
+/// itself and what a capture kept of each one's words, and nothing else a Find or a Read serves,
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person

@@ -64,7 +64,7 @@
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
 //! the same rows but for 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22, which do not run on a real build's daemon: it
-//! gets no user configuration here, capture issues no lease until one names a model, and no message is captured as a
+//! gets no user configuration here, capture issues a plugin's route no lease until one names a model, and no message is captured as a
 //! source until one turns source capture on; but for 1.15 to 1.18, which leave out a plugin's sessions there for want of
 //! that lease; and but for 6.20, whose cell `answered
 //! today` says there that the wrap-up and the drop do not act. Outside case 1, six probes differ. With no model a real
