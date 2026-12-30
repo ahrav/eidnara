@@ -401,7 +401,13 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
 
             let second = Session::open(site, &globex, plugin, &id, None).await;
             for answer in converse(&second, said).await {
-                let refused = answer.expect_err("a refused call");
+                let refused = match answer {
+                    Err(refused) => refused,
+                    Ok(served) => panic!(
+                        "{id}: the second project's call under the first's session id was served, and has to be \
+                         refused: {served}"
+                    ),
+                };
                 assert_eq!(refused.code(), UNRESOLVED, "{id}: {refused}");
                 assert_eq!(first.rows(), before, "{id}");
             }

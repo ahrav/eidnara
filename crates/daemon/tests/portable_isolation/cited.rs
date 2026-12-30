@@ -68,6 +68,12 @@ pub fn rulings(probe: &str) -> impl Iterator<Item = &'static str> {
     pairs.map(|(_, sentence)| *sentence)
 }
 
+/// How many probes a sentence of the contract rules: the names of [`RULINGS`], each once.
+pub fn ruled() -> usize {
+    let names: BTreeSet<&str> = RULINGS.iter().map(|(probe, _)| *probe).collect();
+    names.len()
+}
+
 /// The contract's document with each run of white space as one space, since it wraps its sentences.
 fn contract() -> String {
     let document = include_str!("../../../../docs/portable-contract.md");

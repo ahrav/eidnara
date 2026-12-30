@@ -25,7 +25,7 @@
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
 //! or where issue #1622 rules that a sentence of the contract settles it: the sentence leaves the matter to the host,
 //! or says that a deployment gets that answer. An answer that a unit of #1622 changes stays registered, also where
-//! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
+//! the contract describes it. A probe that is `same` by such a ruling prints the verdict `ruled` and cites its sentence from
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
 //! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
 //! its class, the unit, ticket or issue that removes the row and today's answer, and names the class that its own
@@ -54,9 +54,9 @@
 //! it have to stay short on Linux, at most 82 bytes for the fixture daemon and 84 for a real build's.
 //!
 //! `the_registry_counts_its_rows_by_class` prints the registry's rows by class, one for each row whatever its
-//! verdict, as one line:
+//! verdict, and behind them the probes that a sentence of the contract rules, as one line:
 //!
-//! `isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>`
+//! `isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n> ruled=<n>`
 //!
 //! The line counts rows and no run: it reads the same on either daemon, also with the row of a probe that did not run.
 //!

@@ -545,8 +545,12 @@ impl Site {
             memory: SeedMemory::tool("DECISION", text),
             writer: &who.principal,
         };
-        (self.state(who, &statement, standing).await)
-            .unwrap_or_else(|error| panic!("the memory {name:?} was not written: {error}"))
+        (self.state(who, &statement, standing).await).unwrap_or_else(|error| {
+            panic!(
+                "the memory {name:?} was not written for the principal {:?} in the workspace {:?}: {error}",
+                who.principal, who.workspace
+            )
+        })
     }
 
     /// The answer to one statement of the seeding function in the workspace `who` binds, with its standing, sent while no
@@ -1100,14 +1104,19 @@ impl Table {
 
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
     /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that
-    /// sentences of the contract rule holds each of them in `basis`, and fails here without one.
+    /// sentences of the contract rule holds each of them in `basis`, and fails here without one. Its row's verdict
+    /// reads `ruled`, so that the table tells an answer that isolation requires from one that a deployment carries.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
         assert!(
             rulings(name).all(|sentence| basis.contains(sentence)),
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
-        let cells = format!("{probe} | {answered} | {basis} | same | - | -");
+        let verdict = match rulings(name).next() {
+            Some(_) => "ruled",
+            None => "same",
+        };
+        let cells = format!("{probe} | {answered} | {basis} | {verdict} | - | -");
         self.report(name, Report::Same, cells);
     }
 
@@ -1173,9 +1182,7 @@ impl Table {
     /// [`Self::finish`] with the directory of the record.
     fn finish_into(mut self, pinned: &[&str], directory: Option<&Path>) {
         println!(
-            "\n### Case {}: {} ({})\n\n\
-             | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
-             | --- | --- | --- | --- | --- | --- | --- |\n{}\n",
+            "\n### Case {}: {} ({})\n\n{HEADER}{}\n",
             self.case,
             self.title,
             daemon_kind(),
@@ -1228,9 +1235,25 @@ fn class_of(word: &str) -> IsolationClass {
     serde_json::from_value(json!(word)).expect("a class of the registry")
 }
 
+/// The head of a case's table.
+const HEADER: &str = "| row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
+                      | --- | --- | --- | --- | --- | --- | --- |\n";
+
 impl Drop for Table {
-    /// A table that is dropped without its last step fails its test, unless that test is failing already.
+    /// A table that is dropped without its last step fails its test, unless that test is failing already: then the
+    /// rows that reported ahead of the failure are printed, so that the output shows how far the case came.
     fn drop(&mut self) {
+        // The harness's own tests provoke failures on tables of a case 0, which print nothing here.
+        let shows = !self.finished && !self.lines.is_empty() && self.case != "0";
+        if std::thread::panicking() && shows {
+            println!(
+                "\n### Case {}: {} ({}), which failed behind these rows\n\n{HEADER}{}\n",
+                self.case,
+                self.title,
+                daemon_kind(),
+                self.lines.join("\n")
+            );
+        }
         assert!(
             self.finished || std::thread::panicking(),
             "case {} ended without the check of its names against its rows",
@@ -1841,7 +1864,11 @@ fn the_registry_counts_its_rows_by_class() {
     let figures: Vec<String> = (CLASSES.iter().zip(counts))
         .map(|(class, count)| format!("{class}={count}"))
         .collect();
-    println!("isolation-counts {}", figures.join(" "));
+    println!(
+        "isolation-counts {} ruled={}",
+        figures.join(" "),
+        super::cited::ruled()
+    );
 }
 
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.
