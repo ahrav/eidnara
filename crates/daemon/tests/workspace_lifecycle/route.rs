@@ -28,6 +28,20 @@ pub async fn write(daemon: &KernelDaemon, key: &str, operations: Vec<Value>) -> 
     answer
 }
 
+/// [`write`] of one operation with a `deadline_ms` of its own.
+pub async fn write_within(
+    daemon: &KernelDaemon,
+    key: &str,
+    operation: Value,
+    deadline_ms: u64,
+) -> Value {
+    let mut request = commit_request(daemon.project(), key, key, vec![operation]);
+    request["deadline_ms"] = json!(deadline_ms);
+    let answer = daemon.call(request).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+    answer
+}
+
 /// The chain of the design's OQ6: two records merged into `m`, `m` corrected, a third folded into it, and it folded
 /// into a fourth. The erase names a revision in its middle, takes the two revisions of `m` alone, and names the four
 /// others by their first ids.
@@ -394,6 +408,35 @@ async fn an_erase_is_refused_ahead_of_the_receipt() {
     );
     let longest = write(&daemon, "longest", vec![named(&"o".repeat(512))]).await;
     assert_eq!(longest["erase"], done());
+}
+
+/// The digest that the store keeps of an erase and of a delete is the one that every build keeps, worked by
+/// `sha256sum` over the JSON text of the caller's digest, the record and the operator, so a request that an earlier
+/// build applied replays on this one. Rejects a change of that text.
+#[tokio::test]
+async fn an_erase_and_a_delete_keep_their_stored_digests() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "write", vec![insert("note", "note")]).await;
+    let of_project = json!({"op": "erase_project", "operator_id": OPERATOR});
+    for (key, operation, digest) in [
+        (
+            "erase",
+            erase("note"),
+            "2843c06c811d56ca7af5f42d2d92cedb69235a2508ab21f45cbdd6c368a15488",
+        ),
+        (
+            "delete",
+            of_project,
+            "dcb9bb2f67c372c3ddb9aba9e50c45e4409cacfc18b761c9ea5d241b1c4a633b",
+        ),
+    ] {
+        let answer = write(&daemon, key, vec![operation]).await;
+        let seq = answer["receipt"]["commit_seq"].as_i64();
+        let sql = "SELECT request_digest FROM commit_log WHERE commit_seq=?1";
+        let store = kernel(daemon.data_home());
+        let stored: String = store.query_row(sql, [seq], |row| row.get(0)).unwrap();
+        assert_eq!(stored, digest, "{key}");
+    }
 }
 
 /// A caller's digest says nothing of its operations. An erase under the key and the digest of an erase of another

@@ -37,7 +37,7 @@ use crate::project_docs::{DocumentPath, DocumentRead};
 use crate::repository_identity::{
     DerivationFailure, MAX_ROOT_WALK_COMMITS, RepositoryIdentity, derive,
 };
-use crate::transient::TransientTools;
+use crate::transient::{TransientAnswers, TransientTools};
 
 /// The cooperative budget of one publication, from handoff acceptance.
 pub(crate) const CAPTURE_BUDGET: Duration = Duration::from_secs(5);
@@ -380,6 +380,8 @@ pub(crate) struct Offer {
     pub candidates: bool,
     /// The bound route's transient tools, of whose results the job publishes no unit.
     pub transient_tools: TransientTools,
+    /// The answers in the window, of which the job publishes none either.
+    pub transient_answers: TransientAnswers,
 }
 
 /// What a `Completed` job that published at least one unit hands to the candidate pass once the slot is released: each published unit's exact text with its receipt, the project, and the job's retained charge, which stays charged until the pass drops this.
@@ -401,6 +403,8 @@ pub(crate) struct CaptureHandoff {
     documents: PendingDocuments,
     candidates: bool,
     transient_tools: TransientTools,
+    /// How many messages hold an answer that was cut.
+    answers: usize,
 }
 
 /// The document reads a capture holds until its documents batch takes them. A handoff or job dropped with reads still held dropped them before the batch, so the drop counts them as `documents_refused`; the reads wait for the next pass that composes the block.
@@ -518,6 +522,8 @@ impl SourceCapture {
         if offer.window.is_empty() && documents.reads.is_empty() {
             return None;
         }
+        let (window, answers) =
+            (offer.transient_answers).cut_from(offer.window, &offer.transient_tools);
         // What a transient result holds is neither kept nor counted, so no gauge shows its size.
         let without = |record: Arc<Value>| {
             offer
@@ -525,7 +531,7 @@ impl SourceCapture {
                 .without_results(&record)
                 .map_or(record, Arc::new)
         };
-        let window: Vec<_> = offer.window.into_iter().map(without).collect();
+        let window: Vec<_> = window.into_iter().map(without).collect();
         let window_bytes: usize = window
             .iter()
             .map(|value| crate::retained_size::value_retained_bytes(value))
@@ -566,6 +572,7 @@ impl SourceCapture {
             documents,
             candidates: offer.candidates,
             transient_tools: offer.transient_tools,
+            answers,
         })
     }
 
@@ -602,12 +609,12 @@ impl SourceCapture {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Counts the `results` of transient tools that `path` left out. The log gets the path's name alone, once for the route that `tools` is of.
-    pub(crate) fn leave_out(&self, path: Count, tools: &TransientTools, results: usize) {
-        self.counters.add(path, results);
-        if results > 0 && tools.note_told(path.name()) {
+    /// Counts the `skips` of `path`: results of transient tools, and what is withheld with an answer to one. The log gets the path's name alone, once for the route that `tools` is of.
+    pub(crate) fn leave_out(&self, path: Count, tools: &TransientTools, skips: usize) {
+        self.counters.add(path, skips);
+        if skips > 0 && tools.note_told(path.name()) {
             reportln!(
-                "daemon: left out the result of a transient tool: {}",
+                "daemon: left out a transient tool's result or the answer to one: {}",
                 path.name()
             );
         }
@@ -801,6 +808,7 @@ impl CaptureHandoff {
             documents: self.documents,
             kept_for_pass: self.candidates.then(std::cell::RefCell::default),
             transient_tools: self.transient_tools,
+            answers: self.answers,
         })
     }
 }
@@ -824,6 +832,8 @@ pub(crate) struct CaptureJob {
     /// The text and receipt of each unit this job published, kept only when the route consents to candidates.
     kept_for_pass: Option<std::cell::RefCell<Vec<(String, Published)>>>,
     transient_tools: TransientTools,
+    /// How many messages hold an answer that was cut.
+    answers: usize,
 }
 
 impl CaptureJob {
@@ -1422,7 +1432,7 @@ impl CaptureJob {
     /// Every unit of the window, in record order, but for the results of transient tools, which are counted, and answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
     fn units(&self) -> Option<(Vec<SourceUnit>, CopyCharge<'_>)> {
         let mut units = Vec::new();
-        let (mut refused, mut left_out) = (0, 0);
+        let (mut refused, mut left_out) = (0, self.answers);
         let mut copies = CopyCharge {
             capture: &self.capture,
             granted: self.window_bytes,

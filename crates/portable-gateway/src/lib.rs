@@ -2,7 +2,8 @@
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
 //! ends the binding or one source of it by an `end`, denies every `write` and every `capture`,
-//! and seeds test memory, and erases one memory, deletes a workspace's or counts them for an operator, through the daemon.
+//! and seeds test memory, and erases one memory, deletes a workspace's, archives, restores, counts or writes them to a
+//! file for an operator, through the daemon.
 //! [`serve`] frames the seven as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
@@ -97,8 +98,8 @@
 //!
 //! # Runtime and connections
 //!
-//! What this section says of a [`seed`] call holds for a [`RecordErase::send`], a [`MemoryDelete::send`] and a
-//! [`WorkspaceShow::send`] too. A
+//! What this section says of a [`seed`] call holds for a [`RecordErase::send`], a [`MemoryOrder::send`], a
+//! [`WorkspaceShow::send`] and a [`WorkspaceExport::send`] too. A
 //! Bind or a [`seed`] call that goes
 //! on to the connection, and a [`Gateway::close`] of a bound gateway, run on a
 //! Tokio runtime with its I/O and time drivers enabled, and panic outside one. The connect needs the runtime from
@@ -170,8 +171,8 @@
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
 //! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
 //! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
-//! escapes; the same holds for every [`seed`], [`RecordErase::send`], [`MemoryDelete::send`] and
-//! [`WorkspaceShow::send`] call, and for each
+//! escapes; the same holds for every [`seed`], [`RecordErase::send`], [`MemoryOrder::send`],
+//! [`WorkspaceShow::send`] and [`WorkspaceExport::send`] call, and for each
 //! entry of a `reach`, whose
 //! roots are all resolved ahead of its first open and each once more behind its own. The probe speaks for the daemon only
 //! where both processes see
@@ -190,8 +191,10 @@
 
 mod delete;
 mod erase;
+mod export;
 mod find;
 mod identity;
+mod memory_file;
 mod read;
 mod route;
 mod seed;
@@ -214,10 +217,12 @@ use portable_contract::{
 };
 use subtle::ConstantTimeEq as _;
 
-pub use delete::MemoryDelete;
+pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
+pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
@@ -738,7 +743,8 @@ impl<D: Daemon> Gateway<D> {
     /// A `reach` that is denied or refused changes nothing, and a refused one leaves the binding open to another, unless
     /// an open or a close finds the connection ended: that marks the gateway lost, as a Find that finds it does. The trusted
     /// host alone sends a `reach`: the gateway checks its handle and its aliases and not who sent it. The
-    /// daemon reads the configuration that turns memory off for a workspace as its route opens, and at no later time.
+    /// daemon reads the configuration that turns memory off for a workspace as its route opens, and at no later time. An
+    /// operator's archive of the workspace reaches a route that stands.
     ///
     /// # Panics
     ///

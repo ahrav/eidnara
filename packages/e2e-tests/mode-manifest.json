@@ -495,7 +495,7 @@
         {
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
+            "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the words typed behind a template's name and not its body, before the first model call and at the run's end, and stores the product's record of those words beside the user entry in its session file",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -559,7 +559,7 @@
         {
             "path": "tests/standing-rules-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search",
+            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search; a rule typed behind a prompt template's name and then plainly is one row and one line, and once it is rejected it stays out when it is typed behind the name again",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -568,6 +568,22 @@
             "path": "tests/standing-rules-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/statement-roads-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a later Pi session is given as the user's statement only what the user typed (#2290): not what a shell command printed, a file or a rule file held, the model answered or wrote with eidnara_memory, also under capture's label; and what the user typed is given also where the same words came first by another road",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/statement-roads-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same roads in OpenCode's own server, with its own tools and its own plugin",
             "contract_refs": [
                 "U5-PORT"
             ]

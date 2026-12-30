@@ -41,8 +41,8 @@ use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
 use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
-use crate::kernel_routes::ProjectBinding;
-use crate::memory_capture::switch::CaptureWord;
+use crate::kernel_routes::{ProjectBinding, archive};
+use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
 
@@ -580,7 +580,7 @@ pub fn request_json(
             if let Some(alias) = from(statement) {
                 entry.insert("from".into(), alias.into());
             }
-            entry.insert("text".into(), statement.row.content.clone().into());
+            entry.insert("text".into(), statement.row.text_and_mark().into());
             serde_json::Value::Object(entry)
         })
         .collect();
@@ -615,7 +615,7 @@ pub fn chunks(statements: &[DeliveredStatement]) -> (Vec<Vec<usize>>, usize) {
     let mut bytes = 0;
     for section in order {
         for &index in &sections[section] {
-            let size = statements[index].row.content.len();
+            let size = statements[index].row.text_and_mark().len();
             if size > MAX_STATEMENT_BYTES {
                 omitted += 1;
                 continue;
@@ -694,7 +694,7 @@ pub fn parse_answer(text: &str, chunk: &[usize], messages: usize) -> Option<Vec<
     )
 }
 
-/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
+/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, or after the message that stated it again where capture recorded one on the statement's row (`memory_capture::newest_statement`), when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
 pub fn grounded(
     finding: &Finding,
     statements: &[DeliveredStatement],
@@ -706,9 +706,8 @@ pub fn grounded(
     let source = memory_capture::capture_source(&statement.decision);
     let own = source.session.as_deref() == Some(read.session.as_str())
         && source.message.as_deref() == Some(message.message_id.as_str());
-    let source_written = source
-        .session
-        .zip(source.message)
+    let source_written = memory_capture::newest_statement(&statement.decision)
+        .or(source.session.zip(source.message))
         .and_then(|key| read.written.get(&key).copied());
     let stated_ms = source_written.or_else(|| recorded_ms.get(&statement.stated_seq).copied());
     let later = match stated_ms {
@@ -1423,18 +1422,18 @@ fn still_allowed(
     let Ok(delivered) = read_statements(store, project, memory_budget_tokens, row_handle) else {
         return Recheck::Unread("the delivered block");
     };
-    let lines: HashMap<&str, &str> = delivered
+    let lines: HashMap<&str, (&str, &str)> = delivered
         .iter()
         .map(|statement| {
             (
                 statement.row.object_id.as_str(),
-                statement.row.content.as_str(),
+                (statement.row.content.as_str(), statement.row.mark.as_str()),
             )
         })
         .collect();
     if chunk.iter().all(|&index| {
-        let statement = &statements[index];
-        lines.get(statement.row.object_id.as_str()) == Some(&statement.row.content.as_str())
+        let row = &statements[index].row;
+        lines.get(row.object_id.as_str()) == Some(&(row.content.as_str(), row.mark.as_str()))
     }) {
         Recheck::Allowed
     } else {
@@ -1452,7 +1451,7 @@ pub fn read_statements(
     Ok(
         delivered_rows(store, project, memory_budget_tokens, row_handle)?
             .into_iter()
-            .filter(|(row, _)| check_render(row.content.as_bytes(), None).is_ok())
+            .filter(|(row, _)| check_render(row.text_and_mark().as_bytes(), None).is_ok())
             .map(|(row, decision)| DeliveredStatement {
                 work: row.category == CURRENT_WORK_SECTION,
                 stated_seq: memory_capture::stated_commit(&decision),
@@ -1732,6 +1731,7 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
+    pub(crate) last_restore: &'a LastRestore,
     /// The user's switch of the review, asked ahead of `consent` each time. A `consent` that is still the one that the
     /// messages were chosen by shows that the file has not changed since, so this word is of the same file.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
@@ -1855,11 +1855,17 @@ pub async fn pass(
     // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off, or ahead of the last change of their file, is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
     // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
     let consents = || {
+        archive::refuse(store, project.digest())
+            .map_err(|_| "the project is archived, or the store does not say")?;
         if !settings.writes.record_sentences {
             return Ok(None);
         }
         match settings.consent.word() {
-            CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
+            // A restore's commit stands ahead of its time at the routes, and until they hold that nobody knows it here.
+            CaptureWord::Yes { read_from, .. } => {
+                let floor = settings.last_restore.floor(read_from);
+                floor.map(Some).ok_or("the project is archived")
+            }
             CaptureWord::No { .. } => Ok(None),
             CaptureWord::Unanswered => Err("the user's configuration did not answer"),
             CaptureWord::Failed => Err("the store does not say since when"),
@@ -1955,7 +1961,9 @@ pub async fn pass(
             let gate = || {
                 let recheck = tokio::task::block_in_place(|| {
                     if !consent_holds() {
-                        return Recheck::Refused("the user's consent to capture or to this review");
+                        return Recheck::Refused(
+                            "the project's archive, or the user's consent to capture or to this review",
+                        );
                     }
                     still_allowed(
                         store,
@@ -2061,7 +2069,7 @@ pub async fn pass(
     // The model can have taken its time, and nothing of its answer is kept behind a no.
     if complete && !findings.is_empty() && !tokio::task::block_in_place(consent_holds) {
         reportln!(
-            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture or to this review changed since the read"
+            "daemon: memory_reviewer change detection dropped an answer: the project's archive, or the user's consent to capture or to this review, changed since the read"
         );
         complete = false;
     }
@@ -2141,7 +2149,9 @@ pub async fn pass(
     }
     let settled = outcome.rejection.is_none() && !cancel.is_cancelled();
     let mut gave_up = false;
-    if settled && !complete && !exhausted && !answered_before {
+    let is_open = || archive::refuse(store, project.digest()).is_ok();
+    let failed = settled && !complete && !exhausted && !answered_before;
+    if failed && tokio::task::block_in_place(is_open) {
         // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;
@@ -2322,6 +2332,7 @@ mod tests {
             row: CanonicalMemory {
                 object_id: id.to_string(),
                 category: section.to_string(),
+                mark: String::new(),
                 content: text.to_string(),
             },
             decision: decision(
@@ -3208,6 +3219,46 @@ mod tests {
         );
     }
 
+    /// The case of a rule stated again, for the session review. The rule was stored from a message of another session and stated again in a third one, and capture recorded the repeat on the rule's row. The pass reads the session in which the user typed another value between the two. That message was written before the repeat, so it grounds no change of the rule; a message written behind the repeat grounds one, and so does the message between where no repeat is recorded. A pass that orders each message against the rule's first message retires the rule that the user stated last.
+    #[test]
+    fn a_message_written_before_a_recorded_repeat_grounds_no_change() {
+        let rule = "User stated: Use port 5000 for the staging server.";
+        let stated = |again: &str| {
+            let record = format!(
+                r#"{{"source":"memory_capture","session":"pi","message":"m10","quote":"Use port 5000 for the staging server."{again}}}"#
+            );
+            let mut stated = statement("mem_a", rule, "PROJECT_RULES", 10);
+            stated.decision = decision("mem_a", rule, &record, 10);
+            vec![stated]
+        };
+        let (other, newer) = (
+            "Use port 4321 for the staging server.",
+            "Use port 6000 for the staging server.",
+        );
+        let mut session_read = read(vec![message("n20", other, 20), message("n40", newer, 40)]);
+        for (message, written) in [("m10", 10), ("m30", 30)] {
+            let session = if message == "m10" { "pi" } else { "other" };
+            let key = (session.to_string(), message.to_string());
+            session_read
+                .written
+                .insert(key, 1_700_000_000_000 + written);
+        }
+        let between = finding(0, Effect::Replaced, 0, other);
+        let behind = finding(0, Effect::Replaced, 1, newer);
+        let again = r#","stated_again":{"session":"other","message":"m30"}"#;
+        let holds =
+            |finding, again| grounded(finding, &stated(again), &session_read, &HashMap::new());
+        assert!(
+            !holds(&between, again),
+            "typed between the rule and its repeat"
+        );
+        assert!(holds(&behind, again), "typed behind the repeat");
+        assert!(
+            holds(&between, ""),
+            "typed behind a rule that no message stated again"
+        );
+    }
+
     /// The instructions tell the model to leave out a change whose sentence holds what capture's instructions exclude, in capture's words, so the two writers of capture rows state one exclusion.
     #[test]
     fn the_instructions_exclude_what_captures_instructions_exclude() {
@@ -3247,11 +3298,15 @@ mod tests {
     #[test]
     fn statements_past_the_requests_are_counted_out() {
         let big = "x".repeat(MAX_STATEMENT_BYTES / 2 + 1);
-        let statements = vec![
+        let mut statements = vec![
             statement("mem_1", &big, "PROJECT_RULES", 1),
             statement("mem_2", "short", "NAMING", 1),
             statement("mem_3", &big, "PROJECT_RULES", 1),
         ];
+        assert_eq!(chunks(&statements), (vec![vec![0], vec![2, 1]], 0));
+        // The request shows a mark behind the text, so a mark counts as the text does.
+        let third = &mut statements[2].row;
+        std::mem::swap(&mut third.content, &mut third.mark);
         assert_eq!(chunks(&statements), (vec![vec![0], vec![2, 1]], 0));
         let small = vec![
             statement("mem_1", "a", "PROJECT_RULES", 1),
@@ -3968,6 +4023,103 @@ mod tests {
         let tip = store.tip().unwrap();
         assert_eq!(review_began(&store, &project).unwrap(), began);
         assert_eq!(store.tip().unwrap(), tip, "the second call commits nothing");
+    }
+
+    /// A request shows a contested statement with its contest behind the text. The check ahead of it refuses the statement
+    /// once the contest is gone, although the statement reads as before, and one whose text reads otherwise under the same
+    /// contest. A contest that quotes a masked text keeps its
+    /// statement out of the request, as such a text of its own does.
+    #[test]
+    fn a_request_shows_the_contest_of_a_statement_and_is_refused_once_it_changed() {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_domain, intent, memory_decision_spec, verify_decision,
+        };
+        use crate::tests::pi_native_serving_tests;
+        use kernel::{EventKind, SourceClass, TaintClass};
+        let classes = (SourceClass::TrustedLocalCode, TaintClass::CurrentCode);
+        let (dir, store) = empty_store();
+        let project = ProjectBinding::new(dir.path());
+        let commit =
+            |name: &str, write: &dyn Fn(&mut kernel::Envelope<'_>) -> Result<(), KernelError>| {
+                let written = store.commit(intent(name), |envelope| {
+                    write(envelope).map(|()| String::new())
+                });
+                written.unwrap();
+                store.tip().unwrap()
+            };
+        commit("project", &|envelope| {
+            ensure_domain(envelope, MEMORY_DOMAIN)?;
+            let (mut ready, mut domains, mut refused) = (false, HashSet::new(), None);
+            let scope = crate::kernel_routes::commit::ensure_scope;
+            scope(envelope, &project, &mut ready, &mut domains, &mut refused).map(drop)
+        });
+        let contested = |statement: &str, revision: i64, report: &str, reported: &str| {
+            commit(statement, &|envelope| {
+                let scope = project.scope_id();
+                let spec =
+                    |id: &str, text: &str| memory_decision_spec(id, &scope, "PROJECT_RULES", text);
+                envelope.insert_decision(spec(report, reported))?;
+                verify_decision(envelope, report)?;
+                let mut stated = pi_native_serving_tests::statement(&scope, statement, revision);
+                let by = serde_json::json!({"memory": report, "stated_seq": 1});
+                stated.payload.rationale = serde_json::json!({"contested_by": by}).to_string();
+                let lineage = ("assistant", memory_capture::CAPTURE_SOURCE_ID, revision);
+                envelope.insert_decision(stated)?;
+                pi_native_serving_tests::verify_on(envelope, statement, lineage)
+            })
+        };
+        let written = contested("mem-stated", 1, "mem-report", "The file holds 500.");
+        contested("mem-masked", 2, "mem-key", "The key is <REDACTED:token>.");
+
+        let delivered = || read_statements(&store, &project, 4_000.0, RowHandle::ObjectId).unwrap();
+        let statements = delivered();
+        let listed = |statements: &[DeliveredStatement]| {
+            let ids = statements.iter().map(|sent| sent.row.object_id.clone());
+            let mut ids: Vec<String> = ids.collect();
+            ids.sort();
+            ids
+        };
+        let whole = delivered_rows(&store, &project, 4_000.0, RowHandle::ObjectId).unwrap();
+        assert_eq!(whole.len(), 4, "{whole:?}");
+        assert_eq!(listed(&statements), ["mem-report", "mem-stated"]);
+        let index = statements
+            .iter()
+            .position(|sent| sent.row.object_id == "mem-stated")
+            .unwrap();
+        let session = read(Vec::new());
+        let request = request_json(&statements, &[index], &session, &HashMap::new());
+        let request: serde_json::Value = serde_json::from_str(&request).unwrap();
+        let day = |commit_seq: i64| utc_day(store.commit_recorded_at(commit_seq).unwrap());
+        assert_eq!(
+            request["statements"][0]["text"],
+            format!(
+                "User stated: The limit is 300. (stated {}; contested {} by mem-report: \"The file holds 500.\")",
+                day(1),
+                day(written)
+            )
+        );
+
+        let check = |sent: &[DeliveredStatement]| {
+            still_allowed(
+                &store,
+                &project,
+                &[],
+                sent,
+                &[index],
+                4_000.0,
+                RowHandle::ObjectId,
+            )
+        };
+        assert_eq!(check(&statements), Recheck::Allowed);
+        let mut reworded = delivered();
+        reworded[index].row.content.push_str(" Not one more.");
+        assert_eq!(check(&reworded), Recheck::Refused("a statement line"));
+        commit("stale-report", &|envelope| {
+            let stale = admission("mem-report", EventKind::MarkStale, None, classes);
+            envelope.record_admission(stale).map(drop)
+        });
+        assert_eq!(listed(&delivered()), ["mem-stated"]);
+        assert_eq!(check(&statements), Recheck::Refused("a statement line"));
     }
 
     /// A session review reads the statements of the block its session receives. With the block numbering on, a Pi or OpenCode session receives a numbered block, which under a budget that trims it holds more of the project's rules than the object-id block, so a rule that only the numbered block holds reaches the review request. A session of another harness, and every session while the numbering is off, is reviewed on the object-id block.
