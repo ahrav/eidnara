@@ -57,7 +57,8 @@ export interface SentRequest {
     };
     /**
      * The first id of the harness's own array, where a pass left that as it was behind a compaction of the harness. What
-     * a pass published has none, also where its window has no last id, and neither has a request without a pass.
+     * a pass published has none, also where its window has no last id, and neither has a request without a pass or one
+     * whose pass another call overtook.
      */
     readonly hostHead?: string;
 }

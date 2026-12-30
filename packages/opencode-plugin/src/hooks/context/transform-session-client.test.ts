@@ -2936,18 +2936,18 @@ describe("a request that would pass the model's limit", () => {
             for (const [before, now] of [
                 [none, none],
                 [id, broken],
-            ]) {
+            ] as const) {
                 const host = english();
                 host.values.unshift(...compactedBy.pi);
                 const request = gated(host, [RULES, RULES]);
-                const send = (first: (() => string | undefined) | undefined) =>
+                const send = (first: () => string | undefined) =>
                     request({
                         ...compacted,
                         // A session that the harness folds is not measured, so nothing else asks for the first id.
                         measure: undefined,
                         host: {
                             length: host.values.length,
-                            idAt: (index) => (index === 0 ? first?.() : host.values[index]?.id),
+                            idAt: (index) => (index === 0 ? first() : host.values[index]?.id),
                         },
                     });
                 expect((await send(before)).outcome.kind).toBe("declined");

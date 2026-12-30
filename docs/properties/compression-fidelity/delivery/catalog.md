@@ -356,8 +356,8 @@ newest one of the asked model. With a record of the output that stood in the
 counted request it takes off what that request had and the candidate lacks. Without
 one, all that the candidate adds counts, a session that is known to have or to have
 had summaries of Eidnara's has no count, and behind a compaction of the harness
-there is one only where the harness's own array is known to have gone out for the
-counted request, which stands right ahead of the answer, behind the same compaction.
+there is one only where a record right ahead of the counted answer says that the
+harness's own array went out, and that it did so behind the same compaction.
 There is no count either before a first answer, where the harness states none,
 for the harness's own summary call, where the text since cannot be read within the
 pass's allowance, and where the total is not a positive finite number. What another
