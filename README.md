@@ -1796,7 +1796,7 @@ which takes the place of those that Eidnara made of the session. The notice at t
 | Call | When | Model |
 |---|---|---|
 | Memory extraction | in the background after turns; queued, due text is also tried when a Pi TUI or RPC session, a new session in OpenCode, one that you open again in its terminal, or an `opencode run` of its own that goes on with a session opens | the summarizer chain |
-| Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
+| Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest `memory.injection_budget_tokens` of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |
 | `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names |
