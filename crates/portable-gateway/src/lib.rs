@@ -999,11 +999,11 @@ impl<D: Daemon> Gateway<D> {
         let memories: Vec<_> = (request.sources.iter())
             .filter_map(|source| binding?.source(source, Operation::Find))
             .collect();
-        let serves_host_records =
-            binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
-        let has_candidates = serves_host_records
-            && request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
-            && (version == CONTRACT_VERSION || request.candidates.is_some());
+        let asks_host_records = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
+            && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        // Under version 2 a Find with no `candidates` member offers no record to search.
+        let has_candidates =
+            asks_host_records && (version == CONTRACT_VERSION || request.candidates.is_some());
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let searched = find::search(
             &self.daemon,
@@ -1019,8 +1019,8 @@ impl<D: Daemon> Gateway<D> {
             let position = memories.iter().position(|memory| memory.name == source);
             let coverage = match position {
                 Some(position) => searched.coverages[position],
-                None if source == HOST_RECORDS_SOURCE && serves_host_records => {
-                    searched.of_candidates.unwrap_or(Coverage::Unavailable)
+                None if asks_host_records && source == HOST_RECORDS_SOURCE => {
+                    searched.of_candidates
                 }
                 None => Coverage::Denied,
             };
