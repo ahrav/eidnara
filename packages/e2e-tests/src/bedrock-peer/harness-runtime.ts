@@ -119,6 +119,11 @@ export function pinnedNodeOnPath(): { ok: true; root: string } | { ok: false; re
     return { ok: true, root: dirname(nodePath) };
 }
 
+/** The release of a harness that its closure pins. */
+export function pinnedVersion(harness: "opencode" | "pi"): string {
+    return readManifest(harness === "pi" ? PI_MANIFEST : OPENCODE_MANIFEST).version;
+}
+
 export interface PiInstallOptions {
     cacheRoot?: string;
     manifest?: ClosureManifest;
@@ -164,6 +169,11 @@ function ownerPrivateDirectory(path: string): boolean {
     );
 }
 
+/** Where `ensurePiInstall` leaves the pinned Pi, installed or not. */
+export function piInstallRoot(cacheRoot = defaultPiInstallCache()): string {
+    return join(realDirectory(cacheRoot), `pi-${lock.harnesses.pi.closure.sha256}`, "lib");
+}
+
 /**
  * `options.cacheRoot` defaults to `eidnara/e2e` under an absolute `XDG_CACHE_HOME` or under `~/.cache`.
  * `ensurePiInstall` canonicalizes the cache path, checks its ancestors before and after creating the cache directory,
@@ -178,7 +188,9 @@ function ownerPrivateDirectory(path: string): boolean {
  */
 export function ensurePiInstall(options: PiInstallOptions = {}): string {
     const pi = options.manifest ?? readManifest(PI_MANIFEST);
-    const cache = realDirectory(options.cacheRoot ?? defaultPiInstallCache());
+    const root = piInstallRoot(options.cacheRoot);
+    const prefix = dirname(root);
+    const cache = dirname(prefix);
     let existing = cache;
     while (lstatSync(existing, { throwIfNoEntry: false }) === undefined)
         existing = dirname(existing);
@@ -193,8 +205,6 @@ export function ensurePiInstall(options: PiInstallOptions = {}): string {
             `Pi install cache ${cache} must be a directory this user owns with mode 0700`,
         );
     }
-    const prefix = join(cache, `pi-${lock.harnesses.pi.closure.sha256}`);
-    const root = join(prefix, "lib");
     const standing = (): string => {
         let mismatch: string | undefined;
         try {

@@ -1,30 +1,50 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import { armSpec } from "./arms";
+import { withoutNamespaces } from "./invented-harness";
 import { stopOwnedTree } from "./procs";
 import {
     assertRunRootMaskable,
+    checkRunRoot,
     ensureSandboxScript,
     maskedPaths,
     nodeRoot,
     opencodeBinary,
     opencodeKeepRoot,
+    programDirs,
     sandboxAvailable,
+    sandboxKeep,
     sandboxPath,
     sharedKeep,
     shellQuote,
 } from "./sandbox";
 
 describe("sandbox masking plan", () => {
-    it("masks a run root outside /tmp and the home directory", () => {
-        expect(maskedPaths("/dev/shm/ab-run")).toContain("/dev/shm/ab-run");
+    it("masks a run root outside /tmp and the home directory, and both of them", () => {
+        // A home at `/tmp` or below it lies under that mask, as in a container whose user has none of its own, and a
+        // home of `/` is the one mask of all.
+        const home = realpathSync(homedir());
+        const own = home === "/tmp" || home.startsWith("/tmp/") ? [] : [home];
+        const masked = home === "/" ? ["/"] : ["/tmp", ...own, "/dev/shm/ab-run"];
+        expect(maskedPaths("/dev/shm/ab-run").sort()).toEqual(masked.sort());
     });
 
-    it("folds a run root under /tmp into the /tmp mask", () => {
+    // A home of `/` is the one mask of all, and `/tmp` is then no mask of its own.
+    it.skipIf(homedir() === "/")("folds a run root under /tmp into the /tmp mask", () => {
         expect(maskedPaths("/tmp/ab-eval/runs/x").filter((p) => p.startsWith("/tmp"))).toEqual([
             "/tmp",
         ]);
@@ -58,12 +78,14 @@ describe("sandbox keep list", () => {
     );
 
     it.skipIf(!Bun.which("node"))(
-        "puts the Node runtime on the sandbox PATH only for arms that launch it",
+        "gives every arm of a harness one PATH, with the Node runtime on it for the harness that runs under Node",
         () => {
             const node = join(nodeRoot(), "bin");
-            expect(sandboxPath(armSpec("pi-off")).split(":")).toContain(node);
-            expect(sandboxPath(armSpec("oc-on")).split(":")).toContain(node);
-            expect(sandboxPath(armSpec("oc-off")).split(":")).not.toContain(node);
+            for (const arm of ["pi-off", "pi-on", "pi-keyed"])
+                expect(sandboxPath(armSpec(arm))).toBe(`${node}:/usr/local/bin:/usr/bin:/bin`);
+            // A command that a task runs finds the same programs with each memory means.
+            for (const arm of ["oc-off", "oc-on", "oc-keyed"])
+                expect(sandboxPath(armSpec(arm))).toBe("/usr/local/bin:/usr/bin:/bin");
         },
     );
 
@@ -101,7 +123,7 @@ describe("sandbox availability", () => {
         writeFileSync(join(bin, "sudo"), passThrough, { mode: 0o755 });
         writeFileSync(join(bin, "unshare"), passThrough, { mode: 0o755 });
         const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
-        const probe = `import { sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; console.log(sandboxAvailable());`;
+        const probe = `import { launcher, sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; launcher.path = process.env.PATH; console.log(sandboxAvailable());`;
         try {
             const result = spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" });
             expect(result.stdout.trim()).toBe("true");
@@ -119,7 +141,7 @@ describe("sandbox availability", () => {
             { mode: 0o755 },
         );
         const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
-        const probe = `import { sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; console.log(sandboxAvailable());`;
+        const probe = `import { launcher, sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; launcher.path = process.env.PATH; console.log(sandboxAvailable());`;
         try {
             const result = spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" });
             expect(result.stdout.trim()).toBe("false");
@@ -137,7 +159,7 @@ describe("sandbox availability", () => {
             { mode: 0o755 },
         );
         const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
-        const probe = `import { sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; console.log(sandboxAvailable());`;
+        const probe = `import { launcher, sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; launcher.path = process.env.PATH; console.log(sandboxAvailable());`;
         try {
             const result = spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" });
             expect(result.stdout.trim()).toBe("false");
@@ -155,7 +177,7 @@ describe("sandbox availability", () => {
         );
         // Bun resolves executables through the PATH it started with, so the probe runs in a child.
         const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
-        const probe = `import { sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; console.log(sandboxAvailable());`;
+        const probe = `import { launcher, sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; launcher.path = process.env.PATH; console.log(sandboxAvailable());`;
         try {
             expect(spawnSync("sudo", ["-n", "true"], { env }).status).toBe(0);
             const result = spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" });
@@ -163,6 +185,138 @@ describe("sandbox availability", () => {
         } finally {
             rmSync(bin, { recursive: true, force: true });
         }
+    });
+});
+
+const CHECKOUT = resolve(import.meta.dir, "../../../..");
+const spec = { ...armSpec("oc-off"), harness: "command" as const };
+
+describe("the paths that an arm keeps", () => {
+    let root = "";
+    beforeAll(() => {
+        root = realpathSync(mkdtempSync("/tmp/ab-keep-"));
+    });
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+    it("name the arm's own root first, and each shared one once", () => {
+        const own = ["app/bin", "app", "other", "app/bin"].map((path) => join(root, path));
+        for (const dir of own) mkdirSync(dir, { recursive: true });
+        const [first, ...shared] = sandboxKeep(spec, "/invented/arm", own);
+        expect(first).toBe("/invented/arm");
+        expect(shared).toEqual([CHECKOUT, ...own.slice(0, 3)]);
+    });
+
+    it("are held by what a link among them names", () => {
+        mkdirSync(join(root, "tools/runs"), { recursive: true });
+        const link = join(root, "link");
+        symlinkSync(join(root, "tools"), link);
+        expect(() => checkRunRoot(join(root, "tools/runs/one"), [link])).toThrow("can read");
+        checkRunRoot(join(root, "runs/one"), [link]);
+        const home = join(root, "home");
+        symlinkSync("/tmp", home);
+        expect(() => sharedKeep([spec], [home])).toThrow("contains a masked path");
+        // The launcher takes plain words alone, and it binds what the link names.
+        mkdirSync(join(root, "two words"));
+        symlinkSync(join(root, "two words"), join(root, "plain"));
+        expect(() => checkRunRoot(join(root, "runs/one"), [join(root, "plain")])).toThrow("words");
+        // One that leads nowhere is refused by its name.
+        symlinkSync(join(root, "gone"), join(root, "broken"));
+        expect(() => sharedKeep([spec], [join(root, "broken")])).toThrow(join(root, "broken"));
+    });
+});
+
+it("programDirs names the directory of a program and the one of the file that it links to", () => {
+    const root = realpathSync(mkdtempSync("/tmp/ab-program-"));
+    try {
+        mkdirSync(join(root, "bin"));
+        writeFileSync(join(root, "invented"), "");
+        symlinkSync("../invented", join(root, "bin/invented"));
+        expect(programDirs(join(root, "bin/invented"))).toEqual([join(root, "bin"), root]);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+describe("a kept path and a link", () => {
+    let base = "";
+    afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+    /** Lays out `dir`: the masks hide `run` in it and leave what stands beside it. */
+    const lay = (dir: string) => {
+        base = realpathSync(mkdtempSync(dir));
+        mkdirSync(join(base, "run/arms/a"), { recursive: true });
+        for (const kept of ["beside", "beside/bin", "run/tool/bin", "run/app"]) {
+            mkdirSync(join(base, kept, "empty"), { recursive: true });
+            writeFileSync(join(base, kept, "tool"), "a tool ");
+        }
+        for (const link of ["above", "run/app/current", "run/hidden"])
+            symlinkSync(join(base, "beside"), join(base, link));
+        symlinkSync(join(base, "run/tool"), join(base, "into"));
+    };
+
+    /** Starts `script` in the sandbox with each path of `kept` as an argument. */
+    const started = (script: string, kept: string[]) => {
+        const own = kept.map((path) => join(base, path));
+        const keep = sandboxKeep(spec, join(base, "run/arms/a"), own);
+        const line = [...keep.filter((path) => path !== CHECKOUT), "--", "/bin/sh", "-c", script];
+        return spawnSync(ensureSandboxScript(join(base, "run")), [...line, "sh", ...own], {
+            ...{ cwd: join(base, "run/arms/a"), encoding: "utf8", timeout: 30_000 },
+        });
+    };
+
+    /** What is kept, and what the script binds in its order. */
+    const CASES = [
+        ["no path", [], []],
+        ["a link beside the masks", ["above/bin"], ["beside/bin"]],
+        ["a link into a mask", ["into/bin", "run/tool/bin"], ["run/tool/bin"]],
+        ["a link in a kept one", ["run/app", "run/app/current/bin"], ["beside/bin", "run/app"]],
+        ["a name ahead of the one around it", ["above/bin", "beside"], ["beside", "beside/bin"]],
+        ["a link that a mask hides", ["run/hidden/bin"], ["beside/bin"]],
+    ] as const;
+
+    it.each(CASES)("start the arm, each bound by its real path: %s", async (_, kept, real) => {
+        lay("/tmp/ab-linked-");
+        const use = async () => {
+            const { stdout, status } = started('for p; do cat "$p/tool"; done', [...kept]);
+            expect([stdout, status]).toEqual(["a tool ".repeat(kept.length), 0]);
+        };
+        await withoutNamespaces(base, use, join(base, "run"));
+        const logged = (name: string) => readFileSync(join(base, "stand-ins", name), "utf8");
+        const targets = logged("targets").trim().split("\n");
+        expect(targets).toEqual([...real, "run/arms/a"].map((path) => join(base, path)));
+        // The script clears away its staging directories.
+        const [staged = ""] = logged("binds").split("/1 ");
+        expect(staged).toStartWith("/dev/shm/abst.");
+        expect(existsSync(staged)).toBe(false);
+    });
+
+    it("are made read-only by the paths of the mount table, and nothing else is", async () => {
+        lay("/tmp/ab-linked-");
+        // Every host has a mount there.
+        symlinkSync("/proc", join(base, "mounted"));
+        await withoutNamespaces(base, async () => {
+            expect(started("exit 0", ["mounted"]).status).toBe(0);
+        });
+        const made = readFileSync(join(base, "stand-ins/read-only"), "utf8").trim().split("\n");
+        expect(made).toContain("/proc");
+        expect(made.filter((path) => !`${path}/`.startsWith("/proc/"))).toEqual([]);
+    });
+
+    it.skipIf(!sandboxAvailable()).each(CASES)("take no write of the arm: %s", (_, kept, real) => {
+        // Beside the run's root nothing of this place is masked.
+        lay("/dev/shm/ab-linked-");
+        const script =
+            'for p; do cat "$p/tool"; echo x > "$p/tool"; echo x > "$p/new"; done; echo x > mine';
+        expect(started(script, [...kept]).stdout).toBe("a tool ".repeat(kept.length));
+        for (const path of real) {
+            expect(readFileSync(join(base, path, "tool"), "utf8")).toBe("a tool ");
+            // The launcher clears away its staging directories, and no empty one of a kept one.
+            const own = readdirSync(join(base, path)).filter(
+                (name) => !/^(bin|current)$/.test(name),
+            );
+            expect(own.sort()).toEqual(["empty", "tool"]);
+        }
+        expect(readFileSync(join(base, "run/arms/a/mine"), "utf8")).toBe("x\n");
     });
 });
 
@@ -193,7 +347,7 @@ describe.skipIf(!sandboxAvailable())("sandbox isolation", () => {
         const run = spawnSync(
             ensureSandboxScript(runRoot),
             [armRoot, "--", "/bin/sh", "-c", script],
-            { encoding: "utf8", timeout: 30_000 },
+            { cwd: armRoot, encoding: "utf8", timeout: 30_000 },
         );
         expect(run.stderr).toBe("");
         expect(run.status).toBe(0);
@@ -220,6 +374,19 @@ echo tmp=$(ls -A /tmp | wc -l)
             tmp: "0",
             home: "hidden",
         });
+    });
+
+    it("starts in a directory from which no relative path leads to another arm", () => {
+        const others = join(armRoot, "../other-arm");
+        mkdirSync(others);
+        try {
+            const seen = inSandbox(
+                "echo own=$(cat arm.txt); echo beside=$(ls -A .. | grep -c other)",
+            );
+            expect(seen).toEqual({ own: "own arm", beside: "0" });
+        } finally {
+            rmSync(others, { recursive: true });
+        }
     });
 
     it("hides processes outside the arm, so their environment and root stay unreadable", () => {
@@ -252,6 +419,7 @@ if sudo -n true 2>/dev/null; then echo sudo=root; else echo sudo=denied; fi
 
     it("stops the sandboxed harness when asked", async () => {
         const child = spawn(ensureSandboxScript(runRoot), [armRoot, "--", "/bin/sleep", "300"], {
+            cwd: armRoot,
             stdio: "ignore",
         });
         const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));

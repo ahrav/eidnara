@@ -516,9 +516,10 @@ impl DurableWriteFamily {
                 CLAIMS,
                 STATE,
             ],
-            // The first two kinds hold the text, which each of their ends but the session's own empties: the row is then of
-            // the third. A failure or a refusal does so at the cap of attempts alone, and a conflict below the cap turns the
-            // second kind into the first. Of the product's calls a later enqueue and the daemon's pass read the clocks.
+            // The first two kinds hold the text, which each of their ends empties but the memory store's own delete of the
+            // session: the row is then of the third. With a Kernel `session.delete` empties it so ahead of that delete. A failure or
+            // a refusal does so at the cap of attempts alone, and a conflict below the cap turns the second kind into the first.
+            // Of the product's calls a later enqueue and the daemon's pass read the clocks.
             Self::MemoryCapture => &[
                 Kind(
                     "memory_capture_jobs",
@@ -531,6 +532,8 @@ impl DurableWriteFamily {
                         ),
                         Call("fail_memory_capture"),
                         Call("drop_unprepared_captures"),
+                        Call("abandon_captures_of_project"),
+                        Call("abandon_captures_of_session"),
                         DELETE,
                     ],
                 ),
@@ -542,6 +545,8 @@ impl DurableWriteFamily {
                         Delivered("complete_memory_capture"),
                         Call("refuse_memory_capture_commit"),
                         Call("retry_memory_capture_reconciliation"),
+                        Call("abandon_captures_of_project"),
+                        Call("abandon_captures_of_session"),
                         DELETE,
                     ],
                 ),
@@ -817,14 +822,17 @@ mod tests {
     }
 
     /// Of two messages of one age, the expiry and the user's drop empty the one that has no plan and leave the one that
-    /// has. The declaration names the two ends for the first kind and not for the second.
+    /// has. The declaration names the two ends for the first kind and not for the second. The delete of the project's
+    /// memory and that of the session empty both, and are named for both.
     #[test]
     fn a_waiting_message_names_the_expiry_and_the_drop_where_they_reach_it() {
         use crate::memory_capture::{CaptureEnqueue, CaptureSource};
         const HOUR_MS: i64 = 60 * 60 * 1000;
         let expired_at = 40 * 24 * HOUR_MS;
         let expiry = "expire_unprepared_captures";
-        for end in [expiry, "drop_unprepared_captures"] {
+        let (of_project, of_session) =
+            ("abandon_captures_of_project", "abandon_captures_of_session");
+        for end in [expiry, "drop_unprepared_captures", of_project, of_session] {
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open_for_test(dir.path(), "row-ends");
             let offer = |message_id: &str, now_ms: i64| {
@@ -848,6 +856,13 @@ mod tests {
             if end == expiry {
                 offer("an hour before", expired_at - HOUR_MS);
                 offer("at the hour", expired_at);
+            } else if end == of_project {
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                store
+                    .abandon_captures_of_project("/project", 2, deadline, &|| false)
+                    .unwrap();
+            } else if end == of_session {
+                store.abandon_captures_of_session("session", 2).unwrap();
             } else {
                 store
                     .drop_unprepared_captures("/project", "pi", false, None, 2)
@@ -855,7 +870,11 @@ mod tests {
             }
             for (job, kind, is_emptied) in [
                 (&bare, "a message that waits for its extraction", true),
-                (&planned, "a message with a frozen plan", false),
+                (
+                    &planned,
+                    "a message with a frozen plan",
+                    end == of_project || end == of_session,
+                ),
             ] {
                 let text: String = store
                     .with_conn_for_test(|conn| {

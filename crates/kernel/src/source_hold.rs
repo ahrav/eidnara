@@ -851,7 +851,10 @@ impl KernelStore {
             self.read_verified_object(digest).map_err(|error| {
                 if error.kind() == ArtifactErrorKind::CorruptObject
                     || (error.kind() == ArtifactErrorKind::MissingObject
-                        && self.artifact_object_presence(digest) == ObjectPresence::Absent)
+                        && matches!(
+                            self.artifact_object_presence(digest),
+                            ObjectPresence::Absent | ObjectPresence::Irregular
+                        ))
                 {
                     SourceHoldError::Invalid(SourceHoldInvalidity::MissingBytes)
                 } else {
