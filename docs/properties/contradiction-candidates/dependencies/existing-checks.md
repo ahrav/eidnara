@@ -172,7 +172,7 @@ mapped at `wire.rs:137`, `:255`).
 | "is in the exposed schema exactly when the allowlist names it" | `:1487` | dispute fields follow the allowlist | unaudited |
 | pi "rejects disallowed actions and malformed writes before any kernel call" | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327` | `list`, `approve`, `enforce` refused; zero transport calls | unaudited |
 | pi "is absent from the default schema and refused by the default allowlist" | `:423-436` | default enum omits `dispute` and `candidates`; refusal; zero transport calls | unaudited |
-| pi registration matrix | `packages/pi-plugin/src/tools/index.test.ts:40-70` | `memoryToolEnabled: false` omits `eidnara_memory` | unaudited |
+| pi registration matrix | `packages/pi-plugin/src/tools/index.test.ts:41-71` | `memoryToolEnabled: false` omits `eidnara_memory` | unaudited |
 
 At `3a3b916b7` no opencode test invoked the tool with `agent:
 CONTEXT_RESEARCHER_AGENT` (`"context-researcher"`,
