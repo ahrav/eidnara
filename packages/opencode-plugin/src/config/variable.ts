@@ -22,14 +22,15 @@ function homeDir(): string {
  * `path` without its `..` segments. One that stands behind a link leads to the parent of the link's target, as for the
  * operating system and so for the daemon; `join`, `resolve` and Bun's `realpathSync` fold it ahead of the link, and the path
  * then names another directory. Any other is folded, and so is one that cannot be followed: nothing stands there, or the
- * name behind the link is no UTF-8.
+ * name behind the link is no UTF-8, so that no string names it. No user's file is read under a configuration home with a
+ * `..` that leads nowhere (`homeFault` in `config-paths.ts`).
  */
 export function followParents(path: string): string {
-    const followed = path.split(/\/\.\.(?=\/|$)/).reduce((at, below) => {
+    return path.split(/\/\.\.(?=\/|$)/).reduce((at, below) => {
         const [folded, real] = [resolve(`${at}/..`), resolve(realPathOrSelf(`${at}/`), "..")];
-        return resolve(realPathOrSelf(folded) === real ? folded : real, `.${below}`);
+        const isFolded = realPathOrSelf(folded) === real || !existsSync(real);
+        return resolve(isFolded ? folded : real, `.${below}`);
     });
-    return followed.includes("\uFFFD") ? path : followed;
 }
 
 export interface SubstituteInput {
