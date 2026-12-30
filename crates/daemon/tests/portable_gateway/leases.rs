@@ -605,8 +605,9 @@ async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
 
 /// A part whose date is not later than the last change of the user's file is left out, though its `offer` is `accepted` and
 /// capture was never off: one of an hour ago, as by a clock that was set back behind the change, and one that was handed in
-/// ahead of a change of another key. Handed in again behind the change, each is queued once. The first is dated by the clock
-/// as it is then, so a date of that kind lies behind the first change, and the second change alone leaves the other part out.
+/// ahead of a change of another key. Handed in again behind the change, each is queued once. The other part's date is the
+/// clock's just ahead of the second change, so it lies behind the first one's stamp, and the second alone leaves the part
+/// out wherever the file system stamps finer than by the second.
 #[tokio::test]
 async fn a_part_dated_ahead_of_any_change_of_the_users_file_is_accepted_and_left_out() {
     let daemon = Daemon::start_beside(Some(CAPTURE_ON)).await;
@@ -622,7 +623,7 @@ async fn a_part_dated_ahead_of_any_change_of_the_users_file_is_accepted_and_left
     dated(kite, set_back).await;
     assert_eq!(queued(&root), []);
     assert_eq!(host.word(work()).await, "idle");
-    dated(kite, Received::now()).await;
+    assert_eq!(host.offer(&[kite]).await, "accepted");
     assert_eq!(queued(&root), [waits(KITE)]);
 
     let another_key = r#"{"memory": {"auto_capture": true, "injection_budget_tokens": 500}}"#;
