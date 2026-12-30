@@ -894,3 +894,92 @@ async fn h353_table_c_corrected_rules_among_the_candidates() {
         }
     }
 }
+
+/// One piece of `turns` turns in which each typed message states `stated` rules, answered with one memory a rule,
+/// and every later lease answered the same way. Prints the row of table D.
+async fn many_proposals(turns: usize, stated: usize) {
+    let (handler, store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+    let host = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+    // The rules that each typed message states, by the message's text.
+    let mut rules_of = std::collections::HashMap::new();
+    for i in 0..turns {
+        let rules: Vec<String> = (0..stated).map(|j| rule(5000 + i * 10 + j)).collect();
+        let typed = rules.join(" ");
+        rules_of.insert(typed.clone(), rules);
+        let messages = [
+            (format!("ses-u{i}"), "user", typed),
+            (format!("ses-a{i}"), "assistant", answer(i, 600)),
+        ];
+        host.offer(&messages).await;
+    }
+    let answer_of = |work: &Value| {
+        let prompt = prompt_of(work);
+        let messages = prompt["messages"].as_array().unwrap().iter();
+        let decisions: Vec<Value> = messages
+            .map(|message| {
+                let stated = rules_of.get(message["text"].as_str().unwrap());
+                let memories: Vec<Value> = stated
+                    .into_iter()
+                    .flatten()
+                    .map(|rule| json!({"category": "CONFIG_VALUES", "content": rule, "quote": rule, "speaker": "user"}))
+                    .collect();
+                json!({"message_id": message["id"], "memories": memories})
+            })
+            .collect();
+        json!({"version": 1, "decisions": decisions}).to_string()
+    };
+    let first = host.next().await;
+    assert_eq!(first["state"], "work", "{first}");
+    let mut paid_once = Charge::default();
+    paid_once.add(&first);
+    let told = state_of(
+        &host
+            .submit(&first, json!({"output": answer_of(&first)}))
+            .await,
+    );
+    let (mut again, mut sizes) = (Charge::default(), Vec::new());
+    let last = loop {
+        end_waits(&store);
+        let work = host.next().await;
+        if work["state"] != "work" {
+            break work;
+        }
+        again.add(&work);
+        sizes.push(prompt_of(&work)["messages"].as_array().unwrap().len());
+        let taken = host
+            .submit(&work, json!({"output": answer_of(&work)}))
+            .await;
+        assert_eq!(taken["state"], "processed", "{taken}");
+        assert!(sizes.len() <= 200, "the queue does not empty");
+    };
+    let stored = summaries(&handler, &project).len();
+    println!(
+        "H353|D|{turns}|{stated}|{}|{told}|{}|{}|{}|{stored}|{sizes:?}",
+        turns * stated,
+        paid_once.row(),
+        again.row(),
+        state_of(&last),
+    );
+}
+
+/// Table D: an answer may propose 64 memories in all, however many sources its piece holds.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h353, run by hand"]
+async fn h353_table_d_more_than_64_proposals() {
+    println!(
+        "H353|D|turns|rules_a_typed_message|proposals_of_the_first_answer|told|first calls|sources|most|system_bytes|existing_bytes|message_bytes|prompt_bytes|system_tokens|prompt_tokens|later calls|sources|most|system_bytes|existing_bytes|message_bytes|prompt_bytes|system_tokens|prompt_tokens|last|stored|sources of each later lease"
+    );
+    for (turns, stated) in [
+        (1, 4),
+        (1, 5),
+        (8, 4),
+        (8, 8),
+        (8, 9),
+        (16, 4),
+        (16, 5),
+        (13, 5),
+    ] {
+        many_proposals(turns, stated).await;
+    }
+}
