@@ -1,0 +1,10 @@
+session ses_d3b1edb9bffewNcwQCSOVlz5vP
+first request: 51357 bytes; qvx44zed 0 times; a <project-docs> block: no, with the word: no
+calls of title: 1, with the word: 0
+calls of memory_capture: 2, with the word: 0
+told: -
+-- qvx44zed on disk (files: lines that hold it):
+## qvx44zed
+      1 .local/share/eidnara/context/store.db-wal:10
+      1 .local/share/eidnara/context/store.db:1
+      1 work/shop/ARCHITECTURE.md:1

@@ -1,0 +1,9 @@
+session /data/tsw/tmp/h303.0aRkP9/p1/.pi/agent/sessions/--data-tsw-tmp-h303.0aRkP9-p1-work-shop--/2026-12-30T02-56-58-295Z_01a2c4e1-21b6-73d5-bb11-dc11809551f8.jsonl
+first request: 18074 bytes; qvx44zed 0 times; a <project-docs> block: no, with the word: no
+calls of refused-host: 3, with the word: 0
+calls of memory_capture: 2, with the word: 0
+told: -
+-- qvx44zed on disk (files: lines that hold it):
+## qvx44zed
+      1 .local/share/eidnara/context/store.db:2
+      1 work/shop/ARCHITECTURE.md:1

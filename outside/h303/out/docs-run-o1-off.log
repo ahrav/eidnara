@@ -1,0 +1,5 @@
+user file now: {"$schema":"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json","history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"},"memory":{"pasted_text":{"enabled":false}},"context_researcher":{"disable":true},"project_docs":{"files":[]}}
+-- qvx44zed on disk (files: lines that hold it):
+## qvx44zed
+      1 .local/share/eidnara/context/store.db-wal:5
+      1 work/shop/ARCHITECTURE.md:1

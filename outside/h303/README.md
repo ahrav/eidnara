@@ -23,7 +23,9 @@ Forty sentences (`rig/words.ts`), ten sessions of four: Pi 01..20, OpenCode 21..
 - `rig/clock.ts`, `clockshim.c`, `waitstate.sh`: the README's waits with a clock preloaded into one person's processes. It does not
   reach a daemon started the product's way, which gets an environment of two variables; with `serve` started by hand under the
   preload (the request `OUTSIDE-use-waits-behind-a-moved-clock.md` says how) the seven days of a waiting message were passed.
-  `rig/openerase.ts`: a session open across an erase.
+  `rig/openerase.ts`: a session open across an erase. `rig/docs.ts`, `fifth.sh`, `ocdel.ts`: a document on `project_docs.files`,
+  the file taken off the list, and the sessions that were shown it deleted (fresh persons `p1`/`o1`).
 - `out/`: the records, one JSON a run (`way-*`, `look-*`, `talk-*`, `extra-*`), the screens of the terminal runs, the run logs.
   `scans.tar.gz`: every scan. `session-records.tar.gz`: what the harnesses answered. `peer-logs.tar.gz`: each request the scripted
-  model got, as of 01:36 UTC; `peer-logs-pair4.tar.gz`: those of pair 4 to its end.
+  model got, as of 01:36 UTC; `peer-logs-pair4.tar.gz`: those of pair 4 to its end; `peer-logs-documents.tar.gz`: those of the
+  document's persons.
