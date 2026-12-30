@@ -42,7 +42,7 @@ None`. PR A adds the fields and the requirement.
   for `MarkDisputed`, `EventKind::Contradict`, `mark_disputed`, and
   `"contradict"` finds two senders, the command and the tool executor
   `executeDispute`
-  (`packages/opencode-plugin/src/tools/eidnara-memory/dispute.ts:49`),
+  (`packages/opencode-plugin/src/tools/eidnara-memory/dispute.ts:56`),
   both of which send through the shared runner; the other hits are this
   route, its client type and wire list, the kernel's event-name table and
   use-outcome reader, and the tool schema and description files, none of
@@ -76,15 +76,15 @@ share it.
 All four are constructed: `a_dispute_needs_evidence_and_other_events_take_none`
 (`crates/daemon/tests/kernel_routes.rs:5973`), the unit test of the same
 name (`dispute.rs:401`), and the parser test at
-`memory-mark-command.test.ts:265`. The tool arm (#1161) refuses before
+`memory-mark-command.test.ts:282`. The tool arm (#1161) refuses before
 sending: `refuses missing evidence and unsupported events before sending;
 renders denials and refusals`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1656`)
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1799`)
 calls `dispute` with neither evidence input, with an empty `evidenceId`,
 with empty `path` and `gitObjectId`, with `path` and no `gitObjectId`,
 and with no `objectId`, and asserts the usage error with no daemon call;
 `refuses a dispute without evidence before sending anything`
-(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:514`)
+(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:520`)
 sends the same five shapes and asserts the same for Pi.
 
 The check is a per-request route oracle (portfolio refinement R4): it
@@ -100,11 +100,11 @@ row, so a store scan on it is circular.
 
 - Sources examined: `packages/*/src` for `"disposition"` operations.
 - Findings: the shared command runner and, with #1161, `executeDispute`
-  (`packages/opencode-plugin/src/tools/eidnara-memory/dispute.ts:49`)
+  (`packages/opencode-plugin/src/tools/eidnara-memory/dispute.ts:56`)
   send a disposition; the tool runs the same runner, so the route sees the
   same body, and the tool's own usage check refuses a dispute citing
   nothing, and treats an empty evidence value as absent, before any
-  daemon call (`dispute.ts:35-38`, `:48`).
+  daemon call (`dispute.ts:42-45`, `:55`).
 - Missing evidence: none.
 - Conclusion: resolved with answer: the record is `yes` for the command
   arm, the tool arm, and raw route bodies.

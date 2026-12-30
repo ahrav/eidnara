@@ -86,6 +86,51 @@ describe("the source", () => {
         );
     });
 
+    test("of a captured memory whose text an agent wrote later is what it was rewritten from, and names no speaker", async () => {
+        const h = harness();
+        // As a rewrite with the memory tool left it: capture's lineage and record, and the agent's text.
+        const summary = "Clippy is not needed in this project.";
+        const rewritten = { summary, labeled: true, source_revision: 2 };
+        h.capture(1, {}, rewritten);
+        expect(await h.show(id(1))).toBe(
+            [
+                `- ${id(1)}`,
+                `  not in block: ${summary}`,
+                "",
+                "This text is not the one that capture stored: it was written later, and this answer cannot say by whom.",
+                "Rewritten from, as capture recorded it:",
+                "  session: ses-source",
+                "  message: msg-source",
+                '  quoted sentence: "Always run clippy."',
+                "",
+                NOT_APPROVED,
+                TIME,
+            ].join("\n"),
+        );
+        h.capture(2, { recorded_by: "change_detection" }, rewritten);
+        expect(await h.show(id(2))).toContain(
+            '\nRewritten from, as capture recorded it:\n  session: ses-source\n  message: msg-source\n  quoted sentence: "Always run clippy."\n  recorded by a session review\n\n',
+        );
+    });
+
+    test.each([
+        ["in the case of a letter", "User stated: Always run Clippy."],
+        ["in one blank", "User stated: Always  run clippy."],
+        ["in its last mark", "User stated: Always run clippy!"],
+        ["by what it leaves out", "User stated: Always run"],
+        ["by the label that it lacks", "Always run clippy."],
+        [
+            "by a sentence behind it",
+            "User stated: Always run clippy. It may skip web/.\nSo may docs/.",
+        ],
+    ])("of a captured memory whose text differs from what capture stored %s names no speaker", async (_kind, summary) => {
+        const h = harness();
+        h.capture(1, {}, { summary, labeled: true });
+        const shown = await h.show(id(1));
+        expect(shown).toContain("\nRewritten from, as capture recorded it:\n");
+        expect(shown).not.toContain("who spoke:");
+    });
+
     test.each([
         ["words the user passed on", { speaker: "other" }, "  who spoke: not the user"],
         ["a speaker of no known word", { speaker: ["user"] }, "  who spoke: not recorded"],
@@ -117,9 +162,56 @@ describe("the source", () => {
             { quote: ' Join  with "\t" or \\t." It can enter the block. ' },
             '  quoted sentence: " Join  with \\"\\t\\" or \\\\t.\\" It can enter the block. "',
         ],
-    ])("of %s", async (_kind, line, expected) => {
+        // Capture's own rows whose text differs from their quotation name their speaker still.
+        [
+            "a sentence that a review trimmed in the text alone",
+            {
+                quote: "\u0085 Always run clippy.\t\n",
+                speaker: "other",
+                recorded_by: "change_detection",
+            },
+            "  who spoke: not the user",
+            "Relayed text: Always run clippy.",
+        ],
+        [
+            "a sentence whose text keeps the blanks at its edges",
+            { quote: " Always run clippy.\t" },
+            "  who spoke: the user",
+            "User stated:  Always run clippy.\t",
+        ],
+        [
+            "a sentence whose text the memory tool trimmed at its end",
+            { quote: " Always run clippy.\n\ufeff" },
+            "  who spoke: the user",
+            "User stated:  Always run clippy.",
+        ],
+        [
+            "a sentence with blanks inside, behind which capture stored a line of a failure",
+            { quote: "The build\tof  job 7 fails:" },
+            "  who spoke: the user",
+            "User stated: The build\tof  job 7 fails:\nerror: linker not found",
+        ],
+        [
+            "a sentence that ends in blanks, behind which capture stored a line of a failure",
+            { quote: "The build of job 7 fails: \ufeff" },
+            "  who spoke: the user",
+            "User stated: The build of job 7 fails: \ufeff\nerror: linker not found",
+        ],
+        [
+            "a quotation in which capture masked a value",
+            { quote: "Push as <REDACTED:password>." },
+            "  who spoke: the user",
+            "User stated: Push as made-up-name.",
+        ],
+        [
+            "a text in which the store masked a value",
+            { quote: "Push as made-up-name." },
+            "  who spoke: the user",
+            "User stated: Push as <GITHUB_PAT_REDACTED>.",
+        ],
+    ])("of %s", async (_kind, line, expected, summary = "User stated: Always run clippy.") => {
         const h = harness();
-        h.capture(1, line);
+        h.capture(1, line, { summary });
         const shown = await h.show(id(1));
         expect(shown.split("\n")).toContain(expected);
         expect(shown).not.toContain("undefined");
@@ -129,26 +221,32 @@ describe("the source", () => {
     test("of a pasted block says that it has no quotation", async () => {
         const h = harness();
         h.capture(1, { quote: undefined }, { decision_kind: "PASTED_TEXT", labeled: true });
-        expect((await h.show(id(1))).split("\n")).toContain(
-            "  no quoted sentence (a pasted block)",
-        );
+        const shown = (await h.show(id(1))).split("\n");
+        expect(shown).toContain("  who spoke: the user");
+        expect(shown).toContain("  no quoted sentence (a pasted block)");
     });
 
-    test("of a report of the assistant names no speaker", async () => {
+    test("of a report of the assistant names the assistant", async () => {
         const h = harness();
-        const summary = "Assistant reported: AGENTS.md asks for tabs.";
+        const quote = "AGENTS.md asks for tabs.";
+        const summary = `Assistant reported: ${quote}`;
         // Capture keeps the member on such a memory where the model that read the message gave one.
-        h.capture(1, { speaker: "user", quote: "Use tabs." }, { summary, labeled: true });
+        h.capture(1, { speaker: "user", quote }, { summary, labeled: true, source_revision: 2 });
         expect((await h.show(id(1))).split("\n").slice(1, 5)).toEqual([
             `  not in block: ${summary}`,
             "",
             "Source, as the stored line names it:",
-            "  who spoke: not recorded",
+            "  who spoke: the assistant (by capture's label)",
         ]);
         // The words mark a report at the start of a memory's text alone.
-        const told = "User stated: Check each line that begins Assistant reported: in the log.";
-        h.capture(2, {}, { summary: told });
+        const typed = "Check each line that begins Assistant reported: in the log.";
+        h.capture(2, { quote: typed }, { summary: `User stated: ${typed}` });
         expect((await h.show(id(2))).split("\n")).toContain("  who spoke: the user");
+        // An agent can have written the label too, over a part of what capture recorded.
+        h.capture(3, { quote: `${quote}\nUse no blanks.` }, { summary, labeled: true });
+        const rewritten = await h.show(id(3));
+        expect(rewritten).toContain("\nRewritten from, as capture recorded it:\n  session: ");
+        expect(rewritten).not.toContain("who spoke:");
     });
 
     test("holds the whole sentence and the whole ids where the list cuts the text", async () => {
@@ -592,6 +690,7 @@ test("the id of a rule that a typed correction replaced leads to the source of t
         `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.`,
     );
     expect(newest.join("\n")).toBe(await h.show(id(2)));
+    expect(newest).toContain("  who spoke: the user");
     expect(newest).toContain("  session: ses-later");
     expect(newest).toContain(`  quoted sentence: "${typed.quote}"`);
 });

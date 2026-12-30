@@ -41,7 +41,7 @@ use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
 use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
-use crate::kernel_routes::ProjectBinding;
+use crate::kernel_routes::{ProjectBinding, archive};
 use crate::memory_capture::switch::CaptureWord;
 use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
@@ -1854,6 +1854,8 @@ pub async fn pass(
     // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off, or ahead of the last change of their file, is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
     // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
     let consents = || {
+        archive::refuse(store, project.digest())
+            .map_err(|_| "the project is archived, or the store does not say")?;
         if !settings.writes.record_sentences {
             return Ok(None);
         }
@@ -1954,7 +1956,9 @@ pub async fn pass(
             let gate = || {
                 let recheck = tokio::task::block_in_place(|| {
                     if !consent_holds() {
-                        return Recheck::Refused("the user's consent to capture or to this review");
+                        return Recheck::Refused(
+                            "the project's archive, or the user's consent to capture or to this review",
+                        );
                     }
                     still_allowed(
                         store,
@@ -2060,7 +2064,7 @@ pub async fn pass(
     // The model can have taken its time, and nothing of its answer is kept behind a no.
     if complete && !findings.is_empty() && !tokio::task::block_in_place(consent_holds) {
         reportln!(
-            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture or to this review changed since the read"
+            "daemon: memory_reviewer change detection dropped an answer: the project's archive, or the user's consent to capture or to this review, changed since the read"
         );
         complete = false;
     }
@@ -2140,7 +2144,9 @@ pub async fn pass(
     }
     let settled = outcome.rejection.is_none() && !cancel.is_cancelled();
     let mut gave_up = false;
-    if settled && !complete && !exhausted && !answered_before {
+    let is_open = || archive::refuse(store, project.digest()).is_ok();
+    let failed = settled && !complete && !exhausted && !answered_before;
+    if failed && tokio::task::block_in_place(is_open) {
         // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;
