@@ -17,7 +17,7 @@
 // lists version 2 with `capture` and `infer`; the select's Bind lists `find` and `read` alone.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Gateway } from "./gw.ts";
 
@@ -70,6 +70,10 @@ function infer(system: string, prompt: string, leaseMs: number): { output: strin
     const args = ["-p", "--system-prompt", system, "--tools", "", "--no-session-persistence", "--output-format", "json"];
     if (process.env.H374_INNER_BARE !== "0") args.unshift("--bare");
     const run = spawnSync("claude", args, { input: prompt, env: { ...env, H374_INNER: "1" }, timeout: Math.min(leaseMs - 5000, 120000), maxBuffer: 64 * 1024 * 1024, cwd });
+    // H374_INFER_DELAY_MS: the scripted model answers in about 120 ms; this wait stands for a real model's seconds, so
+    // that a second session's `work` falls inside the lease.
+    const delay = Number(process.env.H374_INFER_DELAY_MS ?? 0);
+    if (delay > 0) Bun.sleepSync(delay);
     const out = run.stdout?.toString("utf8") ?? "";
     let output: string | null = null;
     const note: Record<string, unknown> = { status: run.status, signal: run.signal, ms: Math.round(performance.now() - started), stderr: run.stderr?.toString("utf8").slice(0, 400) };
@@ -112,12 +116,33 @@ async function capture(offer: { id: string; by: "user" | "assistant"; text: stri
     const gw = new Gateway(HOST, env);
     const bound = await gw.bind({ workspace, principal, hostSession, directory: cwd, operations: ["find", "read", "capture", "infer"], versions: [1, 2] });
     record.bind = { version: bound.version, refusal: bound.refusal, unsupported: bound.unsupported, memory: (bound.capabilities as Array<{ source: string; operations: string[] }> | undefined)?.find((c) => c.source === "memory")?.operations };
+    const spool = join(S, "hookstate", `spool-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.jsonl`);
     if (gw.handle) {
+        // What an earlier event could not hand in, because no Bind was to be had, goes first (H374_SPOOL=1). A part keeps
+        // the id it was given at its submit, so one that is handed in twice under one host session is one part.
+        const waiting = existsSync(spool) ? (readFileSync(spool, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) as Array<{ id: string; by: string; text: string }>) : [];
+        if (waiting.length > 0) {
+            let all = true;
+            for (let at = 0; at < waiting.length; ) {
+                let n = 0;
+                let bytes = 0;
+                while (at + n < waiting.length && n < 32 && bytes + Buffer.byteLength((waiting[at + n] as { text: string }).text) <= 60000) bytes += Buffer.byteLength((waiting[at + n++] as { text: string }).text);
+                if (n === 0) n = 1;
+                const answer = await gw.offer(waiting.slice(at, at + n));
+                all &&= answer.outcome === "accepted";
+                at += n;
+            }
+            record.from_spool = { parts: waiting.length, accepted: all };
+            if (all) rmSync(spool);
+        }
         if (offer) {
             const answer = await gw.offer([{ id: offer.id, by: offer.by, text: offer.text }]);
             record.offer = { id: offer.id, by: offer.by, text_bytes: Buffer.byteLength(offer.text), outcome: answer.outcome ?? answer.refusal ?? "ended" };
         }
         if (work) record.pieces = await drain(gw);
+    } else if (offer && process.env.H374_SPOOL === "1") {
+        appendFileSync(spool, `${JSON.stringify(offer)}\n`, { mode: 0o600 });
+        record.spooled = offer.id;
     }
     record.gateway_exit = await gw.close();
 }
