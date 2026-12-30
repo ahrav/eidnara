@@ -451,9 +451,10 @@ const RECORD_OPENS = /^\{"(?:anchor|changed_by|contested_by|ended_by|lifetime)":
  * last line that begins as an object to the text's end, which is one line unless the record holds a line end that JSON
  * leaves as it is. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its
  * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one line
- * that opens as a record does and does not parse, in a text that the product cut, the `lead` and the `quote` are kept
- * where the cut left them whole. Every other text stands as the answer shows it, a memory's own JSON with it, whole or
- * cut.
+ * that opens as a record does and does not parse, in a text of the bound's length, the `lead` and the `quote` are kept
+ * where they are whole, and nothing else. That length is counted with three bytes for each line end, so a memory's own
+ * last line of that kind is dropped as well, in a text that the product cut and in a whole one that counts so many
+ * bytes. Every other text stands as the answer shows it, a memory's own JSON with it, whole or cut.
  */
 function ownWords(shown: string): string {
     const text = shown.replace(/^ {2}/gm, "");
