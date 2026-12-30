@@ -1,6 +1,6 @@
 /**
  * Sessions past the execute threshold must materialize a fold: the served wire shrinks and a materialized m0 leads
- * the messages array. Tool output that is marked before a first summary leaves with it, or behind a pause.
+ * the messages array. Tool output that is marked before a first summary leaves with it, or at a later one.
  * A session that the provider refuses under a wrong limit folds once OpenCode starts with the right one,
  * and one whose request the model refused as too long is answered within two further prompts.
  */
@@ -489,26 +489,6 @@ describe.skipIf(!rustPrereqs.ok)(
                     const others = marked.filter((file) => messageOf(file) > covered);
                     expect(others.length).toBeGreaterThan(0);
                     expect(others.filter((file) => !whole.includes(file))).toEqual([]);
-                },
-            );
-        }, 300_000);
-
-        it("leaves at the next request behind a pause longer than the provider's cache lasts", async () => {
-            await withProvider(
-                window,
-                { modelContextLimit, config: { protected_tags: 1, cache_ttl: "10s" } },
-                async (h, sessionId, provider) => {
-                    provider.marks = true;
-                    for (let turn = 1; turn <= 3; turn += 1) await readNext(h, sessionId, provider);
-                    const marked = [1, 2];
-                    expect(provider.shown.at(-1)).toMatchObject({ marked, whole: [1, 2, 3] });
-                    await Bun.sleep(10_500);
-                    await h.sendPrompt(sessionId, "Go on, in short.");
-                    expect(provider.shown.at(-1)).toMatchObject({
-                        marked,
-                        whole: [3],
-                        covered: 0,
-                    });
                 },
             );
         }, 300_000);
