@@ -210,17 +210,19 @@ export function piUserOffer(
 }
 
 /**
- * A command's name whose end can label the value behind it for the daemon's scan for secrets (`crates/secret-scanner`): an
- * option as its last word, `=` or `:` at its end, or a word behind one of them, as in `Authorization: Basic`.
+ * A command's name whose end can label the value behind it for the daemon's scan for secrets (`crates/secret-scanner`):
+ * `=` or `:` at its end, a word behind one of them, as in `Authorization: Basic`, or in its last word an option, which
+ * the scan begins at any `-` with no ASCII letter, digit or `_` ahead of it.
  */
-const LABELS_A_VALUE = /(?:^|[\s/:])-\S*$|[=:]$|[=:]\s+\S+$/;
+const LABELS_A_VALUE = /(?:^|\W)-\S*$|[=:]$|[=:]\s+\S+$/;
 
 /**
  * Words that the scan can read otherwise with a command's name ahead of them: they hold an option, as those of `curl` and
  * `mysql` do, open with `=` or `:`, or hold a mark that sets a value apart ahead of eight characters or more, since a rule
- * takes a service's name some words ahead of such a mark.
+ * takes a service's name some words ahead of such a mark. Three rules take the name of Vault, Airtable or Facebook with no
+ * mark, and each of their tokens holds 24 letters, digits, `_` or `-` in a row.
  */
-const CAN_NEED_THE_NAME = /(?:^|\s)-|^\s*[=:]|[=:>|,][\s"'`=:>|]{0,8}\S{8}/;
+const CAN_NEED_THE_NAME = /(?:^|\s)-|^\s*[=:]|[=:>|,][\s"'`=:>|]{0,8}\S{8}|[\w-]{24}/;
 
 /** What is offered of the line of the known command `name` with `words` behind it: the whole line where the words alone
  * could leave a value unmasked that the scan masks in the line. */

@@ -1624,6 +1624,15 @@ describe("capture native source adapters", () => {
             ["git/--password", true],
             ["skill:--password", true],
             ["send Authorization: Basic", true],
+            ["set--password", true],
+            ["tools.--password", true],
+            ["(--password", true],
+            ["設定-token", true],
+            ["field=\tmode", true],
+            ["field=mode", false],
+            ["field= mode now", false],
+            ["field= mode ", false],
+            ["set_-token", false],
             ["skill:set-password", false],
             ["set-password", false],
         ])("are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
@@ -1634,23 +1643,58 @@ describe("capture native source adapters", () => {
             expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
         });
 
-        // By the daemon's scan, each value that these words hold is masked behind the name in front, and not without it.
+        // The shapes of words for which the plugin keeps the name. Of these made-up values the daemon's scan masks each
+        // behind its name, and none in the words alone, but for the two rows of `release`, which hold none.
         it.each([
             ["curl", "-u admin:s3cr3t99 https://api.corp-internal.net/v1/x", true],
             ["bin/mysql", "-u root -ps3cr3t99 app", true],
-            ["sshpass", "-p s3cr3t99 ssh host", true],
-            ["docker", "login -u bob -p s3cr3t99 registry", true],
+            ["bin/sshpass", "-p s3cr3t99 ssh host", true],
+            ["bin/docker", "login -u bob -p s3cr3t99 registry", true],
             ["password", ": s3cr3t99", true],
             ["password", "= 1234", true],
-            ["token", "is: Zr8wq3Lm", true],
-            ["adobe", "bob, 9f3c1b7a5e2d8046 now", true],
-            ["token", "is > Zr8wq3Lm", true],
-            ["adobe", "is || 9f3c1b7a5e2d8046", true],
+            ["token", "is: q7Rk2Vw9Lm4Tz8Px3Nb6", true],
+            ["linkedin", "bob, kumquatLantern now", true],
+            ["token", "is > q7Rk2Vw9Lm4Tz8Px3Nb6", true],
+            ["linkedin", "is || kumquatLantern", true],
+            // Their rules ask for the name and for no mark.
+            ["vault", `login s.${"Zr8wq3LmT5xK"}${"9pQ2vB7nC4dF"} now`, true],
+            ["skill:vault", `login s.${"kumquatLant"}${"ernHarborSlat"}`, true],
+            ["airtable", `use pat${"Zr8wq3LmT5xK9p"}.${"9f3c1b7a".repeat(8)}`, true],
+            ["facebook", `use ${"493817025619384"}%${"zr8wq3lmt5xk9pq2vb7nc4dfh6j"}`, true],
             ["release", "Always tag from main, never from a well-known fork.", false],
             ["release", "Rule: tag from main | and so on.", false],
         ])("are offered with the name %j where they can need it for the scan: %j, %p", (name, words, isWhole) => {
             const offer = isWhole ? `/${name} ${words}` : words;
             expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+        });
+
+        // White space is JavaScript's, and a character is a UTF-16 code unit.
+        it.each([
+            [": x", true],
+            [" = x", true],
+            ["\uFEFF: x", true],
+            ["go\u00A0-", true],
+            [`note =${" ".repeat(8)}abcdefgh`, true],
+            ['note, " abcdefgh', true],
+            ["note, ' abcdefgh", true],
+            ["note, ` abcdefgh", true],
+            ['note,"abcdefg', true],
+            [`note, ${"🎨".repeat(4)}`, true],
+            [`as ${"a".repeat(24)}`, true],
+            ["as (Every_word-of-44-letters)", true],
+            ["\u0085: x", false],
+            ["go/-", false],
+            [`note =${" ".repeat(9)}abcdefgh`, false],
+            [`note =${" ".repeat(8)}abcdefg`, false],
+            ["note, “ abcdefgh", false],
+            [`note, ${"🎨".repeat(3)}x`, false],
+            [`as ${"a".repeat(23)}`, false],
+            [`as ${"a".repeat(23)}é${"a".repeat(23)}/${"a".repeat(23)}`, false],
+        ])("are offered with the name `paint` by the shape of %j: %p", (words, isWhole) => {
+            const offer = isWhole ? `/paint ${words}` : words;
+            expect(read("paint", words, ["paint"])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts("paint", words, [{ type: "subtask" }])).toBe(offer);
         });
 
         it("are no part of a line that OpenCode ran as no command, which stays as typed", () => {

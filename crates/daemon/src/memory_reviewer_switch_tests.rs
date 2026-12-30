@@ -2219,7 +2219,7 @@ async fn a_command_edited_after_its_claim_is_queued_ends_the_review_without_a_re
     }
 }
 
-/// A command whose template gives back the whole line the user typed, its slash name included, stores that line as its body, so capture finds the offered text as a stored block and cites it by the rule `block`. The typed line would be the user's later word all the same, and this change does not make it one: the reviewer tells a typed line by the rule `first` and a repository file's block, and a body offered whole is cited by `block` too. The test states what stays out of reach until capture records where an offered line came from. A template that gives back the arguments alone, which the plugin offers without the name, is cited so as well, as the second test shows.
+/// A command whose template gives back the whole line the user typed, its slash name included, stores that line as its body, so capture finds the offered text as a stored block and cites it by the rule `block`. The typed line would be the user's later word all the same, and this change does not make it one: the reviewer tells a typed line by the rule `first` and a repository file's block, and a body offered whole is cited by `block` too. The test states what stays out of reach until capture records where an offered line came from. A template that gives back the arguments alone is cited so as well where the plugin offers them without the name, as the second test shows, and by `first` where it keeps the name, as the third shows.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a limit of the claim link: a body that is the whole typed line, slash name included, is cited by the rule `block`, as a body offered whole is"]
 async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
@@ -2230,7 +2230,7 @@ async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
     assert_eq!(later["text"], stated(TYPED_LINE));
 }
 
-/// A command whose template gives back its arguments alone stores the words that the plugin offers. Capture cites that body by the rule `block`, and nobody typed the body, so the statement is stored and served and brings no earlier one to review.
+/// A command whose template gives back its arguments alone stores the words that the plugin offers, where it offers them without the name. Capture cites that body by the rule `block`, and nobody typed the body, so the statement is stored and served and brings no earlier one to review.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn words_that_a_template_gives_back_as_its_body_bring_no_earlier_statement_to_review() {
     let words = format!("v2\n\n{TYPED_LINE}");
@@ -2245,6 +2245,19 @@ async fn words_that_a_template_gives_back_as_its_body_bring_no_earlier_statement
     for statement in [THURSDAY, TYPED_LINE] {
         assert!(block.contains(&stated(statement)), "{statement}: {block}");
     }
+}
+
+/// Where the words can need the command's name for the scan for secrets, as an option does, the plugin offers the whole line. It does not begin with the body that is the arguments alone, so capture cites that body by the rule `first`, and the typed line is the user's later word by its own claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_line_offered_whole_over_a_body_of_its_arguments_is_the_users_later_word() {
+    let body = format!("--tag v2\n\n{TYPED_LINE}");
+    let line = format!("/release {body}");
+    let rig = a_later_statement_of(&body, Some(&line), &line, "first").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
+    let later = reviewed_on_one_later_reference(&rig);
+    assert_eq!(later["text"], stated(TYPED_LINE));
+    assert_eq!(later["time"], Value::Null);
 }
 
 /// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, where the user marked the statement stale, and where its command was edited. With the claim standing, the same review is shown both.
