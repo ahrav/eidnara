@@ -4,6 +4,7 @@ use std::num::{NonZeroU64, NonZeroUsize};
 
 use rusqlite::{TransactionBehavior, params};
 
+use crate::cas::{is_artifact_digest, is_forgotten_address};
 use crate::{CommitReadTarget, KernelError, KernelStore, applicability::EvalBudget, map_sqlite};
 
 /// A retained canonical fact whose derived residue must be reconciled.
@@ -11,9 +12,24 @@ use crate::{CommitReadTarget, KernelError, KernelStore, applicability::EvalBudge
 pub struct ConsumerObligation {
     pub kind: String,
     pub identity: String,
+    /// The artifact's digest, or of a source the value behind its overwrite ([`crate::is_forgotten_address`]).
     pub artifact_digest: String,
     pub commit_seq: i64,
     pub invalidated_commit_seq: Option<i64>,
+}
+
+impl ConsumerObligation {
+    /// Whether this fact of the census is the one `recorded` earlier: equal, but for the digest of a source whose address
+    /// was forgotten since.
+    pub fn confirms(&self, mut recorded: Self) -> bool {
+        if self.kind == "source"
+            && is_forgotten_address(&self.artifact_digest)
+            && is_artifact_digest(&recorded.artifact_digest)
+        {
+            recorded.artifact_digest.clone_from(&self.artifact_digest);
+        }
+        recorded == *self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

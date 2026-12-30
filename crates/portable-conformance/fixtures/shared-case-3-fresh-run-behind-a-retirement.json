@@ -1,0 +1,22 @@
+{
+  "name": "shared case 3, a fresh run behind a restriction of the record: once the record is retired, a fresh run finds nothing of it and each pair that an earlier run held reads as an unwritten key does, behind a restart of the store too",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "authorized"}},
+    {"put": {"memory": "pump", "workspace": "authorized", "category": "DECISION", "summary": "The orchard pump runs at noon", "rationale": "the well refills by morning", "writer": "user", "lineage": "pump"}},
+    {"bind": {"gateway": "run", "workspace": "authorized", "principal": "alice", "host_session": "permitted-run", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "run", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+    {"read": {"gateway": "run", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"correct": {"memory": "pump", "summary": "The orchard pump runs at dusk", "rationale": "less water dries off the soil in the evening"}},
+    {"retire": {"memory": "pump"}},
+    {"close": {"gateway": "run"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "fresh", "workspace": "authorized", "principal": "alice", "host_session": "fresh-run", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "fresh", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "fresh", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"read": {"gateway": "fresh", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}}
+  ]
+}
