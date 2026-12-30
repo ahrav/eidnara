@@ -171,11 +171,12 @@ impl TransientTools {
         .then(|| without(self, record, false))
     }
 
-    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools.
+    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools, or Pi's of a shell line where [`SHELL_TOOL`] is one.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
-        (says("type", "tool") || says("role", "toolResult"))
-            && self.matches(&crate::codec::opencode::tool_name(part))
+        (says("role", "bashExecution") && self.matches(SHELL_TOOL))
+            || (says("type", "tool") || says("role", "toolResult"))
+                && self.matches(&crate::codec::opencode::tool_name(part))
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {

@@ -1663,6 +1663,9 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         let big = json!("a".repeat(size));
         // Each place where a harness keeps something of a result.
         match turn.profile {
+            SerializerProfile::Pi if rows[2]["message"]["role"] == "bashExecution" => {
+                rows[2]["message"]["output"] = big;
+            }
             SerializerProfile::Pi => {
                 rows[2]["message"]["content"][0]["text"] = big.clone();
                 rows[2]["message"]["details"] = json!({ "diff": big });
@@ -1689,8 +1692,9 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         });
         held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
     };
-    for turn in [pi_turn(), opencode_turn()] {
-        let tools = || listed(&[VAULT]);
+    let line = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    for (turn, tool) in [(pi_turn(), VAULT), (opencode_turn(), VAULT), (line, "bash")] {
+        let tools = || listed(&[tool]);
         let small = charged(&turn, 1, tools());
         assert!(small.is_some());
         assert_eq!(charged(&turn, 40 << 20, tools()), small);
