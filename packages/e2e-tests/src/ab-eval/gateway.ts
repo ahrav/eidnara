@@ -161,7 +161,7 @@ function shownBy({ text, toolUse, toolResult, reasoningContent }: Record<string,
 export function resultText({ text = "", json }: { text?: string; json?: unknown }): string {
     if (json !== undefined) return textOf(json);
     try {
-        JSON.parse(text);
+        JSON.parse(unwrapped(text));
     } catch {
         return text;
     }
@@ -169,6 +169,11 @@ export function resultText({ text = "", json }: { text?: string; json?: unknown 
         if ("bfnrt".includes(of)) return "\n";
         return of.length > 1 ? String.fromCharCode(Number.parseInt(of.slice(1), 16)) : of;
     });
+}
+
+/** A tool's answer without what the daemon puts around it: its tag ahead of it and a reminder behind it. */
+export function unwrapped(answer: string): string {
+    return answer.replace(/^§\d+§ |\n\n<system-reminder>\n[^<]*<\/system-reminder>$/g, "");
 }
 
 export function converseRequest(body: ConverseBody): ConverseRequest {
@@ -219,7 +224,7 @@ export function turnStart(messages: Messages): number {
 }
 
 /** The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. */
-function promptAt(messages: Messages, prompt = ""): number {
+export function promptAt(messages: Messages, prompt = ""): number {
     return messages
         .map((m) => prompt !== "" && m.role === "user" && blockText(m.content).includes(prompt))
         .lastIndexOf(true);
@@ -360,13 +365,23 @@ export interface TurnScope {
     deadlineAt: number;
 }
 
-const REQUEST_DEADLINE_MS = 900_000;
+export const REQUEST_DEADLINE_MS = 900_000;
 
 /** Sends a request that the gateway forwards and resolves to the provider's response. */
 export type Upstream = (
     command: ConverseStreamCommand | ConverseCommand,
     options: { abortSignal: AbortSignal },
 ) => Promise<unknown>;
+
+export function providerRegion(): string {
+    return process.env.AWS_REGION ?? "us-west-2";
+}
+
+/** The `send` of a new Bedrock client, which makes one attempt a call. */
+export function providerUpstream(): Upstream {
+    const client = new BedrockRuntimeClient({ region: providerRegion(), maxAttempts: 1 });
+    return (command, sent) => client.send(command as ConverseStreamCommand, sent);
+}
 
 export interface GatewayOptions {
     arm: string;
@@ -378,7 +393,7 @@ export interface GatewayOptions {
     windowTokens?: number;
     /** Each call gets with its record the usage that arrived, if any did. */
     onCall: (record: CallRecord, usage?: ReportedUsage) => void;
-    /** The Bedrock client's `send` by default. */
+    /** `providerUpstream` by default. */
     upstream?: Upstream;
 }
 
@@ -417,7 +432,6 @@ export class BedrockGateway {
     scriptMismatches = 0;
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
-    private readonly client: BedrockRuntimeClient;
     private readonly upstream: Upstream;
     private newest: MainTurn = { turn: null, offered: [], exchanges: [] };
     private newestRequest: { turn: string | null; body?: ConverseBody } = { turn: null };
@@ -428,13 +442,7 @@ export class BedrockGateway {
     temperatureStripped = 0;
 
     constructor(private readonly options: GatewayOptions) {
-        this.client = new BedrockRuntimeClient({
-            region: process.env.AWS_REGION ?? "us-west-2",
-            maxAttempts: 1,
-        });
-        this.upstream =
-            options.upstream ??
-            ((command, sent) => this.client.send(command as ConverseStreamCommand, sent));
+        this.upstream = options.upstream ?? providerUpstream();
     }
 
     get http1Url(): string {

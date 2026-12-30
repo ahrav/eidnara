@@ -1319,13 +1319,26 @@ refusals; "serves raw when a rerun fails after rediscovering the basis the
 daemon disowned" covers the rerun guard. All ran in the #884 `bun run
 check:repo` gate (head `f8734c12`).
 Guarantee: Retained output is reused only against the same declared basis
-anchor and an unchanged acknowledged window prefix.
+anchor and an unchanged acknowledged window prefix, but for its terminal
+message where the output kept that one.
 Check: `always` - On a real failure, reuse requires equal basis anchors,
 matching tapes for the entire acknowledged prefix including its terminal
 message, live-valid applied values, current owner and target, and sufficient
-charge; output is exactly `applied ++ window[tapes.length..]`; no new
-acknowledgment basis is promoted. Otherwise serve raw. Falsifier: reuse tapes
-from anchor A after the pass declares anchor B.
+charge; output is exactly `applied ++ window[tapes.length..]`. Where the
+terminal message alone has changed and the last applied value has its ID, every
+applied value but that last one is reused, and the window follows from the live
+terminal on
+(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#failOpenPrefix`).
+No new acknowledgment basis is promoted. Otherwise serve raw. Where
+`answersLater` reads the failed call as `failed`, the first history message of
+the reused values goes out as a copy that ends with its history, ahead of the
+`<project-memory>` block; where what is left ahead of the block does not end
+with the history, where a history opens or another memory ends inside the block,
+or where a text without the block does not end with the history, serve raw. A
+message that is a placeholder as a whole stays
+(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`).
+The retained values stay as they are. Falsifier: reuse tapes from anchor A
+after the pass declares anchor B.
 Fault/timing angle: A fold advances coverage, then the next pass fails; an old
 terminal message changes in place.
 Required faults and enabling state: Retained fold, two consecutive failures,
@@ -1343,7 +1356,12 @@ Existing check:
 `:1207` "serves raw against a mismatched basis anchor or a changed terminal
 message"; `:1092` "serves raw when a rerun ${...} after rediscovering the basis
 the daemon disowned"; `:1061` "appends the unacknowledged window suffix on a
-${status} decline" (#884).
+${status} decline" (#884);
+"serves the applied prefix with the current copy of a terminal that grew in
+place", "serves the applied prefix with a terminal object the host mutated in
+place" and
+"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295) in
+`packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
 Impact: High. A wrong basis duplicates or omits context.
 Open questions: None.
 

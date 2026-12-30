@@ -1,9 +1,10 @@
 //! The answer line of a program or of a gateway, held to what its decoding keeps.
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, Coverage, EndAnswer, EndBody, EndOutcome,
-    FindAnswer, FindBody, Gap, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody,
-    ReadOutcome, Refusal, Scope, UnsupportedReason, WriteAnswer, WriteBody, decode_answer,
+    Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, Coverage,
+    EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody, Gap, ReachAnswer, ReachBody,
+    ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope, UnsupportedReason,
+    WriteAnswer, WriteBody, decode_answer,
 };
 use serde::Serialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -118,6 +119,14 @@ impl StandIn for EndAnswer {
 impl StandIn for WriteAnswer {
     fn stand_in(&mut self) {
         if let WriteBody::Refused { refusal } = &mut self.body {
+            *refusal = Refusal::MalformedRequest;
+        }
+    }
+}
+
+impl StandIn for CaptureAnswer {
+    fn stand_in(&mut self) {
+        if let CaptureBody::Refused { refusal } = &mut self.body {
             *refusal = Refusal::MalformedRequest;
         }
     }
@@ -416,6 +425,12 @@ mod tests {
         let busy = r#"{"request_id":"r","refusal":"daemon_busy"}"#;
         assert_eq!(said::<WriteAnswer>(busy), at("refusal"));
         assert_eq!(said::<WriteAnswer>(reached), at("outcome"));
+        assert_eq!(said::<CaptureAnswer>(refused), at("refusal"));
+        assert_eq!(said::<CaptureAnswer>(busy), at("refusal"));
+        assert_eq!(said::<CaptureAnswer>(reached), at("outcome"));
+        // A `denied` holds its request id and its word: a member that told more would fail the step.
+        let told = r#"{"request_id":"r","outcome":"denied","held":2}"#;
+        assert_eq!(said::<CaptureAnswer>(told), at("held"));
 
         // An object that `Value` reads as the string within it is no string of the contract.
         let marker = r#"{"$serde_json::private::RawValue":"\"unavailable\""}"#;

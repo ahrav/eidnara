@@ -10,6 +10,12 @@
     {"bind": {"gateway": "lacking", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture"], "expect": {"bound": {"unsupported": [{"operation": "capture", "reason": "needs_inference"}]}}}},
     {"find": {"gateway": "lacking", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "plain"}}},
     {"read": {"gateway": "lacking", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"equal_to": "text"}}},
-    {"bind": {"gateway": "hosted", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_records"], "operations": ["find", "capture"], "expect": {"bound": {"unsupported": [{"operation": "capture", "reason": "needs_inference"}]}}}}
+    {"bind": {"gateway": "hosted", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_records"], "operations": ["find", "capture"], "expect": {"bound": {"unsupported": [{"operation": "capture", "reason": "needs_inference"}]}}}},
+    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-fourth-kite", "by": "user", "text": "delta is the word for a wooden kite"}]}}, "expect": "denied"}},
+    {"find": {"gateway": "lacking", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "plain"}}},
+    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-fifth-kite", "by": "user", "text": " \n"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"work": {}}, "expect": "denied"}},
+    {"capture": {"gateway": "lacking", "deadline_ms": 1000, "form": {"result": {}}, "expect": "denied"}}
   ]
 }

@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { estimatedUsd, loadRun, PRICE_NOTE, readJsonl } from "../src/ab-eval/results";
+import { answersHelp, REPORT_USAGE } from "../src/ab-eval/usage";
 
 interface TurnRow {
     arm: string;
@@ -206,6 +207,19 @@ function main(): void {
         }
         lines.push(`| ${arm} | TOTAL | | | | | | ${armCost.toFixed(2)} | | | |`);
     }
+    lines.push(
+        "",
+        "`TOTAL` prices the usage that the provider reported for the calls that were forwarded to it; a scripted call is answered by the gateway and has no price.",
+        "",
+    );
+
+    lines.push("## Scripted turns (answered by the gateway, in no cost above)", "");
+    lines.push("| arm | calls | estimated input tokens |", "| --- | --- | --- |");
+    for (const arm of arms) {
+        const scripted = (callsByArm.get(arm) ?? []).filter((c) => c.caller === "main_scripted");
+        const tokens = scripted.reduce((sum, c) => sum + c.estimatedInputTokens, 0);
+        lines.push(`| ${arm} | ${scripted.length} | ${tokens} |`);
+    }
     lines.push("");
 
     lines.push("## Context the model saw at probe time (tokens on the first probe request)", "");
@@ -244,4 +258,4 @@ function main(): void {
     console.log(report);
 }
 
-main();
+if (!answersHelp(process.argv, REPORT_USAGE)) main();

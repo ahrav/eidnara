@@ -1050,6 +1050,62 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("tells of an extraction that failed behind a session's opening, with its cause", async () => {
+        const kept = globalThis as Record<symbol, unknown>;
+        const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+        delete kept[SHOWN];
+        const { call, handler, shutdown } = await openingRuntime(SUMMARIZER, ({ method }) =>
+            method === "memory.capture.next"
+                ? {
+                      state: "work",
+                      lease: "a".repeat(32),
+                      model: "provider/summarizer",
+                      system: "Extract facts.",
+                      prompt: "A fact.",
+                      max_output_tokens: 100,
+                      max_output_bytes: 512,
+                      max_duration_ms: 1_000,
+                  }
+                : { state: "pending" },
+        );
+        const modelRegistry = {
+            find: () => ({ provider: "provider", id: "summarizer", api: "fixture" }),
+            getApiKeyAndHeaders: async () => ({ ok: true }),
+            streamSimple: () => ({
+                async *[Symbol.asyncIterator]() {
+                    yield { type: "error", error: { errorMessage: "529 Overloaded" } };
+                },
+                end: () => undefined,
+            }),
+        };
+        const ctx = { ...captureContext({}), mode: "tui", modelRegistry };
+        jest.useFakeTimers();
+        try {
+            await handler("session_start")({ reason: "startup" }, ctx);
+            const before = ctx.ui.notify.mock.calls.length;
+            // Both drains of the opening fail.
+            await advanceCapture(250);
+            await advanceCapture(2_250);
+            expect(ctx.ui.notify.mock.calls.slice(before) as unknown[]).toEqual([
+                [
+                    "Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many.",
+                    "warning",
+                ],
+            ]);
+            expect(
+                call.mock.calls.filter(([{ method }]) => method === "memory.capture.submit"),
+            ).toHaveLength(2);
+        } finally {
+            jest.useRealTimers();
+            delete kept[SHOWN];
+            try {
+                await shutdown({ reason: "quit" }, ctx);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
     it("a status interface that fails ahead of a prompt costs that prompt's drain nothing", async () => {
         const { call, drains, handler, shutdown } = await openingRuntime(SUMMARIZER);
         const setStatus = mock(() => undefined).mockImplementationOnce(() => {
@@ -1316,7 +1372,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 // No bound of words holds there, so nothing of it is left to the log.
                 expect(stderr.mock.calls as unknown[]).toEqual([
                     [
-                        "[eidnara] Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 1 of 2 still waited after more than thirty days. Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. Capture saved no memory from them. Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
+                        "[eidnara] Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 1 of 2 still waited after more than thirty days. What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message. Capture saved no memory from them. Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
                     ],
                 ]);
             } finally {
@@ -1338,6 +1394,27 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
                 [expect.stringContaining("Eidnara gave up on 2 messages"), "warning"],
             ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("tells of a loss by the daemon's first word on it alone, also in the next runtime of the process", async () => {
+        const given_up_last_at_ms = 1_798_000_000_123;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture.next"
+                    ? { state: "ready", given_up: 2, given_up_last_at_ms }
+                    : { state: "accepted" },
+        );
+        try {
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            for (const _runtime of [1, 2]) {
+                const { agentEnd } = await agentEndHandler();
+                await agentEnd({}, ctx);
+                await __test.settleMemoryCapture();
+                expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            }
         } finally {
             call.mockRestore();
         }
@@ -1680,6 +1757,196 @@ describe("Pi daemon transport across runtime teardown", () => {
             delete shown[UNREAD_NOTICE_SHOWN];
             call.mockRestore();
         }
+    });
+
+    describe("the notice of a failed extraction", () => {
+        const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+        const kept = globalThis as Record<symbol, unknown>;
+        const said = (cause: string) => [
+            `Eidnara could not read your last messages for memory: ${cause}. What still waits is tried again. \`/eidnara-status\` says how many.`,
+            "warning",
+        ];
+        const NO_ANSWER = "the model's provider gave no answer";
+        beforeEach(() => {
+            delete kept[SHOWN];
+        });
+        afterEach(() => {
+            delete kept[SHOWN];
+        });
+
+        /** Runs a turn's drain, whose one lease ends in the provider's `errorMessage`, for each entry of `turns`. */
+        async function failedDrains(
+            turns: {
+                errorMessage?: string;
+                hasUI?: boolean;
+                submitted?: object;
+                claimed?: object;
+                /** Pi goes on to a new session ahead of it, for which it loads the plugin again in the same process. */
+                isAnew?: boolean;
+            }[],
+        ) {
+            let turn = turns[0];
+            const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async ({ method }) => {
+                    if (method === "memory.capture") return { state: "accepted" };
+                    if (method === "memory.capture.submit")
+                        return { state: "pending", ...turn?.submitted };
+                    return {
+                        state: "work",
+                        lease: "a".repeat(32),
+                        model: "openai/gpt-6",
+                        system: "Extract facts.",
+                        prompt: "A fact.",
+                        max_output_tokens: 8192,
+                        max_output_bytes: 131072,
+                        max_duration_ms: 90000,
+                        ...turn?.claimed,
+                    };
+                },
+            );
+            const model = { provider: "openai", id: "gpt-6", api: "openai-responses" };
+            const modelRegistry = {
+                find: () => model,
+                getApiKeyAndHeaders: async () => ({ ok: true }),
+                streamSimple: () => ({
+                    async *[Symbol.asyncIterator]() {
+                        yield { type: "error", error: { errorMessage: turn?.errorMessage } };
+                    },
+                    end: () => undefined,
+                }),
+            };
+            const setStatus = mock(() => undefined);
+            const ctx = { ...captureContext({ setStatus }), modelRegistry };
+            const told: unknown[][] = [];
+            try {
+                let { agentEnd, registrations } = await agentEndHandler();
+                for (turn of turns) {
+                    if (turn.isAnew) {
+                        const shutdown = registrations.handlers.get("session_shutdown");
+                        await (shutdown as SessionHandler)({ reason: "new" }, ctx as never);
+                        ({ agentEnd, registrations } = await agentEndHandler());
+                    }
+                    ctx.hasUI = turn.hasUI ?? true;
+                    ctx.ui.notify.mockClear();
+                    await agentEnd({}, ctx);
+                    await __test.settleMemoryCapture();
+                    told.push([...ctx.ui.notify.mock.calls]);
+                }
+            } finally {
+                call.mockRestore();
+            }
+            return { told, footer: setStatus.mock.calls.at(-1) };
+        }
+
+        it("comes at the first one with its cause, once, beside the footer's word", async () => {
+            const overloaded = { errorMessage: "529 Overloaded" };
+            const { told, footer } = await failedDrains([overloaded, overloaded, overloaded]);
+            expect(told).toEqual([[said(NO_ANSWER)], [], []]);
+            expect(footer).toEqual(["eidnara-capture", "Memory capture: unconfirmed"]);
+        });
+
+        it.each([
+            ["401 Unauthorized: invalid API key", "the provider refused the key"],
+            ["prompt is too long: 213462 tokens > 200000 maximum", "the model failed on a message"],
+        ])("names the cause of %j", async (errorMessage, cause) => {
+            const { told, footer } = await failedDrains([{ errorMessage }]);
+            expect(told).toEqual([[said(cause)]]);
+            expect(footer).toEqual(["eidnara-capture", "Memory capture: unconfirmed"]);
+        });
+
+        it("stands beside a footer that names what the user can change", async () => {
+            const errorMessage = "No API key for provider: openai";
+            const { told, footer } = await failedDrains([{ errorMessage }]);
+            expect(told).toEqual([[said(NO_ANSWER)]]);
+            expect(footer).toEqual([
+                "eidnara-capture",
+                "Memory capture: Pi reports no credential for openai/gpt-6",
+            ]);
+        });
+
+        it("says nothing of a store that failed", async () => {
+            const { told } = await failedDrains([{ claimed: { state: "store_failed" } }]);
+            expect(told).toEqual([[]]);
+        });
+
+        it("waits for a screen", async () => {
+            const errorMessage = "529 Overloaded";
+            const { told } = await failedDrains([{ errorMessage, hasUI: false }, { errorMessage }]);
+            expect(told).toEqual([[], [said(NO_ANSWER)]]);
+        });
+
+        it.each([
+            [
+                "that no screen showed",
+                [{ hasUI: false, submitted: true }, {}],
+                [[], [said(NO_ANSWER)]],
+            ],
+            [
+                "of a plugin that has started anew since",
+                [{ submitted: true }, { submitted: true }, { submitted: true, isAnew: true }],
+                [
+                    [[expect.stringContaining("has waited 5 days"), "warning"]],
+                    [],
+                    [said(NO_ANSWER)],
+                ],
+            ],
+        ])("is told behind the notice of text that waits for days %s", async (_name, turns, expected) => {
+            const UNREAD = Symbol.for("eidnara.unread-notice-shown");
+            delete kept[UNREAD];
+            const old = { oldest_unread_at_ms: Date.now() - 5 * DAY_MS };
+            try {
+                const { told } = await failedDrains(
+                    turns.map(({ submitted, ...turn }) => ({
+                        errorMessage: "529 Overloaded",
+                        ...turn,
+                        ...(submitted ? { submitted: old } : {}),
+                    })),
+                );
+                expect(told).toEqual(expected);
+            } finally {
+                delete kept[UNREAD];
+            }
+        });
+
+        it("is not told beside the notice of text that waits for days, which says more", async () => {
+            const UNREAD = Symbol.for("eidnara.unread-notice-shown");
+            delete kept[UNREAD];
+            const errorMessage = "529 Overloaded";
+            const submitted = { oldest_unread_at_ms: Date.now() - 5 * DAY_MS };
+            try {
+                const { told } = await failedDrains([
+                    { errorMessage, submitted },
+                    { errorMessage, submitted },
+                    // Capture that is off says nothing of the work that is left.
+                    { claimed: { state: "disabled" } },
+                    { errorMessage },
+                    { claimed: { state: "ready" } },
+                    { errorMessage },
+                ]);
+                expect(told).toEqual([
+                    [[expect.stringContaining("has waited 5 days"), "warning"]],
+                    [],
+                    [],
+                    [],
+                    [],
+                    [said(NO_ANSWER)],
+                ]);
+            } finally {
+                delete kept[UNREAD];
+            }
+        });
+
+        it("leaves a message that was given up to the word on that", async () => {
+            const errorMessage = "529 Overloaded";
+            const { told } = await failedDrains([
+                { errorMessage, submitted: { given_up: 1 } },
+                { errorMessage },
+            ]);
+            expect(told).toEqual([
+                [[expect.stringContaining("Eidnara gave up on 1 message"), "warning"]],
+                [said(NO_ANSWER)],
+            ]);
+        });
     });
 
     it.each([

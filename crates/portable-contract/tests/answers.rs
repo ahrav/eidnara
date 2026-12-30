@@ -2,11 +2,12 @@
 //! and capabilities are ignored, and each unknown word decodes to its documented fallback.
 
 use portable_contract::{
-    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer,
-    EndBody, EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent,
-    Operation, Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome,
-    Refusal, Request, Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer,
-    WriteBody, WriteOutcome, choose_version, decode_answer,
+    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, CaptureAnswer,
+    CaptureBody, CaptureOutcome, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
+    FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Operation, Provenance,
+    ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request,
+    Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
+    WriteOutcome, choose_version, decode_answer,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -817,6 +818,154 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
     }
 }
 
+/// A `capture` answers seven outcomes and one refusal, each written out here from the document. An unknown outcome reads
+/// `unavailable`, and every other refusal reads as unknown. A provider that answers one of Bind's words gets an error and
+/// writes no line.
+#[test]
+fn capture_answers_decode_and_encode_back_and_every_other_word_reads_as_the_document_gives_it() {
+    let answered = |outcome| CaptureAnswer {
+        request_id: Some("c-1".to_owned()),
+        body: CaptureBody::Answered(outcome),
+    };
+    for (word, outcome) in [
+        ("accepted", CaptureOutcome::Accepted),
+        ("idle", CaptureOutcome::Idle),
+        ("taken", CaptureOutcome::Taken),
+        ("expired", CaptureOutcome::Expired),
+        ("denied", CaptureOutcome::Denied),
+        ("unavailable", CaptureOutcome::Unavailable),
+    ] {
+        let line = format!(r#"{{"request_id":"c-1","outcome":"{word}"}}"#);
+        let answer: CaptureAnswer = round_trip(&line);
+        assert_eq!(answer, answered(outcome), "{line}");
+        let derived: CaptureAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, answer, "{line}");
+    }
+    for outcome in [
+        r#""written""#,
+        r#""refused""#,
+        r#""Work""#,
+        "0",
+        "2",
+        "null",
+    ] {
+        let line = format!(r#"{{"request_id":"c-1","outcome":{outcome}}}"#);
+        let unknown = answered(CaptureOutcome::Unavailable);
+        assert_eq!(decoded::<CaptureAnswer>(&line), unknown, "{line}");
+        let derived: CaptureAnswer = serde_json::from_str(&line).unwrap();
+        assert_eq!(derived, unknown, "{line}");
+    }
+    let refused = |refusal| CaptureBody::Refused { refusal };
+    let malformed = Refusal::MalformedRequest;
+    let line = r#"{"request_id":"c-1","refusal":"malformed_request"}"#;
+    assert_eq!(round_trip::<CaptureAnswer>(line).body, refused(malformed));
+    for (word, refusal) in [
+        ("already_bound", Refusal::AlreadyBound),
+        ("unsupported_version", Refusal::UnsupportedVersion),
+        ("directory_unresolved", Refusal::DirectoryUnresolved),
+        ("reserved_path_present", Refusal::ReservedPathPresent),
+        ("daemon_unreachable", Refusal::DaemonUnreachable),
+        ("daemon_busy", Refusal::DaemonBusy),
+        ("quota", Refusal::Unrecognized),
+    ] {
+        let line = format!(r#"{{"request_id":"c-1","outcome":"accepted","refusal":"{word}"}}"#);
+        let answer: CaptureAnswer = decoded(&line);
+        assert_eq!(answer.body, refused(Refusal::Unrecognized), "{line}");
+        assert!(serde_json::to_string(&refused(refusal)).is_err(), "{word}");
+    }
+    for line in [r#"{"request_id":"c-1"}"#, r#"{"outcome":"accepted"}"#] {
+        let read: Option<CaptureAnswer> = decode_answer(line.as_bytes());
+        assert_eq!(read, None, "{line}");
+    }
+}
+
+/// An answer `work` with these texts and these two values as the line writes them.
+fn leased(work_id: &str, system: &str, prompt: &str, most: &str, lease: &str) -> String {
+    format!(
+        r#"{{"request_id":"c-1","outcome":"work","work_id":"{work_id}","system":"{system}","prompt":"{prompt}","max_output_tokens":{most},"lease_ms":{lease}}}"#
+    )
+}
+
+/// Rejects a decoder that takes one of the three texts for another, or one number for the other.
+#[test]
+fn leased_work_decodes_to_its_five_members_and_encodes_back() {
+    let line = leased("w", "s", "p\\n", "2", "3");
+    let work = LeasedWork {
+        work_id: "w".to_owned(),
+        system: "s".to_owned(),
+        prompt: "p\n".to_owned(),
+        max_output_tokens: 2,
+        lease_ms: 3,
+    };
+    let body = CaptureBody::Answered(CaptureOutcome::Work(work));
+    let answer: CaptureAnswer = round_trip(&line);
+    assert_eq!(answer.body, body);
+    let derived: CaptureAnswer = serde_json::from_str(&line).unwrap();
+    assert_eq!(derived, answer);
+}
+
+/// The bounds of leased work count bytes; the two numbers have no upper bound of the contract's. A line whose answer lacks
+/// one of the five members, or holds one out of its bound or of another type, is no answer, as a `written` without its
+/// key is none; beside another outcome the same member is not weighed. Rejects a bound off by one, one that counts
+/// characters and a decoder that supplies a member or cuts one.
+#[test]
+fn each_value_of_leased_work_is_held_to_its_bound() {
+    let e = "\u{e9}";
+    let most = u64::MAX.to_string();
+    for (line, is_inside) in [
+        (leased("w", "", "", "1", "0"), true),
+        (leased(&"w".repeat(128), "", "", &most, &most), true),
+        (leased("w", &"s".repeat(65_536), "", "1", "1"), true),
+        (leased("w", "", &"p".repeat(262_144), "1", "1"), true),
+        (leased("", "", "", "1", "1"), false),
+        (leased(&"w".repeat(129), "", "", "1", "1"), false),
+        (leased(&e.repeat(65), "", "", "1", "1"), false),
+        (leased("w", &"s".repeat(65_537), "", "1", "1"), false),
+        (leased("w", &e.repeat(32_769), "", "1", "1"), false),
+        (leased("w", "", &"p".repeat(262_145), "1", "1"), false),
+        (leased("w", "", &e.repeat(131_073), "1", "1"), false),
+        (leased("w", "", "", "0", "1"), false),
+        (leased("w", "", "", "-1", "1"), false),
+        (leased("w", "", "", "1.0", "1"), false),
+        (leased("w", "", "", r#""1""#, "1"), false),
+        (leased("w", "", "", "1", "-1"), false),
+        (leased("w", "", "", "1", "null"), false),
+        (
+            leased("w", "", "", "18446744073709551615", "18446744073709551615"),
+            true,
+        ),
+        (leased("w", "", "", "18446744073709551616", "1"), false),
+        (leased("w", "", "", "1", "18446744073709551616"), false),
+    ] {
+        let read: Option<CaptureAnswer> = decode_answer(line.as_bytes());
+        let shown: String = line.chars().take(120).collect();
+        assert_eq!(read.is_some(), is_inside, "{shown}");
+        let idle = line.replace(r#""outcome":"work""#, r#""outcome":"idle""#);
+        let read: CaptureAnswer = decoded(&idle);
+        assert_eq!(read.body, CaptureBody::Answered(CaptureOutcome::Idle));
+    }
+    let whole: Value = serde_json::from_str(&leased("w", "s", "p", "1", "1")).unwrap();
+    for member in [
+        "work_id",
+        "system",
+        "prompt",
+        "max_output_tokens",
+        "lease_ms",
+    ] {
+        let mut line = whole.clone();
+        line[member] = Value::Null;
+        let null = line.to_string();
+        line.as_object_mut().unwrap().remove(member).unwrap();
+        for line in [null, line.to_string()] {
+            let read: Option<CaptureAnswer> = decode_answer(line.as_bytes());
+            assert_eq!(read, None, "{line}");
+            let idle = line.replace(r#""outcome":"work""#, r#""outcome":"idle""#);
+            let read: CaptureAnswer = decoded(&idle);
+            assert_eq!(read.body, CaptureBody::Answered(CaptureOutcome::Idle));
+        }
+    }
+}
+
 /// The two refusal words of a `write` are read on its answer alone: on the answer of each other operation they are
 /// unknown.
 #[test]
@@ -829,6 +978,7 @@ fn a_refusal_word_of_a_write_reads_as_unknown_on_every_other_answer() {
         assert!(serde_json::to_string(&ReadBody::Refused { refusal }).is_err());
         assert!(serde_json::to_string(&ReachBody::Refused { refusal }).is_err());
         assert!(serde_json::to_string(&EndBody::Refused { refusal }).is_err());
+        assert!(serde_json::to_string(&CaptureBody::Refused { refusal }).is_err());
     }
     for word in ["write_id_reused", "record_protected"] {
         let line = format!(r#"{{"request_id":"r-1","refusal":"{word}"}}"#);
@@ -847,6 +997,8 @@ fn a_refusal_word_of_a_write_reads_as_unknown_on_every_other_answer() {
         assert_eq!(decoded::<ReachAnswer>(&line).body, reach, "{word}");
         let end = EndBody::Refused { refusal: unknown };
         assert_eq!(decoded::<EndAnswer>(&line).body, end, "{word}");
+        let capture = CaptureBody::Refused { refusal: unknown };
+        assert_eq!(decoded::<CaptureAnswer>(&line).body, capture, "{word}");
     }
 }
 
@@ -1021,6 +1173,11 @@ fn unknown_members_of_any_depth_or_number_leave_the_answer_as_it_reads_without_t
         reads_as_without::<EndAnswer>(r#"{"request_id":"h-2","outcome":"ended"<M>}"#, extra);
         reads_as_without::<WriteAnswer>(
             r#"{"request_id":"w-1","outcome":"written","key":"k","revision":1<M>}"#,
+            extra,
+        );
+        reads_as_without::<CaptureAnswer>(r#"{"request_id":"c-1","outcome":"accepted"<M>}"#, extra);
+        reads_as_without::<CaptureAnswer>(
+            r#"{"request_id":"c-1","outcome":"work","work_id":"w","system":"s","prompt":"p","max_output_tokens":1,"lease_ms":1<M>}"#,
             extra,
         );
     }
@@ -1259,10 +1416,10 @@ fn first_provenance(answer: FindAnswer) -> Option<Attribution> {
     results.remove(0).provenance
 }
 
-/// A provenance with no scope, and a name that is no string of 1 to 256 bytes, make the line undecodable: read as an
-/// absent one, a broken `applies_to` would say that the record applies to the whole workspace. The derive is no step of
-/// the decoder and holds no length. It reads a line that decodes as the decoder does, and takes no `null` for a name or
-/// for the provenance: one that took its default for an optional member would read it as absent.
+/// A provenance with no scope, and a name that is no string of 1 to 256 bytes, make the line undecodable: read as
+/// absent, a broken `applies_to` would say that the store names no principal the record applies to. The derive is no
+/// step of the decoder and holds no length. It reads a line that decodes as the decoder does, and takes no `null` for a
+/// name or for the provenance: one that took its default for an optional member would read it as absent.
 #[test]
 fn a_provenance_with_a_name_of_no_value_does_not_decode() {
     let longest = "n".repeat(256);
@@ -1338,6 +1495,7 @@ fn each_example_line_of_the_document_decodes() {
             let reach: ReachAnswer = decoded(line);
             let end: EndAnswer = decoded(line);
             let write: WriteAnswer = decoded(line);
+            let capture: CaptureAnswer = decoded(line);
             let word = Refusal::MalformedRequest;
             assert_eq!(
                 bind.body,
@@ -1357,6 +1515,12 @@ fn each_example_line_of_the_document_decodes() {
             assert_eq!(end.request_id, bind.request_id, "{line}");
             assert_eq!(write.body, WriteBody::Refused { refusal: word }, "{line}");
             assert_eq!(write.request_id, bind.request_id, "{line}");
+            assert_eq!(
+                capture.body,
+                CaptureBody::Refused { refusal: word },
+                "{line}"
+            );
+            assert_eq!(capture.request_id, bind.request_id, "{line}");
             if bind.request_id.is_some() {
                 let read = matches!(&asked, Some(Request::Read(read)) if bind.request_id.as_ref() == Some(&read.request_id));
                 assert!(read, "{line} refuses the Read example");
