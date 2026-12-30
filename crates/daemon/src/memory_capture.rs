@@ -2898,6 +2898,22 @@ impl HandlerCore {
         Some(waiting)
     }
 
+    /// `waiting_under_no_name` of `session.status`, on a route that names a principal: what waits in the queue of its
+    /// project and harness that names none. No route of the principal's queue reads it, so its user is told that it
+    /// waits there. The queue of no name is the project's: every principal is served what comes of it.
+    pub(crate) fn waiting_under_no_name(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<Value> {
+        binding.principal.as_deref()?;
+        let project = binding.kernel_project.clone().read_by(None).reader_key();
+        let (count, oldest, _) = store
+            .unprepared_for(&project, &binding.harness, None)
+            .ok()?;
+        Some(json!({"count": count, "oldest_at_ms": oldest?}))
+    }
+
     fn memory_capture_binding(
         &self,
         channel: RouteHandle,

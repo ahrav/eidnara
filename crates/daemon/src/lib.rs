@@ -8987,6 +8987,9 @@ impl HandlerCore {
         if let Some(waiting) = self.waiting_messages(&store, &binding) {
             response["waiting_messages"] = waiting;
         }
+        if let Some(waiting) = self.waiting_under_no_name(&store, &binding) {
+            response["waiting_under_no_name"] = waiting;
+        }
         if let Some(kept) = store.kept_given_up_captures(now_ms()) {
             response["given_up"] = json!(kept.sources);
             for (name, member) in memory_capture::beside_given_up(kept) {

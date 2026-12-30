@@ -294,6 +294,21 @@ export function waitingMessagesText(status: unknown): string | undefined {
 }
 
 /**
+ * What a status of a session with a name says of `waiting_under_no_name` of `session.status`: the messages of its project
+ * and harness that were typed with no name set. No session of the name reads them, and nothing else tells their user.
+ */
+export function waitingUnderNoNameText(status: unknown): string | undefined {
+    const { count, oldest_at_ms: oldest } = record(record(status)?.waiting_under_no_name) ?? {};
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
+    const since = new Date(oldest).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+    });
+    const [messages, them] = count === 1 ? ["message", "it"] : ["messages", "them"];
+    return `${count} ${messages} typed here with no name set ("principal" in your eidnara.jsonc) still ${count === 1 ? "waits" : "wait"} to be read for memory, the oldest since ${since}. A session with a name does not read ${them}: a session with no name does, and what comes of ${them} is kept for the project. Unread, ${count === 1 ? "it" : "each"} can be dropped once it has waited more than 30 days.`;
+}
+
+/**
  * What a status says while capture is off where the project's file alone turned it off, as the plugin's own load read it:
  * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, and for a file that
  * gave no object and so holds no such line. With `isStored` the file goes by its name alone, as in
@@ -326,7 +341,11 @@ export function memoryStatusText(
 ): string | undefined {
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
-    const texts = [waitingStatusText(status, notice, projectOff), loss];
+    const texts = [
+        waitingStatusText(status, notice, projectOff),
+        waitingUnderNoNameText(status),
+        loss,
+    ];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
 }
 

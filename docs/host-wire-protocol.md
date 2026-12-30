@@ -838,7 +838,10 @@ started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
 own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
-`waiting_messages` is absent where none waits. `given_up` and the members beside it say what the queues of all projects,
+`waiting_messages` is absent where none waits. On a route that names a principal (Section 7.2), `waiting_under_no_name`
+has the same two members for the queue of the route's project and harness that names no principal: no route of the
+principal's queue sends these, and what comes of them is kept for the project, which every principal is served. It is
+absent where none waits there and on a route that names none. `given_up` and the members beside it say what the queues of all projects,
 harnesses and principals lost in the last days, by the rules of Section 7.9.
 
 `session.status` can also carry `model_usage`, the daemon's observed, settled model runs. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting` and `review` rows for its bound project, one per kind. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No observed call means no row, not a zero measurement.
