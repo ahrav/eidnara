@@ -715,16 +715,17 @@ impl BuildProvider {
     }
 
     /// Runs the operator's command `workspace` with `act` behind it until it answers `done`. It runs again while it answers
-    /// `pending`, and at an unknown outcome up to [`MAX_UNKNOWN_RESENDS`] times, within [`PENDING_WINDOW`] of `began`; and
+    /// `pending`, and at an unknown outcome up to [`MAX_UNKNOWN_RESENDS`] times, within [`PENDING_WINDOW`] of the start; and
     /// in that window at a refusal that [wrote nothing](refused_unwritten) within [`RESEND_WINDOW`] of the last `pending` or
-    /// unknown outcome, or of `began` where neither came. Any other end fails with the last answer, and so does the cause
-    /// `search_projection` at once, which asks for a rebuild of the search ahead of a repeat.
-    fn operated(&self, act: &[&str], began: Instant) -> Result<(), ProviderError> {
+    /// unknown outcome, or of the start where neither came. Any other end fails with the last answer, and so does the cause
+    /// `search_projection` at once, which asks for a rebuild of the search ahead of a repeat. `clock` is read at the start and
+    /// behind each run that did not answer `done`.
+    fn operated(&self, act: &[&str], clock: impl Fn() -> Instant) -> Result<(), ProviderError> {
         let mut args = vec!["workspace"];
         args.extend(act);
         args.extend(["--operator", OPERATOR]);
-        let (mut answered, mut unknown_runs) = (began, 0);
-        let deadline = began + PENDING_WINDOW;
+        let (mut answered, mut unknown_runs) = (clock(), 0);
+        let deadline = answered + PENDING_WINDOW;
         loop {
             self.runs_its_own_daemon()?;
             let ran = finish(&mut self.command(&args))?;
@@ -739,7 +740,7 @@ impl BuildProvider {
                 && status.code() == Some(1);
             let [answer, said] = [&ran.stdout, &ran.stderr]
                 .map(|said| String::from_utf8_lossy(said).trim().to_owned());
-            let now = Instant::now();
+            let now = clock();
             let line = said.lines().next().filter(|_| answer.is_empty());
             let unknown = line.is_some_and(|line| line.contains(" outcome unknown ("));
             unknown_runs += usize::from(unknown);
@@ -905,7 +906,7 @@ impl Provider for BuildProvider {
                 {
                     act.extend(["--directory", directory]);
                 }
-                self.operated(&act, Instant::now())?;
+                self.operated(&act, Instant::now)?;
                 self.store.memories.remove(key);
                 return Ok(None);
             }
@@ -915,7 +916,7 @@ impl Provider for BuildProvider {
                     return Err(error(DELETES_NO_PROJECT));
                 }
                 let act = ["delete-memory", "--workspace", workspace];
-                self.operated(&act, Instant::now())?;
+                self.operated(&act, Instant::now)?;
                 (self.store.memories).retain(|_, kept| kept.workspace != *workspace);
                 return Ok(None);
             }
@@ -1571,6 +1572,8 @@ impl Drop for Scratch {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
 
     /// The marker is laid as a new file and through no link: a link at its path is refused, to a file, whose bytes stay,
@@ -1598,9 +1601,9 @@ mod tests {
     }
 
     /// The launcher gives the row's answers one a run and `done` behind them, so a provider that passes over the end of a
-    /// window takes the `done`. Each row states how many seconds ago its runs began: at 60 the window of the act is over,
-    /// and at 30 that of a refusal alone. An unknown outcome asks for the same command again there all the same, and a
-    /// refusal behind it has a window of its own.
+    /// window takes the `done`. Each row states the seconds that the clock reads at the start and behind each run, so no
+    /// time that passes moves a row: at 60 the window of the act is over, and at 30 that of a refusal alone. An unknown
+    /// outcome asks for the same command again there all the same, and a refusal behind it has a window of its own.
     #[test]
     fn a_window_that_is_over_ends_the_runs_of_a_command_but_behind_an_unknown_outcome() {
         let base = std::env::temp_dir().join(format!("window-{}", std::process::id()));
@@ -1623,11 +1626,11 @@ exit 1
         let unknown = "delete outcome unknown (deadline_expired: reason_withheld); run it again";
         let busy = "delete refused with daemon_busy; nothing was written";
         let ended = [
-            (60, pending.to_owned()),
-            (60, unknown.to_owned()),
-            (30, busy.to_owned()),
-            (30, unknown.to_owned()),
-            (30, format!("{unknown}\n{busy}")),
+            (vec![0, 60], pending.to_owned()),
+            (vec![0, 60], unknown.to_owned()),
+            (vec![0, 30], busy.to_owned()),
+            (vec![0, 30], unknown.to_owned()),
+            (vec![0, 30, 31], format!("{unknown}\n{busy}")),
         ]
         .map(|(seconds, answers)| {
             let data = base.join("data");
@@ -1639,8 +1642,10 @@ exit 1
             };
             let mut provider = BuildProvider::new(launch, &data).expect("the provider");
             provider.ready = true;
-            let began = Instant::now().checked_sub(Duration::from_secs(seconds));
-            let ended = provider.operated(&["delete-memory"], began.expect("an earlier instant"));
+            let (start, readings) = (Instant::now(), RefCell::new(seconds.into_iter()));
+            let read = || readings.borrow_mut().next().expect("a reading");
+            let clock = || start + Duration::from_secs(read());
+            let ended = provider.operated(&["delete-memory"], clock);
             drop(provider);
             std::fs::remove_dir_all(&data).expect("the data root goes");
             ended.map_err(|error| error.0.contains(&answers))
