@@ -11839,13 +11839,22 @@ impl HandlerCore {
                 || memory_store::canonical_root(&env.binding.project_root) != root)
             && !self.process_serves(session, &reader, true)
         {
-            let gate = self.capture_commit_gate.lock();
-            let gate = gate.unwrap_or_else(std::sync::PoisonError::into_inner);
+            // A publication or a delete can hold the gate for long. The mark waits for it as long as a publication does, and
+            // behind that the pass fails as it does where the store's writer stays busy.
+            let waited = Instant::now();
+            let gate = kernel_routes::wait_write_gate(
+                &|| waited.elapsed() >= memory_capture::COMMIT_WAIT,
+                || match self.capture_commit_gate.try_lock() {
+                    Err(std::sync::TryLockError::WouldBlock) => None,
+                    Err(std::sync::TryLockError::Poisoned(held)) => Some(held.into_inner()),
+                    Ok(gate) => Some(gate),
+                },
+            );
             let (store, root) = (&env.store, root.to_string_lossy());
-            let marked = if gate.deleted_since(session, deletes) {
-                Ok(false)
-            } else {
-                store.mark_transform_session_root(session, &root, term, env.pass_now)
+            let marked = match gate {
+                None => Err(StoreError::Backend("the capture gate is held".to_owned()).into()),
+                Some(gate) if gate.deleted_since(session, deletes) => Ok(false),
+                Some(_) => store.mark_transform_session_root(session, &root, term, env.pass_now),
             };
             person = marked
                 .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error.into()))?
@@ -42844,6 +42853,36 @@ mod tests {
             assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
             assert_served_both_segments(&handler, HERS).await;
         }
+    }
+
+    /// A person's pass that commits nothing waits for the capture gate as long as a capture's publication does and no
+    /// longer. While a holder keeps the gate past that, the pass is answered an error and marks nobody, and her next pass
+    /// marks her. The holder lets go by itself behind twice the bound, so a wait without a bound ends in an accepted pass,
+    /// which this rejects.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mark_waits_for_the_capture_gate_no_longer_than_a_publication() {
+        let without_memory = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let (handler, store, _dir, root) = session_made_by(NOBODYS, without_memory).await;
+        let gate = Arc::clone(&handler.capture_commit_gate);
+        let (held, holding) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            let _held = gate.lock().unwrap();
+            held.send(()).unwrap();
+            let _ = released.recv_timeout(memory_capture::COMMIT_WAIT * 2);
+        });
+        holding.recv().unwrap();
+        let answer = answer_on(&handler, HERS, stored_window()).await;
+        assert!(answer.contains("the capture gate is held"), "{answer}");
+        drop(release);
+        holder.join().unwrap();
+        passes_settled(&handler).await;
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
+        accepted_pass(&handler, HERS, stored_window()).await;
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
     }
 
     /// What the store proves is held with the marks that it was read with, whoever asked. A session stored under a name that
