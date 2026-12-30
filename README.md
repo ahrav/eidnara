@@ -172,10 +172,12 @@ sessions, and a long session keeps working inside its context window where the h
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The words of your latest message stay in each request until your next
   one, also where a summary took that message. One that is longer than about a quarter of the room that the model has for
-  a request, or than 96,000 tokens, goes under the summary as other messages do, and so does the text of a command or a
-  template, and in Pi the prompt of a run without a terminal. The output of a step in which the model wrote nothing but
-  reasoning and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse
-  reasoning that stands alone. With a model that reasons, that can be most of the output.
+  a request at the default threshold, or than 96,000 tokens, goes under the summary as other messages do, and so does the
+  text of a command or a template that you send in a session at a terminal, and in Pi the prompt of a run without a
+  terminal. Where the agent has no `eidnara_reduce`, they stay only until a summary ends behind that message. The output
+  of a step in which the model wrote nothing but reasoning and tool calls stays until a summary covers it, whoever asks
+  for the drop, since a provider can refuse reasoning that stands alone. With a model that reasons, that can be most of
+  the output.
   Setting `compaction.enabled` to `false` stops Eidnara's folding and leaves the memory layer on; the harness's own
   compaction then runs as its settings stand, and [Turning Eidnara off](#turning-eidnara-off) lists the settings
   Eidnara changes. In OpenCode, setup turned that compaction off while Eidnara folded: run
