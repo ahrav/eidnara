@@ -944,6 +944,31 @@ mod trim_memories_tests {
         }
     }
 
+    /// The whole closing line is charged ahead of any row: a budget that
+    /// holds a row beside the first sentence alone admits none.
+    #[test]
+    fn a_budget_without_room_for_the_whole_closing_line_admits_no_row() {
+        let tokens = crate::token_cache::cached_estimate_tokens;
+        let first = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
+        let second = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+        let frame = |line: &str| tokens(&format!("<project-memory>\n{line}\n</project-memory>"));
+        let rows = [CanonicalMemory {
+            object_id: "mem_1".to_owned(),
+            category: "NAMING".to_owned(),
+            content: "Name a queue by its topic.".to_owned(),
+        }];
+        let row = tokens("<NAMING>\n</NAMING>\n") + tokens("mem_1: Name a queue by its topic.\n");
+        let admitted = |budget: usize| {
+            trim_memories_to_budget(&rows, budget as f64, tokens)
+                .0
+                .len()
+        };
+        let whole = frame(&format!("{first} {second}")) + row;
+        assert_eq!(admitted(frame(first) + row), 0);
+        assert_eq!(admitted(whole - 1), 0);
+        assert_eq!(admitted(whole), 1);
+    }
+
     fn work(id: usize, content: &str) -> CanonicalMemory {
         CanonicalMemory {
             object_id: format!("work-{id}"),
@@ -1196,7 +1221,7 @@ mod trim_memories_tests {
         let requests: Vec<CanonicalMemory> = (0..10)
             .map(|id| work(id, &format!("request number {id}")))
             .collect();
-        let budget = 2_000.0;
+        let budget = bytes(delivered_memory_frame()) as f64 + 1_790.0;
         let alone = trim_memories_to_budget(&lasting, budget, bytes).0;
         assert!(
             alone.len() < lasting.len(),
@@ -1257,7 +1282,11 @@ mod trim_memories_tests {
     fn a_budget_below_the_section_wrapper_renders_no_section() {
         let bytes = |text: &str| text.len();
         let requests = [work(0, "short")];
-        assert!(trim_block_to_budget(&[], &[], &requests, 300.0, bytes).is_empty());
+        let row = bytes(&(render_memory_line(&requests[0]) + "\n"));
+        let tags = section_tags_cost(CURRENT_WORK_SECTION, bytes) as usize;
+        let budget = bytes(delivered_memory_frame()) + 97;
+        assert!((row..tags).contains(&97) && (row..tags).contains(&(budget / 4)));
+        assert!(trim_block_to_budget(&[], &[], &requests, budget as f64, bytes).is_empty());
         assert!(trim_block_to_budget(&[], &[], &requests, f64::NAN, bytes).is_empty());
         assert!(trim_block_to_budget(&[], &[], &requests, -5.0, bytes).is_empty());
     }

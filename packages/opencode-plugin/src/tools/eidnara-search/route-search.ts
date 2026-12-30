@@ -16,6 +16,7 @@ import { antiMemoryExpired } from "../../shared/kernel-client/anti-memory";
 import { parseObjectIdQuery } from "./bounds";
 import {
     antiMemoryPayloadOfRow,
+    contestMemoryId,
     type KernelMemorySearchResult,
     memoryResultFromRow,
     readObjectRowsChunked,
@@ -215,7 +216,9 @@ export async function searchThroughRoute(args: {
         );
     }
     if (unresolvedObjectIds.length > 0) {
-        notes.push(`Memory: unresolved ranked memory ids: ${unresolvedObjectIds.join(", ")}`);
+        notes.push(
+            `Memory: unresolved ranked memory ids: ${unresolvedObjectIds.map(contestMemoryId).join(", ")}`,
+        );
     }
     return { kind: "ranked", results, notes };
 }

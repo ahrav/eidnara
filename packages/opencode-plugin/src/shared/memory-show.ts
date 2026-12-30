@@ -77,7 +77,7 @@ function sourceLines(row: ReadRow): string[] {
 /** Whether the row can enter the block, or the first reason that it gives why not. A contest is none: it alone takes no rule out of the block. */
 async function blockSentence(
     client: KernelClient,
-    { row, result, isStale, isDisputed, keptForSearch }: ListedMemory,
+    { row, result, isStale, isDisputed, keptForSearch, laterRule }: ListedMemory,
     signal: AbortSignal | undefined,
     autoInject: boolean | undefined,
 ): Promise<string> {
@@ -85,14 +85,16 @@ async function blockSentence(
     const { changedBy, work }: Pick<MemorySearchResult, "changedBy" | "work"> =
         result.source === "memory" ? result : {};
     const cannot = "It cannot enter the block:";
-    if (isStale && changedBy?.effect !== "replaced") return `${cannot} you marked it stale.`;
+    // In a session that names a person another one can have marked a memory of the project.
+    const marked = client.person() ? "it was marked stale" : "you marked it stale";
+    if (isStale && changedBy?.effect !== "replaced") return `${cannot} ${marked}.`;
     if (changedBy || work?.state === "ended") {
         const id = changedBy ? changedBy.memory : work?.endedBy;
         // A caller can write any text in the id's place, so it is printed where it is plain by the rule of the agent's search.
         const later = id !== undefined && contestMemoryId(id) === id ? id : undefined;
         if (changedBy?.effect === "replaced") {
-            const marked = isStale ? "you marked it stale, and it was " : "";
-            return `${cannot} ${marked}replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
+            const lead = isStale ? `${marked}, and it was ` : "";
+            return `${cannot} ${lead}replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
         }
         const state = `${cannot} ${changedBy ? "no longer applies" : "ended"}.`;
         if (later === undefined) return state;
@@ -112,6 +114,8 @@ async function blockSentence(
     // The answer on the marks does not say who disputes it: a session review marks what it replaces so, and the row says that.
     if (isDisputed) return `${cannot} the daemon holds it as disputed.`;
     if (keptForSearch) return `${cannot} ${KEPT_FOR_SEARCH}.`;
+    if (laterRule !== undefined)
+        return `${cannot} it was typed before the rule ${laterRule} that stands.`;
     return 'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
 }
 

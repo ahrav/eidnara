@@ -12,11 +12,11 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Coverage, DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
-    FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer,
-    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, SourceReport, WriteAnswer, WriteRequest, decode_answer,
-    query_terms,
+    CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS,
+    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
+    SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,7 +25,8 @@ use crate::ancestry::{is_held_strictly, others_cannot_rename};
 use crate::case::{Grant, ReachEntry, of_contract};
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
-    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
+    make_directory,
 };
 use crate::suite::judged;
 
@@ -95,7 +96,8 @@ pub struct Launch {
 /// The data root a constructor takes is an existing directory with neither an `eidnara` nor a `portable-conformance`
 /// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and
 /// none of them is writable by its group or others unless sticky. The write bit of the running user's own private group
-/// passes here by the rule of this source's product, and the pinned build of release 1 refuses it. With its links
+/// passes here by the rule of this source's product, and the pinned build of release 1 refuses it. No directory at or above
+/// it holds a `.git` entry where a case states a directory without one: that entry's project would be the directory's. With its links
 /// resolved the root's path is UTF-8 and holds at most 84 bytes: the build's setup socket stands below it. The provider
 /// needs the process file system at `/proc`, from which it reads the running user, and, on `PATH`, `sha256sum`, and
 /// for a build file `sh`, `base32` and `tar` with `xz`.
@@ -110,8 +112,8 @@ pub struct Launch {
 /// calls that a launcher gets.
 ///
 /// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind, which starts a new
-/// gateway once the end of the old one is seen, and for a well-formed `end`, whose call fails. A line that the contract's
-/// decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
+/// gateway once the end of the old one is seen, and for a well-formed `end`, `write` or `capture`, whose call fails. A
+/// line that the contract's decoder refuses is `malformed_request`, with no `request_id` where the decoder yields none.
 ///
 /// One provider serves one run. [`BuildProvider::stop`] ends the daemon it started, and so does its drop, also while
 /// a panic unwinds; the data root stays, for its caller to remove, best behind the drop. A provider whose data root is
@@ -766,13 +768,13 @@ impl Provider for BuildProvider {
                 directory,
                 existing_project,
                 resolves,
+                has_repository,
             } => {
                 if !self.stated.insert(workspace.clone()) {
                     return Err(error("a workspace id stated twice: one provider, one run"));
                 }
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    std::fs::create_dir_all(Path::new(directory).join(".git"))
-                        .map_err(|cause| failed("a project directory", cause))?;
+                    make_directory(directory, *has_repository)?;
                 }
                 let mut stated =
                     json!({"workspace": workspace, "existing_project": existing_project});
@@ -966,6 +968,22 @@ impl Provider for BuildProvider {
         answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))
     }
 
+    fn capture(
+        &mut self,
+        gateway: &str,
+        request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let wait = with_grace(request.deadline_ms);
+        let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
+        let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
+        let lost = !self.ready
+            && answer.request_id.as_deref() == Some(request.request_id.as_str())
+            && answer.body == CaptureBody::Answered(CaptureOutcome::Unavailable);
+        let gateways = &mut self.store.gateways;
+        gateways.get_mut(gateway).expect("called").may_end |= lost;
+        Ok(answer)
+    }
+
     fn find(
         &mut self,
         gateway: &str,
@@ -1061,7 +1079,7 @@ struct Gateway {
     unreported: usize,
     /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
     /// daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
-    /// denied, a Read answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// denied, a Read or a `capture` answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
     /// wire from one that found the daemon lost.
