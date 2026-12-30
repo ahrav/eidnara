@@ -1056,8 +1056,9 @@ gateway or the provider, for as long as the provider knows the part again, which
 states. Behind that time, and where any of the three members differs, also under an equal `id`, it is a part of its own.
 
 Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
-a store or a queue holds. A host hands in no part that was said while capture was turned off, also not once it is on
-again: the provider dates a part by its `offer`.
+a store or a queue holds. A `result` refused because capture is off stores no output but can end the lease. A host
+hands in no part it knows was said while capture was turned off, even after capture is on again; an `offer` gives no
+time at which a part was said.
 
 `work` holds no member. It answers `idle`, which says that the provider hands this binding no work now and nothing of
 whether every part was read, or `work`: `work_id`, a string of 1 to 128 bytes that names this lease and is new with
@@ -1821,16 +1822,19 @@ says so.
 - A `capture` of `memory`: the capability of `memory` lists `capture`, and none of `select`, `summarize` and `edit`,
   which this build does not serve. A binding of version 2 whose Bind listed `capture` and `infer` among its
   `operations` and `memory` among its `sources` is served it; one whose Bind listed `capture` and not `infer` is
-  answered with `capture` under `unsupported` and `needs_inference`. Behind Bind the build reads the user's file at a
-  `capture`, and the project's own file no more. A binding made while capture was turned off stays without it. It
-  keeps nothing of a part of `tool`, and as a rule makes one piece of work of the parts that wait, unless the user's
-  file asks for more. A lease lasts 180 seconds. The build holds one lease at a time for the bindings of one
-  workspace and principal, and at most sixteen for all workspaces of one daemon, those of the product's integrations
-  among them. It gives a part up at the ninth `refused` or unusable output; `cancelled` and `failed` do not count
-  towards the nine, and a part that waits for seven days or longer can expire unread. This build does not define the
-  member `outcome` of a `result`, and refuses with `malformed_request` a `capture` that holds it. It knows a part
-  that is handed in again for at least 30 days. The tool mode's Bind lists none of the five words, and it has no tool
-  for a `capture`. The pinned build refuses the line with `malformed_request` and the request id the line yields.
+  answered with `capture` under `unsupported` and `needs_inference`. Behind Bind, where the build checks again whether
+  capture is on, it goes by the user's file and does not read the project's own file again. A binding whose Bind found
+  capture turned off stays without it. Neither Bind nor an answer to a `capture` tells the host when capture was turned
+  off or came on again. The build keeps nothing of a part of `tool`, and as a rule makes one piece of work of the parts
+  that wait; the user's file can ask for further readings. A lease lasts at most 180 seconds. The build holds one lease
+  at a time for the bindings of one workspace and principal, and at most sixteen for all workspaces of one daemon,
+  those of the product's integrations among them. It gives a part up at the ninth counted extraction failure; an
+  unusable extraction output counts, and a lease that lapses without a `result` does not. A part that has waited more
+  than seven days for extraction can expire unread. This build does not define the member `outcome` of a `result`, and
+  refuses with `malformed_request` a `capture` that holds it. Where the model gives no output to hand back, the host
+  sends no `result` and lets the lease end. The build knows a part that is handed in again for at least 30 days from
+  its first `offer`. The tool mode has no tool for a `capture`, whatever its launch lists. The pinned build refuses the
+  line with `malformed_request` and the request id the line yields.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
