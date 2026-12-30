@@ -2,7 +2,6 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use super::cas::sensitivity_given_by;
 pub(crate) use super::cas::{ArtifactDestination, ArtifactEgressFacts, ArtifactFacts};
 use super::envelope::{
     DomainSpec, Envelope, OBJECT_ROW_COLUMNS, ObjectRow, ObjectState, PendingChange, Preview,
@@ -5443,7 +5442,7 @@ fn fold_given_classes(tx: &Transaction<'_>, drafts: &mut [Draft]) -> Result<(), 
         if !given.contains_key(&bytes)
             && let Ok(project) = crate::ProjectScope::new(&bytes.0)
         {
-            let class = sensitivity_given_by(tx, &project, &bytes.1)?;
+            let class = super::cas::sensitivity_given_by(tx, &project, &bytes.1)?;
             given.insert(bytes.clone(), class);
         }
         if let Some(class) = given.get(&bytes) {
