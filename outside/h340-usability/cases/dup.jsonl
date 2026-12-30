@@ -1,0 +1,10 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/dup","session":"s-dup","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-dup-a","role":"user","text":"The toves release train leaves every second Wednesday."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"good"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-dup-b","role":"user","text":"The toves release train leaves every second Wednesday."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w2","save":{"lease":"/lease"}}
+{"run":{"work":"w2","script":"good"},"save_as":"out2"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out2}"}}
+{"send":{"method":"memory.capture.status"}}

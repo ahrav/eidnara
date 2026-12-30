@@ -1,0 +1,5 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/block3","session":"s-b3y","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-b3y","role":"user","text":"Snicker-snack tests run only on the nightly lane."}]}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":100,"max_ms":30000,"save_as":"w1","save":{"lease":"/lease"}}
+{"run":{"work":"w1","script":"good","delay_ms":0},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
