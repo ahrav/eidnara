@@ -293,8 +293,8 @@ message with narrative shows only its digests. A tool-only user or tool
 message joins the `A` block at both sites, and both sites replace a native
 marker bracket in a presented part with a plain quote, each ASCII control
 character with a space, and the `<` of a `<new_messages>` or `</new_messages>`
-tag, in any letter case and with white space around its name, with a `[`. A tab
-and the ends of a line stay. That holds for every part, a message's text as well
+tag, in any ASCII letter case and with white space around its name, with a `[`. A
+tab and the ends of a line stay. That holds for every part, a message's text as well
 as a digest. The two bytes of a marker bracket become one, and for a control
 character and a tag's `<` one byte takes the place of one.
 

@@ -1690,7 +1690,7 @@ pub(crate) const ALIAS_ESCAPE: &str = "\"";
 
 /// Native text as a chunk shows it, `None` where that is the text itself: marker brackets are [`ALIAS_ESCAPE`],
 /// control characters are spaces ([`blank_controls`]), and a tag of the transcript's block opens with `[`
-/// ([`transcript_tag_regex`]), last, since a control character inside a tag is its white space by then. It comes behind
+/// ([`bracket_transcript_tags`]), last, since a control character inside a tag is its white space by then. It comes behind
 /// the collapse of white space, and none follows it, since the ranges of a user's words are counted from the lengths it
 /// gives.
 pub(crate) fn escape_native(text: &str) -> Option<String> {
@@ -1700,18 +1700,18 @@ pub(crate) fn escape_native(text: &str) -> Option<String> {
         .then(|| text.replace([ALIAS_OPEN, ALIAS_CLOSE], ALIAS_ESCAPE))
         .filter(|escaped| *escaped != text);
     let escaped = blank_controls(escaped.as_deref().unwrap_or(text)).or(escaped);
-    match transcript_tag_regex().replace_all(escaped.as_deref().unwrap_or(text), "[$1") {
-        std::borrow::Cow::Owned(untagged) => Some(untagged),
-        std::borrow::Cow::Borrowed(_) => escaped,
-    }
+    bracket_transcript_tags(escaped.as_deref().unwrap_or(text)).or(escaped)
 }
 
-/// A tag of the block that holds the transcript in the prompt, as a reader would take it: in any letter case, with white
-/// space around its name. With a `[` for its `<` it ends no block, keeps its length, and is no markup that the answer's parser
-/// decodes, so a claim can quote it as shown.
-fn transcript_tag_regex() -> &'static regex::Regex {
-    static RE: OnceLock<regex::Regex> = OnceLock::new();
-    RE.get_or_init(|| regex::Regex::new(r"<(/?\s*(?i-u:new_messages)\s*>)").unwrap())
+/// `text` with a `[` for the `<` of each tag of the block that holds the transcript in the prompt, `None` where it holds
+/// none. A tag is taken as a reader would take it: its name in any ASCII letter case, with white space around it. With the
+/// `[` it ends no block, keeps its length, and is no markup that the answer's parser decodes, so a claim can quote it as
+/// shown.
+fn bracket_transcript_tags(text: &str) -> Option<String> {
+    static TAG: OnceLock<regex::Regex> = OnceLock::new();
+    let tag = TAG.get_or_init(|| regex::Regex::new(r"<(/?\s*(?i-u:new_messages)\s*>)").unwrap());
+    tag.is_match(text)
+        .then(|| tag.replace_all(text, "[$1").into_owned())
 }
 
 /// `text` with a space for each ASCII control character but a tab and the ends of a line, `None` where it holds none.
