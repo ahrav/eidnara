@@ -8179,9 +8179,9 @@ fn write_captured_memories(
         // rejected, and words no scan could tell from those, contest nothing and
         // are not approved.
         let cleared = rejected.is_none() && !unread;
-        // Each target with the live work in progress it names, which a
-        // whole statement of any class may supersede or end. Every target
-        // is judged before any is written.
+        // Each target with the live work in progress it names, which only a
+        // whole statement may supersede or end. Every target is judged
+        // before any is written.
         let mut named = Vec::new();
         for (target, primary) in memory
             .replaces
