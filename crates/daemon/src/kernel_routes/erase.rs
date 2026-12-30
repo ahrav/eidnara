@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
@@ -16,6 +16,7 @@ use kernel::{
     is_forgotten_address,
 };
 use memory_store::MemoryStore;
+use memory_store::memory_capture::OperatorAct;
 use serde_json::{Value, json};
 
 use super::commit::{DEFAULT_DEADLINE, caller_target, names_bound_project, scoped_object_state};
@@ -24,7 +25,9 @@ use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
 use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
 use crate::harness_sources::{retire_descriptors, retire_uncited_evidence};
-use crate::memory_capture::{CommitGate, STATEMENT_DOMAIN_ID, approving_statement};
+use crate::memory_capture::{
+    CommitGate, DeletedSessions, STATEMENT_DOMAIN_ID, approving_statement,
+};
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
 
@@ -368,26 +371,49 @@ impl WaitingMessages {
         held.drop_starts(project.digest(), is_erased);
     }
 
+    /// The gate that an enqueue and a publication hold too: a message stands whole ahead of its holder's write or behind
+    /// it. It is taken ahead of the Kernel's writer, as a publication takes it. `None` where the budget ended.
+    pub(super) fn hold_gate(
+        &self,
+        budget: &SharedBudget,
+    ) -> Option<MutexGuard<'_, DeletedSessions>> {
+        wait_write_gate(&|| budget.is_exhausted(), || match self.gate.try_lock() {
+            Ok(guard) => Some(guard),
+            Err(TryLockError::Poisoned(error)) => Some(error.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        })
+    }
+
+    /// Abandons the waiting messages of `project` that `act` names, under the gate that the caller holds. Answers whether it
+    /// found one; `None` where the budget ended, the write failed or no store is open.
+    pub(super) fn abandon_by(
+        &self,
+        _gate: &MutexGuard<'_, DeletedSessions>,
+        act: OperatorAct,
+        project: &str,
+        budget: &SharedBudget,
+    ) -> Option<bool> {
+        let (store, stopped) = (self.store.as_ref()?, || budget.is_exhausted());
+        let (now_ms, deadline) = (crate::now_ms(), budget.deadline());
+        store
+            .abandon_captures_of_project(project, act, now_ms, deadline, &stopped)
+            .inspect_err(|error| {
+                reportln!("daemon: a project's waiting messages could not be abandoned: {error}")
+            })
+            .ok()
+    }
+
     /// Abandons each message of `project` that waits and truncates the log that still holds its text. Answers whether it
     /// found one and whether the log was truncated; `None` where the budget ended ahead of either step, the write failed
     /// or no store is open.
     fn abandon(&self, project: &str, budget: &SharedBudget) -> Option<(bool, bool)> {
         let store = self.store.as_ref()?;
         let found = {
-            // An enqueue and a publication hold the gate too: a message stands whole ahead of this or behind it.
-            let stopped = || budget.is_exhausted();
-            let _gate = wait_write_gate(&stopped, || match self.gate.try_lock() {
-                Ok(guard) => Some(guard),
-                Err(TryLockError::Poisoned(error)) => Some(error.into_inner()),
-                Err(TryLockError::WouldBlock) => None,
-            })?;
-            let deadline = budget.deadline();
+            let gate = self.hold_gate(budget)?;
             let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
             routes.drop_held_of(project);
             drop(routes);
-            store
-                .abandon_captures_of_project(project, crate::now_ms(), deadline, &stopped)
-                .ok()?
+            self.abandon_by(&gate, OperatorAct::Delete, project, budget)?
         };
         (!budget.is_exhausted()).then(|| (found, store.truncate_write_ahead_log().is_ok()))
     }

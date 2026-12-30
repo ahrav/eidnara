@@ -10712,6 +10712,40 @@ async fn a_command_that_was_called_ahead_of_the_files_change_leaves_no_record() 
     }
 }
 
+/// In a restored project a command that was called at the restore's time and failed behind it leaves no record, and one
+/// that was called and failed behind it leaves one. Rejects a recorder that asks the user's file alone since when it may
+/// read, and one that goes by the time of the failure.
+#[tokio::test]
+async fn a_command_that_was_called_ahead_of_a_restore_leaves_no_record() {
+    for (called_behind, records) in [(0, 0), (1, 1)] {
+        let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        let restored_at = memory_off_tests::restore_anew(&handler, &project).await;
+        let failed_at = restored_at + 1;
+        let mut rows = command_rows(&[failed_run("call-1", "make lint", failed_at)]);
+        let call = rows[1]["message"].as_object_mut().unwrap();
+        assert_eq!(call["role"], "assistant");
+        call["timestamp"] = json!(restored_at + called_behind);
+        let window = native_window("s1", rows);
+        let written = record_window(&handler, &project, "s1", &window).await;
+        assert_eq!(written, records, "called {called_behind} ms behind it");
+    }
+}
+
+/// A command that waits at the capture commit gate while a restore sets its time there failed ahead of that time, and
+/// leaves no record. Neither does one that meets an archive which stands. Rejects a recorder that takes the floor ahead of
+/// the gate.
+#[tokio::test]
+async fn a_command_that_waits_at_the_gate_goes_by_the_restore_behind_it() {
+    for restored in [true, false] {
+        let (mut handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        let act = memory_off_tests::acts_at_the_gate(&mut handler, &project, restored);
+        let runs = [failed_run("call-1", "make lint", 2_000)];
+        let written = record_failures(&handler, &project, "s1", &runs).await;
+        assert_eq!(written, 0, "restored {restored}");
+        act.join().unwrap();
+    }
+}
+
 /// A pass copies at most 8 MiB of command lines and marked outputs for its
 /// task. Marked results of 64 KiB each fill that after 127 of them, so the
 /// pass hands off those and leaves the later ones, a small one included,

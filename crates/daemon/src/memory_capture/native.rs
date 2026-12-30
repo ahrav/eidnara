@@ -43,7 +43,8 @@ pub(crate) struct NativeCaptureState {
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// Runs ahead of each `batch` of a project's erase, and behind each publication's commit, ahead of the `hold` of its repeats.
+    /// Runs ahead of each `batch` of a project's erase, behind each publication's commit, ahead of the `hold` of its repeats,
+    /// and in a restore behind its first `read` and once its time is `published` to the routes.
     #[cfg(test)]
     pub(crate) step_for_test: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
 }
@@ -683,6 +684,7 @@ impl HandlerCore {
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
+        let last_restore = self.last_restore(&binding);
         let mut work = self.native_capture_work(store, binding);
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
@@ -790,27 +792,29 @@ impl HandlerCore {
                 response["model"] = json!(model);
             }
             // The claim and the record of the dispatch can each wait for another writer, so the user's file is asked behind
-            // them. That can last as well, and meanwhile a drop, a deletion or its age can take a source out of the queue.
-            // So the queue is asked behind the file, and a wait there ends the word of the file. Nobody may wait for the
-            // batch any more by then.
+            // them. That can last as well, and meanwhile a drop, a deletion, a restore or its age can take a source out of the queue.
+            // So the queue is asked behind the file, and the routes behind that, since an archive takes no source out. A wait
+            // at either ends the word of the file. Nobody may wait for the batch any more by then.
             let word = consent.word();
             let asked = Instant::now();
             let is_permitted =
                 (word.models()).is_some_and(|named| plan.is_permitted(named, &work.reading));
+            let is_open;
             let unissued = {
-                // None of the three takes a source out while this lock is held, from the question to the queue until
+                // None of them takes a source out while this lock is held, from the question to the queue until
                 // the work is issued. So one of them has come ahead of both, or it comes behind both and cannot call it
                 // back. The capture commit gate would do that too, but a publication or a deletion can hold it long.
                 let _issuing = work.store.hold_unread_captures();
-                let is_due = is_permitted
-                    && work.awaits_extraction(&plan.jobs).unwrap_or(false)
-                    && asked.elapsed() <= work.word_holds;
+                let awaits =
+                    is_permitted && work.awaits_extraction(&plan.jobs).unwrap_or(false);
+                is_open = !last_restore.is_archived();
+                let is_due = awaits && asked.elapsed() <= work.word_holds;
                 let mut state = state.lock().expect("native capture leases mutex");
                 let lease = (state.leases.get_mut(&guard.key)).filter(|lease| {
                     lease.token == guard.token && lease.expires > Instant::now()
                 });
                 match lease {
-                    Some(lease) if is_due && wanted.load(Ordering::Acquire) => {
+                    Some(lease) if is_due && is_open && wanted.load(Ordering::Acquire) => {
                         // The lease clock starts when work is issued, so the advertised
                         // execution window fits however long preparation waited.
                         lease.expires = Instant::now() + LEASE_DURATION;
@@ -829,7 +833,8 @@ impl HandlerCore {
                 }
             };
             // A batch that goes to nobody takes its record back: behind a no, for a model that the user has taken out
-            // meanwhile, for a source that is gone, where the request was cancelled, and where its lease lapsed.
+            // meanwhile, for a source that is gone, for an archived project, where the request was cancelled, and where its
+            // lease lapsed.
             if let Some((plan, is_stale)) = unissued {
                 if plan.kind == PlanKind::Extraction {
                     for job in &plan.jobs {
@@ -842,6 +847,8 @@ impl HandlerCore {
                 }
                 return if !word.is_yes() {
                     word.refusal()
+                } else if !is_open {
+                    respond(json!({"state":"disabled"}))
                 } else if is_stale {
                     respond(json!({"state":"stale"}))
                 } else {

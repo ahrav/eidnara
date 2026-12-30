@@ -1359,12 +1359,17 @@ session's file does not say whether Eidnara was on at an opening: where you swit
 was on in one step, and none of Pi's own with them, they come back at the next opening as well.
 
 To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
---operator <id>`. Its people are then served as with memory off, and `eidnara-host workspace restore` with the same
-arguments brings back what stood. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns
-memory off for every workspace of the data root. An id under which nothing is stored is archived as well, so read the
-workspace first with `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host
-mapped, add `--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose
-memory is meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+--operator <id>`. Its people are then served as with memory off, what they type is not read into memory later, and
+`eidnara-host workspace restore` with the same arguments brings back what stood. A message that was typed under an archive
+and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
+be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
+workspace of the data root. An id under which nothing is stored is archived as well, so read the workspace first with
+`eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host mapped, add
+`--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose memory is
+meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+
+A project's own file is no archive either: what is typed while it says no can still be read into memory once it says
+yes again.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
@@ -1854,8 +1859,8 @@ session is still summarized by that model, and what you type is still stored wit
 you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
 too. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
-can send that text to its models, also what you said while capture was off. The review of whole sessions, which is the
-default, does not.
+can send that text to its models, also what you said while capture was off or the workspace was
+archived. The review of whole sessions, which is the default, does not.
 
 The review of single memories rests while memory is off. A `false` for `memory.enabled` or `enabled` in your own file
 stops it for every project, and one in a project's file, or in the file at the root of its checkout, for the memories of
