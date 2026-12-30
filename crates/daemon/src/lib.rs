@@ -12330,6 +12330,17 @@ impl HandlerCore {
                 return invalid_params_error(error.to_string());
             }
         };
+        // A prototype of outside seat h330 (campaign eid-1), not a change to land: no plugin, command or gateway sends a
+        // profile, and a line handed in here stood in every session's first message with no record of who wrote it. The
+        // member is refused, and a paged seed that carries it is discarded as one that does not decode.
+        if parsed.user_profile.is_some() {
+            if envelope_fields_present > 0
+                && let Ok(binding) = self.state_sync_binding(channel, None)
+            {
+                self.discard_state_sync_seed(&binding.session);
+            }
+            return invalid_params_error("state_sync takes no user_profile");
+        }
         let binding = match self.state_sync_binding(channel, parsed.session_id.as_deref()) {
             Ok(binding) => binding,
             Err(outcome) => return outcome,
