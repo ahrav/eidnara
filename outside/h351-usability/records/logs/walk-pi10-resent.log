@@ -1,0 +1,48 @@
+18:05:06 data root /data/tsw/tmp/opencode-e2e-myag3gu42rse/data project /data/tsw/tmp/opencode-e2e-myag3gu42rse/work
+18:05:19 session 1 queue read: 4 queued
+18:05:27 the session that is folded: 01a2c820-e00d-75cc-a2bf-2579fe2a59f0 (the fork, with the resent message)
+18:05:39 wrapup round 1 summaries 3 the crafted summary was given: true
+18:05:39   request 0 conversation 200 
+18:05:39   request 1 memory_capture 200 
+18:05:39   request 2 conversation 200 eidnara_memory
+18:05:39   request 3 conversation 200 
+18:05:39   request 4 memory_capture 200 
+18:05:39   request 5 conversation 200 
+18:05:39   request 6 memory_capture 200 
+18:05:39   request 7 conversation 200 
+18:05:39   request 8 memory_capture 200 
+18:05:39   request 9 context_researcher 200 eidnara_search
+18:05:39   request 10 context_researcher 200 
+18:05:39   request 11 conversation 200 
+18:05:39   request 12 conversation 200 
+18:05:39   request 13 memory_capture 200 
+18:05:39   request 14 conversation 200 
+18:05:39   request 15 conversation 200 
+18:05:39   request 16 memory_capture 200 
+18:05:39   request 17 conversation 200 
+18:05:39   request 18 memory_capture 200 
+18:05:39   request 19 conversation 200 
+18:05:39   request 20 memory_capture 200 
+18:05:39   request 21 conversation 200 
+18:05:39   request 22 memory_capture 200 
+18:05:39   request 23 conversation 200 
+18:05:39   request 24 memory_capture 200 
+18:05:39   request 25 conversation 200 
+18:05:39   request 26 memory_capture 200 
+18:05:39   request 27 conversation 200 
+18:05:39   request 28 memory_capture 200 
+18:05:39   request 29 conversation 200 
+18:05:39   request 30 memory_capture 200 
+18:05:39   request 31 memory_capture 200 
+18:05:39   request 32 conversation 200 
+18:05:39   request 33 memory_capture 200 
+18:05:39   request 34 history_summarizer 200 
+18:05:39   request 35 memory_capture 200 
+18:05:39   request 36 conversation 200 
+18:05:39 {"resend":true,"constraintLineRendered":true,"liftedLineRendered":true}
+18:05:39 WALK DONE
+18:05:39   request 37 memory_capture 200 
+18:05:40 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

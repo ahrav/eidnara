@@ -47,3 +47,7 @@ Added later in the bet:
 
 The seat's findings stand as requests to the campaign's lead (`OUTSIDE-use-aug-user-turn`, `-fold`, `-go-back`,
 `-print-mode`, `-opencode-model`, `-documents`) with the result table in two parts (`OUTSIDE-use-result-table`, `-2`).
+
+| Walk | What it does | Records |
+|---|---|---|
+| `walk-pi10.ts` with `H351_RESEND` unset, `1` and `typed` | Pi: a `Lifted` claim that cites the block of the command's own message, of a resent message, and a typed sentence as the control | `records/pi10-marked/`, `pi10-resent/`, `pi10-typed/` |

@@ -1,0 +1,46 @@
+18:04:33 data root /data/tsw/tmp/opencode-e2e-myag2r2v8c56/data project /data/tsw/tmp/opencode-e2e-myag2r2v8c56/work
+18:04:45 session 1 queue read: 4 queued
+18:04:54 the session that is folded: 01a2c820-520b-7748-9ce0-8d52aee22e4c (the one with the command's own message)
+18:05:06 wrapup round 1 summaries 3 the crafted summary was given: true
+18:05:06   request 0 conversation 200 
+18:05:06   request 1 memory_capture 200 
+18:05:06   request 2 conversation 200 eidnara_memory
+18:05:06   request 3 conversation 200 
+18:05:06   request 4 memory_capture 200 
+18:05:06   request 5 conversation 200 
+18:05:06   request 6 memory_capture 200 
+18:05:06   request 7 conversation 200 
+18:05:06   request 8 memory_capture 200 
+18:05:06   request 9 context_researcher 200 eidnara_search
+18:05:06   request 10 context_researcher 200 
+18:05:06   request 11 conversation 200 
+18:05:06   request 12 memory_capture 200 
+18:05:06   request 13 conversation 200 
+18:05:06   request 14 conversation 200 
+18:05:06   request 15 memory_capture 200 
+18:05:06   request 16 conversation 200 
+18:05:06   request 17 memory_capture 200 
+18:05:06   request 18 conversation 200 
+18:05:06   request 19 memory_capture 200 
+18:05:06   request 20 conversation 200 
+18:05:06   request 21 memory_capture 200 
+18:05:06   request 22 conversation 200 
+18:05:06   request 23 memory_capture 200 
+18:05:06   request 24 conversation 200 
+18:05:06   request 25 memory_capture 200 
+18:05:06   request 26 conversation 200 
+18:05:06   request 27 memory_capture 200 
+18:05:06   request 28 conversation 200 
+18:05:06   request 29 memory_capture 200 
+18:05:06   request 30 conversation 200 
+18:05:06   request 31 memory_capture 200 
+18:05:06   request 32 memory_capture 200 
+18:05:06   request 33 history_summarizer 200 
+18:05:06   request 34 conversation 200 
+18:05:06 {"resend":false,"constraintLineRendered":true,"liftedLineRendered":true}
+18:05:06 WALK DONE
+18:05:06   request 35 memory_capture 200 
+18:05:06 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

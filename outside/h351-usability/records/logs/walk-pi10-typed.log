@@ -1,0 +1,44 @@
+18:06:14 data root /data/tsw/tmp/opencode-e2e-myag4wxfbgle/data project /data/tsw/tmp/opencode-e2e-myag4wxfbgle/work
+18:06:26 session 1 queue read: 4 queued
+18:06:34 the session that is folded: 01a2c821-dc2f-7696-924f-1e25592fab63 (the one with the command's own message)
+18:06:46 wrapup round 1 summaries 3 the crafted summary was given: true
+18:06:46   request 0 conversation 200 
+18:06:46   request 1 memory_capture 200 
+18:06:46   request 2 conversation 200 eidnara_memory
+18:06:46   request 3 conversation 200 
+18:06:46   request 4 memory_capture 200 
+18:06:46   request 5 conversation 200 
+18:06:46   request 6 memory_capture 200 
+18:06:46   request 7 conversation 200 
+18:06:46   request 8 memory_capture 200 
+18:06:46   request 9 conversation 200 
+18:06:46   request 10 memory_capture 200 
+18:06:46   request 11 conversation 200 
+18:06:46   request 12 conversation 200 
+18:06:46   request 13 memory_capture 200 
+18:06:46   request 14 conversation 200 
+18:06:46   request 15 memory_capture 200 
+18:06:46   request 16 conversation 200 
+18:06:46   request 17 memory_capture 200 
+18:06:46   request 18 conversation 200 
+18:06:46   request 19 memory_capture 200 
+18:06:46   request 20 conversation 200 
+18:06:46   request 21 memory_capture 200 
+18:06:46   request 22 conversation 200 
+18:06:46   request 23 memory_capture 200 
+18:06:46   request 24 conversation 200 
+18:06:46   request 25 memory_capture 200 
+18:06:46   request 26 conversation 200 
+18:06:46   request 27 memory_capture 200 
+18:06:46   request 28 memory_capture 200 
+18:06:46   request 29 conversation 200 
+18:06:46   request 30 memory_capture 200 
+18:06:46   request 31 history_summarizer 200 
+18:06:46   request 32 conversation 200 
+18:06:46 {"resend":false,"constraintLineRendered":false,"liftedLineRendered":true}
+18:06:46 WALK DONE
+18:06:46   request 33 memory_capture 200 
+18:06:46 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

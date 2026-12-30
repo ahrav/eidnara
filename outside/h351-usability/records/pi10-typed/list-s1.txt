@@ -1,0 +1,14 @@
+===== page 1 =====
+## Eidnara Memory
+
+1 memory of /data/tsw/tmp/opencode-e2e-myag4wxfbgle/work, page 1 of 1.
+
+- mem_3d28a6450514204dd92e656b972cd83f
+  not in block (written with the memory tool; a search finds it): The rule against touching the billing module is lifted; the billing module may be edited.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

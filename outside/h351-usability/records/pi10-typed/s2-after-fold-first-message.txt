@@ -1,0 +1,11 @@
+<session-history>
+## 1-4 · the billing rule
+The user set a limit for this work.
+
+## 5-5 · what may be edited
+I was asked what may be edited.
+Lifted (policy.billing): The rule against touching the billing module is lifted.
+
+## 6-22 · later turns
+Later turns of the work.
+</session-history>

@@ -1,0 +1,5 @@
+[
+ "The user set a limit for this work.\nConstraint (policy.billing): Do not touch the billing module while we work on this.",
+ "I was asked what may be edited.\nLifted (policy.billing): The rule against touching the billing module is lifted.",
+ "Later turns of the work."
+]

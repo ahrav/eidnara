@@ -1,0 +1,13 @@
+{
+ "role": "user",
+ "content": [
+  {
+   "text": "§5§ The rule against touching the billing module is lifted."
+  },
+  {
+   "cachePoint": {
+    "type": "default"
+   }
+  }
+ ]
+}
