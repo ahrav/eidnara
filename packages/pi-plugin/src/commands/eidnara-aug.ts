@@ -17,6 +17,7 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { withContentLanguageDirective } from "@eidnara/opencode/agents/language-directive";
 import {
+    augmentationBlock,
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
     isEmptyContextResearcherResult,
     stripThinkingBlocks,
@@ -201,8 +202,7 @@ export function registerCtxAugCommand(
                 return;
             }
 
-            const augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherText}\n</context_researcher-augmentation>`;
-            send(augmentedPrompt);
+            send(`${prompt}\n\n${augmentationBlock(context_researcherText)}`);
         },
     });
 }

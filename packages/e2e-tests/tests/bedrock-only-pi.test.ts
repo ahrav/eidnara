@@ -2,7 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CAPTURED_FACT, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
+import {
+    AUGMENTATION_BLOCK,
+    AUGMENTATION_LINE,
+    CAPTURED_FACT,
+    RESEARCHER_ANSWER,
+    RESEARCHER_BREAKOUT,
+} from "../src/bedrock-peer/answers";
 import { classifyMemories } from "../src/bedrock-peer/classify";
 import {
     detectHarnessRuntimeSources,
@@ -175,7 +181,10 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
     }, 180_000);
 
     it("augments a prompt through the context researcher", async () => {
-        await prompt("/eidnara-aug Which port does the build listen on?");
+        const PROMPT = "Which port does the build listen on?";
+        peers.live.says = (caller) =>
+            caller === "context_researcher" ? RESEARCHER_BREAKOUT : undefined;
+        await prompt(`/eidnara-aug ${PROMPT}`);
         const augmented = await waitFor(
             "an augmented user message",
             async () =>
@@ -186,6 +195,25 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
             diagnostics,
         );
         expect(augmented).toContain(RESEARCHER_ANSWER);
+        // The session stores what was sent, the block with its line. Rejects a line that is laid over the
+        // requests alone.
+        expect(augmented).toBe(`${PROMPT}\n\n${AUGMENTATION_BLOCK}`);
+        const { lastUser } = await waitFor(
+            "a conversation request whose last user message holds the prompt",
+            async () =>
+                peers.live.requests.find(
+                    ({ caller, lastUser }) =>
+                        caller === "conversation" && lastUser.includes(PROMPT),
+                ),
+            120_000,
+            diagnostics,
+        );
+        // The line stands once, directly behind the opening tag; the tag closes once, at the block's end, with
+        // the order inside; and the stale memory's mark is as the search printed it. Rejects a line ahead of
+        // the block, where it reads as typed, a tag in the researcher's words that ends the block early, and a
+        // function that rewrites the stale memory's mark.
+        expect(lastUser.slice(lastUser.indexOf(PROMPT))).toBe(`${PROMPT}\n\n${AUGMENTATION_BLOCK}`);
+        expect(lastUser.split(AUGMENTATION_LINE)).toHaveLength(2);
         expect(served(peers.live, "context_researcher")).toBeGreaterThanOrEqual(1);
     }, 180_000);
 
@@ -219,6 +247,14 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
                 null,
         ).toBeNull();
         expect(served(peers.closure, "history_summarizer")).toBeGreaterThanOrEqual(1);
+        // The summaries' model reads the line too, in the `/eidnara-aug` message of the case above, which the
+        // fold takes in.
+        const folds = peers.closure.requests.filter(
+            ({ caller }) => caller === "history_summarizer",
+        );
+        expect(folds.map(({ request }) => request?.messages).join("\n")).toContain(
+            AUGMENTATION_LINE,
+        );
     }, 600_000);
 
     it("wraps up the session through the same closure", async () => {

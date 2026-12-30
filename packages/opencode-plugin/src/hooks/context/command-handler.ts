@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
+import { augmentationBlock } from "../../features/context/context-researcher/core";
 import { clearSessionPollCaches } from "../../plugin/rpc-handlers";
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
@@ -445,7 +446,7 @@ async function executeAugmentation(
 
     const augmentation =
         context_researcherResult.kind === "found"
-            ? `<context_researcher-augmentation>\n${context_researcherResult.text}\n</context_researcher-augmentation>`
+            ? augmentationBlock(context_researcherResult.text)
             : undefined;
     if (context_researcherResult.kind === "found") {
         sessionLog(
