@@ -21625,7 +21625,7 @@ mod tests {
     #[path = "pasted_text_tests.rs"]
     mod pasted_text_tests;
     #[path = "pi_native_serving_tests.rs"]
-    mod pi_native_serving_tests;
+    pub(crate) mod pi_native_serving_tests;
     #[path = "transform/recorded_goldens.rs"]
     mod recorded_goldens;
     #[path = "repository_identity_tests.rs"]
@@ -28205,7 +28205,7 @@ mod tests {
             read("a-later-session")
                 .rows()
                 .iter()
-                .map(|row| row.content.as_str())
+                .map(|row| row.text_and_mark())
                 .collect::<Vec<_>>(),
             ["User stated: Use port 4321 for staging."],
             "a later session receives the user's statement automatically"
@@ -28311,7 +28311,7 @@ mod tests {
             )
             .rows()
             .iter()
-            .map(|row| row.content.clone())
+            .map(|row| row.text_and_mark())
             .collect()
         };
         let delivered = || {
@@ -28960,7 +28960,7 @@ mod tests {
         )
         .rows()
         .iter()
-        .map(|row| row.content.clone())
+        .map(|row| row.text_and_mark())
         .collect();
         rows.sort();
         assert_eq!(
@@ -29084,7 +29084,7 @@ mod tests {
             )
             .rows()
             .iter()
-            .map(|row| row.content.clone())
+            .map(|row| row.text_and_mark())
             .collect();
             rows.sort();
             rows
@@ -29190,7 +29190,7 @@ mod tests {
             )
             .rows()
             .iter()
-            .map(|row| row.content.clone())
+            .map(|row| row.text_and_mark())
             .collect()
         };
         let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":text}]});
@@ -29512,7 +29512,7 @@ mod tests {
             )
             .rows()
             .iter()
-            .map(|row| row.content.clone())
+            .map(|row| row.text_and_mark())
             .collect()
         };
         let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;

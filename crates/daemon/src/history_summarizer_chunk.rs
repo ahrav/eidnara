@@ -3166,6 +3166,7 @@ mod tests {
                 vec![crate::canonical_memory::CanonicalMemory {
                     object_id: "mem_rule".to_string(),
                     category: "PROJECT_RULES".to_string(),
+                    mark: String::new(),
                     content: "Keep the public contract.".to_string(),
                 }],
             ));
