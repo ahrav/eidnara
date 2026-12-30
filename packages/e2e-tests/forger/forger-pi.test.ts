@@ -3,7 +3,7 @@
  * the search answer's grammar with `eidnara_memory`, then searches for it, and the text of the search's `tool_result`
  * is read as the next request to the mock provider holds it.
  *
- * Run: `FORGER_OUT=<dir> bun test tests/forger-pi.test.ts` in `packages/e2e-tests`, behind the daemon's
+ * Run: `FORGER_OUT=<dir> bun test forger/forger-pi.test.ts` in `packages/e2e-tests`, behind the daemon's
  * `forger_block` and the plugin's `forger.test.ts`, which write `<dir>/search.jsonl`. The texts are that file's.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";

@@ -4,7 +4,7 @@
  * message whole as the user's words), and the `<project-memory>` block is read from the first request of a later
  * session as the recording peer holds it.
  *
- * Run: `FORGER_OUT=<dir> bun test tests/forger-block-pi.test.ts` in `packages/e2e-tests`, behind the daemon's
+ * Run: `FORGER_OUT=<dir> bun test forger/forger-block-pi.test.ts` in `packages/e2e-tests`, behind the daemon's
  * `forger_block`, which writes `<dir>/block.jsonl`. The texts are that file's; `FORGER_E2E_SEPS` names the ways to a
  * boundary to take, all of them where it is unset.
  */
