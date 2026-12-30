@@ -2360,6 +2360,35 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
 }
 
+/// On a plugin's route of an archived project whose newest committed window ends on a transient result, a commit and a
+/// preview of `mark_stale` under the source kind `assistant` are refused as a write beside that result is, and the same
+/// two under `user` as every commit of an archived project is. None of the four writes anything. Rejects a daemon whose
+/// check of the archive stands ahead of its check of a waiting result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_waiting_result_is_told_ahead_of_the_archive() {
+    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let shown = [("m0", "ask"), ("m1", "call vault"), ("m2", "result vault")];
+    pass(&handler, shown_as("pi", &shown)).await;
+    let archived = super::memory_off_tests::set_archive(&handler, &project, true).await;
+    assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let tip = kernel.tip().unwrap();
+    let waits = json!({ "state": { "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" } });
+    let archive = json!({ "state": { "kind": "invalid", "reason": "admission_policy" } });
+    for (kind, refusal) in [("assistant", &waits), ("user", &archive)] {
+        for is_preview in [false, true] {
+            let mark =
+                json!({ "op": "disposition", "object_id": "mem-kept", "event": "mark_stale" });
+            let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+                "intent": { "producer": "plugin", "operation_key": "made", "request_digest": "a".repeat(64), "actor": "assistant", "cause": "made" },
+                "tokens": [], "operations": [mark], "source_kind": kind, "preview": is_preview });
+            let answer = tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await);
+            assert_eq!(&answer, refusal, "{kind}, preview {is_preview}");
+            assert_eq!(kernel.tip().unwrap(), tip, "{kind}, preview {is_preview}");
+        }
+    }
+}
+
 /// The boundary of a fold counts of an answer what the summarizer is shown of it.
 #[test]
 fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
