@@ -486,6 +486,19 @@ fn stated(kernel: &KernelStore, through: i64) -> LiveSet {
     .unwrap()
 }
 
+/// `set` moved by what the kernel states arrived and left.
+fn moved_by(mut set: LiveSet, changes: &kernel::LiveSourceChanges) -> LiveSet {
+    for (class, id) in &changes.arrived {
+        set.insert(OccurrenceClass::from_code(class).unwrap(), id)
+            .unwrap();
+    }
+    for (class, id) in &changes.left {
+        set.remove(OccurrenceClass::from_code(class).unwrap(), id)
+            .unwrap();
+    }
+    set
+}
+
 /// Applies `batch` through the statement in one write transaction of the family; a refusal rolls the window back.
 fn verified(
     projection: &SearchProjection,
@@ -641,25 +654,22 @@ fn histories(seeds: std::ops::RangeInclusive<u64>, episode: &EpisodeBounds) -> (
             for (through, (kept, scanned)) in acknowledged {
                 assert_eq!(kept, scanned, "seed {seed} window {through}");
                 windows += 1;
-                // The kernel's two statements agree: the live set at the window's start, moved by what it states
-                // arrived and left in the window, is the live set it states at the window's end.
-                let mut moved = stated(&corpus.kernel, before);
-                let changes = corpus.kernel.live_source_changes(before, through).unwrap();
-                for (class, id) in &changes.arrived {
-                    moved
-                        .insert(OccurrenceClass::from_code(class).unwrap(), id)
-                        .unwrap();
+                // The kernel's statements agree: the live set at the window's start, moved by what it states
+                // arrived and left in the window, is the live set it states at the window's end, whether the
+                // changes are read from the export's row source or from the commit history.
+                for changes in [
+                    corpus.kernel.live_source_changes(before, through).unwrap(),
+                    corpus
+                        .kernel
+                        .live_source_changes_by_history(before, through)
+                        .unwrap(),
+                ] {
+                    assert_eq!(
+                        moved_by(stated(&corpus.kernel, before), &changes),
+                        stated(&corpus.kernel, through),
+                        "seed {seed} window {through}"
+                    );
                 }
-                for (class, id) in &changes.left {
-                    moved
-                        .remove(OccurrenceClass::from_code(class).unwrap(), id)
-                        .unwrap();
-                }
-                assert_eq!(
-                    moved,
-                    stated(&corpus.kernel, through),
-                    "seed {seed} window {through}"
-                );
                 before = through;
                 if kept
                     .first_difference(&stated(&corpus.kernel, through))
@@ -1023,10 +1033,11 @@ fn an_artifact_deletion_stops_the_family_and_a_build_at_the_tip_holds_the_kernel
 /// A window that holds the kernel's artifact deletion, handed to the writer by a caller without the driver's refusal
 /// of such a window. The export carries no row for the deletion, so the batch is whole by the window's own row source
 /// and the family keeps the deleted text live. Held against the kernel's whole live set at the window's end the window
-/// is refused; held against the kernel's statement of the window's changes it passes, since that statement reads the
-/// row source of the export.
+/// is refused, and so it is against the window's changes as the kernel reads them from its commit history; held
+/// against the changes as read from the export's row source it passes, since that row source has no row for it.
 #[test]
-fn a_deletion_in_a_window_is_refused_by_the_whole_set_and_passes_the_windows_changes() {
+fn a_deletion_in_a_window_is_refused_by_the_whole_set_and_by_the_history_and_passes_the_exports_row_source()
+ {
     let dir = tempfile::tempdir().unwrap();
     let corpus = Corpus::open(dir.path());
     corpus.publish(
@@ -1096,24 +1107,21 @@ fn a_deletion_in_a_window_is_refused_by_the_whole_set_and_passes_the_windows_cha
         .kernel
         .live_source_changes(hold.snapshot, through)
         .unwrap();
-    let (mut moved, _) = kept_and_scanned(&projection);
-    for (class, id) in &changes.arrived {
-        moved
-            .insert(OccurrenceClass::from_code(class).unwrap(), id)
-            .unwrap();
-    }
-    for (class, id) in &changes.left {
-        moved
-            .remove(OccurrenceClass::from_code(class).unwrap(), id)
-            .unwrap();
-    }
+    let by_history = corpus
+        .kernel
+        .live_source_changes_by_history(hold.snapshot, through)
+        .unwrap();
+    let (built, _) = kept_and_scanned(&projection);
     let against_whole = verified(&projection, &batch, 3, &whole);
-    let against_changes = verified(&projection, &batch, 3, &moved);
+    let against_history = verified(&projection, &batch, 3, &moved_by(built, &by_history));
+    let against_changes = verified(&projection, &batch, 3, &moved_by(built, &changes));
     println!(
-        "rows the window's export carries: {}; changes the kernel states for the window: {} arrived, {} left",
+        "rows the window's export carries: {}; changes the kernel states from the export's row source: {} arrived, {} left; from the commit history: {} arrived, {} left",
         rows.len(),
         changes.arrived.len(),
-        changes.left.len()
+        changes.left.len(),
+        by_history.arrived.len(),
+        by_history.left.len()
     );
     println!(
         "live messages the kernel states at the window's end: {}; the family holds: {}",
@@ -1124,7 +1132,9 @@ fn a_deletion_in_a_window_is_refused_by_the_whole_set_and_passes_the_windows_cha
             .live
     );
     println!("held against the whole live set: {against_whole:?}");
-    println!("held against the window's changes: {against_changes:?}");
+    println!("held against the window's changes by the commit history: {against_history:?}");
+    println!("held against the window's changes by the export's row source: {against_changes:?}");
     assert!(against_whole.is_err());
+    assert_eq!(against_history, against_whole);
     assert_eq!(against_changes, Ok(()));
 }

@@ -576,9 +576,10 @@ impl<'a> SearchCatchUp<'a> {
     }
 
     /// The live set the window must end with: what the family holds live at its checkpoint, moved by what the kernel
-    /// states arrived and left between that checkpoint and `through`. The kernel's statement is one read of the
-    /// window's row source, taken ahead of the local transaction and by another road than the page walk that filled
-    /// the batch. A family at or past `through` holds the window already, and its batch may change nothing.
+    /// states arrived and left between that checkpoint and `through`. The kernel reads that statement from its commit
+    /// history and registry, ahead of the local transaction and by another road than the export that filled the
+    /// batch, so it also names a descriptor whose evidence the window invalidated, which the export has no row for.
+    /// A family at or past `through` holds the window already, and its batch may change nothing.
     fn stated_live_set(
         &mut self,
         consumer: &CatchUpConsumer,
@@ -608,7 +609,7 @@ impl<'a> SearchCatchUp<'a> {
         }
         let changes = self
             .kernel
-            .live_source_changes(checkpoint.checkpoint_commit_seq, through)?;
+            .live_source_changes_by_history(checkpoint.checkpoint_commit_seq, through)?;
         let class_of =
             |class: &str| OccurrenceClass::from_code(class).ok_or(KernelError::CorruptCanonicalRow);
         for (class, occurrence_id) in &changes.arrived {

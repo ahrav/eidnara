@@ -20,8 +20,8 @@ use super::cas::{ArtifactError, ArtifactErrorKind, is_artifact_digest};
 use super::open::AcquireLimit;
 use super::slice::ObservationPayload;
 use super::source_descriptor::{
-    SOURCE_DESCRIPTOR_DETAIL_VERSION, SourceDescriptorDetail, descriptor_object_id,
-    reencoded_identity, stored_outcome_ok,
+    SOURCE_DESCRIPTOR_DETAIL_VERSION, SOURCE_DESCRIPTOR_KIND, SourceDescriptorDetail,
+    descriptor_object_id, reencoded_identity, stored_outcome_ok,
 };
 use super::source_hold::{
     Descriptors, HeldCursor, Keyset, SourceHoldBinding, SourceHoldError, check_coverage,
@@ -695,6 +695,103 @@ impl KernelStore {
                 changes.left.push((class, occurrence_id));
             } else if invalidated.is_none_or(|at| at > through) {
                 changes.arrived.push((class, occurrence_id));
+            }
+        }
+        Ok(changes)
+    }
+}
+
+impl KernelStore {
+    /// [`Self::live_source_changes`] read from the commit history and the registry instead of the export's row
+    /// source: the objects that the commits of `(after, through]` changed, the descriptors they are, supersede or
+    /// whose evidence they are, and for each whether it was live at `after` and is live at `through`. Its work
+    /// follows the window and not the corpus, and it sees an invalidation of evidence, which the export's row source
+    /// carries no row for.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for a window that ends before it starts; `CorruptCanonicalRow` for a descriptor whose
+    /// observation is not named for an occurrence; reader and SQLite failures as [`KernelError::Io`].
+    pub fn live_source_changes_by_history(
+        &self,
+        after: i64,
+        through: i64,
+    ) -> Result<LiveSourceChanges, KernelError> {
+        if after < 0 || through < after {
+            return Err(KernelError::InvalidInput);
+        }
+        type Facts = (String, String, i64, Option<i64>, Option<i64>);
+        let facts: Vec<Facts> = self.with_reader(|conn| {
+            let changed: Vec<String> = conn
+                .prepare_cached(
+                    "SELECT DISTINCT object_id FROM change_event WHERE commit_seq>?1 AND commit_seq<=?2",
+                )?
+                .query_map([after, through], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            // The descriptors a changed object is, supersedes, or is the evidence of; an artifact deletion names
+            // the artifact's digest as its object.
+            let mut superseded = conn.prepare_cached(
+                "SELECT object_id FROM object_registry WHERE superseded_by=?1 AND object_id GLOB 'srcdesc:*'",
+            )?;
+            let mut citing = conn.prepare_cached(&format!(
+                "SELECT b.object_id FROM evidence_meta e
+                 JOIN observations b ON b.evidence_id=e.evidence_id
+                 WHERE (e.object_id=?1 OR e.artifact_digest=?1)
+                   AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'"
+            ))?;
+            let mut descriptors = std::collections::BTreeSet::new();
+            for object_id in changed {
+                for found in [&mut superseded, &mut citing] {
+                    for descriptor in found.query_map([&object_id], |row| row.get::<_, String>(0))? {
+                        descriptors.insert(descriptor?);
+                    }
+                }
+                if object_id.starts_with("srcdesc:") {
+                    descriptors.insert(object_id);
+                }
+            }
+            let mut read = conn.prepare_cached(&format!(
+                "SELECT o.source_kind,b.observation_id,o.created_commit_seq,o.invalidated_commit_seq,
+                        e.invalidated_commit_seq
+                 FROM object_registry o
+                 JOIN observations b ON b.object_id=o.object_id
+                 JOIN evidence_meta e ON e.evidence_id=b.evidence_id
+                 WHERE o.object_id=?1 AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'"
+            ))?;
+            let mut facts = Vec::with_capacity(descriptors.len());
+            for descriptor in descriptors {
+                let mut rows = read.query([&descriptor])?;
+                if let Some(row) = rows.next()? {
+                    facts.push((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ));
+                }
+            }
+            Ok(facts)
+        })?;
+        let mut changes = LiveSourceChanges::default();
+        for (class, observation_id, created, invalidated, evidence_invalidated) in facts {
+            let live_at = |commit: i64| {
+                created <= commit
+                    && invalidated.is_none_or(|at| at > commit)
+                    && evidence_invalidated.is_none_or(|at| at > commit)
+            };
+            let (before, behind) = (live_at(after), live_at(through));
+            if before == behind {
+                continue;
+            }
+            let occurrence_id = observation_id
+                .strip_prefix(super::source_descriptor::OCCURRENCE_ID_PREFIX)
+                .ok_or(KernelError::CorruptCanonicalRow)?
+                .to_string();
+            if behind {
+                changes.arrived.push((class, occurrence_id));
+            } else {
+                changes.left.push((class, occurrence_id));
             }
         }
         Ok(changes)

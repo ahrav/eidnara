@@ -145,9 +145,9 @@ fn median(samples: &mut [Duration]) -> f64 {
 #[ignore = "a timing of one operation; see the head of this file"]
 fn what_the_kernels_statement_costs_beside_a_windows_export() {
     println!(
-        "| live descriptors | statement of the whole live set (us, median of 21) | over the window's export | statement of the window's changes (us, median of 21) | over the window's export | export of a window of 8 rows (us, median of 7) | export of the whole snapshot (us, median of 3) |"
+        "| live descriptors | statement of the whole live set (us, median of 21) | over the window's export | changes by the export's row source (us, median of 21) | over the window's export | changes by the commit history (us, median of 21) | over the window's export | export of a window of 8 rows (us, median of 7) | export of the whole snapshot (us, median of 3) |"
     );
-    println!("|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|");
     for descriptors in [1_000usize, 5_000, 20_000] {
         let dir = tempfile::tempdir().unwrap();
         let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
@@ -220,6 +220,21 @@ fn what_the_kernels_statement_costs_beside_a_windows_export() {
             changes.push(started.elapsed());
             assert_eq!((found.arrived.len(), found.left.len()), (8, 0));
         }
+        let mut history = Vec::new();
+        for _ in 0..21 {
+            let started = Instant::now();
+            let found = kernel
+                .live_source_changes_by_history(hold.snapshot, through)
+                .unwrap();
+            let mut moved = LiveSet::default();
+            for (class, id) in &found.arrived {
+                moved
+                    .insert(OccurrenceClass::from_code(class).unwrap(), id)
+                    .unwrap();
+            }
+            history.push(started.elapsed());
+            assert_eq!((found.arrived.len(), found.left.len()), (8, 0));
+        }
         let mut delta = Vec::new();
         for _ in 0..7 {
             let started = Instant::now();
@@ -240,17 +255,19 @@ fn what_the_kernels_statement_costs_beside_a_windows_export() {
             snapshot.push(started.elapsed());
             assert_eq!(rows, descriptors);
         }
-        let (statement, changes, delta, snapshot) = (
+        let (statement, changes, history, delta, snapshot) = (
             median(&mut statement),
             median(&mut changes),
+            median(&mut history),
             median(&mut delta),
             median(&mut snapshot),
         );
         println!(
-            "| {} | {statement:.0} | {:.2} | {changes:.0} | {:.2} | {delta:.0} | {snapshot:.0} |",
+            "| {} | {statement:.0} | {:.2} | {changes:.0} | {:.2} | {history:.0} | {:.3} | {delta:.0} | {snapshot:.0} |",
             descriptors + 8,
             statement / delta,
-            changes / delta
+            changes / delta,
+            history / delta
         );
     }
 }
