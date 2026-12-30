@@ -226,9 +226,42 @@ struct SelectedFamily {
     incarnation: CommitReadIncarnation,
     bounds: CoverageBounds,
     _seed_pin: ValidatedGeneration,
+    /// What the seed's directory and files showed on both sides of the last hash of them; a pin that finds the same checks their shape and reads no byte of them.
+    seed_seen: std::sync::Mutex<Option<SeedStamp>>,
     unavailable: std::sync::atomic::AtomicBool,
     /// The inventory epoch under the first kernel lease epoch a reader presented.
     inventory_epoch: std::sync::OnceLock<(u64, String)>,
+}
+
+/// The device, inode, size, and the times of the last write and of the last change of metadata, of a seed's directory, its manifest, and each file the manifest lists. A write to a file, a file put in another's place, and an entry added to or taken from the directory each move one of them.
+type SeedStamp = Vec<(u64, u64, u64, i64, i64, i64, i64)>;
+
+/// The stamp of the seed `digest` under `data_home`, or `None` where one of its paths cannot be read.
+fn seed_stamp(
+    data_home: &Path,
+    digest: &str,
+    manifest: &host_runtime::generation::GenerationManifest,
+) -> Option<SeedStamp> {
+    use host_runtime::generation::{GENERATION_MANIFEST_NAME, GENERATIONS_DIR_NAME};
+    let lifecycle = host_runtime::lifecycle_dir_path(Some(data_home)).ok()?;
+    let home = lifecycle.join(GENERATIONS_DIR_NAME).join(digest);
+    let listed = manifest.files.iter().map(|file| home.join(&file.path));
+    [home.clone(), home.join(GENERATION_MANIFEST_NAME)]
+        .into_iter()
+        .chain(listed)
+        .map(|path| {
+            let seen = fs::symlink_metadata(path).ok()?;
+            Some((
+                seen.dev(),
+                seen.ino(),
+                seen.size(),
+                seen.mtime(),
+                seen.mtime_nsec(),
+                seen.ctime(),
+                seen.ctime_nsec(),
+            ))
+        })
+        .collect()
 }
 
 pub struct SearchSelection {
@@ -394,7 +427,7 @@ impl SearchSelection {
             .selected
             .load_full()
             .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
-        GenerationStore::open(Some(&self.data_home))?.validate(&family._seed_pin.digest)?;
+        self.validate_seed(&family)?;
         self.revalidate_certificate(&family._seed_pin.digest, &family.certificate)?;
         family
             .certificate
@@ -412,6 +445,26 @@ impl SearchSelection {
     fn admit(&self, gate: &HookGate, budget: &EvalBudget) -> Result<Admission, BuildError> {
         deadline(budget)?;
         self.admit_reader(gate)
+    }
+
+    /// Validates the selected family's seed for one pin. The seed is immutable and as large as the projection, so its bytes are hashed only where its directory or one of its files shows another stamp than on both sides of the last hash; a pin that finds the stamp as it was checks the manifest's digest, each file's shape, and that the directory holds no other file.
+    fn validate_seed(&self, family: &SelectedFamily) -> Result<(), BuildError> {
+        let store = GenerationStore::open(Some(&self.data_home))?;
+        let seed = &family._seed_pin;
+        let stamp = || seed_stamp(&self.data_home, &seed.digest, &seed.manifest);
+        let before = stamp();
+        let mut seen = family
+            .seed_seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if before.is_some() && *seen == before {
+            store.validate_streaming_all(&seed.digest)?;
+            return Ok(());
+        }
+        *seen = None;
+        store.validate(&seed.digest)?;
+        *seen = before.filter(|before| stamp().as_ref() == Some(before));
+        Ok(())
     }
 
     pub(crate) fn admit_selected_hooks(&self, gate: &HookGate) -> Result<(), BuildError> {
@@ -770,6 +823,7 @@ impl SearchSelection {
                 .incarnation,
             bounds: self.bounds,
             _seed_pin: seed_pin,
+            seed_seen: std::sync::Mutex::new(None),
             inventory_epoch: std::sync::OnceLock::new(),
         };
         // Run the page scan before readers share the family's connection.
