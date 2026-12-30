@@ -760,12 +760,14 @@ describe("Pi /eidnara-status", () => {
         const on = "Capture is on";
         const off = "Automatic capture is off";
         const refused = "Capture is refused for this session";
+        const unanswered = "cannot tell now whether capture is on";
         // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
         for (const [first, later, shown] of [
             ["on", [undefined, undefined], [on, on, on]],
             ["on", ["off", undefined], [on, off, undefined]],
             ["off", ["off", undefined], [off, off, undefined]],
             ["refused", [undefined], [refused, undefined]],
+            ["unanswered", [undefined], [unanswered, unanswered]],
             ["on", ["refused", undefined], [on, refused, undefined]],
             ["on", ["another connection", undefined], [on, undefined, undefined]],
             ["on", ["no answer"], [on, undefined]],
@@ -777,7 +779,7 @@ describe("Pi /eidnara-status", () => {
                 const said = body.looks === true ? first : answers.shift();
                 if (said === "no answer") throw new Error("the daemon is gone");
                 if (said === "another connection") generation += 1;
-                const isWord = said === "on" || said === "off" || said === "refused";
+                const isWord = said !== undefined && said !== "another connection";
                 const capture = isWord ? { capture: said } : {};
                 return { result: { ...DAEMON_STATUS, ...capture } };
             });
@@ -793,7 +795,7 @@ describe("Pi /eidnara-status", () => {
             const { ui } = dialogUi(async (dialog) => {
                 const says = () => {
                     const text = dialog.render(100).join("\n");
-                    return [on, off, refused].filter((word) => text.includes(word));
+                    return [on, off, refused, unanswered].filter((word) => text.includes(word));
                 };
                 said.push(says());
                 for (const _answer of later) {
