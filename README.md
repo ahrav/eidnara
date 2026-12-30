@@ -962,6 +962,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer the gateway
   gave it on its own standard error. On the line of a request that the gateway refused with `malformed_request`, `fault`
   names the rule that the request broke and, where there is one, the member: correct the request there; no start helps.
+  Of a member that the request's table does not list, a gateway built from this checkout's source names one,
+  `retention`: the request stated a retention class, which no request carries, since the class is the source's and
+  stands in Bind's answer; take the member out.
   On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step that failed. It is no proof
   of the daemon's state; the usual case behind each word is:
   - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a

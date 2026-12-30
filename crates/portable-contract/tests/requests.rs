@@ -513,7 +513,9 @@ fn find_and_read_hold_no_field_for_a_project_a_user_or_a_harness() {
 
 /// No request states what a provider keeps: a member that names a retention class is refused in each of the seven, a
 /// `write` of each form among them, and in an entry of a `reach` or of `candidates`, whatever word it holds. Each line
-/// without the member decodes. Rejects a request that can raise what is kept.
+/// without the member decodes. Rejects a request that can raise what is kept. The fault of each names the member, at
+/// the request's top and inside an entry, a form or a part: rejects a fault that reads as the one of any unknown member,
+/// which sends a host that stated a class to look for a misspelled one.
 #[test]
 fn a_request_that_names_a_retention_class_is_refused() {
     let find = find(
@@ -544,7 +546,14 @@ fn a_request_that_names_a_retention_class_is_refused() {
         decoded(line);
         for class in ["durable", "reference", "transient"] {
             let named = format!(r#"{beside},"retention":"{class}""#);
-            refused_with_id(&line.replacen(beside, &named, 1));
+            let stated = line.replacen(beside, &named, 1);
+            refused_with_id(&stated);
+            faults(&stated, "unknown_member", Some("retention"));
+        }
+        // Any other name that no table lists stays unnamed, one that differs from the class's by a letter among them.
+        for other in ["retentions", "class"] {
+            let named = format!(r#"{beside},"{other}":"transient""#);
+            faults(&line.replacen(beside, &named, 1), "unknown_member", None);
         }
     }
 }

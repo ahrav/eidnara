@@ -559,10 +559,16 @@ fn drop_false_statement(holder: &mut Value) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Fault {
     what: Rule,
-    /// A member of the request's table; `None` where the fault has none, as [`request_fault`] states.
+    /// A member of the request's table; `None` where the fault has none, as [`request_fault`] states. Of an unknown
+    /// member it is [`CLASS_MEMBER`] alone, the one name a fault holds that no request's table lists.
     #[serde(skip_serializing_if = "Option::is_none")]
     member: Option<&'static str>,
 }
+
+/// The member by which a capability of Bind's answer names a source's retention class. No request carries a class, so
+/// a request that holds this member is refused as one that holds an unknown member, and its fault names it: the name
+/// is the contract's own word and no text of the line's own.
+const CLASS_MEMBER: &str = "retention";
 
 /// The rule a refused line broke. Serialized, a rule is its name in snake case: `NotJson` is `not_json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -577,6 +583,7 @@ pub enum Rule {
     /// `write` or `capture`, whose value is an object.
     NoOperation,
     /// An object holds a member its table does not list, or a `result` an `outcome`, which this crate does not define yet.
+    /// The fault names the member only where it is `retention`, by which a request would state a class.
     UnknownMember,
     /// An object lacks a member its table requires.
     MissingMember,
@@ -652,7 +659,8 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// [`decode_request_or_fault`].
 ///
 /// A line with several faults names one. A fault inside a list's entry or the form of a `write` or a `capture` names the
-/// list or the form, or no member. An integer past
+/// list or the form, or no member. A member `retention` that no table lists is named wherever it stands, in a line of
+/// at most 64 KiB: it would state a retention class, which no request carries. An integer past
 /// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one only for a value out of its
 /// range in a request that the decode read whole. A list past its entry bound ends the decode, so there it is
 /// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
@@ -743,6 +751,10 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         (Rule::MissingMember | Rule::RepeatedMember, Stop::Outside) => {
             let quoted = message.split('`').nth(1);
             MEMBERS.into_iter().find(|member| quoted == Some(*member))
+        }
+        // The error quotes the member, at any depth of the request.
+        (Rule::UnknownMember, _) => {
+            (message.split('`').nth(1) == Some(CLASS_MEMBER)).then_some(CLASS_MEMBER)
         }
         _ => None,
     };
