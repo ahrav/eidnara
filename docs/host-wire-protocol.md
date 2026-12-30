@@ -1369,7 +1369,7 @@ that differ only in raw path bytes stay distinct.
 Within a project and harness there is one queue, with its lease, for each principal that a route names (Section 7.2),
 and one for the routes that name none. A source stands in the queue of the route that queued it, and only a route of
 that queue leases, extracts or publishes it. Where no route of a queue opens any more, a source without a frozen plan
-expires as above, and one with a frozen plan stays until such a route opens or its session is deleted. A source that an
+expires as above, and one with a frozen plan stays until such a route opens or a deletion of its session takes it. A source that an
 earlier build queued stands in the queue of the routes that name none, whatever its route named.
 
 A model dispatch is recorded
