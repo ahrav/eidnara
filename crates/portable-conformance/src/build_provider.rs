@@ -434,10 +434,11 @@ impl BuildProvider {
     /// later than this crate: an answer member that this crate's decoding does not keep is passed over, and an unknown word
     /// reads as its fallback. For each line that this crate's decoding does not keep whole, the first place of the line
     /// that the decoded answer does not encode stands in [`Report::passed_over`](crate::Report::passed_over). That place
-    /// is an added member, the member of an unknown word, or a member that this crate knows and the word's fallback does
-    /// not carry: where a Find's report holds a `freshness` ahead of an unknown `outcome`, the list holds the `freshness`
-    /// and nothing names the outcome. A place behind the first in the same line, an unknown word behind an added member
-    /// among them, is read the same way and is listed nowhere.
+    /// is an added member, the member of an unknown word, a member that this crate knows and the word's fallback does not
+    /// carry, or a fault of the build in a line that holds no unknown word, such as a `handle` beside a `refusal`. Where a
+    /// Find's report holds a `freshness` ahead of an unknown `outcome`, the list holds the `freshness` and nothing names
+    /// the outcome. A place behind the first in the same line, an unknown word behind an added member among them, is read
+    /// the same way and is listed nowhere.
     /// By default such a line fails its call, and one that does not decode fails it in both readings. A case over an
     /// unknown word may pass or fail. The suite refuses an unknown `gap`, `scope` or `unsupported` reason and an unknown
     /// `outcome` of a `reach` or an `end`, so that case fails. An unknown `outcome` of any other answer reads as
