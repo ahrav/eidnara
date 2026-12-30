@@ -798,7 +798,7 @@ async fn a_log_that_is_held_leaves_the_address_until_the_repeat() {
 
 /// Has `act` run once in the next truncating checkpoint, which stands behind the settlement's reads and ahead of the
 /// overwrite.
-fn at_the_next_checkpoint(
+pub fn at_the_next_checkpoint(
     store: &Arc<KernelStore>,
     act: impl FnOnce(&KernelStore) + Send + 'static,
 ) {

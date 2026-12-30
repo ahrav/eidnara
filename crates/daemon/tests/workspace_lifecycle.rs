@@ -39,6 +39,8 @@ mod export;
 mod files;
 #[path = "workspace_lifecycle/isolation.rs"]
 mod isolation;
+#[path = "workspace_lifecycle/logs.rs"]
+mod logs;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
 #[path = "workspace_lifecycle/route.rs"]
