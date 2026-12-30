@@ -1,0 +1,36 @@
+h358 diff scripted-both.mixes.answers.jsonl (3650 calls) against real.mixes.answers.jsonl (3621 calls): 6 kinds of difference
+  287  bind.capabilities: 4 entries -> 2
+         in: a second bind on a gateway is refused and leaves the fir | a second bind on a gateway is refused and leaves the fir | a source, an operation or a handle outside the binding a | a source, an operation or a handle outside the binding a
+  287  bind.capabilities[].candidates: absent -> true
+         in: a second bind on a gateway is refused and leaves the fir | a second bind on a gateway is refused and leaves the fir | a source, an operation or a handle outside the binding a | a source, an operation or a handle outside the binding a
+  287  bind.capabilities[].source: "derived" -> "host_records"
+         in: a second bind on a gateway is refused and leaves the fir | a second bind on a gateway is refused and leaves the fir | a source, an operation or a handle outside the binding a | a source, an operation or a handle outside the binding a
+    3  bind: the second record holds no call at this place
+         in: a hidden memory is no result and takes no place, and its | a memory under a stated caution is found and read with i | shared case 3, a fresh run behind a hide of the record: 
+   10  find: the second record holds no call at this place
+         in: a hidden memory is no result and takes no place, and its | a memory under a stated caution is found and read with i | shared case 3, a fresh run behind a hide of the record: 
+   16  read: the second record holds no call at this place
+         in: a hidden memory is no result and takes no place, and its | a memory under a stated caution is found and read with i | shared case 3, a fresh run behind a hide of the record: 
+
+h358 diff scripted-both.offer-2.answers.jsonl (390 calls) against real.offer-2.answers.jsonl (390 calls): 0 kinds of difference
+
+h358 diff scripted-both.v2dir.answers.jsonl (577 calls) against real.v2dir.answers.jsonl (577 calls): 3 kinds of difference
+   23  bind.capabilities: 4 entries -> 2
+         in: a note to the workspace answers the principal that wrote | the same sources take candidates on a binding of version | an offer on a binding of version 1 is denied though its  | a delete of one workspace's memory leaves its finds empt
+   23  bind.capabilities[].candidates: absent -> true
+         in: a note to the workspace answers the principal that wrote | the same sources take candidates on a binding of version | an offer on a binding of version 1 is denied though its  | a delete of one workspace's memory leaves its finds empt
+   23  bind.capabilities[].source: "derived" -> "host_records"
+         in: a note to the workspace answers the principal that wrote | the same sources take candidates on a binding of version | an offer on a binding of version 1 is denied though its  | a delete of one workspace's memory leaves its finds empt
+
+h358 diff scripted-both.v2dir-as-1.answers.jsonl (208 calls) against real.v2dir-as-1.answers.jsonl (208 calls): 3 kinds of difference
+   38  bind.capabilities: 4 entries -> 2
+         in: a note to the workspace answers the principal that wrote | the same sources take candidates on a binding of version | a binding that lists capture alone of the four lacks not | an offer before Bind is denied, whatever was offered bef
+   38  bind.capabilities[].candidates: absent -> true
+         in: a note to the workspace answers the principal that wrote | the same sources take candidates on a binding of version | a binding that lists capture alone of the four lacks not | an offer before Bind is denied, whatever was offered bef
+   38  bind.capabilities[].source: "derived" -> "host_records"
+         in: a note to the workspace answers the principal that wrote | the same sources take candidates on a binding of version | a binding that lists capture alone of the four lacks not | an offer before Bind is denied, whatever was offered bef
+
+h358 diff pinned.offer-1.answers.jsonl (381 calls) against pinned.offer-1-2.answers.jsonl (381 calls): 0 kinds of difference
+
+h358 diff pinned.offer-1.answers.jsonl (381 calls) against scripted-memory-1.offer-1.answers.jsonl (381 calls): 0 kinds of difference
+

@@ -1,0 +1,683 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1,
+    2
+  ],
+  "build": "50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608",
+  "host_revision": "outside-h358",
+  "cases": [
+    {
+      "name": "a second bind on a gateway is refused and leaves the first binding serving [h358: g=2 h=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a second bind on a gateway is refused and leaves the first binding serving [h358: g=1 h=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=2 g=1 h=1 j=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=1 g=2 h=1 j=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=2 g=2 h=1 j=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=1 g=1 h=2 j=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=2 g=1 h=2 j=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=1 g=2 h=2 j=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=2 g=2 h=2 j=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=1 g=1 h=1 j=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=2 g=1 h=1 j=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=1 g=2 h=1 j=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=2 g=2 h=1 j=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=1 g=1 h=2 j=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=2 g=1 h=2 j=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a source, an operation or a handle outside the binding answers denied, and the rest of the binding still serves [h358: i=1 g=2 h=2 j=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead [h358: g=2 h=1]",
+      "result": "fail",
+      "step": null,
+      "reason": "the case needs \"cautioned\" of a build, and its first accepted Bind may be of version 2, which lists `memory` and `host_records` alone"
+    },
+    {
+      "name": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead [h358: g=1 h=2]",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=2 u=1 w=1 x=1]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=1 u=2 w=1 x=1]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=2 u=2 w=1 x=1]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=1 u=1 w=2 x=1]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=2 u=1 w=2 x=1]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=1 u=2 w=2 x=1]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=2 u=2 w=2 x=1]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=1 u=1 w=1 x=2]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=2 u=1 w=1 x=2]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=1 u=2 w=1 x=2]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=2 u=2 w=1 x=2]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=1 u=1 w=2 x=2]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=2 u=1 w=2 x=2]",
+      "result": "pass"
+    },
+    {
+      "name": "workspaces mapped to the project at one directory share its memory, a second project and a workspace at an unresolved directory with no mapping keep their own, and a mapped directory that does not resolve is refused [h358: g=1 u=2 w=2 x=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record [h358: g=2 h=1]",
+      "result": "fail",
+      "step": null,
+      "reason": "the case needs \"cautioned\" of a build, and its first accepted Bind may be of version 2, which lists `memory` and `host_records` alone"
+    },
+    {
+      "name": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record [h358: g=1 h=2]",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=2 h=1 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=1 h=2 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=2 h=2 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=1 h=1 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=2 h=1 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=1 h=2 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=2 h=2 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=1 h=1 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=2 h=1 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=1 h=2 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=2 h=2 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=1 h=1 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=2 h=1 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces at one directory with no mapping each find and read their own memory alone [h358: g=1 h=2 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=2 h=1 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=1 h=2 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=2 h=2 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=1 h=1 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=2 h=1 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=1 h=2 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=2 h=2 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=1 h=1 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=2 h=1 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=1 h=2 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=2 h=2 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=1 h=1 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=2 h=1 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspaces with no directory each find and read their own memory alone [h358: g=1 h=2 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=2 h=1 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=1 h=2 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=2 h=2 j=1 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=1 h=1 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=2 h=1 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=1 h=2 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=2 h=2 j=2 i=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=1 h=1 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=2 h=1 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=1 h=2 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=2 h=2 j=1 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=1 h=1 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=2 h=1 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a workspace mapped to the project at a directory and one at that directory with no mapping each find and read their own memory alone [h358: g=1 h=2 j=2 i=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before [h358: g=2 h=1]",
+      "result": "fail",
+      "step": 21,
+      "reason": "the answer differs from the answer of \"without\""
+    },
+    {
+      "name": "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before [h358: g=1 h=2]",
+      "result": "fail",
+      "step": 21,
+      "reason": "the answer differs from the answer of \"without\""
+    },
+    {
+      "name": "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name [h358: host=2 other=1]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name [h358: host=1 other=2]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, outside a repository: a pair that a search answered ahead of a second harness's correction reads changed behind a restart and content at the pair it names, and another user at the same directory under the same session name learns of neither revision [h358: host=2 other=1]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 2, outside a repository: a pair that a search answered ahead of a second harness's correction reads changed behind a restart and content at the pair it names, and another user at the same directory under the same session name learns of neither revision [h358: host=1 other=2]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before [h358: run=2 fresh=1]",
+      "result": "fail",
+      "step": null,
+      "reason": "the case needs \"cautioned\" of a build, and its first accepted Bind may be of version 2, which lists `memory` and `host_records` alone"
+    },
+    {
+      "name": "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before [h358: run=1 fresh=2]",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "shared case 3, a fresh run behind a restriction of the record: once the record is retired, a fresh run finds nothing of it and each pair that an earlier run held reads as an unwritten key does, behind a restart of the store too [h358: run=2 fresh=1]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, a fresh run behind a restriction of the record: once the record is retired, a fresh run finds nothing of it and each pair that an earlier run held reads as an unwritten key does, behind a restart of the store too [h358: run=1 fresh=2]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record [h358: run=2 fresh=1 replay=1]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record [h358: run=1 fresh=2 replay=1]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record [h358: run=2 fresh=2 replay=1]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record [h358: run=1 fresh=1 replay=2]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record [h358: run=2 fresh=1 replay=2]",
+      "result": "pass"
+    },
+    {
+      "name": "shared case 3, replay and fresh work: the run that used the first text read it under its pair; behind the correction that pair reads changed and a fresh run finds and reads the corrected text; with the store away a Find and a Read answer unavailable and a new Bind is refused as daemon_unreachable, so a replay's input is the host's own record [h358: run=1 fresh=2 replay=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=1 r=1 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=1 r=1 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=1 r=1 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=2 r=1 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=2 r=1 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=2 r=1 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=2 r=1 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=1 r=2 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=1 r=2 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=1 r=2 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=1 r=2 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=2 r=2 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=2 r=2 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=2 r=2 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=2 r=2 w=1 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=1 r=1 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=1 r=1 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=1 r=1 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=1 r=1 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=2 r=1 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=2 r=1 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=2 r=1 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=2 r=1 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=1 r=2 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=1 r=2 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=1 r=2 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=1 r=2 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=2 r=2 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=2 r=2 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=2 r=2 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=2 r=2 w=2 v=1]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=1 r=1 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=1 r=1 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=1 r=1 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=1 r=1 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=2 r=1 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=2 r=1 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=2 r=1 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=2 r=1 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=1 r=2 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=1 r=2 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=1 r=2 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=1 r=2 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=2 r=2 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=2 r=2 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=2 r=2 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=2 r=2 w=1 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=1 r=1 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=1 r=1 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=1 r=1 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=1 r=1 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=2 r=1 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=2 r=1 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=2 r=1 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=2 r=1 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=1 r=2 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=1 r=2 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=1 r=2 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=2 n=1 r=2 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=1 n=2 r=2 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=2 f=1 n=2 r=2 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "a store that is down answers unavailable to find and read, and a new bind cannot reach it [h358: g=1 f=2 n=2 r=2 w=2 v=2]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspace ids that read alike and differ in bytes are two workspaces, each of which finds its own memory alone [h358: g=2 h=1]",
+      "result": "pass"
+    },
+    {
+      "name": "two workspace ids that read alike and differ in bytes are two workspaces, each of which finds its own memory alone [h358: g=1 h=2]",
+      "result": "pass"
+    }
+  ],
+  "not_served": [
+    {
+      "case": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead [h358: g=1 h=2]",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record [h358: g=1 h=2]",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before [h358: run=1 fresh=2]",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    }
+  ],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

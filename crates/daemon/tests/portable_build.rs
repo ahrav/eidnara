@@ -28,6 +28,8 @@ mod data_root;
 mod gateway_process;
 #[path = "portable_build/host_records.rs"]
 mod host_records;
+#[path = "portable_build/outside_h358.rs"]
+mod outside_h358;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 #[path = "portable_build/shared_cases.rs"]
