@@ -4670,7 +4670,7 @@ fn apply_once(
     timings.seed_or_sync = elapsed_ms(seed_or_sync_started_at);
     timings.store_cache_state = transform_snapshot.timings.cache_state_ms;
     let tag_hydration_started_at = Instant::now();
-    let baseline_tag_rows = load_window_tags(store, req, &projection)?;
+    let baseline_tag_rows = load_window_tags(store, req, &projection, None)?;
     let mut tag_rows = Arc::clone(&baseline_tag_rows);
     timings.store_tags = elapsed_ms(tag_hydration_started_at);
     timings.store_temporal = transform_snapshot.timings.temporal_ms;
@@ -9341,11 +9341,13 @@ fn load_window_tags(
     store: &MemoryStore,
     req: &TransformIngress<'_>,
     projection: &FlatProjection,
+    carried: Option<&str>,
 ) -> Result<Arc<[Arc<TagRow>]>, TransformError> {
     let message_ids = req
         .messages
         .iter()
         .map(|message| message.mid.as_str())
+        .chain(carried)
         .collect::<BTreeSet<_>>();
     let tool_call_ids = projection
         .blocks
@@ -30967,7 +30969,8 @@ pub(crate) mod tests {
             assert!(memo.frontier > 0);
             let projection = project_messages(&request.messages).unwrap();
             let rows =
-                load_window_tags(&s, &TransformIngress::original(&request), &projection).unwrap();
+                load_window_tags(&s, &TransformIngress::original(&request), &projection, None)
+                    .unwrap();
             assert!(rows.iter().any(|row| row.block_id.starts_with("outside-")));
             let frozen = frozen_red_targets(&s.load(session).unwrap().core);
             let tagged = mint_tagged_ids(&projection, &rows);
@@ -31102,7 +31105,8 @@ pub(crate) mod tests {
         for protected_tags in [0, 1, 2, 3, 5, 8, 40, 100] {
             request.protected_tags = protected_tags;
             let window =
-                load_window_tags(&s, &TransformIngress::original(&request), &projection).unwrap();
+                load_window_tags(&s, &TransformIngress::original(&request), &projection, None)
+                    .unwrap();
             if protected_tags < 5 {
                 assert!(window.len() < full.len(), "{protected_tags}: {window:?}");
             }
