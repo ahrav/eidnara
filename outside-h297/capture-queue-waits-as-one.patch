@@ -1,0 +1,120 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 63dedace0..539d5758f 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -28456,6 +28456,42 @@ mod tests {
+         assert_eq!(unread["oldest_unread_at_ms"].as_i64(), queued, "{unread}");
+     }
+ 
++    /// A provider that gave a queue's extraction no answer is not asked again for a message that was typed since. A queue
++    /// that counts the wait by each source's own dispatches, as it did, gives the second message out at once and fails here.
++    #[tokio::test]
++    async fn a_new_message_waits_behind_an_extraction_that_the_provider_did_not_answer() {
++        let state = Arc::new(ProducerState::default());
++        let (handler, _store, _dir, project) =
++            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
++        handler.bind_route(test_route(7), capture_binding(&project, "pi"));
++        let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","messages":[{"id":id,"role":"user","text":text}]});
++        let next = json!({"method":"memory.capture.next","session_id":"ses"});
++        let first = capture("u1", "Use port 4321 for staging.");
++        let taken = tool_body(handler.handle_memory_capture(test_route(7), &first).await);
++        assert_eq!(taken["state"], "accepted");
++        let work = tool_body(
++            handler
++                .handle_native_capture_next(test_route(7), &next)
++                .await,
++        );
++        assert_eq!(work["state"], "work", "{work}");
++        let unanswered = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"error":"provider_unavailable"});
++        tool_body(
++            handler
++                .handle_native_capture_submit(test_route(7), &unanswered)
++                .await,
++        );
++        let second = capture("u2", "Use port 8765 for production.");
++        let taken = tool_body(handler.handle_memory_capture(test_route(7), &second).await);
++        assert_eq!(taken["state"], "accepted");
++        let waiting = tool_body(
++            handler
++                .handle_native_capture_next(test_route(7), &next)
++                .await,
++        );
++        assert_eq!(waiting["state"], "pending", "{waiting}");
++    }
++
+     /// A provider that cannot be asked costs a source none of its attempts, so only its age ends it. The answer dates the queue that was asked for, and no other project's.
+     #[tokio::test]
+     async fn a_call_that_reached_no_model_is_answered_with_the_age_of_its_queue() {
+diff --git a/crates/daemon/src/memory_capture/native.rs b/crates/daemon/src/memory_capture/native.rs
+index f33aac76c..f19a41983 100644
+--- a/crates/daemon/src/memory_capture/native.rs
++++ b/crates/daemon/src/memory_capture/native.rs
+@@ -33,6 +33,10 @@ pub(crate) struct NativeCaptureState {
+     readings: super::reading::Readings,
+     /// The sources whose last extractions got no answer.
+     unanswered: unanswered::Unanswered,
++    /// The queues whose last extraction got no answer from the provider: how many in a row, and when the queue's next
++    /// work may be claimed. A source's own wait is counted by its own dispatches, and each typed message is a new source,
++    /// so without this a provider that refuses is asked again with every turn for as long as the user types.
++    quiet: HashMap<LeaseKey, (u32, Instant)>,
+     /// The rejected memories users have stated again, oldest first, until the
+     /// session where one was said ends a drain.
+     repeats: std::collections::VecDeque<RejectedRepeat>,
+@@ -657,6 +661,15 @@ impl HandlerCore {
+                 return state
+                     .end_of_drain((&key, &session, is_unattended), json!({"state":"pending"}));
+             }
++            // The provider gave the queue's last extraction no answer: its next work waits, whatever is new in it.
++            if state
++                .quiet
++                .get(&key)
++                .is_some_and(|(_, until)| *until > Instant::now())
++            {
++                return state
++                    .end_of_drain((&key, &session, is_unattended), json!({"state":"pending"}));
++            }
+             state.leases.insert(
+                 key.clone(),
+                 NativeLease {
+@@ -1558,6 +1571,9 @@ impl CaptureWork {
+             {
+                 return respond(json!({"state":"store_failed"}));
+             }
++            if error == "provider_unavailable" {
++                self.quieten_queue();
++            }
+             let mut answer = json!({"state":"pending"});
+             // Such a failure abandons no source, so its text is kept and tried again until it expires.
+             if error == "provider_unavailable" {
+@@ -1570,6 +1586,10 @@ impl CaptureWork {
+         match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements) {
+             Ok(answered) => {
+                 self.end_doubtful_rests(&answered, now);
++                let key = (self.project(), self.binding.harness.clone());
++                let mut state = self.native.lock().expect("native capture leases mutex");
++                state.quiet.remove(&key);
++                drop(state);
+                 respond(json!({"state":"processed"}))
+             }
+             Err(code) => {
+@@ -1582,6 +1602,20 @@ impl CaptureWork {
+         }
+     }
+ 
++    /// The queue's next work waits behind an extraction that the provider did not answer: two seconds, doubled for each
++    /// further one in a row, up to the longest wait of a source ([`MAX_CAPTURE_RETRY_WAIT_MS`]). An answer ends it.
++    ///
++    /// [`MAX_CAPTURE_RETRY_WAIT_MS`]: memory_store::memory_capture::MAX_CAPTURE_RETRY_WAIT_MS
++    fn quieten_queue(&self) {
++        let key = (self.project(), self.binding.harness.clone());
++        let mut state = self.native.lock().expect("native capture leases mutex");
++        let in_a_row = state.quiet.get(&key).map_or(0, |(count, _)| *count) + 1;
++        let wait_ms = (2_000_i64 << (in_a_row - 1).min(6))
++            .min(memory_store::memory_capture::MAX_CAPTURE_RETRY_WAIT_MS);
++        let until = Instant::now() + Duration::from_millis(wait_ms.unsigned_abs());
++        state.quiet.insert(key, (in_a_row, until));
++    }
++
+     /// Moves the stage of each of `jobs`, whose extraction got no answer, and pauses those of them that rest now
+     /// ([`unanswered`]).
+     fn rest_behind_silence(&self, jobs: &[CaptureJob], now: i64) -> Result<(), MemoryStoreError> {

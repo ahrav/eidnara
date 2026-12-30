@@ -3,8 +3,10 @@
 Campaign eid-1, 29 and 30 December 2026, default branch at `5bab9f454d4b`, host x86_64, release build of
 `direct_host_fixture` with the pinned harness closures (Pi 1.10.0 under Node 24.24.0, OpenCode 1.19.6), Bun 1.3.14.
 Every text is made up and no request left the host. These files drove the runs behind the requests
-`OUTSIDE-explore-*` of this seat. They are a measurement's tools: no ticket lands them. The three commits ahead of
-this directory on the branch are the prototype that the runs measured.
+`OUTSIDE-explore-*` of this seat. They are a measurement's tools: no ticket lands them. The prototype that the runs
+measured is four commits of this branch (`f59800032`, `8c061cdfc`, `ed0fa7e47`, `adfe55be2`, under
+`crates/host-runtime/src/model_execution/`) and one patch that is no commit, `capture-queue-waits-as-one.patch` in
+this directory, with which 14 of the daemon's unit tests of capture's rests fail.
 
 ## The programs
 
@@ -27,7 +29,7 @@ this directory on the branch are the prototype that the runs measured.
   summary is refused, three such sessions, and 560 rules typed while capture's calls are refused.
 - `run-one.sh`, `launch.sh`, `kill-run.sh`, `wave1.sh`, `wave2.sh`, `wave3.sh`: one run with a meter, a temporary
   directory and a data root of its own; its start in the background; its end; the three sets of cells.
-- `table.ts`, `pressure-table.sh`: one row a run from its records. `archive.sh`: the records packed into
+- `table.ts`, `final-table.sh`, `pressure-table.sh`: one row a run from its records. `archive.sh`: the records packed into
   `~/research/outside/runs/`.
 
 The paths in these files are the seat's scratch paths and have to be changed to run them.
@@ -36,8 +38,10 @@ The paths in these files are the seat's scratch paths and have to be changed to 
 
 `fixture-tip` is the default branch at `5bab9f454d4b`. `fixture-proto` is the first prototype commit (one breaker at
 the supervisor), `fixture-proto2` the first two (the breaker, and a Pi child that sends its request once), and
-`fixture-proto3` all three (a paused run carries the refused run's own failure). Runs named `*-p-*` used
-`fixture-proto`, `*-q-*` `fixture-proto2`, `*-r-*` `fixture-proto3`, and every other run the default branch.
+`fixture-proto3` all three (a paused run carries the refused run's own failure), and `fixture-proto4` those and the
+patch. Runs named `*-p-*` used `fixture-proto`, `*-q-*` `fixture-proto2`, `*-r-*` `fixture-proto3`, `*-s-*`
+`fixture-proto4`, and every other run the default branch. The commit `adfe55be2` (the breaker's key holds the model)
+was tested by its unit tests and ran in no cell.
 
 ## Limits
 
