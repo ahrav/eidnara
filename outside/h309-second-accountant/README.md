@@ -10,6 +10,7 @@ the runs that lay the two side by side.
 | --- | --- |
 | `accountant.ts` | The second accountant: the scores and the report's table from `records/` and a labels file. It imports nothing of the repository. It stood on the remote (commit `56e23451b`) before the seat opened the scorer's source, and has not changed since. |
 | `fuzz.ts`, `fuzz-loop.sh` | A generator of runs inside the document's form, and the loop that scores each with `eval_runner compare-score`, writes its report with `compare-report` and lays the accountant beside both. |
+| `fuzz-bounds.ts`, `fuzz-bounds-loop.sh` | Bounds drawn at the figures of a generated run (equal to one, a step beside it, a difference of two), and the loop that lays the scorer's verdicts beside the accountant's. |
 | `run-compare.ts`, `world.ts` | One whole scripted run through the repository's driver with an invented workflow, labels and bounds of the seat's own, and a ledger of every request and answer at the model's boundary. |
 | `from-ledger.ts` | The run's records made a second time from that ledger and the keyed arms' logs. |
 | `from-opencode-db.ts` | The same from the files that a run keeps by itself: OpenCode's own session store and the keyed log; with `--books`, the files that the seat's prototype of the driver keeps too. |

@@ -25,6 +25,8 @@ Ran 14 tests across 1 file. [266.42s]
 
 Twelve tests pass, among them the scores "as worked out ahead of the run", the cell's agreement, the arm with memory turned off, the turn stopped at its deadline, and that no process is left. The one that fails does so at the one line that states the reading the third prototype replaces; the skipped one is the prerequisites' test, which skips where the suite runs. A ticket that takes the third prototype changes that line to what the stage now holds (the statements that memory serves to a block, and the search's results). The log stands in `outside/h309-second-accountant/run-r8/tables/`.
 
+I then made that change on my branch (commit `63ffa2e75`: the line expects the statements that memory serves to a block, and the document's paragraph on the stages says what retrieval and selection hold under Eidnara) and ran the test again: 13 pass, 1 skip, 0 fail, 309 `expect()` calls, 263 s.
+
 **The count with all three kept files.** The prototypes leave three files under `results/<arm>/`: `calls.jsonl`, `readings.jsonl` and `captures.jsonl` (the read behind capture as it came, each statement with `visible` or `labeled`). A whole run of my workflow with them (`run-r10`, 04:57 UTC on 30 December, 225 s, 151 calls at the model's boundary), made again from the run's own files alone (`from-opencode-db.ts --books`) and scored by the second accountant:
 
 | the report's 96 cells from the run's own files | equal | not computable |
