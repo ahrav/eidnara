@@ -85,11 +85,18 @@ async fn two_data_roots_with_one_workspace_id_are_told_apart_by_the_root_of_each
     assert_eq!(told[0], told[1], "a line differs in more than its root");
 }
 
+/// Makes `directory` and what is missing above it, closed to other users.
+fn private_dirs(directory: &Path) {
+    let mut private = std::fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
+    private.recursive(true).create(directory).unwrap();
+}
+
 /// A root whose path holds a line feed leaves the line one line, with `?` in its place, as the refusal of such a root has
 /// it, and one that a link leads to is named by its own path. Where a directory above the root is refused, the refusal
-/// names that directory alone, so the line names the root behind it; where the root itself is, however it is spelled, the
-/// refusal has named it. A directory that the caller gave and whose path holds the root's with a colon behind it is no such
-/// refusal.
+/// names that directory alone, so the line names the root behind it; where the root itself is, by its mode or by a denied
+/// open and however it is spelled, the refusal has named it. A directory that the caller gave and whose path holds the
+/// root's with a colon behind it is no such refusal.
 #[test]
 fn a_line_stays_one_line_and_names_a_root_that_its_refusal_does_not() {
     let scratch = private_dir();
@@ -132,6 +139,33 @@ fn a_line_stays_one_line_and_names_a_root_that_its_refusal_does_not() {
         format!("{insecure}; data root: {}", below.display()),
     );
     ends(&open.join(""), insecure);
+
+    // The default root, by the variable's absence, below a home directory of the test's own.
+    let default = scratch.join(".local/share");
+    private_dirs(&default);
+    let mut unnamed = show_command(&plain, &WORKSPACE);
+    unnamed.env_remove("XDG_DATA_HOME").env("HOME", &scratch);
+    let (_, _, line) = ended_under(&default, unnamed);
+    assert_eq!(line, format!("eidnara-host workspace: {unreachable}\n"));
+
+    // The superuser opens a directory of mode 0000 all the same.
+    if !rustix::process::geteuid().is_root() {
+        let closed = scratch.join("closed");
+        let within = closed.join("data");
+        private_dirs(&within);
+        let set = |mode| {
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        set(0o000);
+        let lines = [&closed, &within].map(|root| ended(show_command(root, &WORKSPACE)).2);
+        set(0o700);
+        let denied = format!(
+            "eidnara-host workspace: instance open_component failed for {}: Permission denied (os error 13); nothing was written",
+            closed.display()
+        );
+        let named = format!("{denied}; data root: {}\n", within.display());
+        assert_eq!(lines, [format!("{denied}\n"), named]);
+    }
 
     let given = checkout.join("api");
     let given = given.to_str().unwrap();

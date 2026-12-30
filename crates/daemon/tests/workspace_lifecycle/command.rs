@@ -1012,6 +1012,7 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
+        assert!(!stderr.contains("data root: "), "{args:?}: {stderr}");
     }
     let made = std::fs::read_dir(root.path()).unwrap().count();
     assert_eq!(made, 0, "a usage error lays nothing under the data root");

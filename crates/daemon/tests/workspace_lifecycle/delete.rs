@@ -1560,7 +1560,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
             let reason = reason.replace("delete-memory", act);
             let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
             assert!(stderr.starts_with(&said), "{act} {args:?}: {stderr}");
-            assert!(!stderr.contains("zebrine"), "{stderr}");
+            assert!(
+                !stderr.contains("zebrine") && !stderr.contains("data root: "),
+                "{stderr}"
+            );
         }
     }
 }

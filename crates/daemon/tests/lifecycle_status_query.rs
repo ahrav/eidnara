@@ -393,6 +393,17 @@ fn run_with(root: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, Value, Du
     (output.status.code().expect("exit code"), value, elapsed)
 }
 
+/// `root` as a result names it: by the real path of the temporary directory that holds it. The root need not stand.
+fn named(root: &Path) -> Value {
+    let above = root
+        .parent()
+        .and_then(|above| std::fs::canonicalize(above).ok());
+    let root = above
+        .expect("a directory")
+        .join(root.file_name().expect("a name"));
+    root.to_str().expect("a UTF-8 root").into()
+}
+
 /// `probed`, the result of `probe` under `root`, as `status` gives it: beside its nine members `data_root`, which the
 /// readers of a probe's result refuse.
 fn with_root(root: &Path, mut probed: Value) -> Value {
@@ -400,8 +411,7 @@ fn with_root(root: &Path, mut probed: Value) -> Value {
     let held: Vec<&str> = members.keys().map(String::as_str).collect();
     #[rustfmt::skip]
     assert_eq!(held, ["checks", "command", "effects", "ok", "reason", "remediation", "schema", "state", "versions"]);
-    let root = root.to_str().expect("a UTF-8 root");
-    members.insert("data_root".to_owned(), root.into());
+    members.insert("data_root".to_owned(), named(root));
     probed
 }
 
@@ -2030,7 +2040,7 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
             .as_object_mut()
             .expect("an object")
             .remove("data_root");
-        assert_eq!(root, host.root.path().to_str().map(Value::from));
+        assert_eq!(root, Some(named(host.root.path())));
         (code, result)
     };
     let refused = fixture_block("kernel_commit_refused_for_storage");

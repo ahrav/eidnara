@@ -1,4 +1,7 @@
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { describe, expect, mock, onTestFinished, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import {
     type DaemonReason,
@@ -171,12 +174,20 @@ describe("daemon command contract", () => {
             expect(h.stderr).toEqual([]);
             return h.stdout.join("\n");
         };
-        const given = { XDG_DATA_HOME: "/srv/customer-b", HOME: "/home/u" };
-        // The first of these is the case that matters: the variable is left out.
+        const scratch = realpathSync(mkdtempSync(join(tmpdir(), "status-root-")));
+        onTestFinished(() => rmSync(scratch, { recursive: true, force: true }));
+        // The home directory is named through a link, and the root by the directory behind it.
+        mkdirSync(join(scratch, "home"));
+        symlinkSync("home", join(scratch, "linked"));
+        const HOME = join(scratch, "linked");
+        const given = { XDG_DATA_HOME: join(scratch, "b"), HOME };
+        const spelled = (name: string) => ({ ...given, XDG_DATA_HOME: `${scratch}/${name}` });
+        // The first of these is the case that matters: the variable is left out. The last two are two roots.
         for (const [env, root] of [
-            [{ HOME: "/home/u" }, "/home/u/.local/share"],
-            [given, "/srv/customer-b"],
-            [{ ...given, XDG_DATA_HOME: "/srv/a\n\u001b[2Kb" }, "/srv/a\\u000a\\u001b[2Kb"],
+            [{ HOME }, `${scratch}/home/.local/share`],
+            [given, `${scratch}/b`],
+            [spelled("a\n\u001b[2Kb"), `${scratch}/a\\n\\u001b[2Kb`],
+            [spelled("a\\n\\u001b[2Kb"), `${scratch}/a\\\\n\\\\u001b[2Kb`],
         ] as const) {
             for (const end of [ends.running, ends.stopped]) {
                 const lines = (await shown(env, ["status"], end)).split("\n");
@@ -191,7 +202,7 @@ describe("daemon command contract", () => {
             expect(await shown(given, [action])).not.toContain("Data root");
         }
         // Where no root resolves there is none to name.
-        for (const env of [{ HOME: "relative" }, { ...given, XDG_DATA_HOME: "/srv/a/../b" }]) {
+        for (const env of [{ HOME: "relative" }, spelled("a/../b")]) {
             expect(await shown(env, ["status"])).not.toContain("Data root");
         }
     });

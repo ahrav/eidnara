@@ -3994,6 +3994,7 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
     let root = tempfile::tempdir().expect("root");
     let (_home, janitor) = daemon_under_home(root.path());
     let above = janitor.root.parent().expect("a parent");
+    let above = std::fs::canonicalize(above).expect("its real path");
     let above = above.to_str().expect("the fixture's path is UTF-8");
     let serves = (true, "running", "healthy");
     let fresh = (false, "stopped", "not_running");
@@ -4136,10 +4137,11 @@ fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory
     let start = ["start", "--payload-dir", payload];
     assert_result(&launch(&home, &start), "start", true, "running", "started");
     let incumbent = daemon_id(&janitor.root);
+    let resolved = std::fs::canonicalize(&janitor.root).expect("the root's real path");
     for spelled in [&home, &disk] {
         let status = launch(spelled, &["status"]);
         assert_result(&status, "status", true, "running", "healthy");
-        assert_eq!(status["data_root"], janitor.root.to_str().expect("UTF-8"));
+        assert_eq!(status["data_root"], resolved.to_str().expect("UTF-8"));
         let again = launch(spelled, &start);
         assert_result(&again, "start", true, "running", "already_running");
     }
@@ -4752,6 +4754,8 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
          eidnara-host serve: host runtime exited with an error\n"
     );
 
+    let resolved = std::fs::canonicalize(&data).expect("the root's real path");
+    let resolved = resolved.to_str().expect("UTF-8");
     let others_write = OthersWrite::start(root.path());
     let mut lines = std::collections::BTreeSet::new();
     for (command, answered) in [
@@ -4763,7 +4767,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     ] {
         let refused = run(&data, &[command]);
         assert_insecure_root(&refused, answered, root.path());
-        let named = (command == "status").then(|| Value::from(data.to_str().expect("UTF-8")));
+        let named = (command == "status").then(|| Value::from(resolved));
         assert_eq!(refused.json().get("data_root"), named.as_ref(), "{command}");
         lines.insert(refused.stderr);
     }
@@ -4789,7 +4793,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
         .lines()
         .find(|line| line.contains(r#""outcome":"bound""#));
     let bound: Value = serde_json::from_str(bound.expect("the second Bind's line")).expect("JSON");
-    assert_eq!(bound["data_root"], data.to_str().expect("UTF-8"), "{log}");
+    assert_eq!(bound["data_root"], resolved, "{log}");
     assert_eq!(daemon_id(&data), incumbent, "the daemon was replaced");
     let stopped = run(&data, &["stop"]);
     assert_result(&stopped.json(), "stop", true, "stopped", "stopped");

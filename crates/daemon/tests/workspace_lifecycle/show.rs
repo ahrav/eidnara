@@ -590,6 +590,7 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
         let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{stderr}");
+        assert!(!stderr.contains("data root: "), "{stderr}");
     }
     let (longest, deepest) = ("w".repeat(256), "/d".repeat(2048));
     let unreached = show_in(root, &["--workspace", &longest]);

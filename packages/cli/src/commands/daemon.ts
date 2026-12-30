@@ -1,5 +1,5 @@
 import { parse } from "node:path";
-import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
+import { shownFilePath, shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import { bedrockEndpointReport, NOT_SHOWN } from "@eidnara/opencode/shared/bedrock";
 import { captureQueueLines } from "@eidnara/opencode/shared/capture-queue";
 import {
@@ -450,9 +450,11 @@ export async function runDaemonCommand(
             doctor || kept
                 ? bedrockEndpointReport(redacted.bedrock_endpoint, dependencies.env)
                 : undefined;
+        // For a person at this terminal, who has to tell one root from another: the path in full, where `redactResult` masks
+        // it. It stands wherever a root resolves, also one that a later check refuses, and is no part of the result.
         const root =
             parsed.action === "status" ? resolveLifecycleDataRoot(dependencies.env) : undefined;
-        const dataRoot = root?.ok ? shownPlainText(root.root, Number.POSITIVE_INFINITY) : undefined;
+        const dataRoot = root?.ok ? shownFilePath(root.root, Number.POSITIVE_INFINITY) : undefined;
         const lines = [renderDaemonHuman(redacted, obstacle, dataRoot)];
         if (kept) {
             lines.push(
