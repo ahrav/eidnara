@@ -1779,6 +1779,11 @@ mod twins_h343 {
             let (text, why) = (prose("same", 12), prose("samewhy", 12));
             let stand = || (published(&daemon, &text), published(&daemon, &why));
             let waits = pending("claim_artifacts");
+            // Four rows are published, two a workspace; the hold pins the two that stood when it was taken.
+            let pinned = "SELECT COUNT(*) FROM capture_pin_refs WHERE released_at IS NULL";
+            let live = "SELECT COUNT(*) FROM evidence_meta WHERE invalidated_commit_seq IS NULL";
+            let rows = [pinned, live].map(|sql| count(daemon.data_home(), sql));
+            assert_eq!(rows, [if held { 2 } else { 0 }, 4]);
 
             // Ours erases first. Its own rows are in the hold, and the other workspace's live rows name the files.
             write(&daemon, "erase-ours", vec![erase("ours")]).await;
