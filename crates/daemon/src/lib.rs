@@ -416,7 +416,12 @@ impl RouteBindings {
         }
     }
 
-    fn is_archived(&self, digest: &str) -> bool {
+    /// When the project `digest` was restored last.
+    pub(crate) fn restored_at_ms(&self, digest: &str) -> Option<i64> {
+        (self.archives.get(digest))?.restored_at_ms()
+    }
+
+    pub(crate) fn is_archived(&self, digest: &str) -> bool {
         (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
     }
 
@@ -4860,6 +4865,7 @@ impl HandlerCore {
                                 switched: memory_reviewer::worker::SwitchedReview::through(
                                     review_producers,
                                     capture_consent,
+                                    Arc::clone(&bindings),
                                     review_reads,
                                     memory_by_root,
                                     Some(claims_published),
@@ -17002,6 +17008,7 @@ impl HandlerCore {
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,
+                "kernel.project.export" => self.handle_kernel_project_export(entry, request).await,
                 "kernel.commit" => {
                     self.handle_kernel_commit(channel, request, entry.runner)
                         .await
