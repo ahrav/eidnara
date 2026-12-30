@@ -185,6 +185,8 @@ pub struct KernelStore {
     /// The ids of the ingestion reservations whose removal did not commit, which the next artifact write owes. A batch
     /// owes its own from their commit on, under the writer lock; ahead of an artifact write no ingest holds one.
     pub(super) owed_reservations: Mutex<std::collections::BTreeSet<String>>,
+    /// Where [`KernelStore::reclaim_ended`] stands.
+    pub(super) ended_artifacts: Mutex<crate::cas::gc::EndedArtifacts>,
     /// Artifacts that reached the staging step on this store. A refusal decided before
     /// admission leaves the count unchanged, which is what a test observes to show that no
     /// temporary file was ever created for it.
@@ -565,6 +567,7 @@ impl KernelStore {
             cas_latch: std::sync::OnceLock::new(),
             commit_refusals: crate::commit_refusal::CommitRefusals::default(),
             owed_reservations: Mutex::default(),
+            ended_artifacts: Mutex::default(),
             #[cfg(feature = "test-support")]
             staged_artifacts: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
@@ -890,6 +893,9 @@ impl KernelStore {
     /// Returns [`KernelError::Deadline`] when `deadline` passed ahead of the checkpoint and [`KernelError::Io`] when
     /// it could not run.
     pub fn checkpoint_truncate(&self, deadline: Instant) -> Result<bool, KernelError> {
+        #[cfg(feature = "test-support")]
+        self.storage_step(crate::ArtifactStorageStep::LogTruncate)
+            .map_err(|_| KernelError::Io)?;
         let writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
         let held_back: bool = writer
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))

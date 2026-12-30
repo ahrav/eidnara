@@ -1,5 +1,5 @@
 //!
-//! Each run uses a private per-run `OPENCODE_DB`, inline zero-tool-agent config, disabled project config, the ModelExecution-child guard, and a stdin prompt; it never accesses the user's database or project-controlled config.
+//! Each run uses a private per-run `OPENCODE_DB`, inline zero-tool-agent config, disabled project config, the ModelExecution-child guard, and a stdin prompt; it never accesses the user's database.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -274,18 +274,18 @@ async fn run_opencode(
         Ok(credentials) => credentials,
         Err(terminal) => return terminal,
     };
-    let mut create = std::pin::pin!(PrivateDir::create_async(
+    let mut create = std::pin::pin!(PrivateDir::create_with_own_work_dir_async(
         state_root.clone(),
         "model_execution-opencode"
     ));
-    let dir = match subprocess::race_setup(&cancel, setup_deadline, &mut create).await {
-        Ok(Ok(dir)) => dir,
+    let made = match subprocess::race_setup(&cancel, setup_deadline, &mut create).await {
+        Ok(Ok(made)) => made,
         Ok(Err(err)) => return subprocess::spawn_failure(Harness::OpenCode, &err),
         Err(abort) => {
             // The in-flight creation gets a grace period to return its directory for cleanup.
             // A creation still pending after the grace is reported as unproven cleanup; its `Drop` removes the directory best-effort.
             let cleanup = match tokio::time::timeout(limits.termination_grace, &mut create).await {
-                Ok(Ok(dir)) => subprocess::bounded_cleanup(dir, limits.termination_grace).await,
+                Ok(Ok(made)) => subprocess::bounded_cleanup(made.0, limits.termination_grace).await,
                 Ok(Err(_)) => Ok(()),
                 Err(_) => Err(subprocess::cleanup_unproven()),
             };
@@ -295,6 +295,7 @@ async fn run_opencode(
             );
         }
     };
+    let (dir, working_dir, held) = made;
     // The subprocess receives only the budget remaining after setup, so setup plus execution stay within one `run_timeout`.
     let remaining = setup_deadline.saturating_duration_since(tokio::time::Instant::now());
     if remaining.is_zero() {
@@ -327,7 +328,7 @@ async fn run_opencode(
         OsString::from("OPENCODE_CONFIG_CONTENT"),
         OsString::from(config_content),
     ));
-    // `OpenCodeBackend` never reads project configuration, `.opencode/` directories, or local rule files.
+    // The flag ends OpenCode's own reading of a project's configuration, `.opencode/` directories and local rule files. A second loader of 1.19.6 passes it over: it imports the plugins that `opencode.json` or `.opencode/` name in the working directory, where no other run has left anything, and in the directories above it.
     child_env.push((
         OsString::from("OPENCODE_DISABLE_PROJECT_CONFIG"),
         OsString::from("1"),
@@ -364,13 +365,15 @@ async fn run_opencode(
         executable: executable_node.path().to_path_buf(),
         args,
         env: child_env,
-        working_dir: dir.path().to_path_buf(),
+        // OpenCode names its working directory in the system text, ahead of the cache point, so a run that no other one overlaps starts in the state root's one working directory.
+        working_dir,
         stdin: Zeroizing::new(request.prompt.clone().into_bytes()),
         // The closure directory descriptor is absent because no argument references it.
         // The harness receives a rename-immune handle for writing into the validated closure tree.
         inherit_fds: vec![executable_node.inherited_fd()],
         state_root,
-        rlimits: Vec::new(),
+        // The shared working directory outlives the run, so a crashing child writes no core file with the run's text there.
+        rlimits: vec![(rustix::process::Resource::Core, 0)],
     };
 
     if let Err(terminal) =
@@ -381,6 +384,8 @@ async fn run_opencode(
             subprocess::bounded_cleanup(dir, limits.termination_grace).await,
         );
     }
+    // The lock on the shared directory stays with this process wherever the child is not proven gone: behind an end that is not confirmed, behind a spawn error of that kind, and where this future is dropped or panics from here on. Nothing empties the directory under what survives the run, and every later OpenCode run of this process starts in its private directory.
+    let mut held = std::mem::ManuallyDrop::new(held);
     // The OpenCode CLI closes its streams and exits when the run finishes, so EOF and the drain grace bound the tail without a terminal probe.
     let result = match subprocess::run_with_child_release(
         spec,
@@ -393,12 +398,17 @@ async fn run_opencode(
     {
         Ok(result) => result,
         Err(err) => {
+            if !subprocess::spawn_error_residue(&err).0 {
+                drop(held.take());
+            }
             return subprocess::merge_cleanup(
                 subprocess::spawn_failure(Harness::OpenCode, &err),
                 subprocess::bounded_cleanup(dir, limits.termination_grace).await,
             );
         }
     };
+    let gone = result.end != subprocess::SubprocessEnd::TeardownUnconfirmed;
+    let held = if gone { held.take() } else { None };
 
     // `finalize` trusts a transcript only after a clean end and maps every abnormal end to one canonical failure regardless of printed output.
     let parsed = subprocess::parse_clean_transcript(&result, &events, |stdout| {
@@ -408,7 +418,9 @@ async fn run_opencode(
     if let Some((_, Some(usage))) = &failure {
         events.emit(BackendEvent::ReportedUsage(*usage));
     }
+    let run_dir = dir.path().to_path_buf();
     let cleanup = subprocess::bounded_cleanup(dir, limits.termination_grace).await;
+    let cleanup = cleanup.and(subprocess::leave_work_dir(held, run_dir, &limits).await);
     match failure {
         Some((error, _)) => subprocess::settle(
             Harness::OpenCode,

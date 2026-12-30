@@ -6,7 +6,8 @@
 //! consumes an attempt; a retryable failure returns the row to pending under
 //! the same episode; exhaustion, an expired deadline, or a terminal failure
 //! records a stop reason that holds the row until an explicit authorization
-//! reference opens a new episode. Reopening the projection never replenishes
+//! reference opens a new episode or the occurrence's tombstone makes the row
+//! obsolete. Reopening the projection never replenishes
 //! attempts, renews an episode, or grants authorization. Every function runs
 //! inside the caller's transaction and names identities, never payload text.
 
