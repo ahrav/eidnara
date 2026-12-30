@@ -15,7 +15,8 @@ The method: two scripted sessions that differ in nothing but those bytes, and ev
   value, under a noise mask made of several runs of one input.
 - `batch.sh` and `table.sh` play and tabulate the pairs of one harness: equal sizes, changed sizes, the tool
   unlisted, and a further step behind the answer. `sizes.sh`, `doors.sh`, `kinds.sh` and `random.sh` play the
-  pairs on a size, on the doors behind the answer, on kinds of content at one length, and random texts.
+  pairs on a size, on the doors behind the answer, on kinds of content at one length, and random texts; `after.sh`
+  goes on behind the last pass with a status, a to-do list, a wrapup, a flush and a second daemon over the root.
 - `stats.awk` says how well a stored size tells a list of texts apart.
 - `tables/` holds what the runs gave on 30 December 2026 on an x86_64 host of 96 cores, debug builds: `table-tip.tsv`
   and `table-head.tsv` (the default branch's tip `6bfd10abc` and this branch's head), the size, door and kind

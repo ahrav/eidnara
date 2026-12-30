@@ -1,0 +1,12 @@
+pi	QA1	QB	0 keys	0 prompt lines
+pi	QA1	QT	0 keys	0 prompt lines
+pi	QUA1	QUB	47 keys	2 prompt lines
+pi	QUA1	QUT	2 keys	0 prompt lines
+opencode	QA1	QB	0 keys	0 prompt lines
+opencode	QA1	QT	0 keys	0 prompt lines
+opencode	QUA1	QUB	57 keys	2 prompt lines
+opencode	QUA1	QUT	2 keys	0 prompt lines
+daemon-test	QA1	QB	0 keys	0 prompt lines
+daemon-test	QA1	QT	0 keys	0 prompt lines
+daemon-test	QUA1	QUB	13 keys	2 prompt lines
+daemon-test	QUA1	QUT	2 keys	0 prompt lines
