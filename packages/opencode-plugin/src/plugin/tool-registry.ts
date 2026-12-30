@@ -26,6 +26,8 @@ export function getCompactionOffRemovedToolIds(): readonly string[] {
 export function createToolRegistry(args: {
     /** The directory that `pluginConfig` is the load of. */
     directory: string;
+    /** The directory of each session, by its id, that OpenCode has named. */
+    named: ReadonlyMap<string, string>;
     pluginConfig: EidnaraPluginConfig;
     rustToolBackends: RustToolBackends;
     /** Aborted when the instance ends; the memory tools begin no daemon call behind that. */
@@ -62,10 +64,9 @@ export function createToolRegistry(args: {
             resolveSessionDirectory: args.resolveSessionDirectory,
             allowedActions: eidnaraMemoryActions(pluginConfig),
             // As the hook's gate has it (`captureDisabled` in `hook.ts`): a no that its file no longer says is lifted.
-            captureOff: (directory) =>
-                (captureNoStands(pluginConfig, args.directory, directory)
-                    ? captureOffCause(pluginConfig)
-                    : undefined) ??
+            captureOff: (session, route) =>
+                (captureNoStands(pluginConfig, args.directory, args.named.get(session), route) &&
+                    captureOffCause(pluginConfig)) ||
                 (projectConfigDisabled() ? "OPENCODE_DISABLE_PROJECT_CONFIG is set" : undefined),
         }),
     };

@@ -14,6 +14,8 @@ import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-cli
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
+import { EidnaraRpcServer } from "../../shared/rpc-server";
+import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "../../testing/plugin-server";
 import { createEidnaraSearchTools } from "../eidnara-search/tools";
 import { createEidnaraMemoryTools } from "./tools";
 import {
@@ -2693,22 +2695,21 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     });
 
     describe("as the plugin registers the tool with the settings it loaded", () => {
-        const configHome = process.env.XDG_CONFIG_HOME;
         let root = "";
-        const flag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+        let restoreEnv = () => {};
         beforeEach(() => {
             root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-capture-off-")));
+            restoreEnv = isolateEnv(HOST_CONFIG_ENV);
             process.env.XDG_CONFIG_HOME = join(root, "config");
-            delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            process.env.XDG_DATA_HOME = join(root, "data");
             // The temporary directory can lie below a checkout, whose project this one would be.
             mkdirSync(join(root, "project", ".git"), { recursive: true });
         });
         afterEach(() => {
             spyOn(HostModuleTransport.prototype, "canDemandStart").mockRestore();
             spyOn(HostModuleTransport.prototype, "call").mockRestore();
-            process.env.XDG_CONFIG_HOME = configHome;
-            if (flag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
-            else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = flag;
+            spyOn(EidnaraRpcServer.prototype, "start").mockRestore();
+            restoreEnv();
             rmSync(root, { recursive: true, force: true });
         });
 
@@ -2724,8 +2725,12 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             return file;
         }
 
-        /** The registered tool over the rules of `refusing`: every request of the process to a daemon goes to the harness's fake kernel. The session is in `session` where it is given. */
-        function registered(given: Partial<EidnaraPluginConfig> = {}, session?: string) {
+        /** The registered tool over the rules of `refusing`: every request of the process to a daemon goes to the harness's fake kernel. The session goes by `route`, and OpenCode has named `named` for it. */
+        function registered(
+            given: Partial<EidnaraPluginConfig> = {},
+            route = join(root, "project"),
+            named: string | undefined = route,
+        ) {
             const { kernel, tool } = refusing();
             const { transport } = tool;
             spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(true);
@@ -2738,7 +2743,8 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
                 directory,
                 pluginConfig,
                 rustToolBackends: {},
-                ...(session && { resolveSessionDirectory: async () => session }),
+                named: new Map(named === "" ? [] : [[SESSION, named]]),
+                resolveSessionDirectory: async () => route,
             });
             const refused = (args: Record<string, unknown>) => {
                 kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
@@ -2806,7 +2812,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             expect(await registered().refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", written));
         });
 
-        // Rejects a refusal that goes by the load alone where the hook's gate has lifted a project's no, one that lifts it for another project's session, and one that lifts the user's own.
+        // Rejects a refusal that goes by the load alone where the hook's gate has lifted a project's no, one that lifts it for a session of another project, of a folder other than its route's or of none that OpenCode named, and one that lifts the user's own.
         test("a project's no is over once its file no longer says it, and the user's own stands", async () => {
             const own = shownFilePath(writeCapture("project"));
             const { refused } = registered();
@@ -2816,15 +2822,20 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             expect(await refused(revise)).toBe(ONE_RULE("mem_a"));
             writeCapture("project");
             expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
-            // A folder of the same project goes by that file too, and one of another project does not.
-            mkdirSync(join(root, "elsewhere", ".git"), { recursive: true });
-            mkdirSync(join(root, "project", "sub"));
-            for (const [session, answer] of [
-                ["project/sub", ONE_RULE("mem_a")],
-                ["elsewhere", ONE_RULE_CAPTURE_OFF("mem_a", cause)],
-            ] as const) {
+            // The hook offers what is typed in any folder of the project that OpenCode named and the text goes under.
+            for (const folder of ["elsewhere/.git", "project/app", "project/lib"])
+                mkdirSync(join(root, folder), { recursive: true });
+            const [app, lib, elsewhere] = ["project/app", "project/lib", "elsewhere"].map(
+                (folder) => join(root, folder),
+            );
+            for (const [route, named, answer] of [
+                [app, app, ONE_RULE("mem_a")],
+                [app, lib, ONE_RULE_CAPTURE_OFF("mem_a", cause)],
+                [app, "", ONE_RULE_CAPTURE_OFF("mem_a", cause)],
+                [elsewhere, elsewhere, ONE_RULE_CAPTURE_OFF("mem_a", cause)],
+            ]) {
                 writeCapture("project");
-                const there = registered({}, join(root, session));
+                const there = registered({}, route, named);
                 writeCapture("project", { auto_capture: true });
                 expect(await there.refused(revise)).toBe(answer);
             }
@@ -2833,6 +2844,48 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             const users = registered();
             writeCapture("user", { auto_capture: true });
             expect(await users.refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", mine));
+        });
+
+        // Rejects an entry file that hands the registry another folder than the one it loaded, or another record of the sessions' folders than the hook's.
+        test("the plugin's entry file asks for the session as its hook does", async () => {
+            const directory = join(root, "project");
+            const own = shownFilePath(writeCapture("project"));
+            const { kernel, tool } = refusing();
+            // OpenCode's own compaction would be a conflict, and Eidnara would be off.
+            const quiet = { compaction: { auto: false, prune: false } };
+            writeFileSync(join(directory, "opencode.json"), JSON.stringify(quiet));
+            spyOn(EidnaraRpcServer.prototype, "start").mockResolvedValue();
+            spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(true);
+            spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (args) =>
+                args.method.startsWith("kernel.") ? tool.transport.call(args as never) : {},
+            );
+            const client = {
+                config: { providers: async () => ({ data: { providers: [] } }) },
+                session: {
+                    list: async () => [],
+                    messages: async () => ({ data: [] }),
+                    // OpenCode names the one session and no other.
+                    get: async ({ path }: { path: { id: string } }) => ({
+                        data: path.id === SESSION ? { id: SESSION, directory } : undefined,
+                    }),
+                },
+            };
+            const hooks = await (await freshPluginServer())({ directory, client });
+            try {
+                const { eidnara_memory } = hooks.tool as ReturnType<typeof createToolRegistry>;
+                const refused = (sessionID = SESSION) => {
+                    kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+                    const context = { sessionID, directory, callID: "call-refused" };
+                    return eidnara_memory?.execute(revise as never, context as never);
+                };
+                const cause = `memory.auto_capture = false in the project's file ${own}`;
+                expect(await refused()).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+                writeCapture("project", { auto_capture: true });
+                expect(await refused()).toBe(ONE_RULE("mem_a"));
+                expect(await refused("ses-unnamed")).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+            } finally {
+                await (hooks.dispose as () => Promise<void>)();
+            }
         });
 
         // Rejects a rule that one person alone reads, or a stricter one, handed to a `create`, which stores for the whole project at normal sensitivity.
