@@ -38,6 +38,8 @@ export interface CapturedBedrockRequest {
     userAgent: string;
     status: number;
     system: string;
+    /** `system` as the request sent it, with its cache points. */
+    systemBlocks: readonly unknown[];
     /** Its first 4,000 characters. `request` has all of it. */
     lastUser: string;
     request: ConverseRequest | undefined;
@@ -225,6 +227,7 @@ export class BedrockPeer {
             userAgent: received.headers["user-agent"] ?? "",
             status: 0,
             system: "",
+            systemBlocks: [],
             lastUser: "",
             request: undefined,
         };
@@ -245,7 +248,9 @@ export class BedrockPeer {
             }
             let request: ConverseRequest;
             try {
-                request = converseText(JSON.parse(received.body.toString("utf8")));
+                const body = JSON.parse(received.body.toString("utf8"));
+                request = converseText(body);
+                capture.systemBlocks = body?.system ?? [];
             } catch {
                 return errorReply(400, "ValidationException", "malformed body");
             }

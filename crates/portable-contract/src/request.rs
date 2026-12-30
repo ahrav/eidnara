@@ -23,8 +23,9 @@ use crate::json::{Reader, text};
 use crate::{
     DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
     MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
-    MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES, NAME_BYTES,
-    REQUEST_ID_BYTES, WORD_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
+    MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES, MAX_REVISION,
+    MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES,
+    WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -32,9 +33,10 @@ use crate::{
 /// [`decode_request`], and [`decode_request_or_fault`] over the same check, are the entry points that check a line's
 /// shape and ranges. The derived `Deserialize` of
 /// these types checks field names, JSON types, that no list the contract bounds holds more entries than its
-/// bound and that a `write` holds one form, but no other range, and it also reads a struct from a JSON array, so a provider decodes request lines
-/// through `decode_request`. Providers must omit derived `Debug` output for requests and
-/// candidates from logs because it can expose handles, queries, workspace ids, keys, `write_id` values and text.
+/// bound, that a `write` and a `capture` hold one form and that a part's `by` is a word of the contract, but no other range, and it also reads a struct from a JSON
+/// array, so a provider decodes request lines through `decode_request`. Providers must omit derived `Debug` output for requests and
+/// candidates from logs because it can expose handles, queries, workspace ids, keys, `write_id` and `work_id` values, part
+/// ids, text and a model's output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -49,6 +51,8 @@ pub enum Request {
     End(EndRequest),
     /// Defined by version 2. The host sends it or forwards it for a tool caller.
     Write(WriteRequest),
+    /// Defined by version 2 and the host's alone, as `reach` is: a host forwards none that a tool caller wrote.
+    Capture(CaptureRequest),
 }
 
 /// The trusted host's request for a binding. Its fields stay the same in every version.
@@ -87,7 +91,7 @@ pub struct BindRequest {
 
 /// An operation a build serves for a source. `infer`, by which a host allows the provider to hand a binding model work,
 /// is a word of Bind's `operations` alone, as `reach` and `end` are, and so no `Operation`. Version 2 names the last four,
-/// and this crate defines no request of any of them.
+/// and this crate defines a request of the first of them, `capture`, and of no other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -275,6 +279,122 @@ pub struct RetireForm {
     pub revision: u64,
 }
 
+/// The trusted host's request that hands in an exchange for capture, asks for the model work that the capture needs or
+/// hands back what the host's model answered. No member of it names a workspace, a principal, a project, a harness, a
+/// model or a credential: what it may do is the binding's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "CaptureMembers")]
+pub struct CaptureRequest {
+    pub request_id: String,
+    pub handle: String,
+    pub deadline_ms: u32,
+    #[serde(flatten)]
+    pub form: CaptureForm,
+}
+
+/// What a `capture` does: its line holds one member of these names and no second.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureForm {
+    Offer(OfferForm),
+    Work(WorkForm),
+    Result(ResultForm),
+}
+
+/// The parts of an exchange, in the host's order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OfferForm {
+    #[serde(deserialize_with = "bounded::<MAX_OFFER_PARTS, _, _>")]
+    pub parts: Vec<Part>,
+}
+
+/// One part of an exchange. Its text is untrusted, and the derived `Debug` prints it, so a provider keeps it out of its log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    /// The host's name for the part, which no other part of the request holds.
+    pub id: String,
+    pub by: Author,
+    pub text: String,
+}
+
+/// The request for a piece of model work, which holds no member.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkForm {}
+
+/// What the host's model answered to a leased piece. The contract names `outcome` too, in the place of `output`; this
+/// crate does not define it yet, so a line that holds it is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultForm {
+    /// The lease, by the name that the answer to a `work` gave it.
+    pub work_id: String,
+    /// The model's text, in the form that the piece's `system` asks for. It is untrusted, as a part's text is.
+    pub output: String,
+}
+
+/// Who made a part, by the host's statement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", try_from = "String")]
+pub enum Author {
+    /// The user typed the text. A host that cannot say so does not send this word.
+    User,
+    Assistant,
+    Tool,
+}
+
+/// The error of a part whose `by` is no word of the contract.
+const NO_AUTHOR: &str = "an author that the contract does not define";
+
+impl TryFrom<String> for Author {
+    type Error = &'static str;
+
+    fn try_from(word: String) -> Result<Self, Self::Error> {
+        match word.as_str() {
+            "user" => Ok(Self::User),
+            "assistant" => Ok(Self::Assistant),
+            "tool" => Ok(Self::Tool),
+            _ => Err(NO_AUTHOR),
+        }
+    }
+}
+
+/// The members of a `capture` as its line may hold them, ahead of the count of its forms.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CaptureMembers {
+    request_id: String,
+    handle: String,
+    deadline_ms: u32,
+    #[serde(default, deserialize_with = "present")]
+    offer: Option<OfferForm>,
+    #[serde(default, deserialize_with = "present")]
+    work: Option<WorkForm>,
+    #[serde(default, deserialize_with = "present")]
+    result: Option<ResultForm>,
+}
+
+impl TryFrom<CaptureMembers> for CaptureRequest {
+    type Error = &'static str;
+
+    fn try_from(members: CaptureMembers) -> Result<Self, Self::Error> {
+        let form = match (members.offer, members.work, members.result) {
+            (Some(offer), None, None) => CaptureForm::Offer(offer),
+            (None, Some(work), None) => CaptureForm::Work(work),
+            (None, None, Some(result)) => CaptureForm::Result(result),
+            _ => return Err(NOT_ONE_FORM),
+        };
+        Ok(Self {
+            request_id: members.request_id,
+            handle: members.handle,
+            deadline_ms: members.deadline_ms,
+            form,
+        })
+    }
+}
+
 /// [`MemoryContent`] as a request holds it, closed as every object of a request is.
 #[derive(Deserialize)]
 #[serde(remote = "MemoryContent", deny_unknown_fields)]
@@ -301,8 +421,8 @@ struct WriteMembers {
     retire: Option<RetireForm>,
 }
 
-/// The error of a `write` that holds no form or more than one.
-const NOT_ONE_FORM: &str = "a write of no form or of more than one";
+/// The error of a `write` or a `capture` that holds no form or more than one.
+const NOT_ONE_FORM: &str = "a request of no form or of more than one";
 
 impl TryFrom<WriteMembers> for WriteRequest {
     type Error = &'static str;
@@ -340,14 +460,14 @@ pub struct Malformed {
 /// type, when a number is not an integer, or when a value is out of range. A list that the contract bounds is
 /// refused at its first entry past the bound, so the decode keeps no more of it than the bound.
 ///
-/// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind, `reach` and `end`
-/// are the host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read or, under a
-/// binding whose Bind listed `write`, as a `write`. And a provider still refuses with `malformed_request`:
+/// A line that decodes is a request of the contract and no more. It does not say who wrote it: Bind, `reach`, `end`
+/// and `capture` are the host's alone, so a host forwards a tool caller's line only where it decodes as a Find or a Read
+/// or, under a binding whose Bind listed `write`, as a `write`. And a provider still refuses with `malformed_request`:
 ///
 /// - a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
 ///   `candidates: true`, before it weighs the handle;
-/// - each [`Request::Reach`], [`Request::End`] and [`Request::Write`], where it serves version 1 alone; where it serves
-///   version 2 too, one on a version 1 binding is `denied`;
+/// - each [`Request::Reach`], [`Request::End`], [`Request::Write`] and [`Request::Capture`], where it serves version 1
+///   alone; where it serves version 2 too, one on a version 1 binding is `denied`;
 /// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
 ///   [`ReachRequest`] states.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
@@ -378,8 +498,8 @@ enum Refused {
     Undecoded(serde_json::Error),
     OutOfRange(&'static str),
     /// An entry of a list of objects, or the request itself, is written as a list of its values, which the derived
-    /// decode also reads, or the form of a `write` or its content is. It holds the member of the request's list of objects
-    /// or its form, `None` for a request that has neither.
+    /// decode also reads, or the form of a `write` or of a `capture`, its content or a part of it is. It holds the member of
+    /// the request's list of objects or its form, `None` for a request that has neither.
     Listed(Option<&'static str>),
 }
 
@@ -412,6 +532,7 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
             Request::Find(_) => Some("candidates"),
             Request::Reach(_) => Some("sources"),
             Request::Write(write) => Some(write.form.word()),
+            Request::Capture(capture) => Some(capture.form.word()),
             Request::Bind(_) | Request::Read(_) | Request::End(_) => None,
         }));
     }
@@ -452,10 +573,10 @@ pub enum Rule {
     Unread,
     /// The line is no JSON text, or a string of it holds an escape that stands for no character.
     NotJson,
-    /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`
-    /// or `write`, whose value is an object.
+    /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`,
+    /// `write` or `capture`, whose value is an object.
     NoOperation,
-    /// An object holds a member its table does not list.
+    /// An object holds a member its table does not list, or a `result` an `outcome`, which this crate does not define yet.
     UnknownMember,
     /// An object lacks a member its table requires.
     MissingMember,
@@ -466,8 +587,10 @@ pub enum Rule {
     /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
-    /// `host_records`, an entry of `reach` that repeats another's source, a `write` that holds no form or more than one,
-    /// and, which a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
+    /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
+    /// more than one,
+    /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
+    /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
     /// and the principal of a Bind of version 2 that holds a NUL.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
@@ -493,8 +616,8 @@ impl Fault {
     }
 }
 
-/// The members of the six request tables.
-const MEMBERS: [&str; 21] = [
+/// The members of the seven request tables.
+const MEMBERS: [&str; 24] = [
     "request_id",
     "versions",
     "workspace",
@@ -516,6 +639,9 @@ const MEMBERS: [&str; 21] = [
     "put",
     "correct",
     "retire",
+    "offer",
+    "work",
+    "result",
 ];
 
 /// The most bytes of a refused line that [`request_fault`] reads a second time for its member.
@@ -525,15 +651,15 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// decodes. The line is decoded for it; a provider that also wants the refusal takes both from
 /// [`decode_request_or_fault`].
 ///
-/// A line with several faults names one. A fault inside a list's entry or a `write`'s form names the list or the form, or
-/// no member. An integer past
+/// A line with several faults names one. A fault inside a list's entry or the form of a `write` or a `capture` names the
+/// list or the form, or no member. An integer past
 /// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one only for a value out of its
 /// range in a request that the decode read whole. A list past its entry bound ends the decode, so there it is
 /// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
 /// an operation whose value is no object are `wrong_type` too, where a shorter line reads `out_of_range` and
 /// `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
-/// of its range, names that value's member there, and a `write` written as one that holds no form or more than one is
-/// `out_of_range`.
+/// of its range, names that value's member there, and a `write` or a `capture` written as one that holds no form or more
+/// than one is `out_of_range`.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).err().map(|refused| fault_of(line, &refused))
@@ -551,7 +677,7 @@ fn fault_of(line: &[u8], refused: &Refused) -> Fault {
         }
         Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
         // On a line read for its member the request is an object, so what is written as a list is an entry of `list`
-        // or, of a `write`, its form or the content in it.
+        // or, of a `write` or a `capture`, its form or what stands in it.
         Refused::Listed(list) => Fault::of(Rule::WrongType, list.filter(|_| short)),
     }
 }
@@ -584,6 +710,7 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         ("duplicate field `", Rule::RepeatedMember),
         (PAST_ITS_BOUND, Rule::OutOfRange),
         (NOT_ONE_FORM, Rule::OutOfRange),
+        (NO_AUTHOR, Rule::OutOfRange),
         ("invalid value: integer `", past_its_type),
         // Two syntax errors of a line that is JSON: a number no type holds, and an object written as a list of more
         // values than it has members.
@@ -606,7 +733,7 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     // `a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name` holds it. The column is the count of
     // bytes the decode took, or one more where the error is at a byte it looked at and did not take. It is 0 where
     // the decoder gives its error no place, as for a bare operation word, whose line holds no object, and for a `write`
-    // of another number of forms than one, where no one member is at fault.
+    // or a `capture` of another number of forms than one, where no one member is at fault.
     let member = match (what, stopped(line, error.column())) {
         (_, Stop::NoObject) => return Fault::of(Rule::NoOperation, None),
         (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) if error.column() > 0 => {
@@ -637,7 +764,7 @@ enum Stop {
 fn stopped(line: &[u8], at: usize) -> Stop {
     let mut stop = Stop::NoObject;
     if let Some(line) = text(line) {
-        let operations = ["bind", "find", "read", "reach", "end", "write"];
+        let operations = ["bind", "find", "read", "reach", "end", "write", "capture"];
         Reader::new(line).object(&operations, |line, _| {
             if line.peek()? != b'{' {
                 return None;
@@ -665,6 +792,7 @@ impl Request {
             Self::Reach(reach) => &reach.request_id,
             Self::End(end) => &end.request_id,
             Self::Write(write) => &write.request_id,
+            Self::Capture(capture) => &capture.request_id,
         }
     }
 
@@ -684,6 +812,7 @@ impl Request {
             Self::Reach(reach) => reach.out_of_range(),
             Self::End(end) => end.out_of_range(),
             Self::Write(write) => write.out_of_range(),
+            Self::Capture(capture) => capture.out_of_range(),
         }
     }
 }
@@ -858,6 +987,50 @@ impl WriteForm {
             }
             Self::Retire(retire) => pair_ok(&retire.key, retire.revision),
         }
+    }
+}
+
+impl CaptureRequest {
+    fn out_of_range(&self) -> Option<&'static str> {
+        if !bytes_within(&self.handle, HANDLE_BYTES) {
+            Some("handle")
+        } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
+            Some("deadline_ms")
+        } else if !self.form.in_range() {
+            Some(self.form.word())
+        } else {
+            None
+        }
+    }
+}
+
+impl CaptureForm {
+    /// The form's member on the line.
+    fn word(&self) -> &'static str {
+        match self {
+            Self::Offer(_) => "offer",
+            Self::Work(_) => "work",
+            Self::Result(_) => "result",
+        }
+    }
+
+    fn in_range(&self) -> bool {
+        let parts = match self {
+            Self::Offer(OfferForm { parts }) => parts,
+            Self::Work(WorkForm {}) => return true,
+            Self::Result(ResultForm { work_id, output }) => {
+                return bytes_within(work_id, WORK_ID_BYTES)
+                    && output.len() <= MAX_WORK_OUTPUT_BYTES;
+            }
+        };
+        let mut ids = HashSet::new();
+        (1..=MAX_OFFER_PARTS).contains(&parts.len())
+            && (parts.iter()).all(|part| {
+                bytes_within(&part.id, PART_ID_BYTES)
+                    && ids.insert(&part.id)
+                    && !part.text.is_empty()
+            })
+            && parts.iter().map(|part| part.text.len()).sum::<usize>() <= MAX_OFFER_TEXT_BYTES
     }
 }
 
