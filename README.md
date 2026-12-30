@@ -739,9 +739,9 @@ What a fresh install does:
   which a drop leaves as it is, so they can send what you dropped and change a memory by it. A message there can expire
   once it is 30 days old. It can stay longer where a stored memory or another record cites it, or where the two
   admission records of the search index are installed, which a standard installation has not. Its file goes 14 days
-  after that at the earliest, but can go sooner where you delete the session in OpenCode, or in Pi and then run
-  `/eidnara-forget`. The store keeps the SHA-256 of such a message, also when the message is gone. The review of one
-  memory that is under way at that moment goes on. What a model has
+  after that at the earliest, but can go sooner where you erase the memory that cites it, or delete the session in
+  OpenCode, or in Pi and then run `/eidnara-forget`. The store keeps the SHA-256 of such a message, also when the
+  message is gone. The review of one memory that is under way at that moment goes on. What a model has
   read already stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
   harness still has its sessions: one that you open again sends its history to whatever model you then use. The daemon
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
