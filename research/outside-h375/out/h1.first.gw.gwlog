@@ -1,0 +1,4 @@
+{"event":"answered","request_id":"b1","outcome":"bound","duration_us":2852,"wait_us":322}
+{"event":"answered","request_id":"f1","outcome":"complete","duration_us":1839,"wait_us":31}
+{"event":"input_ended"}
+gateway exit=0

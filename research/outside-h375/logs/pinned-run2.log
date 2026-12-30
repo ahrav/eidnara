@@ -1,0 +1,63 @@
+=== c7
+[c7.put] seed exit=0 {"object_id":"mem_12e9203f23042a605c5a9e4ac1fe7563","revision":1} 
+[c7.first] exit=0
+[c7.first] stdout: 
+[c7.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/c7.json`
+[c7.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[c7.second-off] exit=1
+[c7.second-off] stdout: 
+[c7.second-off] stderr: resumed_task: the record is gone or marked outdated; finding again
+[c7.second-off] stderr: resumed_task: the Find named no result
+[c7.second-off] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[c7.third-on] exit=0
+[c7.third-on] stdout: {"content":{"category":"FACT","rationale":"","summary":"the beacon c7golf flashes green"},"key":"mem_12e9203f23042a605c5a9e4ac1fe7563","label":"inferred","revision":1,"source":"memory","told":"content"}
+[c7.third-on] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== c9
+[c9.put] seed exit=0 {"object_id":"mem_a1e1082873d06c61b84f929005d1e7f2","revision":1} 
+[c9.first] exit=0
+[c9.first] stdout: 
+[c9.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/c9.json`
+[c9.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[c9] stop: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effect
+[c9] start: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effec
+[c9.second] exit=0
+[c9.second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the slipway c9hotel is closed for repair"},"key":"mem_a1e1082873d06c61b84f929005d1e7f2","label":"inferred","revision":1,"source":"memory","told":"content"}
+[c9.second] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[c9.again] exit=0
+[c9.again] stdout: {"content":{"category":"FACT","rationale":"","summary":"the slipway c9hotel is closed for repair"},"key":"mem_a1e1082873d06c61b84f929005d1e7f2","label":"inferred","revision":1,"source":"memory","told":"content"}
+[c9.again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== c10
+[c10.put] seed exit=0 {"object_id":"mem_807ef602a12e920a09a497e2338af654","revision":1} 
+[c10.first] exit=0
+[c10.first] stdout: 
+[c10.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/c10.json`
+[c10.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[c10] stop: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effect
+[c10.second-stopped] exit=1
+[c10.second-stopped] stdout: 
+[c10.second-stopped] stderr: resumed_task: the Bind was refused; see the gateway's log
+[c10.second-stopped] gateway log: ["c1","daemon_unreachable"] [null,null] 
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":393,"wait_us":419}
+{"event":"input_ended"}
+[c10] start: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effec
+[c10.third] exit=0
+[c10.third] stdout: {"content":{"category":"FACT","rationale":"","summary":"the chandler c10india opens on Sunday"},"key":"mem_807ef602a12e920a09a497e2338af654","label":"inferred","revision":1,"source":"memory","told":"content"}
+[c10.third] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== c11
+[c11.put] seed exit=0 {"object_id":"mem_26ea0e79ae5aad67450ecc0cc5d815be","revision":1} 
+[c11.first] exit=0
+[c11.first] stdout: 
+[c11.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/c11.json`
+[c11.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[c11.second-newpath] exit=1
+[c11.second-newpath] stdout: 
+[c11.second-newpath] stderr: resumed_task: the record is gone or marked outdated; finding again
+[c11.second-newpath] stderr: resumed_task: the Find named no result
+[c11.second-newpath] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[c11.second-oldpath] exit=1
+[c11.second-oldpath] stdout: 
+[c11.second-oldpath] stderr: resumed_task: the Bind was refused; see the gateway's log
+[c11.second-oldpath] gateway log: ["c1","directory_unresolved"] [null,null] 
+[c11.third-oldpath-again] exit=0
+[c11.third-oldpath-again] stdout: {"content":{"category":"FACT","rationale":"","summary":"the buoy c11juliet marks the wreck"},"key":"mem_26ea0e79ae5aad67450ecc0cc5d815be","label":"inferred","revision":1,"source":"memory","told":"content"}
+[c11.third-oldpath-again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 

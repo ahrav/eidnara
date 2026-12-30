@@ -1,0 +1,3 @@
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory_read","arguments":{"source":"memory","key":"mem_9a8d0e74908b6059a00ed199b0d57a2f","revision":1}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"t1bnovember","sources":["memory"],"limit":8}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"memory_read","arguments":{"source":"host_records","key":"doc/harbor-office","revision":3}}}

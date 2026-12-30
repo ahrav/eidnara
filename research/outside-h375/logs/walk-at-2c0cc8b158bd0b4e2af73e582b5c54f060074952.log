@@ -1,0 +1,16 @@
+22:48:42
+2c0cc8b158bd0b4e2af73e582b5c54f060074952
+build exit=0
+Pi first, at a checkout's root: retrieved, retrieved
+OpenCode first, at a checkout's root: retrieved, retrieved
+Pi first, in a directory with no repository: retrieved, retrieved
+OpenCode first, in a directory with no repository: retrieved, retrieved
+Pi first, in a directory with no repository, through a link: retrieved, retrieved
+OpenCode first, in a directory with no repository, through a link: retrieved, retrieved
+Pi first, two levels below a checkout's root: known limit: below a checkout's root OpenCode keeps another project
+OpenCode first, two levels below a checkout's root: known limit: below a checkout's root OpenCode keeps another project
+Pi first, at a checkout's root, the first session ends early: known limit, ticket #1678: a statement read late replaced the correction
+OpenCode first, at a checkout's root, the first session ends early: known limit, ticket #1678: a statement read late replaced the correction
+10 cells as expected, 4 of them known limits
+typed-walk exit=0
+22:52:57

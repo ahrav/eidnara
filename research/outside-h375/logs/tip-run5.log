@@ -1,0 +1,31 @@
+=== w1
+[w1t.plain1] exit=0
+[w1t.plain1] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.plain2] exit=0
+[w1t.plain2] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.plain3] exit=0
+[w1t.plain3] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.plain4] exit=0
+[w1t.plain4] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.plain5] exit=0
+[w1t.plain5] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy1] exit=0
+[w1t.copy1] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy1-again] exit=0
+[w1t.copy1-again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy2] exit=0
+[w1t.copy2] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy2-again] exit=0
+[w1t.copy2-again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy3] exit=0
+[w1t.copy3] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy3-again] exit=0
+[w1t.copy3-again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy4] exit=0
+[w1t.copy4] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy4-again] exit=0
+[w1t.copy4-again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy5] exit=0
+[w1t.copy5] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[w1t.copy5-again] exit=0
+[w1t.copy5-again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 

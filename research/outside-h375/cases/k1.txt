@@ -1,0 +1,1 @@
+{"find":{"request_id":"f1","handle":"@H@","query":"k1tango","sources":["memory"],"limit":8,"deadline_ms":5000}}

@@ -1,0 +1,42 @@
+=== t9
+[t9.put] seed exit=0 {"object_id":"mem_40814630b04d17dd299d692fa7ae5003","revision":1} 
+[t9.first] exit=0
+[t9.first] stdout: 
+[t9.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t9.json`
+[t9.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t9] stop: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effect
+[t9] start: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effec
+[t9.second] exit=0
+[t9.second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the buoy t9kilo marks the wreck"},"key":"mem_40814630b04d17dd299d692fa7ae5003","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t9.second] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+[t9.again] exit=0
+[t9.again] stdout: {"content":{"category":"FACT","rationale":"","summary":"the buoy t9kilo marks the wreck"},"key":"mem_40814630b04d17dd299d692fa7ae5003","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t9.again] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t15
+[t15.put] seed exit=0 {"object_id":"mem_53b93860b1c7b8a753f31cbd34484168","revision":1} 
+[t15.first] exit=0
+[t15.first] stdout: 
+[t15.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t15.json`
+[t15.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t15.archive] workspace archive exit=0 stdout: {"state":"archived","at":"2026-12-30T22:02:33Z"} stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it
+[t15.second-archived] exit=1
+[t15.second-archived] stdout: 
+[t15.second-archived] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t15.second-archived] stderr: resumed_task: the Find named no result
+[t15.second-archived] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t15.restore] workspace restore exit=0 stdout: {"state":"open"} stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+[t15.third-restored] exit=0
+[t15.third-restored] stdout: {"content":{"category":"FACT","rationale":"","summary":"the ferry t15lima sails at nine"},"key":"mem_53b93860b1c7b8a753f31cbd34484168","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t15.third-restored] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t17
+[t17.put] seed exit=0 {"object_id":"mem_9ae24b082509df7627d706648b0d41d3","revision":1} 
+[t17.first] exit=0
+[t17.first] stdout: 
+[t17.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t17.json`
+[t17.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t17.second-pinned-gateway] exit=0
+[t17.second-pinned-gateway] stdout: {"content":{"category":"FACT","rationale":"","summary":"the crane t17mike is painted red"},"key":"mem_9ae24b082509df7627d706648b0d41d3","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t17.second-pinned-gateway] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":1660,"wait_us":390}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":725,"wait_us":16}
+{"event":"input_ended"}

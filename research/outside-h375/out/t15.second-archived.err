@@ -1,0 +1,6 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2745,"wait_us":319}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":167,"wait_us":18}
+resumed_task: the record is gone or marked outdated; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":132,"wait_us":10}
+{"event":"input_ended"}
+resumed_task: the Find named no result

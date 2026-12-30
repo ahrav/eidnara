@@ -1,0 +1,65 @@
+=== t7
+[t7.put] seed exit=0 {"object_id":"mem_5f7594ff035a026ef78d470c8b9e58b8","revision":1} 
+[t7.first] exit=0
+[t7.first] stdout: 
+[t7.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t7.json`
+[t7.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t7.second-off] exit=1
+[t7.second-off] stdout: 
+[t7.second-off] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t7.second-off] stderr: resumed_task: the Find named no result
+[t7.second-off] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t7.third-on] exit=0
+[t7.third-on] stdout: {"content":{"category":"FACT","rationale":"","summary":"the slipway t7golf is closed for repair"},"key":"mem_5f7594ff035a026ef78d470c8b9e58b8","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t7.third-on] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t8a
+[t8a.put] seed exit=0 {"object_id":"mem_99a474e97397c08ca6f99d2df99e1c4f","revision":1} 
+[t8a.first] exit=0
+[t8a.first] stdout: 
+[t8a.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t8a.json`
+[t8a.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t8a.second-alice] exit=0
+[t8a.second-alice] stdout: {"content":{"category":"FACT","rationale":"","summary":"the chandler t8ahotel opens on Sunday"},"key":"mem_99a474e97397c08ca6f99d2df99e1c4f","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t8a.second-alice] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t8b
+[t8b.put] seed exit=0 {"object_id":"mem_c871fbfaa30cac8bcc027661c83d65aa","revision":1} 
+[t8b.first-noname] exit=1
+[t8b.first-noname] stdout: 
+[t8b.first-noname] stderr: resumed_task: the Find named no result
+[t8b.first-noname] gateway log: ["c1","bound"] ["c2","complete"] [null,null] 
+[t8b.first-alice] exit=0
+[t8b.first-alice] stdout: 
+[t8b.first-alice] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t8b.json`
+[t8b.first-alice] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_c871fbfaa30cac8bcc027661c83d65aa","query":"t8bindia","revision":1,"source":"memory"}
+[t8b.second-noname] exit=1
+[t8b.second-noname] stdout: 
+[t8b.second-noname] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t8b.second-noname] stderr: resumed_task: the Find named no result
+[t8b.second-noname] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t8b.second-bob] exit=1
+[t8b.second-bob] stdout: 
+[t8b.second-bob] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t8b.second-bob] stderr: resumed_task: the Find named no result
+[t8b.second-bob] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t8b.second-alice] exit=0
+[t8b.second-alice] stdout: {"content":{"category":"FACT","rationale":"","summary":"alice keeps the key of locker t8bindia"},"key":"mem_c871fbfaa30cac8bcc027661c83d65aa","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t8b.second-alice] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t8c
+[t8c.shared] seed exit=0 {"object_id":"mem_8e8bbc22b74c66fd24f8b05634465c07","revision":1} 
+[t8c.own] seed exit=0 {"object_id":"mem_f29957ac5df45ac70e52654db19683e2","revision":1} 
+[t8c.first-alice] exit=0
+[t8c.first-alice] stdout: 
+[t8c.first-alice] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t8c.json`
+[t8c.first-alice] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_f29957ac5df45ac70e52654db19683e2","query":"t8cjuliet","revision":1,"source":"memory"}
+[t8c.second-noname] exit=1
+[t8c.second-noname] stdout: 
+[t8c.second-noname] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t8c.second-noname] stderr: resumed_task: only a record marked `inferred` is left; no result
+[t8c.second-noname] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t8c.second-bob] exit=1
+[t8c.second-bob] stdout: 
+[t8c.second-bob] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t8c.second-bob] stderr: resumed_task: only a record marked `inferred` is left; no result
+[t8c.second-bob] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 

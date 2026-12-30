@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2837,"wait_us":359}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":2746,"wait_us":17}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":471,"wait_us":10}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t0.json`

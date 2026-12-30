@@ -1,0 +1,25 @@
+=== t1b
+[t1b.put] seed exit=0 {"object_id":"mem_9a8d0e74908b6059a00ed199b0d57a2f","revision":1} 
+[t1b.first] exit=0
+[t1b.first] stdout: 
+[t1b.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t1b.json`
+[t1b.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t1b.correct] seed exit=0 {"object_id":"mem_b1d997a79705337b965e198a569a18e9","revision":2} 
+[t1b.second] exit=0
+[t1b.second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the quay crane t1bnovember lifts sixty tons"},"key":"mem_9a8d0e74908b6059a00ed199b0d57a2f","label":"inferred","revision":2,"source":"memory","told":"changed"}
+[t1b.second] stderr: resumed_task: the record changed; reading its current revision
+[t1b.second] gateway log: ["c1","bound"] ["c2","changed"] ["c3","content"] [null,null] 
+[t1b.put5] seed exit=0 {"object_id":"mem_6e46752d0b29f5485643883b86c65c69","revision":1} 
+[t1b.first5] exit=0
+[t1b.first5] stdout: 
+[t1b.first5] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t1b5.json`
+[t1b.first5] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t1b.correct5-1] seed exit=0 {"object_id":"mem_6e926ef5e68354c524f2f7d59d0c7c06","revision":2} 
+[t1b.correct5-2] seed exit=0 {"object_id":"mem_b41de9b8a21e70c42bee4557ecd92313","revision":3} 
+[t1b.correct5-3] seed exit=0 {"object_id":"mem_f8645fc8fd3dbe14f9d667e8437e8f87","revision":4} 
+[t1b.correct5-4] seed exit=0 {"object_id":"mem_8197f98a83459c4ad9e92674117ddcc9","revision":5} 
+[t1b.correct5-5] seed exit=0 {"object_id":"mem_3d43463e0a8c9af7ee59fc6990d14449","revision":6} 
+[t1b.second5] exit=0
+[t1b.second5] stdout: {"content":{"category":"FACT","rationale":"","summary":"the pilot boat t1boscar leaves at hour 5"},"key":"mem_6e46752d0b29f5485643883b86c65c69","label":"inferred","revision":6,"source":"memory","told":"changed"}
+[t1b.second5] stderr: resumed_task: the record changed; reading its current revision
+[t1b.second5] gateway log: ["c1","bound"] ["c2","changed"] ["c3","content"] [null,null] 

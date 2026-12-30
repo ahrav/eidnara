@@ -1,0 +1,34 @@
+$ ls $contract/build
+payload
+payload-manifest.json
+reference_client
+$ resumed_task   (no argument)
+usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]
+status 2
+$ resumed_task state/walk.json p/walk harbor $contract/build/payload/bin/eidnara-host gateway   (a relative directory)
+usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]
+status 2
+$ resumed_task $S/state/walk.json $S/p/walk harbor $contract/build/payload/bin/eidnara-host gateway   (the memory that the README seeded stands under ws-1)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":87806,"wait_us":372}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":549,"wait_us":26}
+{"event":"input_ended"}
+resumed_task: the Find named no result
+status 1
+$ host gateway --seed (the README statement with directory and existing_project:true in the place of existing_project:false)
+{"object_id":"mem_cefe584a13a17a566a9fad06efc3f132","revision":1}
+status 0
+$ resumed_task ... (first start)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":1704,"wait_us":418}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1686,"wait_us":17}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":392,"wait_us":185}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/walk.json`
+status 0
+$ cat state/walk.json
+{"key":"mem_cefe584a13a17a566a9fad06efc3f132","query":"harbor","revision":1,"source":"memory"}
+$ resumed_task ... (second start)
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":1760,"wait_us":329}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":858,"wait_us":13}
+{"event":"input_ended"}
+{"content":{"category":"FACT","rationale":"","summary":"the harbor opens at six"},"key":"mem_cefe584a13a17a566a9fad06efc3f132","label":"inferred","revision":1,"source":"memory","told":"content"}
+status 0

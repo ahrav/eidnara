@@ -1,0 +1,4 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":95845,"wait_us":435}
+{"event":"answered","request_id":"c2","outcome":"denied","duration_us":16,"wait_us":24}
+{"event":"input_ended"}
+resumed_task: the Read was not served; see the gateway's log

@@ -1,0 +1,44 @@
+=== t0
+[t0.put] seed exit=0 {"object_id":"mem_1c54f1200c890fbdcfd3a961d18eec02","revision":1} 
+[t0.first] exit=0
+[t0.first] stdout: 
+[t0.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t0.json`
+[t0.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_1c54f1200c890fbdcfd3a961d18eec02","query":"t0alpha","revision":1,"source":"memory"}
+[t0.second] exit=0
+[t0.second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the harbor t0alpha opens at six"},"key":"mem_1c54f1200c890fbdcfd3a961d18eec02","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t0.second] gateway log: ["c1","bound"] ["c2","content"] [null,null] 
+=== t1
+[t1.put] seed exit=0 {"object_id":"mem_b41c5a96443a66a3a9c6f53cc5c016a1","revision":1} 
+[t1.first] exit=1
+[t1.first] stdout: 
+[t1.first] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t1.first] stderr: resumed_task: the Find named no result
+[t1.first] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t1.correct] seed exit=0 {"object_id":"mem_9aa9cad877afce407d21311fc424054a","revision":2} 
+[t1.second] exit=1
+[t1.second] stdout: 
+[t1.second] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t1.second] stderr: resumed_task: the Find named no result
+[t1.second] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+=== t4
+[t4.put] seed exit=0 {"object_id":"mem_cdb102eae4c93d4295f3b8854b97e16e","revision":1} 
+[t4.first] exit=0
+[t4.first] stdout: 
+[t4.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t4.json`
+[t4.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[t4.retire] seed exit=0 {"object_id":"mem_cdb102eae4c93d4295f3b8854b97e16e","revision":1} 
+[t4.put2] seed exit=0 {"object_id":"mem_4fac5010bfc894689796b04184ec7689","revision":1} 
+[t4.second] exit=1
+[t4.second] stdout: 
+[t4.second] stderr: resumed_task: the record is gone or marked outdated; finding again
+[t4.second] stderr: resumed_task: only a record marked `inferred` is left; no result
+[t4.second] gateway log: ["c1","bound"] ["c2","missing"] ["c3","complete"] [null,null] 
+[t4.fresh-first] exit=0
+[t4.fresh-first] stdout: 
+[t4.fresh-first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/t4-fresh.json`
+[t4.fresh-first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_4fac5010bfc894689796b04184ec7689","query":"t4charlie","revision":1,"source":"memory"}
+[t4.fresh-second] exit=0
+[t4.fresh-second] stdout: {"content":{"category":"FACT","rationale":"","summary":"the tide table t4charlie is printed on Friday"},"key":"mem_4fac5010bfc894689796b04184ec7689","label":"inferred","revision":1,"source":"memory","told":"content"}
+[t4.fresh-second] gateway log: ["c1","bound"] ["c2","content"] [null,null] 

@@ -1,0 +1,28 @@
+--- typed-walk-tip.ts	2026-12-30 22:30:57.682122419 +0000
++++ typed-walk-h375.ts	2026-12-30 22:31:28.942247453 +0000
+@@ -428,12 +428,15 @@
+     query: string,
+ ): Promise<Memory[]> {
+     const args = { query, sources: ["memory"], limit: FIND_LIMIT };
+-    const { results, sources } = await call("memory_find", args);
++    const found = await call("memory_find", args);
++    console.error(`h375 find: ${JSON.stringify(found)}`);
++    const { results, sources } = found;
+     if (sources[0]?.outcome !== "complete" || results.length >= FIND_LIMIT)
+         throw new Error(`memory_find: ${results.length} results, ${JSON.stringify(sources)}`);
+     const memories: Memory[] = [];
+     for (const { source, key, revision } of results) {
+         const read = await call("memory_read", { source, key, revision });
++        console.error(`h375 read: ${JSON.stringify(read)}`);
+         if (read.outcome !== "content" || read.revision !== revision)
+             throw new Error(`memory_read: ${read.outcome}, revision ${read.revision}`);
+         memories.push(read.content);
+@@ -800,7 +803,7 @@
+             stop.signal.throwIfAborted();
+             return openWorld(cell, fixtureBin, stop.signal);
+         };
+-        const status = await runCells(CELLS, open, console.log);
++        const status = await runCells(CELLS.filter((cell) => cell.endsEarly), open, console.log);
+         stop.signal.throwIfAborted();
+         return status;
+     } finally {

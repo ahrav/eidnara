@@ -1,0 +1,7 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3089,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"],"source":"host_records"}],"version":1}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"changed","duration_us":1059,"wait_us":11}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":984,"wait_us":10}
+{"event":"answered","request_id":"call-3","outcome":"denied","duration_us":14,"wait_us":11}
+{"event":"input_ended"}
+gateway exit=0

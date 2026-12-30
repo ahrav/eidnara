@@ -1,0 +1,3 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":1724,"wait_us":381}
+{"event":"answered","request_id":"c2","outcome":"content","duration_us":1699,"wait_us":12}
+{"event":"input_ended"}

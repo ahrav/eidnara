@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2777,"wait_us":360}
+{"event":"answered","request_id":"c2","outcome":"changed","duration_us":995,"wait_us":21}
+resumed_task: the record changed; reading its current revision
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":740,"wait_us":8}
+{"event":"input_ended"}

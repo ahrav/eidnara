@@ -1,0 +1,4 @@
+=== w2
+[w2.1] served at start number 1, 45 ms behind the end of `start`; the starts before it:       1 "outcome":"bound"       1 "outcome":"content" 
+[w2.2] served at start number 3, 47 ms behind the end of `start`; the starts before it:       3 "outcome":"bound"       1 "outcome":"content"       2 "outcome":"unavailable" 
+[w2.3] served at start number 3, 47 ms behind the end of `start`; the starts before it:       3 "outcome":"bound"       1 "outcome":"content"       2 "outcome":"unavailable" 

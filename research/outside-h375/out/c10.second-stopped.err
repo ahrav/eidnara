@@ -1,0 +1,3 @@
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"discovery_failed","duration_us":393,"wait_us":419}
+{"event":"input_ended"}
+resumed_task: the Bind was refused; see the gateway's log

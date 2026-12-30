@@ -1,0 +1,4 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2654,"wait_us":326}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":437,"wait_us":18}
+{"event":"input_ended"}
+resumed_task: the Find named no result

@@ -1,0 +1,12 @@
+22:35:45 82 commits behind 9841738572 up to 59ad26f513
+22:40:05 9841738572 (the walk's own merge) good
+22:44:24 ec3d93829f Merge pull request #2386 from ahrav/eid/eid-1/2166-capture-work-result good
+22:48:42 125e869e1d Merge pull request #2456 from ahrav/eid/eid-1/2177-refused-session-is-told-once bad
+22:52:57 2c0cc8b158 Merge pull request #2410 from ahrav/eid/eid-1/2284-session-delete-search-rows good
+22:56:58 774783badd Merge pull request #2308 from ahrav/eid/eid-1/2262-late-statement-kept-for-search bad
+23:00:59 d16cd91564 Merge pull request #2439 from ahrav/eid/eid-1/2172-readme-session-list-notes good
+23:03:37 44f0be2258 Merge pull request #2446 from ahrav/eid/eid-1/2191-erase-names-directory good
+23:05:50 37c95f5311 Merge pull request #2447 from ahrav/eid/eid-1/2323-no-answer-says-so good
+first bad: 774783badd 2026-12-30T04:28:25-08:00 Merge pull request #2308 from ahrav/eid/eid-1/2262-late-statement-kept-for-search
+23:07:01 back at the tip, build exit=0
+23:07:01 done

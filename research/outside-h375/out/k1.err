@@ -1,0 +1,6 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3087,"wait_us":332}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":1628,"wait_us":25}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":511,"wait_us":13}
+{"event":"input_ended"}
+resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/k1.json`
+/data/tsw/tmp/h375.Hpt5ex/rt.sh: line 10: 19561 Killed                  HOME="$S/home" XDG_CONFIG_HOME="$S/home/.config" XDG_DATA_HOME="$ROOT" "$@"

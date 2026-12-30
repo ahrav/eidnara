@@ -1,0 +1,22 @@
+=== b2
+[b2.put] seed exit=0 {"object_id":"mem_651644d9065ff0340ed26c66287f425c","revision":1} 
+[b2.correctA] seed exit=0 {"object_id":"mem_4d780179068498a50bcd8694ce8b2840","revision":2} 
+[b2.first] exit=0
+[b2.first] stdout: 
+[b2.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/b2.json`
+[b2.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+[b2] start: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"star
+[b2.second-10s-behind-the-start] exit=0
+[b2.second-10s-behind-the-start] stdout: {"content":{"category":"FACT","rationale":"","summary":"the dock b2sierra is leased to the yard"},"key":"mem_651644d9065ff0340ed26c66287f425c","label":"inferred","revision":1,"source":"memory","told":"changed"}
+[b2.second-10s-behind-the-start] stderr: resumed_task: the record changed; reading its current revision
+[b2.second-10s-behind-the-start] gateway log: ["c1","bound"] ["c2","changed"] ["c3","content"] [null,null] 
+[b2.second-30s-behind-the-start] exit=0
+[b2.second-30s-behind-the-start] stdout: {"content":{"category":"FACT","rationale":"","summary":"the dock b2sierra is leased to the yard"},"key":"mem_651644d9065ff0340ed26c66287f425c","label":"inferred","revision":1,"source":"memory","told":"changed"}
+[b2.second-30s-behind-the-start] stderr: resumed_task: the record changed; reading its current revision
+[b2.second-30s-behind-the-start] gateway log: ["c1","bound"] ["c2","changed"] ["c3","content"] [null,null] 
+[b2] reference client (another workspace) exit=1
+[b2.fresh] exit=0
+[b2.fresh] stdout: 
+[b2.fresh] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/b2-fresh.json`
+[b2.fresh] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_651644d9065ff0340ed26c66287f425c","query":"b2sierra","revision":1,"source":"memory"}

@@ -1,0 +1,21 @@
+=== b1
+[b1.put] seed exit=0 {"object_id":"mem_b6589f567f6c14240f8944d29cbbb22d","revision":1} 
+[b1] stop: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopp
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"stopped","reason":"no
+[b1] start: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"star
+[b1.correctA] seed exit=0 {"object_id":"mem_068150a92fdfc71dde713de0684a6f60","revision":2} 
+[b1.first] exit=0
+[b1.first] stdout: 
+[b1.first] stderr: resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/b1.json`
+[b1.first] gateway log: ["c1","bound"] ["c2","complete"] ["c3","content"] [null,null] 
+{"key":"mem_b6589f567f6c14240f8944d29cbbb22d","query":"b1romeo","revision":2,"source":"memory"}
+[b1] stop: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopp
+[b1] start: {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"star
+[b1.second-copy-back] exit=1
+[b1.second-copy-back] stdout: 
+[b1.second-copy-back] stderr: resumed_task: the Read was not served; see the gateway's log
+[b1.second-copy-back] gateway log: ["c1","bound"] ["c2","unavailable"] [null,null] 
+[b1.correctB] seed exit=0 {"object_id":"mem_068150a92fdfc71dde713de0684a6f60","revision":2} 
+[b1.third-corrected-anew] exit=0
+[b1.third-corrected-anew] stdout: {"content":{"category":"FACT","rationale":"","summary":"the dock b1romeo is leased to nobody"},"key":"mem_b6589f567f6c14240f8944d29cbbb22d","label":"inferred","revision":2,"source":"memory","told":"content"}
+[b1.third-corrected-anew] gateway log: ["c1","bound"] ["c2","content"] [null,null] 

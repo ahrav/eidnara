@@ -1,0 +1,2 @@
+{"find":{"request_id":"f1","handle":"@H@","query":"harbor m1alpha opens","sources":["memory","host_records"],"limit":8,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"doc/harbor-office","revision":3,"fields":["the harbor office m1alpha","timetable"]}]}}
+{"read":{"request_id":"r1","handle":"@H@","source":"host_records","key":"doc/harbor-office","revision":3,"deadline_ms":5000}}

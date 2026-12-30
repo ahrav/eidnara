@@ -1,0 +1,3 @@
+{"event":"answered","request_id":"c1","outcome":"directory_unresolved","duration_us":96,"wait_us":397}
+{"event":"input_ended"}
+resumed_task: the Bind was refused; see the gateway's log

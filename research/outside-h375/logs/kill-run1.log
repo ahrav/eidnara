@@ -1,0 +1,16 @@
+--- before: 0 process lines
+task pid=19561; lines after 3 s:
+  19561   19559 S    /data/tsw/checkout/target/debug/examples/resumed_task /data/tsw/tmp/h375.Hpt5ex/state/k1.json /data/tsw/tmp/h375.Hpt5ex/p/t0 t0alpha /data/tsw/checkout/packages/host-linux-x64-gnu/payload/bin/eidnara-host gateway
+children of the task: 0
+after the kill: 0 process lines; the state file: {"key":"mem_1c54f1200c890fbdcfd3a961d18eec02","query":"t0alpha","revision":1,"source":"memory"}
+resumed_task: half way; the state is in `/data/tsw/tmp/h375.Hpt5ex/state/k1.json`
+/data/tsw/tmp/h375.Hpt5ex/rt.sh: line 10: 19561 Killed                  HOME="$S/home" XDG_CONFIG_HOME="$S/home/.config" XDG_DATA_HOME="$ROOT" "$@"
+task pid=19611; lines after 1 s:
+  19611   19546 Sl   /data/tsw/checkout/target/debug/examples/resumed_task /data/tsw/tmp/h375.Hpt5ex/state/k2.json /data/tsw/tmp/h375.Hpt5ex/p/t0 t0alpha /data/tsw/tmp/h375.Hpt5ex/slow-gateway.sh gateway
+  19613   19611 S    /bin/bash /data/tsw/tmp/h375.Hpt5ex/slow-gateway.sh gateway
+kill-cases.sh: line 41: 19611 Killed                  ( HOME="$S/home" XDG_CONFIG_HOME="$S/home/.config" XDG_DATA_HOME="$ROOT" "$R" "$S/state/k2.json" "$D" t0alpha "$S/slow-gateway.sh" gateway < /dev/null > "$OUT/k2.out" 2> "$OUT/k2.err" )
+1 s after the kill: 1 process lines
+  19613       1 S    /bin/bash /data/tsw/tmp/h375.Hpt5ex/slow-gateway.sh gateway
+6 s after the kill: 0 process lines
+0
+eidnara-host gateway: broken pipe

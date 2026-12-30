@@ -1,0 +1,6 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":2807,"wait_us":398}
+{"event":"answered","request_id":"c2","outcome":"missing","duration_us":345,"wait_us":21}
+resumed_task: the record is gone or marked outdated; finding again
+{"event":"answered","request_id":"c3","outcome":"complete","duration_us":2175,"wait_us":9}
+{"event":"input_ended"}
+resumed_task: only a record marked `inferred` is left; no result
