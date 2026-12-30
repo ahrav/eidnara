@@ -3774,17 +3774,13 @@ async fn a_statement_replaced_in_part_stays_delivered_and_is_marked_contested() 
             ActivationState::Open,
             "{apply:?}"
         );
-        // A row's id and the dates of its contest belong to the rig, so the two modes are compared by the statements they deliver. A delivered statement's line opens with its memory id, which starts with `mem_`, and the statement follows the first `": "`.
+        // A row's id and the dates of its contest belong to the rig, so the two modes are compared by the statements they deliver. A delivered statement's line opens with its memory id, which starts with `mem_`, and with the mark of its contest, and the statement follows the last `": User stated: "`, since a contest quotes its statement behind a quotation mark.
         let mut statements: Vec<String> = block
             .lines()
-            .filter_map(|line| line.split_once(": "))
-            .filter(|(id, _)| id.starts_with("mem_"))
-            .map(|(_, statement)| {
-                statement
-                    .split(" (stated ")
-                    .next()
-                    .unwrap_or(statement)
-                    .to_string()
+            .filter(|line| line.starts_with("mem_"))
+            .map(|line| {
+                let marked = line.rsplit_once(": User stated: ");
+                marked.map_or_else(|| line.to_owned(), |(_, statement)| stated(statement))
             })
             .collect();
         statements.sort();
@@ -6979,15 +6975,12 @@ async fn a_replacement_typed_alone_ahead_of_a_relayed_note_replaces_the_statemen
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 2);
     let block = rig.block().await;
-    // A statement's line: its text alone, or its text and the note of a contest behind it.
+    // A statement's line ends with its text, behind the memory's id and the mark of a contest where it has one.
     let own = |sentence: &str| {
-        block.lines().any(|line| {
-            line.starts_with("mem_")
-                && line
-                    .split_once(": ")
-                    .and_then(|(_, text)| text.strip_prefix(stated(sentence).as_str()))
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(" (stated "))
-        })
+        let text = format!(": {}", stated(sentence));
+        block
+            .lines()
+            .any(|line| line.starts_with("mem_") && line.ends_with(&text))
     };
     assert!(
         own(typed),
@@ -8259,7 +8252,8 @@ async fn a_statement_replaced_in_the_pass_still_retires_the_statement_it_replace
     );
 }
 
-/// Session review supplies the second row because capturing the same rule twice yields one searchable row.
+/// Session review supplies the second row because capturing the same rule twice yields one searchable row. The export of the
+/// project's memories holds both rows, since the sentence that the review recorded is the user's as well.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     let rig = Rig::open_with(detection_config()).await;
@@ -8291,6 +8285,16 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
             )
         })
         .unwrap();
+    let export =
+        kernel_route_fixtures::route_request("kernel.project.export", "s3", project.root());
+    let export = memory_auto_delivery_tests::body(
+        rig.handler
+            .dispatch_value_for_test(test_route(THIRD), export)
+            .await,
+    );
+    let rows = export["rows"].as_array().unwrap().iter();
+    let held = rows.filter(|row| row["summary"].as_str().unwrap().contains(THURSDAY));
+    assert_eq!(held.count(), 2, "{export}");
     rig.answers(&[NO_CHANGES]);
     rig.drain().await;
     let block = rig.block().await;

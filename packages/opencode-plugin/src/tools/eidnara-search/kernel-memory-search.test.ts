@@ -412,7 +412,7 @@ describe("searchKernelMemoryRows captured rules", () => {
             [5, 1, "lexical"],
         ]);
         expect(searchKernelMemoryRows({ rows, query: "relayed", limit: 10 })).toMatchObject([
-            { objectId: id(4), content: `User stated: ${own}\n${stored}` },
+            { objectId: id(4), content: `User stated: ${own}`, rationale: stored },
         ]);
     });
 

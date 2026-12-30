@@ -27,4 +27,6 @@ export interface EidnaraSearchToolDeps {
     summaries?: SummarySearch;
     /** Whether results of any tool are kept nowhere, as the loader read the user's file. A search that finds nothing says so. */
     withholdsResults?: boolean;
+    /** Whether the caller is offered `eidnara_memory`, whose `get` a cut text names. The context researcher is not. Pi asks its registry at each search and not the active tools, so a session in which the tool is registered and switched off is still named the read, as the host wire protocol says (section 7.9). True where it is left out. */
+    hasGet?: () => boolean;
 }

@@ -558,6 +558,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let rows = [
@@ -612,6 +613,7 @@ mod tests {
         let memory = render_history_summarizer_memory_block(&[CanonicalMemory {
             object_id: "mem_1".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: of("rule"),
         }]);
         assert!(memory.contains(&older("rule").1), "{memory}");
@@ -626,6 +628,7 @@ mod tests {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         };
         let fact = row("mem_1", "PROJECT_RULES", "Use pnpm for installs.");
@@ -643,6 +646,7 @@ mod tests {
         rows.push(CanonicalMemory {
             object_id: "mem_1".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: "Use pnpm for installs.".to_string(),
         });
         let block = render_history_summarizer_memory_block(&rows);
@@ -668,6 +672,7 @@ mod tests {
         CanonicalMemory {
             object_id: format!("mem_{:032x}", row.id),
             category: row.category.clone(),
+            mark: String::new(),
             content: row.content.clone(),
         }
     }

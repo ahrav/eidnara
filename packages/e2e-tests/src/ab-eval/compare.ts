@@ -438,6 +438,9 @@ function parsed(json: string): unknown {
     }
 }
 
+/** The search's own words at the end of a stored text that it cut (`boundStoredText` of the plugins). A copy, which changes with them. */
+const CUT_END = /… \[truncated\](?: \(eidnara_memory get .+ reads more of it\))?(?=\n*$)/;
+
 /**
  * How a record of capture opens: with the member that stands first where the daemon writes a record's members in their
  * order, which is `anchor` for a memory that capture wrote and one of the others for a sentence that a session review
@@ -452,11 +455,14 @@ const RECORD_OPENS = /^\{"(?:anchor|changed_by|contested_by|ended_by|lifetime)":
  * leaves as it is. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its
  * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one line
  * that opens as a record does and does not parse, in a text of the bound's length, the `lead` and the `quote` are kept
- * where they are whole, and nothing else. That length is counted with three bytes for each line end, so a memory's own
- * last line of that kind is dropped as well, in a text that the product cut and in a whole one that counts so many
- * bytes. Every other text stands as the answer shows it, a memory's own JSON with it, whole or cut.
+ * where they are whole, and nothing else. That length is counted with three bytes for each line end, and behind the
+ * search's own words at the end of a stored text that it cut, which go first. So such a text is as a rule shorter than
+ * the bound here, and a memory's own last line of that kind stays in it; it is dropped where the line ends make up for
+ * the words, and in a whole text that counts so many bytes. Every other text stands as the answer shows it, a memory's
+ * own JSON with it, whole or cut.
  */
-function ownWords(shown: string): string {
+function ownWords(answered: string): string {
+    const shown = answered.replace(CUT_END, "");
     const text = shown.replace(/^ {2}/gm, "");
     const lines = text.trimEnd().split("\n");
     const at = lines.map((line) => line.startsWith('{"')).lastIndexOf(true);

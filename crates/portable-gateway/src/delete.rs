@@ -10,7 +10,7 @@ use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{self, Cause, Failure, NotOpened, Wire};
+use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
@@ -46,6 +46,15 @@ impl MemoryAct {
             Self::Delete => "workspace_delete_memory",
             Self::Archive => "workspace_archive",
             Self::Restore => "workspace_restore",
+        }
+    }
+
+    /// What the act does to a memory: the words ahead of the memory's name and those behind it.
+    fn does(self) -> [&'static str; 2] {
+        match self {
+            Self::Delete => ["take", ""],
+            Self::Archive => ["take", " out of use"],
+            Self::Restore => ["bring back", ""],
         }
     }
 
@@ -142,23 +151,8 @@ impl MemoryOrder {
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<(Settled, bool), String> {
         let act = self.act;
-        let bind = operator_bind(act.cause(), &self.workspace, self.directory.as_deref());
-        let identity = Identity::of(&bind)
-            .map_err(|_| refused_with(act, &word(&Refusal::MalformedRequest)))?;
-        if let (Some(given), Some(root)) = (&self.directory, identity.root_above(config)) {
-            return Err(refused_below(act, Path::new(given), &root));
-        }
-        let daemon = Wire::new(config.connection_file());
-        let (route, root) = (route::open(&daemon, config, &identity).await)
-            .map_err(|failed| refused_with(act, &not_opened(&failed)))?;
-        // A Bind applies `..` ahead of each link, and the directory can be another one since the check above. So behind the
-        // open the path as it was given has to lead to the root that the route serves.
-        if let Some(given) = &self.directory
-            && std::fs::canonicalize(given).ok().as_ref() != Some(&root)
-        {
-            route.close().await;
-            return Err(refused_elsewhere(act, Path::new(given), &root));
-        }
+        let words = (act.word(), act.cause(), act.does());
+        let route = open_for(config, words, &self.workspace, self.directory.as_deref()).await?;
         let operation = act.operation(&self.operator);
         let tag = format!("eidnara.{}.v1", act.word());
         let digest = tagged_digest(tag.as_bytes(), &[&self.operator]);
@@ -173,6 +167,38 @@ impl MemoryOrder {
         route.close().await;
         begun(act, answer, &[&self.workspace, &self.operator])
     }
+}
+
+/// An act on a whole memory in the operator's lines, its audit cause, and what it does in the words around the memory's
+/// name.
+pub(crate) type Words = (&'static str, &'static str, [&'static str; 2]);
+
+/// The route of an operator's act on the memory of the workspace or of the existing project at `directory`, or the act's
+/// line for a refusal.
+pub(crate) async fn open_for(
+    config: &GatewayConfig,
+    words @ (act, cause, _): Words,
+    workspace: &str,
+    directory: Option<&str>,
+) -> Result<Route, String> {
+    let bind = operator_bind(cause, workspace, directory);
+    let identity =
+        Identity::of(&bind).map_err(|_| refused_with(act, &word(&Refusal::MalformedRequest)))?;
+    if let (Some(given), Some(root)) = (directory, identity.root_above(config)) {
+        return Err(refused_below(words, Path::new(given), &root));
+    }
+    let daemon = Wire::new(config.connection_file());
+    let (route, root) = (route::open(&daemon, config, &identity).await)
+        .map_err(|failed| refused_with(act, &not_opened(&failed)))?;
+    // A Bind applies `..` ahead of each link, and the directory can be another one since the check above. So behind the
+    // open the path as it was given has to lead to the root that the route serves.
+    if let Some(given) = directory
+        && std::fs::canonicalize(given).ok().as_ref() != Some(&root)
+    {
+        route.close().await;
+        return Err(refused_elsewhere(words, Path::new(given), &root));
+    }
+    Ok(route)
 }
 
 /// The Bind of the operator's act `act` on the workspace, or on the existing project at `directory`.
@@ -200,30 +226,18 @@ pub(crate) fn not_opened((refusal, cause): &NotOpened) -> String {
 
 /// The refusal of `given`, a directory below `root`, since it can have meant the memory of another directory. A delete
 /// cannot be taken back.
-fn refused_below(act: MemoryAct, given: &Path, root: &Path) -> String {
+fn refused_below((act, _, [does, behind]): Words, given: &Path, root: &Path) -> String {
     let [given, root] = [given, root].map(one_line);
-    let would = match act {
-        MemoryAct::Delete => format!("take all memory of {root}"),
-        MemoryAct::Archive => format!("take all memory of {root} out of use"),
-        MemoryAct::Restore => format!("bring back all memory of {root}"),
-    };
-    let act = act.word();
     format!(
-        "{act} refused: {given} is inside {root}, and the {act} would {would}; give that folder if you mean it; nothing was written"
+        "{act} refused: {given} is inside {root}, and the {act} would {does} all memory of {root}{behind}; give that folder if you mean it; nothing was written"
     )
 }
 
 /// The refusal of `given`, a path that leads to another directory than `root`, for which the route was opened.
-fn refused_elsewhere(act: MemoryAct, given: &Path, root: &Path) -> String {
+fn refused_elsewhere((act, _, [does, behind]): Words, given: &Path, root: &Path) -> String {
     let [given, root] = [given, root].map(one_line);
-    let would = match act {
-        MemoryAct::Delete => "take",
-        MemoryAct::Archive => "take out of use",
-        MemoryAct::Restore => "bring back",
-    };
-    let act = act.word();
     format!(
-        "{act} refused: {given} does not lead to {root}, whose memory the {act} would {would}; give the folder by its own path, without a link or ..; nothing was written"
+        "{act} refused: {given} does not lead to {root}, whose memory the {act} would {does}{behind}; give the folder by its own path, without a link or ..; nothing was written"
     )
 }
 
@@ -232,8 +246,8 @@ fn one_line(path: &Path) -> String {
     path.to_string_lossy().replace(char::is_control, "?")
 }
 
-fn refused_with(act: MemoryAct, word: &str) -> String {
-    format!("{} refused with {word}; nothing was written", act.word())
+pub(crate) fn refused_with(act: &str, word: &str) -> String {
+    format!("{act} refused with {word}; nothing was written")
 }
 
 /// What an answer says whose act was done or has begun, or the operator's line for another end. As for an erase, the
@@ -268,7 +282,7 @@ fn begun(
                 "{word} rejected (host.invalid_params); nothing was written; a daemon older than this command answers so"
             )
         }
-        Failure::NoEffect(code) => refused_with(act, &said(&code)),
+        Failure::NoEffect(code) => refused_with(word, &said(&code)),
         Failure::Unknown(code) => unknown(&said(&code), WITHHELD),
     })?;
     if let Some((kind, reason)) = rejection(&answer) {
