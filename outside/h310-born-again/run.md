@@ -1,6 +1,6 @@
 # The run, in order
 
-Every command was run on 30 December 2026 between 02:50 and 04:10 UTC on an x86_64 host (96 cores) against a release
+Every command was run on 30 December 2026 between 02:50 and 04:20 UTC on an x86_64 host (96 cores) against a release
 build of the default branch at `2879a144648bdb7da350e20e5b337a0eb3131741` (`tip`) and against a release build of this
 branch's prototype commit (`proto`). `T` is this directory, `R` the checkout, `S` a scratch directory of at most 60
 bytes.
@@ -47,6 +47,8 @@ H310_BUILD=$S/build-proto $T/all-proto.sh
 
 # the first holder returns: each ending again on the tip's build, its own session files opened again, and a root made anew
 $T/all-return.sh; $T/return-facts.sh $S/ans t-e0 t-x1 t-d1 t-d2 t-s1 t-s2 t-ds1 t-ds2 t-new
+# a session id that the first project deleted, used by the neighbour's project (three lives)
+$T/cross.sh $S/ans/cross
 # two more small questions, each on a copy of the base of its own
 $T/probes2.sh $S/ans/probes
 # the records as they stand under results/

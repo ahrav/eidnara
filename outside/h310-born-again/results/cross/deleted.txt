@@ -1,0 +1,16 @@
+== deleted
+the first project's session.delete main1: {"deleted_rows":115,"ok":true}
+the first project's session.delete late1: {"deleted_rows":27,"ok":true}
+the neighbour's session main1: {"session":"main1","steps":10,"requests":18,"notices":1}
+{"tool":"eidnara_memory","text":"Never touch the wexc01 ledger.","answer":"applied mem_06ba257f20587443736b4e30a51e6855"}
+{"tool":"eidnara_memory","text":"Never touch the wexc02 ledger.","answer":"applied mem_2ab29eebe02c7db5416cfbaf2c2fc628"}
+{"tool":"eidnara_memory","text":"Never touch the wexc03 ledger.","answer":"applied mem_c95a4074fabe641b5aae638c279fcd8a"}
+{"tool":"eidnara_memory","text":"Never touch the wexc04 ledger.","answer":"applied mem_e7dcc4c0defee71db7870824ae423ca2"}
+{"tool":"eidnara_memory","text":"Never touch the wexc05 ledger.","answer":"applied mem_32d1d34bc69a7c83028da01b778488f4"}
+{"tool":"eidnara_note","text":"Note wexe01: ask about the tide.","answer":"Saved session note #1."}
+{"tool":"eidnara_note","text":"Note wexe02: ask about the tide.","answer":"Saved session note #2."}
+{"tool":"eidnara_note","text":"read","answer":"## Notes /  / No session notes or conditional notes."}
+notices: ["warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. Take `host.con"]
+served to the neighbour afterwards: memory tool records 5 of 5, the typed rule 0 of 1
+notes of the neighbour's session main1 in the store: 0 of 2
+command ledger rows under main1: 5

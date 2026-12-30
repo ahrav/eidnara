@@ -104,3 +104,20 @@ took. Behind `session.delete` the fence is the daemon's process: once the daemon
 deleted session's typed text is read by the model again. The five rules that had become memories are not stored a
 second time behind `delete-memory`, because the receipts of the erased memories refuse them; the five that had only
 waited have no receipt and are stored, also behind both deletes.
+
+## A session id that one project deleted, used by another project
+
+The same name in space, behind an ending in time (`cross.sh`, `cross/`). The first project deletes its sessions
+`main1` and `late1` (`session.delete`, `{"deleted_rows":115,"ok":true}`). Then the neighbour's project, which never
+used that id, opens a Pi session under the id `main1` with call ids that count from one: five memory tool calls, two
+note writes, a read of the notes, one typed rule.
+
+| The neighbour's session | memory tool, 5 calls | note writes, 2 calls | the notes read | the typed rule | notice |
+| --- | --- | --- | --- | --- | --- |
+| `main1`, behind the first project's delete of `main1` | applied, 5 of 5 | `Saved session note #1.` and `#2.`, the deleted session's answers; 0 of 2 stored | `No session notes or conditional notes.` | not captured, 0 of 1 | none |
+| `main1`, while the first project's `main1` stands (control) | applied, 5 of 5 | `Error: Rust module eidnara_note failed. this session is not open on this route; start a new session.` | the same error | not captured, 0 of 1 | "This session's memory belongs to another folder, so its messages are not queued for new memory here. ... To save memory here, fork this session." |
+| `cross9`, an id that nobody used, behind the same delete (control) | applied, 5 of 5 | `Saved session note #11.` and `#12.`; 2 of 2 stored | both notes | captured, 1 of 1 | none |
+
+While the first project's session stands, the neighbour is refused in words. Once the first project has deleted it,
+the neighbour is let in and loses its notes and its typed rule without a word: the command ledger and the capture gate
+are kept by the session's id alone, and the delete leaves both.
