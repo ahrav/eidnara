@@ -1,0 +1,20 @@
+r8 start: [true,"running","started"]
+m1 {"object_id":"mem_7497d30f34dba1311b571bc5955c4b53","revision":1}
+m4 {"object_id":"mem_dbecdf8ab89e183fa401622fbee95a67","revision":1}
+r8 p-1 v2: {"v":2,"finds":[{"q":"harbor lantern","r":[{"s":"the harbor lantern is lit at dusk","author":null,"applies_to":null}]},{"q":"tide table","r":[{"s":"a private tide table hangs in the cabin of p-1","author":"p-1","applies_to":"p-1"}]}]}
+r8 p-2 v2: {"v":2,"finds":[{"q":"harbor lantern","r":[{"s":"the harbor lantern is lit at dusk","author":null,"applies_to":null}]},{"q":"tide table","r":[]}]}
+r8 p-1 v1: {"v":1,"finds":[{"q":"harbor lantern","r":[{"s":"the harbor lantern is lit at dusk","author":null,"applies_to":null}]},{"q":"tide table","r":[]}]}
+r8 stop: [true,"stopped"]
+r7 start: [true,"running","started"]
+r7 p-1 v2: {"v":2,"finds":[{"q":"harbor lantern","r":[{"s":"the harbor lantern is lit at dusk","author":null,"applies_to":null}]},{"q":"tide table","r":[]}]}
+r7 erase-record of the own memory: eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+r7 delete-memory ws-s: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a 
+r7 delete-memory ws-s again: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+r7 p-1 v2 after delete: {"v":2,"finds":[{"q":"harbor lantern","r":[]},{"q":"tide table","r":[]}]}
+r7 stop: [true,"stopped"]
+files with the own text after r7's delete: 
+r8 start: [true,"running","started"]
+r8 p-1 v2 after r7's delete: {"v":2,"finds":[{"q":"harbor lantern","r":[]},{"q":"tide table","r":[]}]}
+r8 p-2 v2 after r7's delete: {"v":2,"finds":[{"q":"harbor lantern","r":[]},{"q":"tide table","r":[]}]}
+r8 stop: [true,"stopped"]

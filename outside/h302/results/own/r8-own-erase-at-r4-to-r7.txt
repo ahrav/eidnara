@@ -1,0 +1,4 @@
+own memory of .29 at r4: served to p-1: 0 result(s); erase-record said: eidnara-host workspace: no memory of that workspace or project has that key; nothing was written; back at .29 it serves: ["a private tide table hangs in the cabin of p-1"]
+own memory of .29 at r5: served to p-1: 0 result(s); erase-record said: eidnara-host workspace: no memory of that workspace or project has that key; nothing was written; back at .29 it serves: ["a private tide table hangs in the cabin of p-1"]
+own memory of .29 at r6: served to p-1: 0 result(s); erase-record said: eidnara-host workspace: no memory of that workspace or project has that key; nothing was written; back at .29 it serves: ["a private tide table hangs in the cabin of p-1"]
+own memory of .29 at r7: served to p-1: 0 result(s); erase-record said: eidnara-host workspace: no memory of that workspace or project has that key; nothing was written; back at .29 it serves: ["a private tide table hangs in the cabin of p-1"]
