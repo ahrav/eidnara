@@ -687,7 +687,7 @@ What a fresh install does:
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in (in Pi a session's open sends what waits, so
   look with `eidnara projects`); where none waits, the status says nothing of
-  it. `/eidnara-memory-mark drop-waiting` drops them unread where no session of that project was opened since, and with
+  it. `/eidnara-memory-mark drop-waiting` drops those that no model has read yet, and with
   `all` those of every project of this harness under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
   from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context
@@ -698,7 +698,9 @@ What a fresh install does:
   waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
   root's path, and the command prints the path where the store keeps one. Moving a project leaves its memories under the
   old project's digest, and the command shows the old path if the store still keeps it. The count is of the memories
-  stored, also those that you rejected.
+  stored, also those that you rejected. It asks the daemon of the shell's own data home: for a harness that has another
+  `XDG_DATA_HOME`, set the same one, and a daemon that `host.connection_file` names is asked only where that daemon has
+  this data home. What waits in projects that are not shown is not told.
 
   Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
