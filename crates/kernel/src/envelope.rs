@@ -710,7 +710,8 @@ impl Envelope<'_> {
     /// # Errors
     ///
     /// [`KernelError::CorruptCanonicalRow`] where one of those scopes does not decode, such as one that names a second
-    /// project.
+    /// project, and where one table holds a row of the domain as live and the other as ended, as
+    /// [`Self::remediate_project`] refuses it.
     pub fn count_project_decisions(
         &self,
         project: &ProjectScope,
@@ -719,21 +720,28 @@ impl Envelope<'_> {
         self.check_project_scopes(project)?;
         static SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
-                "SELECT COUNT(*),COUNT(*) FILTER (WHERE EXISTS(
-                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity'))
+                "SELECT COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL),
+                        COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
+                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')),
+                        COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq)
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
-                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
-                   AND o.domain_id=?2 AND o.invalidated_commit_seq IS NULL"
+                 WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2"
             )
         });
-        self.tx
+        let (count, torn) = self
+            .tx
             .query_row_cached(SQL.as_str(), [project.digest(), domain_id], |row| {
-                Ok(ProjectDecisionCount {
+                let count = ProjectDecisionCount {
                     live: row.get(0)?,
                     kept_for_one_principal: row.get(1)?,
-                })
+                };
+                Ok((count, row.get::<_, i64>(2)?))
             })
-            .map_err(map_sqlite)
+            .map_err(map_sqlite)?;
+        if torn > 0 {
+            return Err(KernelError::CorruptCanonicalRow);
+        }
+        Ok(count)
     }
 
     /// The digest of each project of which [`Self::count_project_decisions`] counts a decision of the domain `domain_id`.

@@ -50,9 +50,9 @@ impl MemoryDelete {
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Value, String> {
-        let refused = |refusal: &Refusal| refused_with(&word(refusal));
         let bind = operator_bind(CAUSE, &self.workspace, self.directory.as_deref());
-        let identity = Identity::of(&bind).map_err(|_| refused(&Refusal::MalformedRequest))?;
+        let identity =
+            Identity::of(&bind).map_err(|_| refused_with(&word(&Refusal::MalformedRequest)))?;
         if let (Some(given), Some(root)) = (&self.directory, identity.root_above(config)) {
             return Err(refused_below(Path::new(given), &root));
         }
