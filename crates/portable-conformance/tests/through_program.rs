@@ -102,12 +102,13 @@ fn entries(dir: &Path) -> Vec<String> {
 }
 
 /// CF1 through a program on the scripted provider: every case of the release set has the result of the run at
-/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 478 Bind, Find
+/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 496 Bind, Find
 /// and Read steps, 27 of them in the four files of the host's own records (11, 5, 6 and 5), 15 in
-/// `retired-behind-a-restart.json` and 63 in the six files of the shared cases, the 14 with a member the contract does
+/// `retired-behind-a-restart.json`, 63 in the six files of the shared cases and 18 in the two files of a return from an
+/// outage, the 14 with a member the contract does
 /// not define and the 6 of `out-of-range.json`
 /// with a limit or a deadline out of its range are lines the contract's decoding refuses, which the program refuses
-/// itself; the other 458 go through its client, and the scripted
+/// itself; the other 476 go through its client, and the scripted
 /// provider answers each of them, so no line is answered by the client's own `unavailable`. The report names the wrapped provider's build. Behind the run and the provider's
 /// drop, the caller's directory holds the log alone: no named pipe stays.
 #[test]
@@ -138,8 +139,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
     assert_eq!(through.build, at_interface.build, "the build named");
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (458, 20, 0), "the filter's lines");
-    assert_eq!(words.lines().count(), 478, "one word for each step");
+    assert_eq!(counted, (476, 20, 0), "the filter's lines");
+    assert_eq!(words.lines().count(), 496, "one word for each step");
     assert_eq!(left, ["filter.log"], "what stays in the caller's directory");
 }
 
@@ -198,7 +199,7 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
         let count = |word| words.lines().filter(|line| *line == word).count();
         let counted = [count("client"), count("itself"), count("unavailable")];
         // The filter logs every line it reads, so a missing log fails the run as a wrong count does; `env` logs none.
-        let logged = logs && (counted != [458, 20, 0] || words.lines().count() != 478);
+        let logged = logs && (counted != [476, 20, 0] || words.lines().count() != 496);
         failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
         failed
     };
@@ -943,7 +944,7 @@ fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider
 }
 
 /// A restart of the store that a case states behind its gateway's close reaches the wrapped provider, behind that close.
-/// A form that took the step itself would pass every case file, since no file's answers show that a store stopped.
+/// A form that took the step itself would pass each case file whose answers do not show that a store stopped.
 #[test]
 fn a_restart_of_the_store_reaches_the_wrapped_provider() {
     let mut restarted = bind_and_close();

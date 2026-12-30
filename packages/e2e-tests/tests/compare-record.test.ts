@@ -323,7 +323,7 @@ process.exitCode = await main(process.argv.slice(2), {
                 );
                 const out = join(root, "a-directory-with-a-name-that-is-too-long");
                 expect(asked(path, { means: "eidnara", out })).toBe(
-                    `eval:compare: --out is ${out.length} bytes long, and an arm with Eidnara has room for 47. Nothing was started.`,
+                    `eval:compare: --out is ${out.length} bytes long, and an arm with Eidnara has room for 56. Nothing was started.`,
                 );
                 expect(existsSync(marks)).toBe(false);
                 expect(existsSync(join(cache, "eidnara"))).toBe(false);

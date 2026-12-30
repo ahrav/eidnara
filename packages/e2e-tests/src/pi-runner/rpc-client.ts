@@ -447,6 +447,7 @@ export class PiRpcClient {
                 ...(this.options.sessionFile
                     ? [this.options.isFork ? "--fork" : "--session", this.options.sessionFile]
                     : []),
+                ...(this.options.extraArgs ?? []),
             ],
             {
                 cwd: this.env.workdir,

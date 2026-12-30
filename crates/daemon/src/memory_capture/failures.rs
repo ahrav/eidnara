@@ -36,7 +36,7 @@
 //! from the tool call's id, so the daemon records the results of a harness
 //! whose result rows carry an entry id of their own. Pi's do.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,7 +52,7 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::native::{completes_failure_line, is_output_failure_line, printable};
-use super::switch::CaptureWord;
+use super::switch::{CaptureWord, LastRestore, ReadFrom};
 use super::{
     CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, UserConsent, capture_enabled,
 };
@@ -370,10 +370,11 @@ impl<'a> DeleteFence<'a> {
         }
     }
 
-    /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number`.
-    pub(crate) fn session_deleted(&mut self, number: u64) {
+    /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number` for
+    /// `projects`.
+    pub(crate) fn session_deleted(&mut self, number: u64, projects: BTreeSet<String>) {
         if let Some(deleted) = &mut self.gate {
-            deleted.insert(self.session, number);
+            deleted.insert(self.session, number, projects);
         }
     }
 }
@@ -1268,6 +1269,7 @@ fn summary_of(unit: &Observed, session: &str, failure: &Failure) -> String {
 /// writes nothing after it.
 pub(crate) struct FailureCheckpoint {
     consent: UserConsent<CaptureWord>,
+    last_restore: LastRestore,
     kernel: Arc<kernel_routes::KernelOpenCoordinator>,
     commit_gate: Arc<CommitGate>,
     project: ProjectBinding,
@@ -1614,6 +1616,7 @@ impl HandlerCore {
             consent: self
                 .capture_consent
                 .for_session(&binding.config.session_keys),
+            last_restore: self.last_restore(binding),
             kernel: Arc::clone(&self.kernel),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: binding.kernel_project.clone(),
@@ -1839,6 +1842,7 @@ impl FailureCheckpoint {
     fn record(self, interrupt: &Arc<AtomicBool>) -> usize {
         let Self {
             consent,
+            last_restore,
             kernel,
             commit_gate,
             project,
@@ -1876,18 +1880,17 @@ impl FailureCheckpoint {
         let CaptureWord::Yes { read_from, .. } = consent.word() else {
             return 0;
         };
+        // A command that was called under the user's no, or ahead of the project's last restore, can end behind it.
+        let is_behind = |floor: ReadFrom, input: &Input| {
+            floor.takes(input.called_at_ms) && floor.takes(Some(input.at_ms))
+        };
         let mut written = 0;
         for result in &pending {
             if stopped() {
                 break;
             }
             let unit = match &result.input {
-                // A command that was called under the user's no can end behind it.
-                Some(input)
-                    if session_whole
-                        && read_from.takes(input.called_at_ms)
-                        && read_from.takes(Some(input.at_ms)) =>
-                {
+                Some(input) if session_whole && is_behind(read_from, input) => {
                     input.observe(writer.scope).map_err(Some)
                 }
                 _ => Err(None),
@@ -1934,7 +1937,10 @@ impl FailureCheckpoint {
                         hook();
                     }
                 }
+                let is_read = (result.input.as_ref().zip(last_restore.floor(read_from)))
+                    .is_some_and(|(input, floor)| is_behind(floor, input));
                 let judged = match &unit {
+                    _ if !is_read => Ok(Judged::Nothing),
                     Ok(unit) => writer.judge(unit, history, &budget),
                     Err(Some(reason)) => Ok(Judged::Left(reason)),
                     Err(None) => Ok(Judged::Nothing),
