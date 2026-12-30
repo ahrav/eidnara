@@ -61,7 +61,9 @@ instead, the manifest's own list, one file a line, with no quarantine.
 `run-test-selection.ts --part payload` runs the files that name
 `PAYLOAD_DIR_ENV`, which dial the built payload package, and `--part fixture`
 every other one, so a new file belongs to exactly one part. CI gives each part
-a runner of its own.
+a runner of its own. `--jobs 3`, which `test:rust` passes, runs three files at
+once, each in a process of its own. So a test writes to directories and ports
+of its own alone, and changes no build that other files load.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
 
