@@ -2488,6 +2488,8 @@ export function createTransformSessionClient(
         };
         /** The window begins at the first message, and the host is all that this pass has to go by. */
         let startsAtFirst = false;
+        /** The boundary that this attempt's window began at; `undefined` until the attempt has one. */
+        let declaredAt: TransformBoundary | null | undefined;
         try {
             assertCurrentPass();
             // The next prompt waits until a stopped pass has given up its place, so no step of one that
@@ -2529,6 +2531,7 @@ export function createTransformSessionClient(
                 lease.giveBack(lease.chargedBytes - charged);
             }
             startsAtFirst = boundary === null;
+            declaredAt = boundary;
             // A decline serves the whole host array, so the slots before the window weigh with it.
             const servedBeforeWindow = (needed: number): number | undefined =>
                 unlessShort(() => hostBytesBetween(source, 0, boundaryIndex, needed, lease));
@@ -3245,6 +3248,27 @@ export function createTransformSessionClient(
                     !(caught instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(caught.reason);
                 // What was served last began at a fold, so the messages from there on have to be looked at.
                 if (isServable && !failOpenSource && !isOver && lastServedAt()?.boundary) {
+                    lease.refund();
+                    return execute(sessionId, source, lease, {
+                        ...rerun,
+                        deliveries,
+                        timings,
+                        startedAt: passStartedAt,
+                        ended: { error: caught },
+                    });
+                }
+            }
+            if (!startsAtFirst && !rerun?.ended && !failOpenSource && declaredAt !== undefined) {
+                // The answer that was served last can have named the boundary that this window began at. That window and
+                // the one before it then have no first message in common, and yet the output is the request as it stands
+                // behind this boundary. So the messages from where it began are looked at, as behind a request without a
+                // boundary, and it goes out again with those that came since. Where they do not fit it, the pass ends as
+                // it did.
+                const isOver = signal.aborted || source.turn?.aborted === true;
+                const isServable =
+                    !(caught instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(caught.reason);
+                const last = lastServedAt();
+                if (isServable && !isOver && last && !sameBoundary(last.boundary, declaredAt)) {
                     lease.refund();
                     return execute(sessionId, source, lease, {
                         ...rerun,
