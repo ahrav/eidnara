@@ -1,10 +1,10 @@
 /** `eval:compare`: one comparison of memory means, from its arguments to a run's whole directory. */
 import { spawnSync } from "node:child_process";
 import {
+    accessSync,
     constants,
     copyFileSync,
     existsSync,
-    readdirSync,
     readFileSync,
     realpathSync,
     renameSync,
@@ -16,12 +16,13 @@ import * as driver from "../src/ab-eval/compare";
 import { providerUpstream, type Upstream } from "../src/ab-eval/gateway";
 import * as files from "../src/ab-eval/harness-file";
 import { runIsolation, type Starter } from "../src/ab-eval/isolation-run";
+import { isUsedRunDir } from "../src/ab-eval/run-dir";
 import * as sandbox from "../src/ab-eval/sandbox";
 import * as usage from "../src/ab-eval/usage";
 import { readWorkflow } from "../src/ab-eval/workflow";
 import { realDirectory } from "../src/atomic-publish";
 import * as runtime from "../src/bedrock-peer/harness-runtime";
-import { EVAL_RUNNER, isExecutableFile } from "../src/rust-runner/daemon-examples";
+import * as examples from "../src/rust-runner/daemon-examples";
 import { buildDaemonExample } from "../src/rust-runner/hermetic-host";
 import { missingPayloadFiles } from "../src/rust-runner/payload-host";
 import { buildBundles, checkHost } from "./eval-ab";
@@ -132,12 +133,7 @@ function checkoutOf(repo: string): { commit: string; clean: boolean } {
 const refuse = (lack: string) => fail(`a run of record needs ${lack}. Nothing was started.`);
 
 /** Throws where the run that `asked` states would be none of record. No tool of a harness is looked for. */
-function checkRecord(
-    asked: Asked,
-    harnesses: files.HarnessFile[],
-    isClean: boolean,
-    given: Given,
-): void {
+function checkRecord(asked: Asked, harnesses: files.HarnessFile[], isClean: boolean, given: Given) {
     const { repo = REPO_ROOT, isSandboxed = sandbox.sandboxAvailable } = given;
     if (!isSandboxed())
         refuse("the sandbox (passwordless `sudo` that can create mount and PID namespaces)");
@@ -163,12 +159,9 @@ function checkRecord(
 }
 
 /** Throws where an arm of a run of record could read what states the tasks or their answers. */
-function checkHidden(
-    { workflow, labels, thresholds, means }: Asked,
-    harnesses: files.HarnessFile[],
-) {
-    const keep = driver.keepOf({ harnesses, means });
-    for (const path of [workflow, labels, thresholds])
+function checkHidden(asked: Asked, harnesses: files.HarnessFile[]) {
+    const keep = driver.keepOf({ harnesses, means: asked.means });
+    for (const path of [asked.workflow, asked.labels, asked.thresholds])
         if (path && !sandbox.isHidden(path, keep))
             refuse(
                 `${path} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout)`,
@@ -233,8 +226,7 @@ export async function main(argv: readonly string[], given: Given = {}): Promise<
 }
 
 async function run(asked: Asked, given: Given): Promise<number> {
-    const { kind, out, payloadManifest, fixtureBin, means } = asked;
-    const { releaseFixture, releasePiPlugin } = asked;
+    const { kind, out, payloadManifest, fixtureBin, means, releaseFixture } = asked;
     const { repo = REPO_ROOT, start = started, live = driver.compare } = given;
     const harnesses = asked.harnesses.map((path) => readAs(path, files.parseHarness));
     const workflow = readAs(asked.workflow, readWorkflow);
@@ -246,19 +238,24 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const platform = (given.platform ?? checkPlatform)();
     if (!platform.ok)
         fail(`this host is not Linux x64 gnu (${platform.detail}). Nothing was started.`);
-    for (const path of [asked.labels, asked.thresholds, releaseFixture, releasePiPlugin])
+    for (const path of [asked.labels, asked.thresholds, asked.releasePiPlugin])
         if (path && !existsSync(path)) fail(`${path} is absent`);
     // The scorer reads the files that are checked here, also where a link to one changes during the run.
     const [labels = "", thresholds] = [asked.labels, asked.thresholds].map(
         (path) => path && realpathSync(path),
     );
     const checkout = checkoutOf(repo);
-    if (existsSync(out) && readdirSync(out).length > 0)
+    if (isUsedRunDir(out))
         fail(`${out} already holds entries from an earlier run; pass a fresh --out`);
     if (kind) checkRecord(asked, harnesses, checkout.clean, given);
     // The manifest states the fixture as the run's build, also where no arm starts it.
-    if (!isExecutableFile(fixtureBin))
+    if (!examples.isExecutableFile(fixtureBin))
         fail(`${fixtureBin} is not an executable file; \`${usage.FIXTURE_BUILD}\``);
+    if (releaseFixture && !examples.isExecutableFile(releaseFixture))
+        fail(`${releaseFixture} is not an executable file`);
+    const prebuilt = examples.prebuiltOverride(process.env, examples.EVAL_RUNNER);
+    if (prebuilt.kind === "invalid")
+        fail(examples.invalidOverrideMessage(examples.EVAL_RUNNER, prebuilt.path));
     const specs = driver.specsOf({ harnesses, means });
     checkHost(specs, fixtureBin);
     if (kind) checkHidden(asked, harnesses);
@@ -290,10 +287,14 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const binaries = new Map(named);
     const taken = named.find(([name, path]) => binaries.get(name) !== path);
     if (taken) fail(`two binaries of the run are named ${taken[0]}`);
-    // What the arguments, the files and the host decide is decided here. The install can still refuse its cache.
+    // Each is hashed behind the builds. What the build and the install of Pi make is not there yet.
+    for (const [, path] of named) if (existsSync(path)) accessSync(path, constants.R_OK);
+    // What the arguments, the files and the host decide is decided by here. The install can still refuse its cache.
     if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
-    const runner = resolve(await (given.runner ?? (() => buildDaemonExample(EVAL_RUNNER)))());
+    const runner = resolve(
+        await (given.runner ?? (() => buildDaemonExample(examples.EVAL_RUNNER)))(),
+    );
     binaries.set("eval_runner", runner);
     // OpenCode's configuration names the bundle with each means, and the older-store test loads the Pi extension.
     if (releaseFixture || specs.some(({ harness }) => harness !== "command"))

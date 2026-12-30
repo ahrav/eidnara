@@ -191,13 +191,13 @@ describe("the paths that an arm keeps", () => {
     });
     afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-    it("name the arm's own root first, and each shared one once and ahead of one in it", () => {
+    it("name the arm's own root first, and each shared one once", () => {
         const above = dirname(CHECKOUT);
         const own = [join(root, "app/bin"), join(root, "app"), above, join(root, "app/bin")];
         for (const dir of own) mkdirSync(dir, { recursive: true });
         const [first, ...shared] = sandboxKeep(spec, "/invented/arm", own);
         expect(first).toBe("/invented/arm");
-        expect(shared).toEqual([above, CHECKOUT, join(root, "app"), join(root, "app/bin")].sort());
+        expect(shared).toEqual([CHECKOUT, ...own.slice(0, 3)]);
     });
 
     it("are held by what a link among them names", () => {
@@ -219,17 +219,17 @@ describe("a kept path and a link", () => {
     let base = "";
     afterEach(() => rmSync(base, { recursive: true, force: true }));
 
-    /** Lays out `dir`: the masks hide `run` in it, with two of the kept directories, and leave what stands beside it. */
+    /** Lays out `dir`: the masks hide `run` in it and leave what stands beside it. */
     const lay = (dir: string) => {
         base = realpathSync(mkdtempSync(dir));
         mkdirSync(join(base, "run/arms/a"), { recursive: true });
-        for (const kept of ["beside/bin", "run/tool/bin", "run/app"]) {
-            mkdirSync(join(base, kept), { recursive: true });
+        for (const kept of ["beside", "beside/bin", "run/tool/bin", "run/app"]) {
+            mkdirSync(join(base, kept, "empty"), { recursive: true });
             writeFileSync(join(base, kept, "tool"), "a tool ");
         }
-        symlinkSync(join(base, "beside"), join(base, "link"));
+        for (const link of ["above", "run/app/current", "run/hidden"])
+            symlinkSync(join(base, "beside"), join(base, link));
         symlinkSync(join(base, "run/tool"), join(base, "into"));
-        symlinkSync(join(base, "beside"), join(base, "run/app/current"));
     };
 
     /** Starts `script` in the sandbox with each path of `kept` as an argument. */
@@ -242,25 +242,21 @@ describe("a kept path and a link", () => {
         });
     };
 
-    /** What is kept, and where the mount table has it. */
+    /** What is kept, and what the script binds in its order. */
     const CASES = [
-        ["a link beside the masks", ["link/bin"], ["beside/bin"]],
-        ["a link into a mask", ["into/bin", "run/tool/bin"], ["run/tool/bin", "run/tool/bin"]],
-        [
-            "a link in another kept one",
-            ["run/app", "run/app/current/bin"],
-            ["run/app", "beside/bin"],
-        ],
+        ["no path", [], []],
+        ["a link beside the masks", ["above/bin"], ["beside/bin"]],
+        ["a link into a mask", ["into/bin", "run/tool/bin"], ["run/tool/bin"]],
+        ["a link in a kept one", ["run/app", "run/app/current/bin"], ["beside/bin", "run/app"]],
+        ["a name ahead of the one around it", ["above/bin", "beside"], ["beside", "beside/bin"]],
+        ["a link that a mask hides", ["run/hidden/bin"], ["beside/bin"]],
     ] as const;
 
     it.each(CASES)("start the arm, each bound by its real path: %s", async (_, kept, real) => {
-        lay(join(tmpdir(), "ab-linked-"));
+        lay("/tmp/ab-linked-");
         const use = async () => {
             const { stdout, status } = started('for p; do cat "$p/tool"; done', [...kept]);
-            expect({ stdout, status }).toEqual({
-                stdout: "a tool ".repeat(kept.length),
-                status: 0,
-            });
+            expect([stdout, status]).toEqual(["a tool ".repeat(kept.length), 0]);
         };
         await withoutNamespaces(base, use, join(base, "run"));
         const logged = (name: string) => readFileSync(join(base, "stand-ins", name), "utf8");
@@ -280,7 +276,11 @@ describe("a kept path and a link", () => {
         expect(started(script, [...kept]).stdout).toBe("a tool ".repeat(kept.length));
         for (const path of real) {
             expect(readFileSync(join(base, path, "tool"), "utf8")).toBe("a tool ");
-            expect(existsSync(join(base, path, "new"))).toBe(false);
+            // The launcher clears away its staging directories, and no empty one of a kept one.
+            const own = readdirSync(join(base, path)).filter(
+                (name) => !/^(bin|current)$/.test(name),
+            );
+            expect(own.sort()).toEqual(["empty", "tool"]);
         }
         expect(readFileSync(join(base, "run/arms/a/mine"), "utf8")).toBe("x\n");
     });

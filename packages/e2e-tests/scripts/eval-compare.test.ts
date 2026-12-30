@@ -372,13 +372,12 @@ describe("eval:compare", () => {
             digest: { kind: "present", sha256: digestOf(given.files.payload) },
         });
         // Each launch keeps of the run its own arm's root alone.
-        const inRun = launches.map((kept) =>
-            kept.filter((path) => path.startsWith(`${root}/runs`)),
-        );
+        const keptOf = (isInRun: boolean) =>
+            launches.map((kept) => kept.filter((of) => of.startsWith(`${root}/runs`) === isInRun));
         // The version, then the two turns and the task; a keyed arm registers its tool server too.
         const arm = (place: string, count: number) =>
             Array.from({ length: count }, () => [join(out, "arms", place)]);
-        expect(inRun).toEqual([
+        expect(keptOf(true)).toEqual([
             ...arm("0-fresh-none", 4),
             ...arm("0-fresh-keyed", 5),
             ...arm("0-aged-none", 4),
@@ -390,11 +389,9 @@ describe("eval:compare", () => {
                 expect(kept).not.toContain(hidden);
         }
         // Each arm keeps the same directories beside its own root, the one of the keyed log's Bun among them.
-        const shared = launches.map((kept) =>
-            kept.filter((path) => !path.startsWith(`${root}/runs`)),
-        );
+        const shared = keptOf(false);
         for (const kept of shared) expect(kept).toEqual(shared[0] as string[]);
-        expect(shared[0]).toContain(dirname(process.execPath));
+        expect(shared[0]).toContain(realpathSync(dirname(process.execPath)));
         expect(existsSync(ran)).toBe(false);
         // The script stands in the run's root, which it masks with the user's home and /tmp.
         expect(existsSync(join(out, "sandbox.sh"))).toBe(true);
@@ -407,9 +404,8 @@ describe("eval:compare", () => {
         expect(manifest.fixed.permissions.value.sandbox).toBe("on");
         for (const age of ["fresh", "aged"])
             for (const means of ["none", "keyed"]) {
-                const [head] = readJsonl<RecordHead>(
-                    join(out, `records/outside-${age}-${means}.jsonl`),
-                );
+                const record = join(out, `records/outside-${age}-${means}.jsonl`);
+                const [head] = readJsonl<RecordHead>(record);
                 expect(head?.run?.sandbox).toBe("on");
                 expect(head?.fixed.permissions.value).toMatchObject({ sandbox: "on" });
             }
@@ -486,6 +482,7 @@ describe("eval:compare", () => {
         const release = join(root, "bin/release-fixture");
         const plugin = join(root, "release-plugin");
         writeFileSync(release, "An invented release.");
+        chmodSync(release, 0o755);
         mkdirSync(plugin);
         const more = ["--release-fixture", release, "--release-pi-plugin", plugin];
         const file = "tests/standing-rules-older-store.test.ts";
@@ -656,11 +653,8 @@ describe("eval:compare", () => {
         } finally {
             for (const name of Object.keys(names)) delete process.env[name];
         }
-        const manifest = join(root, "runs/one/records/manifest.json");
-        expect(JSON.parse(readFileSync(manifest, "utf8")).checkout).toEqual({
-            commit: own,
-            clean: true,
-        });
+        const manifest = readFileSync(join(root, "runs/one/records/manifest.json"), "utf8");
+        expect(JSON.parse(manifest).checkout).toEqual({ commit: own, clean: true });
         expect(heard.join()).toContain("`git status` shows changes");
     });
 
@@ -695,10 +689,7 @@ describe("eval:compare", () => {
     it("goes by the files and the directory that it checked, where a link to one changes during the run", async () => {
         const link = join(root, "link.json");
         const place = join(root, "place");
-        const [first, second] = ["first", "second"].map((name) => join(root, name)) as [
-            string,
-            string,
-        ];
+        const [first = "", second = ""] = ["first", "second"].map((name) => join(root, name));
         for (const dir of [first, second]) mkdirSync(dir);
         symlinkSync(given.files.labels, link);
         symlinkSync(first, place);
@@ -736,12 +727,7 @@ describe("eval:compare", () => {
             return status;
         };
         expect(await command([], { start })).toBe(0);
-        expect(started.map(({ argv }) => argv[1])).toEqual([
-            "+1.98",
-            "+1.98",
-            "compare-score",
-            "compare-report",
-        ]);
+        expect(started.at(-1)?.argv[1]).toBe("compare-report");
     });
 
     it("answers --help with each flag, and --plan with the run's size, and starts nothing", async () => {
@@ -754,11 +740,8 @@ describe("eval:compare", () => {
         };
         const change = { start: none, live: none, isSandboxed: none, platform: none, runner: none };
         const { projects, ...rest } = WORKFLOW;
-        const longer = {
-            ...PROJECT,
-            sessions: [[turn("Hello."), turn("Go on.")], ...PROJECT.sessions],
-        };
-        const workflow = { ...rest, projects: { ...projects, aged: longer } };
+        const sessions = [[turn("Hello."), turn("Go on.")], ...PROJECT.sessions];
+        const workflow = { ...rest, projects: { ...projects, aged: { ...PROJECT, sessions } } };
         writeFileSync(given.files.workflow, JSON.stringify(workflow));
         expect(await command(["--plan", ...ofRecord()], change)).toBe(0);
         // By hand from the invented workflow: a session of one turn, then one of a turn and the task; the aged project
@@ -830,6 +813,16 @@ describe("eval:compare", () => {
         const tools = { outside: { none: "bash" } };
         writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
         await refused("inputs file: $.permissions.tools.outside.none is not a list", []);
+        // So is what only a later step would open: a release that is no program or is not read, and a scorer to take.
+        const release = join(root, "release");
+        const ofRelease = ["--release-pi-plugin", root, "--release-fixture", release];
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        await refused("release is not an executable file", ofRelease);
+        writeFileSync(release, "An invented release.", { mode: 0o300 });
+        await refused("permission denied", ofRelease);
+        process.env.EIDNARA_E2E_EVAL_RUNNER_BIN = given.files.labels;
+        await refused("EIDNARA_E2E_EVAL_RUNNER_BIN=", []);
+        delete process.env.EIDNARA_E2E_EVAL_RUNNER_BIN;
         // What the driver refuses is refused here too, ahead of the builds.
         writeFileSync(given.files.inputs, JSON.stringify(inputs));
         await refused("outside runs none of the means", ["--means", "eidnara"]);

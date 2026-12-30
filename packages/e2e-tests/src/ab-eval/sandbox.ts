@@ -87,9 +87,9 @@ export function isHidden(path: string, keep: readonly string[]): boolean {
  * directory it was started in lies on the mounts from before the masks, where `..` reaches the other
  * arms, so it enters that directory again. An arm runs as the user who owns the checkout and the tools, so
  * each kept path but the arm's own root, the first argument, is read-only with every mount below it.
- * The mount table names real paths, so a path behind a link is resolved, once the masks stand, ahead of
- * its bind: a link that a mask hides is a plain directory from then on, and one that leads into a mask
- * gets its directory there.
+ * The mount table names real paths, so each kept directory is bound once and by its real path, which is
+ * read ahead of the masks, and a directory ahead of each one in it, whatever names led to them. No bind
+ * then covers another. A name that a mask cut off from its directory becomes a link to it.
  * The harness gets the PATH and the HOME of its caller and none of the names that the launcher and `sudo`
  * add. Exec preserves ignored signal dispositions, so `env --default-signal`
  * restores SIGINT and SIGTERM defaults for the harness. With a non-root invoking UID,
@@ -111,18 +111,20 @@ shift
 keep=""
 while [ "$1" != "--" ]; do keep="$keep $1"; shift; done
 shift
+names=$(for p in $keep; do echo "$p $(readlink -f "$p")"; done)
+keep=$(echo "$names" | cut -d" " -f2 | LC_ALL=C sort -u)
 st=$(mktemp -d /dev/shm/abst.XXXXXX)
 n=0
 for p in "$own" $keep; do n=$((n + 1)); mkdir "$st/$n"; mount --rbind "$p" "$st/$n"; done
 ${mounts}
 n=1
-real=""
-for p in $keep; do n=$((n + 1)); p=$(readlink -m "$p"); mkdir -p "$p"; mount --rbind "$st/$n" "$p"; real="$real $p"; done
+for p in $keep; do n=$((n + 1)); mkdir -p "$p"; mount --rbind "$st/$n" "$p"; done
 while read -r _ _ _ _ at _; do
-for p in $real; do case "$at/" in "$p"/*) mount -o remount,bind,ro "$at"; break;; esac; done
+for p in $keep; do case "$at/" in "$p"/*) mount -o remount,bind,ro "$at"; break;; esac; done
 done < /proc/self/mountinfo
 mkdir -p "$(readlink -m "$own")"
 mount --rbind "$st/1" "$own"
+echo "$names" | while read -r p to; do echo "$(readlink -m "$p") $to"; done | LC_ALL=C sort | while read -r p to; do [ -z "$p" ] || [ "$p" -ef "$to" ] || { mkdir -p "$(dirname "$p")"; ln -sT "$to" "$p"; }; done
 cd "$PWD"
 for p in "$st"/*; do umount -R "$p" || true; done
 rmdir "$st"/* "$st" || true
@@ -201,11 +203,11 @@ export function sharedKeep(specs: readonly ArmSpec[], own: readonly string[] = [
 }
 
 /**
- * The launcher's arguments: the arm's own root, and behind it each shared path once. A directory comes ahead of one in
- * it: the script resolves and binds them in this order, and a link in the first one can lead to the second.
+ * The launcher's arguments: the arm's own root, and behind it each shared path once, by any name. The script puts them
+ * in order.
  */
 export function sandboxKeep(spec: ArmSpec, armRoot: string, own?: readonly string[]): string[] {
-    return [armRoot, ...[...new Set(sharedKeep([spec], own))].sort()].map(plainPath);
+    return [armRoot, ...new Set(sharedKeep([spec], own))].map(plainPath);
 }
 
 /** The directory of `program`, and the one of the file that a link there names. */

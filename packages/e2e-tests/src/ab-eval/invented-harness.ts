@@ -289,8 +289,9 @@ exec "$@"`,
 
 /**
  * Runs `use` with stand-ins for the commands of the sandbox's script that need root, so that the script itself runs and
- * starts the harness. Returns what each launch was asked to keep, in the order of the launches. With `masked` the masks
- * empty that directory for good, and each bind is a copy: what is kept then has to be small.
+ * starts the harness. Returns what each launch kept, by its real paths and in the order of the launches. With `masked`
+ * the masks, wherever they stand, empty that directory for good and no other, and each bind is a copy: what is kept then
+ * has to be small.
  */
 export async function withoutNamespaces(
     root: string,
@@ -302,9 +303,9 @@ export async function withoutNamespaces(
     const standIns = { ...STAND_INS };
     if (masked) {
         standIns.mount += `
-case "$*" in
-*" tmpfs ${masked}") rm -rf "${masked}"/*;;
-*/dev/shm/abst.*) cp -a "$2/." "$3";;
+case "$1" in
+-t) rm -rf "${masked}"/*;;
+--rbind) cp -a "$2/." "$3";;
 esac`;
         standIns.umount = 'rm -rf "$2"/*';
     }

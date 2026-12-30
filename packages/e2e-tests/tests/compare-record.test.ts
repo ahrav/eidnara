@@ -264,7 +264,9 @@ describe.skipIf(!rustPrereqs.ok || !sources.ok)("a run of OpenCode through the c
         "says that nothing was started ahead of each build and of the install of Pi",
         () => {
             const root = realpathSync(mkdtempSync("/tmp/refused-"));
-            const cache = realpathSync(mkdtempSync(join(tmpdir(), "no-pi-")));
+            // A kept path is one plain word, and the caller can have named the temporary directory otherwise.
+            const place = /^[\w./-]+$/.test(tmpdir()) ? tmpdir() : "/tmp";
+            const cache = realpathSync(mkdtempSync(join(place, "no-pi-")));
             try {
                 const { repo, files, fixture, git } = inventedArguments(root);
                 const [harness = "", opencode = ""] = ["pi.json", "opencode.json"].map((name) => {
@@ -348,10 +350,9 @@ process.exitCode = await main(process.argv.slice(2), {
             );
             try {
                 const { repo, files } = inventedArguments(root);
-                const basic =
-                    "bash edit glob grep question read skill task todowrite webfetch write".split(
-                        " ",
-                    );
+                const names =
+                    "bash edit glob grep question read skill task todowrite webfetch write";
+                const basic = names.split(" ");
                 const own = ["memory", "note", "reduce", "search"].map((name) => `eidnara_${name}`);
                 const inputs = inventedInputs(120_000);
                 inputs.permissions.tools = {
@@ -389,9 +390,8 @@ process.exitCode = await main(process.argv.slice(2), {
                 expect(readdirSync(join(out, "records")).sort()).toEqual(
                     ["manifest.json", ...cells.map((cell) => `opencode-${cell}.jsonl`)].sort(),
                 );
-                const { binaries } = JSON.parse(
-                    readFileSync(join(out, "records/manifest.json"), "utf8"),
-                );
+                const manifest = readFileSync(join(out, "records/manifest.json"), "utf8");
+                const { binaries } = JSON.parse(manifest);
                 const digestOf = (path: string) =>
                     Bun.spawnSync(["sha256sum", realpathSync(path)])
                         .stdout.toString()
