@@ -589,6 +589,7 @@ describe("a session that was opened without Eidnara", () => {
             });
     /** Its tool registers behind the session's start, as that of an MCP server can. */
     const second: ExtensionFactory = (pi) => pi.on("session_start", () => bring("second_tool")(pi));
+    const theirs = bring("todowrite");
     const codemode = createCodemodeExtension();
 
     // Rejects a notice alone, and a mark that another extension's tool or a changed declaration of Pi's own breaks.
@@ -816,15 +817,17 @@ describe("a session that was opened without Eidnara", () => {
         expect(await open([eidnara], { config })).toEqual(PI.toSorted());
     });
 
-    // Rejects a mark that counts another extension's todowrite as Eidnara's.
+    // Rejects a mark that counts another extension's todowrite as Eidnara's, also where that extension is gone since.
     it.each([
-        ["through all three openings", [bring("todowrite"), eidnara]],
-        ["in place of Eidnara's", [eidnara]],
-    ])("has its tools again beside another extension's todowrite: %s", async (_, first) => {
-        const theirs = bring("todowrite");
+        ["through all three openings", [theirs, eidnara], [theirs, eidnara]],
+        ["in place of Eidnara's", [eidnara], [theirs, eidnara]],
+        ["in place of Eidnara's, and gone at the third", [eidnara], [eidnara]],
+        ["at the first two, and gone at the third", [theirs, eidnara], [eidnara]],
+    ])("has its tools again beside another extension's todowrite: %s", async (_, first, last) => {
         await open(first);
         expect(await open([theirs])).toEqual([...PI, "todowrite"].sort());
-        expect(await open([theirs, eidnara])).toEqual(NINE.toSorted());
+        expect(await open(last)).toEqual(NINE.toSorted());
+        expect(logged).toHaveLength(1);
     });
 
     // Rejects the mark without its clause on Pi's own tools, and a list that lacks one of them.

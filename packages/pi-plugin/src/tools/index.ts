@@ -202,12 +202,12 @@ export function inactiveTools(pi: ExtensionAPI): string[] {
  * none of Pi's own had gone with them; a plan mode takes some of those too. Pi writes a changed declaration as a removal
  * and an addition in one message, which takes nothing.
  */
-function lostTools(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
+function lostTools(ctx: ExtensionContext): string[] {
     const branch = ctx.sessionManager.getBranch();
     // A file that lacks a line gives a branch from behind the gap, and what was on ahead of it is not known.
     if (branch[0]?.parentId) return [];
-    // Where another extension has the name now, the record of a todowrite is Eidnara's if it is declared as Eidnara's is.
-    const own = isTodowriteTaken(pi) && createTodowriteTool().description;
+    // The record of a todowrite is Eidnara's where it is declared as Eidnara's is, whoever has the name at this opening.
+    const own = createTodowriteTool().description;
     const on = new Set<string>();
     const lost = new Set<string>();
     for (const entry of branch) {
@@ -215,7 +215,7 @@ function lostTools(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
         const before = [...on];
         for (const { name } of entry.message.toolsRemoved ?? []) on.delete(name);
         for (const { name, description } of entry.message.toolsAdded ?? []) {
-            if (name === TODO_TOOL_NAME && own && description !== own) continue;
+            if (name === TODO_TOOL_NAME && description !== own) continue;
             on.add(name);
             lost.delete(name);
         }
@@ -250,7 +250,7 @@ export function giveBackTools(
         const last = switches.filter((entry) => entry.slice(1) === name).at(-1);
         return opening.isStart ? last === undefined : !last?.startsWith("-");
     });
-    const lost = inactive.length > 0 ? lostTools(pi, ctx) : [];
+    const lost = inactive.length > 0 ? lostTools(ctx) : [];
     const back = inactive.filter((name) => lost.includes(name));
     if (back.length === 0) return [];
     pi.setActiveTools([...pi.getActiveTools(), ...back]);
