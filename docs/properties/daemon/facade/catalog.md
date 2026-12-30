@@ -70,7 +70,9 @@ the part are the eight `drive-fault` cases.
   table, and identifier names. Nothing generates or validates this file.
 - The header, scope statement, line counts, region maps, identifiers, and
   commits above and below this section are the source catalog's: they
-  describe the host repository's tree at `eb6da6109`, not this one.
+  describe the host repository's tree at `eb6da6109`, not this one. The
+  `update` row of the note lifecycle map is the exception: it describes this
+  repository's tree as of issue #2418.
 - Line citations are the source catalog's coordinates and are not verified
   against this tree. An automated check over citations written as a
   repository-root path (`crates/...`, `packages/...`, `docs/...`,
@@ -271,7 +273,7 @@ only when the outcome carried an artifact and otherwise preserved
 | --- | --- | --- |
 | create, plain | `eidnara_note` write with no condition (`:11679-11711`) | `type='session'`, `status='active'` (`memory-store:10152-10157`) |
 | create, conditioned | `eidnara_note` write with condition (`:11629-11677`) | `type='smart'`, `status='pending'`, condition, compile hints (`memory-store:10192-10199`) |
-| update | `update_note_cas` (`crates/daemon/src/lib.rs#handle_eidnara_note_facade`, store `crates/memory-store/src/lib.rs#update_note_cas_tx`) | nothing where neither the content nor the condition changes; else content and/or condition, `status_version + 1`, `state_version + 1`, `source_revision + 1`, `status='pending'` for a conditional note that has a condition, while a session note keeps its status, and the entire check lifecycle NULLed (`crates/memory-store/src/lib.rs#NOTE_CAS_UPDATE_SQL`) |
+| update | `update_note_cas` (`crates/daemon/src/lib.rs#handle_eidnara_note_facade`, store `crates/memory-store/src/lib.rs#update_note_cas_tx`) | the note row stays as it is where neither the content nor the condition changes; else content and/or condition, `status_version + 1`, `state_version + 1`, `source_revision + 1`, `status='pending'` for a conditional note that has a condition, while a session note keeps its status, and each check field back to its start value, which is NULL for most; the compile authoring fields change with the condition alone (`crates/memory-store/src/lib.rs#NOTE_CAS_UPDATE_SQL`) |
 | supersede | none | there is no supersession relation between notes; a re-authored condition is an in-place update, not a new row |
 | evaluate | `note.evaluation.complete` (`:11334-11405`) | the 20 reduced projection fields plus the two compile-provenance fields |
 | expire (claim) | `task_lease::collect_ledgers_tx` (`crates/memory-store/src/task_lease.rs:332-418`) | claim rows only; the note row is never touched by claim expiry |
