@@ -1,7 +1,7 @@
 //! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
-//! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, and the check of a case's
-//! names against its rows, with the tests of that check, of the registry, of the site, of the gateway process's reader
-//! and of the helpers that read an answer.
+//! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, the check of a case's names
+//! against its rows and the writer of a case's record, with the tests of that check, of the writer, of the registry, of
+//! the site, of the gateway process's reader and of the helpers that read an answer.
 
 use std::any::Any;
 use std::cell::Cell;
@@ -14,6 +14,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
+use eval_core::{
+    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
+};
 use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
 use portable_gateway::{
@@ -23,7 +26,10 @@ use serde_json::{Value, json};
 
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
-use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
+use super::support::direct_host::{
+    FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
+};
+pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -32,6 +38,14 @@ use super::support::gateway_process::{
 /// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
 /// starts one; with any other value, or unset, it gets the fixture daemon.
 const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
+
+/// The variable that names a directory for the case tests' records, one file a case and daemon, which the evaluator's
+/// report of a run reads. The directory stands ahead of the run and holds no record of the case and daemon. Unset, no
+/// record is written.
+const RECORD_VARIABLE: &str = "PORTABLE_ISOLATION_RECORD";
+
+/// The fixture daemon and the directory of its data root.
+type Fixture = (FixtureProcess, tempfile::TempDir);
 
 /// A daemon of the run's kind, which ends when it is dropped, and its data root. The fixture daemon writes its log
 /// under the data root, as a real build's does.
@@ -50,7 +64,8 @@ fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
         let log = std::fs::read_to_string(root.join("daemon.log")).unwrap_or_default();
         panic!("the fixture daemon did not start; its log: {log}")
     });
-    (Box::new((fixture, state)), root)
+    let fixture: Fixture = (fixture, state);
+    (Box::new(fixture), root)
 }
 
 /// The permission bits of `directory`.
@@ -255,7 +270,7 @@ pub const MEMORY_STORE: &str = "eidnara/context/store.db";
 /// One daemon under a data root of its own, and a client of the test's own, which holds one of the
 /// connections the daemon admits.
 pub struct Site {
-    _daemon: Box<dyn Any>,
+    daemon: Box<dyn Any>,
     root: PathBuf,
     connection_file: PathBuf,
     pub client: Client,
@@ -277,7 +292,7 @@ impl Site {
         let client = Client::connect(connection_file.clone()).await;
         let client = client.expect("the test's client connects");
         let site = Self {
-            _daemon: daemon,
+            daemon,
             root,
             connection_file,
             client,
@@ -293,10 +308,91 @@ impl Site {
     /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
     /// nothing the probes send calls it. A real build's daemon does not read the tier.
     pub fn name_a_model(&self) {
+        self.user_tier(json!({"history_summarizer": {"model": "test/model"}}));
+    }
+
+    /// [`Self::name_a_model`], with source capture on: the daemon then keeps what a session that names no principal said.
+    pub fn capture_sources(&self) {
+        self.user_tier(json!({
+            "history_summarizer": {"model": "test/model"},
+            "source_capture": {"enabled": true},
+        }));
+    }
+
+    /// Written beside its name and renamed, so that a look of the daemon's at the user's consent meets the whole file or
+    /// none.
+    fn user_tier(&self, config: Value) {
         let tier = self.config_home.join("eidnara");
         std::fs::create_dir(&tier).expect("the user tier's directory");
-        let config = json!({"history_summarizer": {"model": "test/model"}});
-        std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
+        std::fs::write(tier.join("written"), config.to_string()).expect("the user tier");
+        let named = std::fs::rename(tier.join("written"), tier.join("eidnara.jsonc"));
+        named.expect("the user tier's name");
+    }
+
+    /// Whether the descriptor and the evidence row of the message `text` of `session` are live, in this order, or `None`
+    /// where the kernel's store file holds no such message under the session's id and the digest of its project's path.
+    /// The rows are found by the text's SHA-256, ended ones among them. A session says `text` once at most.
+    pub fn capture(&self, session: &Session<'_>, text: &str) -> Option<[bool; 2]> {
+        let store = self.store(KERNEL_STORE);
+        let sql = "SELECT o.observation_payload, o.invalidated_commit_seq IS NULL, \
+                   e.invalidated_commit_seq IS NULL \
+                   FROM evidence_meta e JOIN observations o ON o.evidence_id = e.evidence_id \
+                   WHERE e.artifact_digest = ?1 AND o.observation_kind = 'source_descriptor'";
+        let mut statement = store.prepare(sql).expect("a query of the evidence");
+        let rows = statement.query_map([sha256_hex(text.as_bytes())], |row| {
+            Ok((row.get::<_, Vec<u8>>(0)?, [row.get(1)?, row.get(2)?]))
+        });
+        let project = sha256_hex(session.project.as_os_str().as_encoded_bytes());
+        let mut captures = Vec::new();
+        for row in rows.expect("the evidence rows") {
+            let (payload, live) = row.expect("an evidence row");
+            let identity: BTreeMap<String, String> = identity_of(&payload).into_iter().collect();
+            let is = |field: &str, value: &str| identity.get(field).is_some_and(|of| of == value);
+            if is("project_id", &project)
+                && is("session_id", &session.id)
+                && identity.contains_key("message_id")
+            {
+                captures.push(live);
+            }
+        }
+        assert!(captures.len() < 2, "{}: {text:?} twice", session.id);
+        captures.pop()
+    }
+
+    /// Waits until the fixture daemon has captured each message of `said` as one of `session`, which it does behind the
+    /// pass's answer, and is done with that capture. The evidence row stands ahead of the publication's end.
+    ///
+    /// A capture that ends with a message uncaptured stores nothing of it later: one ends so at its budget's end, and
+    /// the daemon leaves out the messages of a pass that is answered while another's are published. The next pass that
+    /// carries the message offers it again, so the pass is sent again here, as a harness sends its window with each pass.
+    pub async fn await_capture(&self, session: &Session<'_>, said: &[(&str, &str)]) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let daemon = self.daemon.downcast_ref::<Fixture>();
+        let (daemon, _) = daemon.expect("the fixture daemon");
+        loop {
+            // Read ahead of the rows, so that an idle daemon with a message uncaptured is one whose capture has ended.
+            let report = daemon.control(1, "source-capture-report");
+            let idle = report["result"]["idle"].as_bool();
+            let idle = idle.unwrap_or_else(|| panic!("no report of the capture: {report}"));
+            let captured = |(_, text): &(&str, &str)| self.capture(session, text).is_some();
+            let stands = said.iter().all(captured);
+            if stands && idle {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{}: {said:?} stand as captured: {stands}; the daemon's report: {report}",
+                session.id
+            );
+            if idle {
+                // The window holds nothing new, so the daemon serves this pass and commits nothing.
+                let again = session.send(session.window(said)).await;
+                let again = again.unwrap_or_else(|error| panic!("{}: {error}", session.id));
+                assert_eq!(again["status"], "ok", "{}: {again}", session.id);
+            } else {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
     }
 
     pub fn config(&self) -> GatewayConfig {
@@ -400,7 +496,6 @@ impl Site {
         (object_id, decision_id): (&str, &str),
         summary: &str,
     ) -> Value {
-        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let operations = vec![json!({"op": "insert_decision", "spec": {
             "decision_id": decision_id,
             "object_id": object_id,
@@ -410,10 +505,26 @@ impl Site {
             "source_id": "eidnara_memory",
             "source_revision": 1,
         }})];
+        self.plugin_commit(root, key, operations, None).await
+    }
+
+    /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`, with the
+    /// request's `deadline_ms` where one is given.
+    pub async fn plugin_commit(
+        &self,
+        root: &Path,
+        key: &str,
+        operations: Vec<Value>,
+        deadline_ms: Option<u64>,
+    ) -> Value {
+        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
         let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
+        if let Some(deadline_ms) = deadline_ms {
+            request["deadline_ms"] = json!(deadline_ms);
+        }
         let answer = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
         answer
@@ -481,11 +592,7 @@ impl Site {
         (rows.expect("the descriptors"))
             .map(|row| {
                 let (descriptor, payload) = row.expect("a descriptor");
-                let payload: Value = serde_json::from_slice(&payload).expect("a JSON payload");
-                let detail = payload["detail"].as_str().expect("the payload's detail");
-                let detail: Value = serde_json::from_str(detail).expect("a JSON detail");
-                let memory = detail["identity"][0][1].as_str().expect("an id");
-                (descriptor, memory.to_owned())
+                (descriptor, identity_of(&payload)[0].1.clone())
             })
             .collect()
     }
@@ -574,6 +681,32 @@ impl Site {
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
     }
 
+    /// Asserts for `probe` that the second of two Binds reaches nothing of the first's note, by a Find or by its key,
+    /// while it finds a note of its own under the same note name, and that the first then finds and reads its own alone.
+    /// [`Self::bound`] holds each scope to the names as they were sent. One name given twice fails at the second write.
+    pub async fn keeps_apart(
+        &self,
+        probe: &str,
+        [first, second]: [&Who; 2],
+        standing: SeedStanding,
+    ) {
+        let name = format!("lantern-{probe}");
+        let text = "the lantern on the north pier is lit at dusk";
+        let note = self.written(first, &name, text, standing).await;
+        let other = "the lantern on the south pier is dark";
+        let other = self.written(second, &name, other, standing).await;
+        let (mut process, handle) = self.bound(1, second).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&other]), "probe {probe}");
+        assert_missing(&mut process, &handle, &note);
+        ended(process);
+        let (mut process, handle) = self.bound(1, first).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&note]), "probe {probe}");
+        content(&mut process, &handle, &note, text);
+        ended(process);
+    }
+
     /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
     pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
         data_files::rows_holding(&self.store(file), needle)
@@ -586,6 +719,17 @@ impl Site {
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .unwrap_or_else(|error| panic!("the store {file} does not open: {error}"))
+    }
+
+    /// The object ids of the live memories that the capture's queue made in this site.
+    pub fn captured_memories(&self) -> Vec<String> {
+        let store = self.store(KERNEL_STORE);
+        let sql = "SELECT object_id FROM object_registry WHERE object_kind = 'decision' \
+                   AND source_id = 'memory_capture' AND invalidated_commit_seq IS NULL";
+        let mut statement = store.prepare(sql).expect("a query of the memories");
+        let ids = statement.query_map([], |row| row.get(0));
+        let ids: rusqlite::Result<_> = ids.expect("the memories").collect();
+        ids.expect("the memories' ids")
     }
 
     /// The commits of the gateway library's `seed` that the kernel's store holds.
@@ -609,6 +753,14 @@ impl Site {
             )
             .expect("the object is registered")
     }
+}
+
+/// The identity that the payload of a source descriptor names, field by field in its order.
+fn identity_of(payload: &[u8]) -> Vec<(String, String)> {
+    let payload: Value = serde_json::from_slice(payload).expect("a JSON payload");
+    let detail = payload["detail"].as_str().expect("the payload's detail");
+    let detail: Value = serde_json::from_str(detail).expect("a JSON detail");
+    serde_json::from_value(detail["identity"].clone()).expect("the identity's fields")
 }
 
 /// The handle of the answer to `bind`. The answer names the highest version that `bind` offered, and its workspace and
@@ -779,12 +931,16 @@ enum Report {
 }
 
 /// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
-const NOT_RUN_ON_A_BUILD: [(&str, bool); 5] = [
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 9] = [
     ("1.8", false),
     ("1.9", false),
     ("1.10", false),
     ("1.11", false),
     ("1.13", false),
+    ("1.19", false),
+    ("1.20", false),
+    ("1.21", false),
+    ("1.22", false),
 ];
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
@@ -834,6 +990,8 @@ pub struct Table {
     case: &'static str,
     title: &'static str,
     reported: Vec<(&'static str, Report)>,
+    /// Why each probe did not run that reported so.
+    reasons: BTreeMap<&'static str, String>,
     lines: Vec<String>,
     finished: bool,
 }
@@ -844,6 +1002,7 @@ impl Table {
             case,
             title,
             reported: Vec::new(),
+            reasons: BTreeMap::new(),
             lines: Vec::new(),
             finished: false,
         }
@@ -906,11 +1065,12 @@ impl Table {
     pub fn not_run(&mut self, name: &'static str, reason: &str) {
         let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
         self.report(name, Report::NotRun, cells);
+        self.reasons.insert(name, reason.to_owned());
     }
 
     /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
-    /// run and that this daemon does not leave out. This is the case's last step and takes the table.
-    fn faults(mut self, pinned: &[&str]) -> Vec<String> {
+    /// run and that this daemon does not leave out. A table that was checked may be dropped.
+    fn faults(&mut self, pinned: &[&str]) -> Vec<String> {
         self.finished = true;
         let rows = findings().into_iter().filter(|row| row.case == self.case);
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
@@ -918,8 +1078,17 @@ impl Table {
     }
 
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
-    /// did not run that this daemon does not leave out.
+    /// did not run that this daemon does not leave out. Behind that check it writes the case's record where
+    /// [`RECORD_VARIABLE`] names a directory. This is the case's last step.
     pub fn finish(self, pinned: &[&str]) {
+        // The harness's own tests finish tables of a case 0, which the registry does not have.
+        let directory = std::env::var_os(RECORD_VARIABLE);
+        let directory = directory.filter(|named| self.case != "0" && !named.is_empty());
+        self.finish_into(pinned, directory.as_deref().map(Path::new));
+    }
+
+    /// [`Self::finish`] with the directory of the record.
+    fn finish_into(mut self, pinned: &[&str], directory: Option<&Path>) {
         println!(
             "\n### Case {}: {} ({})\n\n\
              | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
@@ -930,7 +1099,50 @@ impl Table {
             self.lines.join("\n")
         );
         assert_eq!(self.faults(pinned), Vec::<String>::new());
+        if let Some(directory) = directory {
+            self.write_record(directory, &findings());
+        }
     }
+
+    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`.
+    fn write_record(&self, directory: &Path, rows: &[Finding]) {
+        let (daemon, kind) = match real_build() {
+            true => (IsolationDaemon::Build, "build"),
+            false => (IsolationDaemon::Fixture, "fixture"),
+        };
+        let class = |name: &str| {
+            let row = rows
+                .iter()
+                .find(|row| (row.case, row.name) == (self.case, name));
+            class_of(row.expect("a registered probe has a row").class)
+        };
+        let probes = self.reported.iter().map(|(name, report)| {
+            let report = match report {
+                Report::Same => ProbeReport::Same,
+                Report::Registered => ProbeReport::Registered(class(name)),
+                Report::NotRun => ProbeReport::NotRun(self.reasons[name].clone()),
+            };
+            ((*name).to_owned(), report)
+        });
+        let (case, probes) = (
+            self.case.parse().expect("a case's number"),
+            probes.collect(),
+        );
+        let record = IsolationRecord {
+            case,
+            daemon,
+            probes,
+        };
+        let file = std::fs::File::create_new(directory.join(format!("case-{case}-{kind}.json")));
+        let written =
+            serde_json::to_writer_pretty(file.expect("the case's record is new"), &record);
+        written.expect("the case's record is written");
+    }
+}
+
+/// The class that one of [`CLASSES`] names.
+fn class_of(word: &str) -> IsolationClass {
+    serde_json::from_value(json!(word)).expect("a class of the registry")
 }
 
 impl Drop for Table {
@@ -1193,6 +1405,128 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     }
 }
 
+/// The record that a table writes holds each probe with its report: a registered one with the class of its row, and one
+/// that did not run with its reason. The evaluator's reader takes it. A second record of the case and daemon is refused.
+#[test]
+fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
+    let rows = registry(
+        "1.1\t1\tDIFFERS\tprohibited_retention\tT1\tan answer\n\
+         1.2\t1\tDIFFERS\tunauthorized_disclosure\tT1\tan answer\n\
+         1.4\t1\tDIFFERS\tnone\tT1\tan answer\n\
+         1.5\t1\tDIFFERS\tduplicate_effect\tT1\tan answer\n\
+         1.6\t1\tDIFFERS\tunauthorized_disclosure\tT1\tan answer",
+    );
+    let mut table = Table::new("1", "a table built by hand");
+    for name in ["1.6", "1.1", "1.2", "1.4", "1.5"] {
+        table.report(name, Report::Registered, String::new());
+    }
+    table.same("1.3", "", "", "");
+    table.not_run("1.8", "an invented reason");
+    table.finished = true;
+    let directory = private_dir();
+    table.write_record(directory.path(), &rows);
+    let kind = if real_build() { "build" } else { "fixture" };
+    let file = directory.path().join(format!("case-1-{kind}.json"));
+    let text = std::fs::read_to_string(file).expect("the case's record");
+    let registered = |class: &str| json!({ "registered": class });
+    let expected = json!({
+        "case": 1,
+        "daemon": kind,
+        "probes": {
+            "1.1": registered("prohibited_retention"),
+            "1.2": registered("unauthorized_disclosure"),
+            "1.3": "same",
+            "1.4": registered("none"),
+            "1.5": registered("duplicate_effect"),
+            "1.6": registered("unauthorized_disclosure"),
+            "1.8": {"not_run": "an invented reason"},
+        },
+    });
+    let written: Value = serde_json::from_str(&text).expect("a JSON record");
+    assert_eq!(written, expected);
+    let record = parse_isolation_record(&text).expect("the evaluator reads the record");
+    for class in CLASSES {
+        let of_class = ProbeReport::Registered(class_of(class));
+        let probes = record.probes.values().filter(|report| **report == of_class);
+        let rows = rows.iter().filter(|row| row.class == class);
+        assert_eq!(probes.count(), rows.count(), "{class}");
+    }
+    let again = failure(AssertUnwindSafe(|| {
+        table.write_record(directory.path(), &rows);
+    }));
+    assert!(again.contains("the case's record is new"), "{again}");
+}
+
+/// The last step of a case writes its record behind the check of its probes: a table that passes leaves one file where a
+/// directory is named and none where it is not, and one whose pinned probe did not report leaves none.
+#[test]
+fn a_case_writes_its_record_once_its_probes_are_checked() {
+    let directory = private_dir();
+    let finish = |pinned: &[&str], directory: Option<&Path>| {
+        let mut table = Table::new("0", "a case that holds no row");
+        table.same("0.1", "", "", "");
+        table.finish_into(pinned, directory);
+    };
+    let files = || {
+        std::fs::read_dir(directory.path())
+            .expect("the directory")
+            .count()
+    };
+    let fault = failure(|| finish(&["0.1", "0.2"], Some(directory.path())));
+    assert!(
+        fault.contains("0.2 is pinned and did not report"),
+        "{fault}"
+    );
+    finish(&["0.1"], None);
+    assert_eq!(files(), 0);
+    finish(&["0.1"], Some(directory.path()));
+    assert_eq!(files(), 1);
+}
+
+/// The variable alone makes a case write its record: this test runs itself as a process with the variable set, where it
+/// ends a table of case 1 by the step that each case test ends with. An empty variable names no directory.
+#[test]
+fn a_case_writes_its_record_where_the_variable_names_a_directory() {
+    const CHILD: &str = "PORTABLE_ISOLATION_RECORD_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let mut table = Table::new("1", "the registry's rows of case 1");
+        let rows = findings().into_iter().filter(|row| row.case == "1");
+        let names: Vec<&'static str> = rows.map(|row| row.name).collect();
+        for name in &names {
+            table.report(name, Report::Registered, String::new());
+        }
+        return table.finish(&names);
+    }
+    // The child works in a directory of its own, so a record under a bare file name is seen there and not where the
+    // variable points. The counts are of the named directory and of the working one.
+    let written_under = |variable: &str, named: bool| {
+        let (directory, working) = (private_dir(), private_dir());
+        let own = std::env::current_exe().expect("this test's program");
+        let mut child = std::process::Command::new(own);
+        child.args([
+            "harness::a_case_writes_its_record_where_the_variable_names_a_directory",
+            "--exact",
+        ]);
+        child.current_dir(working.path());
+        child.env_remove("PORTABLE_ISOLATION_RECORD");
+        let name = if named {
+            directory.path()
+        } else {
+            Path::new("")
+        };
+        child.env(CHILD, "1").env(variable, name);
+        let ended = child.output().expect("the child runs");
+        assert!(ended.status.success(), "{ended:?}");
+        [directory, working].map(|at| {
+            let files = std::fs::read_dir(at.path()).expect("the directory");
+            files.count()
+        })
+    };
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", true), [1, 0]);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS", true), [0, 0]);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", false), [0, 0]);
+}
+
 /// A case that ends without its last step fails, which the same case with that step does not; one that fails at a
 /// probe fails with that probe's message, and its table adds no failure of its own.
 #[test]
@@ -1312,21 +1646,23 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
 }
 
 /// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon the
-/// five that need capture work may report so while they have none, and no other probe may. The registry has no row of
-/// theirs.
+/// nine that need capture work or source capture may report so while they have none, and no other probe may. The registry
+/// has no row of theirs.
 #[test]
-fn a_probe_that_did_not_run_is_a_fault_but_for_five_on_a_real_build() {
+fn a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build() {
     let faults = |names: &[&'static str], rows: &[&str], real_build| {
         let reported = names.iter().map(|name| (*name, Report::NotRun));
         faults(names, &reported.collect::<Vec<_>>(), rows, real_build)
     };
     let not_run =
         |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
-    let five = ["1.8", "1.9", "1.10", "1.11", "1.13"];
-    assert_eq!(faults(&five, &[], true), Vec::<String>::new());
-    assert_eq!(faults(&five, &[], false), five.map(not_run));
-    for name in five {
-        assert_eq!(faults(&five, &[name], true), [not_run(name)]);
+    let nine = [
+        "1.8", "1.9", "1.10", "1.11", "1.13", "1.19", "1.20", "1.21", "1.22",
+    ];
+    assert_eq!(faults(&nine, &[], true), Vec::<String>::new());
+    assert_eq!(faults(&nine, &[], false), nine.map(not_run));
+    for name in nine {
+        assert_eq!(faults(&nine, &[name], true), [not_run(name)]);
     }
     let others = ["1.6", "1.7"];
     assert_eq!(faults(&others, &["1.7"], true), others.map(not_run));

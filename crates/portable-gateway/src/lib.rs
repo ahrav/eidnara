@@ -219,7 +219,7 @@ use subtle::ConstantTimeEq as _;
 
 pub use delete::{MemoryAct, MemoryOrder};
 pub use erase::RecordErase;
-pub use export::{EXPORT_BOUNDS, LeftOut, WorkspaceExport};
+pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use memory_file::{Revision, RevisionState};

@@ -139,8 +139,8 @@ pub struct SwitchedReview {
     /// Whether the search lifecycle owner runs the claim consumer; this worker runs it otherwise.
     pub claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     claims: Mutex<ClaimProgress>,
-    /// One pass runs at a time, whether the loop or a caller of [`Worker::drain`] started it.
-    serial: tokio::sync::Mutex<()>,
+    /// One pass runs at a time, whether the loop or a caller of [`Worker::drain`] started it. A listing gives a switched root its authority in several writes, so a caller of [`Worker::projects`] outside a pass holds this too.
+    pub(crate) serial: tokio::sync::Mutex<()>,
     /// Where typed-classifier requests wait for the harness; the daemon's `memory.review.classify` handlers hold the same exchange.
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
@@ -335,14 +335,13 @@ pub(crate) fn module_projects(
                 .values()
                 .map(|found| (true, found))
                 .chain(unreviewed.map(|(_, found)| (false, found)))
+                .filter(|(_, (_, binding))| !binding.config.is_archived())
                 .map(|(reviews, (seq, binding))| (reviews, *seq, (*binding).clone()))
                 .collect(),
             latest.keys().copied().map(Path::to_path_buf).collect(),
         )
     };
     roots.sort_by_key(|(reviews, seq, _)| std::cmp::Reverse((*reviews, *seq)));
-    // An archived project is passed over whole, by the reviews of the switch and by the jobs of the owner's record.
-    roots.retain(|(_, _, binding)| !binding.config.is_archived());
     let mut projects: BTreeMap<String, ProjectRoute> = BTreeMap::new();
     for (reviews, _, binding) in roots {
         let root = binding.project_root.to_string_lossy().to_string();
@@ -427,7 +426,8 @@ pub(crate) fn open_routes(
     // Each route's root as it was spelled, its directory, and what it states where its harness has a say.
     let bound_now = move || {
         let bindings = (bindings.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-        let routes = bindings.participating().map(|(_, route)| {
+        let open = (bindings.participating()).filter(|(_, route)| !route.config.is_archived());
+        let routes = open.map(|(_, route)| {
             let stated = STATING_HARNESSES.contains(&route.harness.as_str());
             let stated = stated.then(|| route.provider_addresses.clone());
             let directory = route.kernel_project.root().to_path_buf();
@@ -1299,6 +1299,8 @@ impl Worker {
                     }
                     Err(InvestigationError::Cancelled) => return settled,
                     Err(InvestigationError::Withdrawn) => say_waits(),
+                    // The run said which of the two holds it, and the open routes are no cause of it.
+                    Err(InvestigationError::Archive) => {}
                     Err(error) => {
                         reportln!("daemon: memory_reviewer run ended without settlement: {error}");
                     }
@@ -1360,7 +1362,7 @@ impl Worker {
             )
             .await;
         // The project's switched reviews take the same slot, and a later pass runs this job again.
-        if matches!(settled, Err(InvestigationError::Withdrawn)) {
+        if let Err(InvestigationError::Withdrawn | InvestigationError::Archive) = settled {
             let (store, claim) = (&self.store, &prepared.claim.claim_id);
             let (project, instance) = (&route.project, &self.host.worker_instance);
             tokio::task::block_in_place(|| {
@@ -1389,6 +1391,11 @@ impl Worker {
             );
             return Ok(None);
         };
+        // The pass listed its roots once, and an open route of another root keeps the project admitted behind an archive of this one.
+        if let Err(why) = archive::refuse(kernel, &root.project_digest) {
+            super::disclosure::say_archive_holds(project, &job.causal_identity, why);
+            return Ok(None);
+        }
         let store_error =
             |error: &dyn std::fmt::Display| InvestigationError::Store(error.to_string());
         // The pass snapshotted routes once; the root's live mapping is read again here, before the claim, so a root rebound to another project since is not read or staged under the stale one. The lease fences the project's authority, not this mapping.

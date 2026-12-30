@@ -195,4 +195,52 @@ describe("bedrock peer", () => {
             await peer.stop();
         }
     });
+
+    // Rejects a peer that reports one request's `system` for another, and one that keeps the text blocks alone.
+    it("keeps the blocks of system as each signed request sent them", async () => {
+        const credentials = { accessKeyId: "AKID", secretAccessKey: "secret", region: "us-east-1" };
+        const peer = new BedrockPeer(credentials);
+        await peer.start();
+        const path = "/model/m%3A0/converse-stream";
+        const scope =
+            "Credential=AKID/20261229/us-east-1/bedrock/aws4_request, SignedHeaders=host;x-amz-date";
+        const send = async (system: unknown[]): Promise<number> => {
+            const messages = [{ role: "user", content: [{ text: "hi" }] }];
+            const body = Buffer.from(JSON.stringify({ system, messages }));
+            const headers = {
+                host: new URL(peer.http1Url).host,
+                "x-amz-date": "20261229T000000Z",
+            };
+            const unsigned = parseAuthorization(
+                `AWS4-HMAC-SHA256 ${scope}, Signature=${"0".repeat(64)}`,
+            );
+            if (!unsigned) throw new Error("the scope did not parse");
+            const signature = expectedSignature(
+                { method: "POST", path, headers, body },
+                unsigned,
+                credentials.secretAccessKey,
+            );
+            const response = await fetch(`${peer.http1Url}${path}`, {
+                method: "POST",
+                headers: {
+                    "x-amz-date": headers["x-amz-date"],
+                    authorization: `AWS4-HMAC-SHA256 ${scope}, Signature=${signature}`,
+                },
+                body,
+            });
+            return response.status;
+        };
+        try {
+            const sent = [
+                [{ text: "made up, the first" }, { cachePoint: { type: "default" } }],
+                [{ text: "made up, the second" }],
+            ];
+            for (const system of sent) {
+                expect(await send(system)).toBe(200);
+            }
+            expect(peer.requests.map(({ systemBlocks }) => systemBlocks)).toEqual(sent);
+        } finally {
+            await peer.stop();
+        }
+    });
 });

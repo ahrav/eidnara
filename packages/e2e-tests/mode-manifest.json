@@ -217,7 +217,7 @@
         {
             "path": "tests/other-root-reads-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at a root without a session's transform lineage is refused by session.status and session.delete as by the facade tools, so it is served no history segment and deletes no row, while the session's own root is served; a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
+            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at a root without a session's transform lineage is refused by session.status, session.delete and a pass of another conversation as by the facade tools, so it is served no history segment and changes no row, also from a Pi session and through the OpenCode adapter there, while the session's own root is served; a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -528,6 +528,14 @@
             "path": "tests/thinking-block-safety.test.ts",
             "tier": "rust-only",
             "rationale": "thinking-block wire safety: no nudge text in a signed assistant",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/named-session-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a Pi session keeps the name that its extension was loaded with, in its status and for what it captures, while the user file names another person; a new session in the same process, a reload and a resumed session take the name of the file; what was stated under no name reaches a named session, whose mark on it holds for the others",
             "contract_refs": [
                 "U5-PORT"
             ]

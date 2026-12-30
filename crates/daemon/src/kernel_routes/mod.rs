@@ -12,7 +12,7 @@ pub mod commit;
 pub mod dispute;
 pub mod egress;
 pub mod eligibility;
-mod erase;
+pub(crate) mod erase;
 mod export;
 pub mod health;
 pub mod ingest;
@@ -610,7 +610,7 @@ fn open_failure_line(
 async fn open_once(root: PathBuf) -> Result<(KernelStore, archive::Archives), KernelError> {
     let open = move || {
         let store = KernelStore::open(&root)?;
-        let archives = archive::load(&store, Instant::now() + erase::READ_WAIT)?;
+        let archives = archive::load(&store, "")?;
         Ok((store, archives))
     };
     match tokio::task::spawn_blocking(open).await {
@@ -708,17 +708,20 @@ impl HandlerCore {
     ) -> Result<RouteScope, PreparedOutcome> {
         let store = self.kernel.kernel_store().map_err(state_only)?;
         // A route closed since its binding was read has no slot, and the request lists for itself alone.
-        let scope_lists = (self.bindings.lock().expect("bindings mutex").by_route)
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let archived = bindings.is_archived(binding.kernel_project.digest());
+        let scope_lists = (bindings.by_route)
             .get(&channel)
             .map(|route| Arc::clone(&route.scope_lists))
             .unwrap_or_default();
+        drop(bindings);
         Ok(RouteScope {
             store,
             scope_lists,
             project: binding.reader(),
             project_root: binding.project_root,
             harness: binding.harness,
-            archived: binding.config.is_archived(),
+            archived,
             context_capabilities: binding.context_capabilities,
         })
     }
@@ -753,7 +756,8 @@ impl HandlerCore {
         let (binding, memory_on) = self.memory_binding(channel, &request, operation)?;
         let scope = memory_on
             .then(|| self.scope_of(channel, binding))
-            .transpose()?;
+            .transpose()?
+            .filter(|scope| !scope.archived);
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
     }

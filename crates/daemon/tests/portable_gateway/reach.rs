@@ -66,6 +66,8 @@ pub(super) struct Store {
     tip: i64,
     /// The workspaces whose memory is off, which a route reads as it opens.
     off: BTreeSet<PathBuf>,
+    /// The workspaces that an operator archived, which each answer of a standing route reads.
+    archived: BTreeSet<PathBuf>,
     /// The routes that stand, in the order of their opens.
     pub(super) open: Vec<Opened>,
     /// The connections a gateway took: one for each route that no other stood beside.
@@ -169,9 +171,14 @@ impl Store {
         self.tip = self.tip.max(seq);
     }
 
-    /// The memories the route is served at `as_of`, in serving order: none where its workspace's memory was off at its open.
+    /// Whether the workspace's memory was off at the route's open or is archived now.
+    fn is_off(&self, route: &Opened) -> bool {
+        route.is_off || self.archived.contains(&route.root)
+    }
+
+    /// The memories the route is served at `as_of`, in serving order: none where its workspace's memory is off.
     fn served(&self, route: &Opened, as_of: i64) -> Vec<Stored> {
-        let memories = (self.memories.get(&route.root)).filter(|_| !route.is_off);
+        let memories = (self.memories.get(&route.root)).filter(|_| !self.is_off(route));
         let mut memories = memories.cloned().unwrap_or_default();
         memories.retain(|(seq, id, _)| {
             *seq <= as_of && self.hidden.get(id).is_none_or(|hidden| *hidden > as_of)
@@ -290,7 +297,7 @@ impl Seam for Workspaces {
             Some(other) => other.to_owned(),
             None => scope_of(&route.root),
         };
-        let null_name = store.null_name;
+        let (null_name, is_off) = (store.null_name, store.is_off(route));
         drop(store);
         let rows = served.iter().map(|(seq, id, summary)| {
             let mut row = memory(*seq, id, summary);
@@ -306,7 +313,7 @@ impl Seam for Workspaces {
         });
         let mut answer = page(rows.collect(), false).unwrap();
         // The daemon answers a route whose memory is off at 0, whatever the store's tip and whatever it is asked.
-        answer["known_as_of"] = json!(if route.is_off { 0 } else { as_of });
+        answer["known_as_of"] = json!(if is_off { 0 } else { as_of });
         Ok(self.answered(route, kind, answer))
     }
 
@@ -1051,20 +1058,20 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
     }
 }
 
-/// The first commit a store ever has lands between two scans of one Find. The store had none when the Find began, so
-/// that is the one state it answers from: no record of the commit is a result or takes the candidate's place at limit 1,
-/// whichever source is read behind it, whether the first source's own workspace holds one, and also where the read that
-/// would tell that source from one whose memory is off fails, loses its route or outlasts the deadline: the second
-/// source then has a gap. A Find behind the commit is the control.
+/// The first commit a store ever has lands between two scans of one Find. Nothing tells it from a restore of the first
+/// source's workspace, so no state was searched whole: no record of the commit is a result or takes the candidate's
+/// place at limit 1, whichever source is read behind it, whether the first source's own workspace holds one, and also
+/// where the read that would tell that source from one whose memory is off fails, loses its route or outlasts the
+/// deadline, and each source that has no other end has a gap. A Find behind the commit is the control.
 #[tokio::test]
-async fn a_find_that_the_stores_first_commit_races_answers_from_the_store_without_it() {
+async fn a_find_that_the_stores_first_commit_races_has_a_gap_and_none_of_its_records() {
     for [first, second] in [["a", "b"], ["b", "a"]] {
         let lost = || [word(first, "unavailable"), interrupted(second)];
         let both = |report: fn(&str) -> Value| [first, second].map(report);
         let (failed, ended) = (Some(CallFailed::Answered), Some(CallFailed::RouteEnded));
         let cases = [
-            (true, 0, None, both(complete)),
-            (false, 0, None, both(complete)),
+            (true, 0, None, both(interrupted)),
+            (false, 0, None, both(interrupted)),
             (true, 0, Some(failed), both(interrupted)),
             (true, 0, Some(ended), lost()),
             (true, 0, Some(None), lost()),
@@ -1108,20 +1115,46 @@ async fn a_find_that_the_stores_first_commit_races_answers_from_the_store_withou
     }
 }
 
-/// Behind the store's first commit each source that stood at 0 is looked at by itself. Where one of them shows that the
-/// store had no commit, a source whose own call failed keeps that report and every other one is `complete`. The end of
-/// the connection at such a look answers for every source, the candidates among them.
+/// A restore of the first source's workspace lands between two scans of a gateway's first Find. The second source's record
+/// was there throughout, so its report says that the search was cut short. A Find behind the restore is the control.
+/// Rejects a gateway that takes the restore for the store's first commit and calls every source `complete`.
 #[tokio::test]
-async fn a_look_that_shows_an_empty_store_keeps_the_reports_of_failed_calls() {
+async fn a_restore_in_the_middle_of_a_cold_find_leaves_a_gap() {
+    let double = Workspaces::default();
+    double.write("w-a", 3, "in-a", "alpha");
+    double.write("w-b", 4, "in-b", "alpha");
+    double.store().archived = [unmapped_root("w-a")].into();
+    let mut bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+    bound.candidates = vec![candidate("mine", "alpha")];
+    let restore = |store: &mut Store| store.archived.clear();
+    double.store().behind = Some((0, "page", Box::new(restore)));
+    let answer = bound.find(&["a", "b", HOST], "alpha", 4).await;
+    let reports = vec![interrupted("a"), interrupted("b"), complete(HOST)];
+    assert_eq!(answer, found(&[(HOST, "mine")], reports));
+    let answer = bound.find(&["a", "b"], "alpha", 4).await;
+    let reports = vec![complete("a"), complete("b")];
+    assert_eq!(answer, found(&[("b", "in-b"), ("a", "in-a")], reports));
+}
+
+/// Behind the store's first commit each source that stood at 0 is looked at by itself. Where one of them has the state by
+/// then, a source whose own call failed keeps that report and every other one has a gap. The end of the connection at
+/// such a look answers for every source, the candidates among them.
+#[tokio::test]
+async fn a_look_behind_the_first_commit_keeps_the_reports_of_failed_calls() {
     let (failed, ended) = (CallFailed::Answered, CallFailed::RouteEnded);
-    let kept = |a, b| vec![a, b, complete("c"), complete(HOST)];
+    let kept = |a, b| vec![a, b, interrupted("c"), complete(HOST)];
     let unavailable = ["a", "b", "c", HOST].map(|source| word(source, "unavailable"));
     let (mine, none): (&[_], &[_]) = (&[(HOST, "mine")], &[]);
     let look = |fails| ("w-a", "look", fails);
     let (gap, lost) = (interrupted("a"), word("b", "unavailable"));
     let cases = [
-        (1, look(failed), mine, kept(gap, complete("b"))),
-        (0, ("w-b", "page", ended), mine, kept(complete("a"), lost)),
+        (1, look(failed), mine, kept(gap, interrupted("b"))),
+        (
+            0,
+            ("w-b", "page", ended),
+            mine,
+            kept(interrupted("a"), lost),
+        ),
         (1, look(CallFailed::Unanswered), none, unavailable.to_vec()),
     ];
     for (ahead, (workspace, kind, fails), results, reports) in cases {
@@ -1655,7 +1688,7 @@ async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
 }
 
 /// A row whose payload holds a name as `null` makes the page none: read as absent, a `null` for `applies_to` would say
-/// that the record applies to the whole workspace.
+/// that the store names no principal the record applies to.
 #[tokio::test]
 async fn a_row_with_a_name_that_is_null_is_no_page() {
     let unavailable = json!({"source": "memory", "outcome": "unavailable"});

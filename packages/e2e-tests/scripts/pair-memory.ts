@@ -48,7 +48,7 @@ type Label = "A" | "B";
 const PAIRS = ["pi-pi", "oc-oc", "pi-oc"] as const;
 type Pair = (typeof PAIRS)[number];
 const REPORTS = ["requests.jsonl", "passes.log", "summary.json"] as const;
-const INSTRUCTION_FILES = [
+export const INSTRUCTION_FILES = [
     "AGENTS.override.md",
     "AGENTS.md",
     "AGENTS.MD",

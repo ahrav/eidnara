@@ -69,9 +69,9 @@ impl MemoryAct {
         }
     }
 
-    /// The line that an answer gives the operator, and whether the act is done; `None` where the answer does not establish
-    /// how the act went.
-    fn settled(self, answer: &Value) -> Option<(String, bool)> {
+    /// The line that an answer gives the operator, and whether the act is done, or the line of an act that is done and whose
+    /// state another order has changed since; `None` where the answer does not establish how the act went.
+    fn settled(self, answer: &Value) -> Option<Result<(Settled, bool), String>> {
         let nothing = |list: &Value| list.as_array().is_some_and(Vec::is_empty);
         if committed(answer).is_none() || !nothing(&answer["tokens"]) || !nothing(&answer["merged"])
         {
@@ -83,15 +83,29 @@ impl MemoryAct {
                 let done = erase["state"] == "done";
                 let pending = erase["state"] == "pending" && erase["cause"].is_string();
                 let whole = (done || pending) && nothing(&erase["joined"]);
-                whole.then(|| (erase.to_string(), done))
+                whole.then(|| Ok((Settled::Erase(erase.clone()), done)))
             }
             (Self::Archive, Some(Some((_, at)))) => {
-                Some((format!(r#"{{"state":"archived","at":"{at}"}}"#), true))
+                let state = "archived";
+                Some(Ok((Settled::Archived { state, at }, true)))
             }
-            (Self::Restore, Some(None)) => Some((r#"{"state":"open"}"#.to_owned(), true)),
+            (Self::Restore, Some(None)) => Some(Ok((Settled::Open { state: "open" }, true))),
+            (_, Some(_)) => Some(Err(format!(
+                "{} applied, and another order has changed the state since; read it with `workspace show`",
+                self.word()
+            ))),
             _ => None,
         }
     }
+}
+
+/// The operator's JSON line of an act that is done or has begun: a delete's the member `erase` as the daemon sent it.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum Settled {
+    Erase(Value),
+    Archived { state: &'static str, at: String },
+    Open { state: &'static str },
 }
 
 /// Who archived a workspace, and when, in UTC to the second.
@@ -135,7 +149,7 @@ impl MemoryOrder {
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<(String, bool), String> {
+    pub async fn send(&self, config: &GatewayConfig) -> Result<(Settled, bool), String> {
         let act = self.act;
         let words = (act.word(), act.cause(), act.does());
         let route = open_for(config, words, &self.workspace, self.directory.as_deref()).await?;
@@ -243,7 +257,7 @@ fn begun(
     act: MemoryAct,
     answer: Result<Value, Failure>,
     values: &[&str],
-) -> Result<(String, bool), String> {
+) -> Result<(Settled, bool), String> {
     let may_have = match act {
         MemoryAct::Delete => "begun",
         MemoryAct::Archive | MemoryAct::Restore => "been written",
@@ -280,7 +294,7 @@ fn begun(
     if answer["state"]["kind"] == AVAILABLE
         && let Some(settled) = act.settled(&answer)
     {
-        return Ok(settled);
+        return settled;
     }
     let state = &answer["state"];
     match state["kind"].as_str() {
@@ -296,7 +310,7 @@ mod tests {
     use super::*;
 
     /// An archive and a restore that overtook each other are each answered with the state that stands, and the command
-    /// that ordered the other one calls its outcome unknown.
+    /// that ordered the other one says that it is done and that the state has changed since, and asks for no second run.
     #[test]
     fn an_answer_establishes_the_act_whose_state_it_gives_and_no_other() {
         let archived = json!({"state": "archived", "operator_id": "operator-1", "at_ms": 7_999});
@@ -310,13 +324,22 @@ mod tests {
             }))
         };
         let (archive, restore) = (MemoryAct::Archive, MemoryAct::Restore);
-        let line = |line: &str| Some((line.to_owned(), true));
+        let line = |line: &str| Some(Ok((line.to_owned(), true)));
+        let printed = |act: MemoryAct, archive: &Value| {
+            let settled = settled(act, archive)?;
+            Some(settled.map(|(line, done)| (serde_json::to_string(&line).unwrap(), done)))
+        };
         let told = r#"{"state":"archived","at":"1970-01-01T00:00:07Z"}"#;
-        assert_eq!(settled(archive, &archived), line(told));
-        assert_eq!(settled(restore, &open), line(r#"{"state":"open"}"#));
-        for (act, other) in [(archive, &open), (archive, &nameless), (restore, &archived)] {
-            assert_eq!(settled(act, other), None, "{act:?} {other}");
+        assert_eq!(printed(archive, &archived), line(told));
+        assert_eq!(printed(restore, &open), line(r#"{"state":"open"}"#));
+        for (act, other) in [(archive, &open), (restore, &archived)] {
+            let since = "another order has changed the state since; read it with `workspace show`";
+            let done = Some(Err(format!("{} applied, and {since}", act.word())));
+            assert_eq!(printed(act, other), done, "{act:?} {other}");
         }
-        assert_eq!(settled(MemoryAct::Delete, &open), None);
+        for act in [archive, restore] {
+            assert_eq!(printed(act, &nameless), None, "{act:?}");
+        }
+        assert_eq!(printed(MemoryAct::Delete, &open), None);
     }
 }

@@ -383,6 +383,30 @@ async fn a_handle_of_one_process_is_denied_by_another() {
     );
 }
 
+/// ID3: names are compared as decoded values. A Bind whose line escapes a letter reaches the workspace whose note was
+/// written under the letter itself, under version 1 and under version 2, and its scope holds the decoded names. Rejects a
+/// gateway that compares the text of the line.
+#[tokio::test]
+async fn a_name_whose_line_escapes_a_letter_is_the_decoded_name() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let note = seeded(&daemon, &put("Jos\u{e9}", "lamp", "the lamp is lit")).await;
+    let key = note["object_id"].as_str().expect("an object id");
+    for version in [1, 2] {
+        let line = r#"{"bind":{"request_id":"b-1","versions":[V],"workspace":"Jos\u00e9","principal":"Zo\u00eb","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}"#;
+        let mut process = started(&daemon, &[]).await;
+        process.send(line.replace('V', &version.to_string()).as_bytes());
+        let bound = process.answer();
+        assert_eq!(bound["version"], version, "{bound}");
+        let scope = [&bound["scope"]["workspace"], &bound["scope"]["principal"]];
+        assert_eq!(scope, ["Jos\u{e9}", "Zo\u{eb}"], "{bound}");
+        let found = process.exchange(&find("f-1", &handle_of(&bound, "b-1"), "lamp"));
+        assert_eq!(found["results"][0]["key"], key, "{found}");
+        let (status, left, _) = process.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()));
+    }
+}
+
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
 /// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. The refusal for
 /// want of the marker names the marker's file, where nothing, a link or a directory stands at its name. With both, a
@@ -1108,7 +1132,7 @@ fn help_exits_0_with_the_usage_in_lines() {
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
-      (ends the archive; the workspace is served what it held)
+      (ends the archive; the workspace is served the memory that it holds)
 ";
     assert!(usage.contains(archive), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");

@@ -46,6 +46,17 @@ pub struct LeftOut {
     pub daemon_written: u64,
 }
 
+/// What an export wrote and left out, with the members of the operator's line in their order.
+#[derive(Serialize)]
+pub struct Exported {
+    records: usize,
+    revisions: usize,
+    retired: usize,
+    kept_for_one_person: usize,
+    left_out: LeftOut,
+    state: &'static str,
+}
+
 fn refused(word: &str) -> String {
     refused_with(WORDS.0, word)
 }
@@ -73,7 +84,7 @@ impl WorkspaceExport {
     pub async fn send(
         &self,
         config: &GatewayConfig,
-        tell: impl FnOnce(&str) -> io::Result<()>,
+        tell: impl FnOnce(&Exported) -> io::Result<()>,
     ) -> Result<(), String> {
         let directory = self.directory.as_deref();
         let route = open_for(config, WORDS, &self.workspace, directory).await?;
@@ -88,7 +99,7 @@ impl WorkspaceExport {
 }
 
 /// The file and the operator's line for an answer that holds an archived workspace's memory.
-fn held(mut answer: Value) -> Result<(String, String), String> {
+fn held(mut answer: Value) -> Result<(String, Exported), String> {
     let state = &answer["state"];
     match archived(&answer["archive"]).filter(|_| state["kind"] == AVAILABLE) {
         Some(Some(_)) => {}
@@ -118,14 +129,14 @@ fn held(mut answer: Value) -> Result<(String, String), String> {
     let retired = rows
         .iter()
         .filter(|row| row.state == RevisionState::Retired);
-    let line = format!(
-        r#"{{"records":{},"revisions":{},"retired":{},"kept_for_one_person":{},"left_out":{},"state":"written"}}"#,
-        firsts().count(),
-        rows.len(),
-        retired.count(),
-        firsts().filter(|row| row.own.is_some()).count(),
-        serde_json::to_string(&left_out).expect("numbers serialize"),
-    );
+    let line = Exported {
+        records: firsts().count(),
+        revisions: rows.len(),
+        retired: retired.count(),
+        kept_for_one_person: firsts().filter(|row| row.own.is_some()).count(),
+        left_out,
+        state: "written",
+    };
     Ok((written(&rows), line))
 }
 

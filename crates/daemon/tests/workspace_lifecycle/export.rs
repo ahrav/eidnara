@@ -324,9 +324,9 @@ async fn an_export_of_an_open_workspace_is_refused() {
     daemon.shutdown();
 }
 
-/// Each row of both stores stands byte for byte behind three exports and one that is refused, the data root's own directory
-/// has no further entry, and the files are equal. The last one is made under a mask that takes every right away, and its owner
-/// alone can read it as well. The restore behind them changes the Kernel's rows that the same comparison reads.
+/// Each row of both stores and each name under the data root stands behind three exports and one that is refused, and the
+/// files are equal. The last one is made under a mask that takes every right away, and its owner alone can read it as
+/// well. The restore behind them changes the Kernel's rows that the same comparison reads.
 ///
 /// Rejects a read that commits, a command that stores that it ran, one that writes over the first file, a file that
 /// differs from run to run or that its owner cannot read, and a line that counts a person's revisions in the place of
@@ -348,7 +348,6 @@ async fn an_export_changes_no_byte_of_the_store() {
     assert_eq!(state_kind(&answer), "available", "{answer}");
     archive(&root);
     let before = stored(&root);
-    let files = names(&root.join("eidnara"));
     let (status, stdout, stderr) = export_in(&root, &to);
     let told: Value = serde_json::from_str(&stdout).expect(&stderr);
     let counts = ["records", "revisions", "kept_for_one_person"].map(|count| &told[count]);
@@ -375,10 +374,9 @@ async fn an_export_changes_no_byte_of_the_store() {
     let mode = std::fs::metadata(&masked).unwrap().permissions().mode();
     assert_eq!(mode & 0o7777, 0o600);
     assert_eq!(std::fs::read(&masked).unwrap(), first);
-    assert_eq!(names(&root.join("eidnara")), files);
     assert_eq!(stored(&root), before);
     set(&root, "restore", &["--workspace", SUBJECT]);
-    assert_ne!(stored(&root)[0], before[0]);
+    assert_ne!(stored(&root).0[0], before.0[0]);
     daemon.shutdown();
 }
 

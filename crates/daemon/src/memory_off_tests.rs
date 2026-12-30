@@ -2,7 +2,13 @@
 //! one that turns memory off, and what each other call of such a route answers; there the route is opened as the host
 //! opens one, over the project's own file on disk. Behind them, what a pass does whose consumer reads memory as off.
 
-use super::source_capture_tests::{pass, pi_request, report, settle, transform_with};
+use super::blocking_unit_tests::BlockingGate;
+use super::memory_auto_delivery_tests::{
+    failed_command_request, failure_config, served_memory_rows,
+};
+use super::source_capture_tests::{
+    pass, pi_request, reopen_kernel_after_restart, report, settle, transform_with,
+};
 use super::use_outcome_writer_tests::seed_memories;
 use super::*;
 use crate::canonical_memory::Observed;
@@ -1306,15 +1312,22 @@ async fn an_archive_is_refused_for_its_route_ahead_of_its_shape() {
 #[tokio::test]
 async fn a_restore_turns_no_memory_on_that_a_file_turns_off() {
     let records = Records::with_memory_off("pi", OFF).await;
-    for archived in [true, false] {
-        set_archive(&records.handler, &records.project, archived).await;
+    records.write_file(OFF);
+    for (archived, state, pending) in [(true, "archived", 0), (false, "open", 1)] {
+        let set = set_archive(&records.handler, &records.project, archived).await;
+        assert_eq!(set["archive"]["state"], state, "{set}");
+        // The session's route that was opened with memory on shows that the act reached the project.
+        assert_eq!(records.queued(OTHER).await["pending"], pending);
         let wrong = records.withheld(Open::BothStores).await;
         assert!(wrong.is_empty(), "archived {archived}: {wrong:#?}");
     }
 }
 
-/// A pass on a route that was bound ahead of the archive composes the session without the project's memory, and the first
-/// one behind the restore brings it back. Rejects a state that the pass's own reading of the configuration does not meet.
+/// A pass on a route that was bound ahead of the archive composes the session without the project's memory, one on a
+/// route that is bound behind it does so too, and the first one behind the restore brings it back. The log holds the
+/// archive ahead of the operator's act, as behind a run that failed to read it back, and the act sets the routes all the
+/// same. Rejects a state that the pass's own reading of the configuration does not meet, one that a Bind does not meet,
+/// and an act that finds the state in the log and leaves the routes.
 #[tokio::test]
 async fn a_pass_under_an_archive_composes_no_memory() {
     let producer = Arc::new(ProducerState::default());
@@ -1325,16 +1338,75 @@ async fn a_pass_under_an_archive_composes_no_memory() {
     let kernel = handler.kernel.kernel_store().unwrap();
     seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
     let window = [("a1b2c3d1", "user", "Run the suite.")];
-    for archived in [None, Some(true), Some(false)] {
-        if let Some(archived) = archived {
+    let taken = handler
+        .bindings
+        .lock()
+        .unwrap()
+        .get(&test_route(7))
+        .unwrap()
+        .clone();
+    for (archived, binds_anew) in [
+        (None, false),
+        (Some(true), false),
+        (Some(true), true),
+        (Some(false), false),
+    ] {
+        if binds_anew {
+            handler.unbind_route(test_route(7));
+            handler.bind_route(test_route(7), taken.clone());
+        } else if let Some(archived) = archived {
+            if archived {
+                let digest = capture_key(&project);
+                kernel_routes::archive::tests::log_archive(&kernel, &digest, "archived", 0);
+            }
             set_archive(&handler, &project, archived).await;
         }
+        let anew = handler.effective_config(&taken).memory_enabled;
+        assert_eq!(
+            anew,
+            archived != Some(true),
+            "a binding taken ahead: {archived:?}"
+        );
         let answer = pass(&handler, native_turns("pi", &window, None)).await;
         let holds = archived != Some(true);
         let case = format!("{archived:?}: {answer}");
         assert_eq!(answer.to_string().contains("Rule a."), holds, "{case}");
         let composed = store.load("ses").unwrap().meta;
         assert_eq!(composed.memory_disabled, !holds, "{case}");
+    }
+}
+
+/// The descriptor of the stores under `data`, and the Kernel's root there.
+fn stores_under(data: &tempfile::TempDir) -> (StorageDescriptor, PathBuf) {
+    let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
+    let StorageBackend::Sqlite { path } = &descriptor.backend else {
+        panic!("the test's descriptor is SQLite's");
+    };
+    let root = kernel_routes::kernel_root_for(path);
+    (descriptor, root)
+}
+
+/// The Kernel store under `data`, which no daemon opens while the test holds it.
+async fn held_kernel(data: &tempfile::TempDir) -> kernel::KernelStore {
+    reopen_kernel_after_restart(&stores_under(data).1).await
+}
+
+/// A daemon that begins to open the stores under `data`.
+fn started(data: &tempfile::TempDir, config: DaemonConfig) -> Handler {
+    let factory = Arc::new(TestProducerFactory {
+        state: Arc::default(),
+    });
+    let resolver = Arc::new(MissingSessionResolver);
+    let handler = Handler::with_producer_factory_config_resolver(factory, config, resolver);
+    handler.begin_store_open(stores_under(data).0).unwrap();
+    handler
+}
+
+async fn opened(is_open: impl Fn() -> bool) {
+    let until = Instant::now() + Duration::from_secs(20);
+    while !is_open() {
+        assert!(Instant::now() < until, "the store opens");
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -1347,23 +1419,14 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     let data = tempfile::tempdir().unwrap();
     let project = data.path().join("project");
     std::fs::create_dir(&project).unwrap();
-    let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
-    let StorageBackend::Sqlite { path } = &descriptor.backend else {
-        panic!("the test's descriptor is SQLite's");
-    };
-    let held = kernel::KernelStore::open(kernel_routes::kernel_root_for(path)).unwrap();
+    let held = held_kernel(&data).await;
     kernel_routes::archive::tests::log_archive(&held, &capture_key(&project), "archived", 0);
 
     let config = DaemonConfig {
         memory_auto_capture: true,
         ..default_test_config()
     };
-    let factory = Arc::new(TestProducerFactory {
-        state: Arc::default(),
-    });
-    let resolver = Arc::new(MissingSessionResolver);
-    let handler = Handler::with_producer_factory_config_resolver(factory, config, resolver);
-    handler.begin_store_open(descriptor).unwrap();
+    let handler = started(&data, config);
     let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses");
     let bound = handler.bind(test_route(MAIN), identity).await;
     assert!(matches!(bound, BindOutcome::Accept));
@@ -1371,11 +1434,7 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     let ask = async || answer_of(handler.dispatch_value(test_route(MAIN), read.clone()).await);
     let early = ask().await;
     assert_eq!(early["state"]["reason"], "store_starting", "{early}");
-    let until = Instant::now() + Duration::from_secs(20);
-    while handler.store().is_none() {
-        assert!(Instant::now() < until, "the Memory Store opens");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    opened(|| handler.store().is_some()).await;
     let capture = async |method: &str, member: &str, value: Value| {
         let request = json!({"method": method, "session_id": "ses", member: value});
         tool_body(handler.dispatch_value(test_route(MAIN), request).await)
@@ -1385,10 +1444,7 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     let queued = capture("memory.capture", "messages", typed).await;
     assert_eq!(queued["state"], "accepted", "{queued}");
     drop(held);
-    while handler.kernel.state() != kernel_routes::KernelState::Ready {
-        assert!(Instant::now() < until, "the Kernel store opens");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    opened(|| handler.kernel.state() == kernel_routes::KernelState::Ready).await;
     let behind = ask().await;
     assert_eq!(behind["state"]["kind"], "available", "{behind}");
     // The store's tip is 1, so a page at snapshot 0 is one that read no store.
@@ -1404,4 +1460,197 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     set_archive(&handler, &project, false).await;
     let offered = next().await;
     assert!(offered.to_string().contains(text), "{offered}");
+}
+
+/// A daemon starts over an archive that its log holds while the Kernel store is still closed. Until the store opens, a
+/// folding subagent and a folding session whose lineage anchor fails its check are served the block that they stored
+/// ahead of the archive, on every profile, and an ordinary pass of an additive session is not. The next pass of each
+/// route serves no memory with no new bind, also where it still defers, and a restore serves the sessions theirs again.
+/// Rejects a load that a later Bind alone meets, and one that a pass which defers passes over.
+#[tokio::test]
+async fn a_stored_block_is_served_behind_a_start_until_the_archive_is_known() {
+    let data = tempfile::tempdir().unwrap();
+    let project = data.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    // The session's name, its profile, whether it folds, whether it is a subagent's, and whether a pass is served the
+    // stored block while the Kernel store is closed.
+    let sessions = [
+        ("subagent", "owned-llmrunner", true, true, true),
+        ("pi", "pi", true, false, true),
+        ("opencode", "opencode-aisdk", true, false, true),
+        ("claude", "claude-code-anthropic", true, false, true),
+        ("additive", "pi", false, false, false),
+    ];
+    let bind_all = |handler: &Handler| {
+        for (channel, (session, _, folds, ..)) in (20..).zip(sessions) {
+            let mut bound = binding(project.to_str().unwrap(), session);
+            if !folds {
+                bound.config.model_chain.clear();
+            }
+            handler.bind_route(test_route(channel), bound);
+        }
+    };
+    let window: Vec<_> = (1..=4)
+        .map(|ordinal| {
+            ck(
+                &format!("m{ordinal}"),
+                ordinal,
+                &format!("prompt {ordinal}"),
+            )
+        })
+        .collect();
+    let answers = async |handler: &Handler, boundaries: &[Value]| {
+        let mut answers = Vec::new();
+        for (index, (session, profile, _, subagent, _)) in sessions.into_iter().enumerate() {
+            // A window begins at the boundary that it names.
+            let boundary = boundaries.get(index).cloned().unwrap_or_default();
+            let start = window.iter().position(|sent| boundary["mid"] == sent.mid);
+            let window = &window[start.unwrap_or(0)..];
+            let mut request = request_with_usage(window.to_vec(), 1_000, 200_000);
+            request["session_id"] = json!(session);
+            request["serializer_profile"] = json!(profile);
+            request["is_subagent"] = json!(subagent);
+            request["boundary"] = boundary;
+            let native = match profile {
+                "pi" => Some(pi_native_window(window)),
+                "opencode-aisdk" => Some(opencode_native_window(window)),
+                _ => None,
+            };
+            if let Some(native) = native {
+                request.as_object_mut().unwrap().remove("messages");
+                request["native_messages"] = json!(native);
+            }
+            let channel = 20 + u16::try_from(index).unwrap();
+            let answer = call_transform_request_on_channel(handler, channel, request).await;
+            assert_eq!(answer["status"], "ok", "{session}: {answer}");
+            answers.push(answer);
+        }
+        answers
+    };
+    let holds = |answers: &[Value]| -> Vec<bool> {
+        let held = |answer: &Value| answer.to_string().contains("Rule a.");
+        answers.iter().map(held).collect()
+    };
+    let deferred = |answers: &[Value]| {
+        for answer in &answers[1..4] {
+            assert_eq!(answer["action"], "SOFT+", "{answer}");
+            let reason = &answer["materialize_reason"];
+            assert_eq!(reason, "lineage_anchor_mismatch", "{answer}");
+        }
+    };
+
+    let handler = started(&data, default_test_config());
+    opened(|| handler.store().is_some()).await;
+    opened(|| handler.kernel.state() == kernel_routes::KernelState::Ready).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    bind_all(&handler);
+    let store = handler.store().unwrap();
+    for (session, ..) in &sessions[1..4] {
+        let summary = stored_comp(1, 1, 2, "m2", "Built the walls.");
+        store.replace_history_segments(session, &[summary]).unwrap();
+    }
+    let stored = answers(&handler, &[]).await;
+    assert_eq!(holds(&stored), [true; 5], "{stored:#?}");
+    let boundaries: Vec<_> = stored
+        .iter()
+        .map(|answer| answer["boundary"].clone())
+        .collect();
+    for (session, ..) in &sessions[1..4] {
+        let loaded = store.load(session).unwrap();
+        let mut meta = loaded.meta;
+        meta.descent_completed = true;
+        store
+            .commit(session, loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    }
+    handler.shutdown().await.unwrap();
+    drop((kernel, store, handler));
+
+    let held = held_kernel(&data).await;
+    kernel_routes::archive::tests::log_archive(&held, &capture_key(&project), "archived", 0);
+    let handler = started(&data, default_test_config());
+    opened(|| handler.store().is_some()).await;
+    bind_all(&handler);
+    let early = answers(&handler, &boundaries).await;
+    assert_ne!(handler.kernel.state(), kernel_routes::KernelState::Ready);
+    assert_eq!(
+        holds(&early),
+        sessions.map(|session| session.4),
+        "{early:#?}"
+    );
+    deferred(&early);
+    drop(held);
+    opened(|| handler.kernel.state() == kernel_routes::KernelState::Ready).await;
+    let known = answers(&handler, &boundaries).await;
+    assert_eq!(holds(&known), [false; 5], "{known:#?}");
+    deferred(&known);
+    set_archive(&handler, &project, false).await;
+    let restored = answers(&handler, &boundaries).await;
+    // The subagent, whose window is the same, began no block anew.
+    assert_eq!(holds(&restored[1..]), [true; 4], "{restored:#?}");
+}
+
+/// A pass that read the project's memory ahead of an archive serves it all the same, and the failed command of its window
+/// is refused where it is written and not judged for good: under the archive a pass serves no memory and stores no fact,
+/// and behind the restore one does both. Rejects a write that goes by the pass's own reading of the switch, and a refusal
+/// that settles the call.
+#[tokio::test]
+async fn an_archive_recalls_no_pass_under_way_and_refuses_its_failed_command() {
+    let config = DaemonConfig {
+        memory_auto_capture: true,
+        ..failure_config()
+    };
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), config.clone()).await;
+    let handler = Arc::new(handler);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "s1");
+    bound.config = config;
+    handler.bind_route(test_route(MAIN), bound);
+    let serve = || {
+        let handler = Arc::clone(&handler);
+        tokio::spawn(async move {
+            let answer = call_transform_request(&handler, failed_command_request()).await;
+            assert_eq!(answer["status"], "ok", "{answer}");
+            answer.to_string().contains("Rule a.")
+        })
+    };
+    let judged = || opened(|| handler.tasks.is_empty());
+    let rows = async || {
+        served_memory_rows(&handler, (MAIN, "s1"), &project)
+            .await
+            .len()
+    };
+
+    let (mut writing, hold) = BlockingGate::new();
+    let hold = Mutex::new(Some(hold));
+    handler.failure_memo.lock().unwrap().before_commit = Some(Arc::new(move || {
+        let hold = hold.lock().unwrap().take();
+        if let Some(hold) = hold {
+            hold();
+        }
+    }));
+    let (mut read, hold) = BlockingGate::new();
+    *handler.after_transform_commit.lock().unwrap() = Some(hold);
+    let early = serve();
+    read.wait_entered().await;
+    writing.wait_entered().await;
+    let archived = set_archive(&handler, &project, true).await;
+    assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+    drop((read, writing));
+    assert!(
+        early.await.unwrap(),
+        "the pass that read ahead of the archive"
+    );
+    judged().await;
+
+    assert!(!serve().await.unwrap(), "a pass under the archive");
+    judged().await;
+    set_archive(&handler, &project, false).await;
+    assert_eq!(rows().await, 1, "the rule alone");
+    assert!(serve().await.unwrap(), "a pass behind the restore");
+    judged().await;
+    assert_eq!(rows().await, 2, "the rule and the failed command");
 }

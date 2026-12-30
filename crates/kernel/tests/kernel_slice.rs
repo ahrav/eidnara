@@ -387,20 +387,38 @@ fn batch(
     commit.map(|_| taken.get())
 }
 
+/// The live decisions of the domain `domain` that the project holds, and those of them that one principal keeps.
+fn count_of(
+    store: &KernelStore,
+    project: &kernel::ProjectScope,
+) -> Result<(i64, i64), KernelError> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let read = store.preview(deadline, |preview| {
+        preview.count_project_decisions(project, "domain")
+    });
+    read.map(|(_, count)| (count.live, count.kept_for_one_principal))
+}
+
 /// A row that one of its two tables holds as retired and the other as live ends the batch with an error, where a batch
-/// that counted it as taken would be followed by another for ever.
+/// that counted it as taken would be followed by another for ever. The count of the project refuses it too, whichever
+/// table holds it as retired.
 #[test]
 fn a_project_batch_refuses_a_row_whose_tables_disagree() {
-    let directory = tempfile::tempdir().unwrap();
-    let (store, project) = project_store(directory.path(), &["domain".to_string()]);
-    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
-    raw.execute_batch(
-        "PRAGMA foreign_keys=OFF; UPDATE object_registry SET invalidated_commit_seq=created_commit_seq+1
-         WHERE object_id='decision-object-0'",
-    )
-    .unwrap();
-    let torn = batch(&store, &project, "torn");
-    assert_eq!(torn, Err(KernelError::CorruptCanonicalRow));
+    for table in ["object_registry", "decisions"] {
+        let directory = tempfile::tempdir().unwrap();
+        let (store, project) = project_store(directory.path(), &["domain".to_string()]);
+        assert_eq!(count_of(&store, &project), Ok((1, 0)));
+        let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        raw.execute_batch(&format!(
+            "PRAGMA foreign_keys=OFF; UPDATE {table} SET invalidated_commit_seq=created_commit_seq+1
+             WHERE object_id='decision-object-0'"
+        ))
+        .unwrap();
+        let torn = Err(KernelError::CorruptCanonicalRow);
+        assert_eq!(count_of(&store, &project), torn, "{table}");
+        let torn = batch(&store, &project, "torn");
+        assert_eq!(torn, Err(KernelError::CorruptCanonicalRow), "{table}");
+    }
 }
 
 /// A scope whose terms name two projects, which no writer stores, makes neither the owner of its rows: no batch takes
@@ -409,14 +427,7 @@ fn a_project_batch_refuses_a_row_whose_tables_disagree() {
 fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
     let directory = tempfile::tempdir().unwrap();
     let (store, project) = project_store(directory.path(), &["domain".to_string()]);
-    let count = || {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        let read = store.preview(deadline, |preview| {
-            preview.count_project_decisions(&project, "domain")
-        });
-        read.map(|(_, count)| (count.live, count.kept_for_one_principal))
-    };
-    assert_eq!(count(), Ok((1, 0)));
+    assert_eq!(count_of(&store, &project), Ok((1, 0)));
     let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
     raw.execute_batch(
         "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
@@ -425,7 +436,8 @@ fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
     .unwrap();
     let damaged = batch(&store, &project, "damaged");
     assert_eq!(damaged, Err(KernelError::CorruptCanonicalRow));
-    assert_eq!(count(), Err(KernelError::CorruptCanonicalRow));
+    let refused = count_of(&store, &project);
+    assert_eq!(refused, Err(KernelError::CorruptCanonicalRow));
     let kept =
         "SELECT COUNT(*) FROM decisions WHERE CAST(decision_payload AS TEXT) LIKE '%because 0%'";
     assert_eq!(inspect_i64(directory.path(), kept), 1);
@@ -1583,7 +1595,7 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
         r#"{"summary":"s","rationale":"r","author":7}"#,
         r#"{"summary":"s","rationale":"r","applies_to":["alice"]}"#,
         r#"{"summary":"s","rationale":"r","author":"a","author":"a"}"#,
-        // A name that is present and `null` names nobody, which for `applies_to` would say the whole workspace.
+        // A `null` name is refused: read as absent, `applies_to` would say that the store names no principal the decision applies to.
         r#"{"summary":"s","rationale":"r","author":null,"applies_to":"bob"}"#,
         r#"{"summary":"s","rationale":"r","author":"bob","applies_to":null}"#,
     ] {
