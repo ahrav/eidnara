@@ -85,4 +85,7 @@ One run a cell; the cells say how many of fifty. The daemon is the repository's 
 not `eidnara-host` from a payload; its summarizer repeats every record that it is shown, and the harness's own summary
 is by a scripted model that repeats every made-up word that it is shown, so the counts of summaries are those of models
 that repeat all. The daemon's user file and the plugin's are two files in the rig, written together. Nothing here is a
-test of the repository but the one named above: the expected values are read by a person from the tables.
+test of the repository but the two named above: the expected values are read by a person from the tables.
+
+The prototype's two maps are of the process: the call ids for source capture are kept by the session's id alone, so
+two tests of one run that share a session id can meet in that map; the causes are kept beside the store's number.
