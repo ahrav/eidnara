@@ -3,6 +3,7 @@
 
 mod stub;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
@@ -865,11 +866,15 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
         listing
     }
     for listing in [without_find as stub::Listing, once_without_find] {
-        let result = alone(&mut Stub::new(listing), &find("memory", refused));
+        let case: Case = serde_json::from_str(&find("memory", refused)).unwrap();
+        let report = run(&mut Stub::new(listing), &[case], HOST_REVISION);
+        let result = &report.cases[0].result;
         assert!(
-            matches!(&result, CaseResult::Fail { step: Some(1), reason } if reason.contains("candidates for a source it serves no Find on")),
+            matches!(result, CaseResult::Fail { step: Some(1), reason } if reason.contains("candidates for a source it serves no Find on")),
             "{result:?}"
         );
+        // The last check ahead of the acceptance refused the answer, so its version is none that the run bound.
+        assert_eq!(report.bound_versions, BTreeSet::new());
     }
 }
 
@@ -1191,7 +1196,7 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
     assert!(report.listed_but_not_served.is_empty());
     assert!(!report.passed, "a run with nothing passed is not green");
     // The version counts though its Bind lists nothing and no case is served; the refusal's 2 does not.
-    assert_eq!(Vec::from_iter(report.bound_versions), [1]);
+    assert_eq!(report.bound_versions, BTreeSet::from([1]));
 
     let unchecked = r#"{"name": "t", "steps": [{"put": {"memory": "m", "workspace": "nowhere",
         "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}]}"#;
@@ -1220,7 +1225,7 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
 fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
     let report = sample_run(&mut Stub::new(memory_only));
     assert_eq!(report.contract_version, 1);
-    assert_eq!(Vec::from_iter(report.bound_versions.clone()), [1]);
+    assert_eq!(report.bound_versions, BTreeSet::from([1]));
     assert_eq!(report.build, BUILD);
     assert_eq!(report.host_revision, HOST_REVISION);
     let json = serde_json::to_value(&report).unwrap();

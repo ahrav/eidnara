@@ -39,7 +39,7 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
     assert_eq!(both.contract_version, 1);
     assert_eq!(Vec::from_iter(both.bound_versions), [1, 2]);
     let release = run(&mut ScriptedProvider::new(), &cases[own..], "one");
-    assert_eq!(Vec::from_iter(release.bound_versions), [1]);
+    assert_eq!(release.bound_versions, BTreeSet::from([1]));
     assert_eq!(both.cases[own..], release.cases);
     let mut without = ScriptedProvider::both_versions().with_write();
     let without = run(&mut without, &cases[..own], "both");
@@ -922,6 +922,26 @@ fn a_class_is_weighed_of_a_listed_source_and_behind_what_the_case_needs() {
     );
     let mut unnamed = Faulty::new(Some(Fault::NamesNoClassForMemory));
     assert_eq!(result(&mut unnamed, &case), CaseResult::Pass);
+}
+
+/// The one case binds 2 and then 1, and fails between the two or behind both: a report lists each version that it bound
+/// ahead of the failure, and no version that it did not bind.
+#[test]
+fn a_report_lists_each_version_that_a_failing_case_bound() {
+    for (fault, step, bound) in [
+        (Fault::NamesNoAuthor, 5, &[2][..]),
+        (Fault::NamesAnAuthorOnVersion1, 9, &[1, 2]),
+    ] {
+        let case = serde_json::from_value(text_of("author-of-a-note")).expect("the case decodes");
+        let report = run(&mut Faulty::new(Some(fault)), &[case], "t");
+        let result = &report.cases[0].result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(at), .. } if *at == step),
+            "{result:?}"
+        );
+        assert_eq!(report.contract_version, 1);
+        assert_eq!(Vec::from_iter(report.bound_versions), bound);
+    }
 }
 
 /// A build's classes are held over the whole run: a build that names them at its first Bind alone fails the second case,
