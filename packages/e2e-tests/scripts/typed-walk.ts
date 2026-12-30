@@ -39,7 +39,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { text } from "node:stream/consumers";
+import type { Readable } from "node:stream";
 import { requireTrustedAncestors } from "../src/atomic-publish";
 import { captureAnswer } from "../src/bedrock-peer/answers";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
@@ -253,10 +253,13 @@ async function decide({ first, endsEarly }: Cell, world: World): Promise<void> {
     if (record !== EARLY_END) throw new Error(`the order "${record}"`);
 }
 
+/** What the row that the cell is held to reads: its limit's while one stands. */
+const heldTo = ({ expects, limit }: Cell): Reading => limit?.shows ?? expects;
+
 /** Walks the cell, each act once. */
 async function walk(cell: Cell, world: World): Promise<Reading> {
     await decide(cell, world);
-    const [, , , runsTask] = cell.expects;
+    const [, , , runsTask] = heldTo(cell);
     if (runsTask) await world.task.begin();
     await restart(world);
 
@@ -312,8 +315,8 @@ export async function runCells(
     );
     for (const cell of cells) {
         const { limit } = cell;
-        const [, , , task] = cell.expects;
-        const wanted = spelled(limit?.shows ?? cell.expects);
+        const [, , , task] = heldTo(cell);
+        const wanted = spelled(heldTo(cell));
         // A cell with an error fails by it, whatever the error says and also where it comes at the close.
         const errors: unknown[] = [];
         const note = (error: unknown) => {
@@ -457,13 +460,13 @@ async function readByTools(dataDir: string, directory: string, query: string): P
         timeout: WAIT_MS,
         killSignal: "SIGKILL",
     });
+    await once(server, "spawn");
     let log = "";
     server.stderr.on("data", (chunk: Buffer) => {
         log = `${log}${chunk}`.slice(-16_384);
     });
     // A server that is gone shows itself by the reply that does not come.
     server.stdin.on("error", () => undefined);
-    await once(server, "spawn");
     try {
         const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
         let id = 0;
@@ -485,38 +488,77 @@ async function readByTools(dataDir: string, directory: string, query: string): P
     }
 }
 
-/** The task that `program` with `args` runs, the same at both starts. */
+/** The most that is read of a task's output, which is more than a result at the contract's bounds. */
+const MAX_OUTPUT = 16 * 1024 * 1024;
+
+/** What `stream` gives until `isDone`, its end, the bound, or the end of the wait for it. The latter three may cut it. */
+async function read(stream: Readable, isDone = (_: string) => false): Promise<string> {
+    let text = "";
+    stream.setEncoding("utf8");
+    try {
+        for await (const chunk of stream) {
+            text += chunk;
+            if (isDone(text) || text.length > MAX_OUTPUT) break;
+        }
+    } catch (error) {
+        text += `\n${error}`;
+    }
+    return text;
+}
+
+const isHalfWay = (said: string): boolean => /^resumed_task: half way; .*\n/m.test(said);
+
+/**
+ * The task that `program` with `args` runs, the same at both starts, of which none comes behind `stop`. Its output is read
+ * for `drainMs` behind its end at most, since a gateway that it left could hold that open.
+ */
 export function hostTask(
     program: string,
     args: readonly string[],
     env: NodeJS.ProcessEnv,
+    { stop, drainMs = 10_000 }: { stop?: AbortSignal; drainMs?: number } = {},
 ): HostTask {
-    const start = () =>
-        spawn(program, args, { env, stdio: "pipe", timeout: WAIT_MS, killSignal: "SIGKILL" });
+    const start = async () => {
+        stop?.throwIfAborted();
+        const task = spawn(program, args, {
+            env,
+            stdio: "pipe",
+            timeout: WAIT_MS,
+            killSignal: "SIGKILL",
+        });
+        const pipes = [task.stdout, task.stderr];
+        const drop = () => pipes.map((pipe) => pipe.destroy());
+        task.once("exit", () => setTimeout(drop, drainMs).unref());
+        // Without its pipes a task that did not start would throw ahead of its error, which nobody would then take.
+        await once(task, "spawn");
+        return task;
+    };
     return {
         async begin() {
-            const task = start();
-            await once(task, "spawn");
+            const task = await start();
+            let said = "";
             try {
-                let said = "";
-                for await (const line of createInterface({ input: task.stderr })) {
-                    if (line.startsWith("resumed_task: half way; ")) return;
-                    said += `\n${line}`;
-                }
-                throw new Error(`the host's task ended with no half-way line${said}`);
+                said = await read(task.stderr, isHalfWay);
             } finally {
                 await stopChild(task);
             }
+            if (!isHalfWay(said))
+                throw new Error(
+                    `the host's task ended with no half-way line\n${said.slice(-16_384)}`,
+                );
+            if (task.signalCode === null)
+                throw new Error("the host's task ended by itself half way");
         },
         async resume() {
-            const task = start();
+            const task = await start();
             task.stdin.end();
             const [printed, said, [status]] = await Promise.all([
-                text(task.stdout),
-                text(task.stderr),
+                read(task.stdout),
+                read(task.stderr),
                 once(task, "close"),
             ]);
-            if (status !== 0) throw new Error(`the host's task ended with ${status}\n${said}`);
+            if (status !== 0)
+                throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
             return JSON.parse(printed);
         },
     };
@@ -691,6 +733,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
                 TASK_BIN,
                 [join(home, "task.json"), place, SEARCH, HOST_BIN, "gateway"],
                 { XDG_DATA_HOME: env.dataDir },
+                { stop },
             ),
             close,
         };

@@ -70,6 +70,7 @@ const shell = (script: string, ...args: string[]) =>
     hostTask("sh", ["-c", script, ...args], { PATH: process.env.PATH });
 /** Says the half-way line and waits for the end of its input, as the example does. */
 const HALF_WAY = "echo 'resumed_task: half way; the state is in `task.json`' >&2; exec cat";
+const NOTHING_FOUND = "echo 'resumed_task: the Find named no result' >&2; exit 1";
 
 /**
  * The cell's world with a list of rules in place of the store. What is typed is read by the script's own extractor, and
@@ -201,7 +202,7 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
                 refuseOpenSession();
                 acts.push("the task begins");
                 [used] = lists.checkout;
-                return shell(fault.taskBegins ?? HALF_WAY).begin();
+                return shell(fault.taskBegins ?? (used ? HALF_WAY : NOTHING_FOUND)).begin();
             },
             resume() {
                 refuseOpenSession();
@@ -374,8 +375,13 @@ describe("the typed walk", () => {
         ],
         [
             "ends with no half-way line",
-            { taskBegins: "echo 'resumed_task: the Find named no result' >&2; exit 1" },
+            { taskBegins: NOTHING_FOUND },
             "the host's task ended with no half-way line",
+        ],
+        [
+            "ends by itself at its half-way line",
+            { taskBegins: `trap '' TERM; ${HALF_WAY.replace("exec cat", "exit 0")}` },
+            "the host's task ended by itself half way",
         ],
     ])("fails a cell whose host's task %s", async (_name, fault, read) => {
         const { status, lines, closed } = await run([PI_FIRST, OPENCODE_FIRST], fault);
@@ -388,11 +394,43 @@ describe("the typed walk", () => {
         expect(closed).toHaveLength(2);
     });
 
+    it("runs no task in a cell with a known limit, whatever its row without the limit states", async () => {
+        const shows = ["nothing", "the correction", "the correction"] as const;
+        const marked = { ...PI_FIRST, limit: { clause: "a fault", shows } };
+        const block: Fault["block"] = (rules, session) => (session === 2 ? [] : rules);
+        const { status, closed } = await run([marked], { block });
+        expect(status).toBe(0);
+        expect(closed[0]?.acts.filter((act) => act.includes("the task"))).toEqual([]);
+    });
+
+    it("starts no task behind a stop, and waits for no output that has no end or that a stray process holds open", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "walk-task-"));
+        const pid = join(dir, "pid");
+        try {
+            const env = { PATH: process.env.PATH };
+            const marks = hostTask("touch", [pid], env, { stop: AbortSignal.abort() });
+            await expect(marks.begin()).rejects.toThrow();
+            await expect(marks.resume()).rejects.toThrow();
+            expect(existsSync(pid)).toBe(false);
+            const script = 'echo "{}"; tail -f /dev/null & echo $! > "$0"';
+            const strays = hostTask("sh", ["-c", script, pid], env, { drainMs: 50 });
+            for (const start of [strays.begin, strays.resume]) {
+                await expect(start()).rejects.toThrow();
+                process.kill(Number(readFileSync(pid, "utf8")));
+            }
+            const endless = hostTask("sh", ["-c", "yes >&2 & exec yes"], env);
+            await expect(endless.begin()).rejects.toThrow("no half-way line");
+            await expect(endless.resume()).rejects.toThrow("the host's task ended with");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it("stops the host's task at its half-way line, and takes no answer of a start that failed", async () => {
         const dir = mkdtempSync(join(tmpdir(), "walk-task-"));
         try {
-            const pid = join(dir, "pid");
-            await shell(`echo $$ > '${pid}'; ${HALF_WAY}`).begin();
+            const pid = join(dir, "it's a pid");
+            await shell(`echo $$ > "$0"; ${HALF_WAY}`, pid).begin();
             const task = Number(readFileSync(pid, "utf8"));
             expect(() => process.kill(task, 0)).toThrow("ESRCH");
             const printed = JSON.stringify({ told: "changed", content: old });
