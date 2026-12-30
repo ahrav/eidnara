@@ -2323,11 +2323,11 @@ output or ends with `model_failed` or `output_limit`; the failed pass counts
 among those held, and a drain still open at the pause's end needs no new trigger
 to take one pass for the latest eligible turn or Pi opening attempt it holds, if
 any, then one for each other eligible OpenCode session whose opening it holds.
-Before each `memory.capture.next`, OpenCode makes a bounded resend of noted
-deletions whose request is not still out, if one is still open for the project
-or a note cannot be read; a
-refusal does not by itself stop a turn's claim, but a close during that resend
-does. A
+Before each `memory.capture.next`, if a noted deletion is still open for the
+project or a note cannot be read, OpenCode waits a bounded time for a round of
+resends that skips unreadable notes and sessions for which this plugin process
+already has a deletion request in flight; neither a refusal nor a missing answer
+by itself stops a turn's claim, but a close during that wait does. A
 judging run that a drained `next` started (above) is the daemon's own and can
 outlive the harness that called.
 
