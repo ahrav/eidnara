@@ -587,8 +587,8 @@ describe("the wait of an instance's end for its deletions", () => {
         void resendDeletions(client);
         const failing = deleteDaemonSession(client, "failing", project);
         let isOver = false;
-        const wait = settleDeletions(client, NEVER_MS).then(() => {
-            isOver = true;
+        const wait = settleDeletions(client, NEVER_MS).then((over) => {
+            isOver = over;
         });
         answers.get("noted")?.resolve();
         await Bun.sleep(0);
@@ -596,6 +596,7 @@ describe("the wait of an instance's end for its deletions", () => {
         answers.get("failing")?.reject(new Error("the daemon is off"));
         await expect(failing).rejects.toThrow("off");
         await wait;
+        expect(isOver).toBe(true);
         expect(client.deleted()).toEqual(["noted", "failing"]);
         expect(noteFiles()).toHaveLength(1);
     });
@@ -603,7 +604,7 @@ describe("the wait of an instance's end for its deletions", () => {
     it("lasts no longer than its bound where the daemon never answers, and leaves the note", async () => {
         const client = daemon(() => new Promise(() => undefined));
         void deleteDaemonSession(client, "unanswered", project);
-        await settleDeletions(client, 20);
+        expect(await settleDeletions(client, 20)).toBe(false);
         expect(client.deleted()).toEqual(["unanswered"]);
         expect(noteFiles()).toHaveLength(1);
     });
@@ -616,7 +617,7 @@ describe("the wait of an instance's end for its deletions", () => {
             project,
         );
         const client = daemon();
-        await settleDeletions(client, NEVER_MS);
+        expect(await settleDeletions(client, NEVER_MS)).toBe(true);
         expect(client.deleted()).toEqual([]);
         expect(noteFiles()).toHaveLength(2);
     });

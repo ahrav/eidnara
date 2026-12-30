@@ -250,11 +250,14 @@ export async function resendDeletions(client: DeletingClient, roundMs = ROUND_MS
 }
 
 /**
- * Waits for the deletions that `client` has under way, for `forMs` at most. It sends nothing: one that the daemon has
- * not answered by then keeps its note.
+ * Waits for the deletions that `client` has under way, for `forMs` at most, and says whether they were over by then. It
+ * sends nothing: one that the daemon has not answered keeps its note.
  */
-export async function settleDeletions(client: DeletingClient, forMs = ROUND_MS): Promise<void> {
+export async function settleDeletions(client: DeletingClient, forMs = ROUND_MS): Promise<boolean> {
     const own = [...underWay].filter((request) => request.client === client);
     const settled = Promise.all(own.map((request) => request.settled));
-    await withTimeout(settled, forMs, "the deletions are still out").catch(() => {});
+    return withTimeout(settled, forMs, "the deletions are still out").then(
+        () => true,
+        () => false,
+    );
 }

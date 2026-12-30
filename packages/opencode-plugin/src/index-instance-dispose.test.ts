@@ -345,6 +345,29 @@ describe("daemon transport teardown on instance disposal", () => {
             await staying.dispose();
         });
 
+        test("the end of the last one waits for no close of the connection behind a deletion that has no answer", async () => {
+            const { settleDeletions } = deletions;
+            const waitSpy = spyOn(deletions, "settleDeletions").mockImplementation((client) =>
+                settleDeletions(client, 20),
+            );
+            const held = Promise.withResolvers<void>();
+            const sweep = spyOn(owner, "closeProcessHostClients").mockReturnValue(held.promise);
+            try {
+                const { ending, staying } = await twoInstances();
+                await ending.dispose();
+                await staying.deleteSession("ses_gone");
+                // The daemon has the opening of the route, whose answer the close waits for.
+                const open = await harness.nextRequest();
+                await staying.dispose();
+                expect(sweep).toHaveBeenCalledTimes(1);
+                harness.openRoute(open);
+            } finally {
+                held.resolve();
+                sweep.mockRestore();
+                waitSpy.mockRestore();
+            }
+        });
+
         test("the end of one leaves the request that the other has open its answer", async () => {
             const { ending, staying } = await twoInstances();
             await ending.offer();
