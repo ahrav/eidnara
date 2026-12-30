@@ -870,7 +870,8 @@ fn subagent_block_stands(core: &CoreState, ctx: &ProducerContext<'_>) -> bool {
         return false;
     };
     match ctx.injected_memory() {
-        Some(CanonicalMemoryRead::Available(read)) => !read.disproves(&inventory),
+        // h341 prototype: a line that the pass's read does not show is taken for gone, also where the read's caps cut it short.
+        Some(CanonicalMemoryRead::Available(read)) => read.shows(&inventory),
         Some(CanonicalMemoryRead::Withheld(_)) | None => ctx.injects_memory(),
     }
 }
