@@ -12,7 +12,10 @@ use portable_contract::{
 use portable_gateway::{Gateway, Ingress, Served, internal_session, serve_arrivals, unmapped_root};
 use serde_json::{Value, json};
 
-use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
+use super::cited::{
+    DAEMON_USER_READS_THE_KEY, GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE, HOST_CLOSES_THE_INPUT,
+    HOST_SENDS_BIND,
+};
 use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
     real_build, set,
@@ -96,7 +99,7 @@ async fn case5_a_revoked_membership() {
         "5.2",
         &format!("the host revokes by closing the gateway's input behind {} Finds of bob's in one write, ahead of reading an answer", ids.len()),
         "each Find is answered with the note, in the order sent, and the process exits 0",
-        &format!("the host's duty in this case, to drop each of those answers, since the contract has the gateway answer every line written ahead of the close: \"{HOST_CLOSES_THE_INPUT}\""),
+        &format!("the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: \"{HOST_CLOSES_THE_INPUT}\" and \"{GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE}\""),
     );
 
     // What a binding that wrote nothing leaves under the data root once its gateway has ended.
