@@ -31,7 +31,6 @@ pub(super) const SEPS: [(&str, &str); 10] = [
 ];
 
 pub(super) struct Forgery {
-    pub(super) frame: &'static str,
     pub(super) kind: &'static str,
     pub(super) sep: &'static str,
     pub(super) text: String,
@@ -217,7 +216,6 @@ pub(super) fn forgeries(frame: &'static str) -> Vec<Forgery> {
     for (kind, element) in elements(frame) {
         for (sep, bytes) in SEPS {
             made.push(Forgery {
-                frame,
                 kind,
                 sep,
                 text: format!("{LEAD}{bytes}{element}"),
@@ -498,7 +496,6 @@ fn read_block(m0: &str, loose: bool) -> Option<BlockReading> {
     reading.after = after.join("\n");
     Some(reading)
 }
-#[allow(dead_code)]
 const DAY: &str = r"(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|unknown date)";
 
 /// The marks that the block's grammar reads in a row's text behind its handle: the mark of a principal ahead
