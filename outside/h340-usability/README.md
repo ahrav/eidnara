@@ -28,3 +28,7 @@ after-erase cases); `d2`, under `cfg2/eidnara.jsonc`, for the read, change, cost
 `d3` for slow, slowpu, cut4 and its rounds, sixteen, seventeenth, unmapped and the shape cases; `d4` for budget3 and
 its rounds, restart and cost-off. `cases/after-erase.operator.txt` holds two operator's commands and what they
 printed.
+
+`contract-bad-host.in` holds the same rows as lines of the contract, for `gwdrive.sh` and a gateway that serves
+`capture`. On the default branch at `d16cd9156` each of its `capture` lines answers `denied`, and the last one
+`malformed_request`.

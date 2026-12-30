@@ -1,0 +1,28 @@
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"ws-h340-bad","principal":"p-1","host_session":"s-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+# The rows of seat h340's table as lines of the contract, for a gateway that serves `capture`.
+# G: the good host. Put the provider's answer in the place of the output below.
+{"capture":{"request_id":"g-1","handle":"HANDLE","deadline_ms":5000,"offer":{"parts":[{"id":"m-1","by":"user","text":"We always deploy the zorblat service on Tuesdays, never on Fridays."}]}}}
+{"capture":{"request_id":"g-2","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"g-3","handle":"HANDLE","deadline_ms":5000,"result":{"work_id":"WORKID","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy the zorblat service on Tuesdays, never on Fridays.\",\"quote\":\"We always deploy the zorblat service on Tuesdays, never on Fridays.\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]}]}"}}}
+# 5: the same result twice.
+{"capture":{"request_id":"g-4","handle":"HANDLE","deadline_ms":5000,"result":{"work_id":"WORKID","output":"{}"}}}
+{"capture":{"request_id":"g-5","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+# 12: a cancel that is not said: take the work, say nothing, ask again every 30 s for 190 s.
+{"capture":{"request_id":"s-1","handle":"HANDLE","deadline_ms":5000,"offer":{"parts":[{"id":"m-2","by":"user","text":"The wabe dashboard is owned by the gimble team."}]}}}
+{"capture":{"request_id":"s-2","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"s-3","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+#sleep 30
+{"capture":{"request_id":"s-4","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+#sleep 150
+{"capture":{"request_id":"s-5","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+#sleep 10
+{"capture":{"request_id":"s-6","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+# 8 and 10: an empty answer, then one cut in the middle.
+{"capture":{"request_id":"e-1","handle":"HANDLE","deadline_ms":5000,"result":{"work_id":"WORKID","output":""}}}
+#sleep 2
+{"capture":{"request_id":"e-2","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"e-3","handle":"HANDLE","deadline_ms":5000,"result":{"work_id":"WORKID","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memor"}}}
+# 11: a cancel that is said, for a build that defines the member.
+#sleep 3
+{"capture":{"request_id":"c-1","handle":"HANDLE","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-2","handle":"HANDLE","deadline_ms":5000,"result":{"work_id":"WORKID","outcome":"cancelled"}}}
