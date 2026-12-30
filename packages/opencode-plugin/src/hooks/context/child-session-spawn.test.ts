@@ -101,10 +101,16 @@ describe("createChildSession", () => {
 });
 
 describe("deleteChildSession", () => {
-    it("deletes by id and rejects when the endpoint never settles", async () => {
+    it("deletes by id and rejects when OpenCode refuses it or the endpoint never settles", async () => {
         const del = mock(async (_input: unknown) => ({}));
         await deleteChildSession({ session: { delete: del } } as never, "ses_child");
         expect(del.mock.calls[0]?.[0]).toEqual({ path: { id: "ses_child" } });
+
+        // The SDK's client returns the error of a status and throws nothing.
+        const refused = async () => ({ error: { name: "UnknownError" } });
+        await expect(
+            deleteChildSession({ session: { delete: refused } } as never, "ses_child"),
+        ).rejects.toThrow("OpenCode refused it");
 
         const hung = mock(() => new Promise<never>(() => {}));
         __childSessionSpawnTest.setLifecycleTimeoutMs(20);

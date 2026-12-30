@@ -1631,6 +1631,15 @@ describe("eidnara_memory dispute", () => {
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("active");
     });
 
+    test("beside a transient result it is refused at its preview in the ruled sentence", async () => {
+        const h = disputeHarness();
+        h.kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
+        expect(await h.execute(byId, "call-beside")).toBe(
+            "Error: dispute refused at preview: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you. (invalid:unsupported_retention)",
+        );
+        expect(commits(h.transport)).toHaveLength(1);
+    });
+
     test("is refused on a memory that rests on a stored approval", async () => {
         const h = disputeHarness();
         h.kernel.seedApproval("approval-1");
@@ -2627,24 +2636,33 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     });
 
     test("a row under the id that the call writes under is no target and is not named", async () => {
-        for (const args of [
-            { action: "revise", objectId: "mem_labeled", ...written },
-            { action: "merge", objectIds: ["mem_labeled", "mem_labeled_too"], ...written },
-        ]) {
+        const revise = { action: "revise", objectId: "mem_own", ...written };
+        const merge = { action: "merge", objectIds: ["mem_own", "mem_own_too"], ...written };
+        for (const [args, labeled] of [
+            [revise, false],
+            [revise, true],
+            [merge, false],
+            [merge, true],
+        ] as const) {
             const { kernel, tool, refused } = refusing();
-            kernel.seedDecision({
-                object_id: "mem_labeled_too",
-                decision_kind: "PROJECT_RULES",
-                summary: "Another.",
-                ...CAPTURED_RULE,
-                labeled: true,
-            });
+            // The tool's own rows: it sends no such rewrite of a labeled row of capture's to the daemon.
+            for (const object_id of ["mem_own", "mem_own_too"])
+                kernel.seedDecision({
+                    object_id,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Note ${object_id}.`,
+                    source_id: "eidnara_memory",
+                    labeled: true,
+                });
             // The id derives from the call's own id, so a write under the same one stands where the refused call reads.
             const { objectId } = parseJson<CommitJson>(
                 await tool.execute(createArgs("Another."), "call-refused"),
             );
-            Object.assign(kernel.objects.get(objectId as string) ?? {}, CAPTURED_RULE);
-            expect(await refused(args)).toStartWith("Error: Admission policy rejected the request");
+            const own = kernel.objects.get(objectId as string) as object;
+            Object.assign(own, { ...CAPTURED_RULE, labeled });
+            const answer = await refused(args);
+            expect(answer).toStartWith("Error: Admission policy rejected the request");
+            expect(answer).not.toContain(objectId as string);
         }
     });
 

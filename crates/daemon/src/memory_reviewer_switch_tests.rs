@@ -255,6 +255,7 @@ impl Rig {
                 documents: None,
                 candidates: true,
                 transient_tools: Default::default(),
+                transient_answers: TransientAnswers::default(),
             })
             .expect("a charged window")
             .run();
@@ -679,6 +680,7 @@ fn new_worker(
         switched: SwitchedReview::through(
             producers,
             handler.capture_consent.clone(),
+            Arc::clone(&handler.bindings),
             handler.review_reads.clone(),
             memory_by_root(handler.config_loader()),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
@@ -3773,17 +3775,13 @@ async fn a_statement_replaced_in_part_stays_delivered_and_is_marked_contested() 
             ActivationState::Open,
             "{apply:?}"
         );
-        // A row's id and the dates of its contest belong to the rig, so the two modes are compared by the statements they deliver. A delivered statement's line opens with its memory id, which starts with `mem_`, and the statement follows the first `": "`.
+        // A row's id and the dates of its contest belong to the rig, so the two modes are compared by the statements they deliver. A delivered statement's line opens with its memory id, which starts with `mem_`, and with the mark of its contest, and the statement follows the last `": User stated: "`, since a contest quotes its statement behind a quotation mark.
         let mut statements: Vec<String> = block
             .lines()
-            .filter_map(|line| line.split_once(": "))
-            .filter(|(id, _)| id.starts_with("mem_"))
-            .map(|(_, statement)| {
-                statement
-                    .split(" (stated ")
-                    .next()
-                    .unwrap_or(statement)
-                    .to_string()
+            .filter(|line| line.starts_with("mem_"))
+            .map(|line| {
+                let marked = line.rsplit_once(": User stated: ");
+                marked.map_or_else(|| line.to_owned(), |(_, statement)| stated(statement))
             })
             .collect();
         statements.sort();
@@ -6655,8 +6653,9 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
 }
 
 /// The review worker passes an archived project over in either mode, whatever its files say, with its routes open and
-/// behind the close of the last one, and the review that waited comes behind the restore. Rejects a worker that asks the
-/// configuration files alone, and one that counts a session as read whose messages the archive kept from it.
+/// behind the close of the last one, and the review of a memory that waited comes behind the restore. A session's message
+/// that no review had read by the restore is read by none. Rejects a worker that asks the configuration files alone, and
+/// a session review that asks the user's file alone since when it may read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_memory_of_an_archived_project_is_reviewed() {
     let close = |rig: &Rig| {
@@ -6694,6 +6693,11 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     let rig = thursday_stated().await;
     let later = "Branches are cut on Tuesdays from now on.";
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    let behind = "Branches are cut on Fridays from now on.";
+    // Source capture takes a time up to an hour ahead of the clock.
+    let half_an_hour_ahead = u64::try_from(crate::now_ms()).unwrap() + 30 * 60 * 1000;
+    rig.publish_later("later-2", half_an_hour_ahead, behind)
+        .await;
     rig.settle_capture().await;
     // A pass that listed the project ahead of the archive reads no session of it either.
     let kernel = rig.handler.kernel.kernel_store().unwrap();
@@ -6702,14 +6706,26 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 1, "listed ahead of it");
     log_archive(&kernel, &digest, "open", 0);
+    let listed = (rig.worker.projects)();
+    let mut listed_ahead = Arc::into_inner(rig.restarted()).unwrap();
+    listed_ahead.projects = Arc::new(move || listed.clone());
+    let listed_ahead = Arc::new(listed_ahead);
     close(&rig);
     set_archive(&rig.handler, &rig.project, true).await;
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 1, "no session is read");
+    // A pass that listed the project ahead of the archive meets a store that is open again and routes that do not hold the
+    // restore's time yet. It sends nothing and leaves the session to a later pass.
+    log_archive(&kernel, &digest, "open", 1);
+    assert_eq!(listed_ahead.drain(&CancellationToken::new()).await, 0);
+    assert_eq!(detection_attempts(&rig).len(), 1, "nobody knows the time");
+    // Of the session's two messages the one that bears a time behind the restore is read.
     set_archive(&rig.handler, &rig.project, false).await;
-    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    rig.answers(&[&change("s1", "replaced", "m1", behind, "user", "high")]);
     rig.drain().await;
-    assert_eq!(detection_attempts(&rig).len(), 2);
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 2);
+    assert!(attempts[1].prompt.contains(behind) && !attempts[1].prompt.contains(later));
 }
 
 /// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
@@ -6978,15 +6994,12 @@ async fn a_replacement_typed_alone_ahead_of_a_relayed_note_replaces_the_statemen
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 2);
     let block = rig.block().await;
-    // A statement's line: its text alone, or its text and the note of a contest behind it.
+    // A statement's line ends with its text, behind the memory's id and the mark of a contest where it has one.
     let own = |sentence: &str| {
-        block.lines().any(|line| {
-            line.starts_with("mem_")
-                && line
-                    .split_once(": ")
-                    .and_then(|(_, text)| text.strip_prefix(stated(sentence).as_str()))
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(" (stated "))
-        })
+        let text = format!(": {}", stated(sentence));
+        block
+            .lines()
+            .any(|line| line.starts_with("mem_") && line.ends_with(&text))
     };
     assert!(
         own(typed),
@@ -7904,12 +7917,15 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     assert!(rig.block().await.contains(&stated(later)));
 }
 
-/// An archive that lands while the last attempt's request is with the model ends that attempt and does not count, so the session is read behind the restore. Rejects a pass that covers a session whose answer the archive kept from it.
+/// An archive that lands while the last attempt's request is with the model ends that attempt and does not count, so the session is read behind the restore, where its message bears a time behind that. Rejects a pass that covers a session whose answer the archive kept from it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_archive_during_the_last_attempt_leaves_the_session_to_be_read() {
     let later = "Branches are cut on Tuesdays from now on.";
     let rig = thursday_stated().await;
-    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    // Source capture takes a time up to an hour ahead of the clock.
+    let half_an_hour_ahead = u64::try_from(crate::now_ms()).unwrap() + 30 * 60 * 1000;
+    rig.publish_later("later-1", half_an_hour_ahead, later)
+        .await;
     rig.settle_capture().await;
     for _ in 1..=2 {
         let failed = Err(HistorySummarizerProducerError::TimedOut);
@@ -7975,6 +7991,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 documents: None,
                 candidates: true,
                 transient_tools: Default::default(),
+                transient_answers: TransientAnswers::default(),
             })
             .expect("a charged window")
             .run();
@@ -8257,7 +8274,8 @@ async fn a_statement_replaced_in_the_pass_still_retires_the_statement_it_replace
     );
 }
 
-/// Session review supplies the second row because capturing the same rule twice yields one searchable row.
+/// Session review supplies the second row because capturing the same rule twice yields one searchable row. The export of the
+/// project's memories holds both rows, since the sentence that the review recorded is the user's as well.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     let rig = Rig::open_with(detection_config()).await;
@@ -8289,6 +8307,16 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
             )
         })
         .unwrap();
+    let export =
+        kernel_route_fixtures::route_request("kernel.project.export", "s3", project.root());
+    let export = memory_auto_delivery_tests::body(
+        rig.handler
+            .dispatch_value_for_test(test_route(THIRD), export)
+            .await,
+    );
+    let rows = export["rows"].as_array().unwrap().iter();
+    let held = rows.filter(|row| row["summary"].as_str().unwrap().contains(THURSDAY));
+    assert_eq!(held.count(), 2, "{export}");
     rig.answers(&[NO_CHANGES]);
     rig.drain().await;
     let block = rig.block().await;

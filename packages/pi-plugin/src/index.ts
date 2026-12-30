@@ -2153,6 +2153,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
             return latest.ctx.hasUI;
         };
+        /** Shows `notice` where the session that `asked` is the one on the screen. */
+        const tellAsked = (asked: MemoryCaptureScope, notice: string): void => {
+            // A session can go on in another folder under its id, and the contexts of a
+            // session left behind keep answering.
+            const ctx = contextInUse;
+            if (!ctx?.hasUI) return;
+            const shown = captureScope(ctx);
+            if (shown?.sessionId === asked.sessionId && shown.projectRoot === asked.projectRoot)
+                ctx.ui.notify(notice, "warning");
+        };
         const drain = createMemoryCaptureDrain(
             captureClient,
             async (work, signal) => {
@@ -2177,16 +2187,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 },
                 onRepeats: (asked, memories, isUnattended, starts) => {
                     info(rejectedRepeatNotice(memories));
-                    // A session can go on in another folder under its id, and the contexts of a
-                    // session left behind keep answering.
-                    const ctx = contextInUse;
-                    if (isUnattended || !ctx?.hasUI) return;
-                    const shown = captureScope(ctx);
-                    if (
-                        shown?.sessionId === asked.sessionId &&
-                        shown.projectRoot === asked.projectRoot
-                    )
-                        ctx.ui.notify(rejectedRepeatNotice(memories, starts), "warning");
+                    if (!isUnattended) tellAsked(asked, rejectedRepeatNotice(memories, starts));
+                },
+                onCorrection: (asked, { notice }, isUnattended) => {
+                    info(notice);
+                    if (!isUnattended) tellAsked(asked, notice);
                 },
                 onFailed: ({ sessionId }, error, isLossTold) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);

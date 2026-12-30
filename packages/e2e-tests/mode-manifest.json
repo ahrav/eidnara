@@ -585,6 +585,22 @@
             ]
         },
         {
+            "path": "tests/statement-roads-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a later Pi session is given as the user's statement only what the user typed (#2290): not what a shell command printed, a file or a rule file held, the model answered or wrote with eidnara_memory, also under capture's label; and what the user typed is given also where the same words came first by another road",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/statement-roads-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same roads in OpenCode's own server, with its own tools and its own plugin",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/standing-rules-older-store.test.ts",
             "tier": "pi-rust",
             "rationale": "a store that an earlier release filled, opened by this build: the release's daemon and Pi plugin read a rule of the user, and the first request behind the update shows it without anybody saying it again; needs EIDNARA_E2E_RELEASE_FIXTURE and EIDNARA_E2E_RELEASE_PI_PLUGIN and says NOT READ without them",

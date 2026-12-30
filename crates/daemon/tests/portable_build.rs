@@ -28,6 +28,10 @@ mod data_root;
 mod gateway_process;
 #[path = "portable_build/host_records.rs"]
 mod host_records;
+#[path = "portable_build/resumed.rs"]
+mod resumed;
+#[path = "portable_gateway/resumed_task.rs"]
+mod resumed_task;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 #[path = "portable_build/shared_cases.rs"]
@@ -1446,9 +1450,16 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// by itself, or `unsaid` for a stop with no reason; any other word answers as the
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for the head `o-1` at
 /// revision 1, `ok2` for `o-2` at revision 2, `o-<n>/<r>` for `o-<n>` at revision `<r>`, and any other word for the
-/// standard error line `SAY_<word>` holds. A
+/// standard error line `SAY_<word>` holds. `ACTS` lists the answers of an operator's `workspace` commands in order: `done`,
+/// `refused` for a line on standard error alone, `daemon_<word>` for such a line of a refusal with that word, `unsure` for
+/// one of an unknown outcome, `unread` for a line that is no JSON, `uncaused` for a `pending` with no
+/// cause, and any other word for a `pending` with that cause; `-<n>` behind a word
+/// ends its command with that status. A
 /// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
-/// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
+/// id in `pid` (`extra`), by turns with a refusal word of a later build and with two such members (`later`), with a line
+/// that is no answer (`shapeless`), or binds and answers one Find, each with such a member, the Find's in its report
+/// (`grown`), or
+/// never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
 /// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), refuses the Bind of the
 /// first gateway it starts `daemon_unreachable` and binds in every later one, each of which records `closed` where its
@@ -1509,6 +1520,13 @@ case "$1" in
       [ "$GATEWAY" = deaf ] && sleep 30
       read -r line
       [ "$GATEWAY" = extra ] && echo $$ > "$XDG_DATA_HOME/pid" && echo '{"request_id":"b","refusal":"already_bound","more":1}'
+      if [ "$GATEWAY" = later ]; then
+        if rm "$XDG_DATA_HOME/worded" 2>/dev/null; then echo '{"request_id":"b","refusal":"already_bound","more":1,"another":2}'
+        else : > "$XDG_DATA_HOME/worded"; echo '{"request_id":"b","refusal":"a_word_of_a_later_build"}'
+        fi
+        read -r line
+      fi
+      [ "$GATEWAY" = shapeless ] && echo '{"request_id":"b","more":1}'
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
@@ -1526,6 +1544,7 @@ case "$1" in
         both) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"'; exit 1 ;;
         linger) echo "$bound"; read -r line; found '"outcome":"unavailable"'; sleep 5; exit 1 ;;
         shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 6.5; exit 1 ;;
+        grown) echo "${bound%?},\"more\":1}"; read -r line; found '"outcome":"complete","freshness":"current","more":1'; read -r line ;;
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
@@ -1564,8 +1583,59 @@ case "$1" in
     case "$answer" in o-*/*) echo "{\"object_id\":\"${answer%/*}\",\"revision\":${answer#*/}}"; exit 0 ;; esac
     printf 'eidnara-host gateway: seeding %s\n' "$(printenv "SAY_$answer")" >&2
     exit 1 ;;
+  workspace)
+    answer=$(next ACTS acts)
+    act=${2%-*}
+    case "$answer" in
+      done) echo '{"joined":[],"state":"done"}'; exit 0 ;;
+      done-*) echo '{"joined":[],"state":"done"}'; exit "${answer#done-}" ;;
+      refused) echo "eidnara-host workspace: $act refused with malformed_request; nothing was written" >&2; exit 1 ;;
+      daemon_*) echo "eidnara-host workspace: $act refused with $answer; nothing was written" >&2; exit 1 ;;
+      unsure) echo "eidnara-host workspace: $act outcome unknown (unavailable: reason_withheld); the $act may have begun, so run the same command again" >&2; exit 1 ;;
+      uncaused) echo '{"joined":[],"state":"pending"}'; exit 1 ;;
+      unread) echo 'no answer of the command'; exit 1 ;;
+      *-[0-9]) echo "{\"cause\":\"${answer%-*}\",\"joined\":[],\"state\":\"pending\"}"; exit "${answer##*-}" ;;
+      *) echo "{\"cause\":\"$answer\",\"joined\":[],\"state\":\"pending\"}"; exit 1 ;;
+    esac ;;
 esac
 "#;
+
+/// The put of one memory into the workspace, as the tests of the recording launcher seed it.
+fn recorded_put(workspace: &str) -> Statement {
+    Statement::Put {
+        workspace: workspace.to_owned(),
+        memory: Memory {
+            content: MemoryContent {
+                category: "FACT".to_owned(),
+                summary: "kilo".to_owned(),
+                rationale: String::new(),
+            },
+            writer: "assistant".to_owned(),
+            lineage: "seed".to_owned(),
+            author: None,
+            own: false,
+        },
+    }
+}
+
+/// A workspace with a directory, which `mapped` alone maps as an existing project.
+fn recorded_workspace(workspace: &str) -> Statement {
+    Statement::Workspace {
+        workspace: workspace.to_owned(),
+        directory: Some("/made-up/p".to_owned()),
+        existing_project: workspace == "mapped",
+        resolves: false,
+        has_repository: true,
+    }
+}
+
+/// The erase of the memory that the launcher gave this object id at its put.
+fn recorded_erase(key: &str) -> Statement {
+    Statement::Erase {
+        key: key.to_owned(),
+        revision: 1,
+    }
+}
 
 /// The recording launcher under a scratch directory, with a data root and a link to it.
 struct Recorded {
@@ -1895,21 +1965,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     ];
     // The workspace and the one memory each provider below seeds.
     let workspace = Statement::workspace("ws-seed");
-    let memory = Memory {
-        content: MemoryContent {
-            category: "FACT".to_owned(),
-            summary: "kilo".to_owned(),
-            rationale: String::new(),
-        },
-        writer: "assistant".to_owned(),
-        lineage: "seed".to_owned(),
-        author: None,
-        own: false,
-    };
-    let put = Statement::Put {
-        workspace: "ws-seed".to_owned(),
-        memory,
-    };
+    let put = recorded_put("ws-seed");
     for (answers, failure, sends) in rows {
         let recorded = Recorded::new();
         let said = seed_said();
@@ -2018,6 +2074,240 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     }
 }
 
+/// An erase and a delete run the build's command with the workspace, the key and one operator's word, and with the directory
+/// for an existing project alone. A `pending` that a repeat can clear, a refusal of a busy or an unreachable daemon and an
+/// unknown outcome send the same command again until it is `done`,
+/// and the memory then stands under no pair, while one of another workspace stands. `search_projection`, which no repeat
+/// clears, any other refusal, a ninth unknown outcome, a line that is no answer, a `pending` with no cause, and a `done` or a `pending` that ends with
+/// another status than its own fail the statement with what the command printed at once; the same statement then sends the
+/// command again. Rejects a provider that takes the first answer, one that repeats whatever it reads or at the causes of
+/// today alone, and one that forgets the pair of an erase that failed.
+#[test]
+fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
+    let erase = recorded_erase("o-1");
+    let delete = Statement::Delete {
+        workspace: "plain".to_owned(),
+    };
+    let sent = "--operator portable-conformance";
+    let erased = format!("workspace erase-record --workspace plain --key o-1 {sent}");
+    let of_project = format!(
+        "workspace erase-record --workspace mapped --key o-1 --directory /made-up/p {sent}"
+    );
+    let deleted = format!("workspace delete-memory --workspace plain {sent}");
+    for (home, act, answers, call, runs, failure) in [
+        (
+            "plain",
+            &erase,
+            "claim_artifacts write_ahead_log done done",
+            &erased,
+            3,
+            None,
+        ),
+        ("mapped", &erase, "done done", &of_project, 1, None),
+        (
+            "plain",
+            &erase,
+            "daemon_busy unsure claim_artifacts daemon_unreachable done done",
+            &erased,
+            5,
+            None,
+        ),
+        (
+            "plain",
+            &delete,
+            "unsure daemon_unreachable records daemon_busy done done",
+            &deleted,
+            5,
+            None,
+        ),
+        (
+            "plain",
+            &delete,
+            "records claim_artifacts done done",
+            &deleted,
+            3,
+            None,
+        ),
+        (
+            "plain",
+            &erase,
+            "search_projection done",
+            &erased,
+            1,
+            Some("search_projection"),
+        ),
+        (
+            "plain",
+            &delete,
+            "records refused done",
+            &deleted,
+            2,
+            Some("nothing was written"),
+        ),
+        ("plain", &erase, "a_later_cause done done", &erased, 2, None),
+        (
+            "plain",
+            &delete,
+            "unsure unsure unsure unsure unsure unsure unsure unsure unsure done",
+            &deleted,
+            9,
+            Some("outcome unknown"),
+        ),
+        (
+            "plain",
+            &erase,
+            "uncaused done",
+            &erased,
+            1,
+            Some("pending"),
+        ),
+        (
+            "plain",
+            &erase,
+            "unread done",
+            &erased,
+            1,
+            Some("no answer of the command"),
+        ),
+        (
+            "plain",
+            &erase,
+            "claim_artifacts-0 done",
+            &erased,
+            1,
+            Some("exit status: 0"),
+        ),
+        (
+            "plain",
+            &erase,
+            "done-1 done",
+            &erased,
+            1,
+            Some("exit status: 1"),
+        ),
+        (
+            "plain",
+            &erase,
+            "claim_artifacts-2 done",
+            &erased,
+            1,
+            Some("exit status: 2"),
+        ),
+    ] {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok o-2/1"), ("ACTS", answers)]);
+        provider.open(None).expect("the launcher starts");
+        for statement in [
+            recorded_workspace("plain"),
+            recorded_workspace("mapped"),
+            recorded_workspace("beside"),
+            recorded_put(home),
+            recorded_put("beside"),
+        ] {
+            provider.seed(&statement).expect("the memory is stored");
+        }
+        let acted = provider.seed(act);
+        let calls = recorded.calls();
+        let acts: Vec<&String> = (calls.iter())
+            .filter(|sent| sent.starts_with("workspace"))
+            .collect();
+        assert_eq!(acts, vec![call; runs], "{answers}");
+        match failure {
+            None => {
+                assert_eq!(acted.expect(answers), None);
+                let again = provider.seed(&erase).expect_err("the memory is gone").0;
+                assert!(again.contains("under that pair"), "{answers}: {again}");
+                let beside = provider.seed(&recorded_erase("o-2"));
+                beside.expect("the memory of another workspace stands");
+            }
+            Some(words) => {
+                let error = acted.expect_err(answers);
+                assert!(error.0.contains(words), "{answers}: {error:?}");
+                assert_eq!(provider.seed(act).expect(answers), None);
+                let sent = recorded.calls();
+                assert_eq!(sent.last(), Some(call), "{answers}");
+            }
+        }
+    }
+}
+
+/// A delete of a workspace that the open case does not state, or that maps an existing project, sends nothing. Neither does
+/// an erase, a delete or a seeded put behind the provider's stop, or an act once another directory stands at the data
+/// root's path: the daemon there would be another run's. Behind a restart of the store the acts are sent again. A provider
+/// that has seeded nothing lays no seeding marker behind its stop either.
+#[test]
+fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok o-2/1"), ("ACTS", "done")]);
+    let delete = |workspace: &str| Statement::Delete {
+        workspace: workspace.to_owned(),
+    };
+    provider.open(None).expect("the launcher starts");
+    provider
+        .seed(&recorded_workspace("earlier"))
+        .expect("a workspace");
+    provider.open(None).expect("the next case opens");
+    for statement in [
+        recorded_workspace("plain"),
+        recorded_workspace("mapped"),
+        recorded_put("mapped"),
+        recorded_put("plain"),
+    ] {
+        provider.seed(&statement).expect("the memory is stored");
+    }
+    for workspace in ["earlier", "mapped", "unstated"] {
+        let refused = provider.seed(&delete(workspace)).expect_err(workspace).0;
+        assert!(refused.contains("a stated workspace"), "{refused}");
+    }
+    let acts = || {
+        let calls = recorded.calls();
+        calls
+            .iter()
+            .filter(|call| call.starts_with("workspace"))
+            .count()
+    };
+    let root = recorded.scratch.path().join("data");
+    let kept = recorded.scratch.path().join("kept");
+    std::fs::rename(&root, &kept).expect("the root moves");
+    std::fs::create_dir(&root).expect("another root in its place");
+    for act in [&recorded_erase("o-2"), &delete("plain")] {
+        assert!(provider.seed(act).is_err(), "on another root: {act:?}");
+    }
+    assert!(!root.join("calls").exists());
+    std::fs::remove_dir(&root).expect("the other root goes");
+    std::fs::rename(&kept, &root).expect("the root is back");
+    assert_eq!(acts(), 0);
+    provider
+        .set_store(&StoreState::Restarted)
+        .expect("a restart");
+    let mapped = provider.seed(&recorded_erase("o-1"));
+    mapped.expect("the mapped workspace's memory stands, behind a restart too");
+    assert_eq!(acts(), 1);
+    provider.stop().expect("the daemon stops");
+    let sent = recorded.calls();
+    for write in [
+        &recorded_erase("o-2"),
+        &delete("plain"),
+        &recorded_put("plain"),
+    ] {
+        assert!(provider.seed(write).is_err(), "behind the stop: {write:?}");
+    }
+    assert_eq!(recorded.calls(), sent);
+    let unmarked = Recorded::new();
+    let mut provider = unmarked.provider(&[]);
+    provider.open(None).expect("the launcher starts");
+    provider
+        .seed(&recorded_workspace("plain"))
+        .expect("a workspace");
+    provider.stop().expect("the daemon stops");
+    assert!(provider.seed(&recorded_put("plain")).is_err());
+    let marker = "data/eidnara/portable-seeding.marker";
+    assert!(
+        !unmarked.scratch.path().join(marker).exists(),
+        "a marker behind the stop"
+    );
+}
+
 /// A Bind of the workspace `ws` for Find under the request id `b`, which the recording launcher's gateways echo.
 fn bind_ws() -> BindRequest {
     BindRequest {
@@ -2035,7 +2325,8 @@ fn bind_ws() -> BindRequest {
 
 /// A gateway's answer must encode back to its line, so a member the contract's decoding drops fails the call, and
 /// that call alone: the gateway, which then ends with status 0, leaves the case's set, so the next open does not
-/// meet it; and a gateway that never answers fails a Find at its deadline and the client's grace, not later.
+/// meet it; and a gateway that never answers fails a Find at its deadline and the client's grace, not later. The failure
+/// names the reading that passes over such a member, which the provider was not asked for.
 #[test]
 fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
     let request = bind_ws();
@@ -2045,10 +2336,12 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
     let refused = provider.bind("g", &sent(request)).err();
     assert!(
         refused.as_ref().is_some_and(|error| error.0.contains(
-            "the gateway's answer holds what its decoding does not keep, first at `more`"
+            "the gateway's answer holds what its decoding does not keep, first at `more`; a client's reading \
+             (`BuildProvider::read_as_a_client`) passes over a member that a later build adds"
         )),
         "{refused:?}"
     );
+    assert_eq!(provider.passed_over(), Vec::<String>::new());
     recorded.exited();
     provider
         .open(None)
@@ -2115,6 +2408,126 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         "{:?}",
         began.elapsed()
     );
+}
+
+/// Asked for a client's reading, the provider takes the answer that the strict reading fails, with its request id and its
+/// refusal, and keeps each place of an added member, or of a word that reads as its fallback, once and in the order of its
+/// first sighting, over every case of the run, the first place alone of a line with two. Rejects a provider that fails the
+/// call all the same, one that keeps no place, a place for each call or those of the last case alone, one that sorts them,
+/// one that loses the refusal with the member, and one that hands out the word that the strict compare puts in the
+/// fallback's place. A binding that was read so stands: its gateway answers the Find behind it, whose place is one within
+/// a report. Rejects a provider that ends the gateway behind such an answer, and one that reads a Bind alone so.
+#[test]
+fn a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once() {
+    let bound = |provider: &mut BuildProvider, name: &str, expected: Refusal| {
+        let answer = provider.bind(name, &sent(bind_ws())).expect("the answer");
+        assert_eq!(answer.request_id.as_deref(), Some("b"));
+        assert!(
+            matches!(answer.body, BindBody::Refused { refusal, .. } if refusal == expected),
+            "{expected:?}: {answer:?}"
+        );
+    };
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "extra")]);
+    provider.read_as_a_client();
+    provider.open(None).expect("the launcher starts");
+    bound(&mut provider, "g", Refusal::AlreadyBound);
+    bound(&mut provider, "h", Refusal::AlreadyBound);
+    assert_eq!(provider.passed_over(), ["more"]);
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "later")]);
+    provider.read_as_a_client();
+    for expected in [
+        Refusal::Unrecognized,
+        Refusal::AlreadyBound,
+        Refusal::Unrecognized,
+    ] {
+        provider.open(None).expect("the case opens");
+        bound(&mut provider, "g", expected);
+    }
+    assert_eq!(provider.passed_over(), ["refusal", "more"]);
+    provider.stop().expect("the last gateway closes");
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "grown")]);
+    provider.read_as_a_client();
+    provider.open(None).expect("the launcher starts");
+    let answer = provider.bind("g", &sent(bind_ws())).expect("the Bind");
+    let BindBody::Bound { handle, .. } = answer.body else {
+        panic!("{answer:?}");
+    };
+    let find = sent(FindRequest {
+        request_id: "f".to_owned(),
+        handle,
+        query: "kilo".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 1,
+        deadline_ms: 5000,
+        candidates: None,
+    });
+    let answer = provider.find("g", &find).expect("the Find");
+    let coverage = Coverage::Complete {
+        freshness: Freshness::Current,
+    };
+    let source = "memory".to_owned();
+    let expected = FindBody::Found {
+        results: Vec::new(),
+        sources: vec![SourceReport { source, coverage }],
+    };
+    assert_eq!(answer.body, expected);
+    assert_eq!(provider.passed_over(), ["more", "sources[0].more"]);
+    provider.stop().expect("the gateway closes");
+    let calls = recorded.calls();
+    let started = calls.iter().filter(|call| *call == "gateway").count();
+    assert_eq!(started, 1, "{calls:?}");
+}
+
+/// A line that is no answer of the contract fails its call in both readings and is no place passed over, though it holds
+/// a member that the contract does not define. Rejects a reading that takes every line.
+#[test]
+fn a_line_that_does_not_decode_fails_the_call_in_both_readings() {
+    for asked in [false, true] {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("GATEWAY", "shapeless")]);
+        if asked {
+            provider.read_as_a_client();
+        }
+        provider.open(None).expect("the launcher starts");
+        let refused = provider.bind("g", &sent(bind_ws())).err();
+        let said = "the gateway's answer does not decode";
+        assert_eq!(refused, Some(ProviderError(said.to_owned())), "{asked}");
+        assert_eq!(provider.passed_over(), Vec::<String>::new(), "{asked}");
+    }
+}
+
+/// The build of this commit answers nothing that its suite does not know, so the report lists no place under either
+/// reading. Rejects a client's reading that keeps a place of a line which the strict one takes.
+#[test]
+fn the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading() {
+    let steps = serde_json::json!([
+        put("kept", "hotel", "the text"),
+        bind_g(),
+        {"find": {"gateway": "g", "query": "hotel", "sources": ["memory"], "limit": 5, "deadline_ms": 5000,
+            "expect": {"count": 1, "includes": ["kept"]}}},
+        read_g(serde_json::json!({"latest": "kept"}), serde_json::json!({"outcome": "content", "memory": "kept"}))
+    ]);
+    for asked in [false, true] {
+        let build = Build::new();
+        let mut provider = build.provider();
+        if asked {
+            provider.read_as_a_client();
+        }
+        let cases = [one_workspace_case(steps.clone())];
+        let report = run(&mut provider, &cases, HOST_REVISION);
+        provider
+            .stop()
+            .expect("the case's gateway closes and the daemon stops");
+        assert_eq!(build.state(), "stopped", "the run left its daemon running");
+        assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+        let report = serde_json::json!(report);
+        assert_eq!(report["passed_over"], serde_json::json!([]), "{asked}");
+    }
 }
 
 /// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends
