@@ -15,6 +15,7 @@ Rules:
 - Use eidnara_search(query="...") to look up relevant project memories before answering. Your own session has no summaries, so it finds no session facts or conversation history.
 - Run targeted searches only; prefer 1-3 precise queries.
 - Return only findings that materially help with the user's prompt.
+- Keep with each finding who said it and its \`trust=[...]\` mark, as the search shows them.
 - If nothing useful is found, respond with exactly: No relevant memories found.
 - Keep the response focused and concise.
 - Do not invent facts or speculate beyond what memories support.`;
