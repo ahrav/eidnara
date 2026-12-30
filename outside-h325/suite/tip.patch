@@ -1,0 +1,41 @@
+--- suite/tests/support/through_host.rs	2026-12-30 09:32:56.242516219 +0000
++++ suite (for the tip)/tests/support/through_host.rs	2026-12-30 09:44:41.506017028 +0000
+@@ -83,13 +83,11 @@
+             Ok(Request::End(r)) => encoded(provider.end(gateway, &plain(r))),
+             Ok(Request::Write(r)) => encoded(provider.write(gateway, &plain(r))),
+             Ok(Request::Capture(r)) => {
+-                // The contract crate holds the form `offer` alone; each part goes on as the crate serializes it.
+-                let portable_contract::CaptureForm::Offer(offer) = r.form;
+-                let part = |part: &portable_contract::Part| match serde_json::to_value(part) {
+-                    Ok(serde_json::Value::Object(part)) => part,
++                // At the tip the crate holds each form, and the suite sends the form as the one member it is on the line.
++                let form = match serde_json::to_value(&r.form) {
++                    Ok(serde_json::Value::Object(form)) => form,
+                     _ => Map::new(),
+                 };
+-                let form = portable_conformance::CaptureCallForm::Offer { parts: offer.parts.iter().map(part).collect() };
+                 let sent = SentCapture { request_id: r.request_id, handle: r.handle, deadline_ms: r.deadline_ms, form };
+                 encoded(provider.capture(gateway, &sent))
+             }
+--- suite/tests/joint.rs	2026-12-30 09:33:49.292779501 +0000
++++ suite (for the tip)/tests/joint.rs	2026-12-30 09:44:41.506017028 +0000
+@@ -164,6 +164,7 @@
+         directory: None,
+         existing_project: false,
+         resolves: true,
++        has_repository: true,
+     };
+     provider.seed(&workspace).unwrap();
+     let content = portable_contract::MemoryContent {
+--- suite/Cargo.toml	2026-12-30 08:54:32.361033349 +0000
++++ suite (for the tip)/Cargo.toml	2026-12-30 09:43:59.835810038 +0000
+@@ -8,7 +8,7 @@
+ publish = false
+ 
+ [dev-dependencies]
+-portable-contract = { path = "../../rel/crates/portable-contract" }
+-portable-conformance = { path = "../../rel/crates/portable-conformance" }
++portable-contract = { path = "../../tip/crates/portable-contract" }
++portable-conformance = { path = "../../tip/crates/portable-conformance" }
+ serde = "1"
+ serde_json = "1"

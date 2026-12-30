@@ -57,3 +57,7 @@ an `offer`. `joint/final-d8e1b4dcf/` is the table at the revision before that, w
 `diff/probe.ts` sends every generated request line to one real gateway and `diff/expect.ts` writes what the document
 has that build answer; `probe-pinned-diffs.tsv` (empty) and `probe-source-diffs.tsv` (one row, which the document
 names) are the lines on which a build answered otherwise.
+
+`joint/tip-38b35e57a/` holds one further set of runs: the same host, written from the release's document, under the
+suite and the scripted provider of the default branch as it stood at 38b35e57a. `suite/tip.patch` is what the harness
+needed for that suite's public interface (the form of a `SentCapture`, a member of `Statement::Workspace`, the paths).
