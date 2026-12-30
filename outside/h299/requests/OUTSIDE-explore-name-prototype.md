@@ -64,6 +64,8 @@ With the name line, the three stories of `OUTSIDE-explore-no-reader-names-the-na
 
 Checked on it: `cargo fmt`, `cargo clippy` for the two crates with no warning, `tsc` and `biome` for the OpenCode plugin, 790 of 790 tests of four files of the OpenCode plugin and 364 of 364 of two files of the Pi plugin. No test of the daemon was written for the new member.
 
+**Checked on the tree with both prototypes** (02:06 to 02:12 UTC, logs under `outside/h299/out-proto-a/proto-final-*.log`): `cargo test -p daemon --lib principal_capture_tests` 39 passed; `cargo test -p memory-store --lib memory_capture` 82 passed; the whole test script of the OpenCode plugin 7,028 passed, 2 skipped, 0 failed in 237 files; that of the Pi plugin 1,595 passed, 0 failed in 57 files. GitHub ran no check on the branch's head (0 check runs), since it has no pull request.
+
 **What a pass leaves open.**
 
 - A wire member is one contract's change: the document, the Rust peer and both plugins moved here, the TUI's compiled copy did not change, and no other reader of `memory.capture` was looked for. The wording alone, "another folder, or another name", would need none of it and would name no cause either.
