@@ -549,4 +549,33 @@ pub(crate) mod tests {
         });
         assert_eq!(shared, [true, true, true]);
     }
+
+    /// The rows that a session's block is given are read the same way. With the row of the `entity` term of alice's
+    /// scope gone from the store, the rows delivered on bob's route and on a route that names no one hold the
+    /// workspace's row alone, and alice's hold hers beside it.
+    #[test]
+    fn the_rows_delivered_to_a_session_hold_no_other_principals_row_behind_a_lost_entity_term() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        lay_shared_and_hers(&kernel, &project, "Keep the public contract.");
+        let alice = project.clone().read_by(Some("alice"));
+        let bob = project.clone().read_by(Some("bob"));
+        let delivered = |reader: &ProjectBinding| {
+            let read = read_statements(&kernel, reader, 1e6, RowHandle::ObjectId).unwrap();
+            let mut ids: Vec<String> = read.into_iter().map(|read| read.row.object_id).collect();
+            ids.sort();
+            ids
+        };
+        // The control: the store as it was written.
+        assert_eq!(delivered(&alice), ["object-hers", "object-shared"]);
+        assert_eq!(delivered(&bob), ["object-shared"]);
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let lost = db.execute("DELETE FROM scope_term WHERE dimension='entity'", []);
+        assert_eq!(lost.unwrap(), 1);
+        drop(db);
+        assert_eq!(delivered(&alice), ["object-hers", "object-shared"]);
+        assert_eq!(delivered(&bob), ["object-shared"]);
+        assert_eq!(delivered(&project), ["object-shared"]);
+    }
 }

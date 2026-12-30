@@ -1,0 +1,35 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 09s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 3 tests
+test kernel_routes::project::tests::a_principals_scope_that_lost_its_entity_term_is_read_on_her_routes_alone ... FAILED
+test kernel_routes::project::tests::background_work_on_a_principals_route_reads_the_project_alone ... ok
+test kernel_routes::project::tests::the_rows_delivered_to_a_session_hold_no_other_principals_row_behind_a_lost_entity_term ... FAILED
+
+failures:
+
+---- kernel_routes::project::tests::a_principals_scope_that_lost_its_entity_term_is_read_on_her_routes_alone stdout ----
+
+thread 'kernel_routes::project::tests::a_principals_scope_that_lost_its_entity_term_is_read_on_her_routes_alone' (1202309) panicked at crates/daemon/src/kernel_routes/project.rs:542:9:
+assertion `left == right` failed
+  left: [true, true, true]
+ right: [true, false, false]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- kernel_routes::project::tests::the_rows_delivered_to_a_session_hold_no_other_principals_row_behind_a_lost_entity_term stdout ----
+
+thread 'kernel_routes::project::tests::the_rows_delivered_to_a_session_hold_no_other_principals_row_behind_a_lost_entity_term' (1202311) panicked at crates/daemon/src/kernel_routes/project.rs:578:9:
+assertion `left == right` failed
+  left: ["object-hers", "object-shared"]
+ right: ["object-shared"]
+
+
+failures:
+    kernel_routes::project::tests::a_principals_scope_that_lost_its_entity_term_is_read_on_her_routes_alone
+    kernel_routes::project::tests::the_rows_delivered_to_a_session_hold_no_other_principals_row_behind_a_lost_entity_term
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 4657 filtered out; finished in 0.13s
+
+error: test failed, to rerun pass `-p daemon --lib`
+exit=101
