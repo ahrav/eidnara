@@ -1169,9 +1169,17 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
 /// writes no fact for it while the statement is served as approved, judges whether the message states the words and
 /// whether the repeat is recorded as the statement's newest, and meets a conflict where a commit of the pass moved the
-/// statement, so that the message is read again against the row that stands.
-fn held_repeats(plan: &NativePlan, index: usize) -> Vec<CapturedMemory> {
+/// statement, so that the message is read again against the row that stands. `judged` holds the message's speaker
+/// evidence: its proposals and the quotations settled as another source's or as nobody's
+/// ([`super::CapturedMessage::evidence`]). Words that one of them gives to another speaker or to none are no repeat
+/// of the user's.
+fn held_repeats(
+    plan: &NativePlan,
+    index: usize,
+    judged: [&[CapturedMemory]; 2],
+) -> Vec<CapturedMemory> {
     let text = &plan.messages[index].text;
+    let relayed = judged.map(|memories| super::Relayed::of(text, memories));
     let repeat = |row: &ExistingCaptureMemory| {
         let stored = super::after_user_label(&row.content)?.trim();
         let forms = [stored, super::statement_text(stored)];
@@ -1179,7 +1187,8 @@ fn held_repeats(plan: &NativePlan, index: usize) -> Vec<CapturedMemory> {
             .into_iter()
             .find(|form| super::states_whole_sentences(text, form))?;
         let stands = row.automatic && row.can_replace && !row.contested && !row.current_work;
-        (stands && !quote.is_empty()).then(|| CapturedMemory {
+        let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
+        (stands && users && !quote.is_empty()).then(|| CapturedMemory {
             category: row.category.clone(),
             content: format!("{}: {quote}", super::USER_STATED),
             quote: quote.to_owned(),
@@ -2347,6 +2356,12 @@ impl CaptureWork {
                     }
                 }
             }
+            // The repeats that the daemon adds where the source freezes no memory, judged here, where the
+            // message's speaker evidence stands.
+            let unnamed = match states_whole {
+                true => held_repeats(plan, index, [&memories, &evidence]),
+                false => Vec::new(),
+            };
             let (mut read, mut proposed): (Vec<_>, Vec<_>) = memories
                 .into_iter()
                 .partition(|memory| memory.stands_alone && !super::keeps_quotation(memory));
@@ -2513,7 +2528,7 @@ impl CaptureWork {
             let kept_for_contests = settle_links(&mut memories);
             accepted.push((index, job.clone()));
             settled.push((memories, kept_for_contests));
-            reads.push((read, extracted, written_beside));
+            reads.push((read, extracted, written_beside, unnamed));
         }
         for (targets, contests) in gave_way.iter_mut().zip(settle_batch_contests(&mut settled)) {
             targets.extend(contests);
@@ -2609,7 +2624,10 @@ impl CaptureWork {
             );
             let at = waiting.remove(next);
             let (
-                (((index, mut job), (batch, flags)), (read, extracted, mut written_beside)),
+                (
+                    ((index, mut job), (batch, flags)),
+                    (read, extracted, mut written_beside, unnamed),
+                ),
                 (own, gave_way),
             ) = sources[at].take().expect("each source freezes once");
             let mut standing = committed.clone();
@@ -2748,11 +2766,17 @@ impl CaptureWork {
             let late = (quoted.iter()).filter_map(|memory| memory.typed_before.clone());
             written_beside.extend(late);
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
+                // A user's repeat can write its row anew, and a contested row offered beside it can name that
+                // row as what contests it: the plan lists the contested rows, for the commit to read.
+                let user = Some(super::Speaker::User);
+                let restates = (memories.iter())
+                    .any(|memory| memory.duplicate_of.is_some() && memory.speaker == user);
                 plan.existing
                     .iter()
                     .chain(&plan.withheld)
                     .filter(|previous| {
                         written_beside.contains(&previous.id)
+                            || (restates && previous.contested)
                             || memories.iter().any(|memory| {
                                 memory.replaces.as_deref() == Some(&previous.id)
                                     || memory.also_replaces.contains(&previous.id)
@@ -2792,8 +2816,14 @@ impl CaptureWork {
             // not read the source, and the blocks add to the plan's size.
             let freeze_with_blocks = |memories: Vec<CapturedMemory>| {
                 let mut memories = finish(memories);
-                if memories.is_empty() && states_whole {
-                    memories = held_repeats(plan, index);
+                // A repeat of a row that a later message's committed plan moved repeats a value that
+                // moved, as above, so the daemon adds none for it.
+                if memories.is_empty() {
+                    let later =
+                        |row: &String| (moved.iter()).any(|(by, moved)| *by > at && moved == row);
+                    let stands =
+                        |memory: &&CapturedMemory| !memory.duplicate_of.as_ref().is_some_and(later);
+                    memories = unnamed.iter().filter(stands).cloned().collect();
                 }
                 class_earlier_repeats(&mut memories, plan, index);
                 let existing = referenced(&memories);

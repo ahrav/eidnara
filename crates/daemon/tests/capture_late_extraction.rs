@@ -2655,6 +2655,54 @@ async fn a_message_that_waits_on_an_observed_route_counts_as_waiting() {
     daemon.shutdown().await;
 }
 
+/// Words that a reading of the message gives to another speaker are no repeat of the user's. The rule stands, a
+/// message of OpenCode waits, and the user sends a message in Pi that holds the rule's words under another paragraph.
+/// Its answer holds no memory. Where the statement reading names nothing in the message, or gives the paragraph above
+/// the rule to another speaker, the daemon adds the repeat
+/// and it is recorded. Where the reading gives the rule's words to another speaker, the daemon adds none: the rule's
+/// row stays as it is. A daemon that adds the repeat without a look at what was read records it in each case, and
+/// one that adds none where a reading is on, or where it gave any words of the message to another, records too few.
+#[tokio::test]
+async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_users() {
+    let readings = json!({"statement_reading": {"enabled": true}});
+    if ran_in_a_child_with(
+        "words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_users",
+        readings,
+    ) {
+        return;
+    }
+    let nothing = json!({"statements": []});
+    let other = |quote: &str| {
+        json!({"statements": [
+            {"quote": quote, "holds": "lasting", "speaker": "other", "category": "PROJECT_RULES"}]})
+    };
+    let (others, beside) = (other(RULE), other("Tidy the notes."));
+    let recorded = json!("typed-3");
+    for (read, recorded) in [
+        (&nothing, recorded.clone()),
+        (&others, Value::Null),
+        (&beside, recorded),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+        answer_on(&daemon, PI_SESSION, |_, _| nothing.clone()).await;
+        extract_on(&daemon, PI_SESSION, no_links).await;
+        let (rule, _) = record_of(&daemon, RULE).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", FIRST)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-3", "user", PASTED)).await;
+        answer_on(&daemon, PI_SESSION, |_, _| read.clone()).await;
+        extract_on(&daemon, PI_SESSION, none).await;
+        let (row, stated) = record_of(&daemon, RULE).await;
+        assert_eq!(
+            (&stated["stated_again"]["message"], row == rule),
+            (&recorded, recorded.is_null()),
+            "the reading answered {read}: {stated}"
+        );
+        daemon.shutdown().await;
+    }
+}
+
 /// The message that waits last can stand in the queue that is read first. The user types an unrelated sentence in
 /// Pi, whose call reaches no provider, then the rule in OpenCode, which is stored, then another port in OpenCode,
 /// which waits, and then pastes the rule in Pi. OpenCode's other port waits behind the rule and ahead of the repeat,

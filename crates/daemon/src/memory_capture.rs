@@ -7225,7 +7225,8 @@ struct PendingContest<'a> {
 /// stale or disputed mark on the observation's final row leaves the target and
 /// its existing contest unchanged; a later unmarked observation in the plan can
 /// still contest it. Each target takes at most one contest. `renamed` maps a
-/// statement this commit rewrote to its successor.
+/// statement this commit rewrote to its successor, and is returned with the
+/// targets that took a contest.
 fn contest_statements(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
@@ -7233,7 +7234,7 @@ fn contest_statements(
     passed_over: &HashSet<String>,
     mut renamed: HashMap<String, String>,
     recorded_at: i64,
-) -> Result<(), kernel::KernelError> {
+) -> Result<HashMap<String, String>, kernel::KernelError> {
     // A target that is passed over makes no contest wait.
     let mut remaining: Vec<(&PendingContest<'_>, &String)> = pending
         .iter()
@@ -7324,7 +7325,7 @@ fn contest_statements(
             .filter(|(_, target)| !contested.contains(target.as_str()))
             .collect();
     }
-    Ok(())
+    Ok(renamed)
 }
 
 /// A stored statement's quotation for comparison: without its attribution
@@ -7831,9 +7832,12 @@ fn publish_captured_memories(
     // A contest, a replacement, and a restatement read the earlier row's
     // rationale. A live row's payload never changes, and the commit checks
     // each target is still the row the plan named, so reading before the
-    // commit is the same read.
+    // commit is the same read. A contested row that the plan lists is read
+    // with them: where a repeat writes anew the row that contests it, the
+    // commit points it at the new row.
     let targets: Vec<String> = (output.memories.iter())
         .flat_map(link_targets)
+        .chain((output.existing.iter().filter(|row| row.contested)).map(|row| &row.id))
         .cloned()
         .collect();
     let mut earlier: HashMap<String, kernel::DecisionRow> = HashMap::new();
@@ -8476,7 +8480,34 @@ fn write_captured_memories(
             passed_over.insert(target.clone());
         }
     }
-    contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    let mut renamed =
+        contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    // A contested statement that the plan lists, and that names as what
+    // contests it a statement which this commit wrote anew, follows that
+    // statement to its new row, and so does one that names the follower. One
+    // that the commit rewrote itself, by a contest among its ways, names what
+    // that write gave it.
+    while let Some((statement, contest)) = output.existing.iter().find_map(|listed| {
+        let statement = earlier.get(&listed.id)?;
+        let contest = capture_rationale(statement).contested_by?;
+        let memory = renamed.get(&contest.memory)?.clone();
+        let follows = listed.can_replace && memory != contest.memory;
+        (follows && !renamed.contains_key(&listed.id) && !passed_over.contains(&listed.id))
+            .then_some((statement, Contest { memory, ..contest }))
+    }) {
+        let target = &statement.object_id;
+        let id = match checked_capture_target(envelope, project, output, target, false)? {
+            Some(revision) => rewrite_statement(
+                envelope,
+                (plan.project, &plan.job.job_id),
+                (statement, revision),
+                Rewrite::Contested(contest),
+                recorded_at,
+            )?,
+            None => None,
+        };
+        renamed.insert(target.clone(), id.unwrap_or_else(|| target.clone()));
+    }
     Ok(written.to_string())
 }
 
