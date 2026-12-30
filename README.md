@@ -1917,6 +1917,10 @@ has not seen run. These counts stay in the running daemon. The status does not c
 recorded approval or calls made by your harness, such as memory extraction and `/eidnara-aug`. In Pi the status is a
 dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
 
+A sorting and a reading of your messages for memory go on when you press your harness's stop key. A message is read for
+memory also where you stopped its answer. Escape cancels `/eidnara-aug` while it prepares, where its notice names the
+key, and your prompt is then not sent.
+
 Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill
 in missing token counts with zeros. Check your provider's usage or billing records for charges to each account.
 
