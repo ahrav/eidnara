@@ -1405,24 +1405,33 @@ fn correction(of: &str) -> Value {
     supersede(of, &format!("{of}-2"), 2, &prose(&format!("{of}newer"), 12))
 }
 
-/// The rows of `ended` are refused behind the pass that was made. A pass that took two seconds for one file leaves the
-/// next one to a later pass, so the files get as many passes as there are.
+/// How many passes a file has to go, behind the one that ended its message. A pass asks for no further file behind one that
+/// took two seconds, and gives a file up where the store's writer is not free for as long, as beside the daemon's own
+/// loop. So only a file that no pass ever asks for outlasts them all.
+const FILE_PASSES: usize = 8;
+
+/// Makes `pass` until each file of `texts` is gone, [`FILE_PASSES`] times at most.
+fn assert_files_go(daemon: &KernelDaemon, texts: &[&str], pass: impl Fn()) {
+    let stands = || texts.iter().find(|text| object(daemon, text).exists());
+    for _ in 0..FILE_PASSES {
+        if stands().is_some() {
+            pass();
+        }
+    }
+    assert_eq!(stands(), None, "a file");
+}
+
+/// The rows of `ended` are refused behind the one pass that was made, and their files go ([`assert_files_go`]).
 fn assert_all_ended(daemon: &KernelDaemon, ended: &[&(ArtifactHandle, String)]) {
     for (capture, _) in ended {
         assert_refused(daemon, capture);
     }
-    for _ in ended {
-        if ended.iter().any(|(_, text)| object(daemon, text).exists()) {
-            maintain(daemon);
-        }
-    }
-    for (capture, text) in ended {
-        assert_ended(daemon, capture, text);
-    }
+    let texts: Vec<&str> = ended.iter().map(|(_, text)| text.as_str()).collect();
+    assert_files_go(daemon, &texts, || maintain(daemon));
 }
 
 /// The session is deleted while the memory `note` cites its message, which is read behind the delete and a pass. Then
-/// `end` ends the memory, and the next pass ends the message with its file.
+/// `end` ends the memory, and the next pass ends the message, whose file goes at that pass or at one of the next.
 async fn ends_with_its_last_citation(end: Value) {
     let daemon = start_opencode().await;
     let (store, text) = (daemon.store(), prose("said", 12));
@@ -1436,7 +1445,7 @@ async fn ends_with_its_last_citation(end: Value) {
 
     write(&daemon, "end", vec![end]).await;
     maintain_and_recount(&daemon);
-    assert_ended(&daemon, &said, &text);
+    assert_all_ended(&daemon, &[&(said, text)]);
 }
 
 /// It rejects a store in which an erase alone ends the message, one that leaves the file to the collector's 14 days, and
@@ -1469,7 +1478,7 @@ fn held_for_30_days(daemon: &KernelDaemon, capture: &ArtifactHandle) -> i64 {
 }
 
 /// The search index is built anew between the session's delete and the end of the memory. The new family and its seed
-/// hold none of the message, and the pass ends it with its file. It rejects a rebuild that takes up a cited message
+/// hold none of the message, and the pass ends it and has its file go. It rejects a rebuild that takes up a cited message
 /// whose session is gone, and with it a hold of the new family on the message's file, and a rule that goes by what a
 /// search index took up.
 async fn ends_behind_a_rebuild(end: Value) {
@@ -1489,9 +1498,10 @@ async fn ends_behind_a_rebuild(end: Value) {
 
     write(&daemon, "end", vec![end]).await;
     maintain_and_recount(&daemon);
-    assert_ended(&daemon, &kept, &text);
+    let ended = (kept, text);
+    assert_all_ended(&daemon, &[&ended]);
     assert_projected(root, &prose("citer", 12));
-    assert_eq!(projection_files(root, &text), Vec::<String>::new());
+    assert_eq!(projection_files(root, &ended.1), Vec::<String>::new());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
@@ -1774,10 +1784,10 @@ async fn delete_session_of(daemon: &KernelDaemon, session: &str) {
     assert_eq!(deleted["ok"], true, "{deleted}");
 }
 
-/// Two sessions of one workspace hold the same message, and a memory cites the one of the session that is deleted first,
-/// either of the two. Its correction ends that message; the other session's is read with their one file, which goes behind
-/// the second delete. It rejects a rule that follows the digest to the other session's row, and one that takes the file
-/// of a live row.
+/// Two sessions of one workspace hold the same message, and a memory cites by its own row the one of the session that is
+/// deleted first, either of the two. Its correction ends that message; the other session's is read with their one file,
+/// which goes behind the second delete. It rejects a rule that follows the digest to the other session's row, one that
+/// reads a corrected memory's events alone, and one that takes the file of a live row.
 #[tokio::test]
 async fn a_message_of_two_sessions_ends_in_each_by_itself() {
     for (first, second) in [(SESSION, "ses-second"), ("ses-second", SESSION)] {
@@ -1786,8 +1796,9 @@ async fn a_message_of_two_sessions_ends_in_each_by_itself() {
         let [cited, other] = [first, second]
             .map(|of| capture_in(of, &store, daemon.project(), ("msg", &text), now_ms()));
         assert_ne!(cited.evidence_id, other.evidence_id);
-        write(&daemon, "note", vec![insert("note", "note")]).await;
-        cite(&store, "dec-note", &cited.evidence_id);
+        let mut note = insert("note", "note");
+        note["spec"]["evidence_id"] = json!(cited.evidence_id);
+        write(&daemon, "note", vec![note]).await;
         delete_session_of(&daemon, first).await;
         write(&daemon, "correct", vec![correction("note")]).await;
         materialize(&store);
@@ -1798,7 +1809,7 @@ async fn a_message_of_two_sessions_ends_in_each_by_itself() {
         delete_session_of(&daemon, second).await;
         materialize(&store);
         maintain_and_recount(&daemon);
-        assert_ended(&daemon, &other, &text);
+        assert_all_ended(&daemon, &[&(other, text)]);
     }
 }
 
@@ -1892,14 +1903,18 @@ async fn a_pass_that_fails_to_end_a_message_takes_the_other_files() {
     write(&daemon, "retire", vec![retire_decision("note")]).await;
     materialize(&store);
     let memory = daemon.memory_store().unwrap();
-    let pass = sweep_and_sample(&memory, Some(&store), now_ms(), None, &|| false);
-    assert!(!pass.unwrap().healthy);
+    let pass = || {
+        let pass = sweep_and_sample(&memory, Some(&store), now_ms(), None, &|| false);
+        assert!(!pass.unwrap().healthy);
+    };
+    pass();
+    assert_files_go(&daemon, &[&plain.1], pass);
+    assert_refused(&daemon, &plain.0);
     assert_read(&daemon, &cited.0, &cited.1);
-    assert_ended(&daemon, &plain.0, &plain.1);
 
     direct.execute_batch("DROP TRIGGER refuse;").unwrap();
     maintain_and_recount(&daemon);
-    assert_ended(&daemon, &cited.0, &cited.1);
+    assert_all_ended(&daemon, &[&cited]);
 }
 
 /// The home of a daemon that has ended, with messages of a deleted session whose one memory is retired and that no pass
@@ -2061,9 +2076,10 @@ async fn a_pass_ends_a_message_beside_a_spent_key_and_a_refused_id() {
 }
 
 /// 65 messages of a deleted session lost their one memory, one more than a page, and 64 older ones that lost it too stand
-/// under a review's hold. A pass ends one page in one commit, the next one the message that is left, and a further one
-/// commits nothing, as none did ahead of the memory's end. The daemon has ended, so no loop of its own makes a pass. It
-/// rejects a pass that commits with nothing owed, one that takes all at once, and a page that held messages fill.
+/// under a review's hold. A pass ends one page in one commit, the oldest first, the next one the message that is left, and
+/// each further one commits nothing, as none did ahead of the memory's end. The daemon has ended, so no loop of its own
+/// makes a pass. It rejects a pass that commits with nothing owed, one that takes all at once or the newest first, and a
+/// page that held messages fill.
 #[tokio::test]
 async fn a_pass_ends_one_page_and_with_nothing_owed_commits_nothing() {
     const PAGE: usize = kernel::MAX_EXPIRED_CAPTURES_PER_CALL;
@@ -2082,7 +2098,10 @@ async fn a_pass_ends_one_page_and_with_nothing_owed_commits_nothing() {
     };
     let held = said("held", PAGE, at - DAY_MS);
     review_hold(&daemon, "curator_execution", &held, at + DAY_MS);
-    said("owed", PAGE + 1, at);
+    said("owed", PAGE, at);
+    let [newest] = &said("newest", 1, at + 1)[..] else {
+        panic!("one message");
+    };
     delete_session(&daemon).await;
     materialize_within(&store, CLAIM_SLICE_BOUNDS.commits);
     drop(store);
@@ -2097,7 +2116,19 @@ async fn a_pass_ends_one_page_and_with_nothing_owed_commits_nothing() {
         Ok(String::new())
     });
     retired.expect("the memory's end");
-    let did = [(1, PAGE as i64, true), (1, 1, true), (0, 0, false)];
-    assert_eq!([pass(), pass(), pass()], did);
+    let is_newest_live = || {
+        let live = "SELECT invalidated_commit_seq IS NULL FROM evidence_meta WHERE evidence_id=?1";
+        kernel(home.path()).query_row(live, [newest], |row| row.get(0))
+    };
+    assert_eq!(pass(), (1, PAGE as i64, true));
+    assert_eq!(is_newest_live(), Ok(true));
+    assert_eq!(pass(), (1, 1, true));
+    // The files that a slow disk left are progress of later passes, which commit nothing all the same.
+    let idle = (0..FILE_PASSES)
+        .map(|_| pass())
+        .inspect(|did| assert_eq!((did.0, did.1), (0, 0)))
+        .find(|did| !did.2);
+    assert_eq!(idle, Some((0, 0, false)));
+    assert_eq!(pass(), (0, 0, false));
     recount(home.path(), now_ms());
 }
