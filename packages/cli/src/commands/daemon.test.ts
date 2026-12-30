@@ -182,10 +182,12 @@ describe("daemon command contract", () => {
         const HOME = join(scratch, "linked");
         const given = { XDG_DATA_HOME: join(scratch, "b"), HOME };
         const spelled = (name: string) => ({ ...given, XDG_DATA_HOME: `${scratch}/${name}` });
-        // The first of these is the case that matters: the variable is left out. The last two are two roots.
+        // The first of these is the case that matters: the variable is left out. The last two are
+        // two roots.
         for (const [env, root] of [
             [{ HOME }, `${scratch}/home/.local/share`],
             [given, `${scratch}/b`],
+            [spelled("linked"), `${scratch}/home`],
             [spelled("a\n\u001b[2Kb"), `${scratch}/a\\n\\u001b[2Kb`],
             [spelled("a\\n\\u001b[2Kb"), `${scratch}/a\\\\n\\\\u001b[2Kb`],
         ] as const) {
