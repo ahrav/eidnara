@@ -37,3 +37,11 @@ Added behind the first commit:
   dead-code warnings of `cargo check -p daemon --all-features --locked --lib`.
   `refuse-profile-member.patch` (a `state_sync` with `user_profile` or `workspace` answers `invalid_params`) with the
   failures of the same suite.
+
+Over the wire, to a daemon process:
+
+- `crates/daemon/tests/portable_isolation/doors.rs` sends two of the doors as a plugin sends them, through the
+  isolation target's own harness (a route of the test's client on the site's fixture daemon, under Pi's and
+  OpenCode's serializer profiles). `cargo nextest run --profile ci -p daemon --all-features --locked --test
+  portable_isolation --no-capture -E 'test(doors_that_the_route_does_not_decide)'` prints the `WIRE` lines of
+  `wire.tsv`. The whole target with it: `35 tests run: 35 passed`, and the counts line reads zero four times.

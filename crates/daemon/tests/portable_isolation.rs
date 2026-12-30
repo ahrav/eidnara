@@ -99,3 +99,7 @@ mod cited;
 mod harness;
 #[path = "portable_isolation/scan.rs"]
 mod scan;
+
+// Placed at the end so the cited lines above keep their numbers: the wire probes of an outside seat's census.
+#[path = "portable_isolation/doors.rs"]
+mod doors;
