@@ -9218,6 +9218,7 @@ impl MemoryStore {
             write.identity("command_id", command_id)?;
         }
         write.existing_identity("identity_scope", identity_scope)?;
+        write.existing_identity("caller_project", caller_project)?;
         let _mutation_guard = self
             .facade_mutation_lock
             .lock()
@@ -9279,7 +9280,12 @@ impl MemoryStore {
                     coordinated
                         .prepared
                         .borrow()
-                        .reject_recorded_identities(&["identity_scope", "tool", "action"])
+                        .reject_recorded_identities(&[
+                            "identity_scope",
+                            "caller_project",
+                            "tool",
+                            "action",
+                        ])
                         .map_err(|error| {
                             rusqlite::Error::ToSqlConversionFailure(Box::new(error))
                         })?;
@@ -24205,6 +24211,53 @@ mod tests {
                 )
             })
             .unwrap()
+    }
+
+    /// The project's part of a ledger key is scanned as the session's part is. The dismissal of a note that does not
+    /// exist writes its ledger row and nothing else: on a plain path it is answered, and on a path that the scanner
+    /// flags it is refused and no row holds the path. It fails a command that scans the session's part alone, whose
+    /// row keeps the flagged path in its key.
+    #[test]
+    fn a_command_of_a_project_path_that_the_scanner_flags_keeps_no_ledger_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let dismiss = |project: &str| {
+            store.with_facade_command(
+                "route",
+                project,
+                "notes",
+                "ses",
+                "eidnara_note",
+                "dismiss",
+                Some("call-1"),
+                |tx| {
+                    let dismissed = tx.dismiss_note(project, "ses", 7, None, 1)?;
+                    Ok(format!("dismissed: {}", dismissed.is_some()).into_bytes())
+                },
+            )
+        };
+        let scopes = || -> Vec<String> {
+            let read = |conn: &GuardedConn<'_>| {
+                conn.prepare("SELECT identity_scope FROM facade_mutation_ledger ORDER BY 1")?
+                    .query_map([], |row| row.get(0))?
+                    .collect()
+            };
+            store.inner.with_conn(read).unwrap()
+        };
+        let answered = FacadeMutationOutcome::Applied(b"dismissed: false".to_vec());
+        assert_eq!(dismiss("/work").unwrap(), answered);
+        // The last part is the one that `a_symlinked_project_root_is_scanned_as_the_canonical_path_it_stores` feeds.
+        let flagged = dismiss("/work/password=root-secret");
+        assert_eq!(scopes(), ["ses\0/work"], "the command gave {flagged:?}");
+        assert!(
+            matches!(
+                flagged,
+                Err(MemoryStoreError::Redaction(
+                    RedactionErrorKind::SecretDetected
+                ))
+            ),
+            "{flagged:?}"
+        );
     }
 
     /// The cap of 512 counts the commands of a session in one project, and takes the oldest, also behind the session's
