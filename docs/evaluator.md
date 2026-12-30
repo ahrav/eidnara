@@ -1292,7 +1292,7 @@ untransformed, such as a child session's, carries no ledger.
 `lane_gate_and_decode_us` holds the session lane wait and the unit-permit wait
 beside the decode, near zero in a closed-loop single-session run and a
 confounded figure under concurrency. A pass whose session no live transform route proves on
-its root also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
+its root, or whose route names a person with no accepted pass that this process holds there, also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
 Emergency95 fold, the native encode runs beside the summarizer step, so its time
 falls in `transform_core_us` and `native_attach_us` holds the native output
 store and the recipe inputs; an Emergency95 pass encodes inside
@@ -3114,8 +3114,9 @@ id; `accept`'s own `ForeignIncarnation` check stands behind it.
 The search projection is the repository correction Phase 4 records. Its
 catch-up runs under a source hold bound to the kernel's lease epoch, and the
 lease epoch advances on every kernel open; after a restart the hold is dead
-(`BindingMismatch`) and the daemon's lifecycle owner serves the family as it
-is until it trails the tip, then rebuilds. The plan assumed a projection could
+(`BindingMismatch`), and in its first slice over the family the daemon's
+lifecycle owner asks for a rebuild; the family serves within the
+freshness limit until its replacement is selected. The plan assumed a projection could
 resume catch-up across a restart; it cannot in this repository. The resumed
 life therefore verifies the copied projection (it opens, its connection
 verifies, integrity is `ok`) and then rebuilds it at the checkpoint commit

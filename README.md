@@ -118,7 +118,10 @@ sessions, and a long session keeps working inside its context window where the h
   what replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`.
   Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
   way, such as one that a gateway seeded under a name of its own, it says that name. Of a captured memory whose stored
-  line an agent has replaced with a reason of its own, it says that the line names no source.
+  line an agent has replaced with a reason of its own, it says that the line names no source. Where that line is
+  still capture's record, neither the text nor the sentence in that line holds the mask of a secret, and the text is no
+  longer one of capture's labels and that sentence, alone or with further lines behind it, it names no speaker and says
+  what the memory was rewritten from.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
   add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
@@ -1613,7 +1616,10 @@ name when it starts, and again whenever it opens another session (`/new`, `/resu
 open session keeps the name it has, for what it is given and for what it captures. Statements captured before keep the
 name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
-under none, is not captured under another while what was captured of it is kept.
+under none, is not captured under another while what was captured of it is kept. A session that Eidnara served under
+one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In OpenCode
+set it before you delete the session, since OpenCode sends a deletion that was refused one more time and then gives it
+up. A session of an earlier release is kept apart only from the first message on that is sent under a name.
 
 Named statements are not indexed for ranked `eidnara_search`, but its direct reads may still find them. Where ranked
 search is set up, a named statement
