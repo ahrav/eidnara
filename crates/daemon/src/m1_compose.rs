@@ -183,13 +183,36 @@ pub(crate) fn mark_undone_notes(
     Ok(())
 }
 
+/// Appends a stored text of a note with each of its lines behind the first behind four spaces, at every character
+/// that ends a line. A note's header stands at the first column and the lines of its record behind two spaces; no
+/// line of a stored text stands at either, so the text can open no note, no record and no closing tag.
+pub(crate) fn push_note_text(out: &mut String, text: &str) {
+    const LINE_ENDS: [char; 7] = [
+        '\n', '\r', '\u{2028}', '\u{2029}', '\u{85}', '\u{0b}', '\u{0c}',
+    ];
+    let mut rest = text;
+    while let Some(at) = rest.find(LINE_ENDS) {
+        out.push_str(&rest[..at]);
+        out.push_str("\n    ");
+        // A carriage return and the line feed behind it end one line.
+        let ended = if rest[at..].starts_with("\r\n") {
+            2
+        } else {
+            rest[at..].chars().next().map_or(1, char::len_utf8)
+        };
+        rest = &rest[at + ended..];
+    }
+    out.push_str(rest);
+}
+
 fn render_note_delta(notes: &[StoredNote]) -> String {
     if notes.is_empty() {
         return String::new();
     }
     let mut lines = vec!["<new-notes>".to_string()];
     for note in notes {
-        let mut line = format!("- #{}: {}", note.id, served(&note.content));
+        let mut line = format!("- #{}: ", note.id);
+        push_note_text(&mut line, &served(&note.content));
         crate::append_undone_line(&mut line, note);
         crate::append_note_condition_lines(&mut line, note, true);
         lines.push(line);

@@ -19980,7 +19980,7 @@ fn append_undone_line(out: &mut String, note: &StoredNote) {
 fn append_note_condition_lines(out: &mut String, note: &StoredNote, show_reason: bool) {
     if let Some(condition) = &note.surface_condition {
         out.push_str("\n  Condition: ");
-        out.push_str(&served_text::served(condition));
+        m1_compose::push_note_text(out, &served_text::served(condition));
     }
     if show_reason {
         let reason = note
@@ -19988,7 +19988,7 @@ fn append_note_condition_lines(out: &mut String, note: &StoredNote, show_reason:
             .as_deref()
             .unwrap_or("Condition satisfied");
         out.push_str("\n  Ready reason: ");
-        out.push_str(&served_text::served(reason));
+        m1_compose::push_note_text(out, &served_text::served(reason));
     }
 }
 
