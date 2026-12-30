@@ -675,8 +675,7 @@ export async function runDoctor(
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
     for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
-    // A configuration that does not load says nothing of the key.
-    const noProject = loaded && noProjectWarning(cwd, loaded.config.allow_home_project);
+    const noProject = noProjectWarning(cwd, loaded);
     if (noProject !== undefined) warn(noProject);
     const compactionEnabled = authority.kind === "eidnara";
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);

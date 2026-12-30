@@ -883,14 +883,15 @@ describe("doctor OpenCode conflict repair", () => {
             spyOn(log, "warn").mockImplementation((line) => void warns.push(line)),
             spyOn(log, "message").mockImplementation((line) => void infos.push(line)),
         ];
-        const run = async (cwd: string, settings: object) => {
+        const run = async (cwd: string, settings: object | string) => {
             infos.length = 0;
             warns.length = 0;
-            writeJsonc(join(home, ".config", "eidnara", "eidnara.jsonc"), settings);
+            const file = join(home, ".config", "eidnara", "eidnara.jsonc");
+            writeFileSync(file, typeof settings === "string" ? settings : JSON.stringify(settings));
             await runDoctor({ cwd });
             return {
                 noProject: [...infos, ...warns].filter((line) =>
-                    line.includes("allow_home_project"),
+                    line.includes("has no project for a session"),
                 ),
                 project: infos.filter((line) => line.startsWith("Project: ")).length,
                 warned: Number(infos.join("\n").match(/Summary: PASS \d+ \/ WARN (\d+)/)?.[1]),
@@ -913,6 +914,17 @@ describe("doctor OpenCode conflict repair", () => {
             // The file sets the key and is refused for another one, so the home directory is not the reason.
             const refused = { allow_home_project: true, no_such_key: 1 };
             expect(await run(below, refused)).toMatchObject({ noProject: [], project: 0 });
+            // So it is with one that does not parse, which the load takes for a file without a key.
+            const cut = '{ "allow_home_project": true "memory": {} }';
+            expect(await run(below, cut)).toMatchObject({ noProject: [], project: 0 });
+            // The user's file is read whole here, whatever is wrong with a block of it or with the project's file.
+            const { noProject } = await run(below, {});
+            for (const block of [{ compaction: { enabled: "no" } }, { memory: { enabled: false } }])
+                expect(await run(below, block)).toMatchObject({ noProject });
+            mkdirSync(join(home, ".eidnara"));
+            writeFileSync(join(home, ".eidnara", "eidnara.jsonc"), cut);
+            expect(await run(below, {})).toMatchObject({ noProject });
+            expect(noProject).toHaveLength(1);
         } finally {
             __resetProjectIdentityForTests();
             for (const spy of spies) spy.mockRestore();
