@@ -1831,7 +1831,9 @@ says so.
   `operations` and `memory` among its `sources` is served it; one whose Bind listed `capture` and not `infer` is
   answered with `capture` under `unsupported` and `needs_inference`. Behind Bind, where the build checks again whether
   capture is on, it goes by the user's file and does not read the project's own file again. A binding whose Bind found
-  capture turned off stays without it. Neither Bind nor an answer to a `capture` tells the host when capture was turned
+  capture turned off stays without it. An operator's archive of the workspace is no such turning off: each `capture` is
+  `denied` while it stands, to a binding made before it and to one made under it, and each is served again after the
+  restore. Neither Bind nor an answer to a `capture` tells the host when capture was turned
   off or came on again. The build dates each part so, and it keeps nothing of a part whose date is not later than the
   last change of the user's file, whatever that changed, or than the time at which capture came on again; the `offer`
   answers `accepted` all the same, so where the system clock is set back behind that time, parts are left out with no
