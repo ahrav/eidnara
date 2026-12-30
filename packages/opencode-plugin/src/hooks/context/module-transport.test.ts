@@ -2963,9 +2963,18 @@ grep -q '"ok":true' answer.json`,
     });
 
     test.each([
-        ["is refused, where the notice fails", { ok: false, reason: "insufficient_storage" }],
-        ["ends with an error", new Error("a start that threw")],
-    ])("begins the pause behind the pass where it %s", async (_case, end) => {
+        [
+            "is refused, where the notice fails",
+            { ok: false, reason: "insufficient_storage" },
+            false,
+        ],
+        [
+            "is refused, where the notice fails later",
+            { ok: false, reason: "insufficient_storage" },
+            true,
+        ],
+        ["ends with an error", new Error("a start that threw"), false],
+    ])("begins the pause behind the pass where it %s", async (_case, end, failsLater) => {
         await onStoppedClock((advance) =>
             underRoot([], async () => {
                 const start = Promise.withResolvers<never>();
@@ -2981,6 +2990,7 @@ grep -q '"ok":true' answer.json`,
                 } as never);
                 try {
                     const onRefusal = mock(() => {
+                        if (failsLater) return Promise.reject(new Error("no terminal"));
                         throw new Error("no terminal");
                     });
                     const transport = new HostModuleTransport({

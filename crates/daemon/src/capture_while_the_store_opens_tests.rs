@@ -7,8 +7,15 @@ const RULE: &str = "Use port 4321 for staging.";
 
 /// A handler whose Kernel store has not begun to open, and a session that captures.
 fn opening_handler() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    opening_handler_with(|_| ())
+}
+
+fn opening_handler_with(
+    configure: impl Fn(&mut DaemonConfig),
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
     let made = handler_with_store(Arc::default(), default_test_config());
-    let binding = capture_binding(&made.3, "pi");
+    let mut binding = capture_binding(&made.3, "pi");
+    configure(&mut binding.config);
     made.0.bind_route(test_route(7), binding);
     made.0.kernel.set_expected(true);
     assert_eq!(made.0.kernel.state(), kernel_routes::KernelState::Starting);
@@ -170,6 +177,36 @@ async fn a_claim_waits_no_longer_than_its_bound_and_not_at_all_with_nothing_queu
     assert_eq!(next(&handler).await["state"], "work");
 }
 
+/// The reading of what a message states asks for no stored memory, so it does not meet the opening store.
+#[tokio::test(start_paused = true)]
+async fn a_statement_reading_waits_for_no_store() {
+    let (handler, _store, _dir, _project) =
+        opening_handler_with(|config| config.statement_reading.enabled = true);
+    offer(&handler).await;
+    let asked = tokio::time::Instant::now();
+    let work = next(&handler).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let system = crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+    assert_eq!(work["system"], system);
+    assert!(work["prompt"].as_str().unwrap().contains(RULE), "{work}");
+    assert_eq!(asked.elapsed(), Duration::ZERO);
+}
+
+/// Without a model nothing is prepared.
+#[tokio::test(start_paused = true)]
+async fn a_message_behind_an_empty_model_chain_waits_for_no_store() {
+    let (handler, _store, _dir, _project) =
+        opening_handler_with(|config| config.model_chain.clear());
+    offer(&handler).await;
+    let asked = tokio::time::Instant::now();
+    let answer = next(&handler).await;
+    assert_eq!(
+        counts(&answer),
+        [&json!("pending"), &json!(1), &json!(0), &json!(0)]
+    );
+    assert_eq!(asked.elapsed(), Duration::ZERO);
+}
+
 #[tokio::test(start_paused = true)]
 async fn no_more_claims_wait_than_the_daemon_declares_to_the_host() {
     let (handler, _store, dir, _project) = opening_handler();
@@ -180,8 +217,14 @@ async fn no_more_claims_wait_than_the_daemon_declares_to_the_host() {
     for wait in &mut waiting {
         assert!(tokio::time::timeout(Duration::ZERO, wait).await.is_err());
     }
+    let prepared = preparations(&handler);
     let asked = tokio::time::Instant::now();
-    assert_eq!(next(&handler).await["state"], "pending");
+    let answer = next(&handler).await;
+    assert_eq!(
+        counts(&answer),
+        [&json!("pending"), &json!(1), &json!(0), &json!(0)]
+    );
+    assert_eq!(prepared.load(Ordering::SeqCst), 1);
     assert_eq!(asked.elapsed(), Duration::ZERO);
 
     // Each gives its place back with its end.
@@ -207,10 +250,12 @@ async fn a_frozen_plan_that_met_the_opening_store_is_committed_by_the_same_claim
             offer_as(&handler, "u2").await;
         }
 
+        let prepared = preparations(&handler);
         let mut claim = Box::pin(next(&handler));
         is_still_waiting(&mut claim).await;
         open(&handler, &dir).await;
         let answer = claim.await;
+        assert_eq!(prepared.load(Ordering::SeqCst), 2);
         let queued = store.memory_capture_status(&key).unwrap();
         let (state, left) = if with_a_message {
             ("work", 1)

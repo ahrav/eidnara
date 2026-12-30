@@ -2777,6 +2777,21 @@ async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
     );
 }
 
+/// A drain that ends since the Kernel store failed tells it too, and is no claim that met a store which still opens.
+#[tokio::test]
+async fn a_repeat_is_told_by_a_drain_that_a_failed_store_ends() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let (first, _) = fridays_repeated(&handler, &project).await;
+    let repeat = [("again", "user", FRIDAYS)];
+    drain(&handler, 33, "works", &repeat, |_, _| vec![fact(FRIDAYS)]).await;
+    enqueue(&handler, 32, "says", &[("next", "user", "Use tabs.")]).await;
+    let kind = crate::kernel_routes::UnavailableKind::Store;
+    handler.kernel.mark_unavailable(kind);
+    let pending = |told: Value| ("pending".to_owned(), told);
+    assert_eq!(drained(&handler, 32, "says").await, pending(json!([first])));
+    assert_eq!(drained(&handler, 32, "says").await, pending(Value::Null));
+}
+
 /// The commit of a repeat can come after the submission that froze its plan, in a
 /// later drain of another session. The session where the rule was said is told
 /// then, and not before. What waits for a session goes with its deletion.
