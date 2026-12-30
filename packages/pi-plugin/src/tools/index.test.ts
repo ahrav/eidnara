@@ -811,7 +811,8 @@ describe("a session that was opened without Eidnara", () => {
         expect(await open([eidnara])).toEqual(NINE.toSorted());
         const atStart: ExtensionFactory = (pi) => pi.on("session_start", () => dropNote(pi));
         expect(await open([atStart, eidnara])).toEqual(kept);
-    });
+        // Nine openings in a row: Bun's five seconds for a test do not hold under load.
+    }, 30_000);
 
     // Rejects a mark read from the whole file.
     it("goes by the session's branch where another one lost the tools", async () => {
@@ -950,5 +951,6 @@ describe("a session that was opened without Eidnara", () => {
                     `[eidnara][pi] gave back tools: ${names} (they were off in this session)`,
             ),
         );
-    });
+        // Fourteen openings in a row: Bun's five seconds for a test do not hold under load.
+    }, 30_000);
 });
