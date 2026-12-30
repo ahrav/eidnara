@@ -1370,8 +1370,8 @@ notes.
   that memory.
 - `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
-  an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
-  cut off left there.
+  an `eidnara.log` and at most one full `eidnara.log.1`, one for all your data roots, the reports of
+  `eidnara doctor --issue`, and what a run that was cut off left there.
 
 Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
 the fourth are there and not in `/tmp`. The settings are apart, in the directory of [your user file](#configuration)
