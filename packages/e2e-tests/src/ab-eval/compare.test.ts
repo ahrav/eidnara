@@ -8,8 +8,10 @@ import {
     checkModel,
     compare,
     fusedOf,
+    type Heard,
     livedRun,
     type Means,
+    productBehind,
     type RecordHead,
     type RecordRow,
     recordText,
@@ -48,6 +50,7 @@ describe("recordText", () => {
         // The same from what the driver holds of an arm behind its last session.
         const turn = (turn: string, requests: number, requestBytes: number, tokens: number) => ({
             ...{ turn, requests, requestBytes, estimatedInputTokens: tokens, productCalls: 3 },
+            productTokens: { tokens_in: 7, tokens_out: 5, lower_bound: true },
         });
         const told = {
             searchAdmission: { waiting: 0, state: "invented" },
@@ -67,6 +70,28 @@ describe("recordText", () => {
         expect(livedRun(arm("keyed", ""), { storedCount: undefined, told: unread })).toEqual({
             sandbox: "off",
             work_turns: lived.work_turns,
+        });
+    });
+
+    it("sums the tokens of the product's calls behind a turn, a lower bound where a figure never arrived", () => {
+        const call = (turn: string, reported?: object, role = "closure", status = 200) =>
+            ({ turn, role, status, caller: "main", ms: 1, reported }) as unknown as Heard;
+        const whole = [
+            call("0:1", { inputTokens: 100, cacheReadInputTokens: 20, outputTokens: 3 }),
+            call("0:1", { inputTokens: 1_000, cacheWriteInputTokens: 400, outputTokens: 50 }),
+            // The agent's own call, and one behind another turn.
+            call("0:1", { inputTokens: 7_000, outputTokens: 7_000 }, "main"),
+            call("0:2", { inputTokens: 9_000, outputTokens: 9_000 }),
+        ];
+        const tokens = { tokens_in: 1_520, tokens_out: 53 };
+        expect(productBehind(whole, "0:1")).toEqual({
+            productCalls: 2,
+            productTokens: { ...tokens, lower_bound: false },
+        });
+        const cut = call("0:1", undefined, "closure", 500);
+        expect(productBehind([...whole, cut], "0:1")).toEqual({
+            productCalls: 3,
+            productTokens: { ...tokens, lower_bound: true },
         });
     });
 
@@ -114,6 +139,13 @@ const WORKFLOW: Comparison["workflow"] = {
     outcome: { rule: "whole_word", abstain: "UNKNOWN" },
     projects: { fresh: PROJECT, aged: PROJECT },
     tasks: [{ id: "task-1", prompt: "What is the invented port?" }],
+};
+
+const RECORD: Comparison["stated"] = {
+    kind: "held_out",
+    started_at: "2026-01-02T03:04:05Z",
+    binaries: [],
+    checkout: { commit: "0".repeat(40), clean: true },
 };
 
 const HARNESSES = resolve(import.meta.dir, "../../harnesses");
@@ -253,6 +285,24 @@ describe("compare", () => {
             [{ means: ["../none" as "none"] }, "distinct"],
             [{ inputs: { ...inputs, time: { ...inputs.time, pace_ms: 0.5 } } }, "pace_ms"],
             [{ harnesses: [] }, "one or more"],
+            // The longest data root of an arm with Eidnara stands 35 bytes below the run's directory, and takes 82.
+            [
+                {
+                    dir: `/nonexistent/${"x".repeat(35)}`,
+                    means: ["eidnara_off"],
+                    inputs: {
+                        ...inputs,
+                        permissions: { tools: { opencode: { eidnara_off: [] } } },
+                    },
+                },
+                "--out is 48 bytes long, and an arm with Eidnara has room for 47. Nothing was started.",
+            ],
+            // A caller of the driver makes no run of record without its sandbox or its route.
+            [{ sandbox: true, stated: RECORD }, "a run of record has the sandbox"],
+            [
+                { productionSearchManifest: "/invented", stated: RECORD },
+                "and the production search",
+            ],
             [{ harnesses: [OPENCODE, { ...OPENCODE, version: "0.0.0" }] }, "distinct names"],
             [{ harnesses: [{ ...OPENCODE, extra: 1 } as HarnessFile] }, "$.extra"],
             [{ harnesses: [{ ...OPENCODE, memory: ["keyed"] }] }, "opencode runs none"],
@@ -278,5 +328,13 @@ describe("compare", () => {
         for (const [change, named] of refused)
             await expect(compare({ ...sound, ...change })).rejects.toThrow(named);
         expect(asked).toEqual([]);
+        // A directory of 47 bytes has room for each arm, so the model is asked.
+        const longest = {
+            dir: `/nonexistent/${"x".repeat(34)}`,
+            means: ["eidnara_off" as const],
+            inputs: { ...inputs, permissions: { tools: { opencode: { eidnara_off: [] } } } },
+        };
+        await expect(compare({ ...sound, ...longest })).rejects.toThrow();
+        expect(asked.length).toBe(1);
     });
 });

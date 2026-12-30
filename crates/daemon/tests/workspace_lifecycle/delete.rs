@@ -43,7 +43,7 @@ use super::support::kernel_daemon::{
 use super::workspaces::{OF_THE_STORE, answers, missing, parsed, rows};
 
 /// The Memory Store, by its path below the data root.
-const MEMORY_STORE: &str = "eidnara/context/store.db";
+pub const MEMORY_STORE: &str = "eidnara/context/store.db";
 /// The producer of the daemon's own commits behind the request's.
 const DAEMON: &str = "eidnara-daemon/kernel-erase";
 
@@ -123,18 +123,16 @@ async fn fill(daemon: &KernelDaemon, rows: std::ops::Range<usize>) {
     }
 }
 
-/// Binds a route of `session` that names `principal`.
+/// Binds the route `channel` of `session`, which names `principal`.
 pub async fn bind_as(
     daemon: &KernelDaemon,
+    channel: u16,
     root: &Path,
     harness: &str,
     session: &str,
     principal: Option<&str>,
 ) -> RouteHandle {
-    let route = RouteHandle {
-        channel: 8,
-        epoch: 1,
-    };
+    let route = RouteHandle { channel, epoch: 1 };
     let mut identity = route_identity(root, harness, session);
     identity.principal = principal.map(str::to_owned);
     let bound = daemon.handler().bind(route, identity).await;
@@ -158,7 +156,7 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     write(&daemon, "retire", vec![retire_decision("retired")]).await;
     let mut hers = insert("hers", "hers");
     hers["spec"]["principal_only"] = json!(true);
-    let alice = bind_as(&daemon, daemon.project(), "test", SESSION, Some("alice")).await;
+    let alice = bind_as(&daemon, 8, daemon.project(), "test", SESSION, Some("alice")).await;
     let request = commit_request(daemon.project(), "hers", "hers", vec![hers]);
     let answer = daemon.call_on(alice, request).await;
     assert_eq!(state_kind(&answer), "available", "{answer}");
@@ -682,7 +680,7 @@ async fn a_cancel_ends_the_claims_between_two_of_their_commits() {
 }
 
 /// Offers one message of the user's to capture on the daemon's route and returns its job.
-async fn capture(daemon: &KernelDaemon, id: &str, text: &str) -> String {
+pub async fn capture(daemon: &KernelDaemon, id: &str, text: &str) -> String {
     let answer = daemon.call(capture_request(id, text)).await;
     assert_eq!(answer["jobs"].as_array().map(Vec::len), Some(1), "{answer}");
     answer["jobs"][0].as_str().unwrap().to_owned()
@@ -707,7 +705,7 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     let root = daemon.data_home();
     let queue = daemon.memory_store().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();
-    let other = bind_as(&daemon, elsewhere.path(), "pi", "theirs", None).await;
+    let other = bind_as(&daemon, 8, elsewhere.path(), "pi", "theirs", None).await;
     let theirs = daemon.handler().project_digest_for_test(other).unwrap();
     let (planned, bare, kept) = (
         "Use port 4321zq for staging.",
@@ -1134,7 +1132,7 @@ async fn a_delete_under_the_key_of_an_erased_write_is_applied() {
     assert_eq!(deleted["receipt"]["replayed"], false, "{deleted}");
 }
 
-async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<Value>) {
+pub async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<Value>) {
     let answer = send(daemon, to, commit(to, key, operations)).await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
 }

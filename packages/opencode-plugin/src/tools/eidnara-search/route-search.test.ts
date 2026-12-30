@@ -920,10 +920,10 @@ describe("eidnara_search through the fused route", () => {
             fused([{ object: id(1) }, { object: id(2) }, { object: id(1), labeled: true }]);
         const execution = await run({ query: "rule" });
         expect(execution.text).toContain(
-            `id=${id(1)} category=NAMING match=fused lanes=dense provenance=unknown trust=[labeled]`,
+            `id=${id(1)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown trust=[labeled]`,
         );
         expect(execution.text).toContain(
-            `id=${id(2)} category=NAMING match=fused lanes=dense provenance=unknown\n`,
+            `id=${id(2)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown\n`,
         );
     });
 
@@ -945,10 +945,10 @@ describe("eidnara_search through the fused route", () => {
             fused([{ object: id(1) }, { object: id(2), causality: "direct_observation" }]);
         const execution = await run({ query: "rule" });
         const first = execution.text.indexOf(
-            `id=${id(1)} category=NAMING match=fused lanes=dense provenance=unknown\n`,
+            `id=${id(1)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown\n`,
         );
         const second = execution.text.indexOf(
-            `id=${id(2)} category=NAMING match=fused lanes=dense provenance=direct_observation\n`,
+            `id=${id(2)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=direct_observation\n`,
         );
         expect(first).toBeGreaterThan(-1);
         expect(second).toBeGreaterThan(first);
@@ -1322,6 +1322,7 @@ describe("eidnara_search through the fused route", () => {
                 expect(header).toContain(" category=FINDING ");
                 expect(header).toContain(` match=${fallback ? "lexical" : "fused"}`);
                 expect(header).not.toContain("lifetime=");
+                expect(header).not.toContain(" source=");
                 expect(body).toEqual([
                     "  User stated: The nightly import stops.",
                     `Evidence: ${evidence}`,
@@ -1385,6 +1386,7 @@ describe("eidnara_search through the fused route", () => {
             const execution = await run({ query: "release branches importer" });
             if (execution.status !== "complete") throw new Error(execution.text);
             const lines = execution.text.split("\n");
+            expect(execution.text).not.toContain(" source=");
             const changeOf = (object: number) => {
                 const rest = lines.slice(
                     lines.findIndex((line) => line.includes(` id=${id(object)} `)) + 1,
@@ -1556,6 +1558,9 @@ describe("eidnara_search through the fused route", () => {
                 execution.text.split("\n").find((line) => line.includes(` id=${id(object)} `));
             const tag = fallback ? ` trust=[labeled] ${LABELED_ROW_NOTE}` : " trust=[labeled]";
             for (const object of objects) expect(header(object)).toContain(` match=${route}`);
+            // The fourth is a note of the memory tool's, and every other one is a captured memory.
+            for (const object of objects)
+                expect(header(object)?.includes(" source=eidnara_memory ")).toBe(object === 4);
             expect(header(1)).toMatch(/ lifetime=current_work state=live$/);
             expect(header(1)).not.toContain("labeled");
             expect(header(2)).toEndWith(`${tag} lifetime=current_work state=ended`);
@@ -1667,6 +1672,7 @@ describe("eidnara_search through the fused route", () => {
             const lines = execution.text.split("\n");
             const header = lines.findIndex((line) => line.includes(` id=${id(1)} `));
             expect(lines[header]).toContain(" category=TOOL_FAILURE ");
+            expect(lines[header]).not.toContain(" source=");
             expect(lines[header]).toContain(` match=${fallback ? "lexical" : "fused"}`);
             expect(lines[header]).toEndWith(
                 ` trust=[labeled]${fallback ? ` ${LABELED_ROW_NOTE}` : ""}`,
