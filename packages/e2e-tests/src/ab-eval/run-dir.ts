@@ -1,5 +1,6 @@
 import {
     closeSync,
+    existsSync,
     mkdirSync,
     openSync,
     readdirSync,
@@ -8,6 +9,11 @@ import {
     symlinkSync,
 } from "node:fs";
 import { join } from "node:path";
+
+/** Whether `out` holds what an earlier run left. It makes nothing, so a run asks it ahead of what its claim costs. */
+export function isUsedRunDir(out: string): boolean {
+    return existsSync(out) && readdirSync(out).length > 0;
+}
 
 /**
  * The directory must be missing or empty, and the claim file is created exclusively, so two runs

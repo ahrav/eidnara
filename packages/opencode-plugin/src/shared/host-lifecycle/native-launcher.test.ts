@@ -236,6 +236,16 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         expect(error?.code).toBe("signal_exit");
     });
 
+    test("a start that the launcher ends for too long an answer names the cap and not the signal", async () => {
+        const binary = scriptBinary(dir, "head -c 300000 /dev/zero | tr '\\0' a\nexec sleep 30");
+        await expect(
+            runNativeLifecycle(
+                { kind: "test-binary", path: binary },
+                { command: "start", dataRoot: dir, deadlineMs: 10_000 },
+            ),
+        ).rejects.toMatchObject({ code: "output_cap_exceeded" });
+    });
+
     test("a hung child is killed at the deadline (KTD22 bound)", async () => {
         // A backgrounded grandchild keeps stdout open after the child exits, so
         // `close` waits for the stdio grace timer instead of EOF.

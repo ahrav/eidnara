@@ -9,6 +9,7 @@ import {
     graphFromMetafileInputs,
     type MetafileInput,
     OPERATION_LITERAL,
+    withoutWireDocument,
 } from "./testing/module-graph";
 import { HOST_CONFIG_ENV, isolateEnv } from "./testing/plugin-server";
 
@@ -163,7 +164,14 @@ describe("plugin entry bundle", () => {
     test("the bundle carries no claim.* or memory_classifier.* operation literal", () => {
         const text = readFileSync(built.outfile, "utf8");
         expect(text.length).toBeGreaterThan(0);
-        expect(text).not.toMatch(OPERATION_LITERAL);
+        expect(withoutWireDocument(text)).not.toMatch(OPERATION_LITERAL);
+        const document = /^var host_wire_protocol_default = .*$/m;
+        const called = text.replace(
+            document,
+            (line) => `${line}\ncall("memory_classifier.run_task");`,
+        );
+        expect(withoutWireDocument(called)).toMatch(OPERATION_LITERAL);
+        expect(() => withoutWireDocument("")).toThrow();
     });
 
     test("the compaction marker is the only shipped module that writes a database", () => {

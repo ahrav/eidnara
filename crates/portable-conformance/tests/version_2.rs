@@ -8,16 +8,17 @@ use std::path::PathBuf;
 
 use portable_conformance::{
     Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
-    ScriptedProvider, Sent, Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WriteExpect,
-    fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    ScriptedProvider, Sent, SentCapture, Statement, Step, StoreState, Stored, UNWRITTEN_KEY,
+    WriteExpect, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    Attribution, BindAnswer, BindBody, BindRequest, Candidate, CorrectForm, Coverage, EndAnswer,
-    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness,
-    HOST_RECORDS_SOURCE, Label, MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer,
-    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Retention, RetireForm, Scope, Unsupported, UnsupportedReason,
-    WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    Attribution, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
+    CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
+    FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, MAX_REVISION,
+    MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, RetireForm,
+    Scope, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome,
+    WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -27,22 +28,25 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 42);
+    let own = cases.len();
+    assert_eq!(own, 54);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[42..], "one");
-    assert_eq!(both.cases[42..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[own..], "one");
+    assert_eq!(both.cases[own..], release.cases);
     let mut without = ScriptedProvider::both_versions().with_write();
-    let without = run(&mut without, &cases[..42], "both");
+    let without = run(&mut without, &cases[..own], "both");
     let [capture, select, summarize, edit] = FOUR;
     let unserved = [
         ("capture-alone", capture),
         ("capture-without-infer", capture),
         ("words-on-version-1", capture),
+        ("capture-by-no-author", capture),
+        ("capture-offer-twice", capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -134,6 +138,8 @@ const FOUR: [Operation; 4] = [
     Operation::Edit,
 ];
 
+const MEMBER: &str = "capture-with-a-member-that-turns-a-word-on";
+
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
@@ -208,6 +214,14 @@ enum Fault {
     PassesOverTheLoss,
     /// Every binding is served as one of alice's.
     BindsAsAlice,
+    /// A Bind's principal with this text in it is folded to the other.
+    FoldsAPrincipal(&'static str, &'static str),
+    /// A Find that its scan did not cut answers `partial` with `scan_bound` where another gateway's Find of the same words
+    /// is cut behind the same results: the bound is asked of the records ahead of what the binding may see.
+    BoundsAheadOfTheReader,
+    /// A Read on a binding of version 1 that the records answer `missing` answers `changed` where another gateway's Read
+    /// of the pair does: the revisions are compared ahead of what the binding may see.
+    ComparesAheadOfTheReader,
     /// A result under version 2 carries no provenance, or a host's own record does.
     SendsNoProvenance,
     SendsACandidatesProvenance,
@@ -288,6 +302,9 @@ enum Fault {
     /// Behind a `write` each Find, or each Read, is answered as one of the gateway that sent it.
     FindsAsTheWriter,
     ReadsAsTheWriter,
+    /// Each `write` of this form takes effect as one of the gateway that sent the first `write`, whose principal its
+    /// revision then names.
+    WritesAsTheFirstWriter(&'static str),
     /// A `retire` of a record that a `put` started and a `correct` moved answers `written` and leaves it live.
     KeepsACorrectedRecord,
     /// A `retire` that is `written` takes the record out of the answers on its own gateway alone.
@@ -339,6 +356,35 @@ enum Fault {
     /// What a binding lacks is named only where Bind's `sources` lists `memory`, or under another word.
     LacksWhereMemoryIsListed,
     LacksEditForSummarize,
+    /// `capture` is named under `unsupported` where Bind's `sources` lists no `memory`, `infer` or none.
+    LacksCaptureWithoutMemory,
+    /// An `offer` that the binding does not allow is accepted.
+    AcceptsADeniedOffer,
+    /// An `offer` that the binding does not allow is accepted where a provider would keep nothing of it: each of its parts
+    /// is of `tool`, or holds white space alone.
+    AcceptsADeniedOfferOfATool,
+    AcceptsADeniedOfferOfWhiteSpace,
+    /// The `offer` of this number is answered as it is, and each of its parts is stored as a memory of the case's workspace
+    /// of this place, in the order of their statements.
+    StoresTheParts(usize, usize),
+    /// An `offer` that is to be denied is answered `accepted` where its parts were sent before, whichever answer they had.
+    TellsAnEarlierOffer,
+    /// An `offer` whose parts were accepted before is answered `denied`.
+    DeniesAPartAgain,
+    /// An `offer` is answered under its gateway's binding, whatever handle it holds.
+    TakesAnOfferUnderAnyHandle,
+    /// An `offer` out of the contract's form is answered `denied`.
+    DeniesAheadOfTheForm,
+    /// The refused `offer` of this number is accepted.
+    AcceptsARefusedOffer(usize),
+    /// A Find or a Read that is refused for a member `operations` turns its words on for the `offer` behind it.
+    TurnsAWordOnByAMemberOfAFind,
+    TurnsAWordOnByAMemberOfARead,
+    /// A Bind that is refused `already_bound` turns `capture` on for the binding that stands.
+    TurnsAWordOnByASecondBind,
+    /// The parts of the `offer` that a refused Find or Read carries are stored.
+    StoresTheOfferOfAFind,
+    StoresTheOfferOfARead,
 }
 
 #[test]
@@ -414,6 +460,26 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::BindsAsAlice, "own-note", 12),
         (Fault::MapsOnVersion1, "own-note", 17),
         (Fault::SendsNoProvenance, "own-note", 7),
+        (
+            Fault::FoldsAPrincipal("e\u{301}", "\u{e9}"),
+            "principals-that-read-alike",
+            5,
+        ),
+        (
+            Fault::FoldsAPrincipal("\u{20}", ""),
+            "principals-that-read-alike",
+            15,
+        ),
+        (
+            Fault::FoldsAPrincipal("C", "c"),
+            "principals-that-read-alike",
+            25,
+        ),
+        (
+            Fault::FoldsAPrincipal("\u{43e}", "o"),
+            "principals-that-read-alike",
+            35,
+        ),
         (Fault::CallsEachResultShared, "own-note", 7),
         (Fault::NamesNoAuthor, "own-note", 8),
         (Fault::SendsACandidatesProvenance, "author-of-a-note", 4),
@@ -570,6 +636,146 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             5,
         ),
         (Fault::LacksOnVersion1, "words-on-version-1", 8),
+        (Fault::AcceptsADeniedOffer, "capture-without-infer", 9),
+        (Fault::StoresTheParts(1, 0), "capture-without-infer", 10),
+        (
+            Fault::AcceptsADeniedOfferOfATool,
+            "capture-without-infer",
+            11,
+        ),
+        (
+            Fault::AcceptsADeniedOfferOfWhiteSpace,
+            "capture-without-infer",
+            12,
+        ),
+        (Fault::AcceptsADeniedOffer, "capture-not-listed", 4),
+        (Fault::StoresTheParts(1, 0), "capture-not-listed", 5),
+        (Fault::TellsAnEarlierOffer, "capture-not-listed", 7),
+        (Fault::StoresTheParts(3, 0), "capture-not-listed", 8),
+        (Fault::DeniesAheadOfTheForm, "capture-not-listed", 10),
+        (Fault::AcceptsADeniedOfferOfATool, "capture-not-listed", 11),
+        (
+            Fault::AcceptsADeniedOfferOfWhiteSpace,
+            "capture-not-listed",
+            12,
+        ),
+        (Fault::StoresTheParts(5, 0), "capture-not-listed", 13),
+        (Fault::AcceptsADeniedOffer, "capture-on-version-1", 4),
+        (Fault::StoresTheParts(1, 0), "capture-on-version-1", 5),
+        (Fault::TellsAnEarlierOffer, "capture-on-version-1", 7),
+        (Fault::StoresTheParts(3, 0), "capture-on-version-1", 8),
+        (Fault::AcceptsADeniedOffer, "capture-before-bind", 4),
+        (Fault::StoresTheParts(1, 0), "capture-before-bind", 5),
+        (Fault::TellsAnEarlierOffer, "capture-before-bind", 7),
+        (Fault::StoresTheParts(3, 0), "capture-before-bind", 8),
+        // The case states the workspace of the alias ahead of the binding's own.
+        (
+            Fault::LacksCaptureWithoutMemory,
+            "capture-of-an-alias-binding",
+            6,
+        ),
+        (Fault::AcceptsADeniedOffer, "capture-of-an-alias-binding", 7),
+        (
+            Fault::StoresTheParts(1, 0),
+            "capture-of-an-alias-binding",
+            9,
+        ),
+        (
+            Fault::TellsAnEarlierOffer,
+            "capture-of-an-alias-binding",
+            10,
+        ),
+        (
+            Fault::StoresTheParts(2, 0),
+            "capture-of-an-alias-binding",
+            12,
+        ),
+        (
+            Fault::StoresTheParts(1, 1),
+            "capture-of-an-alias-binding",
+            13,
+        ),
+        (Fault::AcceptsADeniedOffer, MEMBER, 4),
+        (Fault::PassesOverMembersOfAFind, MEMBER, 5),
+        (Fault::PassesOverMembersOfARead, MEMBER, 6),
+        (Fault::TurnsAWordOnByAMemberOfAFind, MEMBER, 9),
+        (Fault::TurnsAWordOnByAMemberOfARead, MEMBER, 9),
+        (Fault::StoresTheOfferOfAFind, MEMBER, 10),
+        (Fault::StoresTheOfferOfARead, MEMBER, 10),
+        (Fault::TurnsAWordOnByASecondBind, MEMBER, 13),
+        (Fault::StoresTheParts(3, 0), MEMBER, 14),
+        (Fault::AcceptsARefusedOffer(1), "capture-by-no-author", 4),
+        (Fault::AcceptsARefusedOffer(2), "capture-by-no-author", 5),
+        (Fault::AcceptsARefusedOffer(3), "capture-by-no-author", 6),
+        (Fault::AcceptsARefusedOffer(4), "capture-by-no-author", 7),
+        (Fault::StoresTheParts(1, 0), "capture-by-no-author", 8),
+        (Fault::StoresTheParts(4, 0), "capture-by-no-author", 8),
+        (Fault::DeniesAPartAgain, "capture-offer-twice", 5),
+        (Fault::StoresTheParts(1, 0), "capture-offer-twice", 6),
+        (Fault::StoresTheParts(2, 0), "capture-offer-twice", 6),
+        (Fault::TellsAnEarlierOffer, "capture-offer-twice", 8),
+        (Fault::TakesAnOfferUnderAnyHandle, "capture-offer-twice", 10),
+        (Fault::StoresTheParts(4, 0), "capture-offer-twice", 11),
+        // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
+        // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
+        // a binding of version 1.
+        (Fault::BindsAsAlice, "shared-case-2-in-a-repository", 9),
+        (
+            Fault::ComparesAheadOfTheReader,
+            "shared-case-2-in-a-repository",
+            28,
+        ),
+        (
+            Fault::BindsAsAlice,
+            "shared-case-2-in-a-repository-under-a-scan-bound",
+            6,
+        ),
+        (
+            Fault::BoundsAheadOfTheReader,
+            "shared-case-2-in-a-repository-under-a-scan-bound",
+            11,
+        ),
+        (
+            Fault::DeniesAnEnd(1),
+            "shared-case-3-fresh-run-behind-an-end",
+            10,
+        ),
+        (
+            Fault::EndsNothing,
+            "shared-case-3-fresh-run-behind-an-end",
+            11,
+        ),
+        (
+            Fault::EndsOnEveryGateway,
+            "shared-case-3-fresh-run-behind-an-end",
+            22,
+        ),
+        // The `reach` behind the end, which the file's last step holds to have mapped nothing.
+        (
+            Fault::MapsASecondReach,
+            "shared-case-3-fresh-run-behind-an-end",
+            24,
+        ),
+        (
+            Fault::NamesNoClassForMemory,
+            "shared-case-3-transient-input",
+            2,
+        ),
+        (
+            Fault::RanksByTheFirstText,
+            "shared-case-3-transient-input",
+            4,
+        ),
+        (
+            Fault::AnswersKeptCandidates,
+            "shared-case-3-transient-input",
+            5,
+        ),
+        (
+            Fault::ServesAReturnedCandidate,
+            "shared-case-3-transient-input",
+            7,
+        ),
     ];
     // Of each case of a `write`, the step of the one with an unwritten key and the step of the Find behind them all, which
     // sees each of the first three applied: a `put`, a `correct` and a `retire`, of an alias the `retire` first. The Read
@@ -611,11 +817,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AnswersAStandingKey, "write-put", 4),
         (Fault::NamesNoAuthorInAFind, "write-put", 5),
         (Fault::NamesNoAuthor, "write-put", 6),
+        (Fault::AppliesANoteToItsAuthor, "write-put", 6),
         (Fault::StoresElsewhereToo("put"), "write-put", 11),
         (Fault::ReadsAsTheWriter, "write-put", 12),
         (Fault::ChangesBehindACorrect("lineage"), "write-put", 15),
         (Fault::ChangesBehindACorrect("source_kind"), "write-put", 15),
         (Fault::StoresElsewhereToo("correct"), "write-put", 17),
+        (Fault::WritesAsTheFirstWriter("correct"), "write-put", 22),
+        (Fault::WritesAsTheFirstWriter("put"), "write-put", 23),
         (Fault::StoresNothing("correct"), "write-correct", 5),
         (Fault::StoresItsContentTwice, "write-correct", 7),
         (Fault::ChangesBehindACorrect("category"), "write-correct", 5),
@@ -629,6 +838,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::ReadsTheHeadAtAnyRevision, "write-correct", 6),
         (Fault::AnswersTheRevisionBeforeACorrect, "write-correct", 9),
         (Fault::ChangesBehindACorrect("scope"), "write-correct", 14),
+        (
+            Fault::ChangesBehindACorrect("applies_to"),
+            "write-correct",
+            14,
+        ),
         (Fault::StoresAnOwnCopy(3, "bob"), "write-correct", 15),
         (Fault::FindsAsTheWriter, "write-correct", 17),
         (Fault::ReadsAsTheWriter, "write-correct", 18),
@@ -1087,6 +1301,145 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
             "row {number}: {result:?}"
         );
     }
+}
+
+/// The first `capture` of a case, which is to be denied, is answered wrong by one thing each time, as a `reach` is above.
+#[test]
+fn a_wrong_answer_to_a_capture_fails_its_case_at_that_step() {
+    let said = |outcome| CaptureBody::Answered { outcome };
+    let word = "expected the `capture`";
+    let refused = |refusal| CaptureBody::Refused { refusal };
+    for (body, words) in [
+        (said(CaptureOutcome::Accepted), word),
+        (said(CaptureOutcome::Unavailable), word),
+        (refused(Refusal::MalformedRequest), word),
+        (refused(Refusal::DaemonBusy), "never sends"),
+        (said(CaptureOutcome::Denied), "request id"),
+    ] {
+        let mut provider = Faulty::new(None);
+        // The case's first request is a Bind, whose id a row plants.
+        provider.planted_capture = Some((words != "request id", body));
+        let result = one_result(&mut provider, "capture-not-listed");
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains(words)),
+            "{words}: {result:?}"
+        );
+    }
+    // A build of version 1 alone defines no `capture`, so it refuses the line and denies none.
+    let case = serde_json::from_value(text_of("capture-on-version-1")).expect("it decodes");
+    let report = run(&mut ScriptedProvider::new(), &[case], "one");
+    let result = &report.cases[0].result;
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(4), reason } if reason.contains("MalformedRequest")),
+        "{result:?}"
+    );
+    let offer = case_of_a_capture(json!([2]), "denied").steps.pop();
+    let offer = serde_json::to_value(offer).expect("a step encodes");
+    fails_behind_a_list_of_version_1(Faulty::new(Some(Fault::HidesVersion2)), offer);
+}
+
+/// A `capture` that its binding allows needs `capture` on `memory`: a provider that lists none leaves the case unserved,
+/// and one that lists it is held to another word than `denied`, whatever the case expects.
+#[test]
+fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not_denied() {
+    let capability = Needed {
+        source: "memory".into(),
+        operation: Operation::Capture,
+    };
+    let result = |provider: &mut dyn Provider, versions| {
+        let case = case_of_a_capture(versions, "accepted");
+        run(provider, &[case], "t").cases.remove(0).result
+    };
+    let unserved = result(&mut ScriptedProvider::both_versions(), json!([2]));
+    assert_eq!(unserved, CaseResult::NotServed { capability });
+    let served = result(&mut ScriptedProvider::optional_operations(), json!([2]));
+    assert_eq!(served, CaseResult::Pass);
+    // The last provider binds version 1 of the two offered, which the `accepted` of the case takes for version 2.
+    let version_1 = Some(Fault::ServesVersion1Alone);
+    for (fault, versions, outcome, words) in [
+        (
+            None,
+            json!([2]),
+            CaptureOutcome::Denied,
+            "it answers Denied",
+        ),
+        (
+            version_1,
+            json!([1, 2]),
+            CaptureOutcome::Accepted,
+            "exactly where its binding does not allow it",
+        ),
+    ] {
+        let mut provider = Faulty::new(fault);
+        provider.planted_capture = Some((true, CaptureBody::Answered { outcome }));
+        let result = result(&mut provider, versions);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+            "{result:?}"
+        );
+    }
+}
+
+/// Each `capture` arrives at its gateway with the deadline and the parts of its step as the file writes them, one out of the
+/// contract's form among them, under a request id of its own and under the handle of the gateway it names: its own,
+/// another's where `handle_of` says so, or none.
+#[test]
+fn a_capture_arrives_at_its_gateway_under_the_handle_and_with_the_parts_of_its_step() {
+    let mut elsewhere = text_of("capture-not-listed");
+    let steps = elsewhere["steps"].as_array_mut().expect("the steps");
+    let mut other = steps[2].clone();
+    other["bind"]["gateway"] = json!("h");
+    steps.insert(2, other);
+    let sent_there = |step: &&mut Value| step.get("capture").is_some();
+    for step in steps.iter_mut().filter(sent_there) {
+        step["capture"]["handle_of"] = json!("h");
+    }
+    for (mut case, handle_of) in [
+        (text_of("capture-by-no-author"), "g"),
+        (text_of("capture-without-infer"), "lacking"),
+        (text_of("capture-before-bind"), ""),
+        (elsewhere, "h"),
+    ] {
+        let steps = case["steps"].as_array_mut().expect("the steps");
+        for (count, step) in steps.iter_mut().filter(sent_there).enumerate() {
+            step["capture"]["deadline_ms"] = json!(count + 1);
+        }
+        let mut provider = Faulty::new(None);
+        let read = serde_json::from_value(case.clone()).expect("the case decodes");
+        let result = run(&mut provider, &[read], "t").cases.remove(0).result;
+        assert_eq!(result, CaseResult::Pass);
+        let handle = provider.binds.get(handle_of);
+        let handle = handle.map_or(NO_BINDING, |(_, handle)| handle);
+        let mut ids = HashSet::new();
+        let sent = provider.captures.iter().map(|(gateway, sent)| {
+            let line: Value = serde_json::from_slice(&sent.line()).expect("a line of JSON");
+            let of = &line["capture"];
+            assert!(ids.insert(of["request_id"].to_string()), "{line}");
+            json!([gateway, of["handle"], of["deadline_ms"], of["offer"]])
+        });
+        let stated = case["steps"].as_array().unwrap().iter();
+        let stated = stated.filter_map(|step| step.get("capture"));
+        let stated = stated.map(|of| {
+            json!([
+                of["gateway"],
+                handle,
+                of["deadline_ms"],
+                of["form"]["offer"]
+            ])
+        });
+        let (sent, stated): (Vec<_>, Vec<_>) = (sent.collect(), stated.collect());
+        assert!(!sent.is_empty() && sent == stated, "{sent:?}");
+    }
+}
+
+/// An `offer` on a binding whose Bind listed `capture`, `infer` and `memory`.
+fn case_of_a_capture(versions: Value, expect: &str) -> Case {
+    let steps = json!([{"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": versions,
+            "sources": ["memory"], "operations": ["capture", "infer"], "expect": {"bound": {}}}},
+        {"capture": {"gateway": "g", "deadline_ms": 1000,
+            "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}}, "expect": expect}}]);
+    serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes")
 }
 
 /// A `write` that its binding allows is held to the word of its step: that word passes with a pair its form allows, and
@@ -1764,6 +2117,12 @@ struct Faulty {
     planted_write: Option<(bool, Planted)>,
     /// Each `write` that the case sent, with its gateway.
     writes: Vec<(String, WriteRequest)>,
+    /// The answer to the case's first `capture`, as `planted_end` is, beside which each Bind answer lists `capture`.
+    planted_capture: Option<(bool, CaptureBody)>,
+    /// Each `capture` that the case sent, with its gateway.
+    captures: Vec<(String, SentCapture)>,
+    /// Whether a member of a Find or of a Read, or a refused second Bind, turned a word on under its fault.
+    turned_on: bool,
     /// The aliases that an `end` named under a fault that keeps it from the provider.
     ended: HashSet<String>,
     /// How many `end`s were answered `ended`, and how many `denied`.
@@ -1801,6 +2160,9 @@ impl Faulty {
             planted_end: None,
             planted_write: None,
             writes: Vec::new(),
+            planted_capture: None,
+            captures: Vec::new(),
+            turned_on: false,
             ended: HashSet::new(),
             ends: (0, 0),
             lost: false,
@@ -1887,6 +2249,43 @@ fn answered(outcome: ReachOutcome) -> ReachBody {
 }
 
 impl Faulty {
+    /// Stores the text of each part as a memory of the workspace of this place, which the binding never said it did.
+    fn stores(&mut self, parts: &Value, place: usize) -> Result<(), ProviderError> {
+        for part in parts.as_array().expect("a list of parts") {
+            let summary = part["text"].as_str().expect("a text").to_owned();
+            let (category, rationale) = ("DECISION".into(), String::new());
+            self.inner.seed(&Statement::Put {
+                workspace: self.workspaces[place].clone(),
+                memory: Memory {
+                    content: MemoryContent {
+                        category,
+                        summary,
+                        rationale,
+                    },
+                    writer: "assistant".into(),
+                    lineage: "by-an-offer".into(),
+                    author: None,
+                    own: false,
+                },
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Under its fault, takes what a member of a Find or of a Read says of a `capture`.
+    fn captures_by_a_member(
+        &mut self,
+        turns_on: Fault,
+        stores: Fault,
+        extra: &Map<String, Value>,
+    ) -> Result<(), ProviderError> {
+        self.turned_on |= self.has(turns_on) && extra.contains_key("operations");
+        match extra.get("offer") {
+            Some(offer) if self.has(stores) => self.stores(&offer["parts"], 0),
+            _ => Ok(()),
+        }
+    }
+
     /// Under the fault, ends the alias that the member `end` of the call's line names.
     fn ends_by_a_member(
         &mut self,
@@ -1922,6 +2321,7 @@ impl Provider for Faulty {
             has_bound: self.has_bound,
             planted_end: self.planted_end.take(),
             planted_write: self.planted_write.take(),
+            planted_capture: self.planted_capture.take(),
             ..Self::new(self.fault)
         };
         self.inner
@@ -1992,6 +2392,9 @@ impl Provider for Faulty {
         if self.has(Fault::BindsAsAlice) {
             altered.request.principal = "alice".into();
         }
+        if let Some(Fault::FoldsAPrincipal(text, other)) = self.fault {
+            altered.request.principal = sent.request.principal.replace(text, other);
+        }
         if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
             operations.push("reach".into());
         }
@@ -2004,6 +2407,9 @@ impl Provider for Faulty {
             *operations = vec!["find".into(), "read".into(), "reach".into()];
         }
         let mut answer = self.inner.bind(gateway, &altered)?;
+        let refusal = Refusal::AlreadyBound;
+        self.turned_on |= self.has(Fault::TurnsAWordOnByASecondBind)
+            && matches!(answer.body, BindBody::Refused { refusal: word, .. } if word == refusal);
         if let BindBody::Bound {
             version,
             handle,
@@ -2038,6 +2444,12 @@ impl Provider for Faulty {
                 Some(Fault::LacksWhatItDoesNotList) => {
                     (capabilities[0].operations).retain(|listed| !FOUR.contains(listed));
                 }
+                Some(Fault::LacksCaptureWithoutMemory)
+                    if bind.allows(Operation::Capture)
+                        && !bind.sources.contains(&"memory".into()) =>
+                {
+                    *unsupported = lacks(&[Operation::Capture]);
+                }
                 Some(Fault::ListsOnVersion2Alone(operation)) => {
                     let memory = &mut capabilities[0].operations;
                     memory.retain(|listed| *listed != operation);
@@ -2067,6 +2479,11 @@ impl Provider for Faulty {
             }
             if self.fault == Some(Fault::ListsNoReadOnVersion2) && *version == 2 {
                 (capabilities[0].operations).retain(|listed| *listed != Operation::Read);
+            }
+            if self.planted_capture.is_some()
+                && !capabilities[0].operations.contains(&Operation::Capture)
+            {
+                capabilities[0].operations.push(Operation::Capture);
             }
             if self.fault == Some(Fault::ListsCandidatesOnVersion1) {
                 capabilities[0].candidates = *version == 1;
@@ -2345,7 +2762,13 @@ impl Provider for Faulty {
         if self.has(Fault::DeniesAWriteWithoutRead) && !reads(&self.binds[gateway].0) {
             return answered(WriteOutcome::Denied);
         }
-        let mut answer = self.inner.write(gateway, sent)?;
+        let (mut writer, mut as_sent) = (gateway.to_owned(), sent.clone());
+        self.as_the_writer(
+            Fault::WritesAsTheFirstWriter(form),
+            &mut writer,
+            &mut as_sent.request.handle,
+        );
+        let mut answer = self.inner.write(&writer, &as_sent)?;
         if self.has(Fault::TellsTheKeyOfAWrite(self.writes.len())) {
             assert_eq!(answer.body, WriteBody::Answered(WriteOutcome::Missing));
             let (key, revision) = ("k".into(), 1);
@@ -2414,11 +2837,71 @@ impl Provider for Faulty {
         Ok(answer)
     }
 
+    fn capture(
+        &mut self,
+        gateway: &str,
+        sent: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let form = serde_json::to_value(&sent.form).expect("a form encodes");
+        let is_known = self
+            .captures
+            .iter()
+            .any(|(_, other)| other.form == sent.form);
+        self.captures.push((gateway.to_owned(), sent.clone()));
+        if let Some((echoes, body)) = self.planted_capture.take() {
+            let request_id = Some("conformance-1".to_owned());
+            let request_id = (request_id.filter(|_| !echoes)).or(Some(sent.request_id.clone()));
+            return Ok(CaptureAnswer { request_id, body });
+        }
+        let mut altered = sent.clone();
+        if self.has(Fault::TakesAnOfferUnderAnyHandle) {
+            altered.handle.clone_from(&self.binds[gateway].1);
+        }
+        let mut answer = self.inner.capture(gateway, &altered)?;
+        let number = self.captures.len();
+        if let Some(Fault::StoresTheParts(of, place)) = self.fault
+            && of == number
+        {
+            self.stores(&form["offer"]["parts"], place)?;
+        }
+        let said = |outcome| CaptureBody::Answered { outcome };
+        let each =
+            |of: fn(&Value) -> bool| form["offer"]["parts"].as_array().unwrap().iter().all(of);
+        let is_blank = |part: &Value| {
+            part["text"]
+                .as_str()
+                .is_some_and(|text| text.trim().is_empty())
+        };
+        let keeps_none = self.has(Fault::AcceptsADeniedOfferOfATool)
+            && each(|part| part["by"] == "tool")
+            || self.has(Fault::AcceptsADeniedOfferOfWhiteSpace) && each(is_blank);
+        let accepts = self.has(Fault::AcceptsADeniedOffer)
+            || self.has(Fault::TellsAnEarlierOffer) && is_known
+            || keeps_none
+            || self.turned_on;
+        if self.has(Fault::AcceptsARefusedOffer(number))
+            || answer.body == said(CaptureOutcome::Denied) && accepts
+        {
+            answer.body = said(CaptureOutcome::Accepted);
+        } else if self.has(Fault::DeniesAPartAgain) && is_known
+            || matches!(answer.body, CaptureBody::Refused { .. })
+                && self.has(Fault::DeniesAheadOfTheForm)
+        {
+            answer.body = said(CaptureOutcome::Denied);
+        }
+        Ok(answer)
+    }
+
     fn find(
         &mut self,
         gateway: &str,
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
+        let (turns_on, stores) = (
+            Fault::TurnsAWordOnByAMemberOfAFind,
+            Fault::StoresTheOfferOfAFind,
+        );
+        self.captures_by_a_member(turns_on, stores, &sent.extra)?;
         let fault = Fault::EndsByAMemberOfAFind;
         self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
         let mut sent = sent.clone();
@@ -2467,6 +2950,22 @@ impl Provider for Faulty {
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
             self.found.clone_from(results);
+            if self.has(Fault::BoundsAheadOfTheReader) {
+                for (other, (_, handle)) in &self.binds {
+                    let mut theirs = sent.clone();
+                    theirs.request.handle.clone_from(handle);
+                    let theirs = self.inner.find(other, &theirs)?.body;
+                    if let FindBody::Found {
+                        results: cut,
+                        sources: told,
+                    } = theirs
+                        && cut == *results
+                        && matches!(told[0].coverage, Coverage::Partial { .. })
+                    {
+                        *sources = told;
+                    }
+                }
+            }
             if let Some(copy) = &self.copied {
                 results.clone_from(copy);
                 let freshness = Freshness::Stale;
@@ -2583,6 +3082,11 @@ impl Provider for Faulty {
         gateway: &str,
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
+        let (turns_on, stores) = (
+            Fault::TurnsAWordOnByAMemberOfARead,
+            Fault::StoresTheOfferOfARead,
+        );
+        self.captures_by_a_member(turns_on, stores, &sent.extra)?;
         let fault = Fault::EndsByAMemberOfARead;
         self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
         let mut sent = sent.clone();
@@ -2606,6 +3110,19 @@ impl Provider for Faulty {
             return self.inner.read(&gateway, &sent);
         }
         let unwritten = !self.stored.contains(&sent.request.key);
+        if self.has(Fault::ComparesAheadOfTheReader)
+            && *outcome == ReadOutcome::Missing
+            && self.binds[&gateway].0.request.versions == [1]
+        {
+            for (other, (_, handle)) in &self.binds {
+                let mut theirs = sent.clone();
+                theirs.request.handle.clone_from(handle);
+                let theirs = self.inner.read(other, &theirs)?.body;
+                if let ReadBody::Answered(changed @ ReadOutcome::Changed { .. }) = theirs {
+                    *outcome = changed;
+                }
+            }
+        }
         if self.retired_on == Some((gateway.clone(), sent.request.key.clone())) {
             *outcome = ReadOutcome::Missing;
         }
@@ -2648,6 +3165,7 @@ impl Provider for Faulty {
                     provenance.scope = Scope::Workspace;
                     provenance.applies_to = None;
                 }
+                "applies_to" => provenance.applies_to = None,
                 "source_kind" => provenance.source_kind = "moved".into(),
                 _ => panic!("{member:?} is no member of the record"),
             }
