@@ -1,8 +1,9 @@
 //! A stub provider for the suite's own tests: it keeps statements in memory and answers Bind, Find and Read by
 //! the contract's rules, closely enough for the sample cases. It labels a memory with its stated caution, else
 //! `inferred`, and a bounded scan reads the rows latest write first. The keys, handles and revisions it issues are
-//! recorded, so a test can show that no case file holds one. It takes a restart of the store only where no gateway is bound
-//! and no loss stands: it keeps no binding as lost.
+//! recorded, so a test can show that no case file holds one. It takes a restart of the store in every state, drops every
+//! binding at it and keeps a lost store lost, so a case that restarts under a binding or behind a loss fails on it at a
+//! later step.
 
 use std::collections::HashMap;
 
