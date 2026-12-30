@@ -1238,7 +1238,9 @@ that this instance has run. Here white space is JavaScript `\s`, including line 
 units, and a word is a maximal run of units other than white space. Where either plugin would offer words behind a name,
 including for a subtask command below, it offers the whole line instead if any of the following holds: (1) the name ends
 in `=` or `:`, or ends in a suffix consisting of either mark followed immediately by one or more units of white space
-and then one word; (2) the name ends in a word in which a `-` either starts the word or immediately follows a unit other
+and then one word, or ends in `Authorization:Bearer` or `Authorization:Basic` in any ASCII case, with zero or more units
+of white space on each side of the colon and no ASCII letter, ASCII digit or `_` immediately ahead of `Authorization`;
+(2) the name ends in a word in which a `-` either starts the word or immediately follows a unit other
 than an ASCII letter, an ASCII digit or `_`; (3) a word behind the name starts with `-`; (4) the first unit other than
 white space behind the name is `=` or `:`; (5) the words behind the name contain this consecutive sequence: one of `=`,
 `:`, `>`, `|` or `,`, then zero to eight units each of which is white space, a straight ASCII single or double quote, a
