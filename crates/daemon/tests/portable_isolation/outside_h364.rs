@@ -576,6 +576,9 @@ mod retention {
     const IDS: &str = "s-h364-aged-ids";
     const DELETED: &str = "s-h364-aged-delete";
     const PEOPLE: &str = "s-h364-aged-people";
+    /// A fifth, at one project: the first person writes a note, and the second takes the session and reads it.
+    const NOTES: &str = "s-h364-aged-notes";
+    const NOTE: &str = "alice notes the falcon tide for herself";
 
     /// A new directory with a `.git` entry under `root`.
     fn project(root: &Path, name: &str) -> PathBuf {
@@ -736,6 +739,7 @@ mod retention {
             (IDS, &acme, None, &globex, None),
             (DELETED, &acme, None, &globex, None),
             (PEOPLE, &harbor, Some("alice"), &harbor, Some("bob")),
+            (NOTES, &harbor, Some("alice"), &harbor, Some("bob")),
         ];
 
         let daemon = FixtureProcess::start_folding_at(root.clone());
@@ -754,6 +758,18 @@ mod retention {
         for (session, first_project, first_person, second_project, second_person) in sessions {
             let first = route(&client, first_project, session, first_person).await;
             converse_and_fold(&client, first, session).await;
+            if session == NOTES {
+                let write = json!({"name": "eidnara_note", "arguments": {"action": "write", "content": NOTE}, "command_id": "acme-c-9"});
+                let written = try_request_json(&client, first, write).await;
+                let text = written
+                    .as_ref()
+                    .map_or_else(|error| error.to_string(), |answer| answer.to_string());
+                println!(
+                    "h364 retention [ahead] {session}: the first person's eidnara_note write: {}",
+                    &text[..text.len().min(200)]
+                );
+                assert!(written.is_ok(), "{written:?}");
+            }
             // Ahead of the retention the second is refused, as the target's 6.13 and 1.12 hold.
             let second = route(&client, second_project, session, second_person).await;
             let status =
@@ -936,6 +952,46 @@ mod retention {
         println!(
             "h364 retention [behind] {PEOPLE}: lineage rows on {roots:?}; rows by table: {counts:?}; the segment stands: {stands}"
         );
+
+        // At one project, the second person takes the first person's session with a pass and asks the tools.
+        let his = route(&client, &harbor, NOTES, Some("bob")).await;
+        let pass = try_request_json(
+            &client,
+            his,
+            window(NOTES, &[("harbor-x-1", "Please tidy the README headings.")]),
+        )
+        .await;
+        println!(
+            "h364 retention [behind] {NOTES}: the second person's pass of a message of his own: {}",
+            word(&pass)
+        );
+        assert_eq!(
+            pass.as_ref().expect("a served pass")["committed"],
+            true,
+            "{pass:?}"
+        );
+        for (name, arguments) in [
+            ("eidnara_note", json!({"action": "read"})),
+            ("eidnara_search", json!({"query": "falcon"})),
+        ] {
+            let asked =
+                try_request_json(&client, his, json!({"name": name, "arguments": arguments})).await;
+            println!(
+                "h364 retention [behind] {NOTES}: the second person's {name}: {}",
+                word(&asked)
+            );
+            assert_eq!(
+                word(&asked),
+                "served; marks of the first in the answer: [\"falcon\"]"
+            );
+            if let Ok(answer) = &asked {
+                let text = answer.to_string();
+                println!(
+                    "h364 retention [behind] {NOTES}: the second person's {name}: the answer: {}",
+                    &text[..text.len().min(500)]
+                );
+            }
+        }
 
         // The control: the same restart with no row dated back. The young session's id is still refused to the second
         // project, so it is the retention and not the restart that lets the second in.
