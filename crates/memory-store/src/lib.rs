@@ -577,30 +577,26 @@ fn current_time_ms() -> i64 {
 }
 
 /// Apply the route-to-identity vocabulary law inside the caller's fenced transaction.
-/// Deletes only content twins, then rekeys remaining route rows and their mutation/note
-/// companions. The authority predicate is repeated on every statement so a binding is
-/// harmless until its domain is actually MODULE-owned.
+/// Rekeys the stored answers of the note commands and the route's notes and deliveries, and deletes
+/// only an answer whose key the project holds already. The authority predicate stands in each
+/// statement that finds rows, so a binding is harmless until its domain is actually MODULE-owned.
 fn normalize_authority_note_route_tx(
     tx: &GuardedConn<'_>,
     context_store_uuid: &str,
     project: &str,
     route_project_root: &str,
 ) -> rusqlite::Result<()> {
+    let route = params![context_store_uuid, project, route_project_root];
     let moved = facade_ledger_scope(route_project_root, "");
-    // The rows of the root, for each session: a key that stands under the project already keeps its answer.
+    // The rows of the root, for each session: a key that stands under the project already keeps its answer. A project
+    // whose name is the root moves nothing. The scans of the commands go, since they are kept under the old scope.
     let scopes = tx
         .prepare(
             "SELECT DISTINCT identity_scope FROM facade_mutation_ledger
-              WHERE ?2 <> ?3 AND EXISTS (
-                    SELECT 1 FROM authority
-                     WHERE context_store_uuid = ?1 AND project = ?2
-                       AND domain = 'notes' AND state = 'MODULE'
-                )",
+              WHERE ?2 <> ?3 AND EXISTS (SELECT 1 FROM authority WHERE context_store_uuid = ?1
+                     AND project = ?2 AND domain = 'notes' AND state = 'MODULE')",
         )?
-        .query_map(
-            params![context_store_uuid, project, route_project_root],
-            |row| row.get(0),
-        )?
+        .query_map(route, |row| row.get(0))?
         .collect::<Result<Vec<String>, _>>()?;
     for scope in scopes {
         if let Some(session_id) = scope.strip_suffix(&moved) {
@@ -4394,7 +4390,7 @@ fn drop_facade_rows(tx: &GuardedConn<'_>, scope: &str) -> rusqlite::Result<usize
     retire_active_scan_scope(tx, "facade", scope)?;
     tx.execute(
         "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
-        params![scope],
+        [scope],
     )
 }
 
@@ -8283,10 +8279,7 @@ impl<'a> FacadeMutationTxn<'a> {
             // It changes nothing, and `notes_facade_authority_update` judges this answer by it.
             Some(id) => self
                 .tx
-                .execute(
-                    "UPDATE notes SET harness = harness WHERE id = ?1",
-                    params![id],
-                )
+                .execute("UPDATE notes SET harness = harness WHERE id = ?1", [id])
                 .map(|_| (id, false)),
             None => insert_note_tx(self.tx, &input, &prepared).map(|note| (note.id, true)),
         }
@@ -8981,7 +8974,7 @@ impl MemoryStore {
         self.transform_root_prune
     }
 
-    /// Retention deletes roots whose observation and cache activity both precede the 30-day window ending at `now_ms`. Retention keeps every root when `now_ms` is unreadable, or when the newest recorded root observation or cache activity is later than `now_ms` or more than 30 days before it.
+    /// Retention deletes roots whose observation and cache activity both precede the 30-day window ending at `now_ms`, and the keys that [`Self::delete_session`] left in the command ledger ahead of that window. Retention keeps every root and key when `now_ms` is unreadable, when no root observation and no cache activity is recorded, or when the newest recorded one is later than `now_ms` or more than 30 days before it.
     fn prune_transform_session_roots(
         &self,
         now_ms: Option<i64>,
@@ -9002,6 +8995,10 @@ impl MemoryStore {
                 }
                 let deleted = conn.execute(
                     PRUNE_IDLE_TRANSFORM_ROOTS_SQL,
+                    params![now_ms - RETENTION_MS],
+                )?;
+                conn.execute(
+                    "DELETE FROM facade_mutation_ledger WHERE length(response_json) = 0 AND created_at_ms < ?1",
                     params![now_ms - RETENTION_MS],
                 )?;
                 Ok(TransformRootPrune::Pruned(deleted))
@@ -9701,6 +9698,7 @@ impl MemoryStore {
         action: &str,
         command_id: &str,
     ) -> Result<Option<Vec<u8>>, MemoryStoreError> {
+        let ledger_scope = facade_ledger_scope(caller_project, identity_scope);
         self.inner
             .with_conn(|conn| {
                 conn.query_row(
@@ -9708,12 +9706,7 @@ impl MemoryStore {
                        FROM facade_mutation_ledger
                       WHERE identity_scope = ?1 AND tool = ?2
                         AND action = ?3 AND command_id = ?4",
-                    params![
-                        facade_ledger_scope(caller_project, identity_scope),
-                        tool,
-                        action,
-                        command_id
-                    ],
+                    params![ledger_scope, tool, action, command_id],
                     |row| row.get::<_, Vec<u8>>(0),
                 )
                 .optional()
@@ -9769,8 +9762,10 @@ impl MemoryStore {
     /// session, and so does a session note under another project. Project memories stay. Of `facade_mutation_ledger` the
     /// session's rows under `project_path` lose their answers and keep their keys, which name the session, the project,
     /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer, until
-    /// 512 later ones of the session in that project push its key out. All of it is one transaction, and the count is of
-    /// the rows that went.
+    /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
+    /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
+    /// where the newest is more than 30 days old or later than the clock. All of it is one transaction, and the count is
+    /// of the rows that went.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
@@ -9853,12 +9848,13 @@ impl MemoryStore {
             }
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
             // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
-            // No clock ages them: 512 later commands of the session in this project push them out.
+            // Their age counts from the delete, and the store's opening takes them at 30 days where its clock check passes.
             let ledger_scope = facade_ledger_scope(project_path, session_id);
             retire_active_scan_scope(tx, "facade", &ledger_scope)?;
             tx.execute(
-                "UPDATE facade_mutation_ledger SET response_json = X'' WHERE identity_scope = ?1",
-                params![ledger_scope],
+                "UPDATE facade_mutation_ledger SET response_json = X'', created_at_ms = ?2
+                  WHERE identity_scope = ?1 AND length(response_json) > 0",
+                params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
             Ok((deleted, pending_sources))
@@ -24624,6 +24620,61 @@ mod tests {
         );
     }
 
+    /// The keys of a deleted session's commands go at an opening 30 days behind the delete, however old the commands are,
+    /// and an answer of a living session stays at any age. A second delete renews no key. It fails a sweep by the age of
+    /// the command, one that takes answers, one ahead of the clock's check, and none.
+    #[test]
+    fn an_opening_takes_the_keys_of_a_delete_of_more_than_30_days_ago() {
+        let now_ms = current_time_ms();
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        root_observed_at(&store, "live", now_ms - DAY_MS);
+        let aged = |store: &MemoryStore, scope: &str, days: i64| {
+            store
+                .inner
+                .with_conn_unfenced(|conn| {
+                    conn.execute(
+                        "UPDATE facade_mutation_ledger SET created_at_ms = ?2 WHERE identity_scope = ?1",
+                        params![scope, now_ms - days * DAY_MS],
+                    )
+                })
+                .unwrap();
+        };
+        let sessions = ["living", "deleted-31", "deleted-29", "deleted-now"];
+        for session in sessions {
+            store
+                .with_facade_command(
+                    "route",
+                    "/repo",
+                    "notes",
+                    session,
+                    "eidnara_note",
+                    "write",
+                    Some("call"),
+                    |_txn| Ok(b"{}".to_vec()),
+                )
+                .unwrap();
+            aged(&store, &format!("{session}\0/repo"), 40);
+            if session != "living" {
+                store.delete_session(session, "/repo").unwrap();
+            }
+        }
+        aged(&store, "deleted-31\0/repo", 31);
+        aged(&store, "deleted-29\0/repo", 29);
+        store.delete_session("deleted-31", "/repo").unwrap();
+        let rows = |store: &MemoryStore| {
+            sessions.map(|session| answer_rows(store, &format!("{session}\0/repo")))
+        };
+        // A clock that is a year ahead takes none.
+        store
+            .prune_transform_session_roots(Some(now_ms + 365 * DAY_MS))
+            .unwrap();
+        assert_eq!(rows(&store), [1, 1, 1, 1]);
+        drop(store);
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        assert_eq!(rows(&store), [1, 0, 1, 1]);
+    }
+
     /// An empty store has no recorded activity to anchor retention and prunes nothing.
     #[test]
     fn an_empty_store_prunes_nothing_at_open() {
@@ -37048,6 +37099,16 @@ mod shadow_tests {
         );
         store.delete_session("ses", "project").unwrap();
         assert_eq!(run("project", "ses", "call", "again"), duplicate(""));
+        assert_eq!(super::tests::answer_rows(&store, "ses\0/repo"), 0);
+
+        // An authority whose project is named as the root is keeps its answers through a bind.
+        store
+            .bind_authority_route("store-uuid", "project", "project")
+            .unwrap();
+        assert_eq!(
+            run("project", "other", "call", "again"),
+            duplicate("other words")
+        );
     }
 
     #[test]

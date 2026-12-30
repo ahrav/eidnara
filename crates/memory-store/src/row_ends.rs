@@ -209,6 +209,19 @@ const SESSION_ROOTS: FamilyRows = All(
     ],
 );
 
+/// The answers of the note tool's commands. The delete empties a row and keeps its key, and the clock takes keys that a
+/// delete emptied: an answer that holds words has no age. A bind that finds the key under the project drops the root's.
+const NOTE_ANSWERS: FamilyRows = All(
+    "facade_mutation_ledger",
+    Words,
+    &[
+        DELETE,
+        Clock("prune_transform_session_roots", "RETENTION_MS"),
+        Displaced("with_facade_command"),
+        Displaced("bind_authority_route"),
+    ],
+);
+
 impl DurableWriteFamily {
     /// The rows that this family's writes insert or change, or an earlier release's did, by table, with every end that they
     /// have. What a trigger inserts belongs to the write that fires it. What a trigger only updates, the activity in
@@ -336,6 +349,7 @@ impl DurableWriteFamily {
                     Neither,
                     &[StoreRemoval("a later bind looks the route's project up")],
                 ),
+                NOTE_ANSWERS,
                 SESSION_NOTES,
                 PROJECT_NOTES,
                 SEEDED_SESSION_NOTES,
@@ -365,11 +379,7 @@ impl DurableWriteFamily {
                 All("user_memories", Words, &[SYNC]),
             ],
             Self::FacadeMutationLedger => &[
-                All(
-                    "facade_mutation_ledger",
-                    Words,
-                    &[DELETE, Displaced("with_facade_command")],
-                ),
+                NOTE_ANSWERS,
                 SESSION_NOTES,
                 PROJECT_NOTES,
                 SEEDED_SESSION_NOTES,
