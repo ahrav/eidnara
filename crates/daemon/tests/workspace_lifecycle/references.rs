@@ -514,6 +514,65 @@ async fn a_deadline_behind_the_commit_does_not_skip_the_checkpoint() {
     assert_eq!(standing_words(root, &words), ["brackenwell"]);
 }
 
+/// Under an archive of the workspace a route of the principal reads no reference, on a matching page, on a plain one or by
+/// its id, and either operation is refused as every write is, with nothing written and the reference left as it is. So it
+/// is on a `cli` route of the principal, which memory off does not refuse. Behind the restore the reference is read
+/// again, and an archived workspace's delete takes its words.
+///
+/// Rejects an operation on a reference that is taken under an archive as an operator's is.
+#[tokio::test]
+async fn an_archived_workspaces_route_reads_no_reference() {
+    let daemon = KernelDaemon::start().await;
+    let root = daemon.data_home();
+    let alice = Host::open(&daemon, 21, Some("alice")).await;
+    let hers = Host::open_at(&daemon, daemon.project(), 22, "cli", Some("alice")).await;
+    alice
+        .send(refer("vesselthorn/41", 3, 4, &["larkmoss"]))
+        .await;
+    let stands = [(r#"["vesselthorn/41",3,["larkmoss"]]"#.to_owned(), 4)];
+    let page = alice.page("larkmoss", DOMAIN).await;
+    assert_eq!(references(&page), stands);
+    let id = object_ids(&page).remove(0);
+    let archive = |archived: bool| json!({"op": "archive_project", "operator_id": "operator-1", "archived": archived});
+    let words = ["vesselthorn", "larkmoss", "brackenwell"];
+
+    hers.send(archive(true)).await;
+    let tip = daemon.tip();
+    for host in [&alice, &hers] {
+        for members in [
+            json!({"matching": "larkmoss", "decisions_of": DOMAIN}),
+            json!({}),
+            json!({"object_ids": [id]}),
+        ] {
+            assert_eq!(
+                host.read(members.clone()).await["rows"],
+                json!([]),
+                "{members}"
+            );
+        }
+        for operation in [
+            refer("vesselthorn/41", 6, 5, &["brackenwell"]),
+            retire("vesselthorn/41", 3),
+        ] {
+            let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+            assert_eq!(host.ask(operation).await, refused);
+        }
+    }
+    assert_eq!(daemon.tip(), tip);
+    assert_eq!(standing_words(root, &words), words[..2]);
+
+    hers.send(archive(false)).await;
+    for host in [&alice, &hers] {
+        assert_eq!(references(&host.page("larkmoss", DOMAIN).await), stands);
+    }
+    hers.send(archive(true)).await;
+    let deleted = hers.send(delete()).await;
+    assert_eq!(
+        (erased(&deleted), standing_words(root, &words)),
+        (&done(), vec![])
+    );
+}
+
 /// The change events of the store that record an overwrite.
 fn overwrites(root: &Path) -> i64 {
     let sql = "SELECT COUNT(*) FROM change_event WHERE change_kind='operator_remediation'";
