@@ -19,7 +19,8 @@ use serde_json::{Value, json};
 
 use super::memory_off::{OFF, ON, checkout, project_tier, switch_memory, user_tier};
 use super::scripted::{
-    Fixture, find_request, json_lines, memory, page, read_request, resolved_entry,
+    Fixture, find_request, json_lines, memory, page, read_request, resolved_entry, unlabeled,
+    with_rationale,
 };
 use super::sequences::Rng;
 use super::{
@@ -1237,6 +1238,44 @@ async fn a_record_hidden_between_the_checks_of_two_sources_is_no_result() {
         double.store().behind = Some((0, "heads", Box::new(hide)));
         let answer = bound.find(&order, "alpha", 4).await;
         assert_eq!(answer, found(results, reports), "{takes_ms} ms, {fails:?}");
+    }
+}
+
+/// A Find that reads the heads of a source twice labels each by the row that it read last: a record of ended work that
+/// loses the labeled mark between the two reads is `inferred`, as its lookup says, and one that gains it `outdated`. It
+/// rejects a gateway that keeps the first read's label, and one that puts that label in the place of the lookup's word.
+#[tokio::test]
+async fn a_head_read_twice_is_labeled_by_the_row_read_last() {
+    let ended = json!({"source": "memory_capture", "lifetime": "current_work",
+        "ended_by": {"memory": "mem_1", "session": "s2"}})
+    .to_string();
+    let mut plan = with_rationale(memory(1, "in-a", "alpha"), &ended);
+    plan["scope_id"] = json!(scope_of(&unmapped_root("w-a")));
+    let [marked, unmarked] = [plan.clone(), unlabeled(plan)].map(|row| json!({"rows": [row]}));
+    for (first, last, label) in [
+        (&marked, &unmarked, "inferred"),
+        (&unmarked, &marked, "outdated"),
+    ] {
+        let double = Workspaces::default();
+        double.write("w-a", 1, "in-a", "alpha");
+        double.write("w-b", 2, "in-b", "alpha");
+        let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+        let heads = |rows: &Value| Some((unmapped_root("w-a"), "heads", rows.clone()));
+        let last = heads(last);
+        let move_tip = move |store: &mut Store| {
+            store.tip = 3;
+            store.alters = last;
+        };
+        double.store().alters = heads(first);
+        double.store().behind = Some((0, "heads", Box::new(move_tip)));
+        let answer = bound.find(&["a", "b"], "alpha", 4).await;
+        assert!(double.store().alters.is_none(), "the heads were read twice");
+        let mut expected = found(
+            &[("b", "in-b"), ("a", "in-a")],
+            ["a", "b"].map(complete).to_vec(),
+        );
+        expected["results"][1]["label"] = json!(label);
+        assert_eq!(answer, expected);
     }
 }
 

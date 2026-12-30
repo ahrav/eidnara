@@ -529,12 +529,12 @@ fn row(seq: i64, id: &str, domain: &str, decision: Option<(&str, &str)>, revisio
 }
 
 /// `row` with `rationale` as its decision's rationale.
-fn with_rationale(mut row: Value, rationale: &str) -> Value {
+pub(super) fn with_rationale(mut row: Value, rationale: &str) -> Value {
     row["decision"]["payload"]["rationale"] = json!(rationale);
     row
 }
 
-fn unlabeled(mut row: Value) -> Value {
+pub(super) fn unlabeled(mut row: Value) -> Value {
     row["labeled"] = json!(false);
     row["visibility"] = json!("visible");
     row
@@ -5402,6 +5402,12 @@ async fn a_head_whose_record_holds_the_end_of_work_is_outdated() {
         json!({"source": "memory_capture", "lifetime": "current_work"}).to_string(),
         json!({"source": "memory_capture", "ended_by": end}).to_string(),
         record("request", &end),
+        // The class is its own member's: the quotation of a request can hold the word.
+        json!({"source": "memory_capture", "lifetime": "request", "ended_by": end, "quote": "Print the current_work run."})
+            .to_string(),
+        // A contest names a memory and a session too, and a contested plan is an open one.
+        json!({"source": "memory_capture", "lifetime": "current_work", "contested_by": end}).to_string(),
+        json!({"source": "memory_capture", "lifetime": "current_work", "changed_by": end}).to_string(),
         record("current_work", &json!({"memory": "mem_1"})),
         record("current_work", &json!({"session": "s2"})),
         record("current_work", &json!({"memory": 1, "session": "s2"})),
