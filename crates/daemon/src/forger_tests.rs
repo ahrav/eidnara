@@ -1356,16 +1356,48 @@ fn read_history(m0: &str, loose: bool) -> HistoryReading {
 }
 
 /// m0 as the daemon renders it for one summary whose `road` holds `text`, or for a system message of `text`.
+/// The title and the body of a summary as the daemon's own reader of the summarizer's answer takes them from an answer
+/// whose one segment holds `title` and `body`, written as a model writes text into XML, with entities.
+fn through_the_answer(title: &str, body: &str) -> (String, String) {
+    let written = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    let answer = format!(
+        "<output><history_segment start=\"1\" end=\"8\" title=\"{}\" importance=\"50\"><p1>{}</p1><p2>short</p2><p3>short</p3><p4/></history_segment><meta><unprocessed_from>9</unprocessed_from></meta></output>",
+        written(title),
+        written(body)
+    );
+    let parsed = crate::history_summarizer_validate::parse_history_segment_output(&answer)
+        .unwrap_or_else(|error| panic!("{error:?}: {answer}"));
+    let segment = parsed.history_segments.first().expect("one segment");
+    (
+        segment.title.clone(),
+        segment.p1.clone().unwrap_or_default(),
+    )
+}
+
 fn history_m0(road: &str, text: &str) -> String {
     let own = |held: &str| if road == held { text } else { LEAD };
+    // The same two roads through the reader of the summarizer's answer.
+    let (title, body) = match road {
+        "answer-body" => through_the_answer(LEAD, text),
+        "answer-title" => through_the_answer(text, LEAD),
+        _ => (
+            own("summary-title").to_owned(),
+            own("summary-body").to_owned(),
+        ),
+    };
     let segment = crate::decay_render::DecayRenderHistorySegment {
         start_message: 1,
         end_message: 8,
-        title: own("summary-title").to_owned(),
-        content: own("summary-body").to_owned(),
+        title,
+        content: body.clone(),
         start_date: None,
         end_date: None,
-        p1: Some(own("summary-body").to_owned()),
+        p1: Some(body),
         p2: None,
         p3: None,
         p4: None,
@@ -1395,7 +1427,13 @@ fn history_m0(road: &str, text: &str) -> String {
 #[test]
 fn forger_history() {
     let mut table = Table::new("history");
-    for road in ["summary-body", "summary-title", "system-message"] {
+    for road in [
+        "summary-body",
+        "summary-title",
+        "answer-body",
+        "answer-title",
+        "system-message",
+    ] {
         let control = history_m0(road, LEAD);
         table.control(road, &control);
         println!(
