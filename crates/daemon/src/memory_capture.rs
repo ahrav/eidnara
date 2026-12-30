@@ -25269,7 +25269,7 @@ mod tests {
                 let (mut source, plan) = stated_job(job_id, &[rule.to_string()]);
                 source.session_id = format!("session-of-{job_id}");
                 let frozen = serde_json::to_string(&plan).unwrap();
-                // A lookup that its time cuts short stores the statement for explicit search, whatever it found.
+                // A lookup that its time cuts short ahead of a match stores the statement for explicit search.
                 let time = PublicationTime {
                     deadline: Instant::now() + 12 * COMMIT_WAIT,
                     statement_scan: 12 * COMMIT_WAIT,

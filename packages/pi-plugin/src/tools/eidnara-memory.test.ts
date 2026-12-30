@@ -577,7 +577,7 @@ describe("Pi eidnara_memory candidates", () => {
             " only while memory is on, contradiction_candidates.enabled or memory_reviewer.enabled is true ",
             ", and the memory review has taken up the project, ",
             " where memory_reviewer.enabled is true, a model is named for it or for the summarizer, and a session has opened.",
-            " contradiction_candidates.enabled alone does not bring them to a project that the review has not taken up, and is enough for one that it has. ",
+            " contradiction_candidates.enabled alone brings no new candidates: they are written only where source_capture.enabled is true as well, which memory_reviewer.enabled also sets, and served only for a project that the review has taken up. ",
         ])
             expect(textOf(result)).toContain(said);
         expect(result.isError).toBeUndefined();
