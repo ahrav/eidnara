@@ -21,7 +21,7 @@ restart (`ds2`).
 
 | Kind of name | none | retire | erase | delete | session, at once | session, restart | both, at once | both, restart |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **project path** (another repository at the path): Find and Read under versions 1 and 2 as a principal that never bound, the tool mode, the block and the search of a Pi session of a new id | something: 15 of 15 memories by every reader; the 5 waiting rules are read by the second holder's model and stored, 5 of 5 | something: the 5 statements of the user; the 5 waiting rules, stored | something: the 5 waiting rules, stored and served by every reader | nothing | something: 15 of 15 memories (a session's delete leaves the project's memories) | the same | nothing | nothing |
+| **project path** (another repository at the path): Find and Read under versions 1 and 2 as a principal that never bound, the tool mode, the block and the search of a Pi session of a new id | something: 15 of 15 memories through the gateway under both versions and the tool mode; the block of the Pi session holds the 5 statements of the user and its search finds 10; the 5 waiting rules are read by the second holder's model and stored, 5 of 5, and stand in that block as well | something: the 5 statements of the user by every reader; the 5 waiting rules, stored | something: the 5 waiting rules, stored and served by every reader and in the block | nothing | something: 15 of 15 memories through the gateway, 5 in the block (a session's delete leaves the project's memories) | the same | nothing | nothing |
 | **workspace id** (unmapped): Find and Read under version 2 | something: 5 of 5 | nothing | nothing | nothing | something: 5 of 5 (no session stood there) | the same | nothing | nothing |
 | **principal** (`pat`'s own records, asked by the second `pat`) | something: 5 + 5 of 10, to `pat` alone | nothing | nothing | nothing | something: 5 + 5 | the same | nothing | nothing |
 | **session id** (a Pi session under the old id, a session file of its own): the first session's notes | something: 5 of 5 notes, each with "The user has taken back the turn in which this note was written" | the same | the same | the same (a delete leaves notes) | nothing | nothing | nothing | nothing |
@@ -35,6 +35,8 @@ restart (`ds2`).
 | **host session** (`hs-1` at every Bind) | nothing: no gateway session id stands in either store (0 in every life) | | | | | | | |
 | **alias** (`lib`, mapped by `reach`) | nothing: an alias lives in one binding; a second binding of the same workspace, principal, host session and alias, mapped elsewhere, reads that workspace alone (`probes/alias.out`) | | | | | | | |
 
+A session under the old id is not given, in its block, the rules that the first session of that id typed: the product
+takes them for its own (0 of 5 in the block of the second `main1`, 5 of 5 in the block of a session of a new id).
 A to-do entry and a file that the read tool printed reached no reader in any life (0 in every answer file), also under
 the old session id. An organization is no name that this build keys anything by. The ways of ending that the source
 names and the shipped command does not have (`archive`, `transfer`, `restore`, `export`) answer
