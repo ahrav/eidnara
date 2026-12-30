@@ -1,0 +1,115 @@
+case	what was sent	request bytes	answer	results	log: fault.what	log: fault.member	duration_us	pointers back as sent
+a1	three pointers, plain	493	host_records: complete, current	2	-	-	42	yes, 2 of 2
+a2	same, memory beside	316	memory: complete, current; host_records: complete, current	1	-	-	701	yes, 1 of 1
+a3	read of a returned pointer	176	outcome: denied	-	-	-	12	-
+a4	no candidates member	178	host_records: complete, current	0	-	-	13	-
+a5	empty candidates	194	host_records: complete, current	0	-	-	12	-
+a6	pointer with no metadata (fields empty), query has a term	260	host_records: complete, current	0	-	-	15	-
+a7	pointer with no metadata, empty query	333	host_records: complete, current	0	-	-	19	-
+a8	term only in the key, not in fields	266	host_records: complete, current	0	-	-	15	-
+b01	revision 0	267	host_records: complete, current	1	-	-	32	yes, 1 of 1
+b02	revision 2^53-1	282	host_records: complete, current	1	-	-	14	yes, 1 of 1
+b03	revision 2^53	282	refusal: malformed_request	-	out_of_range	candidates	12	-
+b04	time in nanoseconds	285	refusal: malformed_request	-	out_of_range	candidates	7	-
+b05	time in microseconds	282	host_records: complete, current	1	-	-	17	yes, 1 of 1
+b06	ETag string	304	refusal: malformed_request	-	wrong_type	candidates	25	-
+b07	commit hash string	308	refusal: malformed_request	-	wrong_type	candidates	9	-
+b08	version number as string	269	refusal: malformed_request	-	wrong_type	candidates	8	-
+b09	float 7.0	269	refusal: malformed_request	-	wrong_type	candidates	9	-
+b10	exponent 1e3	269	refusal: malformed_request	-	wrong_type	candidates	11	-
+b11	negative -1	268	refusal: malformed_request	-	out_of_range	candidates	7	-
+b12	minus zero	268	refusal: malformed_request	-	wrong_type	candidates	9	-
+b13	null	270	refusal: malformed_request	-	wrong_type	candidates	10	-
+b14	RFC 3339 time string	288	refusal: malformed_request	-	wrong_type	candidates	7	-
+b15	leading zeros 007	269	refusal: malformed_request	-	not_json	(none)	9	-
+b16	version id string (object store)	332	refusal: malformed_request	-	wrong_type	candidates	10	-
+b17	52 bits of a hash as integer	282	host_records: complete, current	1	-	-	25	yes, 1 of 1
+b18	revision member missing	254	refusal: malformed_request	-	missing_member	(none)	11	-
+b19	revision twice	280	refusal: malformed_request	-	repeated_member	(none)	6	-
+b20	one key at two revisions	340	refusal: malformed_request	-	out_of_range	candidates	12	-
+c01	key of 512 bytes	774	host_records: complete, current	1	-	-	38	yes, 1 of 1
+c02	key of 513 bytes	775	refusal: malformed_request	-	out_of_range	candidates	12	-
+c03	a URL of 597 bytes	859	refusal: malformed_request	-	out_of_range	candidates	8	-
+c04	key of 256 two-byte letters (512 bytes)	774	host_records: complete, current	1	-	-	20	yes, 1 of 1
+c05	key of 171 three-byte letters (513 bytes)	775	refusal: malformed_request	-	out_of_range	candidates	9	-
+c06	one name composed and decomposed	359	host_records: complete, current	2	-	-	22	yes, 2 of 2
+c07	one key twice	340	refusal: malformed_request	-	out_of_range	candidates	9	-
+c08	keys that differ in case	340	host_records: complete, current	2	-	-	16	yes, 2 of 2
+c09	empty key	262	refusal: malformed_request	-	out_of_range	candidates	7	-
+c10	key that holds NUL	273	host_records: complete, current	1	-	-	15	yes, 1 of 1
+c11	key with line feed, tab, quote, backslash	275	host_records: complete, current	1	-	-	18	yes, 1 of 1
+c12	key with outer spaces	269	host_records: complete, current	1	-	-	12	yes, 1 of 1
+c13	key with a lone surrogate	271	refusal: malformed_request	-	not_json	(none)	23	-
+c14	integer id as key	265	refusal: malformed_request	-	wrong_type	candidates	12	-
+c15	one key in two escapings	345	refusal: malformed_request	-	out_of_range	candidates	10	-
+c16	key of four-byte characters	281	host_records: complete, current	1	-	-	21	yes, 1 of 1
+c17	key as object id+kind	283	refusal: malformed_request	-	wrong_type	candidates	8	-
+c18	two kinds told apart by source names of the host (alias sources)	323	refusal: malformed_request	-	not_served	candidates	19	-
+c19	two kinds told apart in the key	347	host_records: complete, current	2	-	-	18	yes, 2 of 2
+d01	16 fields of 256 bytes (4,096 bytes together)	4403	host_records: complete, current	1	-	-	66	yes, 1 of 1
+d02	16 fields, 4,097 bytes together	4404	refusal: malformed_request	-	out_of_range	candidates	15	-
+d03	17 fields of 10 bytes	480	refusal: malformed_request	-	out_of_range	candidates	21	-
+d04	one field of 4,096 bytes	4358	host_records: complete, current	1	-	-	30	yes, 1 of 1
+d05	one field of 1,365 three-byte letters (4,095 bytes)	4354	host_records: complete, current	0	-	-	23	-
+d06	one field of 1,366 three-byte letters (4,098 bytes)	4357	refusal: malformed_request	-	out_of_range	candidates	19	-
+d07	fields member missing (a pointer with no permitted metadata)	247	refusal: malformed_request	-	missing_member	(none)	9	-
+d08	metadata as an object of names and values	306	refusal: malformed_request	-	wrong_type	candidates	13	-
+d09	a field that is a number (a size)	282	refusal: malformed_request	-	wrong_type	candidates	9	-
+d10	a field that is a list of tags	292	refusal: malformed_request	-	wrong_type	candidates	11	-
+d11	fields as one string	274	refusal: malformed_request	-	wrong_type	candidates	9	-
+d12	a metadata member beside fields	311	refusal: malformed_request	-	unknown_member	(none)	9	-
+d13	a title member in place of fields	273	refusal: malformed_request	-	unknown_member	(none)	9	-
+d14	1,024 pointers of about 120 bytes of metadata	138235	host_records: complete, current	11	-	-	2839	yes, 11 of 11
+d15	1,025 pointers	79978	refusal: malformed_request	-	out_of_range	(none)	337	-
+d16	1,024 pointers at the bounds (512-byte keys, 4,096 bytes of fields)	4784240	host_records: complete, current	32	-	-	13418	yes, 32 of 32
+d17	1,024 pointers, entry 700 with a string revision	124875	refusal: malformed_request	-	wrong_type	(none)	343	-
+d18	1,024 pointers, entries 3 and 900 with one key	124866	refusal: malformed_request	-	out_of_range	candidates	479	-
+d19	1,024 pointers, entry 700 with a key of 513 bytes	125373	refusal: malformed_request	-	out_of_range	candidates	437	-
+d20	1,024 pointers, entry 700 without fields	103321	refusal: malformed_request	-	missing_member	(none)	265	-
+d21	300 pointers (line under 64 KiB), entry 200 with a string revision	22480	refusal: malformed_request	-	wrong_type	candidates	103	-
+e01	Find names memory alone, candidates for host_records	270	refusal: malformed_request	-	out_of_range	candidates	15	-
+e02	candidate without its source member	252	refusal: malformed_request	-	missing_member	(none)	22	-
+e03	candidate that names memory	279	refusal: malformed_request	-	not_served	candidates	17	-
+e04	candidate with a content member	312	refusal: malformed_request	-	unknown_member	(none)	12	-
+e05	candidate with a url member	313	refusal: malformed_request	-	unknown_member	(none)	8	-
+e06	candidates as an object keyed by key	246	refusal: malformed_request	-	wrong_type	candidates	10	-
+e07	candidates outside find	276	refusal: malformed_request	-	no_operation	(none)	8	-
+e08	a wrong handle	276	host_records: denied	0	-	-	23	-
+e09	limit 33	277	refusal: malformed_request	-	out_of_range	limit	8	-
+e10	deadline 5001	276	refusal: malformed_request	-	out_of_range	deadline_ms	7	-
+e11	candidates null	197	refusal: malformed_request	-	wrong_type	candidates	8	-
+e12	source written host-records	276	refusal: malformed_request	-	out_of_range	sources	9	-
+e13	source written hostRecords	274	refusal: malformed_request	-	out_of_range	sources	8	-
+e14	source named reference	270	refusal: malformed_request	-	not_served	candidates	14	-
+e15	Read of host_records for the content	175	outcome: denied	-	-	-	11	-
+e16	Find of an alias the host named, no candidates	171	wiki: denied	0	-	-	13	-
+e17	a retention member in Find	300	refusal: malformed_request	-	unknown_member	(none)	12	-
+e18	candidate revision as an object of etag	290	refusal: malformed_request	-	wrong_type	candidates	13	-
+f01	version 1 binding, one pointer	276	host_records: complete, current	1	-	-	30	yes, 1 of 1
+f03	write of a pointer into memory	287	outcome: denied	-	-	-	26	-
+f04	write of a pointer into host_records	256	outcome: denied	-	-	-	13	-
+f05	Find for the written pointer	182	memory: complete, current	0	-	-	455	-
+g01	one CJK letter, field holds it	273	host_records: complete, current	0	-	-	32	-
+g02	CJK word of two letters	276	host_records: complete, current	1	-	-	18	yes, 1 of 1
+g03	Cyrillic word	300	host_records: complete, current	1	-	-	13	yes, 1 of 1
+g04	Latin word with an accent	270	host_records: complete, current	1	-	-	15	yes, 1 of 1
+g05	Latin word, capital in the field	276	host_records: complete, current	1	-	-	13	yes, 1 of 1
+g06	Cyrillic word, capital in the field	279	host_records: complete, current	1	-	-	19	yes, 1 of 1
+g07	digits	270	host_records: complete, current	1	-	-	15	yes, 1 of 1
+g08	an identifier with a hyphen	276	host_records: complete, current	1	-	-	11	yes, 1 of 1
+g09	part of a word	265	host_records: complete, current	1	-	-	14	yes, 1 of 1
+g10	a stop word alone	268	host_records: complete, current	1	-	-	14	yes, 1 of 1
+g11	an owner tag	282	host_records: complete, current	1	-	-	15	yes, 1 of 1
+g12	e-mail of an owner	293	host_records: complete, current	1	-	-	14	yes, 1 of 1
+h16-1	the 1,024 pointers at the bounds, deadline 1 ms	4784239	host_records: unavailable	0	-	-	13277	-
+h16-5	the 1,024 pointers at the bounds, deadline 5 ms	4784239	host_records: unavailable	0	-	-	9537	-
+h16-10	the 1,024 pointers at the bounds, deadline 10 ms	4784241	host_records: complete, current	32	-	-	5682	yes, 32 of 32
+h16-12	the 1,024 pointers at the bounds, deadline 12 ms	4784241	host_records: unavailable	0	-	-	13298	-
+h16-15	the 1,024 pointers at the bounds, deadline 15 ms	4784241	host_records: complete, current	32	-	-	5652	yes, 32 of 32
+h16-20	the 1,024 pointers at the bounds, deadline 20 ms	4784241	host_records: complete, current	32	-	-	5710	yes, 32 of 32
+h16-50	the 1,024 pointers at the bounds, deadline 50 ms	4784241	host_records: complete, current	32	-	-	13568	yes, 32 of 32
+h14-1	the 1,024 pointers of 120 bytes, deadline 1 ms	138234	host_records: unavailable	0	-	-	1608	-
+h14-2	the 1,024 pointers of 120 bytes, deadline 2 ms	138234	host_records: complete, current	11	-	-	1532	yes, 11 of 11
+h14-3	the 1,024 pointers of 120 bytes, deadline 3 ms	138234	host_records: complete, current	11	-	-	1516	yes, 11 of 11
+h14-5	the 1,024 pointers of 120 bytes, deadline 5 ms	138234	host_records: complete, current	11	-	-	1518	yes, 11 of 11
+m01	forty marked pointers	4863	memory: complete, current; host_records: complete, current	32	-	-	517	yes, 32 of 32

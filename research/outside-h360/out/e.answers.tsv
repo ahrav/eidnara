@@ -1,0 +1,19 @@
+bind	204	{"request_id":"b-1","version":2,"handle":"6e3efe9bb13ce981aea5b8b32e6744aec10063e446049b7f8eb65041d0a4c05e","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+e01 Find names memory alone, candidates for host_records	270	{"request_id":"e01","refusal":"malformed_request"}
+e02 candidate without its source member	252	{"request_id":"e02","refusal":"malformed_request"}
+e03 candidate that names memory	279	{"request_id":"e03","refusal":"malformed_request"}
+e04 candidate with a content member	312	{"request_id":"e04","refusal":"malformed_request"}
+e05 candidate with a url member	313	{"request_id":"e05","refusal":"malformed_request"}
+e06 candidates as an object keyed by key	246	{"request_id":"e06","refusal":"malformed_request"}
+e07 candidates outside find	276	{"refusal":"malformed_request"}
+e08 a wrong handle	276	{"request_id":"e08","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+e09 limit 33	277	{"request_id":"e09","refusal":"malformed_request"}
+e10 deadline 5001	276	{"request_id":"e10","refusal":"malformed_request"}
+e11 candidates null	197	{"request_id":"e11","refusal":"malformed_request"}
+e12 source written host-records	276	{"request_id":"e12","refusal":"malformed_request"}
+e13 source written hostRecords	274	{"request_id":"e13","refusal":"malformed_request"}
+e14 source named reference	270	{"request_id":"e14","refusal":"malformed_request"}
+e15 Read of host_records for the content	175	{"request_id":"e15","outcome":"denied"}
+e16 Find of an alias the host named, no candidates	171	{"request_id":"e16","results":[],"sources":[{"source":"wiki","outcome":"denied"}]}
+e17 a retention member in Find	300	{"request_id":"e17","refusal":"malformed_request"}
+e18 candidate revision as an object of etag	290	{"request_id":"e18","refusal":"malformed_request"}

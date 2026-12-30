@@ -1,0 +1,2 @@
+bind	175	{"request_id":"b-1","version":1,"handle":"9868047b94af2272fd5375a43122077ea38f0bb811ab002d5a47eadf6e189232","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+f01 version 1 binding, one pointer	276	{"request_id":"f01","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}

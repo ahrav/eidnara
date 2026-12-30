@@ -1,0 +1,13 @@
+bind	175	{"request_id":"b-1","version":2,"handle":"a53b346a3de4b4db551a85421a17f657a9ca654e1d77562ab20dfa82b8c92cac","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+g01 one CJK letter, field holds it	273	{"request_id":"g01","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g02 CJK word of two letters	276	{"request_id":"g02","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g03 Cyrillic word	300	{"request_id":"g03","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g04 Latin word with an accent	270	{"request_id":"g04","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g05 Latin word, capital in the field	276	{"request_id":"g05","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g06 Cyrillic word, capital in the field	279	{"request_id":"g06","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g07 digits	270	{"request_id":"g07","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g08 an identifier with a hyphen	276	{"request_id":"g08","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g09 part of a word	265	{"request_id":"g09","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g10 a stop word alone	268	{"request_id":"g10","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g11 an owner tag	282	{"request_id":"g11","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+g12 e-mail of an owner	293	{"request_id":"g12","results":[{"source":"host_records","key":"doc-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}

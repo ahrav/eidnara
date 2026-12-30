@@ -1,0 +1,6 @@
+# p02 pinned build, version 1, one pointer
+{"find":{"request_id":"p02","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# p03 pinned build, version 1, host_records with no candidates
+{"find":{"request_id":"p03","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000}}
+# p04 pinned build, empty candidates
+{"find":{"request_id":"p04","handle":"@H@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":2000,"candidates":[]}}

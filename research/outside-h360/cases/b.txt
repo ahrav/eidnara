@@ -1,0 +1,40 @@
+# b01 revision 0
+{"find":{"request_id":"b01","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":0,"fields":["harbor"]}]}}
+# b02 revision 2^53-1
+{"find":{"request_id":"b02","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":9007199254740991,"fields":["harbor"]}]}}
+# b03 revision 2^53
+{"find":{"request_id":"b03","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":9007199254740992,"fields":["harbor"]}]}}
+# b04 time in nanoseconds
+{"find":{"request_id":"b04","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1798655000000000000,"fields":["harbor"]}]}}
+# b05 time in microseconds
+{"find":{"request_id":"b05","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1798655000000000,"fields":["harbor"]}]}}
+# b06 ETag string
+{"find":{"request_id":"b06","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":"\"5d41402abc4b2a76b9719d911017c592\"","fields":["harbor"]}]}}
+# b07 commit hash string
+{"find":{"request_id":"b07","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":"9e3cff10a6cf0c49c3122eb37676d5d3390ab932","fields":["harbor"]}]}}
+# b08 version number as string
+{"find":{"request_id":"b08","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":"7","fields":["harbor"]}]}}
+# b09 float 7.0
+{"find":{"request_id":"b09","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":7.0,"fields":["harbor"]}]}}
+# b10 exponent 1e3
+{"find":{"request_id":"b10","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1e3,"fields":["harbor"]}]}}
+# b11 negative -1
+{"find":{"request_id":"b11","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":-1,"fields":["harbor"]}]}}
+# b12 minus zero
+{"find":{"request_id":"b12","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":-0,"fields":["harbor"]}]}}
+# b13 null
+{"find":{"request_id":"b13","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":null,"fields":["harbor"]}]}}
+# b14 RFC 3339 time string
+{"find":{"request_id":"b14","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":"2026-12-30T18:00:00Z","fields":["harbor"]}]}}
+# b15 leading zeros 007
+{"find":{"request_id":"b15","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":007,"fields":["harbor"]}]}}
+# b16 version id string (object store)
+{"find":{"request_id":"b16","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":"3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY+MTRCxf3vjVBH40Nr8X8gdRQBpUMLUo","fields":["harbor"]}]}}
+# b17 52 bits of a hash as integer
+{"find":{"request_id":"b17","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":3990013483294156,"fields":["harbor"]}]}}
+# b18 revision member missing
+{"find":{"request_id":"b18","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","fields":["harbor"]}]}}
+# b19 revision twice
+{"find":{"request_id":"b19","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"revision":2,"fields":["harbor"]}]}}
+# b20 one key at two revisions
+{"find":{"request_id":"b20","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor"]},{"source":"host_records","key":"doc-1","revision":2,"fields":["harbor"]}]}}

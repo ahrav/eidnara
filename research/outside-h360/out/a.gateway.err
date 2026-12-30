@@ -1,0 +1,10 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3132,"wait_us":270}
+{"event":"answered","request_id":"a1","outcome":"complete","duration_us":42,"wait_us":25}
+{"event":"answered","request_id":"a2","outcome":"complete","duration_us":701,"wait_us":34}
+{"event":"answered","request_id":"a3","outcome":"denied","duration_us":12,"wait_us":19}
+{"event":"answered","request_id":"a4","outcome":"complete","duration_us":13,"wait_us":19}
+{"event":"answered","request_id":"a5","outcome":"complete","duration_us":12,"wait_us":31}
+{"event":"answered","request_id":"a6","outcome":"complete","duration_us":15,"wait_us":13}
+{"event":"answered","request_id":"a7","outcome":"complete","duration_us":19,"wait_us":32}
+{"event":"answered","request_id":"a8","outcome":"complete","duration_us":15,"wait_us":10}
+{"event":"input_ended"}

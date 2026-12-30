@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2864,"wait_us":290}
+{"event":"answered","request_id":"f03","outcome":"denied","duration_us":26,"wait_us":31}
+{"event":"answered","request_id":"f04","outcome":"denied","duration_us":13,"wait_us":36}
+{"event":"answered","request_id":"f05","outcome":"complete","duration_us":455,"wait_us":20}
+{"event":"input_ended"}

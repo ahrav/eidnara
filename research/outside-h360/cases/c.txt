@@ -1,0 +1,38 @@
+# c01 key of 512 bytes
+{"find":{"request_id":"c01","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","revision":1,"fields":["harbor"]}]}}
+# c02 key of 513 bytes
+{"find":{"request_id":"c02","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","revision":1,"fields":["harbor"]}]}}
+# c03 a URL of 597 bytes
+{"find":{"request_id":"c03","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"https://wiki.example.test/spaces/PORT/pages/viewpage.action?pageId=123456789&qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq","revision":1,"fields":["harbor"]}]}}
+# c04 key of 256 two-byte letters (512 bytes)
+{"find":{"request_id":"c04","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","revision":1,"fields":["harbor"]}]}}
+# c05 key of 171 three-byte letters (513 bytes)
+{"find":{"request_id":"c05","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港港","revision":1,"fields":["harbor"]}]}}
+# c06 one name composed and decomposed
+{"find":{"request_id":"c06","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"caf\u00e9/menu","revision":1,"fields":["harbor"]},{"source":"host_records","key":"cafe\u0301/menu","revision":2,"fields":["harbor"]}]}}
+# c07 one key twice
+{"find":{"request_id":"c07","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor"]},{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor"]}]}}
+# c08 keys that differ in case
+{"find":{"request_id":"c08","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"Doc-1","revision":1,"fields":["harbor"]},{"source":"host_records","key":"doc-1","revision":2,"fields":["harbor"]}]}}
+# c09 empty key
+{"find":{"request_id":"c09","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"","revision":1,"fields":["harbor"]}]}}
+# c10 key that holds NUL
+{"find":{"request_id":"c10","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc\u0000-1","revision":1,"fields":["harbor"]}]}}
+# c11 key with line feed, tab, quote, backslash
+{"find":{"request_id":"c11","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"a\nb\tc\"d\\e","revision":1,"fields":["harbor"]}]}}
+# c12 key with outer spaces
+{"find":{"request_id":"c12","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":" doc-1 ","revision":1,"fields":["harbor"]}]}}
+# c13 key with a lone surrogate
+{"find":{"request_id":"c13","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc\ud800","revision":1,"fields":["harbor"]}]}}
+# c14 integer id as key
+{"find":{"request_id":"c14","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":12345,"revision":1,"fields":["harbor"]}]}}
+# c15 one key in two escapings
+{"find":{"request_id":"c15","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki\/12","revision":1,"fields":["harbor"]},{"source":"host_records","key":"wiki/12","revision":2,"fields":["harbor"]}]}}
+# c16 key of four-byte characters
+{"find":{"request_id":"c16","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"\ud83d\udea2 harbor","revision":1,"fields":["harbor"]}]}}
+# c17 key as object id+kind
+{"find":{"request_id":"c17","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":{"kind":"wiki","id":12},"revision":1,"fields":["harbor"]}]}}
+# c18 two kinds told apart by source names of the host (alias sources)
+{"find":{"request_id":"c18","handle":"@H@","query":"harbor","sources":["wiki","tickets"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"wiki","key":"12","revision":1,"fields":["harbor"]},{"source":"tickets","key":"12","revision":1,"fields":["harbor"]}]}}
+# c19 two kinds told apart in the key
+{"find":{"request_id":"c19","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki:12","revision":1,"fields":["harbor"]},{"source":"host_records","key":"tickets:12","revision":1,"fields":["harbor"]}]}}

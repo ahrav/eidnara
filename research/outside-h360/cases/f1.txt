@@ -1,0 +1,2 @@
+# f01 version 1 binding, one pointer
+{"find":{"request_id":"f01","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}

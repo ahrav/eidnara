@@ -1,0 +1,12 @@
+three pointers in order
+  reply of Client::find: {"request_id":"c2","results":[{"source":"host_records","key":"tickets/T-88","revision":40},{"source":"host_records","key":"wiki/12","revision":7}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+  request_fault of the line: none
+the second pointer's key holds 513 bytes
+  reply of Client::find: {"request_id":"c3","refusal":"malformed_request"}
+  request_fault of the line: {"what":"out_of_range","member":"candidates"}
+the second pointer's revision is 2^53
+  reply of Client::find: {"request_id":"c4","refusal":"malformed_request"}
+  request_fault of the line: {"what":"out_of_range","member":"candidates"}
+the first and the third pointer share a key
+  reply of Client::find: {"request_id":"c5","refusal":"malformed_request"}
+  request_fault of the line: {"what":"out_of_range","member":"candidates"}

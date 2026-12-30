@@ -1,0 +1,9 @@
+bind	175	{"request_id":"b-1","version":2,"handle":"e36f42239866847589a5f55871e1e93452274c661da1e6447bd076658749abdc","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+a1 three pointers, plain	493	{"request_id":"a1","results":[{"source":"host_records","key":"tickets/T-88","revision":40},{"source":"host_records","key":"wiki/12","revision":7}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+a2 same, memory beside	316	{"request_id":"a2","results":[{"source":"host_records","key":"wiki/12","revision":7}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"}]}
+a3 read of a returned pointer	176	{"request_id":"a3","outcome":"denied"}
+a4 no candidates member	178	{"request_id":"a4","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+a5 empty candidates	194	{"request_id":"a5","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+a6 pointer with no metadata (fields empty), query has a term	260	{"request_id":"a6","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+a7 pointer with no metadata, empty query	333	{"request_id":"a7","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+a8 term only in the key, not in fields	266	{"request_id":"a8","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}

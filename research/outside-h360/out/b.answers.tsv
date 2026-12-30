@@ -1,0 +1,21 @@
+bind	175	{"request_id":"b-1","version":2,"handle":"12e371218aa71e63768d286acb817fcf215df11aab48bfa7abc6eca5ba78d5c3","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+b01 revision 0	267	{"request_id":"b01","results":[{"source":"host_records","key":"doc-1","revision":0}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+b02 revision 2^53-1	282	{"request_id":"b02","results":[{"source":"host_records","key":"doc-1","revision":9007199254740991}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+b03 revision 2^53	282	{"request_id":"b03","refusal":"malformed_request"}
+b04 time in nanoseconds	285	{"request_id":"b04","refusal":"malformed_request"}
+b05 time in microseconds	282	{"request_id":"b05","results":[{"source":"host_records","key":"doc-1","revision":1798655000000000}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+b06 ETag string	304	{"request_id":"b06","refusal":"malformed_request"}
+b07 commit hash string	308	{"request_id":"b07","refusal":"malformed_request"}
+b08 version number as string	269	{"request_id":"b08","refusal":"malformed_request"}
+b09 float 7.0	269	{"request_id":"b09","refusal":"malformed_request"}
+b10 exponent 1e3	269	{"request_id":"b10","refusal":"malformed_request"}
+b11 negative -1	268	{"request_id":"b11","refusal":"malformed_request"}
+b12 minus zero	268	{"request_id":"b12","refusal":"malformed_request"}
+b13 null	270	{"request_id":"b13","refusal":"malformed_request"}
+b14 RFC 3339 time string	288	{"request_id":"b14","refusal":"malformed_request"}
+b15 leading zeros 007	269	{"refusal":"malformed_request"}
+b16 version id string (object store)	332	{"request_id":"b16","refusal":"malformed_request"}
+b17 52 bits of a hash as integer	282	{"request_id":"b17","results":[{"source":"host_records","key":"doc-1","revision":3990013483294156}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+b18 revision member missing	254	{"request_id":"b18","refusal":"malformed_request"}
+b19 revision twice	280	{"request_id":"b19","refusal":"malformed_request"}
+b20 one key at two revisions	340	{"request_id":"b20","refusal":"malformed_request"}

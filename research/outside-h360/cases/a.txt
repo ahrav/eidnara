@@ -1,0 +1,16 @@
+# a1 three pointers, plain
+{"find":{"request_id":"a1","handle":"@H@","query":"harbor schedule","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule","owner: port office"]},{"source":"host_records","key":"wiki/13","revision":1,"fields":["lighthouse keys"]},{"source":"host_records","key":"tickets/T-88","revision":40,"fields":["harbor crane schedule slips"]}]}}
+# a2 same, memory beside
+{"find":{"request_id":"a2","handle":"@H@","query":"harbor schedule","sources":["memory","host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule","owner: port office"]}]}}
+# a3 read of a returned pointer
+{"read":{"request_id":"a3","handle":"@H@","source":"host_records","key":"wiki/12","revision":7,"deadline_ms":500}}
+# a4 no candidates member
+{"find":{"request_id":"a4","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000}}
+# a5 empty candidates
+{"find":{"request_id":"a5","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[]}}
+# a6 pointer with no metadata (fields empty), query has a term
+{"find":{"request_id":"a6","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":[]}]}}
+# a7 pointer with no metadata, empty query
+{"find":{"request_id":"a7","handle":"@H@","query":"","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":[]},{"source":"host_records","key":"wiki/13","revision":1,"fields":["lighthouse"]}]}}
+# a8 term only in the key, not in fields
+{"find":{"request_id":"a8","handle":"@H@","query":"wiki","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor"]}]}}

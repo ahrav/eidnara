@@ -1,0 +1,24 @@
+# g01 one CJK letter, field holds it
+{"find":{"request_id":"g01","handle":"@H@","query":"港","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["港口时间表"]}]}}
+# g02 CJK word of two letters
+{"find":{"request_id":"g02","handle":"@H@","query":"港口","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["港口时间表"]}]}}
+# g03 Cyrillic word
+{"find":{"request_id":"g03","handle":"@H@","query":"гавань","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["расписание гавань"]}]}}
+# g04 Latin word with an accent
+{"find":{"request_id":"g04","handle":"@H@","query":"café","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["café menu"]}]}}
+# g05 Latin word, capital in the field
+{"find":{"request_id":"g05","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["HARBOR Schedule"]}]}}
+# g06 Cyrillic word, capital in the field
+{"find":{"request_id":"g06","handle":"@H@","query":"гавань","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["ГАВАНЬ"]}]}}
+# g07 digits
+{"find":{"request_id":"g07","handle":"@H@","query":"2026","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["report 2026"]}]}}
+# g08 an identifier with a hyphen
+{"find":{"request_id":"g08","handle":"@H@","query":"T-88","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["ticket T-88 crane"]}]}}
+# g09 part of a word
+{"find":{"request_id":"g09","handle":"@H@","query":"arbo","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor"]}]}}
+# g10 a stop word alone
+{"find":{"request_id":"g10","handle":"@H@","query":"the","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["the harbor"]}]}}
+# g11 an owner tag
+{"find":{"request_id":"g11","handle":"@H@","query":"owner:port","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["owner:port office"]}]}}
+# g12 e-mail of an owner
+{"find":{"request_id":"g12","handle":"@H@","query":"ana@example.test","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["owner ana@example.test"]}]}}

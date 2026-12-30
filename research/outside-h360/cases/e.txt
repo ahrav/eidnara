@@ -1,0 +1,36 @@
+# e01 Find names memory alone, candidates for host_records
+{"find":{"request_id":"e01","handle":"@H@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e02 candidate without its source member
+{"find":{"request_id":"e02","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e03 candidate that names memory
+{"find":{"request_id":"e03","handle":"@H@","query":"harbor","sources":["memory","host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"memory","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e04 candidate with a content member
+{"find":{"request_id":"e04","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"],"content":"the harbor opens at six"}]}}
+# e05 candidate with a url member
+{"find":{"request_id":"e05","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"],"url":"https://wiki.example.test/12"}]}}
+# e06 candidates as an object keyed by key
+{"find":{"request_id":"e06","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":{"doc-1":{"revision":1,"fields":["harbor schedule"]}}}}
+# e07 candidates outside find
+{"find":{"request_id":"e07","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000},"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}
+# e08 a wrong handle
+{"find":{"request_id":"e08","handle":"0000000000000000000000000000000000000000000000000000000000000000","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e09 limit 33
+{"find":{"request_id":"e09","handle":"@H@","query":"harbor","sources":["host_records"],"limit":33,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e10 deadline 5001
+{"find":{"request_id":"e10","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":5001,"candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e11 candidates null
+{"find":{"request_id":"e11","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":null}}
+# e12 source written host-records
+{"find":{"request_id":"e12","handle":"@H@","query":"harbor","sources":["host-records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host-records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e13 source written hostRecords
+{"find":{"request_id":"e13","handle":"@H@","query":"harbor","sources":["hostRecords"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"hostRecords","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e14 source named reference
+{"find":{"request_id":"e14","handle":"@H@","query":"harbor","sources":["reference"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"reference","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e15 Read of host_records for the content
+{"read":{"request_id":"e15","handle":"@H@","source":"host_records","key":"doc-1","revision":1,"deadline_ms":500}}
+# e16 Find of an alias the host named, no candidates
+{"find":{"request_id":"e16","handle":"@H@","query":"harbor","sources":["wiki"],"limit":5,"deadline_ms":2000}}
+# e17 a retention member in Find
+{"find":{"request_id":"e17","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"retention":"reference","candidates":[{"source":"host_records","key":"doc-1","revision":1,"fields":["harbor schedule"]}]}}
+# e18 candidate revision as an object of etag
+{"find":{"request_id":"e18","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"doc-1","revision":{"etag":"5d41"},"fields":["harbor schedule"]}]}}

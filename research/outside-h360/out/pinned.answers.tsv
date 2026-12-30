@@ -1,0 +1,4 @@
+bind	177	{"request_id":"b-1","version":1,"handle":"2ba66ee1149fc3b6741b3300211364fbcdec6f2e26530e1d2b2fdd93390744b5","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+p02 pinned build, version 1, one pointer	276	{"request_id":"p02","refusal":"malformed_request"}
+p03 pinned build, version 1, host_records with no candidates	179	{"request_id":"p03","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+p04 pinned build, empty candidates	189	{"request_id":"p04","refusal":"malformed_request"}

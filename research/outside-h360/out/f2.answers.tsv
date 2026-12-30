@@ -1,0 +1,4 @@
+bind	183	{"request_id":"b-1","version":2,"handle":"27e74291b884f086af66207137249efa34273d4fcd1e7eddc5bc49f26506c0a0","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+f03 write of a pointer into memory	287	{"request_id":"f03","outcome":"denied"}
+f04 write of a pointer into host_records	256	{"request_id":"f04","outcome":"denied"}
+f05 Find for the written pointer	182	{"request_id":"f05","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

@@ -1,0 +1,6 @@
+# f03 write of a pointer into memory
+{"write":{"request_id":"f03","handle":"@H@","source":"memory","write_id":"w-1","deadline_ms":5000,"put":{"content":{"category":"REFERENCE","summary":"wiki/12 revision 7: harbor schedule; owner: port office","rationale":""}}}}
+# f04 write of a pointer into host_records
+{"write":{"request_id":"f04","handle":"@H@","source":"host_records","write_id":"w-2","deadline_ms":5000,"put":{"content":{"category":"REFERENCE","summary":"wiki/12 revision 7","rationale":""}}}}
+# f05 Find for the written pointer
+{"find":{"request_id":"f05","handle":"@H@","query":"harbor schedule","sources":["memory"],"limit":5,"deadline_ms":5000}}

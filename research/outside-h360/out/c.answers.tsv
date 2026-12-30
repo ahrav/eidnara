@@ -1,0 +1,20 @@
+bind	204	{"request_id":"b-1","version":2,"handle":"fd0a4f8b2ca70c77a6359c77757107951dc0071235992b770926241df15cca50","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+c01 key of 512 bytes	774	{"request_id":"c01","results":[{"source":"host_records","key":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+c02 key of 513 bytes	775	{"request_id":"c02","refusal":"malformed_request"}
+c03 a URL of 597 bytes	859	{"request_id":"c03","refusal":"malformed_request"}
+c04 key of 256 two-byte letters (512 bytes)	774	{"request_id":"c04","results":[{"source":"host_records","key":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+c05 key of 171 three-byte letters (513 bytes)	775	{"request_id":"c05","refusal":"malformed_request"}
+c06 one name composed and decomposed	359	{"request_id":"c06","results":[{"source":"host_records","key":"café/menu","revision":2},{"source":"host_records","key":"café/menu","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+c07 one key twice	340	{"request_id":"c07","refusal":"malformed_request"}
+c08 keys that differ in case	340	{"request_id":"c08","results":[{"source":"host_records","key":"Doc-1","revision":1},{"source":"host_records","key":"doc-1","revision":2}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+c09 empty key	262	{"request_id":"c09","refusal":"malformed_request"}
+c10 key that holds NUL	273	{"request_id":"c10","results":[{"source":"host_records","key":"doc\u0000-1","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+c11 key with line feed, tab, quote, backslash	275	{"request_id":"c11","results":[{"source":"host_records","key":"a\nb\tc\"d\\e","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+c12 key with outer spaces	269	{"request_id":"c12","results":[{"source":"host_records","key":" doc-1 ","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+c13 key with a lone surrogate	271	{"request_id":"c13","refusal":"malformed_request"}
+c14 integer id as key	265	{"request_id":"c14","refusal":"malformed_request"}
+c15 one key in two escapings	345	{"request_id":"c15","refusal":"malformed_request"}
+c16 key of four-byte characters	281	{"request_id":"c16","results":[{"source":"host_records","key":"🚢 harbor","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+c17 key as object id+kind	283	{"request_id":"c17","refusal":"malformed_request"}
+c18 two kinds told apart by source names of the host (alias sources)	323	{"request_id":"c18","refusal":"malformed_request"}
+c19 two kinds told apart in the key	347	{"request_id":"c19","results":[{"source":"host_records","key":"tickets:12","revision":1},{"source":"host_records","key":"wiki:12","revision":1}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
