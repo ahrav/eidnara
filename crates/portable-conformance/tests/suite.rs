@@ -2862,10 +2862,15 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
     // scan: at the copy's revision beside `stale` it is still no result. A run that lets the copy answer for a memory
     // the binding may no longer see passes the stub. The two joined Finds state nothing of their answer, and the stub
     // lists the source that a hide needs.
-    for gone in ["retire", "hide"] {
+    for gone in [
+        r#"{"retire": {"memory": "m"}}"#,
+        r#"{"hide": {"memory": "m"}}"#,
+        r#"{"erase": {"memory": "m"}}"#,
+        r#"{"delete": {"workspace": "a"}}"#,
+    ] {
         let finds = find_of("g", r#"["memory"]"#, 5, r#""name": "x", "expect": {}"#)
             + &find_of("g", r#"["memory"]"#, 5, r#""expect": {"equal_to": "x"}"#);
-        let steps = format!(r#", {BIND}, {BEHIND}, {{"{gone}": {{"memory": "m"}}}}{finds}"#);
+        let steps = format!(r#", {BIND}, {BEHIND}, {gone}{finds}"#);
         let case = needs_find(&with_memory(&steps), "memory");
         assert_eq!(alone(&mut Stub::new(cautioned), &case), CaseResult::Pass);
         let mut stub = Stub::new(cautioned);
@@ -2878,6 +2883,30 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
         let (pairs, reports) = answered(&stub);
         assert_eq!(pairs, [pair(&stub, "memory", 0, 0)]);
         assert_eq!(reports, [searched("memory", false, Freshness::Stale)]);
+    }
+}
+
+#[test]
+fn an_erase_or_a_delete_that_the_provider_fails_or_answers_with_a_pair_fails_its_case_at_that_step()
+{
+    for (act, step) in [
+        ("erase", r#"{"erase": {"memory": "m"}}"#),
+        ("delete", r#"{"delete": {"workspace": "a"}}"#),
+    ] {
+        let read = r#"{"read": {"gateway": "g", "source": "memory", "key": {"latest": "m"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}"#;
+        let case = with_memory(&format!(", {step}, {BIND}, {read}"));
+        assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
+        let (mut fails, mut stores) = (Stub::new(memory_only), Stub::new(memory_only));
+        fails.fails = Some(act);
+        stores.fault = Some(Fault::StoresAtAnAct);
+        let broke = format!("the stub's {act} broke");
+        for (mut stub, words) in [(fails, &*broke), (stores, "stored a memory at an erase")] {
+            let result = alone(&mut stub, &case);
+            assert!(
+                matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+                "{result:?}"
+            );
+        }
     }
 }
 
@@ -3136,10 +3165,17 @@ fn version_2_case(file: &str) -> Case {
 #[test]
 fn a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_served() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    // Each of these two binds version 1 first, and lacks a capability there.
-    let lacks_a_capability = ["words-on-version-1", "candidates-under-both-versions"];
-    let lacks_a_capability = lacks_a_capability.map(|file| version_2_case(file).name);
-    cases.retain(|case| !lacks_a_capability.contains(&case.name));
+    // Four files are left out, each for a reason. The first two bind version 1 first and lack a capability there, so they are
+    // not served for that. The last two bind version 1 alone and need no other, for an operator's delete and erase. The
+    // count makes one more such file a decision.
+    let of_version_1 = [
+        "words-on-version-1",
+        "candidates-under-both-versions",
+        "deleted-beside-a-workspace",
+        "erased-behind-a-restart",
+    ];
+    let of_version_1 = of_version_1.map(|file| version_2_case(file).name);
+    cases.retain(|case| !of_version_1.contains(&case.name));
     assert_eq!(cases.len(), 68);
     for order in ["the files' order", "its reverse"] {
         let unserved: Vec<Value> = (cases.iter())

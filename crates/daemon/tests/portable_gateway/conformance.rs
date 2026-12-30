@@ -24,10 +24,10 @@ use portable_contract::{
     ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
-    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStanding, SeedStatement, Written,
-    seed_as, unmapped_root,
+    Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, RecordErase, SeedError, SeedMemory,
+    SeedStanding, SeedStatement, Written, seed_as, unmapped_root,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::label::disposition;
 use super::sequences::{Rng, sent};
@@ -42,6 +42,9 @@ use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 /// The principal and host session of a seeded statement that names no author; one that names its author binds as it. Every
 /// principal of a workspace reads what a statement with no author writes.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
+
+/// Who orders each erase and each delete.
+const OPERATOR: &str = "conformance-operator";
 
 /// The principal a statement binds as, which writes it.
 fn writer(author: Option<&String>) -> &str {
@@ -129,6 +132,14 @@ struct Held {
     _root: tempfile::TempDir,
 }
 
+impl Held {
+    /// Ends the daemon, which has not ended by itself: a crash ahead of an outage that a case states is none.
+    fn kill(&mut self) {
+        let ended = self.fixture.kill();
+        assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
+    }
+}
+
 /// The provider over the gateway library.
 pub(super) struct Library {
     runtime: tokio::runtime::Runtime,
@@ -187,6 +198,23 @@ async fn connected(connection_file: &Path) -> Result<host_runtime::Client, Provi
     answer.map_err(|error| failed("a plugin's connection", error))
 }
 
+/// An operator's `act`, sent again for up to ten seconds while it is `pending` for a cause that a repeat can clear, or
+/// refused at a connect as [`admitted`] says of a seed. Every other answer but `done` is the error.
+async fn whole(
+    act: impl AsyncFnMut() -> Result<Value, String>,
+) -> Result<Option<Stored>, ProviderError> {
+    let again = |answer: &Result<Value, String>| match answer {
+        Ok(answer) => answer["state"] == "pending" && answer["cause"] != "search_projection",
+        Err(line) => ["daemon_busy", "daemon_unreachable"]
+            .iter()
+            .any(|word| line.contains(word)),
+    };
+    match repeated(act, again).await {
+        Ok(answer) if answer["state"] == "done" => Ok(None),
+        answer => Err(failed("an operator's act", answer)),
+    }
+}
+
 impl Library {
     pub(super) fn new() -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -242,18 +270,15 @@ impl Library {
         held.expect("the store's daemon").fixture.pid()
     }
 
-    /// Ends every gateway of the open store and kills its daemon, and starts another daemon on the state it left.
-    /// The store is one that no statement made unavailable, and its daemon has not ended by itself.
+    /// Starts another daemon on the state that the open store's daemon left. It kills that daemon first, unless a statement
+    /// that made the store unavailable did. Each gateway stands across it.
     pub(super) fn restart(&mut self) {
-        let (runtime, store) = self.standing();
+        let (runtime, store) = self.parts().expect("a store is open");
         let held = store.daemon.as_mut().expect("the store's daemon");
-        let gateways = std::mem::take(&mut store.gateways);
+        if !std::mem::take(&mut store.killed) {
+            held.kill();
+        }
         runtime.block_on(async {
-            for (_, gateway) in gateways {
-                gateway.close().await;
-            }
-            let ended = held.fixture.kill();
-            assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
             let config_home = held.scratch.path().join("config-home");
             held.fixture = open_stores(held.state.path(), &config_home).await.0;
         });
@@ -473,6 +498,36 @@ impl Provider for Library {
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
+            Statement::Erase { key, revision } => {
+                let kept = store.kept(key, *revision)?;
+                let stated = &store.workspaces[&kept.workspace];
+                let erase = RecordErase {
+                    workspace: kept.workspace.clone(),
+                    directory: (stated.directory.clone()).filter(|_| stated.existing_project),
+                    key: key.clone(),
+                    operator: OPERATOR.to_owned(),
+                    principal: None,
+                };
+                runtime.block_on(whole(async || erase.send(&config).await))
+            }
+            Statement::Delete { workspace } => {
+                let stated = store.workspaces.get(workspace);
+                if stated.is_none_or(|stated| stated.existing_project) {
+                    let refused = "a delete of no stated workspace, or of an existing project";
+                    return Err(ProviderError(refused.to_owned()));
+                }
+                let delete = MemoryOrder {
+                    act: MemoryAct::Delete,
+                    workspace: workspace.clone(),
+                    directory: None,
+                    operator: OPERATOR.to_owned(),
+                };
+                // A delete's line is the member `erase` as the daemon sent it, which is what an erase returns.
+                runtime.block_on(whole(async || {
+                    let (erase, _) = delete.send(&config).await?;
+                    Ok(serde_json::to_value(erase).expect("a delete's line is JSON"))
+                }))
+            }
             // The seeding function states no caution, so this goes as a disposition operation of `kernel.commit` through
             // a plugin's route at the workspace's root. The library's Bind lists no Find on the cautioned source, so the
             // suite sends neither this statement nor a hide; the lane of draws sends this one, each under a key of its own.
@@ -523,8 +578,8 @@ impl Provider for Library {
                     return Err(ProviderError("another store holds the daemon".to_owned()));
                 };
                 if !store.killed {
-                    held.fixture.kill();
                     store.killed = true;
+                    held.kill();
                 }
                 Ok(())
             }
@@ -863,7 +918,7 @@ fn one_find_over_the_six_scopes_passes_through_the_library() {
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
-/// leaves its daemon in place, which passes every case file.
+/// leaves its daemon in place, which passes every case file but the two of a return from an outage.
 #[test]
 fn a_restart_of_the_store_starts_another_daemon() {
     let mut library = Library::new();
@@ -871,6 +926,118 @@ fn a_restart_of_the_store_starts_another_daemon() {
     let ended = library.daemon_pid();
     (library.set_store(&StoreState::Restarted)).expect("the store comes back");
     assert_ne!(library.daemon_pid(), ended);
+}
+
+/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
+/// the crash for the outage. The daemon ends by another signal than the provider's, and is seen ended ahead of the statement.
+#[test]
+#[should_panic(expected = "the daemon ended by itself")]
+fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let pid = library.daemon_pid();
+    let held = library.standing().1.daemon.as_mut();
+    held.expect("the store's daemon").fixture.signal_term();
+    let ended = || {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("it is not reaped");
+        (stat.rsplit_once(')')).is_some_and(|(_, state)| state.starts_with(" Z"))
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !ended() {
+        assert!(Instant::now() < deadline, "the daemon runs on");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = library.set_store(&StoreState::Unavailable);
+}
+
+/// Rejects a repeat at a refusal that no repeat clears, at `search_projection` or at an answer with no state, and one that
+/// takes the first `pending` for the end.
+#[tokio::test]
+async fn an_operators_act_is_sent_again_at_a_pending_and_at_a_busy_daemon_alone() {
+    let pending = |cause: &str| Ok(json!({"state": "pending", "cause": cause, "joined": []}));
+    let refused = |word: &str| Err(format!("erase refused with {word}; nothing was written"));
+    for (first, sends) in [
+        (pending("claim_artifacts"), 2),
+        (refused("daemon_busy"), 2),
+        (pending("search_projection"), 1),
+        (refused("not_found"), 1),
+        (Ok(Value::Null), 1),
+    ] {
+        let mut answers = vec![Ok(json!({"state": "done", "joined": []})), first.clone()];
+        let ended = whole(async || answers.pop().expect("an answer")).await;
+        assert_eq!(
+            (ended.is_ok(), 2 - answers.len()),
+            (sends == 2, sends),
+            "{first:?}"
+        );
+    }
+}
+
+/// Find and Read answer behind an erase and a delete as behind a retirement, so the commits of the daemon's store tell
+/// them apart. Rejects a provider that seeds a retirement in the place of either act. A delete of an existing project and one
+/// of a workspace that no statement names are refused.
+#[test]
+fn the_library_s_erase_and_delete_are_an_operator_s_commits() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let mut acts = Vec::new();
+    for workspace in ["erased", "deleted"] {
+        let stated = Statement::workspace(workspace);
+        library.seed(&stated).expect("a workspace");
+        let memory = Memory {
+            content: MemoryContent {
+                category: "DECISION".to_owned(),
+                summary: "a memory that an operator takes".to_owned(),
+                rationale: String::new(),
+            },
+            writer: "assistant".to_owned(),
+            lineage: "test".to_owned(),
+            author: None,
+            own: false,
+        };
+        let workspace = workspace.to_owned();
+        let put = Statement::Put {
+            workspace: workspace.clone(),
+            memory,
+        };
+        let Stored { key, revision } = library.seed(&put).expect("a put").expect("a pair");
+        acts.push(if workspace == "erased" {
+            Statement::Erase { key, revision }
+        } else {
+            Statement::Delete { workspace }
+        });
+    }
+    for act in &acts {
+        library.seed(act).expect("the act is done");
+    }
+    let mapped = Statement::Workspace {
+        workspace: "mapped".to_owned(),
+        directory: Some("/made-up/p".to_owned()),
+        existing_project: true,
+        resolves: false,
+        has_repository: true,
+    };
+    library.seed(&mapped).expect("a workspace");
+    for workspace in ["mapped", "unstated"] {
+        let workspace = workspace.to_owned();
+        let refused = library.seed(&Statement::Delete { workspace });
+        assert!(refused.is_err_and(|error| error.0.contains("no stated workspace")));
+    }
+    let held = library.standing().1.daemon.as_ref();
+    let root = held.expect("the store's daemon").fixture.root();
+    let store = rusqlite::Connection::open_with_flags(
+        root.join("eidnara/context/kernel/kernel.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    );
+    let store = store.expect("the kernel's store opens");
+    let sql = "SELECT cause FROM commit_log WHERE actor = 'operator' ORDER BY commit_seq";
+    let mut commits = store.prepare(sql).expect("the commits are read");
+    let causes = commits.query_map([], |row| row.get::<_, String>(0));
+    let causes: Vec<String> = causes.and_then(Iterator::collect).expect("the causes");
+    assert_eq!(
+        causes,
+        ["workspace_erase_record", "workspace_delete_memory"]
+    );
 }
 
 /// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored

@@ -619,6 +619,8 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     handler.capture_changed_ms.store(edited, SeqCst);
     let second = said("second", Some(morning + 22));
     assert_eq!(offer(&handler, &[second]).await, accepted(0));
+    // What is passed over is not named either where the queue holds it.
+    assert_eq!(offer(&handler, &before[..1]).await, accepted(0));
 
     let mut replies = [
         capture_ingress("reply-late", "assistant", "Use port 4321.", 1),
@@ -862,7 +864,7 @@ pub(super) async fn settled(handler: &HandlerCore) {
 }
 
 /// Has the looks of `handler` at the user's file go without an answer while the switch that this gives says so.
-fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
+pub(super) fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
     let holds = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let (file, is_held) = (core.capture_consent.clone(), Arc::clone(&holds));

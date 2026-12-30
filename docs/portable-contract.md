@@ -1289,6 +1289,14 @@ A client keeps these rules whatever the provider does:
   result that names the same source, key and revision, with that result's own label: it says what the pair names
   and not that the pair is still current, so it is no `content` answer of a Read and no confirmation where the
   caller's action for a word asks for a Read.
+- For a task that will start again, the host may keep the source, key and revision of a memory the task used, with the
+  query that found it, without keeping the record's text for use on the next binding. The rule on what the host holds
+  under an ended source goes ahead of this one. Where the task starts again on a new gateway, the host binds anew, so
+  that the source reaches the same memory for the same principal, and, before using a memory from a saved pair, sends
+  a Read of that pair for its source and follows `changed` as above. On `missing`, it drops the key for that source;
+  on `content` with the label `outdated`, it treats the record as history. If it still needs the current fact, it may
+  send a Find with the saved query. It reads any replacement it means to use and follows the caller's action for any
+  label on the content it receives.
 
 ## Evolution
 
@@ -1875,6 +1883,9 @@ says so.
 - In place of the release 1 integrations' offer of the typed command line, the native integrations offer the words
   behind a name they recognize as described in section 7.9 of the host wire protocol; this is no proof of who typed a
   captured memory.
+- Automatic memory capture can write a record from a message the user typed only after it accepts an extraction answer
+  for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
+  reports that a message is waiting to be read for memory.
 
 ## Deployment
 
@@ -1949,18 +1960,17 @@ says so.
   every revision with them. The command reaches the records of scope `workspace`, and where `--principal` names a
   principal, as its host names it in Bind, the records kept for that principal too. For the key of a record kept for a
   principal that the command does not name, it answers as for a key that no record has, and the text stands.
-  `done` means that this call's checkpoint was not
-  held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
-  belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
-  that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
-  erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
-  `claim_artifacts` if the artifact check fails or a retirement behind the erase's own commit failed, and
-  `write_ahead_log` otherwise. A repeat of the same request under
-  the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
-  further commit of the request and checks again. On a build whose host wire overwrites the address and byte length of
-  retired evidence, the operator's `done` and `pending` follow Sections
-  7.16 and 7.17 of the host wire protocol, including the address overwrite, its waits and the limits of what `done`
-  says; neither word is a portable answer.
+  `done` means that this call's checkpoint was not held back, the Kernel's write-ahead log is empty, the daemon can
+  tell that every search projection file under the data root was built from Kernel state at or after the erase
+  commit, no registered claim consumer of the daemon has yet to pass that commit, and no artifact that the daemon
+  published from the record still stands, unless other live evidence names the same bytes. If any of those checks
+  fails or a retirement behind the erase's own commit failed, the erase result is `pending`, with the first cause
+  that applies: `search_projection` for the projection check, `claim_artifacts` for the claim consumer or artifact
+  check or that retirement, and `write_ahead_log` otherwise. A repeat of the same request under the same operation
+  key, with the same `--principal` as the first, or with none where the first had none, makes no further commit of
+  the request and checks again. On a build whose host wire overwrites the address and byte length of retired
+  evidence, the operator's `done` and `pending` follow Sections 7.16 and 7.17 of the host wire protocol, including
+  the address overwrite, its waits and the limits of what `done` says; neither word is a portable answer.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
@@ -1989,9 +1999,22 @@ says so.
 - On builds that support it, the user's own configuration file can name tools of a harness whose results the daemon
   does not keep, as the README's section [Configuration](../README.md#configuration) describes. This is no part of
   the contract, and no request or answer of it names such a tool. The daemon writes neither the text of such a result
-  nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte
-  count of the result, and it keeps the call with its arguments as it keeps any call. What it stored before the tool
-  was named stays, and the harness's own transcript is outside the store.
+  nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte count
+  of the result, and it keeps the call with its arguments as it keeps any call, unless the call is part of a transient
+  answer. A transient answer is what the model says or calls in the first step that answers such a result, not every
+  step of the message that holds it; where the provider runs the tool within that step, the answer starts behind the
+  result. A step that breaks off while the result waits is withheld too, but does not answer it. What it stored before
+  the tool was named stays, and the harness's own transcript is outside the store. The daemon writes neither the content
+  of a transient answer, including reasoning and call arguments, nor a digest of that content under the data root, into
+  a log or into a temporary file; it can keep the answer's size and which tools it called. The exception is a memory or
+  note write that a call of the answer makes where Section 7.21 of the host wire protocol does not have the daemon
+  refuse it, as while no committed pass has shown the daemon the result, or behind a committed window that later
+  messages followed: the daemon can take that write, and it then stores what the call wrote, and of a memory write a
+  digest too, as it does for any such write. An answer that first reaches the daemon in a window that no longer holds
+  the result can be kept as any message is. A later message, a later tool call or a summary of the harness's own that
+  repeats the content is kept as any text is if it is not itself withheld, but for the result of a to-do call in the
+  transient answer or of its call of a tool named `question`: such a result can repeat what the call was given, and it
+  is withheld with the answer.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
@@ -2017,7 +2040,7 @@ says so.
   that those records cited; it leaves other observations, every other source retained by source capture, and the records
   of which memories a session was served.
   It stops no writer: a write that lands behind it is
-  stored as any first write, a message that is captured behind it becomes a record as any other, and a `kernel.commit`
+  stored as any first write, a message that is captured behind it can become a record as any other, and a `kernel.commit`
   repeated under an operation key that was used before the delete stores no record: where the delete or another erase
   overwrote the text of a revision that the commit wrote, or folded another record into, it is refused as a reused key,
   and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.

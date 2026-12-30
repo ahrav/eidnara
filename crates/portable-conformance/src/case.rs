@@ -32,8 +32,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::provider::{
-    BIND_FIELDS, Caution, FIND_FIELDS, OWN_WITHOUT_AUTHOR, READ_FIELDS, Sent, SentCapture,
-    StoreState,
+    BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
+    READ_FIELDS, Sent, SentCapture, StoreState,
 };
 use crate::suite::{REQUEST_IDS, unleased};
 
@@ -224,6 +224,8 @@ pub enum Step {
     Put(PutStatement),
     Correct(CorrectStatement),
     Retire(RetireStatement),
+    Erase(EraseStatement),
+    Delete(DeleteStatement),
     Caution(CautionStatement),
     Hide(HideStatement),
     Store(StoreState),
@@ -292,9 +294,29 @@ pub struct RetireStatement {
     pub memory: String,
 }
 
+/// An operator's erase of one memory, held as its retirement is. It names no principal, so a memory that is a principal's
+/// `own` is refused. The loader takes it beside a bound gateway; a case for a real build closes each one ahead of it, since
+/// beside a reader of its store that build's erase can stay `pending`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EraseStatement {
+    pub memory: String,
+}
+
+/// An operator's delete of the memory of one workspace, held as the retirement of each live memory put in it, a
+/// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
+/// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase. Behind it
+/// no `again` sends a `write` of one of its memories: the contract refuses a `put` or a `correct` with `write_id_reused`
+/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work`, or end a lease.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteStatement {
+    pub workspace: String,
+}
+
 /// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
-/// was put, is neither retired nor hidden, and stands behind the Bind that classes the case and ahead of the loss
-/// of the store. A memory that joined Finds both hold carries one label in both, so a caution of it between them is
+/// was put, is neither retired nor hidden, and stands behind the Bind that classes the case and at a store that is not
+/// lost. A memory that joined Finds both hold carries one label in both, so a caution of it between them is
 /// refused; and a caution, a hide, a retirement or a correction between two joined Finds that read a row, of a memory a
 /// joined binding reaches that neither names, is refused unless the shorter answer's count names every memory it finds,
 /// holds only memories that a sibling or the longer answer leave it, the memory not among them, or, for a caution,
@@ -406,8 +428,8 @@ pub enum ReachExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
-/// An `end` on a gateway: of the binding, or of the one source it names. Behind the loss of the store it is the gateway's
-/// first call, since a gateway that an earlier one there ended gives it no answer.
+/// An `end` on a gateway: of the binding, or of the one source it names. At an unavailable store it is the gateway's first
+/// call, since a gateway that an earlier one there ended gives it no answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EndCall {
@@ -528,7 +550,7 @@ pub enum WriteExpect {
     },
     /// The binding does not allow the `write`, and the build defines it.
     Denied,
-    /// Behind the loss of the store, where each allowed `write` has this answer. Ahead of the loss a case cannot expect it:
+    /// At an unavailable store, where each allowed `write` has this answer. At one that stands a case cannot expect it:
     /// whether the `write` took effect would stay open, and with it what each later step answers.
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
@@ -989,8 +1011,9 @@ struct Declared {
     cautions: HashMap<String, Caution>,
     oversized: HashSet<String>,
     unserved: HashSet<String>,
-    /// The gateways that a call started and no close ended, each with whether its last call ran behind the loss of the
-    /// store, which may have found the loss and ended it.
+    /// The gateways that a call started and no close ended, each with whether its last call may have ended it: a Find or a
+    /// Read to which the store was lost, or any call at an unavailable store but a `write` and a `capture` that expect
+    /// another word than `unavailable`.
     gateways: HashMap<String, bool>,
     /// What the binding each gateway holds allows.
     bound: HashMap<String, Grant>,
@@ -1009,7 +1032,8 @@ struct Declared {
     /// The version of that Bind, or version 2 where the case leaves open whether it is.
     first_version: Option<u32>,
     step: usize,
-    /// The step of each correction, retirement, caution and hide, with its memory and what it does to it.
+    /// The step of each correction, retirement, erase, delete, caution and hide, with each memory it takes and what it
+    /// does to it.
     writes: Vec<(usize, String, Write)>,
     /// The case's scan bound, where it states one.
     scan_bound: Option<usize>,
@@ -1033,7 +1057,7 @@ struct Declared {
     /// the choice of the version, or the one version it states, and version 2 where a `reach`, an `end`, a
     /// `write` or a `capture` is answered otherwise.
     needed_versions: Vec<Vec<u32>>,
-    /// Whether a store state has made the store unavailable; nothing in the case restores it.
+    /// Whether the store is unavailable, from the store state that says so to a restart.
     unavailable: bool,
     /// What each `write` that took effect sent, by its `write_id` with the workspace and the principal.
     spent: HashMap<WriteIdentity, SentWrite>,
@@ -1053,7 +1077,7 @@ struct Declared {
 #[derive(Clone)]
 struct NamedWrite {
     expect: WriteExpect,
-    /// `None` where the binding does not allow it, or it is malformed.
+    /// `None` where the binding does not allow it, or it is malformed, or a delete took its memory's workspace since.
     identity: Option<WriteIdentity>,
 }
 
@@ -1206,6 +1230,11 @@ impl Declared {
         (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
     }
 
+    /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
+    fn lost_to(&self, gateway: &String) -> bool {
+        self.unavailable || self.bound.get(gateway).is_some_and(|grant| grant.lost)
+    }
+
     /// The binding of the call's handle where it allows the operation on the source. Refuses a call whose answer turns on a
     /// version that the case leaves open.
     fn allowing(
@@ -1291,11 +1320,11 @@ impl Declared {
     }
 
     /// Refuses a call that a gateway which has ended answers with no word: an `end`, a `write`, a `capture`, and
-    /// a Bind where the last listed `end`.
+    /// a Bind where the last listed `end` or was bound ahead of a restart.
     fn stands(&self, gateway: &str) -> Result<(), String> {
         match self.gateways.get(gateway) {
             Some(true) => Err(format!(
-                "{gateway:?} may have ended at a call behind the loss of the store, so it gives this call no answer"
+                "{gateway:?} may have ended at a call to which the store was lost, so it gives this call no answer"
             )),
             _ => Ok(()),
         }
@@ -1427,7 +1456,7 @@ impl Declared {
                     );
                 }
             } else if memory(false) && memory(true) {
-                return Err("a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not".into());
+                return Err("a Read of memory to which the store is lost answers unavailable, and one to which it stands does not".into());
             } else {
                 needed.extend(members().map(|m| m.needs(&m.call.source, operation)));
             }
@@ -1954,6 +1983,8 @@ pub(crate) struct Grant {
     may_be_version_2: bool,
     /// The workspace each alias reaches that no `end` named, by its name in the case or by the id a request held: `None` until a `reach` maps the binding.
     aliases: Option<BTreeMap<String, String>>,
+    /// Whether the store has restarted behind the Bind, which leaves the binding lost until its gateway's close.
+    pub(crate) lost: bool,
 }
 
 impl Grant {
@@ -1966,6 +1997,7 @@ impl Grant {
             operations: bind.operations.clone(),
             version,
             may_be_version_2: false,
+            lost: false,
             aliases: None,
         }
     }
@@ -1980,6 +2012,7 @@ impl Grant {
             operations: bind.operations.clone(),
             version: Some(version),
             may_be_version_2: false,
+            lost: false,
             aliases: None,
         }
     }
@@ -2232,11 +2265,17 @@ impl Case {
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {
         let write = matches!(
             step,
-            Step::Put(_) | Step::Correct(_) | Step::Retire(_) | Step::Caution(_) | Step::Hide(_)
+            Step::Put(_)
+                | Step::Correct(_)
+                | Step::Retire(_)
+                | Step::Erase(_)
+                | Step::Delete(_)
+                | Step::Caution(_)
+                | Step::Hide(_)
         );
         if write && declared.unavailable {
             return Err(
-                "no put, correction, retirement, caution or hide follows the loss of the store"
+                "no put, correction, retirement, erase, delete, caution or hide follows the loss of the store"
                     .into(),
             );
         }
@@ -2334,6 +2373,40 @@ impl Case {
                 declared.seeded(&retire.memory)?;
                 declared.retire(&retire.memory);
             }
+            Step::Erase(erase) => {
+                declared.seeded(&erase.memory)?;
+                if declared.readers.contains_key(&erase.memory) {
+                    return Err(format!("{:?}: {ERASES_NO_OWN}", erase.memory));
+                }
+                argued(&declared.homes[&erase.memory])?;
+                declared.retire(&erase.memory);
+            }
+            Step::Delete(delete) => {
+                let stated = (declared.workspaces.get(&delete.workspace))
+                    .ok_or_else(|| undeclared(&delete.workspace))?;
+                if stated.existing_project {
+                    return Err(format!("{:?}: {DELETES_NO_PROJECT}", delete.workspace));
+                }
+                argued(&delete.workspace)?;
+                let mut taken: Vec<String> = (declared.homes.iter())
+                    .filter(|(memory, home)| {
+                        **home == delete.workspace && declared.live(memory).is_ok()
+                    })
+                    .map(|(memory, _)| memory.clone())
+                    .collect();
+                // In the order of their names, since the first write that a check of joined Finds refuses gives its words.
+                taken.sort_unstable();
+                for memory in &taken {
+                    declared.retire(memory);
+                }
+                for named in declared.named_writes.values_mut() {
+                    if let WriteExpect::Written { memory } = &named.expect
+                        && declared.homes[memory] == delete.workspace
+                    {
+                        named.identity = None;
+                    }
+                }
+            }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory, Write::Caution)?;
                 (declared.cautions).insert(caution.memory.clone(), caution.caution);
@@ -2345,16 +2418,9 @@ impl Case {
                 declared.record(&hide.memory);
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
-            Step::Store(StoreState::Restarted) if declared.unavailable => {
-                return Err("no restart follows the loss of the store".into());
-            }
-            Step::Store(StoreState::Restarted) if !declared.bound.is_empty() => {
-                return Err(
-                    "a restart ends every binding, so a case closes each bound gateway ahead of it"
-                        .into(),
-                );
-            }
             Step::Store(StoreState::Restarted) => {
+                declared.unavailable = false;
+                (declared.bound.values_mut()).for_each(|grant| grant.lost = true);
                 declared.pieces.values_mut().for_each(|of| *of = None);
             }
             Step::Store(StoreState::Behind { source }) => {
@@ -2369,6 +2435,20 @@ impl Case {
                          the Bind that classes the case"
                     ));
                 }
+            }
+            // The checks of these calls judge by `declared.unavailable`, which a restart clears for an old gateway too.
+            Step::Reach(ReachCall { gateway, .. })
+            | Step::End(EndCall { gateway, .. })
+            | Step::Write(
+                WriteStep::Call(WriteCall { gateway, .. })
+                | WriteStep::Again(AgainCall { gateway, .. }),
+            )
+            | Step::Capture(CaptureCall { gateway, .. })
+                if declared.bound.get(gateway).is_some_and(|grant| grant.lost) =>
+            {
+                return Err(format!(
+                    "{gateway:?} was bound ahead of a restart, so a case sends it no `reach`, `end`, `write` or `capture`"
+                ));
             }
             Step::Bind(bind) => bind.check(declared)?,
             Step::Reach(reach) => reach.check(declared)?,
@@ -2443,7 +2523,8 @@ impl Case {
                 let grant = declared
                     .grant(&find.gateway, find.handle_of.as_ref())
                     .cloned();
-                let class = class.with(declared.member(find, grant, keep));
+                let lost = declared.lost_to(&find.gateway);
+                let class = class.with(declared.member(find, grant, lost, keep));
                 (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
                 // This call may have joined the class of a prefix or of the Find it names, so each is checked again.
                 let finds = &declared.equal_finds;
@@ -2454,7 +2535,7 @@ impl Case {
                         }
                     }
                 }
-                (declared.gateways).insert(find.gateway.clone(), declared.unavailable);
+                (declared.gateways).insert(find.gateway.clone(), lost);
                 if find.expect.user_stated.is_some() {
                     let (source, operation) = (MEMORY_SOURCE.into(), Operation::Read);
                     union(&mut declared.needed, &[Needed { source, operation }]);
@@ -2493,7 +2574,7 @@ impl Case {
                 let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
                 let allowed = grant
                     .is_some_and(|grant| grant.allows(&read.source, Operation::Read))
-                    && !declared.unavailable;
+                    && !declared.lost_to(&read.gateway);
                 let keyed = declared.keyed(grant, read).filter(|_| allowed);
                 let labelled = match &read.key {
                     KeyRef::First(memory) => declared.corrections(memory) == 0,
@@ -2552,9 +2633,10 @@ impl Case {
                 let grant = declared
                     .grant(&read.gateway, read.handle_of.as_ref())
                     .cloned();
-                let class = class.with(declared.member(read, grant, keep));
+                let lost = declared.lost_to(&read.gateway);
+                let class = class.with(declared.member(read, grant, lost, keep));
                 (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
-                (declared.gateways).insert(read.gateway.clone(), declared.unavailable);
+                (declared.gateways).insert(read.gateway.clone(), lost);
             }
         }
         Ok(())
@@ -2648,7 +2730,8 @@ impl BindCall {
         }
         let holds = declared.bound.contains_key(&self.gateway);
         let gateway = &self.gateway;
-        if (declared.bound.get(gateway)).is_some_and(|grant| grant.is_over() || grant.takes_end()) {
+        let ends = |grant: &Grant| grant.is_over() || grant.takes_end() || grant.lost;
+        if declared.bound.get(gateway).is_some_and(ends) {
             declared.stands(gateway)?;
         }
         match &self.expect {
@@ -2675,7 +2758,9 @@ impl BindCall {
                 );
             }
             BindExpect::Refused(Refusal::DaemonUnreachable) if !declared.unavailable => {
-                return Err("no Bind ahead of the loss is refused with daemon_unreachable".into());
+                return Err(
+                    "no Bind at a store that stands is refused with daemon_unreachable".into(),
+                );
             }
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());
@@ -3125,7 +3210,7 @@ impl AgainCall {
         }) = declared.named_writes.get(&self.again)
         else {
             return Err(format!(
-                "{:?} names no earlier `write` that was written, which alone is sent again",
+                "{:?} names no earlier `write` that was written, and whose workspace no delete took since, which alone is sent again",
                 self.again
             ));
         };
@@ -3340,7 +3425,7 @@ impl FindExpect {
         let sources: BTreeSet<&str> = sources.collect::<Result<_, _>>()?;
         // A lost store gives the memory source no result; another source or a candidate may give one.
         let gives = gives_result(find, self, grant);
-        if declared.unavailable && (!asked.is_empty() || (fewest > 0 && !gives)) {
+        if declared.lost_to(&find.gateway) && (!asked.is_empty() || (fewest > 0 && !gives)) {
             return Err("a Find of an unavailable store finds no memory".into());
         }
         let reports = self.sources.iter().flatten();
@@ -3656,7 +3741,7 @@ impl ReadExpect {
             if declared.source(grant, memory)? != read.source {
                 return Err("a Read that names a memory of the case asks the memory source, or the alias that reaches it".into());
             }
-            if declared.unavailable {
+            if declared.lost_to(&read.gateway) {
                 return Err(
                     "a Read of an unavailable store answers neither content nor changed".into(),
                 );
@@ -3665,7 +3750,7 @@ impl ReadExpect {
         // The binding allows a Read that expects `missing`, so a Read of a source of records reads the store.
         let of_records = grant.is_some_and(|grant| grant.of_records(&read.source));
         let missing = self.outcome == Some(ReadWord::Missing) && of_records;
-        if declared.unavailable && missing {
+        if declared.lost_to(&read.gateway) && missing {
             return Err("a key of memory in an unavailable store is not missing".into());
         }
         if let Some(memory) = declared.keyed(grant, read).filter(|_| missing)
@@ -3973,12 +4058,18 @@ impl Declared {
     }
 
     /// A call of this step as a member of its class, which keeps the case as it stands where `keep` asks it.
-    fn member<C: Clone>(&mut self, call: &C, grant: Option<Grant>, keep: bool) -> Member<C> {
+    fn member<C: Clone>(
+        &mut self,
+        call: &C,
+        grant: Option<Grant>,
+        lost: bool,
+        keep: bool,
+    ) -> Member<C> {
         Member {
             call: call.clone(),
             step: self.step,
             grant,
-            lost: self.unavailable,
+            lost,
             then: keep.then(|| self.snapshot()),
         }
     }
@@ -4100,6 +4191,14 @@ fn known(names: &HashSet<String>, name: &str) -> Result<(), String> {
     } else {
         Err(undeclared(name))
     }
+}
+
+/// Refuses an operator's act on a workspace whose name no argument of a command can hold. A Bind takes such a name.
+fn argued(workspace: &str) -> Result<(), String> {
+    if workspace.contains('\0') {
+        return Err(format!("{workspace:?} holds a NUL, which no command takes"));
+    }
+    Ok(())
 }
 
 fn undeclared(name: &str) -> String {
