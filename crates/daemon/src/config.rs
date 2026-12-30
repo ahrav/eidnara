@@ -767,6 +767,8 @@ pub struct ConfigCache {
     merged: Option<MergedConfig>,
     /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
+    /// Set for the cache of a look that is taken again and again: the routes' loads write the line.
+    pub(crate) is_quiet: bool,
 }
 
 /// An admitted tier, and what orders it against the tier another load read. A load's number orders when loads began; they read later, with no lock held, so two loads in flight together can read in either order.
@@ -1182,7 +1184,7 @@ impl ConfigCache {
             }
             let line = admitting.user_line.clone();
             admitting.admit_user(load, user.as_ref());
-            if admitting.user_line != line {
+            if admitting.user_line != line && !admitting.is_quiet {
                 host_runtime::stderr_line(admitting.user_line.clone());
             }
             break user;

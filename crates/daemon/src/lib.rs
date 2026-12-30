@@ -4619,9 +4619,13 @@ impl HandlerCore {
         let review_usage = Arc::clone(&self.model_usage);
         let capture_consent = self.capture_consent.clone();
         let review_reads = self.review_reads.clone();
-        // The worker asks each half minute, so its looks write no warning.
+        // The worker asks each half minute, so its looks write no warning, and they keep a cache of their own: over many projects they would push out the versions that the routes hold.
+        let mut held = ConfigCache::default();
+        held.is_quiet = true;
         let memory_by_root = memory_reviewer::worker::memory_by_root(
-            self.loader_by(|cache, read, root| ConfigCache::load_for_project(cache, read, root).0),
+            self.loader_by(Arc::new(Mutex::new(held)), |cache, read, root| {
+                ConfigCache::load_for_project(cache, read, root).0
+            }),
         );
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self
@@ -6001,17 +6005,18 @@ impl HandlerCore {
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
     fn config_loader(&self) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
-        self.loader_by(ConfigCache::effective_for_project)
+        self.loader_by(Arc::clone(&self.config), ConfigCache::effective_for_project)
     }
 
-    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings.
+    /// [`Self::config_loader`] with `load` in the place of the load that writes its warnings, over `config` in the place of the routes' cache.
     fn loader_by(
         &self,
+        config: Arc<Mutex<ConfigCache>>,
         load: fn(&Mutex<ConfigCache>, &config::TierReader, &Path) -> Arc<DaemonConfig>,
     ) -> impl Fn(&Path) -> Arc<DaemonConfig> + Send + Sync + 'static {
         #[cfg(test)]
         let fixed = self.fixed_config.clone();
-        let (config, tier_reader) = (Arc::clone(&self.config), Arc::clone(&self.tier_reader));
+        let tier_reader = Arc::clone(&self.tier_reader);
         move |project_root| {
             #[cfg(test)]
             if let Some(config) = &fixed {

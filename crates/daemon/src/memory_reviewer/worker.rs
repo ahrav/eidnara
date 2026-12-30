@@ -211,7 +211,8 @@ pub(crate) type MemoryByRoot = Arc<dyn Fn(&RootScope) -> ReviewReads + Send + Sy
 /// Asks `load`, a root's configuration by the user's file, the project's and the one at the root of its checkout. A
 /// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes, and an
 /// empty one is as its mount point. Another project can stand at the path by now, whose files say nothing of the one that
-/// the route pinned. A save can have a file aside for an instant, so such a load is done again, as a route's open does. A file
+/// the route pinned. A save can have a file aside for an instant, so a load that misses a held one is done again, as
+/// a route's open does, and so is the first load of a root, ahead of which nothing is held. A file
 /// system can hold a load for good, so each root has one at a time as the user's file has one look
 /// ([`UserConsent::of_user_tier`]), and one that does not answer is no yes.
 pub(crate) fn memory_by_root(
@@ -225,11 +226,11 @@ pub(crate) fn memory_by_root(
             let key = (root.project_root.clone(), root.project_digest.clone());
             let of_root = roots.entry(key.clone()).or_insert_with(|| {
                 let (load, (root, pinned)) = (Arc::clone(&load), key);
-                let asks = move |_: &mut (), _: Option<&_>, _: Option<&_>| {
+                let asks = move |is_known: &mut bool, _: Option<&_>, _: Option<&_>| {
                     let found = ProjectBinding::new(&root);
                     let at = found.root();
                     let mut config = load(at);
-                    if config.opt_out_missing {
+                    if !std::mem::replace(is_known, true) || config.opt_out_missing {
                         std::thread::sleep(crate::config::REMOVAL_WAIT);
                         config = load(at);
                     }

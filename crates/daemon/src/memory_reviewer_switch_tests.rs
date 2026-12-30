@@ -6726,7 +6726,7 @@ async fn no_memory_is_reviewed_by_the_file_of_another_project_at_its_path() {
     assert_eq!(settled, 1, "the review that waited");
 }
 
-/// A save can have the project's file aside when the worker looks. The no holds for that instant, and a file that stays away is a project without one.
+/// A save can have the project's file aside when the worker looks. The no holds for that instant, also at the first look of all, ahead of which the worker has read nothing of the project. A file that stays away is a project without one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_holds_while_a_save_has_its_file_aside() {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -6742,9 +6742,11 @@ async fn a_projects_no_holds_while_a_save_has_its_file_aside() {
             write_project_file(&root, REVIEW_OFF);
         }
     });
-    write_project_file(&rig.project, REVIEW_OFF);
-    worker.drain(&CancellationToken::new()).await;
     let file = rig.project.join(".eidnara/eidnara.jsonc");
+    is_saving.store(true, SeqCst);
+    worker.drain(&CancellationToken::new()).await;
+    assert!(file.exists(), "it is back behind the first load of all");
+    assert_eq!(detection_attempts(&rig).len(), 1);
     std::fs::remove_file(&file).unwrap();
     is_saving.store(true, SeqCst);
     worker.drain(&CancellationToken::new()).await;

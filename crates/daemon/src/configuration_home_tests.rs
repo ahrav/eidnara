@@ -44,8 +44,12 @@ const UNREAD: [&str; 10] = [
     "listing.memory_by_root=Nothing, behind a project's no Nothing",
 ];
 
-/// A daemon as its own start builds it, and one bound project. Prints what each reader read.
-async fn print_what_each_reader_reads() {
+/// A daemon as its own start builds it, with its data directory and its worker.
+async fn started() -> (
+    tempfile::TempDir,
+    Handler,
+    Arc<crate::memory_reviewer::worker::Worker>,
+) {
     let data = tempfile::tempdir().unwrap();
     let handler = Handler::new().with_memory_reviewer_host(Arc::new(MemoryReviewerHost {
         supervisor: Arc::new(Supervisor::new(Arc::new(IdleBackend))),
@@ -64,6 +68,22 @@ async fn print_what_each_reader_reads() {
         assert!(Instant::now() < until, "{:?}", handler.kernel.state());
         tokio::time::sleep(Duration::from_millis(10)).await;
     };
+    (data, handler, worker)
+}
+
+fn scope_of(project: &Path) -> crate::memory_reviewer::worker::RootScope {
+    let bound = kernel_routes::ProjectBinding::new(project);
+    crate::memory_reviewer::worker::RootScope {
+        project_root: project.to_owned(),
+        project_digest: bound.digest().to_owned(),
+        scope_id: bound.scope_id(),
+        bound: true,
+    }
+}
+
+/// A daemon as its own start builds it, and one bound project. Prints what each reader read.
+async fn print_what_each_reader_reads() {
+    let (data, handler, worker) = started().await;
     let project = data.path().join("project");
     std::fs::create_dir(&project).unwrap();
     let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses");
@@ -92,13 +112,7 @@ async fn print_what_each_reader_reads() {
         review.map(|review| &review.model_ref)
     );
     let memory_by_root = worker.switched.memory_by_root.as_ref().unwrap();
-    let bound = kernel_routes::ProjectBinding::new(&project);
-    let root = crate::memory_reviewer::worker::RootScope {
-        project_root: project.clone(),
-        project_digest: bound.digest().to_owned(),
-        scope_id: bound.scope_id(),
-        bound: true,
-    };
+    let root = scope_of(&project);
     std::fs::write(project.join("a-file"), "").unwrap();
     let reads = memory_by_root(&root);
     std::fs::create_dir(project.join(".eidnara")).unwrap();
@@ -158,7 +172,71 @@ async fn every_reader_of_the_daemon_takes_one_home() {
         std::fs::write(tier.join("eidnara.jsonc"), USER_FILE).unwrap();
         let (read, _) = child_under(name, variable, &home, scratch.path());
         assert_eq!(read, READ, "{variable}");
+
+        let of_memories = USER_FILE.replacen("session", "memory", 1);
+        std::fs::write(tier.join("eidnara.jsonc"), of_memories).unwrap();
+        let (read, _) = child_under(name, variable, &home, scratch.path());
+        let mut expected = READ;
+        expected[5] = "consent.review_reads=Memories";
+        expected[9] = "listing.memory_by_root=Nothing, behind a project's no Nothing";
+        assert_eq!(read, expected, "{variable}, with memory off");
     }
+}
+
+/// The worker's looks at more projects than one cache holds, as after a day of many. Behind them the route of the first one still goes by the version of its file that stood ahead of the break. Rejects looks that load through the routes' cache, and ones that write the line on the user's file a second time.
+#[tokio::test]
+async fn a_pass_over_many_projects_leaves_what_their_routes_hold() {
+    let name = stringify!(a_pass_over_many_projects_leaves_what_their_routes_hold);
+    if std::env::var_os(CHILD).is_none() {
+        let scratch = tempfile::tempdir().unwrap();
+        let tier = scratch.path().join("home/eidnara");
+        std::fs::create_dir_all(&tier).unwrap();
+        let on = USER_FILE.replacen("\"enabled\": false", "\"enabled\": true", 1);
+        std::fs::write(tier.join("eidnara.jsonc"), on).unwrap();
+        let home = scratch.path().join("home");
+        let (_, log) = child_under(name, "XDG_CONFIG_HOME", &home, scratch.path());
+        let of_the_file = log.matches("the user's configuration file").count();
+        assert_eq!(of_the_file, 1, "a look writes no line of its own: {log}");
+        return;
+    }
+    let (data, handler, worker) = started().await;
+    let looks = worker.switched.memory_by_root.as_ref().unwrap();
+    let projects: Vec<PathBuf> = (0..10)
+        .map(|at| data.path().join(format!("project-{at}")))
+        .collect();
+    let write = |project: &Path, text: &str| {
+        std::fs::create_dir_all(project.join(".eidnara")).unwrap();
+        std::fs::write(project.join(".eidnara/eidnara.jsonc"), text).unwrap();
+    };
+    for project in &projects {
+        write(project, r#"{ "execute_threshold_percentage": 70 }"#);
+    }
+    let of_the_route = handler.config_loader();
+    let is_held = |project: &Path| {
+        let config = of_the_route(project);
+        (config.execute_threshold_percentage, config.memory_enabled)
+    };
+    assert_eq!(is_held(&projects[0]), (70.0, true));
+    for project in &projects {
+        assert_eq!(
+            looks(&scope_of(project)),
+            crate::config::ReviewReads::Sessions
+        );
+    }
+    let at_the_routes = handler.config.lock().unwrap();
+    let read = looks(&scope_of(&projects[1]));
+    assert_eq!(
+        read,
+        crate::config::ReviewReads::Sessions,
+        "no look waits for a route"
+    );
+    drop(at_the_routes);
+    write(&projects[0], "{");
+    assert_eq!(
+        is_held(&projects[0]),
+        (70.0, true),
+        "the version before it stands in"
+    );
 }
 
 /// The two homes that a plugin cannot hand on as they are: a name in which its runtime put U+FFFD for bytes that are no
