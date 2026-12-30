@@ -134,157 +134,36 @@ fn withheld(answers: &TransientAnswers, messages: &[Arc<IngressMessage>]) -> Vec
 /// steps that broke off ahead of it.
 #[test]
 fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
-    let table = [
-        (
-            "a tool that is not listed",
-            "pi",
-            "ask | call lathe | result lathe | say",
-            "",
-            false,
-        ),
-        (
-            "a listed result ahead of another one, and the person's message",
-            "pi",
-            "ask | call vault, call lathe | result vault | result lathe | ask | say | say",
-            "m5#0",
-            false,
-        ),
-        (
-            "two listed results and one answer",
-            "pi",
-            "ask | call vault, call crane | result vault | result crane | say | say",
-            "m4#0",
-            false,
-        ),
-        (
-            "an answer in a bare text, which has no block",
-            "pi",
-            "call vault | result vault | bare | say",
-            "",
-            false,
-        ),
-        (
-            "an answer of no part at all",
-            "pi",
-            "call vault | result vault | nothing | ask | say",
-            "",
-            false,
-        ),
-        (
-            "a part of Pi's under the name of a mark of OpenCode's",
-            "pi",
-            "call vault | result vault | say, step, say | say",
-            "m2#0 m2#1 m2#2",
-            false,
-        ),
-        (
-            "a refused and an aborted step between",
-            "pi",
-            "ask | call vault | result vault | refused | ask | aborted | ask | say | ask | say",
-            "m3#0 m5#0 m7#0",
-            false,
-        ),
-        (
-            "the answer calls a listed tool",
-            "pi",
-            "call vault | result vault | say, call vault | result vault | say | ask | say",
-            "m2#0 m2#1 m4#0",
-            false,
-        ),
-        (
-            "the answer calls the to-do tool, which is listed",
-            "pi",
-            "call vault | result vault | call todowrite | result todowrite | say | say",
-            "m2#0 m3#0 m4#0",
-            false,
-        ),
-        (
-            "the answer calls another tool",
-            "pi",
-            "call vault | result vault | say, call lathe | result lathe | say",
-            "m2#0 m2#1",
-            false,
-        ),
-        (
-            "the text ahead of the call is of the step that made it",
-            "opencode",
-            "ask | step, say, call vault, call lathe",
-            "",
-            true,
-        ),
-        (
-            "two steps in one message",
-            "opencode",
-            "ask | step, say, call vault, step, say, step, say",
-            "m1#4 m1#5",
-            false,
-        ),
-        (
-            "a call behind the listed one in the answer that makes both",
-            "opencode",
-            "step, call vault | step, say, call vault, call lathe | step, say | step, say",
-            "m1#0 m1#1 m1#2 m1#4 m2#0 m2#1",
-            false,
-        ),
-        (
-            "a tool that the provider ran, alone and behind a call of the same step",
-            "opencode",
-            "step, run crane, say | step, say | step, call vault, run crane, say | step, say",
-            "m0#3 m2#5 m3#0 m3#1",
-            false,
-        ),
-        (
-            "a killed step behind an earlier summary, which the window leaves out",
-            "opencode",
-            "ask | step, say | summary | step, call vault | killed | ask | step, say",
-            "m4#0 m4#1 m6#0 m6#1",
-            false,
-        ),
-        (
-            "a step whose end is null",
-            "opencode",
-            "step, call vault | null | ask | step, say",
-            "m1#0 m1#1 m3#0 m3#1",
-            false,
-        ),
-        (
-            "an answer with an end of its own, ahead of a step that broke off in the same message",
-            "opencode",
-            "step, call vault | broke | step, say",
-            "m1#0 m1#1 m1#2",
-            false,
-        ),
-        (
-            "a command that the person ran behind a refused step",
-            "opencode",
-            "step, call vault | refused | line | ran | ask | step, say",
-            "m1#0 m1#1 m5#0 m5#1",
-            false,
-        ),
-        (
-            "a command that the person ran in a subagent",
-            "opencode",
-            "step, call vault | refused | subtask | ran | step, say",
-            "m1#0 m1#1 m4#0 m4#1",
-            false,
-        ),
-        (
-            "a durable step that calls the to-do tool, which is listed",
-            "opencode",
-            "ask | step, say, call todowrite | step, say | step, say",
-            "m2#0 m2#1",
-            false,
-        ),
-        (
-            "a refused and an aborted step, and no answer yet",
-            "opencode",
-            "step, call vault | refused | ask | aborted | ask",
-            "m1#0 m1#1 m3#0 m3#1",
-            true,
-        ),
-    ];
+    // The case; its harness; the window; what is withheld; whether an answer is still to come.
+    let table = "
+        a tool that is not listed; pi; ask | call lathe | result lathe | say; ; false
+        a listed result ahead of another one, and the person's message; pi; ask | call vault, call lathe | result vault | result lathe | ask | say | say; m5#0; false
+        two listed results and one answer; pi; ask | call vault, call crane | result vault | result crane | say | say; m4#0; false
+        an answer in a bare text, which has no block; pi; call vault | result vault | bare | say; ; false
+        an answer of no part at all; pi; call vault | result vault | nothing | ask | say; ; false
+        a part of Pi's under the name of a mark of OpenCode's; pi; call vault | result vault | say, step, say | say; m2#0 m2#1 m2#2; false
+        a refused and an aborted step between; pi; ask | call vault | result vault | refused | ask | aborted | ask | say | ask | say; m3#0 m5#0 m7#0; false
+        the answer calls a listed tool; pi; call vault | result vault | say, call vault | result vault | say | ask | say; m2#0 m2#1 m4#0; false
+        the answer calls the to-do tool, which is listed; pi; call vault | result vault | call todowrite | result todowrite | say | say; m2#0 m3#0 m4#0; false
+        the answer calls another tool; pi; call vault | result vault | say, call lathe | result lathe | say; m2#0 m2#1; false
+        the text ahead of the call is of the step that made it; opencode; ask | step, say, call vault, call lathe; ; true
+        two steps in one message; opencode; ask | step, say, call vault, step, say, step, say; m1#4 m1#5; false
+        a call behind the listed one in the answer that makes both; opencode; step, call vault | step, say, call vault, call lathe | step, say | step, say; m1#0 m1#1 m1#2 m1#4 m2#0 m2#1; false
+        a tool that the provider ran, alone and behind a call of the same step; opencode; step, run crane, say | step, say | step, call vault, run crane, say | step, say; m0#3 m2#5 m3#0 m3#1; false
+        a killed step behind an earlier summary, which the window leaves out; opencode; ask | step, say | summary | step, call vault | killed | ask | step, say; m4#0 m4#1 m6#0 m6#1; false
+        a step whose end is null; opencode; step, call vault | null | ask | step, say; m1#0 m1#1 m3#0 m3#1; false
+        an answer with an end of its own, ahead of a step that broke off in the same message; opencode; step, call vault | broke | step, say; m1#0 m1#1 m1#2; false
+        a command that the person ran behind a refused step; opencode; step, call vault | refused | line | ran | ask | step, say; m1#0 m1#1 m5#0 m5#1; false
+        a command that the person ran in a subagent; opencode; step, call vault | refused | subtask | ran | step, say; m1#0 m1#1 m4#0 m4#1; false
+        a durable step that calls the to-do tool, which is listed; opencode; ask | step, say, call todowrite | step, say | step, say; m2#0 m2#1; false
+        a refused and an aborted step, and no answer yet; opencode; step, call vault | refused | ask | aborted | ask; m1#0 m1#1 m3#0 m3#1; true
+    ";
     let tools = listed(&[VAULT, "crane", "todowrite"]);
-    for (case, harness, shown, expected, is_awaited) in table {
+    for row in table.trim().lines() {
+        let cells: Vec<&str> = row.split(';').map(str::trim).collect();
+        let [case, harness, shown, expected, is_awaited] = cells[..] else {
+            panic!("{row}");
+        };
         let shown: Vec<&str> = shown.split(" | ").collect();
         let case = format!("{harness}: {case}");
         let (messages, native) = window(harness, 0, &shown);
@@ -294,7 +173,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         let answers = walk(&BTreeMap::new(), &tools);
         assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
         let newest = place_of(&messages.last().unwrap().mid);
-        let waits_behind = is_awaited.then_some(newest);
+        let waits_behind = (is_awaited == "true").then_some(newest);
         assert_eq!(answers.waits_behind, waits_behind, "{case}");
         if let Some(at) = shown.iter().position(|shown| *shown == "bare") {
             assert!(answers.include(&messages[at].mid), "{case}");
@@ -1210,6 +1089,36 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
             );
         }
     }
+}
+
+/// A session that the harness folds holds the rows of its transient answers alone, and they are no content that a second
+/// root would have to show: it joins by the ids of the session's row, as without a listed tool. One without them is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone() {
+    let (handler, store, dir, first) = bound(Arc::default(), "pi", &[]).await;
+    let second = dir.path().join("elsewhere");
+    std::fs::create_dir(&second).unwrap();
+    for (route, root) in [(7, &first), (8, &second)] {
+        let mut bound = binding_with_harness(root.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(listed(&[VAULT]));
+        bound.config.compaction_enabled = false;
+        handler.bind_route(test_route(route), bound);
+    }
+    let shown = [
+        ("u1", "ask"),
+        ("a1", "call vault"),
+        ("r1", "result vault"),
+        ("a2", "say"),
+        ("u2", "ask"),
+    ];
+    pass(&handler, shown_as("pi", &shown)).await;
+    let stored = store.all_block_identities_for_test(SESSION).into_keys();
+    assert!(stored.eq(["a2"]));
+    let other = handler
+        .handle_transform_for_test(test_route(8), shown_as("pi", &shown[..2]))
+        .await;
+    assert!(matches!(&other, PreparedOutcome::Error { code, .. } if code == "session_unresolved"));
+    source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &shown)).await;
 }
 
 /// A bare text of Pi's has no block, so no block's row says that it is an answer. It is a source once unlisted alone.
