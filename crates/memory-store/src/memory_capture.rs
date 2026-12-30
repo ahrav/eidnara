@@ -719,6 +719,18 @@ fn prepared_output_owner(job: &str) -> String {
     format!("{job}/prepared_json")
 }
 
+/// Whether the id of a row that `plan` lists reads as a key's name and the opening of a value once a value and a closing
+/// mark of either kind stand behind it. A reader that shows such an id sets text behind it, and a scan of what it shows
+/// would take that text for the value, up to the next mark.
+fn an_id_opens_a_value(plan: &str) -> bool {
+    let plan: serde_json::Value = serde_json::from_str(plan).unwrap_or_default();
+    let rows = plan["existing"].as_array().into_iter().flatten();
+    rows.filter_map(|row| row["id"].as_str()).any(|id| {
+        let read = |mark| redact_durable_text(&format!("{id}{}{mark}", "Qd6Gj5Cc3Ly4".repeat(2)));
+        !(read('\'').detections.is_empty() && read('"').detections.is_empty())
+    })
+}
+
 /// State transitions key an existing row; both identities were scanned and
 /// rejected-or-stored at enqueue. A clean re-read skips the audit; a write
 /// that stores new text (`prepared_json`) registers its own scan under `owner`.
@@ -1499,8 +1511,12 @@ impl MemoryStore {
             // puts before a double quote as the value. So a finding stands only where the
             // walk, which scans a plain member unescaped as the queue scanned the source,
             // refuses the plan too. The walk alone would refuse more: a quotation can end
-            // in a value that the queue keeps where more text follows on its line.
-            Err(refusal @ MemoryStoreError::Redaction(RedactionErrorKind::SecretDetected)) => {
+            // in a value that the queue keeps where more text follows on its line. A plan
+            // with a row's id that would open a value for the text shown behind it stays
+            // refused: the walk reads the id by itself and finds no value in it.
+            Err(refusal @ MemoryStoreError::Redaction(RedactionErrorKind::SecretDetected))
+                if !an_id_opens_a_value(output) =>
+            {
                 let policy = JsonScanPolicy::DurableRejectProtected;
                 match write.json_content("prepared_json", output, policy) {
                     Ok(output) if !write.recorded_detections(&["prepared_json"]) => output,
@@ -2338,8 +2354,9 @@ mod tests {
     }
 
     /// The queue holds a mark where the user typed a value. A plan that holds a value of a key's
-    /// form is refused, and the job keeps its text and holds no plan; the plan that quotes the mark
-    /// freezes.
+    /// form is refused, and so is one with a row's id that ends in a key's name, `=` and a mark
+    /// that would open a value for the text behind it. The job keeps its text and holds no plan;
+    /// the plan that quotes the queue's mark freezes.
     #[test]
     fn a_plan_that_holds_a_value_of_a_keys_form_is_refused_and_not_stored() {
         let dir = tempfile::tempdir().unwrap();
@@ -2352,6 +2369,12 @@ mod tests {
         let waiting = [(id.clone(), queued.to_owned())];
         assert!(job_rows(&store) == waiting, "the queue holds the mark");
         let clean = "The upload job stops:";
+        let linked = |id: &str| {
+            serde_json::json!({
+                "existing": [{"id": id, "category": "PROJECT_RULES", "content": "A note."}],
+                "memories": [{"category": "PROJECT_RULES", "content": clean, "contests": [id]}],
+            })
+        };
         for (held, plan) in [
             ("a quotation", plan_stating(&typed)),
             (
@@ -2369,6 +2392,14 @@ mod tests {
             (
                 "a member named as an identity",
                 serde_json::json!({"existing": [{"id": npm_token()}]}).to_string(),
+            ),
+            (
+                "an id that opens a value with an apostrophe",
+                linked("mem-API_KEY='").to_string(),
+            ),
+            (
+                "an id that opens a value with a quotation mark",
+                linked("mem-API_KEY=\"").to_string(),
             ),
             (
                 "the first of two members of one name",
