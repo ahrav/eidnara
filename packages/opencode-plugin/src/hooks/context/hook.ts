@@ -560,7 +560,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // returns before any extraction work. The drain of a completed turn sees the user's message and the
     // answer together. That of an opening can meet the session's first prompt by itself, ahead of its answer.
     let isUnreadLogged = false;
-    const memoryCaptureDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
+    /** The daemon for the drain, which can have waited since its turn sent the noted deletions, behind another drain or in a
+     * pause. They are sent again ahead of its claim, by the rule of a turn's end, since the claim could read a deleted
+     * session's messages. A close during that is followed by no claim. */
+    const call: typeof captureClient.call = async (input) => {
+        const waits = input.method === "memory.capture.next" && isDeletionOpen(input.projectRoot);
+        if (waits) await resendDeletions(moduleClient);
+        if (waits && isCaptureClosing) return { state: "pending" };
+        return captureClient.call(input);
+    };
+    const memoryCaptureDrain = createMemoryCaptureDrain({ call }, executeCapture, {
         onSettled: (scope, result) => {
             // With capture off nobody has looked whether work is left.
             if (result !== "ready") return;
@@ -1042,7 +1051,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
-            scope = { sessionId, projectRoot, model, isUnattended };
+            const isOver = () => excludedFromCapture(sessionId);
+            scope = { sessionId, projectRoot, model, isUnattended, isOver };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;

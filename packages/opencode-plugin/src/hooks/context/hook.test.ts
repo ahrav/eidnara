@@ -61,7 +61,12 @@ import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-o
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
-import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
+import {
+    movedPauseClock,
+    movedTurnClock,
+    noNoticeWaits,
+    pausesByTheClock,
+} from "../../testing/turn-clock";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { ConnectionTurnoverHarness } from "./__tests__/connection-turnover-harness";
 import { BLOCK_STAYS } from "./command-handler";
@@ -180,6 +185,7 @@ const CLOSE_WAIT = { ...__closeWaitForTest, began: Number.NEGATIVE_INFINITY };
 /** An offered message without the time that it carries. */
 const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text });
 beforeEach(() => {
+    movedPauseClock();
     __nameWaitForTest.forMs = 0;
     Object.assign(__closeWaitForTest, CLOSE_WAIT, { forMs: 0 });
     __linesOnTheirWayForTest.clear();
@@ -191,6 +197,7 @@ afterEach(() => {
     Object.assign(__nameWaitForTest, NAME_WAIT);
     Object.assign(__closeWaitForTest, CLOSE_WAIT);
     __blankScreenForTest();
+    pausesByTheClock();
     __sessionDirectoryTest.reset();
     expect(defaultTransformCaptureAdmission.activePasses).toBe(0);
     expect(defaultTransformCaptureAdmission.chargedBytes).toBe(0);
@@ -2349,6 +2356,7 @@ describe("eidnara hook", () => {
         ): {
             hook: NonNullable<ReturnType<typeof createEidnaraHook>>;
             client: EidnaraDeps["client"];
+            pause: ReturnType<typeof movedPauseClock>;
         } {
             const client = createClientMock(undefined, "/project");
             client.session.messages = mock(async () => ({ data: transcript })) as never;
@@ -2359,6 +2367,7 @@ describe("eidnara hook", () => {
                     modelID: "model",
                 });
             const { liveModel: _, processArgv, pluginUrl, ...named } = options;
+            const pause = movedPauseClock();
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({
@@ -2371,7 +2380,10 @@ describe("eidnara hook", () => {
                     }),
                 ),
             );
-            return { hook, client };
+            const { event } = hook;
+            // An event behind a failed extraction would be held, so it ends that pause and has its own drain.
+            hook.event = (input) => pause.through(() => event(input));
+            return { hook, client, pause };
         }
 
         function capturedMessages(fake: FakeModuleClient): CaptureMessage[] {
@@ -3965,6 +3977,46 @@ describe("eidnara hook", () => {
             expect(failures).toEqual(Array(7).fill("provider_unavailable"));
         });
 
+        // Rejects a pause that drains under a deleted session, and one whose claim can read what a deletion was to take.
+        it.each([
+            ["claims nothing for a session that is deleted inside it", SESSION, "taken", 2],
+            ["sends another session's deletion again ahead of its claim", "ses-gone", "taken", 3],
+            ["claims where that deletion is refused again", "ses-gone", "refused", 3],
+            ["claims nothing where a close comes during that", "ses-gone", "closed", 2],
+        ])("at the pause's end %s", async (_, id, again, claimed) => {
+            useTempDataHome("capture-paused-deleted-");
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return extractionWork;
+                return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+            });
+            const { hook, pause } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const claims = () =>
+                fake.calls.filter(({ method }) => method === "memory.capture.next");
+            const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            await hook.event(idle);
+            await hook.memoryCaptureDrain.settle();
+            await pause.move(pause.leftMs());
+            await hook.memoryCaptureDrain.settle();
+            expect(claims()).toHaveLength(2);
+            const sent: string[] = [];
+            fake.deleteSession.mockImplementation(async () => {
+                sent.push(`asked behind ${claims().length} claims`);
+                if (sent.length === 1) throw new Error("storage_unavailable");
+                if (again === "closed") void hook.closeMemoryCapture();
+                await Bun.sleep(0);
+                sent.push(`answered behind ${claims().length} claims`);
+                if (again === "refused") throw new Error("storage_unavailable");
+            });
+            const gone = { info: { id, directory: "/project" } };
+            await hook.event({ event: { type: "session.deleted", properties: gone } });
+            await hook.memoryCaptureDrain.settle();
+            expect(claims()).toHaveLength(claimed);
+            if (id === SESSION) return;
+            expect(sent.slice(1)).toEqual(["asked behind 2 claims", "answered behind 2 claims"]);
+        });
+
         it("tells of failed extractions once in a process, and again where nobody could see it", async () => {
             const terminal = ["bun", "/$bunfs/root/src/cli/tui/worker.js"];
             const run = ["bun", "/$bunfs/root/opencode", "run", "Say hello."];
@@ -4325,6 +4377,7 @@ describe("eidnara hook", () => {
                     providerID: "provider",
                     modelID: "model",
                 });
+            const pause = movedPauseClock();
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
@@ -4341,7 +4394,8 @@ describe("eidnara hook", () => {
                 "session-b",
                 "session-b",
             ]) {
-                await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                const idle = { event: { type: "session.idle", properties: { sessionID } } };
+                await pause.through(() => hook.event(idle), sessionID);
                 await hook.memoryCaptureDrain.settle();
                 told.push(showToast.mock.calls.length);
             }
@@ -4444,6 +4498,7 @@ describe("eidnara hook", () => {
                         assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
                     ],
                 })) as never;
+                const pause = movedPauseClock();
                 const hook = requireHook(
                     createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
                 );
@@ -4454,10 +4509,9 @@ describe("eidnara hook", () => {
                     ["session-b", 2],
                     ["session-b", 1],
                 ] as const) {
+                    const idle = { event: { type: "session.idle", properties: { sessionID } } };
                     for (let turn = 0; turn < times; turn++) {
-                        await hook.event({
-                            event: { type: "session.idle", properties: { sessionID } },
-                        });
+                        await pause.through(() => hook.event(idle), sessionID);
                         await hook.memoryCaptureDrain.settle();
                     }
                     told.push(showToast.mock.calls.map(([toast]) => toast.body.message));
@@ -5140,15 +5194,22 @@ describe("eidnara hook", () => {
                     throw new NativeCaptureError("provider_unavailable", undefined, true);
                 });
                 try {
-                    const { hook, client, created } = openingHook({
+                    const pause = movedPauseClock();
+                    const { hook, fake, client, created } = openingHook({
                         claim: async () => extractionWork,
                     });
                     for (const id of [1, 2, 3, 4, 5, 6].map((at) => `capture-${at}`)) {
                         expect(client.tui.showToast).not.toHaveBeenCalled();
-                        await created(id);
-                        await Bun.sleep(0);
+                        await pause.through(async () => {
+                            await created(id);
+                            await Bun.sleep(0);
+                        });
                         await hook.memoryCaptureDrain.settle();
                     }
+                    const claimed = fake.calls
+                        .filter(({ method }) => method === "memory.capture.next")
+                        .map(({ sessionId }) => sessionId);
+                    expect(claimed).toEqual([1, 2, 3, 4, 4, 5].map((at) => `capture-${at}`));
                     const [[toast]] = (client.tui.showToast as ReturnType<typeof mock>).mock.calls;
                     expect(toast).toMatchObject({
                         body: {

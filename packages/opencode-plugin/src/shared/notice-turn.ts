@@ -9,7 +9,7 @@ export interface TurnClock {
     wait: (ms: number) => Promise<unknown>;
 }
 
-const CLOCK: TurnClock = {
+export const CLOCK: TurnClock = {
     now: () => performance.now(),
     wait: (ms) => delay(ms, undefined, { ref: false }),
 };

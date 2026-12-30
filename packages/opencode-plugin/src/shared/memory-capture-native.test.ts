@@ -1,5 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { join } from "node:path";
 import { plain } from "../testing/plain";
+import { movedPauseClock, pausesByTheClock } from "../testing/turn-clock";
 import {
     createMemoryCaptureDrain,
     flushMemoryCapture,
@@ -509,6 +511,12 @@ async function tick(): Promise<void> {
 }
 
 describe("memory capture drain", () => {
+    let clock: ReturnType<typeof movedPauseClock>;
+    beforeEach(() => {
+        clock = movedPauseClock();
+    });
+    afterEach(pausesByTheClock);
+
     it("hands the rejected memories a drain's end names to the hook, with the session that asked", async () => {
         const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
         const answers = [
@@ -754,7 +762,7 @@ describe("memory capture drain", () => {
             onFailed: (_scope, error) => outcomes.push((error as Error).name),
         });
         for (let pass = 0; pass < passes; pass++) {
-            drain.schedule({ ...scope, sessionId: `s${pass}` });
+            await clock.through(() => drain.schedule({ ...scope, sessionId: `s${pass}` }));
             await drain.settle();
         }
         // The first pass takes work and submits its failure, so it reads two answers.
@@ -982,5 +990,334 @@ describe("memory capture drain", () => {
             "waits since 1798000000000",
             "pending",
         ]);
+    });
+
+    describe("behind a provider that refuses", () => {
+        type End = "answered" | NativeCaptureError["code"];
+
+        const REST_MS = 30 * 60 * 1000;
+
+        /** A drain of a queue of `texts` for each project. As the daemon does, the queue gives out the oldest text that is
+         * due. It lets one whose call failed wait for a second, twice as long behind each further one, and rest for half an
+         * hour behind the third. The calls end as `ends` says, one after another. Behind that each is refused, and from
+         * `backAtMs` on answered. */
+        function refusing({
+            texts = ["A fact.", "A second fact.", "A third fact."],
+            ends = [] as End[],
+            backAtMs = Number.POSITIVE_INFINITY,
+        } = {}) {
+            const states = new Map<string, { failed: number; dueAt: number; isRead: boolean }>();
+            const stateOf = (project: string, text: string) => {
+                const key = `${project} ${text}`;
+                const state = states.get(key) ?? { failed: 0, dueAt: 0, isRead: false };
+                states.set(key, state);
+                return state;
+            };
+            const asked: string[] = [];
+            const askedAt: number[] = [];
+            const claims: string[] = [];
+            const told: string[] = [];
+            let leased = stateOf("", "");
+            const drain = createMemoryCaptureDrain(
+                {
+                    call: async ({ method, body, sessionId, projectRoot }) => {
+                        if (method === "memory.capture.next") {
+                            claims.push(sessionId);
+                            const left = texts.filter((text) => !stateOf(projectRoot, text).isRead);
+                            const due = left.find(
+                                (text) => stateOf(projectRoot, text).dueAt <= clock.now(),
+                            );
+                            if (due === undefined)
+                                return { state: left.length > 0 ? "pending" : "ready" };
+                            leased = stateOf(projectRoot, due);
+                            return { ...work, prompt: due };
+                        }
+                        if ((body as { error?: unknown }).error === undefined) {
+                            leased.isRead = true;
+                            return { state: "processed" };
+                        }
+                        const waitMs = leased.failed < 2 ? 1_000 * 2 ** leased.failed : REST_MS;
+                        leased.failed += 1;
+                        leased.dueAt = clock.now() + waitMs;
+                        return { state: "pending" };
+                    },
+                },
+                async ({ model, prompt }) => {
+                    asked.push(prompt);
+                    askedAt.push(clock.now());
+                    const isBack = clock.now() >= backAtMs;
+                    const end = ends.shift() ?? (isBack ? "answered" : "provider_unavailable");
+                    if (end === "answered") return { model, text: "[]" };
+                    throw new NativeCaptureError(end);
+                },
+                {
+                    onSettled: (_scope, result) => told.push(result),
+                    onFailed: (_scope, error) => told.push((error as NativeCaptureError).code),
+                    onGivenUp: ignoreGivenUp,
+                },
+            );
+            const trigger = async (of: Partial<MemoryCaptureScope> = {}) => {
+                drain.schedule({ ...scope, ...of });
+                await drain.settle();
+            };
+            /** Ends the pause that stands, and gives how long it was. */
+            const endPause = async () => {
+                const ms = clock.leftMs();
+                await clock.move(ms);
+                await drain.settle();
+                return ms;
+            };
+            return { drain, texts, ends, asked, askedAt, claims, told, trigger, endPause };
+        }
+        const NONE = Number.POSITIVE_INFINITY;
+
+        // Rejects a drain for each trigger, which asks five times here, and a pause that outlives an answer.
+        it("asks it once a pause, however many triggers come, and at once again when it has answered", async () => {
+            const { ends, texts, asked, told, trigger, endPause } = refusing({
+                texts: ["A fact."],
+            });
+            for (let turn = 0; turn < 5; turn++) await trigger();
+            expect(asked).toHaveLength(1);
+            expect(told).toEqual(["provider_unavailable"]);
+            ends.push("answered");
+            await endPause();
+            expect(asked).toHaveLength(2);
+            expect(told).toEqual(["provider_unavailable", "ready"]);
+            texts.push("Another fact.");
+            await trigger();
+            expect(asked).toEqual(["A fact.", "A fact.", "Another fact."]);
+        });
+
+        // Rejects a pause of one length, one without a most, and an answer that is heard only where a whole drain ends well.
+        it("pauses twice as long behind each further refusal, up to a most, and starts again behind an answer", async () => {
+            const texts = ["A fact.", "A second fact.", "A third fact.", "A fourth fact."];
+            const { ends, asked, askedAt, trigger, endPause } = refusing({ texts });
+            await trigger();
+            for (let pause = 0; pause < 6; pause++) await endPause();
+            // By the ladder of 16, 32, 64 and 128 seconds.
+            expect(askedAt.map((ms) => ms / 1000)).toEqual([0, 16, 48, 112, 240, 368, 496]);
+            const [first, second, third] = texts;
+            expect(asked).toEqual([first, first, first, second, second, second, third]);
+            ends.push("answered", "provider_unavailable");
+            await endPause();
+            expect(clock.leftMs()).toBe(16_000);
+        });
+
+        // Rejects steps that start again as a drain ends, whether or not a model answered.
+        it("goes on with its steps behind a drain that asked no model", async () => {
+            const { texts, asked, trigger, endPause } = refusing({ texts: ["A fact."] });
+            await trigger();
+            const first = clock.leftMs();
+            for (let pause = 0; pause < 3; pause++) await endPause();
+            expect([asked.length, clock.leftMs()]).toEqual([3, NONE]);
+            texts.push("Another fact.");
+            await trigger();
+            expect(clock.leftMs()).toBe(first * 8);
+        });
+
+        // Rejects a first pause so short that the three ends behind which the daemon rests a text come of one trigger.
+        it("reads a lone text of one trigger behind an outage that ends ahead of the third step", async () => {
+            const { asked, told, trigger, endPause } = refusing({
+                texts: ["A fact."],
+                backAtMs: 47_999,
+            });
+            await trigger();
+            while (clock.leftMs() < NONE) await endPause();
+            expect(asked).toHaveLength(3);
+            expect(told).toEqual(["provider_unavailable", "provider_unavailable", "ready"]);
+        });
+
+        // Rejects a pause behind every failure, and an end of the model that counts as no answer.
+        it.each<[End, boolean]>([
+            ["cancelled", false],
+            ["model_failed", true],
+            ["output_limit", true],
+        ])("makes no pause of an end %s", async (end, isAnswer) => {
+            const { ends, asked, trigger, endPause } = refusing({ ends: [end, end] });
+            await trigger();
+            await trigger();
+            expect([asked.length, clock.leftMs()]).toEqual([2, NONE]);
+            await trigger();
+            const first = clock.leftMs();
+            ends.push(end);
+            await endPause();
+            expect([asked.length, clock.leftMs()]).toEqual([4, NONE]);
+            await trigger();
+            expect(clock.leftMs()).toBe(isAnswer ? first : first * 2);
+        });
+
+        // Rejects one pause for the process, one ladder for it, and an answer that ends the ladder of another project.
+        it("runs the drain of another project inside the pause, and keeps the steps of each apart", async () => {
+            const { ends, asked, trigger, endPause } = refusing();
+            await trigger({ projectRoot: "/a" });
+            const first = await endPause();
+            await trigger({ projectRoot: "/b" });
+            await trigger({ projectRoot: "/a" });
+            expect(asked).toHaveLength(3);
+            expect(clock.leftMs()).toBe(first);
+            ends.push("answered", "model_failed");
+            await endPause();
+            expect(clock.leftMs()).toBe(first);
+            await endPause();
+            expect(clock.leftMs()).toBe(first * 4);
+        });
+
+        // Rejects a pause that leaves the last message of a sitting for the next session, a held trigger that is told as a
+        // failed drain, and a correction that is read ahead of a rule that was refused once or twice.
+        it.each([
+            1, 2,
+        ])("offers what is due inside the pause by the one drain at its end, the oldest first, behind %d refusals", async (refusals) => {
+            const { ends, texts, asked, claims, told, trigger, endPause } = refusing({
+                texts: ["Indent by tabs."],
+            });
+            await trigger();
+            for (let refusal = 1; refusal < refusals; refusal++) await endPause();
+            texts.push("No, indent by spaces.");
+            await trigger();
+            const refused = Array(refusals).fill("provider_unavailable");
+            expect([claims.length, told]).toEqual([refusals, refused]);
+            ends.push("answered", "answered");
+            await endPause();
+            expect(asked.slice(refusals)).toEqual(["Indent by tabs.", "No, indent by spaces."]);
+            expect(told).toEqual([...refused, "ready"]);
+            expect(clock.leftMs()).toBe(NONE);
+        });
+
+        // Rejects an end that waits for a trigger, an opening that takes a turn's place, and one whose session is over.
+        it("goes on with the last turn that it held or else the one that failed, and then with each opening", async () => {
+            const { ends, claims, drain, trigger, endPause } = refusing({
+                texts: ["A fact.", "A second fact."],
+            });
+            const isOpening = true;
+            drain.schedule({ ...scope, sessionId: "first" });
+            // It comes while the call of the first one is out.
+            await trigger({ sessionId: "second" });
+            await endPause();
+            expect(claims.splice(0)).toEqual(["first", "second"]);
+            await endPause();
+            expect(claims.splice(0)).toEqual(["second"]);
+            await trigger({ sessionId: "third" });
+            await trigger({ sessionId: "last" });
+            await trigger({ sessionId: "opened", isOpening });
+            await trigger({ sessionId: "over", isOpening, isOver: () => true });
+            ends.push("answered");
+            await endPause();
+            // One turn's claim finds the text, its next one and that of the opening find none.
+            expect(claims).toEqual(["last", "last", "opened"]);
+        });
+
+        // Rejects an opening that is let go of because a turn waits.
+        it("goes on with an opening that failed behind the turn that it held", async () => {
+            const { drain, ends, claims, trigger, endPause } = refusing({ texts: ["A fact."] });
+            drain.schedule({ ...scope, sessionId: "opened", isOpening: true });
+            await trigger({ sessionId: "turn" });
+            ends.push("answered");
+            await endPause();
+            expect(claims).toEqual(["opened", "turn", "turn", "opened"]);
+        });
+
+        // Rejects an opening that takes the place of the turn that failed.
+        it("goes on with a turn that failed ahead of the opening that it held", async () => {
+            const { drain, ends, claims, trigger, endPause } = refusing({ texts: ["A fact."] });
+            drain.schedule({ ...scope, sessionId: "turn" });
+            await trigger({ sessionId: "opened", isOpening: true });
+            ends.push("answered");
+            await endPause();
+            expect(claims).toEqual(["turn", "turn", "turn", "opened"]);
+        });
+
+        // Rejects a pause that waits with the scope that began the drain.
+        it("goes on with the pass that was refused, and not with the first one of its drain", async () => {
+            const { drain, ends, claims, trigger, endPause } = refusing({
+                texts: ["A fact.", "A second fact."],
+                ends: ["model_failed"],
+            });
+            drain.schedule({ ...scope, sessionId: "first" });
+            await trigger({ sessionId: "second" });
+            ends.push("answered", "answered");
+            await endPause();
+            expect(claims).toEqual(["first", "second", "second", "second", "second"]);
+        });
+
+        // Rejects a held turn that takes the drain that failed with it as its session is deleted.
+        it("goes on with an earlier turn where the session of the last one is over by then", async () => {
+            const { claims, trigger, endPause } = refusing();
+            let isGone = false;
+            await trigger({ sessionId: "failed" });
+            await trigger({ sessionId: "gone", isOver: () => isGone });
+            isGone = true;
+            await endPause();
+            expect(claims).toEqual(["failed", "failed"]);
+        });
+
+        // Rejects a pause that holds a harness open at its end, and one that asks behind the close.
+        it("is waited for by nothing that settles, and is over with a close", async () => {
+            const { drain, claims, trigger, endPause } = refusing();
+            const isOver = mock(() => false);
+            await trigger();
+            await trigger({ isOver });
+            expect(clock.leftMs()).toBeGreaterThan(0);
+            await drain.settle();
+            await drain.close();
+            await endPause();
+            expect(claims).toHaveLength(1);
+            expect(isOver).not.toHaveBeenCalled();
+        });
+
+        // Rejects a pause whose timer keeps the harness's process alive. The time limit ends the child alone.
+        it("lets its process end while it stands", async () => {
+            const module = join(import.meta.dir, "memory-capture.ts");
+            const child = Bun.spawn({
+                cmd: [
+                    process.execPath,
+                    "-e",
+                    `const { createMemoryCaptureDrain, NativeCaptureError } = await import(${JSON.stringify(module)});
+                    const work = ${JSON.stringify(work)};
+                    const drain = createMemoryCaptureDrain(
+                        { call: async ({ method }) => (method === "memory.capture.next" ? work : { state: "pending" }) },
+                        async () => { throw new NativeCaptureError("provider_unavailable"); },
+                        { onSettled() {}, onGivenUp() {}, onFailed: () => console.log("refused") },
+                    );
+                    drain.schedule(${JSON.stringify(scope)});
+                    await drain.settle();`,
+                ],
+                stdout: "pipe",
+                stderr: "inherit",
+                timeout: 12_000,
+            });
+            expect(await new Response(child.stdout).text()).toBe("refused\n");
+            expect(await child.exited).toBe(0);
+        }, 15_000);
+
+        // Rejects a flush that goes on behind such an end. The daemon answers `processed` to a reading whose model failed, and
+        // `pending` to one that is to be issued again.
+        it("pauses behind a reading that it refused", async () => {
+            const ends: NativeCaptureError["code"][] = ["model_failed", "provider_unavailable"];
+            const calls: unknown[] = [];
+            const drain = createMemoryCaptureDrain(
+                {
+                    call: async ({ method, body }) => {
+                        if (method === "memory.capture.next") return work;
+                        const { error } = body as { error?: unknown };
+                        calls.push(error);
+                        return { state: error === "model_failed" ? "processed" : "pending" };
+                    },
+                },
+                async () => {
+                    throw new NativeCaptureError(ends.shift() ?? "cancelled");
+                },
+                {
+                    onSettled: () => undefined,
+                    onFailed: () => undefined,
+                    onGivenUp: ignoreGivenUp,
+                },
+            );
+            for (let turn = 0; turn < 2; turn++) {
+                drain.schedule(scope);
+                await drain.settle();
+            }
+            expect(calls).toEqual(["model_failed", "provider_unavailable"]);
+            expect(clock.leftMs()).toBeLessThan(NONE);
+        });
     });
 });

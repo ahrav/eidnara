@@ -52,6 +52,7 @@ import {
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
 import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
+import { movedPauseClock, pausesByTheClock } from "@eidnara/opencode/testing/turn-clock";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
@@ -155,7 +156,12 @@ async function registeredHandlers(userConfig?: unknown) {
     return { shutdown, beforeSwitch, registrations };
 }
 
+let pause: ReturnType<typeof movedPauseClock>;
+beforeEach(() => {
+    pause = movedPauseClock();
+});
 afterEach(() => {
+    pausesByTheClock();
     restoreEnv();
     __setProjectIdentityTestHooks({});
     __test.clearPiEidnaraActive();
@@ -1083,18 +1089,22 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             await handler("session_start")({ reason: "startup" }, ctx);
             const before = ctx.ui.notify.mock.calls.length;
-            // Both drains of the opening fail.
+            // The first drain of the opening fails, and so does the one at the end of its pause, which held the second.
             await advanceCapture(250);
             await advanceCapture(2_250);
+            const submits = () =>
+                call.mock.calls.filter(([{ method }]) => method === "memory.capture.submit");
+            expect(submits()).toHaveLength(1);
+            jest.useRealTimers();
+            await pause.move(pause.leftMs());
+            await __test.settleMemoryCapture();
             expect(ctx.ui.notify.mock.calls.slice(before) as unknown[]).toEqual([
                 [
                     "Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many.",
                     "warning",
                 ],
             ]);
-            expect(
-                call.mock.calls.filter(([{ method }]) => method === "memory.capture.submit"),
-            ).toHaveLength(2);
+            expect(submits()).toHaveLength(2);
         } finally {
             jest.useRealTimers();
             delete kept[SHOWN];
@@ -1664,7 +1674,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             };
             const ctx = { ...captureContext({ setStatus }), modelRegistry };
             const drain = async () => {
-                await agentEnd({}, ctx);
+                await pause.through(() => agentEnd({}, ctx));
                 await __test.settleMemoryCapture();
                 return setStatus.mock.calls.at(-1);
             };
@@ -1828,7 +1838,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                     }
                     ctx.hasUI = turn.hasUI ?? true;
                     ctx.ui.notify.mockClear();
-                    await agentEnd({}, ctx);
+                    await pause.through(() => agentEnd({}, ctx));
                     await __test.settleMemoryCapture();
                     told.push([...ctx.ui.notify.mock.calls]);
                 }

@@ -20,6 +20,7 @@ import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
+import { CLOCK } from "./notice-turn";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
@@ -1578,16 +1579,30 @@ export interface MemoryCaptureDrainHooks {
     ): void;
 }
 
+/** How long a project's drain claims nothing behind a call that ended `provider_unavailable`: this long at first, and twice
+ * as long behind each further one, up to a most, till a model answers. The pause's end asks again with no trigger, and the
+ * daemon lets a text rest for half an hour or more at its third such end. So the first is long enough that one trigger
+ * brings no text there that was not refused before, in an outage of less than three times its length. */
+const FIRST_PAUSE_MS = 16_000;
+const MOST_PAUSE_MS = 128_000;
+
+/** What the pauses go by. A test gives it a clock that it moves. */
+export const __pauseForTest = { clock: CLOCK };
+
+const isEnd = (error: unknown, ...codes: NativeCaptureError["code"][]): boolean =>
+    error instanceof NativeCaptureError && codes.includes(error.code);
+
 export interface MemoryCaptureDrain {
-    /** Starts a drain for `scope.projectRoot`. Behind one that runs it marks one rerun, or one for each session that has
-     * only been opened. */
+    /** Starts a drain for `scope.projectRoot`. Behind one that runs, or inside a pause of the project, it marks one rerun,
+     * or one for each session that has only been opened. */
     schedule(scope: MemoryCaptureScope): void;
     /** Settles once the running drain and its queued reruns finish; `undefined` when idle. */
     pending(projectRoot: string): Promise<void> | undefined;
-    /** Settles once every project is idle, including drains scheduled while waiting. */
+    /** Settles once every project is idle, including drains scheduled while waiting. It waits for no pause. */
     settle(): Promise<void>;
     /** Cancels the batch in flight, refuses later schedules, and settles once every drain has
-     * stopped. Of a drain that a close interrupted no hook hears but `onGivenUp`. */
+     * stopped. A pause that stands then ends with nothing asked. Of a drain that a close interrupted no hook hears but
+     * `onGivenUp`. */
     close(): Promise<void>;
 }
 
@@ -1598,14 +1613,21 @@ export function createMemoryCaptureDrain(
     execute: NativeCaptureExecutor,
     hooks: MemoryCaptureDrainHooks,
 ): MemoryCaptureDrain {
+    /** What runs for a project, or waits in its pause. */
     interface Running {
         done: Promise<void>;
-        rerun?: MemoryCaptureScope;
+        /** The newest last. One of them runs next, an older one only where each newer one is over, and the others go. */
+        turns: MemoryCaptureScope[];
         /** By session: some text goes to its own session alone, and a turn's failure is told, unlike an opening's. */
         openings: Map<string, MemoryCaptureScope>;
     }
     const running = new Map<string, Running>();
+    /** By project, what a pause holds. Its end runs that as one drain. */
+    const paused = new Map<string, Running>();
+    /** By project, since a model last answered. */
+    const nextPauseMs = new Map<string, number>();
     const closing = new AbortController();
+    const { clock } = __pauseForTest;
     function guarded(report: () => void): void {
         try {
             report();
@@ -1618,12 +1640,46 @@ export function createMemoryCaptureDrain(
     }
     /** The next pass, which serves the opening of its own session as well. */
     function take(entry: Running): MemoryCaptureScope | undefined {
-        const next = entry.rerun ?? entry.openings.values().next().value;
-        entry.rerun = undefined;
-        if (next) entry.openings.delete(next.sessionId);
-        return next?.isOver?.() ? take(entry) : next;
+        for (const next of [...entry.turns.splice(0).reverse(), ...entry.openings.values()]) {
+            entry.openings.delete(next.sessionId);
+            if (!next.isOver?.()) return next;
+        }
+    }
+    function hold(entry: Running, scope: MemoryCaptureScope): void {
+        if (scope.isOpening) entry.openings.set(scope.sessionId, scope);
+        else entry.turns.push(scope);
+    }
+    function begin(entry: Running, scope: MemoryCaptureScope): void {
+        running.set(scope.projectRoot, entry);
+        entry.done = drain(entry, scope);
+    }
+    /** The drain that failed goes behind each turn that came since, so a text that is due by then needs no further trigger. */
+    function pause(entry: Running, failed: MemoryCaptureScope): void {
+        const { projectRoot } = failed;
+        if (failed.isOpening) hold(entry, failed);
+        else entry.turns.unshift(failed);
+        const ms = nextPauseMs.get(projectRoot) ?? FIRST_PAUSE_MS;
+        nextPauseMs.set(projectRoot, Math.min(ms * 2, MOST_PAUSE_MS));
+        paused.set(projectRoot, entry);
+        void clock.wait(ms).then(() => {
+            paused.delete(projectRoot);
+            if (closing.signal.aborted) return;
+            const next = take(entry);
+            if (next) begin(entry, next);
+        });
     }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
+        const { projectRoot } = first;
+        const executeNoted: NativeCaptureExecutor = async (work, signal) => {
+            try {
+                const answer = await execute(work, signal);
+                nextPauseMs.delete(projectRoot);
+                return answer;
+            } catch (error) {
+                if (isEnd(error, "model_failed", "output_limit")) nextPauseMs.delete(projectRoot);
+                throw error;
+            }
+        };
         let scope = first;
         try {
             for (;;) {
@@ -1633,7 +1689,7 @@ export function createMemoryCaptureDrain(
                     result = await flushMemoryCapture(
                         client,
                         scope,
-                        execute,
+                        executeNoted,
                         closing.signal,
                         (...unread) => notify(() => hooks.onUnread?.(scope, ...unread)),
                         (...givenUp) => {
@@ -1644,6 +1700,7 @@ export function createMemoryCaptureDrain(
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));
+                    if (isEnd(error, "provider_unavailable")) return pause(entry, scope);
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
                 const next = take(entry);
@@ -1657,15 +1714,9 @@ export function createMemoryCaptureDrain(
     return {
         schedule(scope) {
             if (closing.signal.aborted) return;
-            const current = running.get(scope.projectRoot);
-            if (current) {
-                if (scope.isOpening) current.openings.set(scope.sessionId, scope);
-                else current.rerun = scope;
-                return;
-            }
-            const entry: Running = { done: Promise.resolve(), openings: new Map() };
-            running.set(scope.projectRoot, entry);
-            entry.done = drain(entry, scope);
+            const current = running.get(scope.projectRoot) ?? paused.get(scope.projectRoot);
+            if (current) hold(current, scope);
+            else begin({ done: Promise.resolve(), turns: [], openings: new Map() }, scope);
         },
         pending(projectRoot) {
             return running.get(projectRoot)?.done;
