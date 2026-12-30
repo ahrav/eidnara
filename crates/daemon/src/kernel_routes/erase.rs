@@ -34,7 +34,9 @@ const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
-/// About as many descriptors and evidence objects as one commit of a project's retirement, or of the overwrite, writes.
+/// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole, and
+/// about as many as one of the overwrite writes. The commit of one record holds everything published from it, and no
+/// capture past this number.
 const COMMIT_OBJECTS: usize = 256;
 /// The decisions of a project whose claims one commit retires.
 const CLAIMED_DECISIONS: usize = COMMIT_OBJECTS / PUBLISHED_OBJECTS;
@@ -448,11 +450,12 @@ pub(super) fn erase_project(
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of a
-/// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and has the collector reclaim each
-/// artifact that evidence names. The flag it returns is set where each artifact that is left is named by other live
+/// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and each harness capture that they cited
+/// and no live row cites, and has the collector reclaim each artifact that this evidence names. The flag it returns
+/// speaks of the published evidence alone: it is set where each artifact of it that is left is named by other live
 /// evidence and no live row cites the evidence of a project. The number is the first commit that a clean projection can
 /// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs. The ids are those of
-/// the retired evidence that still holds its artifact's address.
+/// the retired published evidence that still holds its artifact's address.
 fn clear_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
@@ -554,16 +557,18 @@ fn forget_addresses(
     Ok(())
 }
 
-/// The retirement of [`clear_claims`], in one commit where any is owed. Returns the digests of the artifacts that the
-/// evidence names.
+/// The retirement of [`clear_claims`], in one commit where any is owed, and in further ones for the captures past
+/// [`COMMIT_OBJECTS`], each under a key of the tip ahead of it. Returns the digests of the artifacts that the evidence
+/// names: of the captures those that this call ends or that ended before, so that a repeat asks again for a file that a
+/// hold kept, and none that a live row cited at the read. The collector asks again.
 fn retire_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     commit_seq: i64,
     until: Until,
 ) -> Result<BTreeSet<String>, KernelError> {
-    let (descriptors, evidence) = published_ids(decisions.iter())?;
-    let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let (descriptors, mut evidence) = published_ids(decisions.iter())?;
+    let (mut tip, read) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
         for id in &descriptors {
             let state = preview.object_state(id)?;
@@ -578,13 +583,28 @@ fn retire_claims(
                 }
             }
         }
-        Ok((owed, digests))
+        let mut captures = BTreeSet::new();
+        for row in decisions {
+            for (id, standing) in preview.uncited_captures_of_decision(&row.object_id)? {
+                digests.insert(standing.artifact_digest);
+                if standing.retirable {
+                    captures.insert(id);
+                }
+            }
+        }
+        Ok((owed, digests, Vec::from_iter(captures)))
     })?;
-    if owed {
-        let step = ("claims", &evidence[..]);
-        commit_owed(store, step, (commit_seq, tip), until, |envelope| {
-            retire_descriptors(envelope, &descriptors)?;
-            retire_uncited_evidence(envelope, &evidence)?;
+    let (owed, digests, captures) = read;
+    let room = COMMIT_OBJECTS.saturating_sub(descriptors.len() + evidence.len());
+    let (within, over) = captures.split_at(room.min(captures.len()));
+    evidence.extend_from_slice(within);
+    let first = (owed || !within.is_empty()).then_some((&descriptors[..], &evidence[..]));
+    let further = over.chunks(COMMIT_OBJECTS).map(|ids| (&[][..], ids));
+    for (descriptors, evidence) in first.into_iter().chain(further) {
+        let step = ("claims", evidence);
+        tip = commit_owed(store, step, (commit_seq, tip), until, |envelope| {
+            retire_descriptors(envelope, descriptors)?;
+            retire_uncited_evidence(envelope, evidence)?;
             Ok(String::new())
         })?;
     }
@@ -592,14 +612,14 @@ fn retire_claims(
 }
 
 /// Commits a step that the erase behind `commit_seq` owes for `evidence`, under a key of its `kind`, which a later tip
-/// makes anew. A receipt that stood at that tip already is none of this step's, and `Conflict`.
+/// makes anew, and returns its sequence. A receipt that stood at that tip already is none of this step's, and `Conflict`.
 fn commit_owed(
     store: &KernelStore,
     (kind, evidence): (&str, &[String]),
     (commit_seq, tip): (i64, i64),
     (deadline, stopped): Until,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
-) -> Result<(), KernelError> {
+) -> Result<i64, KernelError> {
     let intent = CommitIntent {
         producer: PRODUCER.to_owned(),
         operation_key: format!("{kind}:{commit_seq}@{tip}"),
@@ -612,7 +632,7 @@ fn commit_owed(
     if receipt.commit_seq <= tip {
         return Err(KernelError::Conflict);
     }
-    Ok(())
+    Ok(receipt.commit_seq)
 }
 
 #[cfg(test)]
@@ -625,8 +645,77 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::*;
-    use crate::kernel_route_fixtures::{DOMAIN, ingest_request, intent, seed_domain};
+    use crate::kernel_route_fixtures::{
+        DOMAIN, ensure_domain, ensure_route_scope, ingest_request, intent, memory_decision_spec,
+        seed_domain,
+    };
     use crate::request_budget::RequestBudget;
+
+    /// A receipt of the retirement's own key and digest stands at the tip already, of a commit that retired nothing. It is
+    /// no proof that the cited capture ended: the step fails, and at a later tip it retires the capture. It rejects a loop
+    /// that takes any receipt for a retirement.
+    #[test]
+    fn a_stored_receipt_that_retired_nothing_is_no_retirement() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = dir.path().to_owned();
+        let mut scope = String::new();
+        let seeded = store.commit(intent("seed"), |envelope| {
+            ensure_domain(envelope, "memory")?;
+            scope = ensure_route_scope(envelope, &project)?.1;
+            Ok(String::new())
+        });
+        seeded.unwrap();
+        let request = kernel::ArtifactIngestRequest {
+            domain_id: "memory".to_owned(),
+            retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
+            retain_until: Some(crate::now_ms() + 60_000),
+            ..ingest_request("said", b"made-up words", kernel::Sensitivity::Normal)
+        };
+        let capture = request.object_id.clone();
+        let cited = store.ingest_artifact(request).unwrap();
+        let noted = store.commit(intent("note"), |envelope| {
+            envelope.insert_decision(kernel::DecisionSpec {
+                evidence_id: Some(cited.evidence_id.clone()),
+                ..memory_decision_spec("note", &scope, "DECISION", "noted")
+            })?;
+            Ok(String::new())
+        });
+        noted.unwrap();
+        let retired = store.commit(intent("retire"), |envelope| {
+            envelope.retire_decision("note")?;
+            Ok(String::new())
+        });
+        let erased_at = retired.unwrap().commit_seq;
+        let (_, note) = store.object_states(&["note".to_owned()]).unwrap();
+        let note = [note[0].clone().unwrap().object];
+        let mut evidence = published_ids(note.iter()).unwrap().1;
+        evidence.push(capture.clone());
+        let spent = |tip: i64| CommitIntent {
+            producer: PRODUCER.to_owned(),
+            request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
+            ..intent(&format!("claims:{erased_at}@{tip}"))
+        };
+        store
+            .commit(spent(erased_at + 1), |_| Ok(String::new()))
+            .unwrap();
+
+        let until: Until = (Instant::now() + READ_WAIT, &|| false);
+        let is_owed = || {
+            let read = store.preview(until.0, |preview| preview.evidence_standing(&capture));
+            read.unwrap().1.unwrap().retirable
+        };
+        let refused = retire_claims(&store, &note, erased_at, until);
+        assert_eq!((refused, is_owed()), (Err(KernelError::Conflict), true));
+        store
+            .commit(intent("later"), |_| Ok(String::new()))
+            .unwrap();
+        assert!(retire_claims(&store, &note, erased_at, until).is_ok());
+        assert!(!is_owed());
+        // The retirement's own receipt answers the intent built here, so the refusal above was of a receipt with its digest.
+        let replay = store.commit(spent(erased_at + 2), |_| Ok(String::new()));
+        assert!(replay.unwrap().replayed);
+    }
 
     /// Another writer that asks for the store once a millisecond, as each commit does, gets it between every two commits of
     /// the overwrite. The store has no writer beside the two, so a turn passes that one by only where the machine kept it
