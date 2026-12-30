@@ -1770,6 +1770,7 @@ mod tests {
         }
         for answered in [
             "Your account was terminated",
+            "ResourceNotFoundException: 404: made-up model text",
             "Unknown: UnknownError: no",
             "Interaction ended with status failed",
         ] {

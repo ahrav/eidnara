@@ -2254,7 +2254,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
 
 /// Whether a harness's error text tells of a connection to the provider that failed or broke off, which is no refusal by the provider. A part of the answer can have come. It does not change the error's class.
 pub(crate) fn names_lost_connection(text: &str) -> bool {
-    const LOST: [&str; 27] = [
+    const LOST: [&str; 20] = [
         "connection error",
         "connection reset",
         "unable to connect",
@@ -2265,16 +2265,9 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
         "websocket closed",
         "network error",
         "network_error",
-        "econnrefused",
-        "econnreset",
-        "etimedout",
-        "enotfound",
-        "eai_again",
         "connection refused",
         "connection closed",
         "connection lost",
-        "epipe",
-        "econnaborted",
         "stream was interrupted",
         // Node.js on an HTTP/2 stream that the other side ended, or whose session was gone before the request, and what Bedrock's client makes of it.
         "stream closed with error code",
@@ -2285,23 +2278,39 @@ pub(crate) fn names_lost_connection(text: &str) -> bool {
         "stream ended before",
         "stream closed before",
     ];
+    const LOST_CODES: [&str; 7] = [
+        "econnrefused",
+        "econnreset",
+        "etimedout",
+        "enotfound",
+        "eai_again",
+        "epipe",
+        "econnaborted",
+    ];
     let lower = text.trim().to_ascii_lowercase();
     // The whole text that Node's `fetch` has for a response that broke off.
-    lower == "terminated" || LOST.iter().any(|needle| lower.contains(needle))
+    lower == "terminated"
+        || LOST.iter().any(|needle| lower.contains(needle))
+        || LOST_CODES
+            .iter()
+            .any(|code| contains_status_code(&lower, code))
 }
 
 /// The message for an error whose `text` [`names_lost_connection`]. One where no connection came to stand is told apart: the provider got no request, so the call cost nothing.
 pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
-    const UNREACHED: [&str; 6] = [
-        "connection refused",
-        "unable to connect",
+    const UNREACHED: [&str; 2] = ["connection refused", "unable to connect"];
+    const UNREACHED_CODES: [&str; 4] = [
         "econnrefused",
         "connect etimedout",
         "enotfound",
         "eai_again",
     ];
     let lower = text.to_ascii_lowercase();
-    let detail = if UNREACHED.iter().any(|needle| lower.contains(needle)) {
+    let detail = if UNREACHED.iter().any(|needle| lower.contains(needle))
+        || UNREACHED_CODES
+            .iter()
+            .any(|code| contains_status_code(&lower, code))
+    {
         super::backend::UNREACHED_DETAIL
     } else {
         " connection to the provider failed or broke off"
@@ -2311,6 +2320,7 @@ pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
 
 /// A substring match misreads `401` in `req-40123` or `req-x401abc`.
 /// Boundaries are non-alphanumeric on both sides, so `status 401`, `(401)`, and `401:` match while `x401abc` does not.
+/// An operating system's code is matched the same way: `enotfound` stands inside `resourcenotfoundexception`.
 fn contains_status_code(haystack: &str, code: &str) -> bool {
     status_code_matches(haystack, code).next().is_some()
 }
@@ -6709,6 +6719,42 @@ mod tests {
             })
             .collect();
         assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    }
+
+    /// Rejects a substring match, which finds `enotfound` in the name of Bedrock's exception for a model that it does not know.
+    #[test]
+    fn an_operating_systems_code_is_read_as_a_word() {
+        use crate::model_execution::backend::{Harness, is_provider_unreached};
+
+        let unreached =
+            |text: &str| is_provider_unreached(&super::connection_lost(Harness::Pi, text));
+        for (text, reached_nobody) in [
+            ("connect ECONNREFUSED 127.0.0.1:9", true),
+            ("read ECONNRESET", false),
+            ("read ETIMEDOUT", false),
+            ("connect ETIMEDOUT 203.0.113.1:443", true),
+            ("getaddrinfo ENOTFOUND api.example.com", true),
+            ("getaddrinfo EAI_AGAIN api.example.com", true),
+            ("write EPIPE", false),
+            ("write ECONNABORTED", false),
+            (r#"{"code":"ENOTFOUND"}"#, true),
+        ] {
+            assert!(super::names_lost_connection(text), "{text}");
+            assert_eq!(unreached(text), reached_nobody, "{text}");
+        }
+        for text in [
+            "ResourceNotFoundException: Could not resolve the foundation model from the provided model identifier.",
+            "xECONNREFUSED",
+            "ECONNRESETS",
+            "connect ETIMEDOUT2",
+            "1ENOTFOUND",
+            "EAI_AGAINST",
+            "TIMEPIPE",
+            "ECONNABORTEDLY",
+        ] {
+            assert!(!super::names_lost_connection(text), "{text}");
+            assert!(!unreached(text), "{text}");
+        }
     }
 
     #[test]
