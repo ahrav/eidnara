@@ -172,7 +172,13 @@ describe("createEidnaraSearchTool", () => {
         const args = (content: string, evidence: string) =>
             ({ action: "create", category: "FINDING", content, evidence }) as never;
         const openCode = (sessionID: string) =>
-            ({ sessionID, directory: process.cwd(), callID: "call-1", agent: "primary" }) as never;
+            ({
+                sessionID,
+                directory: process.cwd(),
+                callID: "call-1",
+                agent: "primary",
+                ask: async () => {},
+            }) as never;
         const pi = (session: string) => fakeContext(session, process.cwd()) as never;
         // A file and its line, twice, and a command and its output: evidence of several lines is stored and shown whole, whichever harness wrote it.
         const lines = "src/queue.rs:41 returns AttemptsExhausted\nsrc/queue.rs:57 gives up";

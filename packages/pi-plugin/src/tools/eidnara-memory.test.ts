@@ -241,6 +241,7 @@ describe("Pi eidnara_memory revise", () => {
                 args as never,
                 {
                     sessionID: SESSION,
+                    ask: async () => {},
                     directory: CWD,
                     callID,
                     agent: "primary",

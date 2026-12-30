@@ -129,7 +129,8 @@ describe("eidnara_memory without a daemon", () => {
         }).eidnara_memory;
 
         const text = (await definition.execute(createArgs("Pinned route."), {
-            sessionID: SESSION, ask: async () => {},
+            sessionID: SESSION,
+            ask: async () => {},
             directory: "/tmp/divergent-tool-context",
             callID: "call-pinned-route",
             agent: "primary",
@@ -165,7 +166,8 @@ describe("eidnara_memory without a daemon", () => {
         const text = (await tool.definition.execute(
             createArgs("never lands") as never,
             {
-                sessionID: SESSION, ask: async () => {},
+                sessionID: SESSION,
+                ask: async () => {},
                 directory: ROOT,
                 callID: "call-abort",
                 agent: "primary",
@@ -192,7 +194,8 @@ describe("eidnara_memory without a daemon", () => {
         const text = (await tool.definition.execute(
             { action: "archive", objectId: "mem_a" } as never,
             {
-                sessionID: SESSION, ask: async () => {},
+                sessionID: SESSION,
+                ask: async () => {},
                 directory: ROOT,
                 callID: "call-abort-late",
                 agent: "primary",
@@ -730,7 +733,8 @@ describe("eidnara_memory lifecycle and merge", () => {
             (await tool.definition.execute(
                 { ...args, content: "A different fact from another session." } as never,
                 {
-                    sessionID: "ses-kernel-opencode-2", ask: async () => {},
+                    sessionID: "ses-kernel-opencode-2",
+                    ask: async () => {},
                     directory: ROOT,
                     callID: "call-shared",
                     agent: "primary",
@@ -1313,7 +1317,13 @@ describe("eidnara_memory action allowlist", () => {
         const execute = (args: Record<string, unknown>, callID: string) =>
             definition.execute(
                 args as never,
-                { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID, agent: "primary" } as never,
+                {
+                    sessionID: SESSION,
+                    ask: async () => {},
+                    directory: ROOT,
+                    callID,
+                    agent: "primary",
+                } as never,
             ) as Promise<string>;
         return { execute, transport };
     }
@@ -1461,7 +1471,13 @@ describe("eidnara_memory dispute", () => {
         ) =>
             definition.execute(
                 args as never,
-                { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID, agent } as never,
+                {
+                    sessionID: SESSION,
+                    ask: async () => {},
+                    directory: ROOT,
+                    callID,
+                    agent,
+                } as never,
             ) as Promise<string>;
         return { definition, execute, transport, kernel };
     }
@@ -1583,7 +1599,8 @@ describe("eidnara_memory dispute", () => {
         return h.definition.execute(
             byId as never,
             {
-                sessionID: SESSION, ask: async () => {},
+                sessionID: SESSION,
+                ask: async () => {},
                 directory: ROOT,
                 callID,
                 agent: "primary",
@@ -1891,7 +1908,8 @@ describe("eidnara_memory candidates", () => {
             definition.execute(
                 args as never,
                 {
-                    sessionID: SESSION, ask: async () => {},
+                    sessionID: SESSION,
+                    ask: async () => {},
                     directory: ROOT,
                     callID: undefined,
                     agent: "primary",
@@ -2299,7 +2317,12 @@ describe("eidnara_memory create of a finding", () => {
         const execute = (args: object) =>
             definition.execute(
                 args as never,
-                { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID: "call-bare" } as never,
+                {
+                    sessionID: SESSION,
+                    ask: async () => {},
+                    directory: ROOT,
+                    callID: "call-bare",
+                } as never,
             );
         const { evidence: _, ...bare } = finding;
         const refusal =
@@ -2403,7 +2426,12 @@ describe("eidnara_memory on what an archive did", () => {
         const { kernelClient } = tool;
         const projectRoot = resolveProjectRootDirectory(ROOT);
         const deps = { kernelClient, resolveProjectPath: () => PROJECT };
-        const context = { sessionID: SESSION, ask: async () => {}, directory: ROOT, callID: "call-search" };
+        const context = {
+            sessionID: SESSION,
+            ask: async () => {},
+            directory: ROOT,
+            callID: "call-search",
+        };
         return {
             get: await tool.execute({ action: "get", objectIds }, "call-get"),
             list: await renderMemoryList({
@@ -2715,7 +2743,8 @@ describe("eidnara_memory on an install whose user file names a person", () => {
             definition.execute(
                 args as never,
                 {
-                    sessionID: SESSION, ask: async () => {},
+                    sessionID: SESSION,
+                    ask: async () => {},
                     directory: ROOT,
                     callID: "call-1",
                     agent: "primary",
@@ -2768,5 +2797,66 @@ describe("eidnara_memory on an install whose user file names a person", () => {
                 }
             }
         }
+    });
+});
+
+// OpenCode asks nothing for a plugin's tool by itself, so the tool puts the user's `permission` rule before each write.
+// The wrong implementation that these reject is the tool that commits and never asks: under it a user's rule of `ask`,
+// or of `deny` for one action, is held by OpenCode and has no effect.
+describe("eidnara_memory and the user's permission rule in OpenCode", () => {
+    const run = (
+        tool: ReturnType<typeof harness>,
+        args: Record<string, unknown>,
+        ask: (input: unknown) => Promise<void>,
+    ): Promise<string> =>
+        tool.definition.execute(
+            args as never,
+            {
+                sessionID: SESSION,
+                ask,
+                directory: ROOT,
+                callID: "call-ask",
+                agent: "primary",
+            } as never,
+        ) as Promise<string>;
+
+    test("a write is asked for under the tool's name with its action as the pattern, ahead of the commit", async () => {
+        const tool = harness();
+        const asked: unknown[] = [];
+        let callsAtTheAsk = -1;
+        const answer = await run(tool, createArgs("Asked first."), async (input) => {
+            asked.push(input);
+            callsAtTheAsk = tool.transport.calls.length;
+        });
+        expect(asked).toEqual([
+            {
+                permission: "eidnara_memory",
+                patterns: ["create"],
+                always: ["create"],
+                metadata: { action: "create" },
+            },
+        ]);
+        expect(callsAtTheAsk).toBe(0);
+        expect(parseJson<CommitJson>(answer).outcome).toBe("applied");
+    });
+
+    test("a write that OpenCode refuses reaches no daemon", async () => {
+        const tool = harness();
+        const refusal = new Error("The user rejected permission to use this specific tool call.");
+        await expect(
+            run(tool, createArgs("Refused."), async () => {
+                throw refusal;
+            }),
+        ).rejects.toBe(refusal);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a get is asked for nothing", async () => {
+        const tool = harness();
+        const asked: unknown[] = [];
+        await run(tool, { action: "get", objectIds: [`mem_${"a".repeat(32)}`] }, async (input) => {
+            asked.push(input);
+        });
+        expect(asked).toEqual([]);
     });
 });
