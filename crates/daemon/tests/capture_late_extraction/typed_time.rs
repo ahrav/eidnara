@@ -3,7 +3,7 @@
 //! The user types a rule in one harness at five past ten, and an older sentence on the same port, typed in the other
 //! harness at ten, is handed in behind it. Each test plays the model, whose answer names the stored statement under
 //! `replaces`. The daemon's clock stands past both times when a message is handed in, but for the times that a case sets
-//! ahead of it, and moves by the test's steps alone.
+//! ahead of it. It runs on with the host's between the test's steps.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -514,7 +514,7 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
 /// from the repeat. In the third the sentence was handed in ahead of both and was typed between them, so the record
 /// names the repeat, though the rule's row stands behind the sentence already. In the fourth the repeat has no time, as
 /// an edit of the rule's own message has none, and the record so holds none. A further repeat of six past ten leaves
-/// each record as it is.
+/// each record and its row as they are.
 ///
 /// It rejects a daemon that records the time of the repeat as it is, one that records a repeat by the order of
 /// arrival alone or by its typed time alone, and one that writes the rule anew at each repeat while a message waits.
@@ -550,16 +550,22 @@ async fn a_rule_stated_again_outlives_a_sentence_that_waited_meanwhile() {
         if let Some(recorded) = recorded {
             stated_again["said_at_ms"] = json!(morning.ten + minutes(recorded));
         }
+        let mut rules = Vec::new();
         for (id, typed) in [("typed-3", repeat), ("typed-4", Some(6))] {
             let repeat = (id, CORRECTION);
             morning.offer(PI_SESSION, repeat, typed.map(minutes)).await;
             extract_on(daemon, PI_SESSION, repeats_the_rule).await;
-            let (_, record) = record_of(daemon, CORRECTION).await;
+            let (rule, record) = record_of(daemon, CORRECTION).await;
             assert_eq!(
                 record["stated_again"], stated_again,
                 "{case}, {id}: {record}"
             );
+            rules.push(rule);
         }
+        assert_eq!(
+            rules[0], rules[1],
+            "{case}: a further repeat leaves the row"
+        );
         extract_on(daemon, opencode, replaces_the_rule).await;
         assert_the_correction_stands(daemon).await;
         morning.end(0).await;
@@ -587,7 +593,15 @@ async fn a_rule_stated_again_is_no_later_than_the_arrival_of_the_repeat() {
     morning.offer(PI_SESSION, repeat, minutes(12)).await;
     extract_on(daemon, PI_SESSION, repeats_the_rule).await;
     let (_, record) = record_of(daemon, CORRECTION).await;
-    assert_eq!(record["stated_again"]["message"], "typed-3", "{record}");
+    let store = daemon.memory_store().unwrap();
+    let arrival = "SELECT created_at_ms FROM memory_capture_jobs WHERE message_id='typed-3'";
+    let arrival = store.with_conn_for_test(|conn| conn.query_row(arrival, [], |row| row.get(0)));
+    let arrival: i64 = arrival.unwrap();
+    assert_eq!(
+        record["stated_again"],
+        json!({"session": SESSION, "message": "typed-3", "said_at_ms": arrival}),
+        "{record}"
+    );
     kernel::test_clock::step(5 * MINUTE_MS);
     extract_on(daemon, opencode, no_links).await;
     morning
@@ -625,6 +639,116 @@ async fn a_message_edited_into_a_rule_goes_by_the_arrival_of_the_edit() {
     assert_eq!(record.get("said_at_ms"), None, "{record}");
     extract_on(daemon, opencode, replaces_the_rule).await;
     assert_the_correction_stands(daemon).await;
+    morning.end(0).await;
+}
+
+/// Which repeats of a rule are recorded as its newest statement by the typed times. The rule is of one second past ten
+/// and its row stands behind the message that waits ahead, where one does, so by the order of arrival no repeat is
+/// recorded. One is where a message waits that was typed behind the rule and ahead of the repeat, wherever it stands,
+/// while some message waits ahead of the repeat: also for an edit of the rule's own message, which has no time and
+/// counts from its arrival. A waiting message of the rule's own time or of the repeat's, or with no time, is not
+/// between the two.
+///
+/// It rejects a daemon that takes either end for a time between, one that asks for the messages ahead alone, and one
+/// that gives an edit the time of the first words.
+#[tokio::test]
+async fn a_repeat_is_recorded_beside_a_message_typed_between_it_and_its_rule() {
+    if ran_in_a_child(
+        "typed_time::a_repeat_is_recorded_beside_a_message_typed_between_it_and_its_rule",
+    ) {
+        return;
+    }
+    const BETWEEN: Option<i64> = Some(1_500);
+    const EDITED: &str = "Use port 5000 for the staging server, not 4321.\n\nTidy the notes.";
+    let (repeat, edit) = (("typed-3", CORRECTION), ("typed-1", EDITED));
+    // The message that waits ahead, the one that waits behind the repeat, the repeat, and what the record names.
+    let cases = [
+        ("behind alone", None, BETWEEN, repeat, None),
+        ("behind", Some(Some(0)), BETWEEN, repeat, Some(Some(1_900))),
+        (
+            "within a second",
+            Some(BETWEEN),
+            None,
+            repeat,
+            Some(Some(1_900)),
+        ),
+        ("at the rule's time", Some(Some(1_000)), None, repeat, None),
+        (
+            "at the repeat's time",
+            Some(Some(1_900)),
+            None,
+            repeat,
+            None,
+        ),
+        ("with no time", Some(None), None, repeat, None),
+        ("beside an edit", Some(BETWEEN), None, edit, Some(None)),
+    ];
+    for (case, ahead, behind, (id, text), recorded) in cases {
+        let morning = Morning::start().await;
+        let (daemon, opencode) = (&morning.daemon, morning.opencode);
+        if let Some(ahead) = ahead {
+            morning.offer(opencode, ("typed-0", OTHER), ahead).await;
+        }
+        morning.store_the_rule(PI_SESSION, Some(1_000)).await;
+        morning.offer(PI_SESSION, (id, text), Some(1_900)).await;
+        if behind.is_some() {
+            morning.offer(opencode, ("typed-2", FIRST), behind).await;
+        }
+        extract_on(daemon, PI_SESSION, |offered| {
+            json!({"content": CORRECTION, "quote": CORRECTION,
+                "duplicate_of": offered_id(offered, CORRECTION)})
+        })
+        .await;
+        let (_, record) = record_of(daemon, CORRECTION).await;
+        let expected = recorded.map(|said| {
+            let mut stated_again = json!({"session": SESSION, "message": id});
+            if let Some(said) = said {
+                stated_again["said_at_ms"] = json!(morning.ten + said);
+            }
+            stated_again
+        });
+        assert_eq!(
+            record.get("stated_again"),
+            expected.as_ref(),
+            "{case}: {record}"
+        );
+        morning.end(0).await;
+    }
+}
+
+/// The time of a message is on the facts of a user's message alone: an assistant's report of a message with a time
+/// holds none, nor does the record by which the user's statement is approved.
+#[tokio::test]
+async fn the_typed_time_stands_on_a_fact_of_the_users_message_alone() {
+    if ran_in_a_child("typed_time::the_typed_time_stands_on_a_fact_of_the_users_message_alone") {
+        return;
+    }
+    let morning = Morning::start().await;
+    let daemon = &morning.daemon;
+    morning.store_the_rule(PI_SESSION, Some(0)).await;
+    let report = ("typed-2", "assistant", REPORT);
+    offer_at(daemon, PI_SESSION, report, Some(morning.ten + MINUTE_MS)).await;
+    extract_on(daemon, PI_SESSION, no_links).await;
+    let read = daemon.read("explicit_search", None, None).await;
+    let mut timed = Vec::new();
+    for row in read["rows"].as_array().unwrap() {
+        let domain = row["object"]["domain_id"].as_str().unwrap();
+        timed.push((
+            domain,
+            row.to_string().contains(REPORT),
+            row.to_string().contains("said_at_ms"),
+        ));
+    }
+    timed.sort();
+    assert_eq!(
+        timed,
+        [
+            ("memory", false, true),
+            ("memory", true, false),
+            ("user-statements", false, false)
+        ],
+        "{read}"
+    );
     morning.end(0).await;
 }
 

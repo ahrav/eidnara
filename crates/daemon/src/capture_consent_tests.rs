@@ -649,6 +649,7 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
         1,
     )];
     reply[0].ck.meta.created_at_ms = Some(edited + 21);
+    tokio::time::sleep(Duration::from_millis(40)).await;
     let request = capture_transform_request(&reply);
     let checkpointed = handler
         .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
@@ -663,8 +664,7 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
         .iter()
         .find(|job| job.text == "Use port 2468.")
         .unwrap();
-    let typed_at_ms = (edited + 21).min(behind.created_at_ms);
-    assert_eq!(behind.said_at_ms, Some(typed_at_ms));
+    assert_eq!(behind.said_at_ms, Some(edited + 21));
 }
 
 /// The directory of the configuration goes up from `up`, which goes away. The file is edited while it is away, and `up`

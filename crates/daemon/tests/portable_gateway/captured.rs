@@ -5,7 +5,7 @@
 //! seeded.
 
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use daemon::kernel_route_fixtures::read_request as kernel_read;
 use host_runtime::ClientRoute;
@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use super::find::find_request;
 use super::label::{bound_on, read, read_request};
+use super::scripted::wall_ms;
 use super::support::direct_host::request_json;
 use super::{ALPHA_ROOT, Daemon, decoded, find, seeded};
 
@@ -233,7 +234,7 @@ async fn state(
     daemon: &Daemon,
     (route, session): (ClientRoute, &str),
     text: &str,
-    typed_at_ms: i64,
+    typed_at_ms: u64,
     replaced: Option<&str>,
 ) {
     let call = |method: &str, mut body: Value| {
@@ -262,12 +263,6 @@ async fn state(
     assert_eq!(submitted["state"], "processed", "{submitted}");
 }
 
-/// Milliseconds since 1970 by the clock that the daemon reads too.
-fn clock_ms() -> i64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    now.as_millis().try_into().unwrap()
-}
-
 /// A host saves the key of a rule that the user typed in Pi. A sentence that the user typed ahead of it in OpenCode is
 /// then handed in and names the rule as replaced. A Read of the saved pair still answers the rule's content, and a Find
 /// finds the rule and the sentence. It rejects a daemon that orders the two by their arrival, on which the pair is
@@ -281,11 +276,11 @@ async fn a_saved_rule_is_read_behind_an_older_sentence_that_is_handed_in_last() 
     let opencode = daemon.route(root, "opencode", "opencode-port").await;
     // The daemon reads no message typed ahead of the change of the user's file, and orders two of one second by their
     // arrival, so the rule is typed once the clock shows a later second.
-    let typed_first = clock_ms();
-    while clock_ms() / 1_000 == typed_first / 1_000 {
+    let typed_first = wall_ms();
+    while wall_ms() / 1_000 == typed_first / 1_000 {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    let typed_last = clock_ms();
+    let typed_last = wall_ms();
     state(&daemon, pi, PORT_RULE, typed_last, None).await;
     let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
     let saved = found(&gateway, &handle, "5000").await;
@@ -308,6 +303,9 @@ async fn a_saved_rule_is_read_behind_an_older_sentence_that_is_handed_in_last() 
     );
     let both = found(&gateway, &handle, "4321").await;
     assert!(both.len() == 2 && both.contains(key), "{both:?}");
+    let other = both.iter().find(|found| *found != key).unwrap();
+    let other = answer(&gateway, &handle, other).await;
+    assert_eq!(other["content"]["rationale"], OLDER_PORT, "{other}");
     gateway.close().await;
 }
 

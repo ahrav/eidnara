@@ -393,8 +393,8 @@ pub(crate) type CaptureAsks = BTreeMap<(String, String), (i64, i64)>;
 pub(crate) type PlanCounts = HashMap<i64, u32>;
 
 /// The time that its harness gave the message of each source that waits, by its job and for as long as this store is
-/// open: the table has no column for it. A new row brings its entry, and each way out of the queue takes it
-/// ([`retire_capture_scans`]).
+/// open: the table has no column for it. A new row brings its entry, unless the harness gave no time or the queue holds
+/// a row of the message already, and each way out of the queue takes it ([`retire_capture_scans`]).
 pub(crate) type SaidTimes = HashMap<String, i64>;
 
 /// The bytes of a table that held `rows` entries of `entry` bytes at most, with one growth more where the places of
@@ -487,8 +487,8 @@ pub struct CaptureJob {
     pub rowid: i64,
     /// The clock of the enqueue that brought the row.
     pub created_at_ms: i64,
-    /// The time that the harness gave the message, no later than `created_at_ms`. `None` where it gave none, and where
-    /// the store was opened since.
+    /// The time that the harness gave the message, no later than `created_at_ms`. `None` where it gave none, for a
+    /// further row of a message, behind an end of the source that was rolled back, and where the store was opened since.
     pub said_at_ms: Option<i64>,
 }
 
@@ -1188,7 +1188,7 @@ impl MemoryStore {
             }
             // An edited message is offered under its own id with the time of its first words, which says nothing of the
             // edit.
-            let is_edit: bool = tx.query_row(
+            let is_edit = said_at_ms.is_some() && tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND message_id=?3)",
                 params![source.session_id, source.project, source.message_id], |row| row.get(0),
             )?;
@@ -4740,6 +4740,7 @@ mod tests {
             }),
             ("conflict", |store, row| {
                 for attempt in 1..=MAX_CAPTURE_ATTEMPTS {
+                    assert_eq!(store.said_times()[row.job_id], 5, "conflict {attempt}");
                     store.begin_memory_capture_attempt(row, 0).unwrap();
                     store.prepare_memory_capture(row, "[]").unwrap();
                     let freeze = ("[]", attempt);
@@ -4748,13 +4749,15 @@ mod tests {
             }),
             ("refusal", |store, row| {
                 store.prepare_memory_capture(row, "[]").unwrap();
-                for attempts in 0..MAX_CAPTURE_ATTEMPTS {
+                for attempts in 0..MAX_CAPTURE_ATTEMPTS - 1 {
+                    assert_eq!(store.said_times()[row.job_id], 5, "refusal {attempts}");
                     let (freeze, code) = (("[]", attempts), "kernel_write_refused");
                     (store.refuse_memory_capture_commit(row, freeze, code, 0, 60)).unwrap();
                 }
             }),
             ("model failure", |store, row| {
-                for _ in 0..MAX_CAPTURE_ATTEMPTS {
+                for failure in 0..MAX_CAPTURE_ATTEMPTS {
+                    assert_eq!(store.said_times()[row.job_id], 5, "failure {failure}");
                     (store.fail_memory_capture(row, "model_failed", 0, true, 60)).unwrap();
                 }
             }),
@@ -4816,6 +4819,34 @@ mod tests {
             store.restart_memory_capture_for_test();
             assert_eq!(*store.said_times(), HashMap::new());
         }
+    }
+
+    /// A message is taken for an edit only while the queue holds a row under its id. The one row is pruned, and other
+    /// words come under the id with a time: the new source holds it, no later than its arrival. It rejects an enqueue
+    /// that tells an edit from the rows that have left.
+    #[test]
+    fn words_under_an_id_whose_rows_are_pruned_hold_their_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |text, said_at_ms, now_ms| {
+            let beside = BesideFragment::default();
+            let offered =
+                store.enqueue_memory_capture_fragment(source(text), beside, said_at_ms, now_ms);
+            accepted(offered.unwrap())
+        };
+        let said_of = |id: &String| store.said_times().get(id).copied();
+        let first = offer("Use staging port 4321.", Some(5), 10);
+        let edit = offer("Use staging port 5000.", Some(5), 20);
+        assert_eq!((said_of(&first), said_of(&edit)), (Some(5), None));
+        for id in [&first, &edit] {
+            let row = store.capture_row_for_test("/project", id);
+            store.prepare_memory_capture(row, "[]").unwrap();
+            assert!(store.complete_memory_capture(row, 7).unwrap());
+        }
+        let later = 40 * 24 * 60 * 60 * 1000;
+        assert_eq!(store.prune_terminal_memory_captures(later).unwrap(), 2);
+        let anew = offer("Use staging port 6000.", Some(later + 9), later);
+        assert_eq!(said_of(&anew), Some(later));
     }
 
     /// A clock that was set back ahead of a source shows in a row of its project that arrived before it with a later
@@ -5231,6 +5262,11 @@ mod tests {
         assert!(
             behind.iter().any(|step| step == by_session),
             "the read must visit the named sessions' rows behind the given one alone: {behind:?}"
+        );
+        let set_back = plan(LATER_CLOCK_AHEAD_SQL, &["", "0", "0"]);
+        assert!(
+            (set_back.iter()).any(|step| step.contains("idx_memory_capture_project (project=?")),
+            "the read must visit the project's rows alone: {set_back:?}"
         );
         let counts = plan(PENDING_COUNTS_SQL, &[""]);
         assert_eq!(

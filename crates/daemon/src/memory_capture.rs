@@ -714,7 +714,7 @@ fn said_by(job: &CaptureJob) -> i64 {
 struct StatedIn {
     /// The session and the message id that the memory's rationale names.
     message: (String, String),
-    /// The time that the rationale holds for that message.
+    /// The time that the rationale holds for that message; `None` too for a statement that the route may not change.
     said_at_ms: Option<i64>,
     /// The batch's sources, by [`CaptureMessage::id`], that the user typed ahead of the message.
     ahead: Vec<String>,
@@ -722,10 +722,12 @@ struct StatedIn {
 
 impl StatedIn {
     /// Whether the message is a later one than that of `job`. `row` is the number and the clock of the message's row,
-    /// and `None` where the queue holds none.
+    /// and `None` where the queue holds none, or none behind the earliest source where no time of a statement is later
+    /// than a source's: this then answers as for a row ahead.
     ///
     /// The times that the harnesses gave the two decide where both are held, are of two sessions, and fall in two
-    /// seconds, and no clock was set back between the two rows. In every other case the rows' numbers do. A message
+    /// seconds, and no clock was set back between the two rows. In every other case the rows' numbers do. A session
+    /// hands its messages in as they were typed, and a harness can stamp a message a moment behind its typing. A message
     /// with no row is the later one where its time is later than that of `job` ([`said_by`]); `was_set_back` then says
     /// whether a clock was set back ahead of the arrival of `job`, which leaves the message the earlier one.
     fn is_later_than(
