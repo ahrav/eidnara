@@ -66,7 +66,8 @@ pub struct Report {
     /// The build identity the provider supplied.
     pub build: String,
     /// The SHA-256 of the build's own `eidnara-host`, the same on every road to the build, or `None` where the provider
-    /// does not know it ([`Provider::build_program`]). Behind a launcher it is the file that the provider's caller named.
+    /// does not know it ([`Provider::build_program`]). Behind a launcher it is that of the file named with
+    /// `BuildProvider::name_program` or, with none named, of the launcher itself where that is an ELF file.
     pub program: Option<String>,
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,

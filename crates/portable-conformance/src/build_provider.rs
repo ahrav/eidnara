@@ -223,9 +223,10 @@ fn lay_marker(path: &Path) -> std::io::Result<()> {
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
-    /// again. The report's `program` is that of the file named with [`BuildProvider::name_program`]. Every constructor
-    /// fails where the data root or a directory above it breaks the product's ownership and mode rule, and where the data
-    /// root holds a managed directory or a `portable-conformance` that another run left.
+    /// again. The report's `program` is that of the file named with [`BuildProvider::name_program`], whose page says what
+    /// it is with none named. Every constructor fails where the data root or a directory above it breaks the product's
+    /// ownership and mode rule, and where the data root holds a managed directory or a `portable-conformance` that another
+    /// run left.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
         launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
