@@ -53,7 +53,7 @@ async function searched(
         kernelClient: ({ sessionId, projectRoot }) =>
             new KernelClient({ transport, enabled, sessionId, projectRoot }),
         resolveProjectPath: () => "git:repo-project",
-        withholdsResults,
+        withholdsResults: () => withholdsResults === true,
         ...(reply && {
             summaries: async (request) => {
                 asked.push(request);
@@ -430,6 +430,7 @@ describe("an answer of eidnara_search while results are withheld", () => {
             ["a summary where memory is off", {}, hit, [], off],
             ["a summary, asked for alone", session, hit, []],
             ["a summary without room", session, dense, []],
+            ["a summary without room, asked for beside the memories", {}, dense, []],
             ["no source", { sources: [] }, hit, []],
             ["the summaries failed, asked for alone", session, gone, []],
             ["memory is off, and no summary", {}, none, [], off],
@@ -438,6 +439,8 @@ describe("an answer of eidnara_search while results are withheld", () => {
         ] as [string, EidnaraSearchArgs, () => unknown, Memory[], { enabled?: boolean }?][]) {
             const { says, plain } = await both(args, reply, memories, how);
             expect(says, what).toEqual(plain);
+            expect(says.text, what).not.toContain(WITHHELD);
+            if (reply === dense) expect(says.text, what).toEndWith(unshown("1 summary"));
         }
     });
 });

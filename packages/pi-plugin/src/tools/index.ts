@@ -55,8 +55,8 @@ export interface RegisterToolsOptions {
     /** The actions of eidnara_memory; the default ones where it is left out. */
     memoryActions?: readonly EidnaraMemoryAction[];
     promptSurfaceRuntime?: PromptSurfaceRuntime;
-    /** The loader's member, for `eidnara_search`. */
-    withholdsResults?: boolean;
+    /** The loader's member of a project, for `eidnara_search`. */
+    withholdsResults: (projectRoot: string) => boolean;
 }
 
 /** `search`, and no summary for a project in which Eidnara folds no session. */

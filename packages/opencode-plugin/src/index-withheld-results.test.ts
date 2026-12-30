@@ -22,7 +22,7 @@ beforeEach(() => {
     process.env.XDG_DATA_HOME = join(root, "data");
     mkdirSync(join(root, "config", "eidnara"), { recursive: true });
     // OpenCode's own compaction would be a conflict, and Eidnara would be off.
-    mkdirSync(join(root, "project"));
+    mkdirSync(join(root, "project", ".git"), { recursive: true });
     const quiet = { compaction: { auto: false, prune: false } };
     writeFileSync(join(root, "project", "opencode.json"), JSON.stringify(quiet));
     const kernel = new FakeKernel();
@@ -43,8 +43,8 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
 });
 
-// Rejects a member that the loader, the entry or the registry loses, one that goes by the parsed list alone, and a sentence
-// that a query changes.
+// Rejects a member that the loader, the entry or the registry loses, one that goes by the parsed list alone, and an answer
+// that differs by more than the query where one of the two words stands in a result of the listed tool.
 test.each([
     ["a tool is listed", ["vault"], `\n${WITHHELD}`],
     ["the list cannot be read", "vault", `\n${WITHHELD}`],
@@ -57,11 +57,22 @@ test.each([
         retention: { transient_tools },
     };
     writeFileSync(file, JSON.stringify(settings));
+    const time = { created: 1, completed: 2 };
+    const result = {
+        status: "completed",
+        input: {},
+        output: "a lantern hums",
+        time: { start: 1, end: 2 },
+    };
+    const message = {
+        info: { id: "m1", sessionID: "ses", role: "assistant", time },
+        parts: [{ id: "p1", type: "tool", callID: "c1", tool: "vault", state: result }],
+    };
     const client = {
         config: { providers: async () => ({ data: { providers: [] } }) },
         session: {
             list: async () => [],
-            messages: async () => ({ data: [] }),
+            messages: async () => ({ data: [message] }),
             get: async () => ({ data: { directory } }),
         },
     };
@@ -77,13 +88,16 @@ test.each([
             [["memory"], `the memories of ${directory}`],
             [["session"], "the summaries of this session"],
         ] as const) {
+            const replies: (string | undefined)[] = [];
             for (const query of ["lantern", "umbrella"]) {
                 const context = { sessionID: "ses", directory };
                 const text = await eidnara_search?.execute({ query, sources }, context);
                 expect(text?.slice(text.indexOf("No results found"))).toBe(
                     `No results found for "${query}" in ${where}.${said}`,
                 );
+                replies.push(text?.replace(`"${query}"`, ""));
             }
+            expect(replies[0]).toBe(replies[1]);
         }
     } finally {
         await (hooks.dispose as () => Promise<void>)();

@@ -2935,9 +2935,17 @@ describe("transient-tools fixture", () => {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             withHome(makeTempRoot("eidnara-pi-home-"));
             writeProjectConfig(cwd, `{ "retention": { "transient_tools": ${list} } }`);
-            expect(loadPiConfigDetailed({ cwd }).warnings, list).toEqual([
+            const { warnings, withholdsResults } = loadPiConfigDetailed({ cwd });
+            expect(withholdsResults, list).toBe(false);
+            expect(warnings, list).toEqual([
                 "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
             ]);
         }
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        const home = makeTempRoot("eidnara-pi-home-");
+        withHome(home);
+        writeUserConfig(home, '{ "retention": { "transient_tools": ["vault"] } }');
+        writeProjectConfig(cwd, '{ "retention": { "transient_tools": [] } }');
+        expect(loadPiConfigDetailed({ cwd }).withholdsResults).toBe(true);
     });
 });

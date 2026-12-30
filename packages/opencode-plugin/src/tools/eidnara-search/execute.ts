@@ -269,7 +269,7 @@ export async function executeEidnaraSearch(
             return tokenCountingUnavailable(error);
         }
     };
-    const withheld = deps.withholdsResults ? `\n${RESULTS_WITHHELD}` : "";
+    const withheld = deps.withholdsResults?.(projectRoot) ? `\n${RESULTS_WITHHELD}` : "";
     if (!asks("memory")) {
         const found = await summaries;
         if ("hasFailed" in found)
@@ -310,6 +310,8 @@ export async function executeEidnaraSearch(
     const full = await withSummaries(await withNewestVersions(pass, answer));
     const found = await summaries;
     const hasHit = !("hasFailed" in found) && found.length > 0;
+    // A memory or a summary that was found and has no room in the answer is a hit too. A search of the summaries that failed is
+    // none: its line stands ahead of the sentence.
     if (!withheld || full.status !== "complete" || full.prePack.length > 0 || hasHit) return full;
     const text = full.text + withheld;
     try {
