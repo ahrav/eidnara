@@ -236,7 +236,7 @@ describe("Fusiform overlay v1", () => {
         const inRange = parseWindowOverlay(
             overlay("provider", "model", {
                 "window.enforced": fact({ kind: "stated", value: 3_000_000 }),
-                "window.advertised": fact({ kind: "stated", value: 20_000 }),
+                "window.advertised": fact({ kind: "stated", value: 16_000 }),
             }),
         );
         expect(inRange.badCells).toBe(0);

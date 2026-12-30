@@ -34,7 +34,7 @@ pub(crate) fn task(
     )
 }
 
-/// The bound projects in bound-root order: the participating per-root view's roots in path order,
+/// The bound projects in bound-root order, but for those that are archived: the participating per-root view's roots in path order,
 /// each project once, with every canonical root it binds once. The canonical root is the one the
 /// binding's scope and source capture's repository identity derive from, so a spelling bound
 /// through a symlink reads the scope's repository after the link is retargeted.
@@ -45,6 +45,7 @@ fn bound_projects(bindings: &Mutex<crate::RouteBindings>) -> Vec<Project> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .latest_per_root()
         .into_values()
+        .filter(|(_, binding)| !binding.config.is_archived())
         .map(|(_, binding)| binding.kernel_project.clone())
         .collect();
     let mut projects: Vec<Project> = Vec::new();
@@ -74,7 +75,7 @@ fn bound_projects(bindings: &Mutex<crate::RouteBindings>) -> Vec<Project> {
     projects
 }
 
-/// The production flag reader: each project root's effective `verifier.enabled`.
+/// The production flag reader: the user tier's `verifier.enabled` for each project root, `false` while that tier is unresolved.
 pub(crate) fn enabled_reader() -> Arc<dyn Fn(&Path) -> bool + Send + Sync> {
     enabled_reader_with(|key| std::env::var_os(key))
 }
@@ -176,7 +177,7 @@ mod tests {
     }
 
     /// Projects come in bound-root order, whatever the bind order, with every canonical root a
-    /// project binds in that order, each once, and each project once.
+    /// project binds in that order, each once, and each project once. An archived project is none of them.
     #[test]
     fn bound_projects_follow_bound_root_order() {
         let dir = tempfile::tempdir().unwrap();
@@ -195,6 +196,12 @@ mod tests {
             };
             bindings.insert(route, binding(root));
         }
+        let archived = dir.path().join("archived");
+        std::fs::create_dir(&archived).unwrap();
+        let mut archived = binding(&archived);
+        archived.config.set_archived(true);
+        let (channel, epoch) = (9, 1);
+        bindings.insert(RouteHandle { channel, epoch }, archived);
         let projects = bound_projects(&Mutex::new(bindings));
         let roots: Vec<Vec<PathBuf>> = projects
             .iter()

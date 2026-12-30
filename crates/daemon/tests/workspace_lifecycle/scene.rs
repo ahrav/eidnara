@@ -71,6 +71,11 @@ pub fn kernel(root: &Path) -> Connection {
     Connection::open_with_flags(root.join(KERNEL_STORE), flags).expect("the Kernel store opens")
 }
 
+/// One number of the Kernel store.
+pub fn count(root: &Path, sql: &str) -> i64 {
+    kernel(root).query_row(sql, [], |row| row.get(0)).unwrap()
+}
+
 /// The stored payload of the decision `object_id`.
 pub fn payload(root: &Path, object_id: &str) -> Value {
     let sql = "SELECT decision_payload FROM decisions WHERE object_id=?1";

@@ -6,7 +6,10 @@
 
 import "@opentui/solid/preload";
 import { join } from "node:path";
-import { MEMORY_EXTRACTION_WAITS_NOTICE as EXTRACTION } from "../src/shared/memory-capture";
+import {
+    MEMORY_EXTRACTION_WAITS_NOTICE as EXTRACTION,
+    WAITING_MESSAGES_EXPIRE,
+} from "../src/shared/memory-capture";
 import { youngCheckoutSentence } from "../src/testing/checkout-tree";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
@@ -264,18 +267,16 @@ const printed = (screens: string[][]) => screens.map((rows) => rows.join("\n")).
 const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const usual = await scrollStatus(WIDTH);
 const top = squeezed(usual[0]?.join("") ?? "");
-// At 80 by 24 with every warning on, the opening screen ends inside the last sentence of the last warning, at
-// "Restart": the screen holds the setup notice up to there, and the text the dialog scrolls through holds it whole.
-const LAST = "Restart for a new session.";
-const [command = ""] = EXTRACTION.split(" Restart ");
+// At 80 by 24 with every warning on, no capture row and no message that waits, the opening screen ends inside the last
+// sentence of the last warning, which says when a message can be dropped: the screen holds the setup notice up to there,
+// and the text the dialog scrolls through holds it whole.
+const command = EXTRACTION.replace(WAITING_MESSAGES_EXPIRE, "");
 for (const part of [TRANSFORM_ERROR, NO_SUMMARY, `${ROOTS} ${RESTART}`, command]) {
     const name = part.length > 40 ? `${part.slice(0, 40)}…` : part;
     check(`the status opens with "${name}"`, top.includes(squeezed(part)), top);
 }
-const isWhole =
-    EXTRACTION.endsWith(` ${LAST}`) &&
-    usual.some((rows) => squeezed(rows.join("")).includes(squeezed(EXTRACTION)));
-check(`the status scrolls to the whole setup notice, "${LAST}" with it`, isWhole, printed(usual));
+const isWhole = usual.some((rows) => squeezed(rows.join("")).includes(squeezed(EXTRACTION)));
+check("the status scrolls to the whole setup notice", isWhole, printed(usual));
 const end = usual.at(-1)?.at(-1) ?? "";
 check("the status scrolls to its last row", /^Last error time .*05\.000Z$/.test(end), end);
 check("the status says who folds", shows(usual, /^On disk: Eidnara folds$/), printed(usual));
@@ -298,7 +299,14 @@ const marked = await scrollStatus(WIDTH, {
     // The roots follow the count, and a row between them would be the count's.
     memoryRoot: undefined,
     blockRoot: undefined,
+    windowUnderFloor: 12_000,
 });
+const noWindow =
+    "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
+const saysNoWindow = (screens: string[][]) =>
+    screens.some((rows) => squeezed(rows.join("")).includes(squeezed(noWindow)));
+check("the status says that the model has no window", saysNoWindow(marked), printed(marked));
+check("the status says so of no other model", !saysNoWindow(usual), printed(usual));
 const memories = marked.some((rows) => squeezed(rows.join("")).includes("Memories4(2markedstale)"));
 check("the status counts the memories marked stale apart", memories, printed(marked));
 
@@ -330,6 +338,7 @@ for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
     check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
 }
 
+const PERSON = "Name: alice (from /home/a/.config/eidnara/eidnara.jsonc, read at noon)";
 const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
 for (const [name, columns] of [
     ["80 columns", WIDTH],
@@ -339,7 +348,10 @@ for (const [name, columns] of [
         // The server sends the notice for a session of one root alone.
         blockRoot: undefined,
         checkoutNotice: YOUNG_CHECKOUT,
+        personLine: PERSON,
     });
+    const isNamed = screens.some((rows) => squeezed(rows.join("")).includes(squeezed(PERSON)));
+    check(`${name}: the status says whose name the session has`, isNamed, printed(screens));
     const notice = squeezed(YOUNG_CHECKOUT);
     const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
     check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));

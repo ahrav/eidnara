@@ -32,6 +32,8 @@ process.env.OPENCODE_CONFIG_DIR = join(isolatedConfigHome, "opencode");
 // The conflict check reads what these name as further layers of OpenCode's configuration.
 delete process.env.OPENCODE_CONFIG;
 delete process.env.OPENCODE_CONFIG_CONTENT;
+// Capture is off under it, whatever Eidnara's own files say.
+delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
 delete process.env.AWS_PROFILE;
 delete process.env.AWS_CONFIG_FILE;
 delete process.env.AWS_SHARED_CREDENTIALS_FILE;
