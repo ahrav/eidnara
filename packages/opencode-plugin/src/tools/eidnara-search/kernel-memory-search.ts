@@ -325,6 +325,20 @@ export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefin
     }
 }
 
+/**
+ * The commit that first stored the statement of the row, where a person typed it and it is served with no label;
+ * `undefined` for any other row. It is the row's own commit but where capture wrote the statement anew under another id,
+ * since a contest was recorded or lifted (`rewrite_statement` of the daemon's `memory_capture.rs`): that record names it.
+ * An agent's revision can keep capture's lineage, record and words, and always has the label, as does a statement that
+ * capture wrote anew because it ended or no longer applies.
+ */
+export function typedStatementSeq(row: ReadRow): number | undefined {
+    const record = row.labeled ? undefined : captureRecordOf(row);
+    if (!record || !row.decision?.payload.summary.startsWith("User stated: ")) return undefined;
+    const { stated_seq } = isRecord(record.contested_by) ? record.contested_by : record;
+    return typeof stated_seq === "number" ? stated_seq : row.object.created_commit_seq;
+}
+
 function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress | undefined {
     const { rationale } = decision.payload;
     if (!holdsCaptureRecord(row) || !rationale.includes("current_work")) return undefined;

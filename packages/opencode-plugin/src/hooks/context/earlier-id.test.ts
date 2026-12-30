@@ -5,19 +5,25 @@ import { KernelClient } from "../../shared/kernel-client";
 import type { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import {
+    AS_WELL,
     answersAndSent,
     answersFor,
     awayDaemon,
+    captured,
     commitsSent,
     type Doors,
     EARLIER,
     EARLIER_ID_ROWS,
+    MARKS,
     NEWEST,
     PROJECT,
+    REPLACED,
     REVIEWED,
     revisedOnce,
     SENTENCE,
+    STATED,
     sentBehind,
+    TYPED,
 } from "../../testing/earlier-id-table";
 import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
 import { createEidnaraSearchTools } from "../../tools/eidnara-search/tools";
@@ -109,11 +115,128 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         expect(answer.split("\n")).toContain(`/eidnara-memory-mark ${line}`);
     });
 
+    // Rejects a mark that is passed on to the newest id, and a command that is not offered as an act of its own.
+    test.each(
+        MARKS,
+    )("OpenCode: %s ID%s, whose rule a typed statement replaced", async (event, evidence) => {
+        const transport = revisedOnce(TYPED);
+        const answer = await doorsOf(transport).command(`${event} ${EARLIER}${evidence} --yes`);
+        expect(commitsSent(transport)).toEqual([true]);
+        expect(transport.kernel.receipts.size).toBe(0);
+        expect(answer).toContain(`\n${REPLACED}\n`);
+        // OpenCode prints the form of a line with a flag for a shell behind it.
+        expect(`${answer}\n`).toContain(
+            `\n${AS_WELL}\n/eidnara-memory-mark ${event} ${NEWEST}${evidence}\n`,
+        );
+    });
+
+    const KEPT = `\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale ${NEWEST}`;
+    const other = { memory: `mem_${"5".repeat(32)}`, session: "s2" };
+    // Rejects one text for every head.
+    test.each([
+        ["a report", captured("Assistant reported: Run clippy with --locked.")],
+        ["a relayed text", captured("Relayed text: Run clippy with --locked.")],
+        ["a note of the agent's that opens as a statement does", { summary: STATED }],
+        [
+            "a captured memory that the agent revised for a reason of its own",
+            { ...TYPED, rationale: "It reads better." },
+        ],
+        [
+            "a captured memory that the agent revised with no reason, which keeps the record",
+            { ...TYPED, labeled: true },
+        ],
+    ])("a mark keeps its words where the newest version is %s", async (_kind, head) => {
+        const answer = await doorsOf(revisedOnce(head)).command(`mark_stale ${EARLIER}`);
+        expect(answer).toContain(`\n${SENTENCE}\n`);
+        expect(answer).toEndWith(KEPT);
+    });
+
+    // Capture writes a statement anew in the same words, under another id, where it records one of these. The rule was the
+    // second commit of its store. Rejects the words of a replaced rule for one that still stands.
+    test.each([
+        ["contested", { contested_by: { ...other, stated_seq: 2 } }, false],
+        ["no longer contested", { stated_seq: 2 }, false],
+        ["ended", { ended_by: other }, true],
+        ["found moot", { changed_by: { effect: "moot", message: "m2", ...other } }, true],
+    ])("a mark keeps its words where the same statement is %s", async (_kind, more, labeled) => {
+        const transport = revisedOnce({ ...captured(STATED, more), labeled }, EARLIER, STATED);
+        const answer = await doorsOf(transport).command(`mark_stale ${EARLIER}`);
+        expect(answer).toContain(`\n${SENTENCE}\n`);
+        expect(answer).toEndWith(KEPT);
+    });
+
+    const LAST = `mem_${"4".repeat(32)}`;
+    /** The rule was corrected at the third commit of its store, and `last` took the correction's place at the fourth. */
+    function correctedAndThen(last: ReturnType<typeof captured>) {
+        const transport = revisedOnce(TYPED);
+        const kind = { decision_kind: "PROJECT_RULES", labeled: false, summary: STATED };
+        transport.kernel.seedCorrection(NEWEST, { ...kind, ...last, object_id: LAST });
+        return transport;
+    }
+    const wasReplaced = (answer: string, asked: string) => {
+        expect(answer).toContain(`\n${REPLACED.replace(NEWEST, LAST).replace(EARLIER, asked)}\n`);
+        expect(answer).toEndWith(`\n${AS_WELL}\n/eidnara-memory-mark mark_stale ${LAST}`);
+    };
+    const keptItsWords = (answer: string, asked: string) => {
+        expect(answer).toContain(`\n${asked} is an earlier version of ${LAST};`);
+        expect(answer).toEndWith(KEPT.replace(NEWEST, LAST));
+    };
+
+    // Rejects a client that asks for the row ahead of the newest statement alone, where the first rule stands no more.
+    test("each earlier id of a rule that was corrected twice was replaced", async () => {
+        const doors = doorsOf(correctedAndThen(captured("User stated: Run clippy last.")));
+        for (const asked of [EARLIER, NEWEST])
+            wasReplaced(await doors.command(`mark_stale ${asked}`), asked);
+    });
+
+    // Rejects a client that goes by the newest row alone, whose command takes the correction out.
+    test.each([
+        ["contested", { contested_by: { ...other, stated_seq: 3 } }],
+        ["no longer contested", { stated_seq: 3 }],
+    ])("a rule whose correction is %s was replaced, and the correction was not", async (_kind, more) => {
+        const transport = correctedAndThen(captured(STATED, more));
+        const doors = doorsOf(transport);
+        wasReplaced(await doors.command(`mark_stale ${EARLIER}`), EARLIER);
+        keptItsWords(await doors.command(`mark_stale ${NEWEST}`), NEWEST);
+        expect(commitsSent(transport)).toEqual([true, true]);
+    });
+
+    // Rejects an answer that takes the rule for replaced where the read as of the commit ahead of the correction
+    // was not answered by the store that answered ahead of it.
+    test.each([
+        [
+            "fails",
+            () => {
+                throw new HostCallError("terminal", "the read went", "internal");
+            },
+        ],
+        [
+            "meets a store that was put back to a time when the rule stood",
+            () => ({ state: { kind: "unavailable", reason: "snapshot_diverged" } }),
+        ],
+        ["is answered under another connection", undefined],
+    ])("a mark keeps its words where that read %s", async (_kind, answered) => {
+        const transport = correctedAndThen(captured(STATED, { stated_seq: 3 }));
+        const { kernel } = transport;
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) => {
+            if (typeof (call.body as { as_of?: unknown }).as_of !== "number") return reply(call);
+            const rule = kernel.objects.get(EARLIER);
+            if (rule) rule.invalidated_commit_seq = null;
+            if (answered) return answered();
+            Object.assign(transport, { connectionIdentity: () => "another" });
+            return reply(call);
+        };
+        const answer = await doorsOf(transport).command(`mark_stale ${EARLIER}`);
+        keptItsWords(answer, EARLIER);
+    });
+
     test.each([
         1, 2, 3,
     ])("OpenCode: a session that ends in reply %i is asked for nothing more, and gets no answer", async (endsAt) => {
         const lifetimes = createCommandLifetimes();
-        const transport = revisedOnce();
+        // Its answer would take a fourth request, which reads the rule as of an earlier commit.
+        const transport = revisedOnce(captured(STATED, { stated_seq: 2 }));
         const reply = transport.call.bind(transport);
         transport.call = async (args) => {
             const answer = await reply(args);

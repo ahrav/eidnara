@@ -13,6 +13,7 @@ import {
     type MemoryChange,
     memoryResultFromRow,
     resolveContests,
+    typedStatementSeq,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { earlierVersionText, newestVersions } from "./earlier-version";
 import {
@@ -286,6 +287,8 @@ export async function readMemoryRow(
     signal?: AbortSignal,
     /** The time that a row's expiry is held against. */
     now = Date.now(),
+    /** The commit that the read is as of; the store's tip where it is left out. */
+    asOf?: number,
 ): Promise<{ read: ReadResult; row?: ReadRow }> {
     // No read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
     const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
@@ -293,6 +296,7 @@ export async function readMemoryRow(
         surface: "explicit_search",
         gated: false,
         objectIds: [objectId],
+        ...(asOf === undefined ? {} : { asOf }),
         ...quiet,
     });
     if (!isAvailable(read)) return { read };
@@ -390,6 +394,27 @@ export async function listedNewest(
 }
 
 /**
+ * Whether a person's typed statement, `newest`, replaced the memory `objectId`. Where capture wrote the statement anew,
+ * that id can be the statement's own, so a read as of the commit ahead of the statement has to serve the memory. It
+ * serves no id from further back in the chain. Without its answer nothing is known to be replaced.
+ */
+async function isReplaced(
+    client: KernelClient,
+    objectId: string,
+    newest: ReadRow,
+    signal?: AbortSignal,
+): Promise<boolean> {
+    const seq = typedStatementSeq(newest);
+    if (seq === undefined) return false;
+    if (seq === newest.object.created_commit_seq) return true;
+    const connection = client.connectionIdentity();
+    const { read, row } = await readMemoryRow(client, objectId, signal, 0, seq - 1);
+    // A store that was put back in between answers at its own tip, or under another connection.
+    const isAsked = isAvailable(read) && read.known_as_of === seq - 1;
+    return isAsked && client.connectionIdentity() === connection && row !== undefined;
+}
+
+/**
  * The answer to a user's mark. One that was refused because its id is an earlier version's names the newest version and
  * the line that marks it: the user confirms the id that they mark, so nothing is previewed or written under it here.
  *
@@ -415,11 +440,17 @@ export async function memoryMarkAnswer({
         stateKey(outcome.state) === "invalid:not_found";
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
     if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
-    const { newestId, sentence } = newest;
+    const { newestId } = newest;
+    const [sentence, purpose] = (await isReplaced(client, args.objectId, newest.row, signal))
+        ? [
+              `${args.objectId} was replaced by a later statement, ${markableId(newestId)}. No new session is given the old one, so it needs no mark.`,
+              "take the later statement out as well",
+          ]
+        : [newest.sentence, "mark the newest version"];
     const listed = withContest(newest);
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
     const line = commandLine({ ...args, objectId: newestId });
-    const rest = `Nothing was written. To mark the newest version, run:\n${line}`;
+    const rest = `Nothing was written. To ${purpose}, run:\n${line}`;
     return { text: `${head}\n${listed}\n\n${rest}`, stored: `${head}\n\n${rest}` };
 }
 
