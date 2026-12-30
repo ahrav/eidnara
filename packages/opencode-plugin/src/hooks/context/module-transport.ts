@@ -59,6 +59,7 @@ import {
 } from "../../shared/host-lifecycle/managed-policy";
 import {
     type ConnectionFileSelector,
+    connectionFilePath,
     defaultConnectionFilePath,
     defaultConnectionFileSelector,
 } from "../../shared/host-lifecycle/paths";
@@ -2339,9 +2340,10 @@ export function createHostModuleClient(
     return {
         get store() {
             const file = transport.connectionFilePath;
-            const isDefault =
-                file === null || resolve(file) === defaultConnectionFilePath(getDataDir);
-            return isDefault ? "managed-default" : resolve(file);
+            if (file === null) return "managed-default";
+            // The second is the first with no link on the way to the data home followed.
+            const own = [defaultConnectionFilePath(getDataDir), connectionFilePath(getDataDir())];
+            return own.includes(resolve(file)) ? "managed-default" : resolve(file);
         },
         call: (args) => transport.call(args),
         deleteSession: (...args) => transport.deleteSession(...args),

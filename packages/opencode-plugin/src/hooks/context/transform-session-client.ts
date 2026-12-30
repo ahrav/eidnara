@@ -86,9 +86,9 @@ import { isAtCap, type TransformWindowSize } from "./window-cap";
 export interface RustModeModuleClient {
     /**
      * Names the store behind the client by the path of the connection file that it reads now, the same at each start of
-     * the daemon. The data home's own file is `managed-default`, also for a setting with its resolved path, so that the
-     * name moves with the home and stands while its root is refused. A client that leaves the name out notes its
-     * deletions for no store, and sends only the notes that name none.
+     * the daemon. The data home's own file is `managed-default`, also for a setting that spells it by the home's path or
+     * by where its links lead, so that the name moves with the home and stands while its root is refused. A client that
+     * leaves the name out notes its deletions for no store, and sends only the notes that name none.
      */
     readonly store?: string;
     call(args: {

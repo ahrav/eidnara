@@ -65,7 +65,7 @@ function storeOf(setting?: string): string | undefined {
 }
 
 /** The connection file of a client with no setting. */
-const defaultFile = () => join(project, "data", "eidnara", "run", "connection.json");
+const defaultFile = (home = join(project, "data")) => join(home, "eidnara/run/connection.json");
 
 /** Notes the deletion of each session while the daemon is off, the first the oldest. */
 async function deleteWhileOff(...sessionIds: string[]): Promise<void> {
@@ -308,6 +308,23 @@ describe("deletions the daemon has not confirmed", () => {
         await resendDeletions(client);
         expect(client.deleted()).toEqual(["gone"]);
         expect(noteFiles()).toEqual([]);
+    });
+
+    it("goes to the default store also where the setting spells it through the data home's link", async () => {
+        const [home, link] = [join(project, "data"), join(project, "link")];
+        mkdirSync(home);
+        symlinkSync(home, link);
+        process.env.XDG_DATA_HOME = link;
+        const deletion = deleteDaemonSession(off(storeOf()), "gone", project);
+        await expect(deletion).rejects.toThrow("off");
+        const client = daemon(undefined, storeOf(defaultFile(link)));
+        expect(isDeletionOpen(client, project)).toBe(true);
+        await resendDeletions(client);
+        expect(client.deleted()).toEqual(["gone"]);
+        expect(storeOf(defaultFile(home))).toBe("managed-default");
+        // While the root is refused, its path alone tells the file.
+        process.env.XDG_DATA_HOME = `${home}/../data`;
+        expect(storeOf(defaultFile(home))).toBe("managed-default");
     });
 
     it("is open for its own project and its own set store alone", async () => {
