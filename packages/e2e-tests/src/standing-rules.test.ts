@@ -232,33 +232,68 @@ describe("storedAndLeftOut", () => {
             main: { mainRequest: () => request },
         }) as unknown as Arm;
 
-    it("holds the task's searches in retrieval, all that the request shows in selection, and nothing else", async () => {
-        const typed = (text: string) => ({ role: "user", content: [{ text }] });
+    it("holds the task's reads of memory in retrieval, all that the request shows in selection, and nothing else", async () => {
+        const typed = (...texts: string[]) => ({
+            role: "user",
+            content: texts.map((text) => ({ text })),
+        });
         const hint = (text: string) => `<eidnara-search-hint>\n${text}\n</eidnara-search-hint>`;
-        const call = (toolUseId: string, name: string, text: string) => [
-            { role: "assistant", content: [{ toolUse: { toolUseId, name, input: {} } }] },
+        const call = (toolUseId: string, name: string, text: string, action?: string) => [
+            { role: "assistant", content: [{ toolUse: { toolUseId, name, input: { action } } }] },
             { role: "user", content: [{ toolResult: { toolUseId, content: [{ text }] } }] },
         ];
         const messages = [
             typed(`${BLOCK}</project-memory>`),
             typed(`Go on.\n\n${hint("An earlier hint.")}`),
-            ...call("1", "eidnara_search", "An earlier result."),
-            typed(`An invented prompt.\n\n${hint("A hint.")}`),
-            ...call("2", "eidnara_search", "A result."),
+            ...call(
+                "1",
+                "eidnara_search",
+                'Found 2 results for "a query":\n\nAn "earlier":\nresult.',
+            ),
+            // The harness sends the prompt of a turn that was stopped ahead of its answer in one message with the next.
+            typed(
+                `A stopped prompt.\n\n${hint("A stopped turn's hint.")}`,
+                `An invented prompt.\n\n${hint("A hint on: An invented prompt.")}`,
+            ),
+            ...call(
+                "2",
+                "eidnara_search",
+                'A note.\n\nFound 1 result for "an\ninvented query":\n\nA result.',
+            ),
             ...call("3", "bash", "No search."),
+            ...call("4", "eidnara_memory", '{"memories":[{"content":"A read by id."}]}', "get"),
+            ...call("5", "eidnara_memory", "Created a memory.", "create"),
+            ...call(
+                "6",
+                "eidnara_search",
+                'No results found for "a query" in the memories of /invented.',
+            ),
+        ];
+        const ofTask = [
+            "A note.\n\n\n\nA result.",
+            '{"memories":[{"content":"A read by id."}]}',
+            "",
         ];
         const arm = armOf({ ...PAGE, block_left_out: ["b"] }, { messages });
         expect(await memoryStages(arm, "0:0", 0, "An invented prompt.")).toEqual({
             stored: 2,
             capture: { text: "An invented fact.\nAnother one." },
-            retrieval: { text: [BLOCK, "Another one.", "A result.", hint("A hint.")].join("\n") },
+            retrieval: {
+                text: [
+                    BLOCK,
+                    "Another one.",
+                    ...ofTask,
+                    hint("A hint on: An invented prompt."),
+                ].join("\n"),
+            },
             selection: {
                 text: [
                     BLOCK,
-                    "An earlier result.",
-                    "A result.",
+                    '\n\nAn "earlier":\nresult.',
+                    ...ofTask,
                     hint("An earlier hint."),
-                    hint("A hint."),
+                    hint("A stopped turn's hint."),
+                    hint("A hint on: An invented prompt."),
                 ].join("\n"),
             },
         });

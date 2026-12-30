@@ -671,7 +671,8 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 expect(textOf(model_input)).toContain(`${block}</project-memory>`);
             const searched = textOf(lived[3]?.selection);
             expect(searched.startsWith(`${block}\n`)).toBe(true);
-            expect(searched.length).toBeGreaterThan(block.length + 1);
+            expect(textOf(lived[3]?.model_input)).toContain(`for "${BATCH}"`);
+            expect(searched).not.toContain(BATCH);
             for (const [i, { retrieval, selection }] of lived.entries()) {
                 expect(textOf(selection)).toBe(i === 3 ? searched : block);
                 expect(textOf(retrieval)).toBe(textOf(selection));
@@ -974,11 +975,36 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
     );
 
     it(
-        "stand at one stage for either means where a search gave the value",
+        "stand at retrieval where a search's answer repeats the value from the query alone",
+        async () => {
+            const query = "tabs or spaces";
+            const text = `§3§ No results found for "${query}" in the summaries of this session.`;
+            const toolUse = { toolUseId: "t", name: SEARCH, input: { query } };
+            const messages: Message[] = [
+                FIRST,
+                typed(PROMPT),
+                { role: "assistant", content: [{ toolUse }] },
+                {
+                    role: "user",
+                    content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }],
+                },
+            ];
+            const lived = {
+                rows: [row("kept-for-search", "labeled", "tabs")],
+                leftOut: [],
+                messages,
+            };
+            expect(await lostBy("eidnara", lived, ["tabs"])).toEqual({ retrieval: 1 });
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "stand at one stage for either means where a read of memory gave the value",
         async () => {
             const found = `[1] The value is ${LIMIT.now}.`;
-            const call = (name: string): Message[] => [
-                { role: "assistant", content: [{ toolUse: { toolUseId: "t", name, input: {} } }] },
+            const call = (name: string, input: object = {}): Message[] => [
+                { role: "assistant", content: [{ toolUse: { toolUseId: "t", name, input } }] },
                 {
                     role: "user",
                     content: [{ toolResult: { toolUseId: "t", content: [{ text: found }] } }],
@@ -1000,7 +1026,14 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
                     "eidnara",
                     eidnara,
                     [typed(`${PROMPT}\n\n${hint}`)],
-                    [typed(`Go on.\n\n${hint}`), typed(PROMPT)],
+                    // One message holds the prompt of a stopped turn and this one's.
+                    [typed(`Go on.\n\n${hint}`, PROMPT)],
+                ],
+                [
+                    "eidnara",
+                    eidnara,
+                    [typed(PROMPT), ...call("eidnara_memory", { action: "get" })],
+                    [typed("Go on."), ...call("eidnara_memory", { action: "get" }), typed(PROMPT)],
                 ],
                 [
                     "keyed",

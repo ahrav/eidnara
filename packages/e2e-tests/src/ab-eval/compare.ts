@@ -332,10 +332,10 @@ const NO_REQUEST = { unseen: "the agent's last request was not seen with the pro
 
 /**
  * What an Eidnara arm could give a task: the block that the task's request holds, each stored text that the daemon named
- * as without room in a new session's block, and what the task's searches `found`. The daemon fits that block behind the
- * task, so it is no record of the task's own pass; no line of the text says so, since a score looks for a label's value
- * in all of it. It is `unseen` where the request was not seen, which is a `block` of `undefined`, and where no answer
- * named what has no room; an empty list is an answer. It throws for an id that `texts` lacks.
+ * as without room in a new session's block, and what the task's reads of memory `found`. The daemon fits that block
+ * behind the task, so it is no record of the task's own pass; no line of the text says so, since a score looks for a
+ * label's value in all of it. It is `unseen` where the request was not seen, which is a `block` of `undefined`, and
+ * where no answer named what has no room; an empty list is an answer. It throws for an id that `texts` lacks.
  */
 export function retrievalStage(
     { texts, leftOut, asks }: AskedMemory,
@@ -355,13 +355,26 @@ export function retrievalStage(
 /** The block that a search hint puts behind what the user typed. */
 const HINT = /<eidnara-search-hint>\n[\s\S]*?\n<\/eidnara-search-hint>/g;
 
-/** What the product's searches gave the model in `messages`: their results and then their hints. */
-function searched(messages: NonNullable<ConverseBody["messages"]>): string[] {
-    const calls = turnExchanges(messages, -1);
-    const searches = calls.filter(({ name }) => name === "eidnara_search");
+/** The line of a search's answer that repeats the model's own query, which is no result. */
+const ECHO =
+    /^(?:§\d+§ )?(?:Found \d+ results?|No results found) for "[\s\S]*?"(?::$| in the (?:memories|summaries) of .*$)/m;
+
+/**
+ * What the product's reads of memory gave the model behind `prompt`, or in all of `messages` where none is given: the
+ * answers of its search and of its read by id, and then the search hints. The prompt of a turn that was stopped can
+ * stand ahead of `prompt` in one message with it.
+ */
+function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = ""): string[] {
+    const reads = turnExchanges(messages, promptAt(messages, prompt)).filter(
+        ({ name, input }) =>
+            name === "eidnara_search" ||
+            (name === "eidnara_memory" && (input as { action?: unknown } | null)?.action === "get"),
+    );
     const typed = messages.filter(({ role }) => role === "user");
-    const hints = converseRequest({ messages: typed }).messages.match(HINT) ?? [];
-    return [...searches.map(({ output }) => resultText({ text: output })), ...hints];
+    const text = converseRequest({ messages: typed }).messages;
+    const unhinted = text.replace(HINT, (hint) => " ".repeat(hint.length));
+    const hints = text.slice(prompt ? unhinted.lastIndexOf(prompt) : 0).match(HINT) ?? [];
+    return [...reads.map(({ output }) => resultText({ text: output }).replace(ECHO, "")), ...hints];
 }
 
 /**
@@ -383,8 +396,8 @@ export async function memoryStages(
         const first = body && { ...body, messages: body.messages?.slice(0, 1) };
         const block = first && memoryBlock({ request: converseRequest(first) });
         const messages = body?.messages ?? [];
-        const found = searched(messages.slice(promptAt(messages, prompt)));
-        const shown = searched(messages);
+        const found = memoryReads(messages, prompt);
+        const shown = memoryReads(messages);
         return {
             stored: stored.statements.size,
             capture: { text: [...stored.statements.keys()].join("\n") },
