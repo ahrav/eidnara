@@ -342,6 +342,10 @@ async function memoryStages(
     if (runsEidnara(spec)) {
         const { host, identity } = daemonOf(arm);
         const stored = await storedStatements(host, identity);
+        // A prototype of the seat outside-h309-system: the read is kept as it came, each statement with whether memory
+        // serves it to a block (`visible`) or to a search alone (`labeled`).
+        const kept = { turn: key, statements: [...stored] };
+        appendFileSync(join(arm.ctx.resultsDir, "captures.jsonl"), `${JSON.stringify(kept)}\n`);
         // The product puts its block ahead of the first message; one that a later message quotes is none of it.
         const first = body && { ...body, messages: body.messages?.slice(0, 1) };
         // A prototype of the seat outside-h309-system: what the product's own search returned stands in the request as
@@ -350,16 +354,19 @@ async function memoryStages(
         const searched = turnExchanges(body?.messages ?? [], -1).filter(
             ({ name }) => name === "eidnara_search",
         );
-        const given = first
-            ? [
-                  memoryBlock({ request: converseRequest(first) }),
-                  ...searched.map(({ output }) => resultText({ text: output })),
-              ]
-            : [];
+        const found = searched.map(({ output }) => resultText({ text: output }));
+        const given = first ? [memoryBlock({ request: converseRequest(first) }), ...found] : [];
+        // A prototype of the seat outside-h309-system: the same read says which statements memory serves to a block, and
+        // the request says what its search returned. Those two are what the product retrieved for the task, so a value
+        // that the store holds for a search alone, in a task that made no search, is lost at `retrieval` and no longer
+        // at no stage.
+        const served = [...stored].flatMap(([text, visibility]) =>
+            visibility === "visible" ? [text] : [],
+        );
         return {
             stored: stored.size,
             capture: { text: [...stored.keys()].join("\n") },
-            retrieval: { unseen: "no surface returns the candidates of a pass" },
+            retrieval: { text: [...served, ...found].join("\n") },
             selection: first ? { text: given.join("\n") } : NO_REQUEST,
         };
     }
