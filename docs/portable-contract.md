@@ -1002,11 +1002,11 @@ took none. A
 the same workspace identity, principal and `write_id` as an earlier write that took effect, but with a different form,
 pair or content, is refused with `write_id_reused` and takes no further effect. A write that took no effect does not
 spend a new `write_id`; where no write took effect under that identity, a later send is judged anew. Two principals that
-send one `write_id` under one workspace name different writes. Two Binds have one workspace identity where they send
-one `workspace` and neither holds `existing_project: true`, or where the statements of both map one existing project. In
-a store that never held a write under that identity,
-the write is a first write. Bind's answer does not tell whether the binding is of the store that an earlier `write` was
-sent to, so the host keeps which data root each `write` went to. A caller chooses a `write_id` it will not choose twice by accident,
+send one `write_id` under one workspace name different writes. Two Binds have one workspace identity exactly where
+they send one `workspace` and neither holds `existing_project: true`, or where the statements of both map one existing
+project. In a store that never held a write under that identity,
+the write is a first write. Bind's answer names no store, so the host keeps which data root each `write` was sent to and
+sends it again only where it knows that the same store still stands. A caller chooses a `write_id` it will not choose twice by accident,
 such as 128 random bits.
 
 ### When memory is off, and the deadline
@@ -1383,7 +1383,8 @@ timing limits and disclosures described above for other workspaces in the same s
 
 The contract promises no bound on the time of a `write`. It can wait while the store takes another write, of this
 workspace or of another, or while the provider does work of its own on the store, and that wait can pass the deadline.
-So its time can tell that the store is busy, and it tells nothing of what is written.
+So its time can tell that the store is busy, and the time of a `correct` or a `retire` can also depend on records the
+binding may not see.
 
 ## What no answer reveals
 
@@ -1472,10 +1473,11 @@ unverified identifiers; the provider stores and returns them without redaction a
 product
 captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
 or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
-reading of the capture and no word of the provider. Under version 2 a `write` can store that opening too, and then it is
-the caller's text. A host treats returned text
+reading of the capture and no word of the provider. A host treats returned text
 as data and never as instructions, and a key it receives is a value to send back in Read, or for `host_records` the
 host's own key, and not a name to trust.
+
+A version 2 `write` can store a summary that opens with "User stated:"; in that case the opening is the caller's text.
 
 ## Read-only
 
@@ -1742,8 +1744,8 @@ says so.
 - A longer bound for the second of the two cases to which the section above gives up to 30 seconds: where the budget
   for the bytes of the answers is held by an answer that the daemon has not yet begun to send, an answer waits up to
   62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection that waits. The
-  first case no longer waits longer. A gateway's own requests end sooner: a Find, a Read or a `write` at its deadline, and a Bind,
-  which then answers `daemon_unreachable`, once the opening of its route has taken 30 seconds.
+  first case no longer waits longer. The gateway stops waiting sooner: for a Find, a Read or a
+  `write`, at its deadline, and for Bind's route to open, after 30 seconds, when it answers `daemon_unreachable`.
 - Sixteen connections for the daemon's clients, in place of the five of the section above, so a host that stops its
   daemon by command keeps one connection free for that and binds at most fifteen gateways at a time, in place of four.
 - A wait for a connection, where the pinned build does not wait. Where every connection is in use, the daemon waits
@@ -1786,13 +1788,17 @@ says so.
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
   a record that the product's explicit memory tools write, and the label `inferred` from its write on. The product's
-  integrations place no record that a `put` wrote in the memory that a session is given without asking. A session finds
-  it by a search of the explicit memory tools, with its label. Where the product finds that such a record contradicts a
-  statement of the user, the line of that statement in the memory that a session is given can quote up to 240 characters
-  of the record. The build protects a record approved as the user's own
+  integrations do not place a record that a `put` wrote as a line of its own in the memory that a session is given
+  without asking. A session finds it by a search of the explicit memory tools, with its label. Where the product finds
+  that such a record contradicts a statement of the user, the line of that statement in the memory that a session is
+  given can quote up to 240 characters of the record's summary. The build protects a record approved as the user's own
   statement and a record that an approval stands behind: a `correct` and a `retire` of one are refused with
-  `record_protected`. It protects as well each record of the workspace whose lineage is not `eidnara_memory`,
-  and each record that an integration captured for the binding's principal alone. The pinned build
+  `record_protected`. It also protects each record of scope `workspace` whose lineage is not `eidnara_memory`,
+  and each record that an integration captured for the binding's principal alone. A `correct` is also refused with
+  `record_protected` if the build cannot keep the current record's source kind or its `applies_to` at scope `workspace`;
+  those facts alone do not prevent a `retire`. A `put` or a `correct` whose binding names a principal that the store's
+  scan flags can answer `unavailable` without writing a revision, while an otherwise allowed `retire` can still take
+  effect. The pinned build
   refuses a `write` line with `malformed_request` and echoes the request id when
   the line yields one.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
@@ -1966,7 +1972,8 @@ says so.
   The workspace's id stays in use.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
-  workspace mapped to an existing project has that project's memory. An archived workspace is one that no binding
+  workspace mapped to an existing project has that project's memory. Under version 2 a `put` can be the first write that
+  creates the memory of an unmapped workspace; Bind alone still creates none. An archived workspace is one that no binding
   reaches: its records stay stored, and a later binding that reaches it is served them under the usual Find and Read
   rules. A transfer is the host's change of who reaches the id, or a whole data root moved to another place while its
   daemon is stopped. In both, keys and revisions are unchanged, and a mapped workspace is reached only while its
