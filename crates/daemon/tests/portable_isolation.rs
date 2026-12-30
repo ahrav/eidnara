@@ -97,5 +97,7 @@ mod case6;
 mod cited;
 #[path = "portable_isolation/harness.rs"]
 mod harness;
+#[path = "portable_isolation/outside_h364.rs"]
+mod outside_h364;
 #[path = "portable_isolation/scan.rs"]
 mod scan;

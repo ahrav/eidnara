@@ -3868,6 +3868,7 @@ fn program_sum() -> (String, i32) {
 }
 
 fn real_main() -> i32 {
+    storage::statement_census::install_from_environment();
     spawn::ignore_sigxfsz();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // Helper mode runs before any host, runtime, or storage initialization.

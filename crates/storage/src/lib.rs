@@ -3787,6 +3787,8 @@ pub use sqlite_backend::{
     verify_baseline, verify_sqlite_family_removed,
 };
 pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-support` and unix.
+#[cfg(feature = "sqlite")]
+pub mod statement_census; // A research run's census of the statements a process runs; off without its variable.
 #[cfg(all(test, feature = "sqlite"))]
 mod tests {
     use super::sqlite_backend::{

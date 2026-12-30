@@ -390,6 +390,13 @@ pub fn spawn_detached(
     if checked_start {
         config_env.push(CString::new(format!("{CHECKED_START_ENV}=1")).expect("static env"));
     }
+    // h364: a research run's statement census reaches the served daemon by its variable alone.
+    if let Some(census) = std::env::var_os(storage::statement_census::CENSUS_VARIABLE) {
+        let name = storage::statement_census::CENSUS_VARIABLE.as_bytes();
+        if let Ok(entry) = CString::new([name, b"=", census.as_encoded_bytes()].concat()) {
+            config_env.push(entry);
+        }
+    }
     let mut envp: Vec<*const libc::c_char> =
         config_env.iter().map(|entry| entry.as_ptr()).collect();
     envp.push(std::ptr::null());

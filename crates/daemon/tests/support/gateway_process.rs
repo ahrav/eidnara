@@ -281,6 +281,10 @@ pub fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
         .args(args)
         .env_clear()
         .env("XDG_DATA_HOME", data_root);
+    // h364: the statement census's variable passes a cleared environment.
+    if let Some(census) = std::env::var_os("EIDNARA_STATEMENT_CENSUS_DIR") {
+        command.env("EIDNARA_STATEMENT_CENSUS_DIR", census);
+    }
     command
 }
 
@@ -307,6 +311,10 @@ pub fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command 
         .args(args)
         .env_clear()
         .env("XDG_DATA_HOME", data_root);
+    // h364: the statement census's variable passes a cleared environment.
+    if let Some(census) = std::env::var_os("EIDNARA_STATEMENT_CENSUS_DIR") {
+        command.env("EIDNARA_STATEMENT_CENSUS_DIR", census);
+    }
     command
 }
 

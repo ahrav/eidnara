@@ -1963,6 +1963,7 @@ static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[cfg(unix)]
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    storage::statement_census::install_from_environment();
     daemon::process_memory::limit_c_heap_arenas();
     daemon::descriptor_table::reserve();
     tokio::runtime::Builder::new_multi_thread()

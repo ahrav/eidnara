@@ -51,6 +51,10 @@ impl Scene {
             .env("XDG_DATA_HOME", self.data_root())
             .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
             .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+        // h364: the statement census's variable passes a cleared environment.
+        if let Some(census) = std::env::var_os("EIDNARA_STATEMENT_CENSUS_DIR") {
+            command.env("EIDNARA_STATEMENT_CENSUS_DIR", census);
+        }
         command
     }
 
