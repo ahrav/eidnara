@@ -1,0 +1,3 @@
+bind	175	{"request_id":"b-1","version":2,"handle":"0b104f2f4e142610c45db973e461b6f5a0d05296bbcc724e8ceb0a3d19c509e3","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+n01 a string revision on a line of 65,536 bytes	65537	{"request_id":"n01","refusal":"malformed_request"}
+n02 a string revision on a line of 65,537 bytes	65538	{"request_id":"n02","refusal":"malformed_request"}

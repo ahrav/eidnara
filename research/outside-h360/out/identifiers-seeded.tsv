@@ -1,0 +1,16 @@
+path	docs/reports/q4.pdf	{"object_id":"mem_ef4d0f92ced9c4acfcc5ee4198832452","revision":1}
+plain_url	https://wiki.example.test/spaces/PORT/pages/48213/ledger	{"object_id":"mem_2968d993a5ab5a54a10385a3aabb991a","revision":1}
+url_with_password	sftp://reader:Zq7mK2pX9vR4@files.example.test/reports/q4.pdf	{"object_id":"mem_89a404d6996262e95bf8b9a1d763ffe5","revision":1}
+presigned_url	https://bucket.example.test/reports/q4.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAQ7ZXMPLE5KD3WV2N%2F20261230%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=3b1f0c9a7d2e4f6a8b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a	{"object_id":"mem_9070706bf3f6294cde637d9f13ac71bf","revision":1}
+share_link_token	https://files.example.test/s/q4?token=9f8e7d6c5b4a39281706f5e4d3c2b1a0	{"object_id":"mem_9774954175ef172fba9e35dde6f51437","revision":1}
+drive_file_id	1Qx7mVs0XkA5nFMdKvBdBZjgmUUqptlbs74OgvE2upzw	{"object_id":"mem_57f83555fd21e462789610a010295c81","revision":1}
+uuid	7c9e6679-7425-40de-944b-e07fc1f90ae7	{"object_id":"mem_a92513da4fb5de6ba6eb0950961bfd41","revision":1}
+blob_hash	9e3cff10a6cf0c49c3122eb37676d5d3390ab932	{"object_id":"mem_75e730b299efd0c5f55c521acdac2596","revision":1}
+object_version	s3://reports-bucket/q4.pdf?versionId=3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY+MTRCxf3vjVBH40Nr8X8gdRQBpUMLUo	{"object_id":"mem_250eb8f5cc819f4ad428ea2d3cf65a08","revision":1}
+chat_message	C024BE91L/p1767118800000100	{"object_id":"mem_0b9902bcb871be328b8eca913e66e812","revision":1}
+ticket_key	PORT-1234	{"object_id":"mem_130ef7598cf44543bbfd11d1ede31b0b","revision":1}
+page_id_hex32	a8aec43384f447ed84390e8e42c2e089	{"object_id":"mem_d81a15a5a7374ffef30cf8574359497f","revision":1}
+opaque_base64	eyJpZCI6NDgyMTMsInJldiI6N30=	{"object_id":"mem_bcc4e10abf12a971edf18dbe734b1ade","revision":1}
+resource_name	arn:aws:s3:::reports-bucket/q4.pdf	{"object_id":"mem_eac0db81229db1784bb849dbb785b799","revision":1}
+mail_message_id	<CAF=q4ledger.48213@mail.example.test>	{"object_id":"mem_3621d5a51f83fa369290637904514248","revision":1}
+database_row	postgres://reader@db.example.test/reports?table=ledger&id=48213	{"object_id":"mem_0a1b6eb405d670fd573b6826699fd077","revision":1}

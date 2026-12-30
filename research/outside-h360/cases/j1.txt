@@ -1,0 +1,2 @@
+# j01 Bind listed memory alone; pointers sent
+{"find":{"request_id":"j01","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule"]}]}}

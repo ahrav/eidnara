@@ -1,0 +1,7 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":2847,"wait_us":265}
+{"event":"answered","request_id":"i01","outcome":"complete","duration_us":2767,"wait_us":25}
+{"event":"answered","request_id":"i02","outcome":"complete","duration_us":23,"wait_us":30}
+{"event":"answered","request_id":"i03","outcome":"complete","duration_us":16,"wait_us":20}
+{"event":"answered","request_id":"i04","outcome":"malformed_request","fault":{"what":"out_of_range","member":"source"},"duration_us":12,"wait_us":36}
+{"event":"answered","request_id":"i05","outcome":"complete","duration_us":18,"wait_us":19}
+{"event":"input_ended"}

@@ -8,6 +8,9 @@ ticket lands. Build under test: the default branch at `45d36df0f`, built by the 
 - `bin/gw.sh` drives one `eidnara-host gateway` with one Bind and one case file; `bin/run-all.sh` runs every group;
   `bin/table.sh` makes `out/table.tsv`; `bin/back.sh` says whether each returned pointer equals one that was sent.
 - `bin/make-cases.sh` writes the case files that are too long to keep (`d.txt`, `h.txt`, `m.txt`).
+- `cases/identifiers.txt` holds 16 made-up identifiers; `cases/v.txt` sends each as a pointer's key and `cases/u.txt`
+  reads each back from a memory that the seeding mode wrote (`out/identifiers.tsv`).
+- `out/table-at-release-tag.tsv` is the same table from a debug build of the tag `eidnara-2026.12.29`.
 - `bin/bisect.sh` finds the entry of a refused Find by halving; `bin/many.sh N` asks one question of N pointers;
   `bin/daemon-away.sh` stops the seat's own daemon between Finds; `bin/host-loop.sh` is the recheck-and-fetch loop
   over a directory of the seat's own.

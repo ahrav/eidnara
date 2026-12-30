@@ -1,0 +1,4 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3057,"wait_us":311}
+{"event":"answered","request_id":"n01","outcome":"malformed_request","fault":{"what":"wrong_type","member":"candidates"},"duration_us":53,"wait_us":50}
+{"event":"answered","request_id":"n02","outcome":"malformed_request","fault":{"what":"wrong_type"},"duration_us":26,"wait_us":61}
+{"event":"input_ended"}

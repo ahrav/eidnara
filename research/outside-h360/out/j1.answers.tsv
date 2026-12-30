@@ -1,0 +1,2 @@
+bind	160	{"request_id":"b-1","version":2,"handle":"fae95a6614e61b2e1f8f2f2e05cca1b63c16d89acada4f57588b16ff98a42135","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h360","principal":"engineer"}}
+j01 Bind listed memory alone; pointers sent	278	{"request_id":"j01","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}

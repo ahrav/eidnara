@@ -1,0 +1,12 @@
+Find  1: entries  512 to 1024 -> answered
+Find  2: entries  512 to  768 -> refused
+Find  3: entries  640 to  768 -> answered
+Find  4: entries  640 to  704 -> refused
+Find  5: entries  672 to  704 -> answered
+Find  6: entries  688 to  704 -> answered
+Find  7: entries  696 to  704 -> answered
+Find  8: entries  700 to  704 -> answered
+Find  9: entries  700 to  702 -> refused
+Find 10: entries  700 to  701 -> refused
+entry at fault: 700, found with 10 further Finds of 104794 bytes together
+faults the log named on the way:       4 "fault":{"what":"missing_member"} 

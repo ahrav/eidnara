@@ -1,0 +1,10 @@
+# i01 a memory beside four pointers
+{"find":{"request_id":"i01","handle":"@H@","query":"harbor schedule","sources":["memory","host_records"],"limit":10,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule"]},{"source":"host_records","key":"tickets/T-88","revision":40,"fields":["harbor crane schedule slips"]},{"source":"host_records","key":"wiki/13","revision":1,"fields":["lighthouse keys"]},{"source":"host_records","key":"wiki/14","revision":2,"fields":["harbor"]}]}}
+# i02 title decomposed, question composed
+{"find":{"request_id":"i02","handle":"@H@","query":"caf\u00e9","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"menu","revision":1,"fields":["cafe\u0301 menu"]}]}}
+# i03 title composed, question decomposed
+{"find":{"request_id":"i03","handle":"@H@","query":"cafe\u0301","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"menu","revision":1,"fields":["caf\u00e9 menu"]}]}}
+# i04 end of host_records for this binding
+{"end":{"request_id":"i04","handle":"@H@","source":"host_records"}}
+# i05 pointers after that end
+{"find":{"request_id":"i05","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule"]}]}}

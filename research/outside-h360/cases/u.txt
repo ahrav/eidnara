@@ -1,0 +1,32 @@
+# u01 path kept as the text of a memory: Read
+{"read":{"request_id":"u01","handle":"@H@","source":"memory","key":"mem_ef4d0f92ced9c4acfcc5ee4198832452","revision":1,"deadline_ms":5000}}
+# u02 plain_url kept as the text of a memory: Read
+{"read":{"request_id":"u02","handle":"@H@","source":"memory","key":"mem_2968d993a5ab5a54a10385a3aabb991a","revision":1,"deadline_ms":5000}}
+# u03 url_with_password kept as the text of a memory: Read
+{"read":{"request_id":"u03","handle":"@H@","source":"memory","key":"mem_89a404d6996262e95bf8b9a1d763ffe5","revision":1,"deadline_ms":5000}}
+# u04 presigned_url kept as the text of a memory: Read
+{"read":{"request_id":"u04","handle":"@H@","source":"memory","key":"mem_9070706bf3f6294cde637d9f13ac71bf","revision":1,"deadline_ms":5000}}
+# u05 share_link_token kept as the text of a memory: Read
+{"read":{"request_id":"u05","handle":"@H@","source":"memory","key":"mem_9774954175ef172fba9e35dde6f51437","revision":1,"deadline_ms":5000}}
+# u06 drive_file_id kept as the text of a memory: Read
+{"read":{"request_id":"u06","handle":"@H@","source":"memory","key":"mem_57f83555fd21e462789610a010295c81","revision":1,"deadline_ms":5000}}
+# u07 uuid kept as the text of a memory: Read
+{"read":{"request_id":"u07","handle":"@H@","source":"memory","key":"mem_a92513da4fb5de6ba6eb0950961bfd41","revision":1,"deadline_ms":5000}}
+# u08 blob_hash kept as the text of a memory: Read
+{"read":{"request_id":"u08","handle":"@H@","source":"memory","key":"mem_75e730b299efd0c5f55c521acdac2596","revision":1,"deadline_ms":5000}}
+# u09 object_version kept as the text of a memory: Read
+{"read":{"request_id":"u09","handle":"@H@","source":"memory","key":"mem_250eb8f5cc819f4ad428ea2d3cf65a08","revision":1,"deadline_ms":5000}}
+# u10 chat_message kept as the text of a memory: Read
+{"read":{"request_id":"u10","handle":"@H@","source":"memory","key":"mem_0b9902bcb871be328b8eca913e66e812","revision":1,"deadline_ms":5000}}
+# u11 ticket_key kept as the text of a memory: Read
+{"read":{"request_id":"u11","handle":"@H@","source":"memory","key":"mem_130ef7598cf44543bbfd11d1ede31b0b","revision":1,"deadline_ms":5000}}
+# u12 page_id_hex32 kept as the text of a memory: Read
+{"read":{"request_id":"u12","handle":"@H@","source":"memory","key":"mem_d81a15a5a7374ffef30cf8574359497f","revision":1,"deadline_ms":5000}}
+# u13 opaque_base64 kept as the text of a memory: Read
+{"read":{"request_id":"u13","handle":"@H@","source":"memory","key":"mem_bcc4e10abf12a971edf18dbe734b1ade","revision":1,"deadline_ms":5000}}
+# u14 resource_name kept as the text of a memory: Read
+{"read":{"request_id":"u14","handle":"@H@","source":"memory","key":"mem_eac0db81229db1784bb849dbb785b799","revision":1,"deadline_ms":5000}}
+# u15 mail_message_id kept as the text of a memory: Read
+{"read":{"request_id":"u15","handle":"@H@","source":"memory","key":"mem_3621d5a51f83fa369290637904514248","revision":1,"deadline_ms":5000}}
+# u16 database_row kept as the text of a memory: Read
+{"read":{"request_id":"u16","handle":"@H@","source":"memory","key":"mem_0a1b6eb405d670fd573b6826699fd077","revision":1,"deadline_ms":5000}}

@@ -1,0 +1,6 @@
+# s01 a pointer whose key is a URL with a password, on the road of pointers
+{"find":{"request_id":"s01","handle":"@H@","query":"ledger","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"sftp://reader:Zq7mK2pX9vR4@files.example.test/reports/q4.pdf","revision":7,"fields":["quarterly ledger report"]}]}}
+# s02 the same pointer kept as the text of a memory: Find
+{"find":{"request_id":"s02","handle":"@H@","query":"ledger","sources":["memory"],"limit":5,"deadline_ms":5000}}
+# s03 the same pointer kept as the text of a memory: Read
+{"read":{"request_id":"s03","handle":"@H@","source":"memory","key":"mem_ff59cb315c228878175461fdb801d603","revision":1,"deadline_ms":5000}}

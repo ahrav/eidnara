@@ -33,3 +33,13 @@ gen d21 '300 pointers (line under 64 KiB), entry 200 with a string revision' '[r
 big=$(sed -n '/^# d16/{n;p}' d.txt); mid=$(sed -n '/^# d14/{n;p}' d.txt)
 { for ms in 1 5 10 12 15 20 50; do printf '# h16-%s the 1,024 pointers at the bounds, deadline %s ms\n' $ms $ms; printf '%s\n' "$big" | sed "s/\"request_id\":\"d16\"/\"request_id\":\"h16-$ms\"/; s/\"deadline_ms\":5000/\"deadline_ms\":$ms/"; done
   for ms in 1 2 3 5; do printf '# h14-%s the 1,024 pointers of 120 bytes, deadline %s ms\n' $ms $ms; printf '%s\n' "$mid" | sed "s/\"request_id\":\"d14\"/\"request_id\":\"h14-$ms\"/; s/\"deadline_ms\":5000/\"deadline_ms\":$ms/"; done; } > h.txt
+# cases/k.txt: an empty list beside memory alone, then a line past the 16 MiB bound by escaping, then a plain line
+{ printf '# k01 empty candidates, the Find names memory alone\n{"find":{"request_id":"k01","handle":"@H@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":2000,"candidates":[]}}\n'
+  printf '# k02 1,024 pointers whose metadata is control characters (a line of over 16 MiB)\n'; jq -cn '{find:{request_id:"k02",handle:"@H@",query:"harbor",sources:["host_records"],limit:5,deadline_ms:5000,candidates:[range(1024)|{source:"host_records",key:("wiki/"+(.|tostring)),revision:1,fields:["\u0001"*4096]}]}}'
+  printf '# k03 the next line behind it\n{"find":{"request_id":"k03","handle":"@H@","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule"]}]}}\n'
+} > k.txt
+# cases/n.txt: one string revision on a line of exactly 65,536 bytes and on one of 65,537 (without the line feed)
+mk() { base='{"find":{"request_id":"'$1'","handle":"0000000000000000000000000000000000000000000000000000000000000000","query":"harbor","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"a","revision":"etag","fields":["harbor"]},{"source":"host_records","key":"b","revision":1,"fields":["PAD"]}]}}'
+  need=$(( $2 - ${#base} + 3 )); pad=$(head -c $need /dev/zero | tr '\0' 'm'); printf '%s' "${base/PAD/$pad}"; }
+{ printf '# n01 a string revision on a line of 65,536 bytes\n'; mk n01 65536; printf '\n# n02 a string revision on a line of 65,537 bytes\n'; mk n02 65537; printf '\n'; } > n.txt
+sed -i 's/"handle":"0\{64\}"/"handle":"@H@"/' n.txt

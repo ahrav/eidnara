@@ -1,0 +1,4 @@
+# o01 archived workspace, pointers alone
+{"find":{"request_id":"o01","handle":"@H@","query":"harbor schedule","sources":["host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule"]}]}}
+# o02 archived workspace, memory beside pointers
+{"find":{"request_id":"o02","handle":"@H@","query":"harbor schedule","sources":["memory","host_records"],"limit":5,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"wiki/12","revision":7,"fields":["harbor schedule"]}]}}

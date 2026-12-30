@@ -1,0 +1,8 @@
+the report: [{"source":"host_records","outcome":"complete","freshness":"current"}]
+result r1 at revision 7 -> same revision: used as ranked (CONTENT-r1: gates open at six)
+result r2 at revision 3 -> revision 4 now: fetched again and used (CONTENT-r2: gates open at four)
+result r3 at revision 12 -> revision 13 now, and its title holds no word of the question any more: the host decides
+result r4 at revision 2 -> access is gone: dropped
+result r5 at revision 5 -> the record is gone: dropped
+never a result: r7, which the index did not hold
+bytes of the records under the data root and in the log: 0

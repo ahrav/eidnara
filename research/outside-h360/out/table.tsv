@@ -112,4 +112,18 @@ h14-1	the 1,024 pointers of 120 bytes, deadline 1 ms	138234	host_records: unavai
 h14-2	the 1,024 pointers of 120 bytes, deadline 2 ms	138234	host_records: complete, current	11	-	-	1532	yes, 11 of 11
 h14-3	the 1,024 pointers of 120 bytes, deadline 3 ms	138234	host_records: complete, current	11	-	-	1516	yes, 11 of 11
 h14-5	the 1,024 pointers of 120 bytes, deadline 5 ms	138234	host_records: complete, current	11	-	-	1518	yes, 11 of 11
+i01	a memory beside four pointers	558	memory: complete, current; host_records: complete, current	4	-	-	2767	yes, 3 of 3
+i02	title decomposed, question composed	278	host_records: complete, current	0	-	-	23	-
+i03	title composed, question decomposed	278	host_records: complete, current	0	-	-	16	-
+i04	end of host_records for this binding	129	refusal: malformed_request	-	out_of_range	source	12	-
+i05	pointers after that end	278	host_records: complete, current	1	-	-	18	yes, 1 of 1
+j01	Bind listed memory alone; pointers sent	278	host_records: denied	0	-	-	25	-
+j02	Bind listed read alone; pointers sent	278	host_records: denied	0	-	-	25	-
+k01	empty candidates, the Find names memory alone	189	refusal: malformed_request	-	not_served	candidates	18	-
+k02	1,024 pointers whose metadata is control characters (a line of over 16 MiB)	25237612	refusal: malformed_request	-	unread	(none)	11	-
+k03	the next line behind it	278	host_records: complete, current	1	-	-	60	yes, 1 of 1
 m01	forty marked pointers	4863	memory: complete, current; host_records: complete, current	32	-	-	517	yes, 32 of 32
+n01	a string revision on a line of 65,536 bytes	65537	refusal: malformed_request	-	wrong_type	candidates	53	-
+n02	a string revision on a line of 65,537 bytes	65538	refusal: malformed_request	-	wrong_type	(none)	26	-
+o01	archived workspace, pointers alone	287	host_records: complete, current	1	-	-	34	yes, 1 of 1
+o02	archived workspace, memory beside pointers	296	memory: complete, current; host_records: complete, current	1	-	-	239	yes, 1 of 1
