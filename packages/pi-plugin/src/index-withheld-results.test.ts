@@ -10,7 +10,7 @@ import eidnaraSubagentExtension from "./subagent-entry";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const WITHHELD =
-    "Results of the tools that `retention.transient_tools` covers are in no memory and no summary, so no search finds them. Run the tool again to see its result.";
+    "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
 
 const ENV = [EIDNARA_PI_SUBAGENT_ENV, "XDG_CONFIG_HOME", "XDG_DATA_HOME"];
 const originalEnv = ENV.map((name) => [name, process.env[name]] as const);

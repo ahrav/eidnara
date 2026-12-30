@@ -360,7 +360,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
 
 describe("an answer of eidnara_search while results are withheld", () => {
     const WITHHELD =
-        "Results of the tools that `retention.transient_tools` covers are in no memory and no summary, so no search finds them. Run the tool again to see its result.";
+        "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
     const none = () => answer();
     const hit = () => answer(summary("As Parquet."));
     const gone = () => Promise.reject(new Error("the daemon is gone"));

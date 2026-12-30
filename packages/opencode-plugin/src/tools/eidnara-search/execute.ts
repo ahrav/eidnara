@@ -137,7 +137,7 @@ export type EidnaraSearchExecution =
 
 /** Stands behind a search that found nothing, the same for each query, so it tells nothing of what a withheld result said. */
 const RESULTS_WITHHELD =
-    "Results of the tools that `retention.transient_tools` covers are in no memory and no summary, so no search finds them. Run the tool again to see its result.";
+    "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
 
 /** What an answer without a memory in it says of the memories. */
 const NO_MEMORIES = {
