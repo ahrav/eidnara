@@ -35,6 +35,8 @@ const CLIENT_ONLY_KEYS: StateKey[] = [
     "cancelled",
     "unavailable:daemon_absent",
     "unavailable:daemon_unconfirmed",
+    "unavailable:daemon_silent",
+    "unavailable:deadline_passed",
     "unavailable:lane_full",
     "unavailable:outcome_unknown",
     "invalid:unrecognized_state",
@@ -71,7 +73,7 @@ describe("state vocabulary", () => {
 
     test("admission_policy names both of its causes, the log and the end of retries", () => {
         expect(MEMORY_STATE_GUIDANCE["invalid:admission_policy"].tool).toBe(
-            "Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file), and then no retry can succeed.",
+            "Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore.",
         );
     });
 
