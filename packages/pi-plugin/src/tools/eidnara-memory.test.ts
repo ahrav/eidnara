@@ -817,22 +817,30 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
         expect(parameters.required ?? []).toEqual(plain.parameters.required ?? []);
     });
 
-    // Rejects a wrapper of Pi's that drops the argument, and an install that decides in the route's place.
-    it("sends what the route and the call say", async () => {
+    // Rejects a wrapper of Pi's that drops the argument on its way through Pi's own validation, and an install that decides in the route's place.
+    it("sends what the route and the call say, whatever the install shows", async () => {
         const args = createArgs("Made up: use tabs.");
-        for (const [name, forProject, member] of [
-            ["alice", undefined, true],
-            ["alice", true, undefined],
-            [undefined, undefined, undefined],
-            [undefined, true, undefined],
-        ] as const) {
-            for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
-                const { execute, transport } = install(true, name);
-                parseResult<CommitJson>(await execute(shape({ ...args, forProject })));
-                const { operations } = transport.calls[0]?.body as {
-                    operations: { spec: { principal_only?: boolean } }[];
-                };
-                expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
+        const cases = [
+            ["alice", {}, true],
+            ["alice", { forProject: false }, true],
+            ["alice", { forProject: true }, undefined],
+            [undefined, {}, undefined],
+            [undefined, { forProject: true }, undefined],
+        ] as const;
+        for (const namesPerson of [true, false]) {
+            for (const [name, said, member] of cases) {
+                for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                    const { tool, execute, transport } = install(namesPerson, name);
+                    const call = { type: "toolCall", id: "call-1", name: tool.name } as const;
+                    const prepared = tool.prepareArguments?.(shape({ ...args, ...said }));
+                    const valid = validateToolArguments(tool, { ...call, arguments: prepared });
+                    expect(valid).toEqual({ ...args, ...said });
+                    parseResult<CommitJson>(await execute(valid));
+                    const { operations } = transport.calls[0]?.body as {
+                        operations: { spec: { principal_only?: boolean } }[];
+                    };
+                    expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
+                }
             }
         }
     });

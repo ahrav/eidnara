@@ -120,7 +120,7 @@ Actors:
   default `sourceKind` `"assistant"` (`client.ts:723`; `commit.rs:372-374`).
   Actor claim `agent:<harness>` (R5): OpenCode sends `agent:opencode`
   (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_ACTOR`) and Pi sends `agent:pi`
-  (`pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`).
+  (`packages/pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`).
 - Daemon route: decides admission of the request (fields, evidence, scope),
   derives classes, builds the `AdmissionRequest`.
 - Kernel admission: decides the disposition transition, maturity, outcome,
@@ -605,7 +605,7 @@ open-questions.md)
   (KTD2) is the plan's answer; the wording conflict needs a human.
 - C4 (R5 `agent:<harness>`): before #1161 both harnesses sent
   `agent:opencode`; #1161 keeps it for OpenCode (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_ACTOR`) and
-  gives Pi `agent:pi` (`pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`). The
+  gives Pi `agent:pi` (`packages/pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`). The
   daemon can verify against the binding. Decide whether to verify.
 - C5 (A8): at `3a3b916b7` the command's operation identity collided on a
   second evidence. PR A applied the section 7.3 identity

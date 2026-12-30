@@ -13,9 +13,9 @@ Reference note (PR B, #1161): the line references were remapped again to
 the #1161 branch tip. Facts #1161 changed describe `3a3b916b7` as well:
 the tool's action list gains `dispute` (`types.ts:6-14`), the default
 allowlist both harnesses pass excludes it (`types.ts:18-20`,
-`plugin/tool-registry.ts:59`, `pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`),
+`plugin/tool-registry.ts:59`, `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`),
 and the Pi tool sends `agent:pi` (`PI_EIDNARA_MEMORY_ACTOR`,
-`pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`) while OpenCode keeps
+`packages/pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`) while OpenCode keeps
 `agent:opencode`. The active records in `dispute-evidence/catalog.md`
 state the #1161 behavior.
 
