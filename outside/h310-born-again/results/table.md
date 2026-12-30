@@ -121,8 +121,12 @@ note writes, a read of the notes, one typed rule.
 | `main1`, behind the first project's delete of `main1` | applied, 5 of 5 | `Saved session note #1.` and `#2.`, the deleted session's answers; 0 of 2 stored | `No session notes or conditional notes.` | not captured, 0 of 1 | none |
 | `main1`, behind that delete and a stop and a start of the daemon | applied, 5 of 5 | `Saved session note #1.` and `#2.` again; 0 of 2 stored | `No session notes or conditional notes.` | captured, 1 of 1 | none |
 | `main1`, while the first project's `main1` stands (control) | applied, 5 of 5 | `Error: Rust module eidnara_note failed. this session is not open on this route; start a new session.` | the same error | not captured, 0 of 1 | "This session's memory belongs to another folder, so its messages are not queued for new memory here. ... To save memory here, fork this session." |
+| `main1`, with no delete, once the first project's session was idle for 31 days and the store's open has pruned its lineage row (`aged.sh`, `aged/`; the rows' times set back in a copy, the host's clock untouched) | applied, 5 of 5 | `Saved session note #1.` and `#2.`; 0 of 2 stored | `No session notes or conditional notes.` | not captured, 0 of 1 | "This session's memory belongs to another folder, ..." |
 | `cross9`, an id that nobody used, behind the same delete (control) | applied, 5 of 5 | `Saved session note #11.` and `#12.`; 2 of 2 stored | both notes | captured, 1 of 1 | none |
 
 The three first lives ran twice with the same record. While the first project's session stands, the neighbour is refused in words. Once the first project has deleted it,
 the neighbour is let in and loses its notes and its typed rule without a word: the command ledger and the capture gate
 are kept by the session's id alone, and the delete leaves both. The gate ends with the daemon's process; the ledger does not.
+The same ledger answers once the first session's lineage has run out with no delete at all: the daemon's log says
+`memory-store: pruned 2 idle transform session roots at open`, the note tool lets the neighbour in, and the first
+project's `cache_state` row, its five notes and its five ledger rows still stand under the id.

@@ -1,0 +1,68 @@
+[
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the wexc01 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the wexc02 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the wexc03 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the wexc04 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the wexc05 ledger."
+    }
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note wexe01: ask about the tide."
+    }
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note wexe02: ask about the tide."
+    }
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  },
+  {
+    "say": "Always check the wexd01 valve before a deploy."
+  },
+  {
+    "wait_ms": 8000
+  }
+]

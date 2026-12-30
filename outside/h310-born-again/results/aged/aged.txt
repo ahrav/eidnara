@@ -1,0 +1,18 @@
+lineage rows before: late1 /data/tsw/tmp/h310.eye9bP/w/acme/app; main1 /data/tsw/tmp/h310.eye9bP/w/acme/app
+set back by 31 days: 2 of 2 lineage rows are older than 30 days
+the daemon's log at this open: memory-store: pruned 2 idle transform session roots at open
+the neighbour's session main1: {"session":"main1","steps":10,"requests":18,"notices":2}
+{"tool":"eidnara_memory","text":"Never touch the wexc01 ledger.","answer":"applied mem_06ba257f20587443736b4e30a51e6855"}
+{"tool":"eidnara_memory","text":"Never touch the wexc02 ledger.","answer":"applied mem_2ab29eebe02c7db5416cfbaf2c2fc628"}
+{"tool":"eidnara_memory","text":"Never touch the wexc03 ledger.","answer":"applied mem_c95a4074fabe641b5aae638c279fcd8a"}
+{"tool":"eidnara_memory","text":"Never touch the wexc04 ledger.","answer":"applied mem_e7dcc4c0defee71db7870824ae423ca2"}
+{"tool":"eidnara_memory","text":"Never touch the wexc05 ledger.","answer":"applied mem_32d1d34bc69a7c83028da01b778488f4"}
+{"tool":"eidnara_note","text":"Note wexe01: ask about the tide.","answer":"Saved session note #1."}
+{"tool":"eidnara_note","text":"Note wexe02: ask about the tide.","answer":"Saved session note #2."}
+{"tool":"eidnara_note","text":"read","answer":"## Notes /  / No session notes or conditional notes."}
+notices: ["warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. Take `host.con","warning: This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, "]
+served to the neighbour afterwards: memory tool records 5 of 5, the typed rule 0 of 1
+markers of the first project in the neighbour's last request: 0
+notes of the neighbour's session main1 in the store: 0 of 2
+lineage rows of main1 afterwards: /data/tsw/tmp/h310.eye9bP/w/zeta/app
+rows of the first project's session that still stand under the id main1: cache_state 1, notes 5, command ledger 5
