@@ -408,6 +408,64 @@ async fn an_erase_takes_both_names_and_reaches_no_other_principals_record() {
     daemon.shutdown().await;
 }
 
+/// An erase takes both names from the statement record under the memory's own scope as well, on whose approval a revision
+/// was admitted: what stays of it is the marker to the byte. It rejects an erase that overwrites the statement's texts and
+/// keeps its names.
+#[tokio::test]
+async fn an_erase_takes_both_names_from_the_statement_that_approved_the_record() {
+    use daemon::kernel_route_fixtures::{
+        admission, decision_spec_in_domain, ensure_domain, intent, memory_decision_spec,
+    };
+    use kernel::{DecisionSpec, EventKind, SourceClass, TaintClass};
+
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    // Her scope stands with her first record.
+    let first = insert(alone(row("first", 1, "a first record")));
+    alice.committed("first", vec![first]).await;
+    let scope = format!("project:{}:{ALICE}", daemon.project_digest());
+    let said = "the harbor ledger closes at six";
+    let named = || DecisionAttribution {
+        author: Some("alice".to_owned()),
+        applies_to: Some("alice".to_owned()),
+    };
+    let captured = daemon.store().commit(intent("captured"), |envelope| {
+        ensure_domain(envelope, "user-statements")?;
+        let statement = DecisionSpec {
+            source_kind: "user".to_owned(),
+            source_id: format!("memory_capture_statement:{:0>32}", 1),
+            ..decision_spec_in_domain("stm", &scope, "user-statements", "adr_accepted", said)
+        };
+        envelope.insert_attributed_decision(statement, named())?;
+        let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+        envelope.record_admission(admission("stm", EventKind::AcceptedAdr, None, user))?;
+        let memory = DecisionSpec {
+            source_kind: "model".to_owned(),
+            source_id: "memory_capture".to_owned(),
+            ..memory_decision_spec("mem", &scope, "DECISION", said)
+        };
+        envelope.insert_attributed_decision(memory, named())?;
+        let model = (SourceClass::ModelInference, TaintClass::AssistantInference);
+        let mut approved = admission("mem", EventKind::Approve, None, model);
+        approved.event.approval_object_id = Some("stm".to_owned());
+        envelope.record_admission(approved)?;
+        Ok(String::new())
+    });
+    captured.unwrap();
+    let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let stored = || -> String {
+        let sql = "SELECT CAST(decision_payload AS TEXT) FROM decisions WHERE object_id='stm'";
+        db.query_row(sql, [], |row| row.get(0)).unwrap()
+    };
+    let names = r#","author":"alice","applies_to":"alice"}"#;
+    assert!(stored().ends_with(names), "{}", stored());
+    let erase = json!({"op": "erase_decision", "object_id": "mem", "operator_id": "operator"});
+    alice.committed("erase", vec![erase]).await;
+    let erased = r#"{"summary":"[redacted:operator]","rationale":""}"#;
+    assert_eq!(stored(), erased);
+    daemon.shutdown().await;
+}
+
 /// A route in whose principal the secret scan finds a secret writes nothing, and each reader answers it as it answers
 /// another principal. A record that an earlier build kept for such a principal is served to it alone.
 #[tokio::test]

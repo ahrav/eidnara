@@ -354,6 +354,60 @@ fn an_erased_decision_is_tested_by_no_walk_at_an_earlier_commit() {
     }
 }
 
+/// The bytes of an erased decision count toward no bound: a walk whose byte bound is the sum of the payloads left in the
+/// newest commit, worked from what was written, goes on to the next older one. And a cut names no commit whose decisions
+/// were all erased, but the older one that holds a decision the walk would test. It rejects an erased decision that
+/// spends the marker's bytes, and one that a cut counts as untested.
+#[test]
+fn an_erased_decision_spends_no_byte_of_a_walk_and_gets_no_cut() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let of_commit = |commit: usize| {
+            let rows = &written[commit * COMMIT_ROWS..(commit + 1) * COMMIT_ROWS];
+            let rows = rows.iter().filter(|row| of_alpha(row.scope));
+            rows.collect::<Vec<_>>()
+        };
+        let (newest, older, oldest) = (
+            of_commit(COMMITS - 1),
+            of_commit(COMMITS - 2),
+            of_commit(COMMITS - 3),
+        );
+        assert_eq!([newest.len(), older.len(), oldest.len()], [4; 3]);
+        erase(&store, &newest[0].object_id);
+        let bytes = newest[1..].iter().map(|row| {
+            let summary = if row.needle {
+                "a line with the needle in it"
+            } else {
+                "a line without it"
+            };
+            let rationale = rationale(row.scope, &row.object_id);
+            format!(r#"{{"summary":"{summary}","rationale":"{rationale}"}}"#).len() as u64
+        });
+        let bounds = WalkBounds {
+            payload_bytes: bytes.sum(),
+            ..UNBOUNDED
+        };
+        let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
+        assert_eq!(
+            (found.by_scope, found.cut),
+            (!second, Some(oldest[0].created))
+        );
+        assert_eq!(handed.len(), 3 + 4);
+
+        for row in older {
+            erase(&store, &row.object_id);
+        }
+        let (found, handed) = walk(&store, tip, None, None, 3).unwrap();
+        assert_eq!(
+            (found.by_scope, found.cut),
+            (!second, Some(oldest[0].created))
+        );
+        assert_eq!(handed.len(), 3);
+    }
+}
+
 /// Walks that go on behind each cut list every candidate once, in order. Each walk tests whole commits, at most
 /// its bound of decisions unless its first commit alone holds more, and ends before the commit that would pass the
 /// bound, which it names; the last walk tests the oldest commit. Each commit holds four decisions of `alpha`'s
@@ -938,7 +992,7 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
 
 /// Erases the decision `object_id`: its text goes ahead of its row's retirement.
 fn erase(store: &KernelStore, object_id: &str) {
-    let erased = store.commit(intent("erase"), |envelope| {
+    let erased = store.commit(intent(&format!("erase-{object_id}")), |envelope| {
         let target = kernel::RemediationTarget::DecisionPayload {
             object_id: object_id.to_string(),
         };
@@ -1214,6 +1268,27 @@ fn a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_th
         let (found, _) = walk(&store, older, None, None, usize::MAX).unwrap();
         assert_eq!(found.by_scope, !second);
         assert_eq!(ids(&found), expected(&written, older));
+    }
+}
+
+/// An erased decision of an admitted scope is passed over whatever its object id: where that id is not UTF-8, a walk at
+/// a commit at which the decision was live leaves it out in both forms and does not fail. It rejects a walk that decodes
+/// the id first.
+#[test]
+fn an_erased_decision_whose_object_id_is_not_utf8_fails_no_walk() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let mut left = expected(&written, tip);
+        let (_, gone) = left.remove(left.len() / 2);
+        erase(&store, &gone);
+        let connection = connection(root.path());
+        connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+        let damage = "UPDATE decisions SET object_id=CAST(x'ff61' AS TEXT) WHERE object_id=?1";
+        assert_eq!(connection.execute(damage, [&gone]).unwrap(), 1);
+        let (found, _) = walk(&store, tip, None, None, usize::MAX).unwrap();
+        assert_eq!((found.by_scope, ids(&found)), (!second, left));
     }
 }
 
