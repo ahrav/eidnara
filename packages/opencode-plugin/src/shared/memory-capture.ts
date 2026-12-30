@@ -375,6 +375,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const UNREAD_DAYS_BEFORE_NOTICE = 4;
 /** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
 const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+const FAILED_EXTRACTION_NOTICE_SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+
+/** Whether the user could see a notice. */
+type Shown = boolean | Promise<boolean>;
+
+/** Gives `show` the notice until it has answered once in this process that the user could see it. Where that takes a
+ * while, no other pass tells it meanwhile. */
+function showOnce(latch: symbol, notice: string, show: (notice: string) => Shown): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    if (shown[latch] === true) return;
+    const settle = (isShown: boolean) => {
+        shown[latch] = isShown;
+    };
+    const isShown = show(notice);
+    settle(isShown !== false);
+    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+}
 
 /** The part of the user's settings that says whether a model reads what is said, and which. */
 interface SummarizerConfig {
@@ -393,15 +410,14 @@ export interface UnreadText {
 
 /**
  * Tells the user, once in a process, when what no model has read since `oldestAtMs` can be dropped. `show` answers
- * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
+ * whether the user could see it.
  */
 export function noticeUnreadText(
     { oldestAtMs, model, config = {} }: UnreadText,
-    show: (notice: string) => boolean | Promise<boolean>,
+    show: (notice: string) => Shown,
 ): void {
-    const shown = globalThis as Record<symbol, unknown>;
     const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
-    if (days < UNREAD_DAYS_BEFORE_NOTICE || shown[UNREAD_NOTICE_SHOWN] === true) return;
+    if (days < UNREAD_DAYS_BEFORE_NOTICE) return;
     const isTurnedOff = isSummarizerTurnedOff(config);
     // One message alone can be without an answer, where the provider refuses it each time, while all others are read.
     const none = isTurnedOff ? SUMMARIZER_DISABLED : "no model is set for that";
@@ -416,14 +432,20 @@ export function noticeUnreadText(
         model === undefined
             ? `If you want no memories, set memory.auto_capture to false in eidnara.jsonc. ${way}`
             : `Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
-    const settle = (isShown: boolean) => {
-        shown[UNREAD_NOTICE_SHOWN] = isShown;
-    };
-    const isShown = show(
-        `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. ${ways}`,
-    );
-    settle(isShown !== false);
-    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+    const notice = `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. ${ways}`;
+    showOnce(UNREAD_NOTICE_SHOWN, notice, show);
+}
+
+/** Tells the user, once in a process, why an extraction failed. It names no project, no model and no message. */
+export function noticeFailedExtraction(
+    { code, isKeyRefused }: NativeCaptureError,
+    show: (notice: string) => Shown,
+): void {
+    let cause = "the model's provider gave no answer";
+    if (isKeyRefused) cause = "the provider refused the key";
+    if (code === "model_failed" || code === "output_limit") cause = "the model failed on a message";
+    const notice = `Eidnara could not read your last messages for memory: ${cause}. What still waits is tried again. \`/eidnara-status\` says how many.`;
+    showOnce(FAILED_EXTRACTION_NOTICE_SHOWN, notice, show);
 }
 
 /**
@@ -999,6 +1021,8 @@ export class NativeCaptureError extends Error {
         readonly code: "provider_unavailable" | "model_failed" | "output_limit" | "cancelled",
         /** What stands in the way and the user can change, for their screen alone: our words and the model of the lease. */
         readonly obstacle?: string,
+        /** Of `provider_unavailable`: the provider refused the key. The notice alone goes by it. */
+        readonly isKeyRefused = false,
     ) {
         super(`Native memory capture: ${code}`);
     }
@@ -1297,7 +1321,7 @@ function givenUpParts(loss: GivenUp, config?: SummarizerConfig, isStatus = false
         ],
         [`${elsewhere} of ${count} still waited after more than thirty days.`, 2, elsewhere > 0],
         [
-            "Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
+            "What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message.",
             4,
             elsewhere > 0 && cause === undefined && !isStatus,
         ],
@@ -1523,6 +1547,10 @@ export interface MemoryCaptureScope {
     /** Whether nobody sees a notice of this process, asked at each call. What the daemon tells it then waits on for a
      * terminal. */
     isUnattended?: () => boolean;
+    /** The session has only been opened, and nothing of it was handed in ahead of this drain. */
+    isOpening?: boolean;
+    /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
+    isOver?: () => boolean;
 }
 
 /** The daemon's answer to one call of a drain. */
@@ -1551,9 +1579,10 @@ export interface MemoryCaptureDrainHooks {
 }
 
 export interface MemoryCaptureDrain {
-    /** Starts a drain for `scope.projectRoot`, or marks one rerun if a drain is already running. */
+    /** Starts a drain for `scope.projectRoot`. Behind one that runs it marks one rerun, or one for each session that has
+     * only been opened. */
     schedule(scope: MemoryCaptureScope): void;
-    /** Settles once the running drain and its queued rerun finish; `undefined` when idle. */
+    /** Settles once the running drain and its queued reruns finish; `undefined` when idle. */
     pending(projectRoot: string): Promise<void> | undefined;
     /** Settles once every project is idle, including drains scheduled while waiting. */
     settle(): Promise<void>;
@@ -1562,7 +1591,8 @@ export interface MemoryCaptureDrain {
     close(): Promise<void>;
 }
 
-/** One drain per project root runs at a time; a rerun uses the latest scope. A drain never rejects. */
+/** One drain per project root runs at a time; a rerun uses the latest scope of a turn, and the openings come behind it. A
+ * drain never rejects. */
 export function createMemoryCaptureDrain(
     client: Pick<RustModeModuleClient, "call">,
     execute: NativeCaptureExecutor,
@@ -1571,6 +1601,8 @@ export function createMemoryCaptureDrain(
     interface Running {
         done: Promise<void>;
         rerun?: MemoryCaptureScope;
+        /** By session: some text goes to its own session alone, and a turn's failure is told, unlike an opening's. */
+        openings: Map<string, MemoryCaptureScope>;
     }
     const running = new Map<string, Running>();
     const closing = new AbortController();
@@ -1583,6 +1615,13 @@ export function createMemoryCaptureDrain(
     }
     function notify(report: () => void): void {
         if (!closing.signal.aborted) guarded(report);
+    }
+    /** The next pass, which serves the opening of its own session as well. */
+    function take(entry: Running): MemoryCaptureScope | undefined {
+        const next = entry.rerun ?? entry.openings.values().next().value;
+        entry.rerun = undefined;
+        if (next) entry.openings.delete(next.sessionId);
+        return next?.isOver?.() ? take(entry) : next;
     }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
@@ -1607,8 +1646,7 @@ export function createMemoryCaptureDrain(
                     notify(() => hooks.onFailed(scope, error, isLossTold));
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
-                const next = entry.rerun;
-                entry.rerun = undefined;
+                const next = take(entry);
                 if (!next) return;
                 scope = next;
             }
@@ -1621,10 +1659,11 @@ export function createMemoryCaptureDrain(
             if (closing.signal.aborted) return;
             const current = running.get(scope.projectRoot);
             if (current) {
-                current.rerun = scope;
+                if (scope.isOpening) current.openings.set(scope.sessionId, scope);
+                else current.rerun = scope;
                 return;
             }
-            const entry: Running = { done: Promise.resolve() };
+            const entry: Running = { done: Promise.resolve(), openings: new Map() };
             running.set(scope.projectRoot, entry);
             entry.done = drain(entry, scope);
         },

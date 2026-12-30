@@ -1,0 +1,139 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "kind": "held_out",
+  "started_at": "2026-01-02T03:04:05Z",
+  "build": {
+    "kind": "present",
+    "sha256": "6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e"
+  },
+  "binaries": [
+    {
+      "name": "invented-daemon",
+      "digest": {
+        "kind": "present",
+        "sha256": "6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e"
+      }
+    },
+    {
+      "name": "invented-host",
+      "digest": {
+        "kind": "absent",
+        "reason": "an invented binary was never built"
+      }
+    }
+  ],
+  "host_revision": "invented-revision",
+  "contract_version": 2,
+  "checkout": {
+    "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+    "clean": true
+  },
+  "fixed": {
+    "time": {
+      "digest": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "value": {
+        "commit_date": "2026-01-01T00:00:00Z",
+        "history_deadline_ms": 600,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 300
+      }
+    },
+    "permissions": {
+      "digest": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+    },
+    "evidence": {
+      "digest": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+    },
+    "model": {
+      "digest": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 20000,
+        "max_tokens_out": 2000,
+        "hard_deadline_ms": 300,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 32000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "invented-harness",
+      "version": "0.0.1"
+    },
+    {
+      "name": "invented-second",
+      "version": "0.0.2"
+    },
+    {
+      "name": "invented-third",
+      "version": "0.0.3"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "invented-workflow",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "unknown"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "invented-harness",
+      "workflow": "invented-workflow",
+      "age": "fresh",
+      "means": [
+        "none",
+        "eidnara"
+      ]
+    },
+    {
+      "harness": "invented-harness",
+      "workflow": "invented-workflow",
+      "age": "aged",
+      "means": [
+        "keyed",
+        "eidnara"
+      ]
+    },
+    {
+      "harness": "invented-second",
+      "workflow": "invented-workflow",
+      "age": "fresh",
+      "means": [
+        "eidnara"
+      ]
+    },
+    {
+      "harness": "invented-second",
+      "workflow": "invented-workflow",
+      "age": "aged",
+      "means": [
+        "none",
+        "eidnara"
+      ]
+    },
+    {
+      "harness": "invented-third",
+      "workflow": "invented-workflow",
+      "age": "fresh",
+      "means": [
+        "eidnara_off"
+      ]
+    },
+    {
+      "harness": "invented-third",
+      "workflow": "invented-workflow",
+      "age": "aged",
+      "means": [
+        "eidnara_off"
+      ]
+    }
+  ]
+}

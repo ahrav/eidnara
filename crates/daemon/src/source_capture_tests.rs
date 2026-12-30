@@ -2401,6 +2401,44 @@ async fn a_delete_before_the_first_publication_drops_the_pending_capture() {
     assert!(live_for_session(&store, SESSION).is_empty());
 }
 
+/// A pass that is refused on a root without the session's lineage offers nothing to capture. The control: the same window at the session's own root is captured.
+#[tokio::test]
+async fn a_pass_refused_on_another_root_queues_no_capture() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let own = [opencode_user(
+        "msg_u1",
+        1_700_000_000_000,
+        "please run the tests",
+    )];
+    pass(&handler, transform_with(&own, "base-1")).await;
+    settle(&handler).await;
+    let elsewhere = dir.path().join("project-b");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    for (channel, root) in [(8, &elsewhere), (9, &project)] {
+        let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", SESSION);
+        bound.config = capture_config(true);
+        handler.bind_route(test_route(channel), bound);
+    }
+    let store = kernel_store(&handler);
+    let captured = || live_for_session(&store, SESSION).len();
+    let before = (captured(), report(&handler));
+    let theirs = [opencode_user(
+        "msg_x1",
+        1_700_000_000_000,
+        "tidy the readme",
+    )];
+    let request = handler.test_client_prepare_request(transform_with(&theirs, "base-b"));
+    let refused = handler
+        .handle_transform_for_test(test_route(8), request)
+        .await;
+    assert_eq!(error_code(refused), "session_unresolved");
+    settle(&handler).await;
+    assert_eq!((captured(), report(&handler)), before);
+    pass_on(&handler, test_route(9), transform_with(&theirs, "base-b")).await;
+    settle(&handler).await;
+    assert!(captured() > before.0);
+}
+
 /// D11 scope and the cut between pages: the delete retires exactly the bound project, harness, and session; the same session id under another project or another harness keeps its descriptors and its captures, those of replaced runs and revisions included. A retirement stopped after its first page has ended that page's captures and leaves the rest live, and one `session.delete` then answers `ok` with nothing of the session live; pages of one row walk another project's messages, tool results and replaced runs to the end, each capture in its descriptor's commit.
 #[tokio::test]
 async fn session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages() {

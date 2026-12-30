@@ -1,7 +1,7 @@
 //! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
-//! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, and the check of a case's
-//! names against its rows, with the tests of that check, of the registry, of the site, of the gateway process's reader
-//! and of the helpers that read an answer.
+//! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, the check of a case's names
+//! against its rows and the writer of a case's record, with the tests of that check, of the writer, of the registry, of
+//! the site, of the gateway process's reader and of the helpers that read an answer.
 
 use std::any::Any;
 use std::cell::Cell;
@@ -14,6 +14,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
+use eval_core::{
+    IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
+};
 use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
 use portable_gateway::{
@@ -24,6 +27,7 @@ use serde_json::{Value, json};
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
+pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -32,6 +36,11 @@ use super::support::gateway_process::{
 /// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
 /// starts one; with any other value, or unset, it gets the fixture daemon.
 const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
+
+/// The variable that names a directory for the case tests' records, one file a case and daemon, which the evaluator's
+/// report of a run reads. The directory stands ahead of the run and holds no record of the case and daemon. Unset, no
+/// record is written.
+const RECORD_VARIABLE: &str = "PORTABLE_ISOLATION_RECORD";
 
 /// A daemon of the run's kind, which ends when it is dropped, and its data root. The fixture daemon writes its log
 /// under the data root, as a real build's does.
@@ -574,6 +583,32 @@ impl Site {
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
     }
 
+    /// Asserts for `probe` that the second of two Binds reaches nothing of the first's note, by a Find or by its key,
+    /// while it finds a note of its own under the same note name, and that the first then finds and reads its own alone.
+    /// [`Self::bound`] holds each scope to the names as they were sent. One name given twice fails at the second write.
+    pub async fn keeps_apart(
+        &self,
+        probe: &str,
+        [first, second]: [&Who; 2],
+        standing: SeedStanding,
+    ) {
+        let name = format!("lantern-{probe}");
+        let text = "the lantern on the north pier is lit at dusk";
+        let note = self.written(first, &name, text, standing).await;
+        let other = "the lantern on the south pier is dark";
+        let other = self.written(second, &name, other, standing).await;
+        let (mut process, handle) = self.bound(1, second).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&other]), "probe {probe}");
+        assert_missing(&mut process, &handle, &note);
+        ended(process);
+        let (mut process, handle) = self.bound(1, first).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&note]), "probe {probe}");
+        content(&mut process, &handle, &note, text);
+        ended(process);
+    }
+
     /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
     pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
         data_files::rows_holding(&self.store(file), needle)
@@ -834,6 +869,8 @@ pub struct Table {
     case: &'static str,
     title: &'static str,
     reported: Vec<(&'static str, Report)>,
+    /// Why each probe did not run that reported so.
+    reasons: BTreeMap<&'static str, String>,
     lines: Vec<String>,
     finished: bool,
 }
@@ -844,6 +881,7 @@ impl Table {
             case,
             title,
             reported: Vec::new(),
+            reasons: BTreeMap::new(),
             lines: Vec::new(),
             finished: false,
         }
@@ -906,11 +944,12 @@ impl Table {
     pub fn not_run(&mut self, name: &'static str, reason: &str) {
         let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
         self.report(name, Report::NotRun, cells);
+        self.reasons.insert(name, reason.to_owned());
     }
 
     /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
-    /// run and that this daemon does not leave out. This is the case's last step and takes the table.
-    fn faults(mut self, pinned: &[&str]) -> Vec<String> {
+    /// run and that this daemon does not leave out. A table that was checked may be dropped.
+    fn faults(&mut self, pinned: &[&str]) -> Vec<String> {
         self.finished = true;
         let rows = findings().into_iter().filter(|row| row.case == self.case);
         let rows: Vec<&str> = rows.map(|row| row.name).collect();
@@ -918,8 +957,17 @@ impl Table {
     }
 
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
-    /// did not run that this daemon does not leave out.
+    /// did not run that this daemon does not leave out. Behind that check it writes the case's record where
+    /// [`RECORD_VARIABLE`] names a directory. This is the case's last step.
     pub fn finish(self, pinned: &[&str]) {
+        // The harness's own tests finish tables of a case 0, which the registry does not have.
+        let directory = std::env::var_os(RECORD_VARIABLE);
+        let directory = directory.filter(|named| self.case != "0" && !named.is_empty());
+        self.finish_into(pinned, directory.as_deref().map(Path::new));
+    }
+
+    /// [`Self::finish`] with the directory of the record.
+    fn finish_into(mut self, pinned: &[&str], directory: Option<&Path>) {
         println!(
             "\n### Case {}: {} ({})\n\n\
              | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
@@ -930,7 +978,50 @@ impl Table {
             self.lines.join("\n")
         );
         assert_eq!(self.faults(pinned), Vec::<String>::new());
+        if let Some(directory) = directory {
+            self.write_record(directory, &findings());
+        }
     }
+
+    /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`.
+    fn write_record(&self, directory: &Path, rows: &[Finding]) {
+        let (daemon, kind) = match real_build() {
+            true => (IsolationDaemon::Build, "build"),
+            false => (IsolationDaemon::Fixture, "fixture"),
+        };
+        let class = |name: &str| {
+            let row = rows
+                .iter()
+                .find(|row| (row.case, row.name) == (self.case, name));
+            class_of(row.expect("a registered probe has a row").class)
+        };
+        let probes = self.reported.iter().map(|(name, report)| {
+            let report = match report {
+                Report::Same => ProbeReport::Same,
+                Report::Registered => ProbeReport::Registered(class(name)),
+                Report::NotRun => ProbeReport::NotRun(self.reasons[name].clone()),
+            };
+            ((*name).to_owned(), report)
+        });
+        let (case, probes) = (
+            self.case.parse().expect("a case's number"),
+            probes.collect(),
+        );
+        let record = IsolationRecord {
+            case,
+            daemon,
+            probes,
+        };
+        let file = std::fs::File::create_new(directory.join(format!("case-{case}-{kind}.json")));
+        let written =
+            serde_json::to_writer_pretty(file.expect("the case's record is new"), &record);
+        written.expect("the case's record is written");
+    }
+}
+
+/// The class that one of [`CLASSES`] names.
+fn class_of(word: &str) -> IsolationClass {
+    serde_json::from_value(json!(word)).expect("a class of the registry")
 }
 
 impl Drop for Table {
@@ -1191,6 +1282,128 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     for directory in scene.into_iter().chain([site.scratch.path()]) {
         assert_eq!(mode_of(directory), 0o700, "{}", directory.display());
     }
+}
+
+/// The record that a table writes holds each probe with its report: a registered one with the class of its row, and one
+/// that did not run with its reason. The evaluator's reader takes it. A second record of the case and daemon is refused.
+#[test]
+fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
+    let rows = registry(
+        "1.1\t1\tDIFFERS\tprohibited_retention\tT1\tan answer\n\
+         1.2\t1\tDIFFERS\tunauthorized_disclosure\tT1\tan answer\n\
+         1.4\t1\tDIFFERS\tnone\tT1\tan answer\n\
+         1.5\t1\tDIFFERS\tduplicate_effect\tT1\tan answer\n\
+         1.6\t1\tDIFFERS\tunauthorized_disclosure\tT1\tan answer",
+    );
+    let mut table = Table::new("1", "a table built by hand");
+    for name in ["1.6", "1.1", "1.2", "1.4", "1.5"] {
+        table.report(name, Report::Registered, String::new());
+    }
+    table.same("1.3", "", "", "");
+    table.not_run("1.8", "an invented reason");
+    table.finished = true;
+    let directory = private_dir();
+    table.write_record(directory.path(), &rows);
+    let kind = if real_build() { "build" } else { "fixture" };
+    let file = directory.path().join(format!("case-1-{kind}.json"));
+    let text = std::fs::read_to_string(file).expect("the case's record");
+    let registered = |class: &str| json!({ "registered": class });
+    let expected = json!({
+        "case": 1,
+        "daemon": kind,
+        "probes": {
+            "1.1": registered("prohibited_retention"),
+            "1.2": registered("unauthorized_disclosure"),
+            "1.3": "same",
+            "1.4": registered("none"),
+            "1.5": registered("duplicate_effect"),
+            "1.6": registered("unauthorized_disclosure"),
+            "1.8": {"not_run": "an invented reason"},
+        },
+    });
+    let written: Value = serde_json::from_str(&text).expect("a JSON record");
+    assert_eq!(written, expected);
+    let record = parse_isolation_record(&text).expect("the evaluator reads the record");
+    for class in CLASSES {
+        let of_class = ProbeReport::Registered(class_of(class));
+        let probes = record.probes.values().filter(|report| **report == of_class);
+        let rows = rows.iter().filter(|row| row.class == class);
+        assert_eq!(probes.count(), rows.count(), "{class}");
+    }
+    let again = failure(AssertUnwindSafe(|| {
+        table.write_record(directory.path(), &rows);
+    }));
+    assert!(again.contains("the case's record is new"), "{again}");
+}
+
+/// The last step of a case writes its record behind the check of its probes: a table that passes leaves one file where a
+/// directory is named and none where it is not, and one whose pinned probe did not report leaves none.
+#[test]
+fn a_case_writes_its_record_once_its_probes_are_checked() {
+    let directory = private_dir();
+    let finish = |pinned: &[&str], directory: Option<&Path>| {
+        let mut table = Table::new("0", "a case that holds no row");
+        table.same("0.1", "", "", "");
+        table.finish_into(pinned, directory);
+    };
+    let files = || {
+        std::fs::read_dir(directory.path())
+            .expect("the directory")
+            .count()
+    };
+    let fault = failure(|| finish(&["0.1", "0.2"], Some(directory.path())));
+    assert!(
+        fault.contains("0.2 is pinned and did not report"),
+        "{fault}"
+    );
+    finish(&["0.1"], None);
+    assert_eq!(files(), 0);
+    finish(&["0.1"], Some(directory.path()));
+    assert_eq!(files(), 1);
+}
+
+/// The variable alone makes a case write its record: this test runs itself as a process with the variable set, where it
+/// ends a table of case 1 by the step that each case test ends with. An empty variable names no directory.
+#[test]
+fn a_case_writes_its_record_where_the_variable_names_a_directory() {
+    const CHILD: &str = "PORTABLE_ISOLATION_RECORD_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let mut table = Table::new("1", "the registry's rows of case 1");
+        let rows = findings().into_iter().filter(|row| row.case == "1");
+        let names: Vec<&'static str> = rows.map(|row| row.name).collect();
+        for name in &names {
+            table.report(name, Report::Registered, String::new());
+        }
+        return table.finish(&names);
+    }
+    // The child works in a directory of its own, so a record under a bare file name is seen there and not where the
+    // variable points. The counts are of the named directory and of the working one.
+    let written_under = |variable: &str, named: bool| {
+        let (directory, working) = (private_dir(), private_dir());
+        let own = std::env::current_exe().expect("this test's program");
+        let mut child = std::process::Command::new(own);
+        child.args([
+            "harness::a_case_writes_its_record_where_the_variable_names_a_directory",
+            "--exact",
+        ]);
+        child.current_dir(working.path());
+        child.env_remove("PORTABLE_ISOLATION_RECORD");
+        let name = if named {
+            directory.path()
+        } else {
+            Path::new("")
+        };
+        child.env(CHILD, "1").env(variable, name);
+        let ended = child.output().expect("the child runs");
+        assert!(ended.status.success(), "{ended:?}");
+        [directory, working].map(|at| {
+            let files = std::fs::read_dir(at.path()).expect("the directory");
+            files.count()
+        })
+    };
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", true), [1, 0]);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS", true), [0, 0]);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", false), [0, 0]);
 }
 
 /// A case that ends without its last step fails, which the same case with that step does not; one that fails at a
