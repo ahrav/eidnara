@@ -15811,6 +15811,25 @@ mod tests {
             assert_eq!(joined.len(), 1, "{target}");
         }
 
+        let left_out = ExistingCaptureMemory {
+            id: "mem_left_out".into(),
+            ..approved.clone()
+        };
+        let joined = native::join_read_statements(
+            text,
+            true,
+            &prose,
+            Vec::new(),
+            vec![read("ship on Fridays")],
+            [
+                std::slice::from_ref(&approved),
+                std::slice::from_ref(&left_out),
+            ],
+            &[],
+        );
+        assert_eq!(joined.len(), 1);
+        assert_eq!(joined[0].duplicate_of.as_deref(), Some("mem_fridays"));
+
         // A lasting memory that the sentence rule leaves on search, here a
         // clause after a colon, delivers nothing either: the words read
         // inside it join as a statement.

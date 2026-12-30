@@ -6258,7 +6258,11 @@ async fn a_run_behind_two_failures_looks_for_its_copy_in_the_prompt_alone() {
     let steps = format!("Move the budget into the client. {LAST_STEP}");
     let ahead = TOPICS.map(|topic| format!("{topic:-<2019}."));
     let text = format!("{steps}\n\n{}", TOPICS.join(". "));
-    for is_kept in [true, false] {
+    for (is_kept, is_read, is_copy) in [
+        (true, true, true),
+        (false, true, false),
+        (false, false, true),
+    ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         let ahead = &ahead[..if is_kept { 1 } else { 2 }];
         approve_each(&handler, ahead.iter().map(String::as_str)).await;
@@ -6267,7 +6271,12 @@ async fn a_run_behind_two_failures_looks_for_its_copy_in_the_prompt_alone() {
         })
         .await;
         let work = memory_id(&handler, &project, &stated(&steps));
-        let read = json!([lasting(&steps, None)]);
+        let rule = memory_id(&handler, &project, &stated(&ahead[0]));
+        let read = if is_read {
+            json!([lasting(&steps, None)])
+        } else {
+            json!([])
+        };
         let no_change = ("words of no message", "Amber");
         let message = (text.as_str(), 2);
         let plan = plan_of_a_change(
@@ -6290,12 +6299,15 @@ async fn a_run_behind_two_failures_looks_for_its_copy_in_the_prompt_alone() {
         )
         .await;
         let memories = plan["memories"].as_array().unwrap();
-        assert_eq!(memories.len(), 1, "{is_kept}: {plan}");
+        assert_eq!(memories.len(), 1, "{is_kept}, {is_read}: {plan}");
         assert_eq!(memories[0]["quote"], steps.as_str(), "{plan}");
         let copy = memories[0]["duplicate_of"].as_str();
-        assert_eq!(copy, is_kept.then_some(work.as_str()), "{plan}");
-        let class = if is_kept { "request" } else { "lasting" };
+        assert_eq!(copy, is_copy.then_some(work.as_str()), "{plan}");
+        let class = if is_copy { "request" } else { "lasting" };
         assert_eq!(memories[0]["lifetime"], class, "{plan}");
+        if !is_copy {
+            assert_eq!(plan["beside"], json!([rule]), "{plan}");
+        }
     }
 }
 
