@@ -1130,9 +1130,9 @@ runs them on a build of the default branch, whose gateway binds version 2 and li
 the six cases that need one as not served, and which leaves the cases that need `capture`, `select`, `summarize` or
 `edit` not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
-[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of two shared acceptance cases, a
-correction across two harnesses and a replay beside fresh work, to what a provider answers and to the case file that
-states it; those files stand in `crates/portable-conformance/fixtures` and
+[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of the two shared cases to what a
+provider answers and, where a case file states it, to that file; for the steps that no case file states it names what
+holds them instead. The case files stand in `crates/portable-conformance/fixtures` and
 `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, under names that begin
 `shared-case-2-` and `shared-case-3-`, and for one step in `write-put.json`.
 

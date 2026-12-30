@@ -1,8 +1,8 @@
 # Shared acceptance cases 2 and 3: the provider's half
 
-This page states the provider's half of two shared acceptance cases: for each step, what a provider of the portable
-contract answers, and the case file that holds a provider to that answer. What a host does with an answer is the host's,
-and no row records a run with a host.
+This page states for each step what a provider answers and, where one holds a provider to that answer, the case file;
+nine steps have none, and their rows say what holds them: a test of the product, an open ticket, or nothing that a case
+file can state. What a host does with an answer is the host's, and no row records a run with a host.
 
 ## Case 2: a correction across two harnesses
 
