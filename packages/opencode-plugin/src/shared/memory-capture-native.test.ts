@@ -71,6 +71,19 @@ describe("native capture exchange", () => {
         );
         expect(result).toBe("ready");
         expect(submitted.map((sent) => sent.usage)).toEqual([usage, undefined]);
+        const calls: unknown[] = [];
+        const cut = flushMemoryCapture(
+            { call: async ({ body }) => (calls.push(body), work) },
+            scope,
+            async (_work, _signal, reportUsage) => {
+                reportUsage?.(usage);
+                throw new NativeCaptureError("output_limit");
+            },
+        );
+        await expect(cut).rejects.toThrow("output_limit");
+        const { method, session_id, project_root } = submitted[0] ?? {};
+        const common = { method, session_id, project_root };
+        expect(calls[1]).toEqual({ ...common, lease: work.lease, error: "output_limit", usage });
     });
 
     it("uses native model execution but trusts only daemon completion", async () => {

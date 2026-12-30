@@ -1019,7 +1019,8 @@ interface NativeCaptureUsage {
 export type NativeCaptureExecutor = (
     work: NativeCaptureWork,
     signal: AbortSignal,
-    /** Hears what the harness says the answered call took. The pump hands it to the daemon beside the answer. */
+    /** Hears what the harness says the call took, also one whose answer was cut. The pump hands it to the daemon with
+     * the submit. */
     reportUsage?: (usage: NativeCaptureUsage) => void,
 ) => Promise<{ model: string; text: string }>;
 
@@ -1417,8 +1418,8 @@ export function rejectedRepeatNotice(
           ].join("\n");
 }
 
-/** Native auth/model execution stays in the harness. Only bounded proposals go
- * back to the daemon; its confirmed receipts, not model success, finish capture.
+/** Native auth/model execution stays in the harness. Only bounded proposals, a failure's code and the counts that the
+ * executor reported go back to the daemon; its confirmed receipts, not model success, finish capture.
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each loss that an answer carries, but for one that this process has shown: the
  * daemon names each to two calls that a user sees. `onRepeats` receives the rejected
@@ -1470,9 +1471,9 @@ export async function flushMemoryCapture(
     };
     // Losing this notification leaves an expiring lease, not a successful capture. The result is
     // the daemon's answer, or `undefined` when the notification was lost.
-    const release = (lease: string, code: NativeCaptureError["code"]) =>
+    const release = (lease: string, code: NativeCaptureError["code"], usage?: NativeCaptureUsage) =>
         withTimeout(
-            call("memory.capture.submit", { lease, error: code }),
+            call("memory.capture.submit", { lease, error: code, usage }),
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
         ).catch(() => undefined);
@@ -1532,7 +1533,7 @@ export async function flushMemoryCapture(
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
-            const settled = await release(lease, failure.code);
+            const settled = await release(lease, failure.code, usage);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.

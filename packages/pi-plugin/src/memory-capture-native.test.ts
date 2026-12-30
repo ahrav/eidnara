@@ -796,52 +796,62 @@ function captureResult(text: string): AssistantMessage {
     };
 }
 
-// Rejects a report with a cache count in the input or without the reasoning in the output, and one for a message without
-// whole counts or with reasoning alone.
+// Rejects a report with a cache count in the input or without the reasoning in the output, one for a message without whole
+// counts, with reasoning alone or of another model, one of a broken stream's opening, and none for an answer that was cut.
 it("reports the call's counts with the reasoning in the output, and nothing where Pi names none", async () => {
     const counts = { input: 31, output: 17, cacheRead: 5, cacheWrite: 2 };
-    const reported: unknown[] = [];
-    for (const usage of [
-        { ...counts, reasoning: 9 },
-        undefined,
-        { ...counts, cacheRead: undefined },
-        { ...counts, input: 30.5 },
-        { ...counts, reasoning: 9.5 },
-        { ...counts, output: 9, reasoning: 9 },
-    ]) {
-        const result = { ...captureResult("{}"), usage } as AssistantMessage;
+    const cut = { stopReason: "length" };
+    // The last member of each is whether the stream ends by its message alone, with no `done` event.
+    for (const [usage, text, more, end, isReported, isAlone] of [
+        [{ ...counts, reasoning: 9 }, "{}", {}, undefined, true],
+        [counts, "{}", {}, undefined, true],
+        [counts, "{}", cut, "output_limit", true],
+        [counts, "{}", { stopReason: "toolUse" }, "model_failed", true],
+        [counts, "{}", {}, undefined, true, true],
+        [counts, "{}", cut, "provider_unavailable", true, true],
+        [counts, "{}", { stopReason: "error" }, "provider_unavailable", false, true],
+        [counts, "{}", { stopReason: "aborted" }, "provider_unavailable", false, true],
+        [counts, "{}", { ...cut, model: "other" }, "output_limit", false],
+        [counts, "", {}, undefined, false],
+        [undefined, "{}", {}, undefined, false],
+        [{ ...counts, cacheRead: undefined }, "{}", {}, undefined, false],
+        [{ ...counts, input: 30.5 }, "{}", {}, undefined, false],
+        [{ ...counts, reasoning: 9.5 }, "{}", {}, undefined, false],
+        [{ ...counts, reasoning: -9 }, "{}", {}, undefined, false],
+        [{ ...counts, output: 9, reasoning: 9 }, "{}", {}, undefined, false],
+    ] as const) {
+        const reported: unknown[] = [];
+        const message = { ...captureResult(text), usage, ...more } as AssistantMessage;
         const executor = piMemoryCaptureExecutor({
             modelRegistry: {
                 find: () => captureModel,
                 getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key" }),
                 streamSimple: () => {
                     const events = createAssistantMessageEventStream();
-                    events.push({
-                        type: "text_delta",
-                        contentIndex: 0,
-                        delta: "{}",
-                        partial: result,
-                    });
-                    events.push({ type: "done", reason: "stop", message: result });
+                    if (text !== "")
+                        events.push({
+                            type: "text_delta",
+                            contentIndex: 0,
+                            delta: text,
+                            partial: message,
+                        });
+                    if (isAlone) events.end(message);
+                    else
+                        events.push({ type: "done", reason: message.stopReason, message } as never);
                     return events;
                 },
             },
         } as never);
-        const answer = await executor(
-            {
-                model: "custom-native/m",
-                system: "instructions",
-                prompt: "sources",
-                maxOutputTokens: 100,
-                maxOutputBytes: 1000,
-                maxDurationMs: 1000,
-            },
+        const ended = await executor(
+            { ...CAPTURE_WORK, model: "custom-native/m" },
             new AbortController().signal,
             (said) => reported.push(said),
+        ).catch((error) => error.code);
+        expect(ended).toEqual(end ?? { model: "custom-native/m", text });
+        expect(reported).toEqual(
+            isReported ? [{ input: 31, output: 17, cache_read: 5, cache_write: 2 }] : [],
         );
-        expect(answer.text).toBe("{}");
     }
-    expect(reported).toEqual([{ input: 31, output: 17, cache_read: 5, cache_write: 2 }]);
 });
 
 it("sends a capture payload whose only cache marker follows the system prompt", async () => {

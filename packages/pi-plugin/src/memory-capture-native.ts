@@ -18,6 +18,7 @@ import {
     NativeCaptureError,
     type NativeCaptureExecutor,
 } from "@eidnara/opencode/shared/memory-capture";
+import { isTokenCount } from "@eidnara/opencode/shared/model-usage";
 import { withTimeout } from "@eidnara/opencode/shared/with-timeout";
 
 /**
@@ -203,6 +204,20 @@ async function leasedModel(
 }
 
 /**
+ * What Pi says a call took that wrote `text`, in the wire's four counts. Pi's totals hold nothing of it. Its output count
+ * has the reasoning in it, and reasoning alone does not tell what was written. An extension's stream can end with a
+ * message without counts.
+ */
+function usageOf(usage: AssistantMessage["usage"] | undefined, text: string) {
+    if (!usage || text === "") return undefined;
+    const { input, output, cacheRead, cacheWrite } = usage;
+    const reasoning = usage.reasoning ?? 0;
+    const isCounted = [input, output, cacheRead, cacheWrite, reasoning].every(isTokenCount);
+    if (!isCounted || output <= reasoning) return undefined;
+    return { input, output, cache_read: cacheRead, cache_write: cacheWrite };
+}
+
+/**
  * Resolve auth inside the active harness, including its OAuth refresh and
  * registered custom providers. Neither credentials nor reasoning leave it. The
  * answer names the lease's model as the daemon wrote it.
@@ -291,6 +306,13 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                       );
             // An extension's stream can go on behind the abort. Ended, it wakes a waiting reader and keeps no later event.
             controller.signal.addEventListener("abort", () => stream.end(), { once: true });
+            // A message that ends in an error or an abort can carry the counts of the stream's opening.
+            const report = (answer: AssistantMessage | undefined, text: string) => {
+                if (answer?.provider !== model.provider || answer.model !== model.id) return;
+                if (answer.stopReason === "error" || answer.stopReason === "aborted") return;
+                const usage = usageOf(answer.usage, text);
+                if (usage) reportUsage?.(usage);
+            };
             const read = async () => {
                 let text = "";
                 let bytes = 0;
@@ -306,6 +328,8 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                             throw new NativeCaptureError("model_failed");
                         throw notReached(event.error.errorMessage, model, work.model, status);
                     }
+                    if (event.type === "done" && event.reason !== "stop")
+                        report(event.message, text);
                     if (event.type === "done" && event.reason === "length")
                         throw new NativeCaptureError("output_limit");
                     // The Pi Messages adapter passes its peer's record on as it is, also one with no reason.
@@ -318,23 +342,10 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 const result = await stream.result();
                 if (result.provider !== model.provider || result.model !== model.id)
                     throw new NativeCaptureError("model_failed");
+                report(result, text);
                 // A stream can end with a message alone, and no `done` or `error` event.
                 if (result.stopReason !== "stop")
                     throw notReached(result.errorMessage, model, work.model, status);
-                // Pi's totals hold nothing of this call. Its output count has the reasoning in it, and reasoning alone
-                // does not tell what was written. An extension's stream can end with a message without counts.
-                const { input, output, cacheRead, cacheWrite } = result.usage ?? {};
-                const reasoning = result.usage?.reasoning ?? 0;
-                if (
-                    [input, output, cacheRead, cacheWrite, reasoning].every(Number.isSafeInteger) &&
-                    output > reasoning
-                )
-                    reportUsage?.({
-                        input,
-                        output,
-                        cache_read: cacheRead,
-                        cache_write: cacheWrite,
-                    });
                 return { model: work.model, text };
             };
             return await withTimeout(read(), work.maxDurationMs, "native capture timed out");

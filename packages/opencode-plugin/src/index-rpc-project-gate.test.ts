@@ -405,11 +405,9 @@ describe("RPC server project gate in the plugin entry", () => {
                 try {
                     const config: { agent?: Record<string, Record<string, unknown>> } = {};
                     await (hooks.config as (config: unknown) => Promise<void>)(config);
-                    const { model, maxTokens } = config.agent?.["context-researcher"] ?? {};
-                    expect({ model, maxTokens }).toEqual({
-                        model: "provider/model",
-                        maxTokens: extra.maxTokens,
-                    });
+                    const agent = config.agent?.["context-researcher"] ?? {};
+                    expect(agent).toMatchObject({ model: "provider/model", ...extra });
+                    expect("maxTokens" in agent).toBe("maxTokens" in extra);
                 } finally {
                     await disposeInstance(hooks, directory);
                 }

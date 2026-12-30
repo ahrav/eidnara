@@ -4867,8 +4867,10 @@ describe("eidnara hook", () => {
                         claim: async () => answers.shift() ?? { state: "ready" },
                         submitted: { state: "processed" },
                     });
-                    hook.drainForOpening(SESSION);
-                    await Bun.sleep(0);
+                    hook.memoryCaptureDrain.schedule({
+                        sessionId: SESSION,
+                        projectRoot: "/project",
+                    });
                     await hook.memoryCaptureDrain.settle();
                     const submitted = fake.calls.filter(
                         ({ method }) => method === "memory.capture.submit",

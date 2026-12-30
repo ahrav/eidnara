@@ -8,7 +8,7 @@ type Row = Record<string, unknown>;
 
 const isRow = (value: unknown): value is Row =>
     value !== null && typeof value === "object" && !Array.isArray(value);
-const isTokenCount = (value: unknown): value is number =>
+export const isTokenCount = (value: unknown): value is number =>
     Number.isSafeInteger(value) && (value as number) >= 0;
 const countOf = (value: unknown): number => (isTokenCount(value) ? value : 0);
 const shown = (count: number): string => count.toLocaleString("en-US");
