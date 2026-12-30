@@ -287,19 +287,19 @@ sessions, and a long session keeps working inside its context window.
 ### A rule file beside memory
 
 Your harness has a rule file of its own for a project, such as `AGENTS.md`. It is the project's: it is in the
-repository, and it is the same for everyone who works there. Eidnara makes no memory of a line of it on its own: a line
-of the file becomes a memory only where you or the agent say it in the conversation, or where you hand the file in with
-a message, and then it is kept for search at most.
+repository, and it is the same for everyone who works there. Eidnara makes no memory of a line only because the file
+holds it or because you name the file.
 
-Memory is yours on this checkout: it is not in the repository, and a second clone at another path has none of it. Rules
-that hold for everyone who works on this repository belong in a file of the repository. A colleague's rules that you
-paste inside a code fence are kept for search at most and are not given to the agent as your own statements.
+Memory is kept in your account for this checkout: it is not in the repository, and a second clone at another path has
+none of it. Rules that hold for everyone who works on this repository belong in a file of the repository. A colleague's
+rules that you paste inside a code fence are kept for search at most and are not given to the agent as your own
+statements, where the message has at most 16 KiB and your fence is longer than any in the paste.
 
-A rule that stands in the rule file and in memory reaches the model from both, since Eidnara does not compare the two:
-keep it in one place. After you change the file, `/eidnara-memory-mark list WORDS` finds the memories that repeat the
-old line, and `mark_stale <object_id>` retires them. Several plain sentences in one message are stored as several rules.
-Where a rule of yours and a file of the project disagree, the agent is told to name the disagreement to you before it
-acts on either.
+A rule that stands in the rule file and in memory can reach the model from both, since Eidnara does not compare the two:
+keep it in one place. After you change the file, `/eidnara-memory-mark list WORDS` finds memories that hold those words,
+and `/eidnara-memory-mark mark_stale <object_id>` takes one out of the block. Several plain sentences in one message can
+be stored as several rules. Where a rule of yours and a file of the project disagree, the agent is told to name the
+disagreement to you before it acts on either.
 
 ## Supported harnesses and platform
 
