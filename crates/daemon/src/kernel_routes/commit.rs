@@ -1583,7 +1583,7 @@ fn run_and_settle(
         Order::SetArchived(archived) => {
             let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;
             let act = (operator_id, archived, may_restore);
-            super::archive::set(store, project, act, bindings, budget)
+            super::archive::set(store, project, act, waiting, bindings, budget)
                 .map(|archive| ("archive", archive))
         }
     };

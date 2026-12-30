@@ -890,3 +890,68 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         );
     });
 });
+
+describe("Pi eidnara_memory on an install whose user file names a person", () => {
+    function install(namesPerson?: boolean, name?: string) {
+        const { kernelClient, transport } = fakeKernelResolver();
+        if (name) transport.person = { name, file: "/home/u/eidnara.jsonc", readAtMs: 0 };
+        const tool = createEidnaraMemoryTool({
+            kernelClient,
+            resolveProjectPath: () => PROJECT,
+            ...(namesPerson === undefined ? {} : { namesPerson }),
+        });
+        const execute = (args: Record<string, unknown>) =>
+            tool.execute("call-1", args as never, undefined, undefined, {
+                cwd: CWD,
+                sessionManager: { getSessionId: () => SESSION },
+            } as never);
+        return { tool, execute, transport };
+    }
+
+    // Rejects an argument or a sentence shown on every install.
+    it("shows the argument and its sentence there alone", () => {
+        const plain = install().tool;
+        const off = install(false).tool;
+        expect([off.description, off.parameters]).toEqual([plain.description, plain.parameters]);
+        const { description, parameters } = install(true).tool;
+        expect(description).toBe(
+            `${plain.description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`,
+        );
+        const { forProject, ...others } = parameters.properties as Record<string, unknown>;
+        expect(others).toEqual(plain.parameters.properties);
+        expect(forProject).toMatchObject({
+            type: "boolean",
+            description:
+                "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name",
+        });
+        expect(parameters.required ?? []).toEqual(plain.parameters.required ?? []);
+    });
+
+    // Rejects a wrapper of Pi's that drops the argument on its way through Pi's own validation, and an install that decides in the route's place.
+    it("sends what the route and the call say, whatever the install shows", async () => {
+        const args = createArgs("Made up: use tabs.");
+        const cases = [
+            ["alice", {}, true],
+            ["alice", { forProject: false }, true],
+            ["alice", { forProject: true }, undefined],
+            [undefined, {}, undefined],
+            [undefined, { forProject: true }, undefined],
+        ] as const;
+        for (const namesPerson of [true, false]) {
+            for (const [name, said, member] of cases) {
+                for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                    const { tool, execute, transport } = install(namesPerson, name);
+                    const call = { type: "toolCall", id: "call-1", name: tool.name } as const;
+                    const prepared = tool.prepareArguments?.(shape({ ...args, ...said }));
+                    const valid = validateToolArguments(tool, { ...call, arguments: prepared });
+                    expect(valid).toEqual({ ...args, ...said });
+                    parseResult<CommitJson>(await execute(valid));
+                    const { operations } = transport.calls[0]?.body as {
+                        operations: { spec: { principal_only?: boolean } }[];
+                    };
+                    expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
+                }
+            }
+        }
+    });
+});

@@ -20,6 +20,16 @@ export function shownPersonName({ name }: NamedPerson): string {
     return shownPlainText(name, MAX_SHOWN_WORDS_CHARS);
 }
 
+/**
+ * Whom the row is kept for, by the form of its `scope_id`: the project, or the one person whose name the session's route
+ * names, since the daemon serves no other person's. `undefined` for a row without a scope and for any other form.
+ */
+export function keptFor(row: { scope_id: string | null }): "person" | "project" | undefined {
+    const scope = /^project:[0-9a-f]{64}(:principal:[0-9a-f]{64})?$/.exec(row.scope_id ?? "");
+    if (scope === null) return undefined;
+    return scope[1] === undefined ? "project" : "person";
+}
+
 /** The line by which each status says under whose name the session's route was opened. */
 export function personLine(person: NamedPerson | undefined): string {
     if (person === undefined) return "Name: none";
