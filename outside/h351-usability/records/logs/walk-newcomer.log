@@ -1,0 +1,2 @@
+{"started":true,"greeted":true,"ruleAnswered":true,"augAnswered":true} requests: conversation,memory_capture,conversation,memory_capture,context_researcher,context_researcher,conversation,memory_capture
+Daemon stop: stopped (stopped)

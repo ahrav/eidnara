@@ -32,3 +32,11 @@ what the seat's script answered, where it answered in place of the campaign's sc
 A first run of `walk-pi.ts` started Pi's print mode with a call that kept the peer from answering; its
 `records/pi/s4-*` and `s5-*` files show that fault of the seat's own and no behaviour of the product. `walk-pi2.ts`
 and `walk-pi6.ts` hold the print and JSON modes as they are.
+
+Added later in the bet:
+
+| Walk | What it does | Records |
+|---|---|---|
+| `walk-newcomer.ts` | Pi's terminal in the newcomer's home, with the file that `eidnara setup --harness pi` wrote: a typed rule, then the first augmented turn | `records/newcomer/first-turn-*` |
+| `walk-oc4.ts` | OpenCode: the researcher scripted to call `task`; OpenCode refuses it at its depth limit of 1 | `records/oc-task/` |
+| `walk-oc5.ts` | OpenCode: the command by an `opencode run` of its own, beside a plain prompt | `records/oc-run/` |

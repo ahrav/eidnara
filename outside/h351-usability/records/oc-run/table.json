@@ -1,0 +1,38 @@
+[
+ {
+  "label": "run-plain",
+  "command": "opencode run -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 \"How do I commit, migrate, deploy and release here?\"",
+  "exit": 0,
+  "ms": 5408,
+  "stdoutBytes": 20,
+  "stderrBytes": 64,
+  "researcherRequests": 0,
+  "mainModelRequestsWithThePrompt": 1,
+  "mainModelRequestsWithTheBlock": 0,
+  "answerPrinted": true
+ },
+ {
+  "label": "run-aug",
+  "command": "opencode run -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --command eidnara-aug -- \"How do I commit, migrate, deploy and release here?\"",
+  "exit": 0,
+  "ms": 5477,
+  "stdoutBytes": 20,
+  "stderrBytes": 51,
+  "researcherRequests": 2,
+  "mainModelRequestsWithThePrompt": 1,
+  "mainModelRequestsWithTheBlock": 2,
+  "answerPrinted": true
+ },
+ {
+  "label": "run-json-aug",
+  "command": "opencode run -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --format json --command eidnara-aug -- \"How do I commit, migrate, deploy and release here?\"",
+  "exit": 0,
+  "ms": 5839,
+  "stdoutBytes": 940,
+  "stderrBytes": 0,
+  "researcherRequests": 2,
+  "mainModelRequestsWithThePrompt": 1,
+  "mainModelRequestsWithTheBlock": 2,
+  "answerPrinted": true
+ }
+]

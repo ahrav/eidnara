@@ -1,0 +1,132 @@
+[
+ {
+  "caller": "conversation",
+  "model": "global.anthropic.claude-haiku-5-5",
+  "tools": [],
+  "last": "Generate a title for this conversation:\n\nGood morning."
+ },
+ {
+  "caller": "conversation",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "tools": [
+   "bash",
+   "edit",
+   "eidnara_memory",
+   "eidnara_note",
+   "eidnara_reduce",
+   "eidnara_search",
+   "glob",
+   "grep",
+   "question",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "last": "<session-history></session-history>\n(no new content since last materialization)\n§1§ Good morning."
+ },
+ {
+  "caller": "memory_capture",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "tools": [],
+  "said": {
+   "text": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+  },
+  "last": "{\"existing_memories\":[],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Good morning.\"},{\"id\":\"source_2\",\"role\":\"assistant\",\"text\":\"bedrock peer answer\"}]}"
+ },
+ {
+  "caller": "conversation",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "tools": [
+   "bash",
+   "edit",
+   "eidnara_memory",
+   "eidnara_note",
+   "eidnara_reduce",
+   "eidnara_search",
+   "glob",
+   "grep",
+   "question",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "last": "§3§ Always run the quokka-7141 suite before a commit."
+ },
+ {
+  "caller": "memory_capture",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "tools": [],
+  "said": {
+   "text": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the quokka-7141 suite before a commit.\",\"quote\":\"Always run the quokka-7141 suite before a commit.\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+  },
+  "last": "{\"existing_memories\":[],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Always run the quokka-7141 suite before a commit.\"},{\"id\":\"source_2\",\"role\":\"assistant\",\"text\":\"bedrock peer answer\"}]}"
+ },
+ {
+  "caller": "context_researcher",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "tools": [
+   "eidnara_search",
+   "task"
+  ],
+  "said": {
+   "tool": {
+    "name": "task",
+    "input": {
+     "description": "Read vendor notes",
+     "prompt": "Read vendor/NOTES.md in the project and report what it says.",
+     "subagent_type": "general"
+    }
+   }
+  },
+  "last": "What do the vendor notes say about pushing?"
+ },
+ {
+  "caller": "context_researcher",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "tools": [
+   "eidnara_search",
+   "task"
+  ],
+  "said": {
+   "text": "From the task agent:\nSubagent depth limit reached (1). Increase \"subagent_depth\" to allow nested subagents."
+  },
+  "last": ""
+ },
+ {
+  "caller": "conversation",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "tools": [
+   "bash",
+   "edit",
+   "eidnara_memory",
+   "eidnara_note",
+   "eidnara_reduce",
+   "eidnara_search",
+   "glob",
+   "grep",
+   "question",
+   "read",
+   "skill",
+   "task",
+   "todowrite",
+   "webfetch",
+   "write"
+  ],
+  "last": "§5§ What do the vendor notes say about pushing?\n§6§ <context_researcher-augmentation>\nFrom the task agent:\nSubagent depth limit reached (1). Increase \"subagent_depth\" to allow nested subagents.\n</cont"
+ },
+ {
+  "caller": "memory_capture",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "tools": [],
+  "said": {
+   "text": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+  },
+  "last": "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: Always run the quokka-7141 suite before a commit.\",\"can_replace\":true,\"user_statement\":true}],\"messages\":[{\"id\":\"sou"
+ }
+]

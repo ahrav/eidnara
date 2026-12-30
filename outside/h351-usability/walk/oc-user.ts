@@ -46,6 +46,7 @@ export function openCodeUser(
         base,
         remove: () => rmSync(base, { recursive: true, force: true }),
         configFile: join(env.configDir, "eidnara", "eidnara.jsonc"),
+        env,
         async open(session?: string, keepsConfigs = false): Promise<OcSitting> {
             opened += 1;
             const logFile = join(base, `eidnara-${opened}.log`);

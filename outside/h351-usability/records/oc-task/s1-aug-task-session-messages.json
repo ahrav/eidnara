@@ -1,0 +1,301 @@
+[
+ {
+  "info": {
+   "id": "msg_2c807aa33001dr2oDTGSaH3Yh9",
+   "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+   "role": "user",
+   "time": {
+    "created": 1798652275251
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c807aa38001TF9sORLEd49i8A",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807aa33001dr2oDTGSaH3Yh9",
+    "type": "text",
+    "text": "Good morning."
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c807aa4f00127SzRH2yATQpD4",
+   "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+   "role": "assistant",
+   "time": {
+    "created": 1798652275279,
+    "completed": 1798652278737
+   },
+   "parentID": "msg_2c807aa33001dr2oDTGSaH3Yh9",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myaf4cwrkxi9/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c807b7c7001xLjQ6VHw0K5yUX",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807aa4f00127SzRH2yATQpD4",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c807b7c9001Nq8mdpNkolAHgy",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807aa4f00127SzRH2yATQpD4",
+    "type": "text",
+    "text": "bedrock peer answer",
+    "time": {
+     "start": 1798652278729,
+     "end": 1798652278731
+    }
+   },
+   {
+    "id": "prt_2c807b7cd001gmlQfkIEFo0ODm",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807aa4f00127SzRH2yATQpD4",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c807bfcd001ct20WFNdV1iq9Z",
+   "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+   "role": "user",
+   "time": {
+    "created": 1798652280781
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c807bfcd002q6Fe1Lzk63M5wD",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807bfcd001ct20WFNdV1iq9Z",
+    "type": "text",
+    "text": "Always run the quokka-7141 suite before a commit."
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c807bfd9001ddHT9hbDDAKvRX",
+   "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+   "role": "assistant",
+   "time": {
+    "created": 1798652280793,
+    "completed": 1798652280833
+   },
+   "parentID": "msg_2c807bfcd001ct20WFNdV1iq9Z",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myaf4cwrkxi9/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c807bffb001wvmHBbn99xKm48",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807bfd9001ddHT9hbDDAKvRX",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c807bffc001dO53V1DAOkW2xr",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807bfd9001ddHT9hbDDAKvRX",
+    "type": "text",
+    "text": "bedrock peer answer",
+    "time": {
+     "start": 1798652280828,
+     "end": 1798652280829
+    }
+   },
+   {
+    "id": "prt_2c807bfff001usli23k3iS6W5p",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807bfd9001ddHT9hbDDAKvRX",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c807e3a5001aQAd2ET4G7n7yC",
+   "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+   "role": "user",
+   "time": {
+    "created": 1798652289957
+   },
+   "summary": {
+    "diffs": []
+   },
+   "agent": "build",
+   "model": {
+    "providerID": "amazon-bedrock",
+    "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   }
+  },
+  "parts": [
+   {
+    "id": "prt_2c807e3a6001IACQPd5RBRHDhJ",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807e3a5001aQAd2ET4G7n7yC",
+    "type": "text",
+    "text": "What do the vendor notes say about pushing?",
+    "metadata": {
+     "eidnara-typed-at": 1798652289871
+    }
+   },
+   {
+    "id": "prt_2c807e3a6002IxU9oV2PJqvlbY",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807e3a5001aQAd2ET4G7n7yC",
+    "type": "text",
+    "text": "<context_researcher-augmentation>\nFrom the task agent:\nSubagent depth limit reached (1). Increase \"subagent_depth\" to allow nested subagents.\n</context_researcher-augmentation>",
+    "synthetic": true
+   }
+  ]
+ },
+ {
+  "info": {
+   "id": "msg_2c807e3ad0010knXV7T6fkJ0en",
+   "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+   "role": "assistant",
+   "time": {
+    "created": 1798652289965,
+    "completed": 1798652289998
+   },
+   "parentID": "msg_2c807e3a5001aQAd2ET4G7n7yC",
+   "modelID": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+   "providerID": "amazon-bedrock",
+   "mode": "build",
+   "agent": "build",
+   "path": {
+    "cwd": "/data/tsw/tmp/opencode-e2e-myaf4cwrkxi9/work",
+    "root": "/"
+   },
+   "cost": 0.000066,
+   "tokens": {
+    "total": 20,
+    "input": 10,
+    "output": 10,
+    "reasoning": 0,
+    "cache": {
+     "read": 0,
+     "write": 0
+    }
+   },
+   "finish": "stop"
+  },
+  "parts": [
+   {
+    "id": "prt_2c807e3c8001kLZPRb8a5XE30J",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807e3ad0010knXV7T6fkJ0en",
+    "type": "step-start"
+   },
+   {
+    "id": "prt_2c807e3c9001xcHE2kFpXx7XZx",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807e3ad0010knXV7T6fkJ0en",
+    "type": "text",
+    "text": "bedrock peer answer",
+    "time": {
+     "start": 1798652289993,
+     "end": 1798652289995
+    }
+   },
+   {
+    "id": "prt_2c807e3cc001cvGf0b5Dp1392j",
+    "sessionID": "ses_d37f8581effemgNJ1bDxzD9tX4",
+    "messageID": "msg_2c807e3ad0010knXV7T6fkJ0en",
+    "type": "step-finish",
+    "reason": "stop",
+    "cost": 0.000066,
+    "tokens": {
+     "total": 20,
+     "input": 10,
+     "output": 10,
+     "reasoning": 0,
+     "cache": {
+      "read": 0,
+      "write": 0
+     }
+    }
+   }
+  ]
+ }
+]

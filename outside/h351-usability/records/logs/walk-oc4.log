@@ -1,0 +1,18 @@
+17:37:48 data root /data/tsw/tmp/opencode-e2e-myaf4cwrkxi9/data project /data/tsw/tmp/opencode-e2e-myaf4cwrkxi9/work
+17:38:09 session 1 queue read: 4 queued
+17:38:09   request 0 conversation -title 200 
+17:38:09   request 1 conversation  200 
+17:38:09   request 2 memory_capture  200 
+17:38:09   request 3 conversation  200 
+17:38:09   request 4 memory_capture  200 
+17:38:16   request 5 context_researcher  200 task
+17:38:16   request 6 context_researcher  200 
+17:38:16   request 7 conversation  200 
+17:38:16   request 8 memory_capture  200 
+17:38:16 no file was written
+17:38:17 WALK DONE
+17:38:17 exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+17:38:17 left for reading: /data/tsw/tmp/opencode-e2e-myaf4cwrkxi9

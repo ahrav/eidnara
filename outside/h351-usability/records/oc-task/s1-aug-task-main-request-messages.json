@@ -1,0 +1,61 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "<session-history></session-history>"
+   },
+   {
+    "text": "(no new content since last materialization)"
+   },
+   {
+    "text": "§1§ Good morning."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§2§ bedrock peer answer"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§3§ Always run the quokka-7141 suite before a commit."
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "§4§ bedrock peer answer"
+   },
+   {
+    "cachePoint": {
+     "type": "default"
+    }
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "text": "§5§ What do the vendor notes say about pushing?"
+   },
+   {
+    "text": "§6§ <context_researcher-augmentation>\nFrom the task agent:\nSubagent depth limit reached (1). Increase \"subagent_depth\" to allow nested subagents.\n</context_researcher-augmentation>"
+   },
+   {
+    "cachePoint": {
+     "type": "default"
+    }
+   }
+  ]
+ }
+]
