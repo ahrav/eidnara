@@ -572,10 +572,10 @@ describe("Pi eidnara_memory candidates", () => {
         expect(h.tool.parameters.properties).toHaveProperty("after");
         expect(h.tool.parameters.properties).toHaveProperty("limit");
         const result = await h.execute({ action: "candidates", objectId: "mem_rule" }, "");
-        expect(textOf(result)).toStartWith(
-            "Contradiction candidates are off in the daemon for this project.",
+        expect(textOf(result)).toStartWith("Contradiction candidates are off for this project. ");
+        expect(textOf(result)).toContain(
+            " contradiction_candidates.enabled alone does not bring them. ",
         );
-        expect(textOf(result)).toContain("contradiction_candidates.enabled");
         expect(result.isError).toBeUndefined();
         expect(calls.map((call) => call.method)).toEqual(["review.candidates"]);
     });
