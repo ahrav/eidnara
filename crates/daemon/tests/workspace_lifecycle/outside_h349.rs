@@ -9,6 +9,10 @@
 //! - `audience`: the records handed in once under a principal that names the audience, the reader's membership held by
 //!   the host alone, and an access end with no write.
 //! - `setwise`: as `ruled`, with the access end by `retire_references` of up to 256 keys a commit (the seat's prototype).
+//! - `principal`: as `ruled`, with the access end by `retire_references` that names no key and takes every reference of
+//!   the route's principal, 256 a commit, behind which the host hands in again what the reader may still read.
+//! - `lazy`: as `ruled`, but the host retires only what a Find's results show dead and asks again, until the Find holds
+//!   the reader's own record; `lazy_setwise` retires each Find's dead results in one commit.
 //!
 //! `H349_N` records, `H349_P` readers, `H349_ARM` the arm. One Find is read as the portable gateway scans: matching
 //! pages with `top` 32, newest first, until 32 rows are held or the pages end.
@@ -293,6 +297,21 @@ async fn h349_access_end() {
             (reading + spent).as_secs_f64()
         );
         line(&arm, n, p, "first_find_behind_the_access_end", rest);
+    } else if arm == "principal" {
+        // The host names no key: every reference of the reader's principal goes, 256 a commit, and the host hands in
+        // again the one record that the reader may still read.
+        loop {
+            let started = Instant::now();
+            let answer = readers[0].send(json!({"op": "retire_references"})).await;
+            spent += started.elapsed();
+            if answer["reference"]["retired"].as_u64().unwrap() < 256 {
+                break;
+            }
+        }
+        let started = Instant::now();
+        let own = refer("own/1", 1, 2, &["own quarterly ledger"]);
+        readers[0].send(own).await;
+        spent += started.elapsed();
     } else if arm == "setwise" {
         let records: Vec<usize> = (0..n).collect();
         for (batch, records) in records.chunks(256).enumerate() {
@@ -364,7 +383,7 @@ async fn h349_what_stands() {
         digest.as_str(),
         length,
     ];
-    for arm in ["ruled", "setwise", "audience"] {
+    for arm in ["ruled", "setwise", "principal", "audience"] {
         let daemon = KernelDaemon::start().await;
         let root = daemon.data_home();
         let readers = [
@@ -417,6 +436,10 @@ async fn h349_what_stands() {
                 let answer = readers[0].send(operation).await;
                 println!("H349 what_stands arm={arm} answer={}", answer["reference"]);
             }
+            "principal" => {
+                let answer = readers[0].send(json!({"op": "retire_references"})).await;
+                println!("H349 what_stands arm={arm} answer={}", answer["reference"]);
+            }
             _ => {}
         }
         report("reader_0_ended");
@@ -446,6 +469,11 @@ async fn h349_what_stands() {
                 // The same set sent again changes nothing, and one that names what never stood neither.
                 let again = json!({"op": "retire_references", "entries": pairs(0..RECORDS + 3)});
                 let answer = readers[1].send(again).await;
+                println!("H349 what_stands arm={arm} again={}", answer["reference"]);
+            }
+            "principal" => {
+                readers[1].send(json!({"op": "retire_references"})).await;
+                let answer = readers[1].send(json!({"op": "retire_references"})).await;
                 println!("H349 what_stands arm={arm} again={}", answer["reference"]);
             }
             _ => {

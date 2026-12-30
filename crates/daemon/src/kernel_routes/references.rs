@@ -105,17 +105,20 @@ impl Retire {
 /// The most references that one `retire_references` names, which is the batch of `erase_project`.
 const MAX_RETIRED: usize = 256;
 
-/// The outside seat h349's prototype: the references that a principal's access end takes, named together.
+/// The outside seat h349's prototype: the references that a principal's access end takes, named together, or with no
+/// `entries` every reference of the route's principal, 256 a commit, which a host repeats until it takes fewer.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RetireSet {
-    entries: Vec<Retire>,
+    #[serde(default)]
+    entries: Option<Vec<Retire>>,
 }
 
 impl RetireSet {
     pub(super) fn is_acceptable(&self) -> bool {
-        (1..=MAX_RETIRED).contains(&self.entries.len())
-            && self.entries.iter().all(Retire::is_acceptable)
+        self.entries.as_ref().is_none_or(|entries| {
+            (1..=MAX_RETIRED).contains(&entries.len()) && entries.iter().all(Retire::is_acceptable)
+        })
     }
 }
 
@@ -320,7 +323,28 @@ pub(super) fn retire_set(
     refused: &mut Option<CommitFailure>,
 ) -> Result<Answer, KernelError> {
     let mut retired = 0;
-    for retire in &set.entries {
+    let Some(entries) = &set.entries else {
+        // The scope of the rows that the route's principal alone reads is the one point at which they all hang: the
+        // host names no key, so it needs no list of what it handed in.
+        let scope_id = project.reader_id();
+        for object_id in envelope.live_decisions_under_scope(DOMAIN_ID, &scope_id, MAX_RETIRED)? {
+            let state = envelope.object_state(&object_id)?;
+            if !state.is_some_and(|state| is_reference(&state.object)) {
+                continue;
+            }
+            let target = RemediationTarget::DecisionPayload {
+                object_id: object_id.clone(),
+            };
+            envelope.remediate_text(target, OVERWRITTEN_BY, crate::now_ms())?;
+            envelope.retire_decision(&object_id)?;
+            retired += 1;
+        }
+        if retired == 0 {
+            return Err(unchanged(refused, Answer::RetiredSet { retired }));
+        }
+        return Ok(Answer::RetiredSet { retired });
+    };
+    for retire in entries {
         let kept = Ids::of(project, &retire.key).newest(envelope)?;
         let Some(kept) = kept.filter(|kept| kept.is_live) else {
             continue;

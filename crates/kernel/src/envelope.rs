@@ -804,6 +804,28 @@ impl Envelope<'_> {
         Ok(decisions)
     }
 
+    /// The outside seat h349's prototype: the ids of up to `limit` live decisions of the domain `domain_id` that stand
+    /// under the scope `scope_id`, oldest first.
+    pub fn live_decisions_under_scope(
+        &self,
+        domain_id: &str,
+        scope_id: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, KernelError> {
+        // A limit in the text, as in `project_decisions`.
+        let sql = format!(
+            "SELECT d.object_id FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.scope_id=?1 AND o.domain_id=?2 AND o.invalidated_commit_seq IS NULL
+               AND d.invalidated_commit_seq IS NULL
+             ORDER BY o.created_commit_seq,o.object_id LIMIT {limit}"
+        );
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        let rows = statement
+            .query_map(params![scope_id, domain_id], |row| row.get(0))
+            .map_err(map_sqlite)?;
+        rows.collect::<Result<_, _>>().map_err(map_sqlite)
+    }
+
     /// The newest commit of `producer` whose operation key begins with `prefix`.
     ///
     /// # Errors
