@@ -2091,6 +2091,9 @@ pub struct BlockIdentity {
 pub struct BlockIdentityDelta {
     pub upserts: BTreeMap<String, Vec<BlockIdentity>>,
     pub deletes: BTreeSet<String>,
+    /// The messages of the pass whose rows hold the fixed word of a transient block. A row of theirs that a reset kept takes
+    /// the version of this pass, also where nothing else of it changes. These alone are no write.
+    pub shown: BTreeSet<String>,
 }
 
 impl BlockIdentityDelta {
@@ -2557,7 +2560,9 @@ pub struct ModuleMeta {
     /// Set where the window of the newest committed pass holds the result of a tool that the user lists as transient and no
     /// assistant message that answers it: the beginning of the digest of the id of that window's last message, behind which
     /// the answer comes. The step under way is that answer, so the daemon refuses its memory and note writes. With a `+`
-    /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. The id is only compared.
+    /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. A reset of the
+    /// folds puts the beginning of `first_message_digest`, or nothing, and an `@` ahead of it: the row names no message then,
+    /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
@@ -5649,6 +5654,17 @@ fn apply_block_identity_delta(
     scan_version: i64,
     delta: &BlockIdentityDelta,
 ) -> rusqlite::Result<()> {
+    if !delta.shown.is_empty() {
+        let shown = serde_json::to_string(&delta.shown).map_err(stored_row_serde_error)?;
+        let stamp = "UPDATE block_identities SET scan_version = ?3
+              WHERE session_id = ?1 AND scan_version = ?4 AND mid IN (SELECT value FROM json_each(?2))";
+        (coordinated.tx().prepare_cached(stamp)?).execute(params![
+            session_id,
+            shown,
+            scan_version,
+            UNTIL_SHOWN
+        ])?;
+    }
     if delta.is_empty() {
         return Ok(());
     }
@@ -5725,14 +5741,10 @@ fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::
 }
 
 /// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
-/// transient answer whose result has left the window. A pass stored the whole window anew behind a reset, and
-/// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays takes the version that
-/// the next pass commits, and it names no document's owner any more.
-fn reset_block_identities(
-    tx: &GuardedConn<'_>,
-    session_id: &str,
-    next_pass: i64,
-) -> rusqlite::Result<()> {
+/// transient answer whose result has left the window. Each other message is stored anew by the pass that next shows it, and
+/// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays has no place in that
+/// order until a pass shows its message ([`BlockIdentityDelta::shown`]), and it names no document's owner any more.
+fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
     let rows = &BLOCK_IDENTITY_ROWS;
     let scan_versions = rows.session_versions(tx, session_id)?;
     tx.execute(
@@ -5743,10 +5755,13 @@ fn reset_block_identities(
     )?;
     tx.execute(
         "UPDATE block_identities SET scan_version = ?2 WHERE session_id = ?1",
-        params![session_id, next_pass],
+        params![session_id, UNTIL_SHOWN],
     )?;
     rows.retire_owners(tx, session_id, scan_versions)
 }
+
+/// The `scan_version` of a row that a reset kept, until a pass shows its message.
+const UNTIL_SHOWN: i64 = -1;
 
 fn covered_system_ordinal(ordinal: u64) -> rusqlite::Result<i64> {
     i64::try_from(ordinal).map_err(|_| {
@@ -15073,7 +15088,16 @@ impl MemoryStore {
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 // Whose answer is withheld is no matter of the folds.
-                transient_behind: prior_meta.transient_behind,
+                transient_behind: prior_meta.transient_behind.map(|behind| {
+                    let first = prior_meta.first_message_digest.as_deref();
+                    match behind.contains('@') {
+                        true => behind,
+                        false => format!(
+                            "{}@{behind}",
+                            first.and_then(|first| first.get(..8)).unwrap_or_default()
+                        ),
+                    }
+                }),
                 ..ModuleMeta::default()
             };
             reset_meta.history_summarizer.forget_unrendered_above(0);
@@ -15100,7 +15124,7 @@ impl MemoryStore {
             ] {
                 retire_active_scan_owner_kind(tx, "session", session_id, owner_kind)?;
             }
-            reset_block_identities(tx, session_id, current + 2)?;
+            reset_block_identities(tx, session_id)?;
             delete_covered_system_messages(tx, session_id)?;
             tx.execute(
                 "DELETE FROM chunk_transcripts WHERE session_id = ?1",
@@ -17671,7 +17695,7 @@ impl MemoryStore {
 
     /// Marks a note as of a turn that the user took back, where the message `gone`, behind which it was written, stood
     /// behind `last_known`, the last message that the undo left. One that stood ahead of that is folded, or an edit
-    /// took it. The order is that of the passes that stored the two. A message that no pass has stored was the newest
+    /// took it. The order is that of the passes that stored the two. A message that no pass has stored, or shown behind a reset, was the newest
     /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
     /// nothing.
     ///
@@ -17697,14 +17721,16 @@ impl MemoryStore {
                         SELECT 1 FROM block_identities gone JOIN block_identities last
                           ON last.session_id = gone.session_id AND last.mid = ?6
                          WHERE gone.session_id = ?4 AND gone.mid = ?5
-                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0))",
+                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0)
+                           AND gone.scan_version IS NOT ?7)",
                 params![
                     UNDONE_NOTE_ANCHOR,
                     note_id,
                     project_path,
                     session_id,
                     gone,
-                    last_known
+                    last_known,
+                    UNTIL_SHOWN
                 ],
             )?;
             Ok(if changed == 0 {

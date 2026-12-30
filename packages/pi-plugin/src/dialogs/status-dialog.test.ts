@@ -166,6 +166,47 @@ describe("Pi status dialog", () => {
         });
     });
 
+    // Rejects a dialog that keeps the line of its start, and a refresh that drops it.
+    it("says which of Eidnara's four tools are off, and nothing where none is", async () => {
+        const four = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
+        const said =
+            "Tools of Eidnara's that are off in this session: eidnara_note, eidnara_reduce. To have one on again, open the session once with `pi --session /s/a.jsonl --tools +eidnara_note`.";
+        const two = four.slice(0, 2);
+        for (const [first, then] of [
+            [two, four],
+            [four, two],
+        ] as const) {
+            const open = renderingContext("ses-status-tools", 78, true);
+            let active = first;
+            const pi = {
+                getAllTools: () => four.map((name) => ({ name })),
+                getActiveTools: () => active,
+            } as never;
+            const { ctx } = open;
+            const sessionManager = { ...ctx.sessionManager, getSessionFile: () => "/s/a.jsonl" };
+            const says = () => {
+                const words = open
+                    .rows()
+                    .map((row) => row.replace(/^│ | *│$/g, "").trim())
+                    .join(" ");
+                expect(words).toContain("Pending drops: 2");
+                expect(words.includes("Tools of Eidnara's")).toBe(words.includes(said));
+                return words.includes(said);
+            };
+            try {
+                const at = { ...ctx, sessionManager } as never;
+                await showStatusDialog(pi, at, deps(), daemonSource(DAEMON_STATUS));
+                expect(says()).toBe(first === two);
+                active = then;
+                open.reset();
+                await open.refresh();
+                expect(says()).toBe(then === two);
+            } finally {
+                open.dispose();
+            }
+        }
+    });
+
     it("renders the daemon hygiene ratio and counts", async () => {
         const sessionId = "ses-status-hygiene";
         const { ctx, text } = renderingContext(sessionId, 90);
@@ -625,6 +666,40 @@ describe("Pi status dialog", () => {
         expect(text()).toContain("52.5%");
         expect(text()).toContain("Window ");
         expect(text()).not.toContain("42.0%");
+    });
+
+    it("says in one line that the model has no window here, with what it states, and only under 16,000 tokens", async () => {
+        const line =
+            "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
+        for (const [contextWindow, times] of [
+            [12_000, 1],
+            [15_999, 1],
+            [16_000, 0],
+            [0, 0],
+            [undefined, 0],
+        ] as const) {
+            // The line is longer than this dialog, and wraps.
+            const { ctx, rows } = renderingContext("ses-status-no-window", 60);
+            const model = { provider: "local", id: "small", contextWindow };
+            await showStatusDialog(
+                fakePi,
+                { ...ctx, model } as never,
+                deps(),
+                // Pi's own count of the usage names 100,000, as behind a virtual model's last answer.
+                daemonSource({ ...DAEMON_STATUS, usage: { current_total_input_tokens: 42_000 } }),
+            );
+            const text = rows()
+                .map((row) => row.replace(/^│ | *│$/g, ""))
+                .join(" ");
+            expect([contextWindow, text.split("no window for this model").length - 1]).toEqual([
+                contextWindow,
+                times,
+            ]);
+            if (contextWindow === 12_000) expect(text).toContain(line);
+            if (contextWindow === 15_999) expect(text).toContain("(15,999 tokens stated;");
+            expect(text).toContain(times > 0 ? "42K / ? tokens" : "42K / 100K tokens");
+            expect(text.includes("Window ")).toBe(times === 0);
+        }
     });
 
     it("labels the history block's budget as history compression on its own row", async () => {
