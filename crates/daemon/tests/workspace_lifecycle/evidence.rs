@@ -1323,3 +1323,221 @@ async fn a_pass_behind_the_rebuild_of_a_start_takes_a_deleted_sessions_file() {
     let kept = daemon.store().read_artifact(&scene.kept);
     assert_eq!(kept.unwrap(), prose(KEPT, 12).as_bytes());
 }
+
+/// Outside seat h343 (explore, fields), not for landing: generated orders of one workspace's ends beside a twin.
+///
+/// The three tests above that end in `of_equal_bytes` let one workspace end once. Here the workspace `ours` holds the
+/// words several ways (a memory whose summary they are, a captured message that the memory cites, further captures and
+/// memories as the order brings them) and takes its ends in a generated order: an erase, the delete of its session, the
+/// expiry of its captures, a retirement, the collector's run, a maintenance pass, an asked reclaim. Behind each act the
+/// other workspace's capture of the same words is whole, by [`Twins::assert_theirs_whole`]. At the end every memory of
+/// ours is erased, its session deleted and its captures expired: each erase answers `done`, each of ours' captures is
+/// refused, the file of the words that ours alone held is gone, and a Kernel opened on the files reads the twin.
+mod twins_h343 {
+    use super::*;
+
+    /// The same numbers for the same seed.
+    struct Dice(u64);
+
+    impl Dice {
+        fn roll(&mut self, sides: usize) -> usize {
+            self.0 = (self.0)
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((self.0 >> 33) as usize) % sides
+        }
+    }
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Standing {
+        Live,
+        Retired,
+        Erased,
+    }
+
+    fn number(name: &str, default: u64) -> u64 {
+        let set = std::env::var(name).ok();
+        set.and_then(|value| value.parse().ok()).unwrap_or(default)
+    }
+
+    /// One send of the erase of `name` under its own key. Whether it answered `done`.
+    async fn erase_once(daemon: &KernelDaemon, name: &str) -> bool {
+        let answer = write(daemon, &format!("erase-{name}"), vec![erase(name)]).await;
+        answer["erase"] == done()
+    }
+
+    fn reads(daemon: &KernelDaemon, capture: &ArtifactHandle) -> bool {
+        daemon.store().read_artifact(capture).is_ok()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn generated_orders_of_one_workspaces_ends_leave_the_twin_whole() {
+        let (first, histories) = (number("H343_FIRST", 0), number("H343_HISTORIES", 40));
+        let steps = number("H343_STEPS", 10);
+        let mut tally = BTreeMap::<&str, u64>::new();
+        for seed in first..first + histories {
+            let mut dice = Dice(seed.wrapping_mul(2).wrapping_add(1));
+            let twins = Twins::with(async |daemon, text, at| {
+                write(daemon, "ours", vec![insert("ours", "same")]).await;
+                let store = daemon.store();
+                let message = capture(&store, daemon.project(), "msg", text, at);
+                cite(&store, "dec-ours", &message.evidence_id);
+                materialize(&store);
+                message
+            });
+            let twins = twins.await;
+            let (daemon, store) = (&twins.daemon, twins.daemon.store());
+            let alone = prose("samewhy", 12);
+            let expiry = twins.observed_at + HARNESS_CAPTURE_RETENTION_MS;
+            let mut memories = vec![("ours".to_string(), Standing::Live)];
+            let mut captures = vec![twins.ours.clone()];
+            for step in 0..steps {
+                let standing: Vec<usize> = (0..memories.len())
+                    .filter(|&at| memories[at].1 != Standing::Erased)
+                    .collect();
+                let live: Vec<usize> = (0..memories.len())
+                    .filter(|&at| memories[at].1 == Standing::Live)
+                    .collect();
+                let act = match dice.roll(12) {
+                    0 | 1 if !standing.is_empty() => "erase",
+                    2 => "delete the session",
+                    3 => "expire",
+                    4 => "collect",
+                    5 => "maintain",
+                    6 => "materialize",
+                    7 | 8 => "capture again",
+                    9 => "state again",
+                    10 if !live.is_empty() => "retire",
+                    _ => "ask the collector",
+                };
+                println!("seed {seed} step {step}: {act}");
+                *tally.entry(act).or_default() += 1;
+                match act {
+                    "erase" => {
+                        let at = standing[dice.roll(standing.len())];
+                        erase_once(daemon, &memories[at].0).await;
+                        memories[at].1 = Standing::Erased;
+                    }
+                    "delete the session" => delete_session(daemon).await,
+                    "expire" => drop(store.expire_harness_captures(expiry).unwrap()),
+                    "collect" => drop(store.run_staging_maintenance(expiry).unwrap()),
+                    "maintain" => maintain(daemon),
+                    "materialize" => materialize(&store),
+                    "capture again" => {
+                        let session = [SESSION, "ses-other"][dice.roll(2)];
+                        let id = format!("msg-{step}");
+                        let message = (id.as_str(), twins.text.as_str());
+                        let at = twins.observed_at;
+                        captures.push(capture_in(session, &store, daemon.project(), message, at));
+                    }
+                    "state again" => {
+                        let name = format!("ours-{step}");
+                        write(daemon, &name, vec![insert(&name, "same")]).await;
+                        let cited = &captures[dice.roll(captures.len())];
+                        if reads(daemon, cited) {
+                            cite(&store, &format!("dec-{name}"), &cited.evidence_id);
+                        }
+                        memories.push((name, Standing::Live));
+                    }
+                    "retire" => {
+                        let at = live[dice.roll(live.len())];
+                        let name = memories[at].0.clone();
+                        write(
+                            daemon,
+                            &format!("retire-{name}"),
+                            vec![retire_decision(&name)],
+                        )
+                        .await;
+                        memories[at].1 = Standing::Retired;
+                    }
+                    // A planted fault for the oracle's own test: the store's delete, named by a capture of ours.
+                    _ if std::env::var("H343_PLANT")
+                        .is_ok_and(|plant| plant == "delete-by-evidence") =>
+                    {
+                        let request = kernel::ArtifactDeletionRequest {
+                            intent: intent(&format!("plant-{seed}-{step}")),
+                            identity: kernel::ArtifactDeletionIdentity::EvidenceId(
+                                twins.ours.evidence_id.clone(),
+                            ),
+                            kind: kernel::ArtifactDeletionKind::Delete,
+                            operator_id: None,
+                            target_locator: None,
+                            reason: None,
+                            deleted_at: now_ms(),
+                        };
+                        println!(
+                            "PLANT: delete_artifact by the evidence id of ours: {:?}",
+                            store
+                                .delete_artifact(request)
+                                .map(|result| result.affected_object_ids.len())
+                        );
+                    }
+                    _ => {
+                        let wait = Instant::now() + Duration::from_secs(10);
+                        let gone = store.reclaim_artifact(&twins.ours.digest, now_ms(), wait);
+                        assert_eq!(gone, Ok(false), "the twin's file under an asked reclaim");
+                    }
+                }
+                twins.assert_theirs_whole();
+            }
+            // Everything of ours ends.
+            println!("seed {seed}: the end of everything of ours");
+            for (name, standing) in &mut memories {
+                if *standing != Standing::Erased {
+                    erase_once(daemon, name).await;
+                    *standing = Standing::Erased;
+                }
+            }
+            delete_session(daemon).await;
+            store.expire_harness_captures(expiry).unwrap();
+            let mut done_all = false;
+            for _ in 0..6 {
+                materialize(&store);
+                maintain(daemon);
+                store.run_staging_maintenance(expiry).unwrap();
+                let mut every = true;
+                for (name, _) in &memories {
+                    every &= erase_once(daemon, name).await;
+                }
+                if every {
+                    done_all = true;
+                    break;
+                }
+            }
+            assert!(
+                done_all,
+                "seed {seed}: an erase of ours never answered done"
+            );
+            twins.assert_theirs_whole();
+            for message in &captures {
+                assert_refused(daemon, message);
+            }
+            assert!(
+                !object(daemon, &alone).exists(),
+                "seed {seed}: the file of ours alone"
+            );
+            drop(store);
+            let Twins {
+                daemon,
+                text,
+                theirs,
+                _elsewhere,
+                ..
+            } = twins;
+            let home = daemon.shutdown_keeping_data().await;
+            let reopened = opened(home.path());
+            assert_eq!(
+                reopened.read_artifact(&theirs).expect("the twin"),
+                text.as_bytes()
+            );
+            for message in &captures {
+                let read = reopened
+                    .read_artifact(message)
+                    .map_err(|error| error.kind());
+                assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
+            }
+            drop(_elsewhere);
+        }
+        println!("h343: {histories} histories from seed {first}, {steps} steps each: {tally:?}");
+    }
+}
