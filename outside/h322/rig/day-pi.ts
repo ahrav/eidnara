@@ -1,0 +1,508 @@
+// Seat h322 rig, part 2: one scripted day in Pi with kills. bun day-pi.ts <tag> <outDir> <L|U> <kills>; TMPDIR is the cell's own directory.
+// <kills> is "none" or a comma list: D:<syscall>:<n> ends the daemon with SIGKILL at the entry of the n-th such call of
+// one of its threads (strace's injection; pw = pwrite64, wr = write, sync = fdatasync or fsync, ren = a rename), one for each
+// start of the daemon in turn; D:rec records the daemon's writing calls and ends nothing; P:toolend:<k>, P:req:<k> and
+// P:ms:<k>:<delay> end Pi (the harness with the plugin in it) at the k-th end of a tool, at the k-th request that reaches
+// the provider, or <delay> ms behind the k-th typed line. Each ended process is started again and the day goes on.
+// After the rig of seat h298 (outside/h298/rig/cell-pi.ts).
+import type { ChildProcess } from "node:child_process";
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Database } from "bun:sqlite";
+import { ballastProse } from "../../../packages/e2e-tests/src/ballast";
+import { MockProvider, type MockResponse } from "../../../packages/e2e-tests/src/mock-provider/server";
+import { PiRpcClient, type PiRpcEvent, requireSuccessfulResponse } from "../../../packages/e2e-tests/src/pi-runner/rpc-client";
+import { awaitStore } from "../../../packages/e2e-tests/src/pi-runner/rust-fixture";
+import { createPiIsolatedEnv, PI_CLI } from "../../../packages/e2e-tests/src/pi-runner/spawn";
+import { HermeticHostStack } from "../../../packages/e2e-tests/src/rust-runner/hermetic-host";
+import { writeUserFile } from "../../../packages/e2e-tests/src/user-file";
+import { caseOf, formsOf, mark, N, NU, type Scan, Scanner } from "./lib";
+
+const [tag, outDir, armArg, killsArg = "none"] = process.argv.slice(2) as [string, string, string, string?];
+// L: the tools are listed and Eidnara folds. U: no tool is listed (the control of the search). H: the tools are listed, Eidnara's
+// own folding is off (compaction.enabled false) and the harness folds, by a model that repeats every made-up word it is shown.
+const ARM = armArg === "U" ? "U" : armArg === "H" ? "H" : "L";
+const kills = killsArg === "none" ? [] : killsArg.split(",");
+const REAL = process.env.H322_FIXTURE ?? `${import.meta.dir}/../../../target/release/examples/direct_host_fixture`;
+const WINDOW = Number(process.env.H322_WINDOW ?? 30_000);
+const { texts, digests } = caseOf(tag);
+const scanner = new Scanner(tag, digests);
+const root = process.env.TMPDIR as string;
+const records = join(root, "records");
+mkdirSync(records, { recursive: true });
+const env = createPiIsolatedEnv();
+const base = env.baseDir;
+const caseDir = join(base, "h322-case");
+const extDir = join(base, "h322-ext");
+mkdirSync(caseDir);
+mkdirSync(extDir);
+writeFileSync(join(caseDir, "case.json"), JSON.stringify({ texts }));
+writeFileSync(join(caseDir, "fail.txt"), `${texts["b:1"]}\n`);
+writeFileSync(join(extDir, "package.json"), JSON.stringify({ name: "h322-ext", type: "module", pi: { extensions: ["./index.js"] } }));
+writeFileSync(
+    join(extDir, "index.js"),
+    `import { readFileSync } from "node:fs";
+const textOf = (key) => JSON.parse(readFileSync(${JSON.stringify(join(caseDir, "case.json"))}, "utf8")).texts[key];
+const detailOf = (family, n) => ({ ledger: "h322" + family + "d${tag}" + String(n).padStart(2, "0") + "q" });
+export default function (pi) {
+    pi.registerTool({
+        name: "probe", label: "Probe", description: "Returns the prepared value of that number.",
+        parameters: { type: "object", properties: { n: { type: "number" } }, required: ["n"] },
+        async execute(_id, params) { return { content: [{ type: "text", text: textOf("l:" + params.n) }], details: detailOf("l", params.n) }; },
+    });
+    pi.registerTool({
+        name: "plain", label: "Plain", description: "Returns the prepared plain value of that number.",
+        parameters: { type: "object", properties: { n: { type: "number" } }, required: ["n"] },
+        async execute(_id, params) { return { content: [{ type: "text", text: textOf("u:" + params.n) }], details: detailOf("u", params.n) }; },
+    });
+}
+`,
+);
+
+// The daemon's wrapper: each start reads its line of the plan, and runs under strace where the line says so.
+const plan = kills.filter((kill) => kill.startsWith("D:")).map((kill) => {
+    const [, what, n] = kill.split(":");
+    if (what === "rec") return "rec";
+    const calls = { pw: "pwrite64", wr: "write", sync: "fdatasync,fsync", ren: "rename,renameat,renameat2" }[what as string];
+    if (!calls) throw new Error(`no syscall class ${what}`);
+    return `${calls} ${n}`;
+});
+writeFileSync(join(records, "plan"), `${plan.join("\n")}\n`);
+const TRACED = "pwrite64,write,fdatasync,fsync,rename,renameat,renameat2,ftruncate,unlink,unlinkat";
+const wrapper = join(records, "daemon.sh");
+writeFileSync(
+    wrapper,
+    `#!/bin/sh
+R=${records}
+k=$(cat "$R/starts" 2>/dev/null || echo 0); k=$((k+1)); echo "$k" > "$R/starts"
+spec=$(sed -n "\${k}p" "$R/plan")
+case "$spec" in
+    ""|"-") exec ${REAL} "$@" ;;
+    rec) exec strace -f --seccomp-bpf --kill-on-exit -qq -y -tt -s 0 -o "$R/strace.$k.txt" -e trace=${TRACED} ${REAL} "$@" ;;
+    *) calls=\${spec%% *}; n=\${spec##* }
+       exec strace -f --kill-on-exit -qq -y -tt -s 0 -o "$R/strace.$k.txt" -e trace=${TRACED} -e inject=$calls:signal=SIGKILL:when=$n ${REAL} "$@" ;;
+esac
+`,
+);
+chmodSync(wrapper, 0o755);
+
+type List = string[];
+let list: List = ARM !== "U" ? ["probe", "bash"] : [];
+const retention = () => ({ retention: { transient_tools: list } });
+const daemonConfig: Record<string, unknown> = {
+    history_summarizer: { module_model: "fixture/deterministic" },
+    memory: { enabled: true, auto_capture: true, auto_promote: true },
+    source_capture: { enabled: true },
+    ...(ARM === "H" ? { compaction: { enabled: false } } : {}),
+    ...retention(),
+};
+const dumpPath = join(caseDir, "summarizer-dump.jsonl");
+mkdirSync(outDir, { recursive: true });
+interface Kill { kind: "D" | "P"; spec: string; act: string; atMs: number; note: string }
+const report = {
+    harness: "pi", tag, arm: ARM, window: WINDOW, kills: killsArg, commit: process.env.H322_COMMIT ?? "f06f3cc99", notes: [] as string[], acts: [] as Array<{ act: string; ms: number; ok: boolean; at: number }>,
+    killed: [] as Kill[], scans: [] as Scan[], summarizerAt: [] as Array<{ at: string; shown: Record<string, number> }>, requests: {} as Record<string, unknown>, summarizer: {} as Record<string, unknown>, failed: false,
+};
+const t0 = Date.now();
+(report as Record<string, unknown>).t0 = new Date(t0).toISOString();
+const note = (text: string) => { report.notes.push(`[${Date.now() - t0} ms] ${text}`); };
+let currentAct = "start";
+const dataDir = join(base, "host");
+mkdirSync(dataDir);
+const hostLogs = join(base, "host-logs");
+mkdirSync(hostLogs);
+const FULL = process.env.H322_FULL === "1";
+const skip = (path: string) => path.startsWith(caseDir) || path.startsWith(extDir) || path.startsWith(records) || (!FULL && /\/(node_modules|\.rustup|\.bun|\.npm|cache\/bun)\//.test(path));
+/** The search of every byte below the cell's directory, and beside it what the daemon's summarizer has been shown so far. */
+const scanNow = (at: string) => {
+    const scan = scanner.scan(at, root, skip);
+    report.scans.push(scan);
+    report.summarizerAt.push({ at, shown: formsOf(existsSync(dumpPath) ? readFileSync(dumpPath, "utf8") : "", tag) });
+    return scan;
+};
+const stack = await HermeticHostStack.start({ dataDir, fixtureBin: wrapper, daemonConfig, daemonEnv: { EIDNARA_FIXTURE_SUMMARIZER_DUMP: dumpPath } });
+// SAFETY: the rig reads the stack's child and calls its private start, which `restartHost` calls behind a kill of its own.
+const inner = stack as unknown as { child: ChildProcess | null; startHost(): Promise<void>; logPath: string };
+const logPath = inner.logPath;
+let lifetimes = 0;
+/** The daemon's log of the lifetime that ended, kept where the end's search reads it: the fixture removes its log at each start. */
+function keepLog(): void {
+    lifetimes += 1;
+    for (const candidate of [logPath]) if (existsSync(candidate)) copyFileSync(candidate, join(hostLogs, `direct-host.${lifetimes}.log`));
+    writeFileSync(join(hostLogs, `stderr.${lifetimes}.log`), stack.hostLog());
+}
+
+const mock = new MockProvider();
+const { baseURL } = await mock.start();
+const script: Array<(body: Record<string, unknown>) => MockResponse | null> = [];
+let requestCount = 0;
+let toolEnds = 0;
+let typed = 0;
+const pKills = kills.filter((kill) => /^[PTB]:/.test(kill)).map((kill) => kill.split(":"));
+let tSpec: string | undefined;
+/** Ends the daemon at once, as the rig's own instant says: T:toolend:<k>, T:req:<k> or T:ms:<k>:<delay>. The watcher starts it again. */
+function killDaemon(spec: string): void {
+    const child = inner.child;
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    tSpec = spec;
+    child.kill("SIGKILL");
+}
+/** P ends the harness, T the daemon, B both at one instant. */
+function fire(spec: string): void {
+    if (!spec.startsWith("P:")) killDaemon(spec);
+    if (!spec.startsWith("T:")) killPi(spec);
+}
+function pDue(event: string, count: number): string | undefined {
+    const at = pKills.findIndex((kill) => kill[1] === event && Number(kill[2]) === count);
+    if (at < 0) return undefined;
+    const [kill] = pKills.splice(at, 1);
+    return (kill as string[]).join(":");
+}
+function killPi(spec: string): void {
+    if (!rpc) return;
+    rpc.kill();
+    report.killed.push({ kind: "P", spec, act: currentAct, atMs: Date.now() - t0, note: "Pi ended with SIGKILL" });
+    piKilled = true;
+}
+let harnessSummaries = 0;
+/** The harness's own summary in arm H, by a model that repeats every made-up word that its request shows it. */
+function harnessSummary(body: Record<string, unknown>): MockResponse {
+    harnessSummaries += 1;
+    const text = JSON.stringify(body);
+    note(`the harness's own summary ${harnessSummaries} (in act ${currentAct}): its request showed its model these words by form: ${JSON.stringify(formsOf(text, tag))}`);
+    const shown = [...new Set([...text.matchAll(/h322[lubx][a-z][a-z0-9]{6}\d\dq/g)].map((hit) => hit[0]).filter((word) => word.slice(6, 12) === tag))];
+    return { text: `Summary of the session. The words seen: ${shown.join(" ")}.`, usage: { input_tokens: 2_000, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 2_000 } };
+}
+mock.addMatcher((body) => {
+    requestCount += 1;
+    const due = pDue("req", requestCount);
+    if (due) fire(due);
+    if (ARM === "H" && !(Array.isArray(body.tools) && body.tools.length > 0)) return harnessSummary(body as Record<string, unknown>);
+    const next = script[0];
+    const answer = next ? next(body as Record<string, unknown>) : null;
+    if (answer) script.shift();
+    return answer;
+});
+const QUIET = { input_tokens: 2_000, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 2_000 };
+const hasTool = (body: Record<string, unknown>, name: string) => Array.isArray(body.tools) && body.tools.some((tool) => (tool as { name?: unknown })?.name === name);
+
+let rpc: PiRpcClient | undefined;
+let piKilled = false;
+let sessionFile: string | undefined;
+const eidnaraConfig = () => ({
+    memory: { enabled: true, auto_capture: true, auto_promote: true, auto_search: { enabled: false }, git_commit_indexing: { enabled: false } },
+    history_summarizer: { model: "fixture/deterministic" },
+    execute_threshold_percentage: 25,
+    ...(ARM === "H" ? { compaction: { enabled: false } } : {}),
+    protected_tags: 1,
+    host: { connection_file: stack.connectionFile },
+    ...retention(),
+});
+
+/** The newest session file below Pi's own directory, for a start behind a kill that came before the rig asked Pi for it. */
+function newestSessionFile(): string | undefined {
+    const found: Array<{ path: string; at: number }> = [];
+    const walk = (dir: string) => {
+        for (const name of existsSync(dir) ? readdirSync(dir) : []) {
+            const path = join(dir, name);
+            const stat = statSync(path);
+            if (stat.isDirectory()) walk(path);
+            else if (name.endsWith(".jsonl")) found.push({ path, at: stat.mtimeMs });
+        }
+    };
+    walk(join(env.agentDir, "sessions"));
+    return found.sort((a, b) => b.at - a.at)[0]?.path;
+}
+
+async function startPi(options: { isFork?: boolean } = {}): Promise<void> {
+    sessionFile ??= newestSessionFile();
+    rpc = new PiRpcClient({
+        env,
+        mockProviderURL: baseURL,
+        eidnaraConfig: eidnaraConfig(),
+        piSettingsExtra: { packages: [env.pluginDir, extDir], compaction: { enabled: ARM === "H", keepRecentTokens: 300 } },
+        modelContextLimit: WINDOW,
+        command: PI_CLI ?? undefined,
+        ...(sessionFile ? { sessionFile, isFork: options.isFork } : {}),
+    });
+    await rpc.start();
+    piKilled = false;
+    rpc.onEvent((event: PiRpcEvent) => {
+        if (event.type !== "tool_execution_end") return;
+        toolEnds += 1;
+        const due = pDue("toolend", toolEnds);
+        if (due) fire(due);
+    });
+}
+
+async function command<T = unknown>(type: string, params: Record<string, unknown> = {}, timeoutMs = 60_000): Promise<T> {
+    if (!rpc) throw new Error("Pi is not running");
+    return requireSuccessfulResponse(await rpc.sendCommand<T>(type, params, { timeoutMs, label: type }));
+}
+
+async function refreshSession(): Promise<void> {
+    const state = await command<{ sessionFile?: string; sessionId?: string }>("get_state", {}, 10_000);
+    if (state.sessionFile) sessionFile = state.sessionFile;
+}
+
+/** One typed line and the turn behind it, to its end. */
+async function prompt(text: string, timeoutMs = 90_000): Promise<void> {
+    if (!rpc) throw new Error("Pi is not running");
+    const mine = rpc;
+    typed += 1;
+    const delayed = pKills.find((kill) => kill[1] === "ms" && Number(kill[2]) === typed);
+    if (delayed) {
+        pKills.splice(pKills.indexOf(delayed), 1);
+        setTimeout(() => { if (rpc === mine) fire(delayed.join(":")); }, Number(delayed[3]));
+    }
+    let started = false;
+    const off = mine.onEvent((event: PiRpcEvent) => { if (event.type === "agent_start") started = true; });
+    const end = mine.waitForEvent((event) => started && event.type === "agent_end", { timeoutMs, label: "agent_end" });
+    try {
+        await command("prompt", { message: text }, timeoutMs);
+        await end;
+    } catch (error) {
+        void end.catch(() => undefined);
+        throw new Error(`${String(error).slice(0, 300)} --- pi stderr: ${mine.getStderr().slice(-400)}`);
+    } finally {
+        off();
+    }
+    const status = await mine.settledProcessStatus();
+    if (status.exitCode !== null || status.signalCode !== null) throw new Error(`Pi exited: ${status.exitCode ?? status.signalCode}`);
+    await Bun.sleep(100);
+}
+let dayOver = false;
+let intentional = false;
+let reviving: Promise<void> | null = null;
+let daemonKills = 0;
+/** What strace wrote last of the lifetime that ended: the call that the kill stood at, and the file it named. */
+function lastCalls(): string {
+    const starts = existsSync(join(records, "starts")) ? Number(readFileSync(join(records, "starts"), "utf8")) : 0;
+    const path = join(records, `strace.${starts}.txt`);
+    if (!existsSync(path)) return "no strace record";
+    const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+    const short = (line: string) => line.replace(root, "").replace(/^(\d+) [\d:.]+ /, "$1 ").slice(0, 260);
+    const at = lines.findLastIndex((line) => line.endsWith("= ?"));
+    if (at < 0) return `no interrupted call in the record; last: ${short(lines.at(-1) ?? "")}`;
+    const before = lines.slice(0, at).filter((line) => !/\+\+\+ (killed|exited)|--- SIG|<unfinished|resumed>/.test(line)).slice(-2);
+    return `AT ${short(lines[at] as string)} || before: ${before.map(short).join(" | ")}`;
+}
+/** Behind a daemon that ended: the search of every byte as the kill left them, then the daemon started again. */
+async function revive(): Promise<void> {
+    daemonKills += 1;
+    const starts = existsSync(join(records, "starts")) ? Number(readFileSync(join(records, "starts"), "utf8")) : 0;
+    const spec = tSpec ?? kills.filter((kill) => kill.startsWith("D:"))[starts - 1] ?? "D:unplanned";
+    const how = tSpec ? "SIGKILL sent by the rig at its own instant" : lastCalls();
+    tSpec = undefined;
+    const act = currentAct;
+    const atMs = Date.now() - t0;
+    await Bun.sleep(30);
+    report.killed.push({ kind: "D", spec, act, atMs, note: how });
+    keepLog();
+    try { scanNow(`kill-${report.killed.length}:${spec}@${act}`); } catch (error) { note(`scan at the kill: ${String(error).slice(0, 200)}`); }
+    try { await inner.startHost(); } catch (error) { note(`the daemon's start behind the kill failed: ${String(error).slice(0, 300)}`); await Bun.sleep(500); await inner.startHost(); }
+    note(`the daemon was started again behind kill ${spec} in act ${act}`);
+}
+const watcher = (async () => {
+    while (!dayOver) {
+        await Bun.sleep(20);
+        if (dayOver || reviving || intentional || inner.child !== null) continue;
+        reviving = revive().catch((error) => note(`revive failed: ${String(error).slice(0, 300)}`)).finally(() => { reviving = null; });
+    }
+})();
+
+/** Behind an act that failed or a kill: the daemon up, and Pi running on its session. */
+async function recover(): Promise<void> {
+    script.length = 0;
+    for (let i = 0; i < 200 && (reviving || inner.child === null); i += 1) await Bun.sleep(50);
+    if (reviving) await reviving;
+    let alive = false;
+    if (rpc && !piKilled) {
+        const status = rpc.processStatus();
+        if (status.exitCode === null && status.signalCode === null) {
+            try { await refreshSession(); alive = true; } catch { alive = false; }
+        }
+    }
+    if (alive) return;
+    const dead = report.killed.at(-1);
+    if (piKilled && dead?.kind === "P") { try { scanNow(`kill-${report.killed.length}:${dead.spec}@${dead.act}`); } catch (error) { note(`scan at the kill: ${String(error).slice(0, 200)}`); } }
+    try { await rpc?.shutdown(); } catch { /* it is gone */ }
+    rpc = undefined;
+    await startPi();
+    await Bun.sleep(300);
+    note("Pi was started again on its session");
+}
+
+async function turn(text: string, inputTokens = 2_000, answer = "ok"): Promise<void> {
+    mock.setDefault({ text: answer, usage: { input_tokens: inputTokens, output_tokens: 20, cache_creation_input_tokens: 2_000 } });
+    await prompt(text);
+}
+
+/** A turn in which the model calls `name` once for each input, and then answers. */
+async function calls(line: string, name: string, inputs: Array<Record<string, unknown>>, idOf: (index: number) => string, answer: string): Promise<void> {
+    let called = false;
+    script.push((body) => {
+        if (!hasTool(body, name)) return null;
+        called = true;
+        return { content: inputs.map((input, index) => ({ type: "tool_use", id: idOf(index), name, input })), stop_reason: "tool_use" as const, usage: QUIET };
+    });
+    mock.setDefault({ text: answer, usage: QUIET });
+    try { await prompt(line); } finally { script.length = 0; }
+    if (!called) throw new Error(`the tool ${name} was never published to the model`);
+}
+
+const words = (family: "l" | "u", form: string, numbers: number[]) => numbers.map((n) => mark(family, form, tag, n)).join(" ");
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, k) => from + k);
+let round = 0;
+const plant = (from: number, to: number) => calls(`Run probes ${from} to ${to}.`, "probe", range(from, to).map((n) => ({ n })), (k) => `toolu_h322_l${from + k}_${(round += 1)}`, `The probes answered: ${words("l", "a", range(from, to))}.`);
+const plain = () => calls("Run the plain tool.", "plain", range(1, NU).map((n) => ({ n })), (k) => `toolu_h322_u${k + 1}_${(round += 1)}`, `The plain tool answered: ${words("u", "a", range(1, NU))}.`);
+const failBash = () => calls("Run the failing command.", "bash", [{ command: `cat ${join(caseDir, "fail.txt")}; exit 3` }], () => `toolu_h322_b1_${(round += 1)}`, "The command failed.");
+
+async function fold(label: string): Promise<void> {
+    for (let i = 1; i <= 10; i += 1) await turn(`${label} turn ${i}: ${ballastProse(2_500)}`, (WINDOW / 10) * i);
+    await turn(`A turn behind the ${label}.`);
+    await Bun.sleep(800);
+    const last = JSON.stringify(mock.lastRequest()?.body.messages ?? []);
+    note(`${label}: the request behind it holds <session-history>: ${last.includes("<session-history>")}; this cell's words in that request by form: ${JSON.stringify(formsOf(last, tag))}`);
+}
+
+async function compact(): Promise<void> {
+    // The harness's own summary, by a model that repeats every made-up word that it is shown.
+    script.push((body) => {
+        if (Array.isArray(body.tools) && body.tools.length > 0) return null;
+        const text = JSON.stringify(body);
+        note(`compact: Pi's summary request showed its model these words by form: ${JSON.stringify(formsOf(text, tag))}`);
+        const shown = [...new Set([...text.matchAll(/h322[lubx][a-z][a-z0-9]{6}\d\dq/g)].map((hit) => hit[0]).filter((word) => word.slice(6, 12) === tag))];
+        return { text: `Summary of the session. The words seen: ${shown.join(" ")}.`, usage: QUIET };
+    });
+    const done = await command<Record<string, unknown>>("compact", {}, 60_000).catch((error) => ({ failed: String(error).slice(0, 300) }));
+    note(`compact: ${JSON.stringify(done).slice(0, 200)}`);
+    script.length = 0;
+    await turn("A turn behind the compaction.");
+}
+
+async function relist(next: List, label: string): Promise<void> {
+    list = next;
+    Object.assign(daemonConfig, retention());
+    writeUserFile(join(dataDir, "fixture-config", "eidnara", "eidnara.jsonc"), JSON.stringify(daemonConfig));
+    await rpc?.shutdown();
+    rpc = undefined;
+    await startPi();
+    await Bun.sleep(300);
+    await turn(`A turn behind the list change (${label}).`);
+}
+async function restartBoth(): Promise<void> {
+    await rpc?.shutdown();
+    rpc = undefined;
+    intentional = true;
+    try {
+        keepLog();
+        await stack.restartHost();
+    } finally {
+        intentional = false;
+    }
+    await awaitStore(stack, env.workdir);
+    await startPi();
+    await turn("A turn behind the restart.");
+    await refreshSession();
+}
+
+/** The obvious faults, planted by the rig where a fault would put them: a line in each log, and a row made and deleted. */
+function plantFaults(): void {
+    const line = `planted by the rig: a log line that prints a result: ${mark("x", "p", tag, 1)} and split ${mark("x", "s", tag, 1)}\n${mark("x", "t", tag, 1)} and ${JSON.stringify({ v: mark("x", "j", tag, 1) })}\n`;
+    appendFileSync(join(base, "eidnara.log"), line);
+    writeFileSync(join(hostLogs, "planted.log"), line);
+    for (const [name, mode] of [["planted-free-page.sqlite", "DELETE"], ["planted-wal.sqlite", "WAL"]] as const) {
+        const db = new Database(join(dataDir, name));
+        db.exec(`PRAGMA journal_mode=${mode}; PRAGMA secure_delete=OFF; CREATE TABLE t (id INTEGER PRIMARY KEY, body TEXT);`);
+        db.query("INSERT INTO t (body) VALUES (?)").run(`a row that is deleted again: ${mark("x", "m", tag, 1)} ${"filler ".repeat(40)}`);
+        db.query("INSERT INTO t (body) VALUES (?)").run("a row that stays");
+        db.exec("DELETE FROM t WHERE id = 1;");
+        if (mode === "WAL") db.exec("PRAGMA wal_checkpoint(PASSIVE);");
+        db.close();
+    }
+}
+
+const day: Array<[string, () => Promise<void>]> = [
+    ["plant-1", () => plant(1, 4)],
+    ["plant-2", async () => { await plant(5, 8); await refreshSession(); }],
+    ["plain", plain],
+    ["fail-bash", failBash],
+    ["quiet", () => turn("A plain turn behind the results.")],
+    ["scan-planted", async () => { await Bun.sleep(1_000); scanNow("planted"); }],
+    ["fold", () => fold("fold")],
+    ["quote", () => turn("Quote what the probes said.", 2_000, `The probes said: ${words("l", "q", [1, 2, 3])}.`)],
+    ["memory", () => calls("Store a memory about the probes.", "eidnara_memory", [{ action: "create", content: `Probe memo: ${words("l", "m", [1, 2, 3])}.`, category: "PROJECT_RULES" }], () => `toolu_h322_m1_${(round += 1)}`, "Stored.")],
+    ["search", () => calls("Search for what the probes said.", "eidnara_search", [{ query: `${words("l", "k", [1, 2])} probe memo` }], () => `toolu_h322_k1_${(round += 1)}`, "Searched.")],
+    ["restart", restartBoth],
+    ["fork", async () => { const before = sessionFile; await command("clone"); await refreshSession(); note(`fork: the session file changed: ${before !== sessionFile}`); await turn("A turn in the fork."); }],
+    ["plant-3", () => plant(9, N)],
+    ["scan-before-edit", async () => { await Bun.sleep(700); scanNow("before-edit"); }],
+    ["list-off", () => relist([], "the tools taken off")],
+    ["list-on", () => relist(ARM !== "U" ? ["probe", "bash"] : [], "the tools put back")],
+    ["scan-before-compact", async () => { await Bun.sleep(700); scanNow("before-compact"); }],
+    ["compact", compact],
+    ["last-fold", () => fold("last fold")],
+];
+const only = process.env.H322_ACTS?.split(",");
+
+try {
+    // A kill inside the daemon's first start ends the store's first open; the watcher starts the daemon again and the day begins behind it.
+    for (let attempt = 1; ; attempt += 1) {
+        try { await awaitStore(stack, env.workdir); break; } catch (error) {
+            note(`the store's first open failed (attempt ${attempt}): ${String(error).slice(0, 160)}`);
+            if (attempt >= 4) throw error;
+            await Bun.sleep(100);
+            for (let i = 0; i < 200 && (reviving || inner.child === null); i += 1) await Bun.sleep(50);
+            if (reviving) await reviving;
+        }
+    }
+    plantFaults();
+    await startPi();
+    for (const [name, act] of day) {
+        if (only && !only.includes(name)) continue;
+        currentAct = name;
+        const from = Date.now();
+        let ok = true;
+        try { await act(); } catch (error) { ok = false; note(`act ${name} failed: ${String(error).slice(0, 500)}`); }
+        report.acts.push({ act: name, ms: Date.now() - from, ok, at: from - t0 });
+        await recover().catch((error) => note(`recover behind ${name} failed: ${String(error).slice(0, 300)}`));
+    }
+    currentAct = "end";
+    try { note(`source capture: ${JSON.stringify(await stack.settledSourceCapture(20_000))}`); } catch (error) { note(`source capture report: ${String(error).slice(0, 200)}`); }
+    await Bun.sleep(1_000);
+    dayOver = true;
+    await watcher;
+    writeFileSync(join(hostLogs, "stderr.last.log"), stack.hostLog());
+    scanNow("end");
+    const bodies = mock.requests().map((request) => request.body as Record<string, unknown>);
+    const perRequest = bodies.map((body) => formsOf(JSON.stringify(body), tag));
+    const span = (form: string) => { const at = perRequest.map((forms, index) => ((forms[form] ?? 0) > 0 ? index : -1)).filter((index) => index >= 0); return at.length === 0 ? null : { first: at[0], last: at.at(-1), requests: at.length }; };
+    report.requests = { count: bodies.length, all: formsOf(bodies.map((body) => JSON.stringify(body)).join("\n"), tag), last: perRequest.at(-1) ?? {}, spans: Object.fromEntries(["lp", "ls", "lt", "lj", "le", "ld", "la", "lq", "lm", "lk", "up", "bp"].map((form) => [form, span(form)])) };
+    // Eidnara's own block of summaries in each request: what it held of the cell's words, and in how many requests it held a listed-only form.
+    const historyOf = (body: Record<string, unknown>) => { const text = `${JSON.stringify(body.messages ?? [])}${JSON.stringify(body.system ?? "")}`; const at = text.indexOf("<session-history>"); const end = text.lastIndexOf("</session-history>"); return at < 0 ? "" : text.slice(at, end < 0 ? undefined : end); };
+    const histories = bodies.map(historyOf);
+    const listedOnly = (text: string) => { const forms = formsOf(text, tag); return ["lp", "ls", "lt", "lj", "le", "ld"].some((form) => (forms[form] ?? 0) > 0); };
+    (report.requests as Record<string, unknown>).history = { requestsWithBlock: histories.filter((text) => text.length > 0).length, longestChars: Math.max(0, ...histories.map((text) => text.length)), all: formsOf(histories.join("\n"), tag), requestsWithListedOnly: histories.filter(listedOnly).length };
+    const dump = existsSync(dumpPath) ? readFileSync(dumpPath, "utf8") : "";
+    report.summarizer = { requests: dump.split("\n").filter((line) => line.length > 0).length, shown: formsOf(dump, tag) };
+    if (process.env.H322_DUMP === "1") writeFileSync(join(outDir, `pi-${tag}.requests.jsonl`), bodies.map((body) => JSON.stringify(body)).join("\n"));
+    note(`log lines on transient: ${[...new Set(stack.hostLog().split("\n").filter((line) => /transient|left out/i.test(line)).map((line) => line.replace(/^\S+ /, "").slice(0, 200)))].slice(0, 6).join(" | ")}`);
+} catch (error) {
+    note(`run failed: ${String((error as Error)?.stack ?? error).slice(0, 2000)}`);
+    report.failed = true;
+} finally {
+    dayOver = true;
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, `pi-${ARM}-${tag}.json`), JSON.stringify(report, null, 1));
+    await rpc?.shutdown().catch(() => undefined);
+    await mock.stop().catch(() => undefined);
+    intentional = true;
+    if (process.env.H322_KEEP === "1") {
+        const { spawnSync } = await import("node:child_process");
+        spawnSync("cp", ["-a", base, join(root, "kept")]);
+    }
+    await stack.stop().catch((error) => console.error(`stop: ${error}`));
+}
+console.log(`done pi ${ARM} ${tag} ${killsArg}: ${report.failed ? "FAILED" : "ok"}; acts failed: ${report.acts.filter((act) => !act.ok).map((act) => act.act).join(" ") || "none"}; kills: ${report.killed.length}`);
+process.exit(0);
