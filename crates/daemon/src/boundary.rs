@@ -2412,6 +2412,49 @@ mod tests {
         );
     }
 
+    /// A summary takes the message that the user typed last from the forced level on, at a small window and at a large one,
+    /// while the agent still works on it. Below that level each summary ends ahead of the message.
+    #[test]
+    fn a_summary_takes_the_message_typed_last_at_the_forced_level() {
+        // Each word of the text is a token of its own.
+        let tokens = |count: usize| "apple ".repeat(count);
+        let small = vec![
+            text_msg(1, Role::User, "Read the file."),
+            tool_call_msg(2, "read"),
+            tool_result_msg(3, "read", &tokens(1_000)),
+            text_msg(4, Role::Assistant, "It lists apples."),
+            text_msg(5, Role::User, "Now count them, and keep the list in order."),
+            tool_call_msg(6, "count"),
+            tool_result_msg(7, "count", &tokens(1_500)),
+        ];
+        let mut large = vec![text_msg(1, Role::User, "Read each file.")];
+        for call in 0..17 {
+            let arc = format!("read-{call}");
+            large.push(tool_call_msg(2 * call + 2, &arc));
+            large.push(tool_result_msg(2 * call + 3, &arc, &tokens(10_000)));
+        }
+        let cases = [
+            (&small, 20_000.0, 5, 84.0, false),
+            (&small, 20_000.0, 5, 85.0, true),
+            (&small, 20_000.0, 5, 95.0, true),
+            (&large, 200_000.0, 1, 85.0, true),
+        ];
+        for (messages, limit, typed, usage, is_taken) in cases {
+            let mut trigger = TriggerContext::default();
+            trigger.boundary.context_limit = limit;
+            trigger.boundary.usage_percentage = usage;
+            trigger.boundary.usage_input_tokens = limit * usage / 100.0;
+            let decision = check_history_segment_trigger(messages, &trigger);
+            let end = decision.consume_through_ordinal;
+            eprintln!("window {limit}, usage {usage}: typed at {typed}, a summary ends on {end:?}");
+            assert_eq!(
+                end.is_some_and(|end| end >= typed),
+                is_taken,
+                "{limit} {usage}"
+            );
+        }
+    }
+
     #[test]
     fn a_wider_lead_fires_the_proactive_tier_at_lower_usage() {
         // An eligible head past the meaningful floor and under the tail-size bar, so only the proactive tier can fire.

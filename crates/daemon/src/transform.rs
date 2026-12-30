@@ -14728,6 +14728,9 @@ mod surface_census;
 mod must_not_wait;
 
 #[cfg(test)]
+mod latest_words;
+
+#[cfg(test)]
 mod memory_epoch;
 
 #[cfg(test)]
