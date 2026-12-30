@@ -1,13 +1,14 @@
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
+use super::ingest::class_given_by;
 use super::{
     ArtifactDestination, ArtifactEgressFacts, ArtifactEligibility, ArtifactError,
     ArtifactErrorKind, ArtifactHandle, EligibilityDeniedReason, ProviderEgress, is_artifact_digest,
     read_capped,
 };
 use crate::durable_fs::open_regular_nofollow;
-use crate::evidence_holder::held_elsewhere;
+use crate::evidence_holder::holds;
 use crate::{CachedSql, KernelError, KernelStore, ProjectScope, Sensitivity, map_sqlite};
 
 /// What an artifact read answers for an engine error on its metadata, whose corrupt class it notes.
@@ -211,14 +212,14 @@ impl ArtifactFacts<'_> {
         destination: ArtifactDestination,
     ) -> Result<ArtifactEgressFacts, KernelError> {
         match self {
-            Self::OfEveryHolder => egress_facts_tx(tx, digest, destination, None),
-            Self::Of(asker) => egress_facts_tx(tx, digest, destination, Some(asker)),
+            Self::OfEveryHolder => egress_facts_tx(tx, digest, destination, None, false),
+            Self::Of(asker) => egress_facts_tx(tx, digest, destination, Some(asker), false),
             Self::Judged(asker) => {
-                // Rows that allow the bytes to a local reader allow them by any part of the rows and by none, so whose
-                // they are is not read. This is the read behind each memory served, and a holder costs more than the
+                // Rows, live and ended, that allow the bytes to a local reader allow them by any part of the rows and by
+                // none, so whose they are is not read. This is the read behind each memory served, and a holder costs more than the
                 // rest of it.
                 if destination == ArtifactDestination::Local {
-                    let facts = egress_facts_tx(tx, digest, destination, None)?;
+                    let facts = egress_facts_tx(tx, digest, destination, None, true)?;
                     if facts.eligibility == ArtifactEligibility::Allowed {
                         return Ok(ArtifactEgressFacts {
                             stored_class: None,
@@ -226,18 +227,20 @@ impl ArtifactFacts<'_> {
                         });
                     }
                 }
-                egress_facts_tx(tx, digest, destination, Some(asker))
+                egress_facts_tx(tx, digest, destination, Some(asker), false)
             }
         }
     }
 }
 
-/// The facts over the rows that `asker` counts among its own, or with none over every holder's rows.
+/// The facts over the live rows that `asker` counts among its own, or with none over every holder's live rows, with
+/// `ended_too` over the ended ones as well.
 fn egress_facts_tx(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
     destination: ArtifactDestination,
     asker: Option<&ProjectScope>,
+    ended_too: bool,
 ) -> Result<ArtifactEgressFacts, KernelError> {
     let tombstoned = tx
         .query_row_cached(
@@ -264,9 +267,10 @@ fn egress_facts_tx(
         )
         .map_err(map_sqlite)?;
     let mut rows = statement
-        .query(params![digest, tombstoned])
+        .query(params![digest, tombstoned || ended_too])
         .map_err(map_sqlite)?;
     let mut stored_class: Option<(Sensitivity, ProviderEgress)> = None;
+    let mut rests_on_nobodys = false;
     while let Some(row) = rows.next().map_err(map_sqlite)? {
         // A label that is no text, as damage leaves it, reads as the strictest, as an unknown one does.
         let label = |column| -> Result<&str, KernelError> {
@@ -287,15 +291,21 @@ fn egress_facts_tx(
         if stored_class == Some(folded) {
             continue;
         }
-        if let Some(asker) = asker
-            && held_elsewhere(tx, label(0)?, asker)?
-        {
-            continue;
+        if let Some(asker) = asker {
+            let evidence_id: String = row.get(0).map_err(map_sqlite)?;
+            match holds(tx, &evidence_id, asker)? {
+                Some(false) => continue,
+                own => rests_on_nobodys |= own.is_none(),
+            }
         }
         if tombstoned {
             return Ok(told_of_the_purge);
         }
         stored_class = Some(folded);
+    }
+    // A live row of the project's own has the class of its ended references too. One of no readable holder has not.
+    if rests_on_nobodys && let (Some(asker), Some(class)) = (asker, stored_class) {
+        stored_class = Some(class_given_by(tx, asker, digest, class)?);
     }
     Ok(ArtifactEgressFacts {
         eligibility: eligibility_for(stored_class, destination),

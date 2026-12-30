@@ -121,22 +121,94 @@ fn evidence_request(key: &str, domain_id: &str, sensitivity: Sensitivity) -> Art
     }
 }
 
-/// Ingests `payload` as `holder`'s, declared `secret`.
+/// Ingests `payload` as `holder`'s, declared at `sensitivity`.
 fn ingest_evidence_of(
     store: &KernelStore,
     operation_key: &str,
     key: &str,
     payload: &str,
     holder: &ProjectScope,
+    sensitivity: Sensitivity,
 ) {
     let mut intent = intent(operation_key);
     intent.request_digest = format!("{:x}", Sha256::digest(payload));
     let request = ArtifactIngestRequest {
         payload: payload.as_bytes().to_vec(),
         intent,
-        ..evidence_request(key, "domain", Sensitivity::Secret)
+        ..evidence_request(key, "domain", sensitivity)
     };
     store.ingest_artifact_held_by(request, holder).unwrap();
+}
+
+fn seed_record_domain(store: &KernelStore) {
+    store
+        .commit(intent("domain"), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "domain".to_string(),
+                object_id: "domain-object".to_string(),
+                name: "domain".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "domain".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+fn project_term(project: &ProjectScope) -> ScopeTermSpec {
+    ScopeTermSpec {
+        dimension: "project".to_string(),
+        operator: "exact".to_string(),
+        exact_value: Some(project.digest().to_string()),
+        ..ScopeTermSpec::default()
+    }
+}
+
+/// The decision `id` in a scope of `term`, which cites `evidence_id`, and the observation `observation-{id}` of its source.
+fn insert_record(
+    envelope: &mut kernel::Envelope<'_>,
+    id: &str,
+    term: ScopeTermSpec,
+    evidence_id: Option<String>,
+) -> Result<(), KernelError> {
+    envelope.insert_scope(ScopeSpec {
+        scope_id: format!("scope-{id}"),
+        object_id: format!("scope-object-{id}"),
+        domain_id: "domain".to_string(),
+        source_kind: "fixture".to_string(),
+        source_id: format!("scope-{id}"),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+        terms: vec![term],
+    })?;
+    envelope.insert_decision(DecisionSpec {
+        decision_id: format!("decision-{id}"),
+        object_id: id.to_string(),
+        domain_id: "domain".to_string(),
+        proposition_id: None,
+        scope_id: Some(format!("scope-{id}")),
+        anchor_id: None,
+        evidence_id,
+        decision_kind: "memory".to_string(),
+        payload: DecisionPayload {
+            summary: format!("made-up record {id}"),
+            rationale: String::new(),
+        },
+        source_kind: "repo".to_string(),
+        source_id: format!("source-{id}"),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    })?;
+    envelope.insert_admission_observation_for_test(
+        &format!("observation-{id}"),
+        "code_present",
+        "domain",
+        "repo",
+        &format!("source-{id}"),
+        1,
+    )
 }
 
 fn served_ids(store: &KernelStore) -> std::collections::BTreeSet<String> {
@@ -6453,6 +6525,8 @@ fn an_object_admitted_by_a_trigger_serves_no_lower_than_that_trigger_reads_today
 fn a_projects_class_restricts_what_its_record_rests_on_today() {
     for (road, hidden) in [
         ("citation", true),
+        ("citation of a record of two projects", true),
+        ("citation of a damaged row", true),
         ("own trigger", true),
         ("own trigger, left behind", false),
         ("source's trigger", true),
@@ -6460,72 +6534,36 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
         let directory = tempfile::tempdir().unwrap();
         let store = KernelStore::open(directory.path()).unwrap();
         let [ours, theirs] = ["1", "2"].map(|digit| ProjectScope::new(&digit.repeat(64)).unwrap());
-        store
-            .commit(intent("domain"), |envelope| {
-                envelope.insert_domain(DomainSpec {
-                    domain_id: "domain".to_string(),
-                    object_id: "domain-object".to_string(),
-                    name: "domain".to_string(),
-                    source_kind: "fixture".to_string(),
-                    source_id: "domain".to_string(),
-                    source_revision: 1,
-                    sensitivity: Sensitivity::Normal,
-                })?;
-                Ok(String::new())
-            })
-            .unwrap();
+        seed_record_domain(&store);
         for key in ["backing", "calm"] {
             ingest_evidence(&store, key, "domain", Sensitivity::Normal);
         }
+        // Two commits under the project's own key: the row says that the second wrote it, and the registry the first.
+        let normal = Sensitivity::Normal;
+        for (key, payload) in [("damaged", "evidence backing"), ("other", "other evidence")] {
+            let operation = format!("{}:artifact_ingest:{key}", ours.digest());
+            ingest_evidence_of(&store, &operation, key, payload, &ours, normal);
+        }
+        let lay = "UPDATE evidence_meta SET created_commit_seq=(SELECT created_commit_seq FROM evidence_meta
+                   WHERE evidence_id='other-evidence') WHERE evidence_id='damaged-evidence'";
+        let db = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        assert_eq!(db.execute(lay, []), Ok(1));
         let record = |envelope: &mut kernel::Envelope<'_>, id: &str, project: &ProjectScope| {
-            envelope.insert_scope(ScopeSpec {
-                scope_id: format!("scope-{id}"),
-                object_id: format!("scope-object-{id}"),
-                domain_id: "domain".to_string(),
-                source_kind: "fixture".to_string(),
-                source_id: format!("scope-{id}"),
-                source_revision: 1,
-                sensitivity: Sensitivity::Normal,
-                terms: vec![ScopeTermSpec {
-                    dimension: "project".to_string(),
-                    operator: "exact".to_string(),
-                    exact_value: Some(project.digest().to_string()),
-                    ..ScopeTermSpec::default()
-                }],
-            })?;
-            let cited = if road == "citation" {
-                "backing"
-            } else {
-                "calm"
+            let mut term = project_term(project);
+            if road.ends_with("two projects") {
+                term.operator = "set".to_string();
+                term.set_values = Some(vec![project.digest().to_string(), "3".repeat(64)]);
+                term.exact_value = None;
+            }
+            let cited = match road {
+                "citation of a damaged row" => "damaged-evidence",
+                road if road.starts_with("citation") => "backing-evidence",
+                _ => "calm-evidence",
             };
-            envelope.insert_decision(DecisionSpec {
-                decision_id: format!("decision-{id}"),
-                object_id: id.to_string(),
-                domain_id: "domain".to_string(),
-                proposition_id: None,
-                scope_id: Some(format!("scope-{id}")),
-                anchor_id: None,
-                // Where a trigger is all that a record rests on, nothing else has it asked about.
-                evidence_id: (!road.ends_with("trigger")).then(|| format!("{cited}-evidence")),
-                decision_kind: "memory".to_string(),
-                payload: DecisionPayload {
-                    summary: format!("made-up record {id}"),
-                    rationale: String::new(),
-                },
-                source_kind: "repo".to_string(),
-                source_id: format!("source-{id}"),
-                source_revision: 1,
-                sensitivity: Sensitivity::Normal,
-            })?;
+            // Where a trigger is all that a record rests on, nothing else has it asked about.
+            let cited = (!road.ends_with("trigger")).then(|| cited.to_string());
+            insert_record(envelope, id, term, cited)?;
             let observation = format!("observation-{id}");
-            envelope.insert_admission_observation_for_test(
-                &observation,
-                "code_present",
-                "domain",
-                "repo",
-                &format!("source-{id}"),
-                1,
-            )?;
             let mut admitted = subject_request(id, EventKind::CodeObserved);
             if road.starts_with("own trigger") {
                 admitted.event.trigger_object_id = Some(observation);
@@ -6579,6 +6617,7 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
             "ours",
             "evidence backing",
             &ours,
+            Sensitivity::Secret,
         );
         assert_eq!(served(), [true, !hidden], "{road}");
         // At the snapshot ahead of the event the trigger was the latest admission's.
@@ -6607,6 +6646,52 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
             kernel::SurfaceVisibility::Hidden
         };
         assert_eq!(projected, expected, "{road}, projected");
+    }
+}
+
+/// An admission by an observation records the class that the subject's own project has given the bytes behind it, whose
+/// row it need not be. So a later event that names no observation does not serve the record. Where another project gave
+/// the bytes that class, the record is served. It rejects an admission that reads the class of the evidence's row alone.
+#[test]
+fn an_admission_records_the_class_that_its_project_gave_the_observed_bytes() {
+    for declared_by_its_own in [true, false] {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let [ours, theirs] = ["1", "2"].map(|digit| ProjectScope::new(&digit.repeat(64)).unwrap());
+        seed_record_domain(&store);
+        ingest_evidence(&store, "backing", "domain", Sensitivity::Normal);
+        let holder = if declared_by_its_own { &ours } else { &theirs };
+        let key = format!("{}:artifact_ingest:strict", holder.digest());
+        let secret = Sensitivity::Secret;
+        ingest_evidence_of(&store, &key, "strict", "evidence backing", holder, secret);
+        store
+            .commit(intent("record"), |envelope| {
+                insert_record(envelope, "ours", project_term(&ours), None)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        Connection::open(directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .execute("UPDATE observations SET evidence_id='backing-evidence'", [])
+            .unwrap();
+        let mut admitted = subject_request("ours", EventKind::CodeObserved);
+        admitted.event.trigger_object_id = Some("observation-ours".to_string());
+        for (key, event) in [
+            ("admit", admitted),
+            ("stale", subject_request("ours", EventKind::MarkStale)),
+        ] {
+            store
+                .commit(intent(key), |envelope| {
+                    envelope.record_admission(event)?;
+                    Ok(String::new())
+                })
+                .unwrap();
+            assert_eq!(
+                served_ids(&store).contains("ours"),
+                !declared_by_its_own,
+                "{key}"
+            );
+        }
     }
 }
 

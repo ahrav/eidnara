@@ -432,6 +432,7 @@ impl Envelope<'_> {
     /// Each lineage may appear once per envelope, and all calls share [`MAX_DESCRIPTORS_PER_COMMIT`].
     /// Publication replaces a live predecessor atomically and refuses stale revisions, domain changes, and unequal tuples sharing a digest.
     /// A refusal poisons the envelope, so the commit fails even if the caller discards the error.
+    /// At the commit's end each evidence row that a descriptor names is folded with its project's other references to the bytes, which can tighten the project's rows, each live one with a `classify` change.
     pub fn publish_source_descriptors(
         &mut self,
         requests: &[SourceDescriptorRequest<'_>],
@@ -582,7 +583,7 @@ impl Envelope<'_> {
                 Some(replaced)
             }
         };
-        crate::cas::fold_described_evidence(self, request.evidence_id)?;
+        (self.described_evidence).insert(request.evidence_id.to_owned());
         Ok(SourceDescriptorOutcome {
             object_id,
             occurrence_id: encoded.occurrence_id,

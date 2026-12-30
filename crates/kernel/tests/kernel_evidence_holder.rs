@@ -573,15 +573,116 @@ fn a_damaged_row_or_descriptor_names_no_holder() {
         assert_eq!(facts.unwrap().stored_class, class, "{refused}");
     }
 
-    // Nor is the row whose two copies differ settled by the key of either: it governs the project's next reference.
-    let tighten = "UPDATE evidence_meta SET sensitivity_class='secret' WHERE evidence_id='ours'";
-    assert_eq!(db.execute(tighten, []), Ok(1));
-    let next = format!("{}:artifact_ingest:next", neither.digest());
-    let next = store.ingest_artifact_held_by(request(&next, "next"), &neither);
-    next.unwrap();
-    let class = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id='next'";
-    let class: String = db.query_row(class, [], |row| row.get(0)).unwrap();
-    assert_eq!(class, "secret");
+    // Nor does an ingest settle one of them by what is left of it, the key of either copy of a commit, a commit that is
+    // gone, or a descriptor that is not its own: it governs a project's next reference. A publication that names such a
+    // row beside the damaged descriptor commits.
+    db.execute_batch(
+        "UPDATE evidence_meta SET invalidated_commit_seq=NULL;
+         UPDATE evidence_meta SET created_commit_seq=9999 WHERE evidence_id='theirs'",
+    )
+    .unwrap();
+    for (index, damaged) in ["ours", "theirs", "other", "renamed"].iter().enumerate() {
+        let lay =
+            "UPDATE evidence_meta SET sensitivity_class=iif(evidence_id=?1,'secret','normal')";
+        db.execute(lay, [damaged]).unwrap();
+        let project = ProjectScope::new(&format!("{index}").repeat(64)).unwrap();
+        let next = format!("next-{index}");
+        let key = format!("{}:artifact_ingest:{next}", project.digest());
+        let ingested = store.ingest_artifact_held_by(request(&key, &next), &project);
+        ingested.unwrap();
+        let class = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id=?1";
+        let class = |id: &str| -> String { db.query_row(class, [id], |row| row.get(0)).unwrap() };
+        assert_eq!(class(&next), "secret", "{damaged}");
+    }
+    let beside = store.commit(intent("source-descriptor:beside"), |envelope| {
+        describe(envelope, "renamed", "beside", Some("theirs"))
+    });
+    beside.unwrap();
+}
+
+/// A descriptor gives its row a holder at the commit's end, whatever stood while the commit was at work. A row of an
+/// earlier commit that is described ahead of another project's new and stricter row takes nothing of it. Where two
+/// projects' descriptors name one row, it is nobody's and keeps its class, in either order. A row that its writer named
+/// no holder for, and that the same commit describes, has the class of its project's other row. It rejects a fold behind
+/// each descriptor, and one that passes over the rows of its own commit.
+#[test]
+fn a_descriptor_folds_its_row_by_the_holder_that_the_commit_leaves() {
+    let stored = |fixture: &Fixture, id: &str| -> String {
+        let db = Connection::open(fixture.dir.path().join("kernel/kernel.sqlite")).unwrap();
+        let sql = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id=?1";
+        db.query_row(sql, [id], |row| row.get(0)).unwrap()
+    };
+    let classed = |key: &str, id: &str, class| ArtifactIngestRequest {
+        asserted_sensitivity: class,
+        ..request(key, id)
+    };
+    // Each batch: the rows it brings with the holder named for each, and the rows it describes with their scopes.
+    let batch = |fixture: &Fixture,
+                 brings: Vec<(&str, Option<&str>, Sensitivity)>,
+                 describes: &[(&str, &str)]| {
+        let brings = brings.into_iter().map(|(id, holder, class)| {
+            let holder = holder.map(|holder| ProjectScope::new(holder).unwrap());
+            (classed(&format!("source-evidence:{id}"), id, class), holder)
+        });
+        let committed = fixture.store.ingest_exact_artifacts_held_with(
+            intent("source-descriptor:batch"),
+            brings.collect(),
+            None,
+            &mut None,
+            |envelope, _: &[ArtifactHandle]| {
+                for (id, scope) in describes {
+                    describe(envelope, id, &format!("{id}-{scope}"), Some(scope))?;
+                }
+                Ok(String::new())
+            },
+        );
+        committed.unwrap();
+    };
+    let retained = |fixture: &Fixture| {
+        let alone = request("source-evidence:retained", "retained");
+        fixture.store.ingest_artifact(alone).unwrap();
+        assert_eq!(stored(fixture, "retained"), "sensitive");
+    };
+
+    let fixture = Fixture::open();
+    retained(&fixture);
+    let theirs = fixture.theirs.clone();
+    batch(
+        &fixture,
+        vec![("new", Some(&theirs), Sensitivity::Secret)],
+        &[("retained", "ours"), ("new", "theirs")],
+    );
+    assert_eq!(fixture.holder("retained"), Some(fixture.ours.clone()));
+    assert_eq!(stored(&fixture, "retained"), "sensitive");
+    assert_eq!(stored(&fixture, "new"), "secret");
+
+    for scopes in [["ours", "theirs"], ["theirs", "ours"]] {
+        let fixture = Fixture::open();
+        retained(&fixture);
+        let ours = ProjectScope::new(&fixture.ours).unwrap();
+        let key = format!("{}:artifact_ingest:strict", fixture.ours);
+        let strict = classed(&key, "strict", Sensitivity::Secret);
+        fixture
+            .store
+            .ingest_artifact_held_by(strict, &ours)
+            .unwrap();
+        batch(&fixture, vec![], &scopes.map(|scope| ("retained", scope)));
+        assert_eq!(fixture.holder("retained"), None);
+        assert_eq!(stored(&fixture, "retained"), "sensitive", "{scopes:?}");
+    }
+
+    let fixture = Fixture::open();
+    let ours = fixture.ours.clone();
+    batch(
+        &fixture,
+        vec![
+            ("unnamed", None, Sensitivity::Normal),
+            ("named", Some(&ours), Sensitivity::Secret),
+        ],
+        &[("unnamed", "ours"), ("named", "ours")],
+    );
+    assert_eq!(fixture.holder("unnamed"), Some(ours));
+    assert_eq!(stored(&fixture, "unnamed"), "secret");
 }
 
 /// Rows of one batch are read for no project until its descriptors stand, so the batch folds them by the holders that

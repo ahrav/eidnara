@@ -10,7 +10,7 @@
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
@@ -357,6 +357,8 @@ pub struct Envelope<'tx> {
     pub(super) admission_ordinal: usize,
     pub(super) admission_latest: HashMap<AdmissionKey, StoredAdmission>,
     pub(super) descriptor_objects: HashMap<String, String>,
+    /// The evidence that this envelope's descriptors name.
+    pub(super) described_evidence: BTreeSet<String>,
     /// Causality subject to the `claimcauseobj:` row this envelope wrote for it.
     pub(super) causality_objects: HashMap<String, String>,
     /// Capture evidence id to the `localfileobj:` row this envelope wrote for it.
@@ -2107,6 +2109,7 @@ fn commit_prepared_with_writer(
         admission_ordinal: 0,
         admission_latest: HashMap::new(),
         descriptor_objects: HashMap::new(),
+        described_evidence: BTreeSet::new(),
         causality_objects: HashMap::new(),
         local_file_objects: HashMap::new(),
         accepted_decisions: HashMap::new(),
@@ -2118,6 +2121,7 @@ fn commit_prepared_with_writer(
     if let Some(error) = envelope.poisoned {
         return Err(error);
     }
+    crate::cas::fold_described_evidence(&mut envelope)?;
     envelope.check_descriptor_ownership()?;
     envelope.check_causality_ownership()?;
     envelope.check_local_file_ownership()?;
@@ -2887,6 +2891,7 @@ impl<'tx> Preview<'tx> {
                 admission_ordinal: 0,
                 admission_latest: HashMap::new(),
                 descriptor_objects: HashMap::new(),
+                described_evidence: BTreeSet::new(),
                 causality_objects: HashMap::new(),
                 local_file_objects: HashMap::new(),
                 accepted_decisions: HashMap::new(),

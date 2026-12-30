@@ -34,8 +34,7 @@ impl<'a> Asker<'a> {
         }
     }
 
-    async fn call(&self, mut request: Value) -> Value {
-        request["session_id"] = json!(self.session);
+    async fn call(&self, request: Value) -> Value {
         let answer = self.daemon.call(self.route, request).await;
         assert_state(&answer, "available", None);
         answer
@@ -186,6 +185,23 @@ async fn an_ended_reference_governs_the_live_one() {
         let live = citing_decision(index, &format!("evidence-live-{index}"));
         asker.commit(&format!("live-{index}"), live).await;
         assert_eq!(asker.asks(index, &digest).await, governed, "{class:?}");
+
+        // The live row can be one that names no holder, onto which no ingest of the project wrote its class.
+        let payload = format!("made-up bytes of nobody's live row, case {index}");
+        let unnamed = format!("unnamed-{index}");
+        let request = ingest_request(&unnamed, payload.as_bytes(), Sensitivity::Normal);
+        store.ingest_artifact(request).unwrap();
+        let ended = format!("ended-beside-{index}");
+        let digest = asker.ingest(&ended, &payload, class).await;
+        let retired = store.commit(intent(&ended), |envelope| {
+            envelope.retire_evidence(&format!("evidence-object-{ended}"))?;
+            Ok(String::new())
+        });
+        retired.unwrap();
+        let index = index + 2;
+        let live = citing_decision(index, &format!("evidence-{unnamed}"));
+        asker.commit(&unnamed, live).await;
+        assert_eq!(asker.asks(index, &digest).await, governed, "{class:?}");
     }
     daemon.handler.shutdown().await.unwrap();
 }
@@ -209,26 +225,30 @@ async fn a_kept_verdict_is_its_own_projects() {
         let decision = citing_decision(index, &format!("evidence-{key}"));
         asker.commit(key, decision).await;
     }
-    let judged = async |asker: &Asker<'_>, index: i64| {
+    let judged = async |asker: &Asker<'_>, index: i64, destination: &str| {
         let candidate = json!({
             "object_id": format!("decision-object-{index}"),
             "source_revision": index,
             "artifact_digest": digest,
         });
-        let batch = eligibility_request(asker.root, &asker.session, "local", vec![candidate]);
+        let batch = eligibility_request(asker.root, &asker.session, destination, vec![candidate]);
         let answer = asker.call(batch).await;
-        let verdict = answer["verdicts"][0]["verdict"].as_str().unwrap();
-        (verdict.to_owned(), answer["cache_hits"].clone())
+        answer["verdicts"][0]["verdict"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     };
     // Each decision is asked about by its own project first.
     for (index, asked) in [
         (1, [(&ours, "ok"), (&theirs, "wrong_scope")]),
         (2, [(&theirs, "provider_sensitive"), (&ours, "wrong_scope")]),
     ] {
-        for hits in [0, 1] {
-            for (asker, verdict) in asked {
-                let kept = (verdict.to_owned(), json!(hits));
-                assert_eq!(judged(asker, index).await, kept, "{index}");
+        for destination in ["local", "remote"] {
+            for sent in ["first", "again"] {
+                for (asker, verdict) in asked {
+                    let judged = judged(asker, index, destination).await;
+                    assert_eq!(judged, verdict, "{index} to {destination}, {sent}");
+                }
             }
         }
     }
@@ -298,6 +318,89 @@ async fn the_automatic_surface_keeps_a_rule_against_another_holders_reference_an
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// Lays two ways in which a record rests on the evidence `evidence_id`: `decision-3` by its support, and a decision of
+/// its own, in the scope `scope_id`, by the observation that admitted it.
+fn supported_and_observed(store: &kernel::KernelStore, scope_id: &str, evidence_id: &str) {
+    let rests = store.commit(intent("rests"), |envelope| {
+        let event = kernel::DecisionEventSpec {
+            event_kind: "memory_reviewer_support".to_owned(),
+            payload: kernel::DecisionEventPayload {
+                summary: "supported".to_owned(),
+            },
+            evidence_id: Some(evidence_id.to_owned()),
+            recorded_at: 1,
+        };
+        envelope.append_decision_event("decision-3", event)?;
+        let lineage = "verified-lineage";
+        let mut observed = code_observation(10, lineage);
+        observed.evidence_id = Some(evidence_id.to_owned());
+        envelope.insert_observation(observed)?;
+        envelope.insert_decision(store_decision(10, scope_id, lineage))?;
+        envelope.record_admission(admission(
+            "store-decision-object-10",
+            EventKind::CodeObserved,
+            Some("observation-object-10"),
+            (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
+        ))?;
+        Ok(String::new())
+    });
+    rests.unwrap();
+}
+
+/// A record that an earlier build let rest on another project's evidence is governed by that evidence's class too, in
+/// each of the three ways, also where the other project alone makes it stricter later. The project's own reference to
+/// the bytes keeps its class, and a record on that one is served. It rejects a view that passes over a cited row for
+/// being another project's.
+#[tokio::test]
+async fn a_record_that_rests_on_another_projects_evidence_follows_its_class() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.clone();
+    let other_root = daemon._data.path().join("project-b");
+    fs::create_dir_all(&other_root).unwrap();
+    let ours = Asker::open(&daemon, 20, &root, None).await;
+    let theirs = Asker::open(&daemon, 21, &other_root, None).await;
+    let payload = "made-up bytes that both projects hold behind records of one";
+    theirs.ingest("theirs", payload, OPEN).await;
+    ours.ingest("ours", payload, OPEN).await;
+    let own = vec![insert_decision(1), insert_decision(3)];
+    assert_state(&daemon.commit("own", own, vec![]).await, "available", None);
+    ours.commit("control", citing_decision(4, "evidence-ours"))
+        .await;
+    let scope_id = daemon.project_scope_id().await;
+    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    let cite = "UPDATE decisions SET evidence_id='evidence-theirs' WHERE decision_id='decision-1'";
+    assert_eq!(db.execute(cite, []), Ok(1));
+    supported_and_observed(&store, &scope_id, "evidence-theirs");
+    let resting = [
+        "decision-object-1",
+        "decision-object-3",
+        "store-decision-object-10",
+    ];
+    for stricter in [false, true] {
+        if stricter {
+            theirs.ingest("stricter", payload, SECRET_CLASS).await;
+        }
+        let listed = object_ids(&daemon.read("explicit_search", None).await);
+        assert!(
+            listed.contains(&"decision-object-4".to_owned()),
+            "{listed:?}"
+        );
+        for id in resting {
+            let mut by_id = read_request(&root, SESSION, "explicit_search", None);
+            by_id["object_ids"] = json!([id]);
+            let read = object_ids(&daemon.call(daemon.route, by_id).await);
+            let served = [listed.contains(&id.to_owned()), !read.is_empty()];
+            assert_eq!(served, [!stricter; 2], "{id}, {stricter}");
+        }
+    }
+    let class = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id='evidence-ours'";
+    let class: String = db.query_row(class, [], |row| row.get(0)).unwrap();
+    assert_eq!(class, "normal");
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A record is hidden by the class that its own project has given the bytes behind it, also where the evidence that it
 /// rests on is a row which the project's ingest does not write: another project's, which a record of an earlier build can
 /// cite, laid here by hand, or one that names no holder. That holds for each way in which a record rests on evidence: its
@@ -317,39 +420,27 @@ async fn a_projects_class_hides_its_record_of_evidence_that_is_not_its_own() {
     theirs.ingest("theirs", payload, OPEN).await;
     let unnamed = ingest_request("unnamed", payload.as_bytes(), Sensitivity::Normal);
     store.ingest_artifact(unnamed).unwrap();
+    let elsewhere = "made-up bytes that the other project alone made secret";
+    let unnamed = ingest_request("elsewhere", elsewhere.as_bytes(), Sensitivity::Normal);
+    store.ingest_artifact(unnamed).unwrap();
+    theirs
+        .ingest("theirs-secret", elsewhere, SECRET_CLASS)
+        .await;
     let own = (1..=5).map(insert_decision).collect();
     assert_state(&daemon.commit("own", own, vec![]).await, "available", None);
     let scope_id = daemon.project_scope_id().await;
     let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
-    for (index, evidence_id) in [(1, "evidence-theirs"), (2, "evidence-unnamed")] {
+    let cites = [
+        (1, "evidence-theirs"),
+        (2, "evidence-unnamed"),
+        (4, "evidence-elsewhere"),
+    ];
+    for (index, evidence_id) in cites {
         let cite = "UPDATE decisions SET evidence_id=?1 WHERE object_id=?2";
         let object_id = format!("decision-object-{index}");
         assert_eq!(db.execute(cite, [evidence_id, &object_id]).unwrap(), 1);
     }
-    let rests = store.commit(intent("rests"), |envelope| {
-        let event = kernel::DecisionEventSpec {
-            event_kind: "memory_reviewer_support".to_owned(),
-            payload: kernel::DecisionEventPayload {
-                summary: "supported".to_owned(),
-            },
-            evidence_id: Some("evidence-unnamed".to_owned()),
-            recorded_at: 1,
-        };
-        envelope.append_decision_event("decision-3", event)?;
-        let lineage = "verified-lineage";
-        let mut observed = code_observation(10, lineage);
-        observed.evidence_id = Some("evidence-unnamed".to_owned());
-        envelope.insert_observation(observed)?;
-        envelope.insert_decision(store_decision(10, &scope_id, lineage))?;
-        envelope.record_admission(admission(
-            "store-decision-object-10",
-            EventKind::CodeObserved,
-            Some("observation-object-10"),
-            (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
-        ))?;
-        Ok(String::new())
-    });
-    rests.unwrap();
+    supported_and_observed(&store, &scope_id, "evidence-unnamed");
     let served = async || object_ids(&daemon.read("explicit_search", None).await);
     let all = [1, 2, 3, 4, 5].map(|index| format!("decision-object-{index}"));
     let admitted = "store-decision-object-10".to_owned();

@@ -12,6 +12,7 @@ use crate::scope::load_scope_terms;
 use crate::source_descriptor::{SOURCE_DESCRIPTOR_KIND, stored_detail};
 use crate::{CachedSql, Envelope, KernelError, KernelStore, ProjectScope, map_sqlite};
 
+// policy-digest:serving-start
 /// The digest of the project that `key` opens with, as a route's operation key does.
 fn project_of_key(key: &str) -> Option<&str> {
     let (digest, _) = key.split_once(':')?;
@@ -102,6 +103,8 @@ pub(crate) fn holds(
         Err(error) => Err(error),
     }
 }
+
+// policy-digest:serving-end
 
 /// Whether the evidence row `id` is another project's than `project`'s. A row whose holder is not readable is nobody's
 /// elsewhere, since the store can hide it from no project it may belong to.

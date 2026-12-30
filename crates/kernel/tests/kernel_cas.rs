@@ -760,6 +760,37 @@ fn a_purge_is_told_by_no_reference_whose_address_was_overwritten() {
     assert_eq!(read_by(&store, &x, &handle), NOBODYS);
 }
 
+/// What a reference gave the project's other references to the bytes while it counted stays with them once its address
+/// is overwritten, on either axis. It rejects an overwrite that gives the rows beside it their own classes back.
+#[test]
+fn an_overwritten_reference_leaves_its_class_on_the_references_beside_it() {
+    let both = (Sensitivity::Secret, ProviderEgress::LocalOnly);
+    for class in [LOCAL_ONLY, both] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let [w, _, _] = three_projects();
+        let bytes = b"made-up bytes beside an overwritten reference";
+        hold(&store, &w, "first", bytes, class);
+        let handle = hold(&store, &w, "beside", bytes, OPEN);
+        retire(&store, "evidence-object-first");
+        let forgot = forget(&store, "forget", "evidence-object-first");
+        assert_eq!(forgot, Ok(true));
+        let [local, remote, _] = read_by(&store, &w, &handle);
+        let denied = ArtifactEligibility::Denied;
+        let expected = if class == both {
+            [denied(EligibilityDeniedReason::Secret); 2]
+        } else {
+            let restricted = denied(EligibilityDeniedReason::ProviderRestricted);
+            [ArtifactEligibility::Allowed, restricted]
+        };
+        assert_eq!(
+            [local, remote],
+            expected.map(|verdict| (verdict, Some(class)))
+        );
+    }
+}
+
 /// A class that is no text, as damage leaves one, is the strictest to the project whose row carries it, live or behind
 /// a purge, and nothing to another. It rejects a read that decodes a row's class as text ahead of the holder.
 #[test]
@@ -801,8 +832,8 @@ fn a_damaged_class_is_the_strictest_to_its_holder_and_nothing_to_another() {
 #[test]
 fn a_damaged_class_governs_its_holders_next_reference_alone() {
     for (column, strictest) in [
-        ("sensitivity_class", ("secret", "remote_allowed")),
-        ("provider_egress_class", ("normal", "local_only")),
+        ("sensitivity_class", SECRET_CLASS),
+        ("provider_egress_class", LOCAL_ONLY),
     ] {
         let root = tempfile::tempdir().unwrap();
         let store = KernelStore::open(root.path()).unwrap();
@@ -813,19 +844,70 @@ fn a_damaged_class_governs_its_holders_next_reference_alone() {
         let db = Connection::open(root.path().join("kernel.sqlite")).unwrap();
         let lay = format!("UPDATE evidence_meta SET {column}=CAST(x'ff' AS TEXT)");
         assert_eq!(db.execute(&lay, []).unwrap(), 1);
-        for (holder, key, class) in [
-            (&w, "w", ("normal", "remote_allowed")),
-            (&x, "x-next", strictest),
-        ] {
+        for (holder, key, class) in [(&w, "w", OPEN), (&x, "x-next", strictest)] {
             hold(&store, holder, key, bytes, OPEN);
-            let sql = "SELECT sensitivity_class,provider_egress_class FROM evidence_meta WHERE object_id=?1";
-            let read = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
-            let stored: (String, String) = db
-                .query_row(sql, [format!("evidence-object-{key}")], read)
-                .unwrap();
-            assert_eq!((&*stored.0, &*stored.1), class, "{column}, {key}");
+            assert_eq!(class_of(root.path(), key), stored(class), "{column}, {key}");
         }
     }
+}
+
+/// A project's ended reference that was the stricter, on either axis, governs what it reads where the one live row of the
+/// bytes names no holder: that row was not written by the project's ingest. Another project reads the row's own class. It
+/// rejects a reader that rests on live rows alone.
+#[test]
+fn an_ended_reference_governs_a_live_row_of_no_readable_holder() {
+    for class in [SECRET_CLASS, LOCAL_ONLY] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let [w, x, _] = three_projects();
+        let bytes = b"made-up bytes behind an ended reference";
+        let handle = store.ingest_artifact(request("unnamed", bytes.to_vec()));
+        let handle = handle.unwrap();
+        hold(&store, &w, "w", bytes, class);
+        let governed = read_by(&store, &w, &handle);
+        retire(&store, "evidence-object-w");
+        assert_eq!(class_of(root.path(), "unnamed"), stored(OPEN));
+        let open = (ArtifactEligibility::Allowed, Some(OPEN));
+        assert_eq!(read_by(&store, &x, &handle), [open; 3]);
+        let behind_it = read_by(&store, &w, &handle);
+        assert_eq!(behind_it, governed);
+        assert_eq!(behind_it[0].1, Some(class));
+        assert_ne!(behind_it[1].0, ArtifactEligibility::Allowed);
+    }
+}
+
+/// A repeat with a stricter class stands for the row of its own holder: with another project as its holder it is refused
+/// and writes nothing. Sent again with no holder it tightens every row, also where an equal class was committed for one
+/// holder's rows before, and where a looser row came behind that. It rejects a receipt that answers for rows it never
+/// tightened.
+#[test]
+fn a_repeat_tightens_the_rows_it_is_asked_about() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, y] = three_projects();
+    let bytes = b"made-up bytes of a repeated request";
+    hold(&store, &w, "w", bytes, OPEN);
+    hold(&store, &x, "x", bytes, OPEN);
+    let repeat = declared(&w, "w", bytes, SECRET_CLASS);
+    let tip = store.tip().unwrap();
+    let of_another = store.ingest_artifact_held_by(repeat.clone(), &x);
+    assert_eq!(
+        of_another.unwrap_err().kind(),
+        ArtifactErrorKind::ReferenceCommit
+    );
+    assert_eq!(store.tip().unwrap(), tip);
+    store.ingest_artifact_held_by(repeat.clone(), &w).unwrap();
+    let classes =
+        |keys: &[&str]| -> Vec<_> { keys.iter().map(|key| class_of(root.path(), key)).collect() };
+    assert_eq!(classes(&["w", "x"]), [stored(SECRET_CLASS), stored(OPEN)]);
+    store.ingest_artifact(repeat.clone()).unwrap();
+    assert_eq!(classes(&["w", "x"]), vec![stored(SECRET_CLASS); 2]);
+    hold(&store, &y, "y", bytes, OPEN);
+    assert_eq!(class_of(root.path(), "y"), stored(OPEN));
+    store.ingest_artifact(repeat).unwrap();
+    assert_eq!(class_of(root.path(), "y"), stored(SECRET_CLASS));
 }
 
 /// A project whose every reference has ended reads what it reads of bytes nobody holds, whatever the live reference of
@@ -910,6 +992,7 @@ fn a_reference_with_no_readable_holder_is_read_by_every_project() {
     let store = KernelStore::open(root.path()).unwrap();
     seed_domain(&store);
     let [w, x, y] = three_projects();
+    let none_of_its_own = ProjectScope::new(&"9".repeat(64)).unwrap();
     let mut unnamed = request("unnamed", b"made-up bytes of no named holder".to_vec());
     unnamed.asserted_sensitivity = Sensitivity::Sensitive;
     let handle = store.ingest_artifact(unnamed).unwrap();
@@ -937,7 +1020,7 @@ fn a_reference_with_no_readable_holder_is_read_by_every_project() {
     hold(&store, &x, "stricter", bytes, SECRET_CLASS);
     assert_eq!(class_of(root.path(), "unnamed"), stored(kept));
     purge(&store, &handle);
-    for project in [&w, &x] {
+    for project in [&w, &x, &none_of_its_own] {
         assert_eq!(read_by(&store, project, &handle), TOMBSTONED);
     }
 }
@@ -2703,7 +2786,8 @@ fn a_classification_tightening_reaches_the_outbox_for_every_row_it_changes() {
         connection.query_row(sql, [key], |row| row.get(0)).unwrap()
     };
     let classified = format!("classify:{}:secret:remote_allowed", first.digest);
-    assert_eq!(result("%#classify:secret:remote_allowed"), classified);
+    let key = "%#classify:secret:remote_allowed:evidence-object-first";
+    assert_eq!(result(key), classified);
     store
         .mark_outbox_published_through(classify[0].outbox_position, 2)
         .unwrap();
@@ -2900,8 +2984,8 @@ fn a_caller_cannot_reach_the_classification_receipt_namespace() {
     // occupies nothing the tightening consults.
     let mut lookalike = first.intent.clone();
     lookalike.operation_key = format!(
-        "{}#{}#classify:secret:remote_allowed",
-        first.intent.producer, first.intent.operation_key
+        "{}#{}#classify:secret:remote_allowed:{}",
+        first.intent.producer, first.intent.operation_key, first.object_id
     );
     let expected_result = format!("classify:{}:secret:remote_allowed", handle.digest);
     store.commit(lookalike, |_| Ok(expected_result)).unwrap();

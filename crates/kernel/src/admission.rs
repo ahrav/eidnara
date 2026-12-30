@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "b349d34d350fdf094d8c43fedad1b91ec84f03bb10944d94c7656e0a645eb5cf";
+    "54330a6d29a75f84964b7babe1679e26c55dd7543645184f8b3bf9fc5b08f2df";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -2960,11 +2960,19 @@ fn validate_trigger(
             // The trigger's class is the stricter of the observation's own and
             // its backing evidence's: an observation recorded as normal over
             // secret evidence cannot admit content below the material that
-            // supports it.
-            let classes: Option<(String, Option<String>)> = envelope
+            // supports it. That is the class, too, that the subject's own
+            // project has given the evidence's bytes, whose row it may not be.
+            let subject = match &facts.subject {
+                AdmissionKey::Object(object_id) => Some(object_id),
+                AdmissionKey::Candidate(_) | AdmissionKey::Lineage { .. } => None,
+            };
+            let classes: Option<[Option<String>; 4]> = envelope
                 .tx
                 .query_row_cached(
-                    "SELECT observed.sensitivity_class,backing.sensitivity_class
+                    "SELECT observed.sensitivity_class,backing.sensitivity_class,
+                            backing.artifact_digest,(
+                                SELECT p.exact_value FROM decisions s JOIN scope_term p USING(scope_id)
+                                WHERE s.object_id=?6 AND p.dimension='project')
                      FROM object_registry o
                      JOIN observations observed ON observed.object_id=o.object_id
                      LEFT JOIN evidence_meta backing
@@ -2988,21 +2996,30 @@ fn validate_trigger(
                         expected,
                         facts.source_kind,
                         facts.source_id,
-                        facts.source_revision
+                        facts.source_revision,
+                        subject
                     ],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?]),
                 )
                 .optional()
                 .map_err(map_sqlite)?;
             match classes {
-                Some((observed, backing)) => {
+                Some([Some(observed), backing, digest, project]) => {
                     let mut sensitivity = sensitivity_from_ledger(&observed)?;
+                    if let (Some(digest), Some(Ok(project))) = (
+                        digest,
+                        project.map(|project| crate::ProjectScope::new(&project)),
+                    ) {
+                        let class = (sensitivity, crate::ProviderEgress::LocalOnly);
+                        (sensitivity, _) =
+                            super::cas::class_given_by(envelope.tx, &project, &digest, class)?;
+                    }
                     if let Some(backing) = backing {
                         sensitivity = sensitivity.restrictive(sensitivity_from_ledger(&backing)?);
                     }
                     Ok(Some(Some(sensitivity)))
                 }
-                None => Ok(None),
+                _ => Ok(None),
             }
         }
         // No writer records a passing artifact for an enforcement event, and a
@@ -5422,15 +5439,18 @@ fn fold_given(tx: &Transaction<'_>, at: i64, drafts: &mut [Draft]) -> Result<(),
              UNION ALL {lineage}"
         );
         format!(
-            "SELECT i.key,p.exact_value,e.artifact_digest,e.evidence_id IN ({shared}) IS TRUE
+            "SELECT i.key,COALESCE(p.exact_value,m.value),e.artifact_digest,e.evidence_id IN ({shared}) IS TRUE,
+                    iif(r.object_id IS NULL,NULL,c.operation_key)
              FROM json_each(?1) i CROSS JOIN object_registry o ON o.object_id=i.value
              LEFT JOIN decisions d ON d.object_id=i.value
              LEFT JOIN observations b ON b.object_id=i.value
              CROSS JOIN scope_term p ON p.scope_id=COALESCE(d.scope_id,b.scope_id)
-                AND p.dimension='project' AND p.operator='exact'
+                AND p.dimension='project' AND p.operator IN ('exact','set')
+             LEFT JOIN json_each(CAST(p.set_values AS TEXT)) m ON p.operator='set'
              CROSS JOIN evidence_meta e ON e.evidence_id IN ({shared} UNION ALL {own})
-             CROSS JOIN commit_log c ON c.commit_seq=e.created_commit_seq
-                AND substr(c.operation_key,1,65)<>p.exact_value||':'"
+             LEFT JOIN commit_log c ON c.commit_seq=e.created_commit_seq
+             LEFT JOIN object_registry r
+                ON r.object_id=e.object_id AND r.created_commit_seq=e.created_commit_seq"
         )
     });
     // One entry for each draft, empty where it rests on nothing or is served nowhere.
@@ -5446,14 +5466,18 @@ fn fold_given(tx: &Transaction<'_>, at: i64, drafts: &mut [Draft]) -> Result<(),
     let cited = statement.query_map(params![named, at], |row| row.try_into());
     let mut given = HashMap::new();
     for row in cited.map_err(map_sqlite)? {
-        let (draft, project, digest, shared): (u32, String, String, bool) =
+        let (draft, project, digest, shared, key): (u32, String, String, bool, Option<String>) =
             row.map_err(map_sqlite)?;
         let Ok(holder) = crate::ProjectScope::new(&project) else {
             continue;
         };
+        if key.is_some_and(|key| crate::evidence_holder::key_names(&key, &holder) == Some(true)) {
+            continue;
+        }
         let bytes = (project, digest);
         if !given.contains_key(&bytes) {
-            let class = super::cas::sensitivity_given_by(tx, &holder, &bytes.1)?;
+            let open = (Sensitivity::Normal, crate::ProviderEgress::LocalOnly);
+            let (class, _) = super::cas::class_given_by(tx, &holder, &bytes.1, open)?;
             given.insert(bytes.clone(), class);
         }
         let latest = &mut drafts[draft as usize].latest;
@@ -7905,12 +7929,20 @@ mod tests {
         ));
         // How persisted rows are interpreted for serving decides what a binary
         // claiming this revision will show for the same ledger.
-        for serving in sections(
-            source,
-            "// policy-digest:serving-start",
-            "// policy-digest:serving-end",
-        ) {
-            policy.push_str(serving);
+        // So is which rows of evidence give a served record its project's class.
+        let [holders, folds] = [
+            include_str!("evidence_holder.rs"),
+            include_str!("cas/ingest.rs"),
+        ]
+        .map(|source| source.replace("\r\n", "\n"));
+        for source in [source, &holders, &folds] {
+            for serving in sections(
+                source,
+                "// policy-digest:serving-start",
+                "// policy-digest:serving-end",
+            ) {
+                policy.push_str(serving);
+            }
         }
         let digest = format!("{:x}", Sha256::digest(policy));
         assert_eq!(POLICY_REVISION, 1);
