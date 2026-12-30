@@ -97,7 +97,9 @@ export const COMPARE_FLAGS = {
     workflow: needed("a workflow file"),
     inputs: needed("a file of the fixed inputs time, permissions, model and budget"),
     labels: needed("a labels file"),
-    out: needed("a directory that is missing or empty"),
+    out: needed(
+        "a directory that is missing or empty; its path stands in each arm's working directory",
+    ),
     means: { values: `names joined by commas, of ${MEANS.join(", ")}`, fallback: MEANS.join() },
     thresholds: optional("a thresholds file", "no verdicts"),
     kind: optional(KINDS, "a trial"),

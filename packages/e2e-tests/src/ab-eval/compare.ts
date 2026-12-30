@@ -673,6 +673,8 @@ export interface ArmReport {
     harness: string;
     age: Age;
     means: Means;
+    /** The arm's directory under `arms/`. */
+    place: string;
     /** How many tasks got no answer. */
     unanswered: number;
     /** Each of those tasks with the reason that its record holds. */
@@ -814,6 +816,11 @@ export function livedRun(
 
 const DRIVEN = { "pi-rpc": "pi", "opencode-serve": "opencode", command: "command" } as const;
 
+/** The directory of an arm under `arms/`: the harness's place in the run and eight hex digits of the arm's name. */
+export function armPlace(harness: number, name: string): string {
+    return `${harness}-${sha256(name).slice(0, 8)}`;
+}
+
 /** The arm of a means in the harness of a file. Its gateways forward the daemon's calls as they come. */
 export function armOf({ driver }: HarnessFile, memory: Means, name: string): ArmSpec {
     return { name, harness: DRIVEN[driver], memory, stripClosureTemperature: false };
@@ -847,8 +854,10 @@ async function runArm(
     const { harness, age } = cell;
     const project = workflow.projects[age];
     const name = `${harness.name}-${age}-${means}`;
-    // The path of a daemon's data root, which stands below, has a limit, so the harness's place stands for its name.
-    const place = `${harnesses.indexOf(harness)}-${age}-${means}`;
+    // The path of a daemon's data root, which stands below, has a limit, and a harness prints its working directory into
+    // its requests: the place is as long in bytes for each arm of a harness and names neither its age nor its means.
+    // Its count of tokens can differ by a few for each arm.
+    const place = armPlace(harnesses.indexOf(harness), name);
     const root = armRoot(join(dir, "arms"), place);
     const workdir = join(root, "work");
     mkdirSync(workdir);
@@ -909,6 +918,7 @@ async function runArm(
         harness: harness.name,
         age,
         means,
+        place,
         unanswered: unanswered.length,
         failures: unanswered.map(({ task, stages: { final_action: end } }) =>
             `${task}: ${"unseen" in end ? end.unseen : "an empty answer"}`.replace(/\s+/g, " "),
@@ -964,10 +974,12 @@ export const binaryDigest = (path: string): BinaryDigest => ({
 });
 
 /**
- * The longest run directory of an arm with Eidnara. The daemon's fixture, whose control socket stands in its data root,
- * takes a root of 82 bytes, and `/arms/0-fresh-eidnara_off/host-data` is the longest one below a run's directory.
+ * The longest run directory of a run whose last harness with Eidnara stands at `harness`. The daemon's fixture, whose
+ * control socket stands in its data root, takes a root of 82 bytes, and that of an arm stands at
+ * `/arms/0-0a1b2c3d/host-data` below a run's directory, with the harness's place where the first 0 is.
  */
-const MAX_DIR_BYTES = 47;
+const maxDirBytes = (harness: number) =>
+    82 - Buffer.byteLength(`/arms/${armPlace(harness, "")}/host-data`);
 
 /**
  * The caller's values as they stand at the start, held to what the forms of the run's files can state. A run of record
@@ -990,9 +1002,13 @@ export function taken(given: Comparison): Comparison {
         throw new Error("a run of record has the sandbox and the production search route");
     if (given.sandbox) checkRunRoot(given.dir, keepOf(comparison));
     const bytes = Buffer.byteLength(realDirectory(given.dir));
-    if (bytes > MAX_DIR_BYTES && specsOf(comparison).some(runsEidnara))
+    const last = harnesses
+        .map((harness) => meansOf(comparison, harness).some((memory) => runsEidnara({ memory })))
+        .lastIndexOf(true);
+    const room = maxDirBytes(last);
+    if (last >= 0 && bytes > room)
         throw new Error(
-            `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${MAX_DIR_BYTES}. Nothing was started.`,
+            `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${room}. Nothing was started.`,
         );
     return comparison;
 }

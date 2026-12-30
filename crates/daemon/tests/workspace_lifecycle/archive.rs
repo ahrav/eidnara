@@ -24,7 +24,7 @@ use super::support::kernel_daemon::{
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
-const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it\n";
+const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it\n";
 const RESTORED: &str = "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive\n";
 const OPEN: &str = "{\"state\":\"open\"}\n";
 const SUBJECT: &str = "workspace-a";
@@ -716,7 +716,7 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     assert_eq!(shown().await, "archived");
     let tip = daemon.tip();
     let mark = json!({"op": "disposition", "object_id": "note", "event": "mark_stale"});
-    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark]);
+    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark.clone()]);
     preview["preview"] = json!(true);
     let refused = daemon.call(preview).await;
     assert_eq!(
@@ -727,6 +727,7 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     for (key, operation) in [
         ("late", insert("late", "late")),
         ("retire", retire_decision("note")),
+        ("stale", mark),
     ] {
         let refused = daemon.commit(key, vec![operation]).await;
         assert_eq!(state_reason(&refused), Some("admission_policy"), "{key}");
