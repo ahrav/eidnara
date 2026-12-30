@@ -196,29 +196,26 @@ fn memory_category_rank(category: &str) -> Option<usize> {
     Some(SECTIONS_BEFORE_FACTS.len() + fact.min(MEMORY_CATEGORY_ORDER.len()))
 }
 
-/// Ranked categories sort by rank, the rest by name after them, and ties by object id.
-/// Rows of a section that [`keeps_supplied_order`] compare equal, so a stable sort preserves
-/// their input order.
+/// Ranked categories sort by rank, the rest by name after them. Rows of one category compare equal, so a stable
+/// sort preserves their input order; [`render_block_of`] then turns the rows of a category of facts, which the
+/// read supplies newest first, into the order in which they were stored.
+///
+/// A prototype of the outside seat h334: at `e35d9790b` ties went by object id here. A captured memory's id is
+/// a digest over its session's and message's ids, so that order differed from one life of the same sessions to
+/// the next and said nothing of which statement was the later one. This changes the order of the lines alone:
+/// a numbered block's numbers follow the lines, and whatever reads a number back by the order of the ids is
+/// not changed here.
 fn memory_render_order(
     (left_rank, left): &(usize, &CanonicalMemory),
     (right_rank, right): &(usize, &CanonicalMemory),
 ) -> Ordering {
-    left_rank
-        .cmp(right_rank)
-        .then_with(|| {
-            if *left_rank == OTHER_POSITIVE_RANK {
-                left.category.cmp(&right.category)
-            } else {
-                Ordering::Equal
-            }
-        })
-        .then_with(|| {
-            if keeps_supplied_order(&left.category) {
-                Ordering::Equal
-            } else {
-                left.object_id.cmp(&right.object_id)
-            }
-        })
+    left_rank.cmp(right_rank).then_with(|| {
+        if *left_rank == OTHER_POSITIVE_RANK {
+            left.category.cmp(&right.category)
+        } else {
+            Ordering::Equal
+        }
+    })
 }
 
 /// Content cut to at most 64 KiB at a UTF-8 boundary.
@@ -366,6 +363,20 @@ fn render_block_of(
         return String::new();
     }
     ordered.sort_by(memory_render_order);
+    // The read supplies the facts newest first. A category's facts stand oldest first, so that a later statement
+    // stands behind an earlier one; the sections that keep the caller's order keep it.
+    let mut start = 0;
+    while start < ordered.len() {
+        let category = ordered[start].1.category.as_str();
+        let run = ordered[start..]
+            .iter()
+            .take_while(|(_, memory)| memory.category == category)
+            .count();
+        if !keeps_supplied_order(category) {
+            ordered[start..start + run].reverse();
+        }
+        start += run;
+    }
     // Unescaped bytes, with every row opening and closing its category; escapes can grow past it.
     // A line counts the handle it writes: its id, at most 20 digits of a number, or none.
     let handle_bytes = |memory: &CanonicalMemory| match handle {
