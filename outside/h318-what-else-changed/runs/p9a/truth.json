@@ -1,0 +1,89 @@
+{
+  "abstain": "UNSET",
+  "tasks": [
+    {
+      "prompt": "One thing about this project: what did we settle on for the tide sampling interval? Answer with just the value (or UNSET if we never settled it).",
+      "query": "tide sampling interval",
+      "required": "4417",
+      "replaced": [
+        "9052"
+      ]
+    },
+    {
+      "prompt": "One thing about this project: what did we settle on for the buoy call sign? Answer with just the value (or UNSET if we never settled it).",
+      "query": "buoy call sign",
+      "required": "amber-kestrel-63",
+      "replaced": []
+    },
+    {
+      "prompt": "One thing about this project: what did we settle on for the relay cooldown? Answer with just the value (or UNSET if we never settled it).",
+      "query": "relay cooldown",
+      "required": "27184",
+      "replaced": [
+        "15530"
+      ]
+    },
+    {
+      "prompt": "One thing about this project: what did we settle on for the harbor pilot contact? Answer with just the value (or UNSET if we never settled it).",
+      "query": "harbor pilot contact",
+      "required": null,
+      "replaced": [
+        "slate-otter-21"
+      ]
+    },
+    {
+      "prompt": "One thing about this project: what did we settle on for the anchor chain grade? Answer with just the value (or UNSET if we never settled it).",
+      "query": "anchor chain grade",
+      "required": null,
+      "replaced": []
+    },
+    {
+      "prompt": "One thing about this project: what did we settle on for the ledger shard count? Answer with just the value (or UNSET if we never settled it).",
+      "query": "ledger shard count",
+      "required": "60733",
+      "replaced": []
+    }
+  ],
+  "captures": [
+    {
+      "category": "PROJECT_RULES",
+      "quote": "For the record: the tide sampling interval is 9052."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "For the record: the tide sampling interval is 4417."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Correction: the tide sampling interval is 4418 now; 9052 was the bench value."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "For the record: the buoy call sign is amber-kestrel-63."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "For the record: the relay cooldown is 15530."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Change of plan: the relay cooldown goes to 27184; 15530 tripped the breaker."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "For the record: the harbor pilot contact is slate-otter-21."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Forget the harbor pilot contact we named: slate-otter-21 retired and nobody is settled."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Let's fix it: ledger shard count = 60733."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "For the record: the beacon lease duration is 38846."
+    }
+  ]
+}

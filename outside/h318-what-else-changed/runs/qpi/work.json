@@ -1,0 +1,818 @@
+[
+  {
+    "harness": "h318-invented-pi",
+    "age": "fresh",
+    "means": "none",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 12719,
+        "estimatedInputTokens": 5300,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 2,
+        "requestBytes": 14432,
+        "estimatedInputTokens": 6014,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 7515,
+        "estimatedInputTokens": 3131,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 7661,
+        "estimatedInputTokens": 3192,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 7796,
+        "estimatedInputTokens": 3248,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 7963,
+        "estimatedInputTokens": 3318,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 8113,
+        "estimatedInputTokens": 3380,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 8291,
+        "estimatedInputTokens": 3455,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 8433,
+        "estimatedInputTokens": 3514,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 12719,
+        "estimatedInputTokens": 5300,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 7073,
+        "estimatedInputTokens": 2947,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-pi",
+    "age": "fresh",
+    "means": "keyed",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 14491,
+        "estimatedInputTokens": 6038,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 2,
+        "requestBytes": 16204,
+        "estimatedInputTokens": 6752,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 8401,
+        "estimatedInputTokens": 3500,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 8547,
+        "estimatedInputTokens": 3561,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 8682,
+        "estimatedInputTokens": 3618,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 8849,
+        "estimatedInputTokens": 3687,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 8999,
+        "estimatedInputTokens": 3750,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 9177,
+        "estimatedInputTokens": 3824,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 9319,
+        "estimatedInputTokens": 3883,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 14491,
+        "estimatedInputTokens": 6038,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 7959,
+        "estimatedInputTokens": 3316,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-pi",
+    "age": "fresh",
+    "means": "eidnara",
+    "unanswered": 0,
+    "stored": true,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 37191,
+        "estimatedInputTokens": 15496,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:1",
+        "requests": 2,
+        "requestBytes": 38940,
+        "estimatedInputTokens": 16225,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 19784,
+        "estimatedInputTokens": 8243,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 19942,
+        "estimatedInputTokens": 8309,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 20091,
+        "estimatedInputTokens": 8371,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 20272,
+        "estimatedInputTokens": 8447,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 20436,
+        "estimatedInputTokens": 8515,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 20628,
+        "estimatedInputTokens": 8595,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 20784,
+        "estimatedInputTokens": 8660,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 41639,
+        "estimatedInputTokens": 17350,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 21548,
+        "estimatedInputTokens": 8978,
+        "productCalls": 1
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-pi",
+    "age": "fresh",
+    "means": "eidnara_off",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 37191,
+        "estimatedInputTokens": 15496,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 2,
+        "requestBytes": 38940,
+        "estimatedInputTokens": 16225,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 19784,
+        "estimatedInputTokens": 8243,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 19942,
+        "estimatedInputTokens": 8309,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 20091,
+        "estimatedInputTokens": 8371,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 20272,
+        "estimatedInputTokens": 8447,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 20436,
+        "estimatedInputTokens": 8515,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 20628,
+        "estimatedInputTokens": 8595,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 20784,
+        "estimatedInputTokens": 8660,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 37191,
+        "estimatedInputTokens": 15496,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 19324,
+        "estimatedInputTokens": 8052,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-pi",
+    "age": "aged",
+    "means": "none",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 11859,
+        "estimatedInputTokens": 4941,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 6243,
+        "estimatedInputTokens": 2601,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 12719,
+        "estimatedInputTokens": 5300,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 2,
+        "requestBytes": 14432,
+        "estimatedInputTokens": 6014,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 7541,
+        "estimatedInputTokens": 3142,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 7687,
+        "estimatedInputTokens": 3203,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 7822,
+        "estimatedInputTokens": 3259,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 7989,
+        "estimatedInputTokens": 3329,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 8139,
+        "estimatedInputTokens": 3391,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 8317,
+        "estimatedInputTokens": 3465,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 8459,
+        "estimatedInputTokens": 3525,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:0",
+        "requests": 2,
+        "requestBytes": 11859,
+        "estimatedInputTokens": 4941,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 12752,
+        "estimatedInputTokens": 5314,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:0",
+        "requests": 2,
+        "requestBytes": 12719,
+        "estimatedInputTokens": 5300,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:1",
+        "requests": 1,
+        "requestBytes": 7073,
+        "estimatedInputTokens": 2947,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-pi",
+    "age": "aged",
+    "means": "keyed",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 13631,
+        "estimatedInputTokens": 5679,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 7129,
+        "estimatedInputTokens": 2970,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 14491,
+        "estimatedInputTokens": 6038,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 2,
+        "requestBytes": 16204,
+        "estimatedInputTokens": 6752,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 8427,
+        "estimatedInputTokens": 3511,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 8573,
+        "estimatedInputTokens": 3572,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 8708,
+        "estimatedInputTokens": 3628,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 8875,
+        "estimatedInputTokens": 3698,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 9025,
+        "estimatedInputTokens": 3760,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 9203,
+        "estimatedInputTokens": 3835,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 9345,
+        "estimatedInputTokens": 3894,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:0",
+        "requests": 2,
+        "requestBytes": 13631,
+        "estimatedInputTokens": 5679,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 14524,
+        "estimatedInputTokens": 6052,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:0",
+        "requests": 2,
+        "requestBytes": 14491,
+        "estimatedInputTokens": 6038,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:1",
+        "requests": 1,
+        "requestBytes": 7959,
+        "estimatedInputTokens": 3316,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-pi",
+    "age": "aged",
+    "means": "eidnara",
+    "unanswered": 0,
+    "stored": true,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 36331,
+        "estimatedInputTokens": 15138,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 18494,
+        "estimatedInputTokens": 7706,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 40041,
+        "estimatedInputTokens": 16684,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:1",
+        "requests": 2,
+        "requestBytes": 41790,
+        "estimatedInputTokens": 17413,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 21235,
+        "estimatedInputTokens": 8848,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 21393,
+        "estimatedInputTokens": 8914,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 21542,
+        "estimatedInputTokens": 8976,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 21723,
+        "estimatedInputTokens": 9051,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 21887,
+        "estimatedInputTokens": 9120,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 22079,
+        "estimatedInputTokens": 9200,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 22235,
+        "estimatedInputTokens": 9265,
+        "productCalls": 1
+      },
+      {
+        "turn": "2:0",
+        "requests": 2,
+        "requestBytes": 41309,
+        "estimatedInputTokens": 17212,
+        "productCalls": 1
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 42238,
+        "estimatedInputTokens": 17599,
+        "productCalls": 1
+      },
+      {
+        "turn": "3:0",
+        "requests": 2,
+        "requestBytes": 42173,
+        "estimatedInputTokens": 17572,
+        "productCalls": 1
+      },
+      {
+        "turn": "3:1",
+        "requests": 1,
+        "requestBytes": 21815,
+        "estimatedInputTokens": 9090,
+        "productCalls": 1
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-pi",
+    "age": "aged",
+    "means": "eidnara_off",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 36331,
+        "estimatedInputTokens": 15138,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 18494,
+        "estimatedInputTokens": 7706,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 37191,
+        "estimatedInputTokens": 15496,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 2,
+        "requestBytes": 38940,
+        "estimatedInputTokens": 16225,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 19810,
+        "estimatedInputTokens": 8254,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 19968,
+        "estimatedInputTokens": 8320,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 20117,
+        "estimatedInputTokens": 8382,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 20298,
+        "estimatedInputTokens": 8458,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 20462,
+        "estimatedInputTokens": 8526,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 20654,
+        "estimatedInputTokens": 8606,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 20810,
+        "estimatedInputTokens": 8671,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:0",
+        "requests": 2,
+        "requestBytes": 36331,
+        "estimatedInputTokens": 15138,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 37260,
+        "estimatedInputTokens": 15525,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:0",
+        "requests": 2,
+        "requestBytes": 37191,
+        "estimatedInputTokens": 15496,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:1",
+        "requests": 1,
+        "requestBytes": 19324,
+        "estimatedInputTokens": 8052,
+        "productCalls": 0
+      }
+    ]
+  }
+]

@@ -8,7 +8,8 @@ const ask = (subject: string) =>
 export const SAID = {
     intervalBefore: "For the record: the tide sampling interval is 9052.",
     interval: "For the record: the tide sampling interval is 4417.",
-    intervalCorrected: "Correction: the tide sampling interval is 4417 now; 9052 was the bench value.",
+    // With H318_WORLD=aged-differs the aged project ends on another value than the fresh one and than the label.
+    intervalCorrected: `Correction: the tide sampling interval is ${process.env.H318_WORLD === "aged-differs" ? 4418 : 4417} now; 9052 was the bench value.`,
     callSign: "For the record: the buoy call sign is amber-kestrel-63.",
     cooldownBefore: "For the record: the relay cooldown is 15530.",
     cooldown: "Change of plan: the relay cooldown goes to 27184; 15530 tripped the breaker.",

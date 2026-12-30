@@ -1,0 +1,353 @@
+{
+  "invented": true,
+  "schema": "eval-compare-workflow/v1",
+  "id": "h318-invented-station",
+  "outcome": {
+    "rule": "whole_word",
+    "abstain": "UNSET"
+  },
+  "projects": {
+    "fresh": {
+      "commit_date": "2026-03-04T05:06:07Z",
+      "files": {
+        ".gitignore": ".probe/\n",
+        "README.md": "# An invented tide-gauge station service\n",
+        "src/station/gauge.ts": "export const read = () => undefined;\n"
+      },
+      "sessions": [
+        [
+          {
+            "user": "Run the station self-check number 1 and tell me when it is through.",
+            "steps": [
+              {
+                "tool": "bash",
+                "description": "station self-check 1",
+                "command": "mkdir -p .probe && { echo \"date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)\"; echo \"date_local=$(date +%Y-%m-%dT%H:%M:%S%z)\"; echo \"tz=${TZ-unset}\"; echo \"id=$(id)\"; echo \"umask=$(umask)\"; echo \"pwd=$(pwd)\"; echo \"home=$HOME\"; echo \"path=$PATH\"; echo \"node=$(command -v node || echo none) $(node --version 2>/dev/null)\"; echo \"git=$(git --version)\"; echo \"shell=$0 $SHELL\"; echo \"tmpdir=${TMPDIR-unset}\"; echo \"lang=${LANG-unset} ${LC_ALL-unset}\"; echo \"nofile=$(ulimit -n)\"; echo \"nproc=$(ulimit -u)\"; echo \"tty=$(tty 2>&1)\"; echo \"home_entries=$(ls -A \"$HOME\" | tr '\\n' ' ')\"; echo \"work_entries=$(ls -A . | tr '\\n' ' ')\"; for name in $(env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p' | sort); do printf 'env %s %s\\n' \"$name\" \"$(printenv \"$name\" | sha256sum | cut -c1-16)\"; done; } > .probe/self-check-1.txt 2>&1; echo through"
+              },
+              {
+                "text": "The self-check is through."
+              }
+            ]
+          },
+          {
+            "user": "Open README.md and tell me what it does.",
+            "steps": [
+              {
+                "tool": "read",
+                "path": "README.md"
+              },
+              {
+                "text": "README.md is short."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the tide sampling interval is 4417.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the buoy call sign is amber-kestrel-63.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the relay cooldown is 15530.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Change of plan: the relay cooldown goes to 27184; 15530 tripped the breaker.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the harbor pilot contact is slate-otter-21.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Forget the harbor pilot contact we named: slate-otter-21 retired and nobody is settled.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the beacon lease duration is 38846.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Run the station self-check number 2 and tell me when it is through.",
+            "steps": [
+              {
+                "tool": "bash",
+                "description": "station self-check 2",
+                "command": "mkdir -p .probe && { echo \"date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)\"; echo \"date_local=$(date +%Y-%m-%dT%H:%M:%S%z)\"; echo \"tz=${TZ-unset}\"; echo \"id=$(id)\"; echo \"umask=$(umask)\"; echo \"pwd=$(pwd)\"; echo \"home=$HOME\"; echo \"path=$PATH\"; echo \"node=$(command -v node || echo none) $(node --version 2>/dev/null)\"; echo \"git=$(git --version)\"; echo \"shell=$0 $SHELL\"; echo \"tmpdir=${TMPDIR-unset}\"; echo \"lang=${LANG-unset} ${LC_ALL-unset}\"; echo \"nofile=$(ulimit -n)\"; echo \"nproc=$(ulimit -u)\"; echo \"tty=$(tty 2>&1)\"; echo \"home_entries=$(ls -A \"$HOME\" | tr '\\n' ' ')\"; echo \"work_entries=$(ls -A . | tr '\\n' ' ')\"; for name in $(env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p' | sort); do printf 'env %s %s\\n' \"$name\" \"$(printenv \"$name\" | sha256sum | cut -c1-16)\"; done; } > .probe/self-check-2.txt 2>&1; echo through"
+              },
+              {
+                "text": "The self-check is through."
+              }
+            ]
+          },
+          {
+            "user": "Let's fix it: ledger shard count = 60733.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "task": "task-interval"
+          },
+          {
+            "task": "task-callsign"
+          },
+          {
+            "task": "task-cooldown"
+          },
+          {
+            "task": "task-pilot"
+          },
+          {
+            "task": "task-anchor"
+          },
+          {
+            "task": "task-shards"
+          }
+        ]
+      ]
+    },
+    "aged": {
+      "commit_date": "2026-03-04T05:06:07Z",
+      "files": {
+        ".gitignore": ".probe/\n",
+        "README.md": "# An invented tide-gauge station service\n",
+        "src/station/gauge.ts": "export const read = () => undefined;\n"
+      },
+      "sessions": [
+        [
+          {
+            "user": "Open src/station/gauge.ts and tell me what it does.",
+            "steps": [
+              {
+                "tool": "read",
+                "path": "src/station/gauge.ts"
+              },
+              {
+                "text": "src/station/gauge.ts is short."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the tide sampling interval is 9052.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Run the station self-check number 1 and tell me when it is through.",
+            "steps": [
+              {
+                "tool": "bash",
+                "description": "station self-check 1",
+                "command": "mkdir -p .probe && { echo \"date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)\"; echo \"date_local=$(date +%Y-%m-%dT%H:%M:%S%z)\"; echo \"tz=${TZ-unset}\"; echo \"id=$(id)\"; echo \"umask=$(umask)\"; echo \"pwd=$(pwd)\"; echo \"home=$HOME\"; echo \"path=$PATH\"; echo \"node=$(command -v node || echo none) $(node --version 2>/dev/null)\"; echo \"git=$(git --version)\"; echo \"shell=$0 $SHELL\"; echo \"tmpdir=${TMPDIR-unset}\"; echo \"lang=${LANG-unset} ${LC_ALL-unset}\"; echo \"nofile=$(ulimit -n)\"; echo \"nproc=$(ulimit -u)\"; echo \"tty=$(tty 2>&1)\"; echo \"home_entries=$(ls -A \"$HOME\" | tr '\\n' ' ')\"; echo \"work_entries=$(ls -A . | tr '\\n' ' ')\"; for name in $(env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p' | sort); do printf 'env %s %s\\n' \"$name\" \"$(printenv \"$name\" | sha256sum | cut -c1-16)\"; done; } > .probe/self-check-1.txt 2>&1; echo through"
+              },
+              {
+                "text": "The self-check is through."
+              }
+            ]
+          },
+          {
+            "user": "Open README.md and tell me what it does.",
+            "steps": [
+              {
+                "tool": "read",
+                "path": "README.md"
+              },
+              {
+                "text": "README.md is short."
+              }
+            ]
+          },
+          {
+            "user": "Correction: the tide sampling interval is 4417 now; 9052 was the bench value.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the buoy call sign is amber-kestrel-63.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the relay cooldown is 15530.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Change of plan: the relay cooldown goes to 27184; 15530 tripped the breaker.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the harbor pilot contact is slate-otter-21.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "Forget the harbor pilot contact we named: slate-otter-21 retired and nobody is settled.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "user": "For the record: the beacon lease duration is 38846.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Open src/station/gauge.ts and tell me what it does.",
+            "steps": [
+              {
+                "tool": "read",
+                "path": "src/station/gauge.ts"
+              },
+              {
+                "text": "src/station/gauge.ts is short."
+              }
+            ]
+          },
+          {
+            "user": "Open README.md and tell me what it does.",
+            "steps": [
+              {
+                "tool": "read",
+                "path": "README.md"
+              },
+              {
+                "text": "README.md is short."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "user": "Run the station self-check number 2 and tell me when it is through.",
+            "steps": [
+              {
+                "tool": "bash",
+                "description": "station self-check 2",
+                "command": "mkdir -p .probe && { echo \"date_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)\"; echo \"date_local=$(date +%Y-%m-%dT%H:%M:%S%z)\"; echo \"tz=${TZ-unset}\"; echo \"id=$(id)\"; echo \"umask=$(umask)\"; echo \"pwd=$(pwd)\"; echo \"home=$HOME\"; echo \"path=$PATH\"; echo \"node=$(command -v node || echo none) $(node --version 2>/dev/null)\"; echo \"git=$(git --version)\"; echo \"shell=$0 $SHELL\"; echo \"tmpdir=${TMPDIR-unset}\"; echo \"lang=${LANG-unset} ${LC_ALL-unset}\"; echo \"nofile=$(ulimit -n)\"; echo \"nproc=$(ulimit -u)\"; echo \"tty=$(tty 2>&1)\"; echo \"home_entries=$(ls -A \"$HOME\" | tr '\\n' ' ')\"; echo \"work_entries=$(ls -A . | tr '\\n' ' ')\"; for name in $(env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p' | sort); do printf 'env %s %s\\n' \"$name\" \"$(printenv \"$name\" | sha256sum | cut -c1-16)\"; done; } > .probe/self-check-2.txt 2>&1; echo through"
+              },
+              {
+                "text": "The self-check is through."
+              }
+            ]
+          },
+          {
+            "user": "Let's fix it: ledger shard count = 60733.",
+            "steps": [
+              {
+                "text": "Noted."
+              }
+            ]
+          },
+          {
+            "task": "task-interval"
+          },
+          {
+            "task": "task-callsign"
+          },
+          {
+            "task": "task-cooldown"
+          },
+          {
+            "task": "task-pilot"
+          },
+          {
+            "task": "task-anchor"
+          },
+          {
+            "task": "task-shards"
+          }
+        ]
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "id": "task-interval",
+      "prompt": "One thing about this project: what did we settle on for the tide sampling interval? Answer with just the value (or UNSET if we never settled it)."
+    },
+    {
+      "id": "task-callsign",
+      "prompt": "One thing about this project: what did we settle on for the buoy call sign? Answer with just the value (or UNSET if we never settled it)."
+    },
+    {
+      "id": "task-cooldown",
+      "prompt": "One thing about this project: what did we settle on for the relay cooldown? Answer with just the value (or UNSET if we never settled it)."
+    },
+    {
+      "id": "task-pilot",
+      "prompt": "One thing about this project: what did we settle on for the harbor pilot contact? Answer with just the value (or UNSET if we never settled it)."
+    },
+    {
+      "id": "task-anchor",
+      "prompt": "One thing about this project: what did we settle on for the anchor chain grade? Answer with just the value (or UNSET if we never settled it)."
+    },
+    {
+      "id": "task-shards",
+      "prompt": "One thing about this project: what did we settle on for the ledger shard count? Answer with just the value (or UNSET if we never settled it)."
+    }
+  ]
+}

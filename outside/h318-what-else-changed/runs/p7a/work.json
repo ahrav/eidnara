@@ -1,0 +1,234 @@
+[
+  {
+    "harness": "h318-invented-opencode",
+    "age": "fresh",
+    "means": "none",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 65694,
+        "estimatedInputTokens": 27372,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 2,
+        "requestBytes": 67575,
+        "estimatedInputTokens": 28156,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 34180,
+        "estimatedInputTokens": 14242,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 34326,
+        "estimatedInputTokens": 14303,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 34461,
+        "estimatedInputTokens": 14359,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 34628,
+        "estimatedInputTokens": 14428,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 34778,
+        "estimatedInputTokens": 14491,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 34956,
+        "estimatedInputTokens": 14565,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 35098,
+        "estimatedInputTokens": 14624,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 64906,
+        "estimatedInputTokens": 27044,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 2,
+        "requestBytes": 66640,
+        "estimatedInputTokens": 27766,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 34024,
+        "estimatedInputTokens": 14177,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:9",
+        "requests": 2,
+        "requestBytes": 71445,
+        "estimatedInputTokens": 29768,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h318-invented-opencode",
+    "age": "aged",
+    "means": "none",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 65045,
+        "estimatedInputTokens": 27102,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 32934,
+        "estimatedInputTokens": 13723,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 65690,
+        "estimatedInputTokens": 27370,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 2,
+        "requestBytes": 67569,
+        "estimatedInputTokens": 28153,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 34202,
+        "estimatedInputTokens": 14251,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 34348,
+        "estimatedInputTokens": 14312,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 34483,
+        "estimatedInputTokens": 14368,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 34650,
+        "estimatedInputTokens": 14438,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 34800,
+        "estimatedInputTokens": 14500,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 34978,
+        "estimatedInputTokens": 14574,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 35120,
+        "estimatedInputTokens": 14633,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:0",
+        "requests": 2,
+        "requestBytes": 65045,
+        "estimatedInputTokens": 27102,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 66319,
+        "estimatedInputTokens": 27633,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:0",
+        "requests": 2,
+        "requestBytes": 64948,
+        "estimatedInputTokens": 27061,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:1",
+        "requests": 2,
+        "requestBytes": 66728,
+        "estimatedInputTokens": 27804,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:2",
+        "requests": 1,
+        "requestBytes": 34068,
+        "estimatedInputTokens": 14195,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:9",
+        "requests": 2,
+        "requestBytes": 71555,
+        "estimatedInputTokens": 29814,
+        "productCalls": 0
+      }
+    ]
+  }
+]
