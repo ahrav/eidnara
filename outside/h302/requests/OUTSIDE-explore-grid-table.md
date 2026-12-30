@@ -6,11 +6,11 @@ Nothing. This is an outside seat's finding for the lead: the result table of the
 
 ## What I have
 
-Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 2026, 00:18 to about 01:20 UTC for the runs. Branch `eid-outside/eid-1/outside-h302-system`, files under `outside/h302/`; the same records under `~/research/outside/h302/`.
+Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 2026, 00:18 to about 01:40 UTC for the runs. Branch `eid-outside/eid-1/outside-h302-system`, files under `outside/h302/`; the same records under `~/research/outside/h302/`.
 
 **The nine builds.** `r1` `contract-release-1` (`9e3cff10a6cf`), `r2` `eidnara-2026.12.27` (`9bf1e8da97ec`), `r3` `.27.2` (`56769b1cbe57`), `r4` `.28` (`6b9105fe6bc8`), `r5` `.28.2` (`873e59cb362d`), `r6` `.28.3` (`0e915779a4fc`), `r7` `.28.4` (`a932e6fb7f44`), `r8` `.29` (`64398ec5bae7`), `tip` the default branch at `a611e993f0d3`. Of each: a debug `eidnara-host` (`cargo build --locked -p daemon --bin eidnara-host`, 45 to 183 s a build on this host), a release `shm_native.node`, the built plugin bundles (`bun install --frozen-lockfile --ignore-scripts`, `bun run build`, Bun 1.3.14, Node 24.24.0 first on `PATH`), and its `portable-conformance` crate with one example of 40 lines. Every daemon ran on a data root of its own under my scratch directory with a development payload (`--payload-dir`, as `crates/daemon/tests/support/two_builds.rs` starts another build) and an environment that holds nothing but the data root and the two test variables of that file.
 
-**The joints and the runs.** A is the client side, B the daemon and gateway. 81 ordered pairs a joint, the 9 equal pairs as the control, one run a pair.
+**The joints and the runs.** A is the client side, B the daemon and gateway. 81 ordered pairs a joint, the 9 equal pairs as the control; joints G, R, P, L, S and U ran twice and agree in every cell, P2, S2 and C ran once.
 
 | joint | what A is and does | runs |
 | --- | --- | --- |
@@ -18,6 +18,7 @@ Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 202
 | R | A's published reference client (`reference_client`, which offers version 1) with one Bind, Find and Read at B's gateway over one seeded memory | 81 |
 | P | A's Pi and OpenCode plugin in a scripted session over the mock provider against a running daemon of B (`host.connection_file`): a turn, a create, a search, a seeded statement, a second process with a search | 81 pairs, 162 sessions |
 | P2 | Pi, the unrefused pairs: create, get, revise, search, archive, search, note write, note read | 27 |
+| C | A's Pi plugin at the direct-host fixture of B (the daemon's test fixture with its deterministic model, started by A's own `HermeticHostStack` as `typed-capture-pi.test.ts` starts it): a typed sentence and a second turn, then the rows of `memory_capture_jobs` in B's store | 81 |
 | L | A's `status`, `start`, `restart`, `stop` at a data root where B's daemon runs | 81 |
 | S | A writes a root by its seeding mode (a memory, a correction, a retirement, and where A takes them a memory with an author and one kept for one principal); B starts on it, reads, writes a memory, a correction and an own memory; A starts again and reads; each read as `p-1` and `p-2`, under `[1]` and `[1,2]` | 81 walks, 1,296 bound gateways |
 | S2 | A writes three memories in two workspaces; B erases one record and deletes one workspace's memory with its own commands; A starts again, reads, sends its first statement again; the data root's files are searched for the erased words | 81 |
@@ -32,6 +33,7 @@ Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 202
 | G, version 2 sets of `r4` to `tip` (54) | 12 | 20 | 11 | 11 | 0 |
 | P, both harnesses (81) | 27 | 54 | 0 | 0 | 0 |
 | P2 (27) | 27 | 0 | 0 | 0 | 0 |
+| C, the capture queue (81) | 27 | 54 | 0 | 0 | 0 |
 | L, `status` and `start` (81) | 27 | 0 | 54 | 0 | 0 |
 | S (81) | 53 | 0 | 0 | 28 | 0 |
 | S2 (81) | 81 | 0 | 0 | 0 | 0 |
@@ -54,7 +56,7 @@ r8:     R+  R+  R+  R+  R+  R+  R+  =   W
 tip:    R+  R+  R+  R+  R+  R+  R+  W   =
 ```
 
-27 `W` with the diagonal, 34 `R+`, 20 `R-`. Joint L has the same 54 cells refused (`incompatible_daemon`, `align_versions`), and `restart` and `stop` take effect in all 81.
+27 `W` with the diagonal, 34 `R+`, 20 `R-`. Joint L has the same 54 cells refused (`incompatible_daemon`, `align_versions`), and `restart` and `stop` take effect in all 81. Joint C has the same matrix: in the 27 `W` cells the typed sentence and the answer stand in the fixture's capture queue behind the first turn (4 rows behind two turns, the same 16 columns), also from the two plugins that predate the wire word at every later fixture; in the 54 refused cells the queue holds no row.
 
 **Joint G, version 2 sets: the suite of the row against the build of the column**, as passed / failed / not served. The version 1 sets have no failed case in any of the 81 cells (31 passed and 6 not served for `r1`'s 37 on every build; 33 and 7 for `r2`'s 40, 35 and 7 for the 42 of `r3` to `r8`, 40 and 9 for the tip's 49, on every build from `r2` on; on `r1` two or three of the later cases more read not served, for the source `host_records` that `r1` does not list).
 

@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead: the second part of the 
 
 ## What I have
 
-Names as in part 1: `r1` `contract-release-1`, `r2` `eidnara-2026.12.27`, `r3` `.27.2`, `r4` `.28`, `r5` `.28.2`, `r6` `.28.3`, `r7` `.28.4`, `r8` `.29`, `tip` `a611e993f0d3`. Host x86_64, debug builds, one run a pair, 30 December 2026.
+Names as in part 1: `r1` `contract-release-1`, `r2` `eidnara-2026.12.27`, `r3` `.27.2`, `r4` `.28`, `r5` `.28.2`, `r6` `.28.3`, `r7` `.28.4`, `r8` `.29`, `tip` `a611e993f0d3`. Host x86_64, debug builds, 30 December 2026; two runs a pair at joints G, R, P, L, S and U, which agree in every cell, and one run at P2, S2 and C.
 
 **Each silent loss, with its member or row and its smallest pair.**
 
@@ -32,7 +32,7 @@ Not silent, but a wrong sentence: in the 54 refused cells of joint P the person'
 
 **What a pass here leaves unestablished.**
 
-- One run a cell, no repeats; the equal pairs are the only control. A cell that works was shown to work once, for the steps named.
+- Two runs a cell at joints G, R, P, L, S and U, equal in every cell by their one-line summaries, and one run at P2, S2 and C and for the switch and the plants; the equal pairs are the control. A cell that works was shown to work for the steps named and no others.
 - Debug builds started with `--payload-dir` and the two test variables; no installed packages, no payload manifest, no embedding model (search fell back to the legacy scan in every session: "the fused search route is unavailable (no_manifest)"), no harness runtime. So no capture, no summary, no review and no `<project-memory>` line of a user's statement was made in any cell, and the capture queue stayed empty.
 - The daemon was always named by `host.connection_file`. The managed start, where a plugin starts or replaces the daemon of its own install, and the README's update steps with real packages were not run (the release checks under `packages/e2e-tests/release-checks` do that for chosen pairs).
 - OpenCode ran as `opencode serve`; Pi in RPC mode; the TUI of neither was read.

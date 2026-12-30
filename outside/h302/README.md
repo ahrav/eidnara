@@ -19,7 +19,8 @@ line (`S=`); set it to a directory of your own.
   and takes the word `as-a-client`, which calls the prototype `BuildProvider::read_as_a_client()`.
 - The joints, one script a pair (`A B`), over `harness/pairs.txt`:
   `g-pair.sh` (A's case files against B's build), `gt-pair.sh` (the same, read as a client reads),
-  `r-pair.sh` (A's reference client at B's gateway), `p-pair.sh` with `h302-p-pi.ts` and `h302-p-oc.ts` (A's Pi and
+  `r-pair.sh` (A's reference client at B's gateway), `c-pair.sh` with `h302-c-pi.ts` (a typed sentence from A's Pi plugin to
+  the capture queue of B's direct-host fixture, built by `build-fixture.sh`), `p-pair.sh` with `h302-p-pi.ts` and `h302-p-oc.ts` (A's Pi and
   OpenCode plugin in a scripted session at B's daemon), `p2-pair.sh` with `h302-p2-pi.ts` (the memory and note tools),
   `l-pair.sh` (A's lifecycle commands at B's running daemon), `s-pair.sh` and `s2-pair.sh` with `probe.ts` (a data root
   from A to B and back, read by Find and Read; erase and delete), `u-pair.sh` with `h302-u-pi.ts` (an update and the way
@@ -30,6 +31,7 @@ line (`S=`); set it to a directory of your own.
 - Instruments, which are no proposals: `fence-off-instrument.patch` (the plugin's check of the wire word switched off,
   one line), `plant-later-member-tip.patch` and `plant-later-member-any-version-tip.patch` (a tip gateway that adds one
   member to a bound answer), `tolerant-r*.patch` (the provider's check of an answer line under an environment switch).
-- `results/`: the one-line summaries of each joint and `records.tar.gz`, the records of every run (the suite's reports,
-  the sessions' records, the walks).
+- `results/`: the one-line summaries of each joint, `records.tar.gz`, the records of every run (the suite's reports,
+  the sessions' records, the walks), and `records-second-run.tar.gz`, the second run of joints G, R, P, L, S and U, whose
+  summaries equal the first run's line for line.
 - `requests/`: the seat's requests as filed.

@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h302 (explore, system), host x86_64, 30 December 2026. The same grid as in `OUTSIDE-explore-refusal-knows-no-direction.md`: the Pi and the OpenCode plugin of build A in a scripted session against a running daemon of build B that `host.connection_file` names, 81 ordered pairs of nine builds (eight tags and the default branch at `a611e993f0d3`), one run each.
+Seat h302 (explore, system), host x86_64, 30 December 2026. The same grid as in `OUTSIDE-explore-refusal-knows-no-direction.md`: the Pi and the OpenCode plugin of build A in a scripted session against a running daemon of build B that `host.connection_file` names, 81 ordered pairs of nine builds (eight tags and the default branch at `a611e993f0d3`), two runs each, which agree in every cell.
 
 **What I saw.** In the 54 pairs that the wire word refuses, the person is told the cause once, by the notice ("... is of another build (incompatible_daemon) ..."). The model is told something else. Each session scripted one `eidnara_memory` create and two `eidnara_search` calls, and in all 54 pairs and both harnesses, 108 sessions, the tool results that reached the provider read, word for word:
 
@@ -31,6 +31,6 @@ The command, for one pair (plugin of `eidnara-2026.12.28.4`, daemon of `eidnara-
 
 **What I would change.** One more branch in that mapping: an error that carries the word's refusal (the verdict `incompatible_daemon` of `evaluateWire`) becomes a state of its own, or `daemon_unconfirmed`, whose tool sentence is the notice's: "Memory is off in this process: the daemon that host.connection_file names is of another build. ..." for a read and for a write alike. No new wire name is needed; the state is minted by the client as `daemon_absent` is. I did not build it.
 
-**Limits.** One run a session; the daemon was always named by `host.connection_file` (the managed start was not run, where `daemon_unconfirmed` is said to answer); `eidnara_note` was not called in a refused pair; debug daemons with a development payload.
+**Limits.** The daemon was always named by `host.connection_file` (the managed start was not run, where `daemon_unconfirmed` is said to answer); `eidnara_note` was not called in a refused pair; debug daemons with a development payload.
 
 Records: `~/research/outside/h302/out/P/` and `out/P-summary.txt`; the same on the branch `eid-outside/eid-1/outside-h302-system` under `outside/h302/`.
