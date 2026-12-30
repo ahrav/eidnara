@@ -49,7 +49,10 @@
 //!
 //! Each directory on the real path of the temporary directory (`TMPDIR`) has to belong to this user or to root, and
 //! to be closed to other writers or sticky: the daemon refuses a data root under any other. The data roots made below
-//! it have to stay short on Linux, at most 82 bytes for the fixture daemon and 84 for a real build's.
+//! it have to stay short on Linux, at most 82 bytes for the fixture daemon and 84 for a real build's: a root is the
+//! temporary directory and 11 bytes more for the fixture daemon, 16 more for a real build's, so the six cases take a
+//! `TMPDIR` of at most 71 and 68 bytes. The whole target takes one of at most 63 bytes, since the scan's own test
+//! binds a socket there whose name holds its value of 27 bytes.
 //!
 //! `the_registry_counts_its_rows_by_class` prints the registry's rows by class, one for each row whatever its
 //! verdict, as one line:
