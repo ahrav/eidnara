@@ -368,6 +368,9 @@ export interface TurnScope {
 
 export const REQUEST_DEADLINE_MS = 900_000;
 
+/** A measurement's directory for each request as it came, a file a gateway. No run of the tree's own sets it. */
+const TRACE_DIR = process.env.EIDNARA_E2E_REQUEST_TRACE;
+
 /** Sends a request that the gateway forwards and resolves to the provider's response. */
 export type Upstream = (
     command: ConverseStreamCommand | ConverseCommand,
@@ -646,6 +649,11 @@ export class BedrockGateway {
         const caller = classify(body);
         const scope = this.scope;
         const split = this.cache?.take(body, Date.now());
+        if (TRACE_DIR) {
+            const line = { ts: Date.now(), caller, turn: scope?.key ?? null, modelId, body };
+            const file = `${this.options.arm}.${this.options.role}.jsonl`;
+            appendFileSync(join(TRACE_DIR, file), `${JSON.stringify(line)}\n`);
+        }
         const toolsOffered = (body.toolConfig?.tools ?? []).flatMap((tool) =>
             tool.toolSpec ? [tool.toolSpec.name] : [],
         );
