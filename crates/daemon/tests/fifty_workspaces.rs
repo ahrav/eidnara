@@ -11,8 +11,9 @@
 //! does not show it at the same place.
 //!
 //! The acts: a delete of one workspace's memory; the delete of a session whose id every workspace knows; a delete
-//! while the others read and write; a delete with the daemon killed inside it, and its repeat; and one workspace that
-//! no binding reaches from the first look to the last, which is the tip's archive and restore.
+//! while the others read and write; a delete with the daemon killed inside it, and its repeat; one workspace that
+//! no binding reaches from the first look to the sixth, which is the tip's archive and restore; a workspace created
+//! beside the others; and the data root moved to another path while its daemon is stopped, the contract's transfer.
 //!
 //! Sizes come from the environment, so that a plain run stays small: `FIFTY_WORKSPACES` (10), `FIFTY_QUERIES` (12),
 //! `FIFTY_BIG` (60 records in each workspace that a loaded delete takes), `FIFTY_OUT` (a directory for the records;
@@ -26,10 +27,14 @@
 //! The test fails where a workspace that no act took anything of is given something behind an act that it was not
 //! given at the first look and that the control does not show, but for what it names: the status of the session
 //! that every workspace knows by one id, which its delete in one workspace changes in all (`session.delete` takes the
-//! session's shared rows), and the store's own numbers in a route's status.
+//! session's shared rows), and the store's own numbers in a route's status. `table.tsv` holds that count, and
+//! `steps.tsv` the same against the look before, by which a second change of a place that had changed shows: the
+//! created workspace's pass under the shared id turns the other workspaces' status of that session into a refusal.
 //!
-//! Two further tests stand here. `one_session_id_in_two_workspaces_with_a_summary` asks what a second workspace is
-//! answered under the session id of a first whose session holds a summary, with the first's route open and closed.
+//! Two further tests stand here. `one_session_id_in_two_workspaces_with_a_summary` asks what a workspace is
+//! answered under the session id of a first whose session holds a summary: with other text under the first's
+//! message ids, with the first's route open and closed, with the first message alone as the first's, and with the
+//! first's messages word for word.
 //! `what_a_delete_costs_the_others_by_size` runs only with `FIFTY_COST_SIZES`, as `5000,20000,60000`, and measures a
 //! delete beside four readers and a writer of other workspaces, and alone.
 //!
@@ -627,31 +632,7 @@ impl World {
     async fn build(&mut self, big: usize) {
         let mut passes = Vec::new();
         for w in 0..self.roles.count {
-            for (id, text) in typed(w) {
-                self.state(w, &format!("typist-{w:02}"), None, (&id, &text))
-                    .await;
-            }
-            self.state(w, &format!("alice-{w:02}"), Some(ALICE), HERS)
-                .await;
-            let memories = tool_memories(w);
-            let operations = memories.iter().map(|(id, text)| insert(id, text)).collect();
-            let (answer, _) = self.commit(w, &format!("tool-{w:02}"), operations).await;
-            assert_eq!(answer["state"]["kind"], "available", "{answer}");
-            for (name, text, own) in seeds(w) {
-                self.seed(w, name, &text, own).await;
-            }
-            let said = self.say(w).await;
-            assert_eq!(said["committed"], true, "{said}");
-            let foreign = self.words_of_others(w, &said);
-            if !foreign.is_empty() {
-                self.note(&format!(
-                    "the first pass of the shared session in {w} holds words of others: {foreign:?}"
-                ));
-            }
-            passes.push(json!({"workspace": w, "words_of_others": foreign}));
-            if w < 3 {
-                self.record(&format!("say-{w:02}.json"), &said);
-            }
+            passes.push(self.write_workspace(w).await);
         }
         self.record("say-words-of-others.json", &json!(passes));
         self.note("the workspaces are written");
@@ -1279,7 +1260,7 @@ impl World {
 }
 
 /// What stands behind each look.
-const LOOKS: [&str; 7] = [
+const LOOKS: [&str; 9] = [
     "the first look",
     "a delete of one workspace's memory",
     "a delete of the shared session of another workspace",
@@ -1287,6 +1268,8 @@ const LOOKS: [&str; 7] = [
     "a delete with the daemon killed inside it, and a new daemon",
     "the repeat of that delete",
     "the workspace that no binding reached, bound again",
+    "a workspace created beside the others",
+    "the data root moved to another path while its daemon was stopped",
 ];
 
 /// The workspaces that the acts ahead of the look `k` took something of, or that wrote themselves.
@@ -1386,6 +1369,16 @@ async fn world_of(
     looks.push(world.look(5, &skip).await);
     skip.clear();
     looks.push(world.look(6, &skip).await);
+    if acted {
+        acts.insert("created".to_owned(), world.create().await);
+    }
+    looks.push(world.look(7, &skip).await);
+    if acted {
+        world.transfer().await;
+    } else {
+        world.restart(false).await;
+    }
+    looks.push(world.look(8, &skip).await);
     let probes = world.probes().await;
     world.note(&format!("the probes: {probes}"));
     world.record("probes.json", &probes);
@@ -1527,6 +1520,9 @@ fn report(roles: &Roles, a: &Run, b: &Run, out: Option<&Path>) -> Vec<String> {
     );
     let mut unnamed = String::new();
     let mut files = String::from("world\tlook\tchange\tfile\n");
+    let mut steps = String::from(
+        "look\tbehind\tsurface\tplaces_in_workspaces_that_an_act_names\tplaces_in_the_others\n",
+    );
     let mut against = Vec::new();
     for (k, behind) in LOOKS.iter().enumerate().skip(1) {
         let subjects = subjects_at(roles, k);
@@ -1594,6 +1590,28 @@ fn report(roles: &Roles, a: &Run, b: &Run, out: Option<&Path>) -> Vec<String> {
                     only.len()
                 ));
             }
+        }
+        // The step: against the look before, so that a second change of a place that had already changed shows.
+        let stepped = (
+            differences(&a.looks[k - 1], &a.looks[k]),
+            differences(&b.looks[k - 1], &b.looks[k]),
+        );
+        let there: BTreeSet<(usize, &str)> = (stepped.1.iter())
+            .map(|(w, name, ..)| (*w, name.as_str()))
+            .collect();
+        let mut counts: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        for (w, name, ..) in &stepped.0 {
+            if !there.contains(&(*w, name.as_str())) {
+                let count = counts.entry(surface(name)).or_default();
+                if subjects.contains(w) {
+                    count.0 += 1;
+                } else {
+                    count.1 += 1;
+                }
+            }
+        }
+        for (surface, (own, others)) in counts {
+            steps += &format!("{k}\t{behind}\t{surface}\t{own}\t{others}\n");
         }
         let tables: BTreeSet<&String> = a.looks[k]
             .rows
@@ -1694,6 +1712,7 @@ fn report(roles: &Roles, a: &Run, b: &Run, out: Option<&Path>) -> Vec<String> {
             ("rows.tsv", &rows),
             ("rows-unnamed.tsv", &unnamed),
             ("files.tsv", &files),
+            ("steps.tsv", &steps),
         ] {
             std::fs::write(out.join(name), text).expect("a table");
         }
@@ -1943,6 +1962,96 @@ fn one_session_id_in_two_workspaces_with_a_summary() {
         let open = converse("the first's route open").await;
         client.close_route(first).await.expect("the route closes");
         let closed = converse("the first's route closed").await;
-        world.record("one-session-id.json", &json!({"the_first_route_open": open, "the_first_route_closed": closed}));
+        // A workspace that knows the first message alone, its id and its text, and sends other text behind it.
+        let mixed: [(&str, &str); 3] = [SAID[0], OTHER[1], OTHER[2]];
+        let fourth = open_route(client, &world.projects[6], OPENCODE.0, id, None).await;
+        let partly = ask(fourth, window(&mixed)).await;
+        let text = partly.to_string();
+        let leaked: Vec<&str> = [SEGMENT, "nine thousand", "march"].into_iter().filter(|word| text.contains(word)).collect();
+        eprintln!("[the first message alone as the first's, from a fourth workspace] refused={} committed={} holds: {leaked:?}",
+            partly["refused"], partly["committed"]);
+        client.close_route(fourth).await.expect("the route closes");
+        let fourth = json!({"pass": partly, "holds": leaked});
+        // A third workspace sends the first's own messages, ids and texts, as the same conversation would.
+        let third = open_route(client, &world.projects[5], OPENCODE.0, id, None).await;
+        let same = ask(third, window(&SAID)).await;
+        let text = same.to_string();
+        let holds: Vec<&str> = [SEGMENT, "falcon"].into_iter().filter(|word| text.contains(word)).collect();
+        eprintln!("[the first's own messages from a third workspace] refused={} committed={} holds: {holds:?}",
+            same["refused"], same["committed"]);
+        let status = ask(third, json!({"method": "session.status", "session_id": id})).await;
+        eprintln!("[its status] refused={} row_version={} receive_count={}", status["refused"], status["row_version"],
+            status["pass_trace"]["receive_count"]);
+        client.close_route(third).await.expect("the route closes");
+        let third = json!({"pass": same, "holds": holds, "status": status});
+        world.record("one-session-id.json", &json!({"the_first_route_open": open, "the_first_route_closed": closed,
+            "the_first_message_alone_from_a_fourth_workspace": fourth,
+            "the_first_own_messages_from_a_third_workspace": third}));
     });
+}
+
+impl World {
+    /// Writes the memory of the workspace `w` by each road, and has its shared session say its messages. Answers
+    /// which words of other workspaces that session's first pass holds.
+    async fn write_workspace(&mut self, w: usize) -> Value {
+        for (id, text) in typed(w) {
+            self.state(w, &format!("typist-{w:02}"), None, (&id, &text))
+                .await;
+        }
+        self.state(w, &format!("alice-{w:02}"), Some(ALICE), HERS)
+            .await;
+        let memories = tool_memories(w);
+        let operations = memories.iter().map(|(id, text)| insert(id, text)).collect();
+        let (answer, _) = self.commit(w, &format!("tool-{w:02}"), operations).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        for (name, text, own) in seeds(w) {
+            self.seed(w, name, &text, own).await;
+        }
+        let said = self.say(w).await;
+        assert_eq!(said["committed"], true, "{said}");
+        let foreign = self.words_of_others(w, &said);
+        if !foreign.is_empty() {
+            self.note(&format!(
+                "the first pass of the shared session in {w} holds words of others: {foreign:?}"
+            ));
+        }
+        if w < 3 {
+            self.record(&format!("say-{w:02}.json"), &said);
+        }
+        json!({"workspace": w, "words_of_others": foreign})
+    }
+
+    /// Creates one workspace more beside those of the looks, with all that each of them holds, and waits until
+    /// source capture is idle. No look reaches it.
+    async fn create(&mut self) -> Value {
+        let w = self.projects.len();
+        let project = self.projects[0].with_file_name(format!("ws-{w:02}"));
+        std::fs::create_dir_all(project.join(".git")).expect("a project");
+        self.projects.push(project);
+        self.keys.push(BTreeSet::new());
+        let written = self.write_workspace(w).await;
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let report = self.daemon().control(1, "source-capture-report");
+            if report["result"]["idle"] == true {
+                return written;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "source capture did not end: {report}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// Stops the daemon, moves the data root to another path beside it, and starts a daemon on it there: the
+    /// contract's transfer of a whole data root. The projects keep their paths.
+    async fn transfer(&mut self) {
+        drop(self.client.take());
+        self.daemon.take().expect("a daemon").shutdown();
+        let moved = self.root.with_file_name("t");
+        std::fs::rename(&self.root, &moved).expect("the data root moves");
+        self.root = moved;
+        self.connect().await;
+    }
 }
