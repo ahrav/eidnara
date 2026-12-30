@@ -192,8 +192,8 @@ pub use source_descriptor::{
     descriptor_object_id,
 };
 pub use source_export::{
-    ExportWindow, PageBound, SourceCursor, SourceExportError, SourcePage, SourcePageBounds,
-    SourcePageCharge, SourceRow,
+    ExportWindow, LiveSourceChanges, PageBound, SourceCursor, SourceExportError, SourcePage,
+    SourcePageBounds, SourcePageCharge, SourceRow,
 };
 #[cfg(feature = "test-support")]
 pub use source_hold::SourceHoldCheckPhase;

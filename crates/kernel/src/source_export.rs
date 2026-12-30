@@ -609,3 +609,94 @@ fn bytes_unavailable(object_id: &str, error: ArtifactError) -> SourceExportError
         kind: error.kind(),
     }
 }
+
+impl KernelStore {
+    /// The class and occurrence identifier of every source descriptor live at `through`: created at or before it,
+    /// not invalidated there, and citing evidence that stands there. One read of registry rows under one snapshot,
+    /// which opens no payload. It is the set an index built from the kernel at `through` holds, so a consumer can hold
+    /// its own live set against it; a `through` behind a descriptor's later invalidation still lists the descriptor.
+    ///
+    /// # Errors
+    ///
+    /// `CorruptCanonicalRow` for a descriptor whose observation is not named for an occurrence; reader and SQLite
+    /// failures as [`KernelError::Io`].
+    pub fn live_source_occurrences(
+        &self,
+        through: i64,
+    ) -> Result<Vec<(String, String)>, KernelError> {
+        let sql = format!(
+            "SELECT o.source_kind,b.observation_id {rows} AND {live}",
+            rows = descriptor_rows_sql("idx_objects_source_descriptor_page"),
+            live = Descriptors::LiveAtEnd.predicate("?1", "0"),
+        );
+        let rows: Vec<(String, String)> = self.with_reader(|conn| {
+            conn.prepare_cached(&sql)?
+                .query_map([through], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })?;
+        rows.into_iter()
+            .map(|(class, observation_id)| {
+                observation_id
+                    .strip_prefix(super::source_descriptor::OCCURRENCE_ID_PREFIX)
+                    .map(|occurrence_id| (class, occurrence_id.to_string()))
+                    .ok_or(KernelError::CorruptCanonicalRow)
+            })
+            .collect()
+    }
+}
+
+/// How the live source occurrences changed across one commit window, as `(class, occurrence identifier)` pairs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveSourceChanges {
+    /// Created in the window and live at its end.
+    pub arrived: Vec<(String, String)>,
+    /// Live at the window's start and invalidated in the window.
+    pub left: Vec<(String, String)>,
+}
+
+impl KernelStore {
+    /// What a consumer that held the live source occurrences at `after` must add and take away to hold them at
+    /// `through`. It reads the row source of a catch-up export ([`ExportWindow::Delta`]) in one statement under one
+    /// snapshot, with no cursor, no page bound and no payload, so a consumer can hold the batch it assembled from the
+    /// pages against it. A descriptor created and invalidated inside the window is in neither list.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for a window that ends before it starts; `CorruptCanonicalRow` for a descriptor whose
+    /// observation is not named for an occurrence; reader and SQLite failures as [`KernelError::Io`].
+    pub fn live_source_changes(
+        &self,
+        after: i64,
+        through: i64,
+    ) -> Result<LiveSourceChanges, KernelError> {
+        if after < 0 || through < after {
+            return Err(KernelError::InvalidInput);
+        }
+        let sql = format!(
+            "SELECT o.source_kind,b.observation_id,o.created_commit_seq,o.invalidated_commit_seq {}",
+            catch_up_body()
+        );
+        let rows: Vec<(String, String, i64, Option<i64>)> = self.with_reader(|conn| {
+            conn.prepare_cached(&sql)?
+                .query_map([through, after], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })?
+                .collect()
+        })?;
+        let mut changes = LiveSourceChanges::default();
+        for (class, observation_id, created, invalidated) in rows {
+            let occurrence_id = observation_id
+                .strip_prefix(super::source_descriptor::OCCURRENCE_ID_PREFIX)
+                .ok_or(KernelError::CorruptCanonicalRow)?
+                .to_string();
+            // The row source keeps a descriptor created before the window only where the window invalidated it, and
+            // one created in the window whether or not the window invalidated it too.
+            if created <= after {
+                changes.left.push((class, occurrence_id));
+            } else if invalidated.is_none_or(|at| at > through) {
+                changes.arrived.push((class, occurrence_id));
+            }
+        }
+        Ok(changes)
+    }
+}

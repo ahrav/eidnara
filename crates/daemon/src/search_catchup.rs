@@ -14,6 +14,7 @@ use std::num::{NonZeroU64, NonZeroUsize};
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
+use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ARTIFACT_DELETION_SOURCE_KIND, CommitPageBounds, CommitReadError, CompleteCommit, ExportWindow,
     KernelError, KernelStore, PageBound, SourceExportError, SourceHoldAdmission, SourceHoldBinding,
@@ -22,8 +23,9 @@ use kernel::{
 use retrieval::ProjectionError;
 use retrieval::batch::{
     BatchBounds, BatchStatus, MutationIdentity, ProjectionBatch, ProjectionCheckpoint,
-    batch_from_rows, read_checkpoint, row_identities,
+    VerifiedBatchError, batch_from_rows, read_checkpoint, row_identities,
 };
+use retrieval::live_set::LiveSet;
 
 use crate::commit_stream::{CommitStreamBlocked, CommitWalk, drive_commit_pages, outcome_unknown};
 use crate::search_projection::{
@@ -136,6 +138,15 @@ pub enum Blocked {
     },
     /// The batch was refused before anything of it became durable.
     Admission(ProjectionError),
+    /// The window's batch ends with another live set than the kernel states for the window's end: a source row or an
+    /// invalidation of the window did not reach the batch, or the family held another set than its checkpoint says.
+    /// Nothing of the window is durable and no acknowledgement was asked.
+    WindowIncomplete {
+        through: i64,
+        class: &'static str,
+        stated: u64,
+        kept: u64,
+    },
     /// The local commit reply was lost and the durable rows show the window was not applied.
     LocalCommitUnresolved,
     Acknowledgement(SourceHoldError),
@@ -560,7 +571,57 @@ impl<'a> SearchCatchUp<'a> {
             consumer.generation_id.as_deref(),
         )
         .map_err(Blocked::Admission)?;
-        self.commit_batch(consumer, &batch, bounds, now, observer)
+        let stated = self.stated_live_set(consumer, through)?;
+        self.commit_batch(consumer, &batch, &stated, bounds, now, observer)
+    }
+
+    /// The live set the window must end with: what the family holds live at its checkpoint, moved by what the kernel
+    /// states arrived and left between that checkpoint and `through`. The kernel's statement is one read of the
+    /// window's row source, taken ahead of the local transaction and by another road than the page walk that filled
+    /// the batch. A family at or past `through` holds the window already, and its batch may change nothing.
+    fn stated_live_set(
+        &mut self,
+        consumer: &CatchUpConsumer,
+        through: i64,
+    ) -> Result<LiveSet, Stop> {
+        self.check_budget()?;
+        let read = |conn: &storage::GuardedConn<'_>| {
+            Ok((
+                read_checkpoint(conn, &consumer.kernel_incarnation_id)?,
+                retrieval::live_set::kept(conn)?,
+            ))
+        };
+        let read = match self.budget.deadline() {
+            Some(deadline) => self.projection.read_within(deadline, read),
+            None => self.projection.read(read),
+        };
+        let (checkpoint, mut stated) = match read {
+            Ok((Some(checkpoint), kept)) => (checkpoint, kept),
+            Ok((None, _)) => return Err(Blocked::NoLocalBaseline.into()),
+            Err(SearchProjectionError::Store(storage::StoreError::Deadline)) => {
+                return Err(Blocked::Cancelled.into());
+            }
+            Err(error) => return Err(self.stop_from_projection_error(error)),
+        };
+        if checkpoint.checkpoint_commit_seq >= through {
+            return Ok(stated);
+        }
+        let changes = self
+            .kernel
+            .live_source_changes(checkpoint.checkpoint_commit_seq, through)?;
+        let class_of =
+            |class: &str| OccurrenceClass::from_code(class).ok_or(KernelError::CorruptCanonicalRow);
+        for (class, occurrence_id) in &changes.arrived {
+            stated
+                .insert(class_of(class)?, occurrence_id)
+                .map_err(|_| KernelError::CorruptCanonicalRow)?;
+        }
+        for (class, occurrence_id) in &changes.left {
+            stated
+                .remove(class_of(class)?, occurrence_id)
+                .map_err(|_| KernelError::CorruptCanonicalRow)?;
+        }
+        Ok(stated)
     }
 
     /// Reports [`EpisodeEvent::LocalReleased`] after the write attempt ends, including a refused lock acquisition.
@@ -568,6 +629,7 @@ impl<'a> SearchCatchUp<'a> {
         &mut self,
         consumer: &CatchUpConsumer,
         batch: &ProjectionBatch<'_>,
+        stated: &LiveSet,
         bounds: &EpisodeBounds,
         now: i64,
         observer: &mut dyn FnMut(EpisodeEvent),
@@ -587,9 +649,24 @@ impl<'a> SearchCatchUp<'a> {
                 Ok(())
             }
         };
+        let mut incomplete = None;
         let write = |conn: &storage::GuardedConn<'_>| {
             check()?;
-            retrieval::batch::apply_batch(conn, batch, bounds.batch, self.audit_time(now))?;
+            match retrieval::batch::apply_batch_verified(
+                conn,
+                batch,
+                bounds.batch,
+                self.audit_time(now),
+                stated,
+            ) {
+                Ok(_) => {}
+                Err(VerifiedBatchError::Projection(error)) => return Err(error),
+                // The rollback signal is the cancellation's; the mismatch is kept beside it and reported below.
+                Err(VerifiedBatchError::LiveSet(mismatch)) => {
+                    incomplete = Some(mismatch);
+                    return Err(ProjectionError::MutationConflict);
+                }
+            }
             observer(EpisodeEvent::LocalStaged { through });
             check()?;
             if acknowledge_inside {
@@ -618,6 +695,16 @@ impl<'a> SearchCatchUp<'a> {
         {
             self.refuse_if_quarantined()?;
             return Err(Blocked::Cancelled.into());
+        }
+        if let Some(mismatch) = incomplete {
+            self.refuse_if_quarantined()?;
+            return Err(Blocked::WindowIncomplete {
+                through,
+                class: mismatch.class,
+                stated: mismatch.stated,
+                kept: mismatch.kept,
+            }
+            .into());
         }
         if self.fault == Some(EpisodeFault::LoseLocalCommitReply) && applied.is_ok() {
             applied = Err(SearchProjectionError::Store(storage::StoreError::Backend(
