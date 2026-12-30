@@ -49,4 +49,6 @@ By turn: `a` aged `2:0` once; `b` aged `3:0` twice; `c` aged `1:0` six times, `2
 
 **What I would change.** Let the drain of a session's opening leave a message of the turn in flight to the turn's own drain (or let `memory.capture.next` hold a user's message back until its turn's answer is queued or the turn has ended), so that a turn is one batch whatever the host. And until then, count it where it can be seen: the report's line on the scripted work turns could state the product's calls behind history beside the agent's, which `work.json` already holds. I built neither.
 
-**Limits.** One scripted world with short messages, OpenCode alone, the fixture daemon. Two cores of a large machine by `taskset`, not a two-core machine. The cause is placed by where the splits stand, not by a trace of the daemon.
+**Limits.** One scripted world with short messages, the fixture daemon. Two cores of a large machine by `taskset`, not a two-core machine. The cause is placed by where the splits stand, not by a trace of the daemon.
+
+**Added 13:35 UTC, from the same runs with Pi** (`OUTSIDE-explore-the-same-with-pi`): Pi's plugin splits as well, in 0 of 10 idle runs, 6 of 10 on two cores and 2 of 6 under load. One of those stands at a task's turn that is not a session's first (run `yb12`, the fresh project's first task: the user's question alone, the answer alone 373 ms later), so the split is not only the opening's, and there it moved two scores: `index_upkeep.product_calls` from 4 to 5 and `upkeep_tokens` from 20,557 to 25,584 input tokens.

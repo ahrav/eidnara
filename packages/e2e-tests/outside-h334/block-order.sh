@@ -7,8 +7,8 @@
 for age in fresh aged; do
     echo "== $age: runs by the order of the block's lines"
     for dir in "$@"; do
-        record="$dir/records/opencode-$age-eidnara.jsonl"
-        [ -f "$record" ] || continue
+        record=$(ls "$dir"/records/*-"$age"-eidnara.jsonl 2>/dev/null | head -1)
+        [ -n "$record" ] && [ -f "$record" ] || continue
         sed -n 2p "$record" | jq -r '.stages.selection.text' | grep '^mem_' |
             awk '{ if ($0 ~ /port will be 41877/) c = "P"; else if ($0 ~ /port is 52913/) c = "p0";
                    else if ($0 ~ /limit is 30111/) c = "l0"; else if ($0 ~ /limit to 48213/) c = "L";

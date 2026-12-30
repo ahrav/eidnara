@@ -1,7 +1,7 @@
 # Outside seat h334 (explore, system): how far two runs of the scripted comparison differ
 
 A measurement, not a change of the product: the scripted comparison of memory means of `origin/main` at `e35d9790b`
-was run 89 times on one host (x86_64, 96 cores) with nothing changed, under load, held to two cores, and with one
+was run 116 times on one host (x86_64, 96 cores) with nothing changed, under load, held to two cores, and with one
 thing changed at a time. The findings stand as requests to the campaign's lead, copied under `requests/`. Nothing here
 is run by a gate, and no file of a ticket's tree is changed by the commit that adds this directory. A second commit holds
 a prototype in `crates/daemon/src/memory_render.rs`, which the series `p` and `q` were made on.
@@ -11,6 +11,7 @@ a prototype in `crates/daemon/src/memory_render.rs`, which the series `p` and `q
 - `spread-run.ts`: one whole scripted run, by `main` of `scripts/eval-compare.ts` with the scripted model and the
   invented workflow of `tests/compare-scripted.test.ts` as its upstream; the isolation target is left out.
 - `reader-run.ts`: the same with a scripted reader that lets the later of two lines decide (`newestAnswer`).
+- `pi-run.ts`: `spread-run.ts` with the harness Pi and its tools.
 - `series.sh`, `series2.sh`: several runs one after another, each into a directory of its own; `load.sh`: the load.
 - `launch/`: the commands of each series as they were started.
 
@@ -29,6 +30,10 @@ a prototype in `crates/daemon/src/memory_render.rs`, which the series `p` and `q
 | `q01`, `q11` | 2 | `spread-run.ts` on the prototype's fixture |
 | `f01`, `f11`, `k01`, `k11`, `w01`, `w11` | 6 | the driver's poll at 50, 250 and 1,000 ms (an environment variable of that series alone), on the prototype's fixture |
 | `x01` | 1 | held to two cores, the means `eidnara` alone, the arms kept for the plugin's log |
+| `y01` | 1 | `pi-run.ts`: the harness Pi, on the prototype's fixture |
+| `ya01`..`ya10` | 10 | Pi, nothing changed, one run at a time on the idle host |
+| `yc01`..`yc42` | 10 | Pi, each run held to two cores |
+| `yb01`..`yb22` | 6 | Pi, under 96 spinning shells |
 
 ## What is kept
 

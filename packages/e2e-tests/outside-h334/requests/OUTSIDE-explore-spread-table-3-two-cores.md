@@ -68,6 +68,6 @@ What it says:
 - **`eidnara` against `eidnara_off` on the median latency**: the difference inside a run is below 0 in 5 of the 10 runs and above 0 in the other 5, in each project (-17 to +11 ms in the fresh one, -36 to +26 ms in the aged one): on two cores no single run and no ten say which of the two is slower.
 - **The product's own calls differ**, though no score shows it: on two cores the capture reads the first turn of a later session in two model calls in 9 of 10 runs (once to three times a run), where it did so in 1 of 20 idle runs. `OUTSIDE-explore-first-turn-read-twice` has it.
 
-**Which scores a single run carries across hosts:** the four of quality, the calls, the tokens and the upkeep's tokens. The store's bytes are one value only on one idle host of one size; latency and `processor_ms` on none.
+**Which scores a single run carries across hosts:** the four of quality, the calls, the tokens and, with OpenCode in every run here, the upkeep's tokens (with Pi one run under load moved them: `OUTSIDE-explore-the-same-with-pi`). The store's bytes are one value only on one idle host of one size; latency and `processor_ms` on none.
 
 **Limits.** Two cores of a 96-core machine are not a two-core machine: the memory, the disk and the kernel are the large host's, and five runs shared them. Ten runs.
