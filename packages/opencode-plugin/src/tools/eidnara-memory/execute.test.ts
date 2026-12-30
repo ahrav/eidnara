@@ -1841,7 +1841,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects an answer that leaves the agent to search for a note which a ranked search shows to nobody.
+    // Rejects an answer that leaves the agent to search for a note which a ranked search shows to nobody, and one that tells an own create of an earlier delivery where this call may have been stored.
     test("a create whose answers were both lost names its id, which reads the note back, for each reader", async () => {
         const unknown =
             "Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.";
@@ -1861,9 +1861,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             };
             const said = await run(client, "create", { ...NOTE, forProject }, "call-1");
             const objectId = "mem_e609cdb2b2ea179231f1b66430647244";
-            // An own create has one sentence for every answer that memory is unavailable.
-            const isOwn = person !== null && !forProject;
-            const reading = ` If ${isOwn ? "an earlier delivery of this call" : "this call"} was stored, its memory is \`${objectId}\`: read it before you send the call again.`;
+            const reading = ` If this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`;
             expect([lost, said]).toEqual([2, `${unknown}${reading}`]);
             const { memories } = await answer("get", { objectIds: [objectId] });
             expect(memories).toMatchObject([{ objectId, content: NOTE.content }]);
