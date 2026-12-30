@@ -33,7 +33,7 @@ minutes in OpenCode and two in Pi, and leaves about 3 MB.
 
 ## The prototype in the driver
 
-The second commit of this branch changes `src/ab-eval/compare.ts` and `src/ab-eval/procs.ts` (95 lines added): the
+The second commit of this branch changes `src/ab-eval/compare.ts` and `src/ab-eval/procs.ts` (106 lines added and 9 removed): the
 driver reads the kernel's accounting of every arm the same way, the harness alone among them, and states it in
 `work.json` under `account`: the processor time and the bytes written of each harness process with its children at
 its session's close, of the daemon with its children at the first prompt and behind the last turn, each session's

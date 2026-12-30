@@ -196,11 +196,12 @@ for (const m of marks) {
 }
 
 // ---- the requests at the proxy, sorted by what they are and by where in the arm's life they began ----
-type Kind = "agent" | "title" | "capture" | "other";
+type Kind = "agent" | "title" | "capture" | "summary" | "other";
 function kindOf(request: any): Kind {
     const system: string = request.system ?? "";
     if (system.startsWith("You are a title generator")) return "title";
     if (system.startsWith("Extract durable project memory")) return "capture";
+    if (system.startsWith("# History Summarizer")) return "summary";
     if ((request.tools ?? []).includes("bash")) return "agent";
     return "other";
 }

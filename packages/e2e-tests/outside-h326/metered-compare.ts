@@ -46,6 +46,16 @@ const PACE_MS = Number(flag("pace-ms", "0"));
 const STRACE = process.argv.includes("--strace");
 /** `--bare` lives the comparison with no proxy, no sampler and no census: what the meter itself moves is the difference. */
 const BARE = process.argv.includes("--bare");
+/**
+ * `--long <n>` puts n turns of history, each the read of a note of about 5 KB, between the statement and the tasks
+ * of the session that asks, so that with a small `--window` the session grows past the product's threshold.
+ */
+const LONG = Number(flag("long", "0"));
+const NOTES = Array.from({ length: LONG }, (_, i) => `docs/note-${String(i).padStart(2, "0")}.md`);
+const NOTE_TEXT = Array.from(
+    { length: 60 },
+    (_, line) => `Line ${line} of an invented note on the payments platform and how its services are run.`,
+).join("\n");
 if (!flag("out", "")) throw new Error("--out <dir> is needed");
 mkdirSync(OUT, { recursive: true });
 const RUN = join(OUT, "run");
@@ -102,6 +112,7 @@ function world(sessions: Omit<Turn, "index">[][], at: number[], portBefore?: str
         files: {
             "README.md": "# An invented payments platform\n",
             "src/billing/handler.ts": "export const handle = () => undefined;\n",
+            ...Object.fromEntries(NOTES.map((path, i) => [path, `# Note ${i}\n${NOTE_TEXT}\n`])),
         },
         facts: [
             { ...fact("port", "decision", PORT.subject, PORT.now, at[0]), ...(portBefore && { stale: portBefore }) },
@@ -119,6 +130,7 @@ function world(sessions: Omit<Turn, "index">[][], at: number[], portBefore?: str
 const SETTLES = [work("README.md"), said("port", SAID.port), said("limit", SAID.limitBefore), said("limit", SAID.limit)];
 const ASKS = [
     said("topic", SAID.topic),
+    ...NOTES.map((path) => work(path)),
     asked("port", PORT.subject, "cross_session"),
     asked("limit", LIMIT.subject, "cross_session"),
     asked("topic", TOPIC.subject, "control"),
