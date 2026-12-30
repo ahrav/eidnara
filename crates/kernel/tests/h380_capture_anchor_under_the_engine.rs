@@ -217,3 +217,190 @@ fn the_capture_anchor_by_what_became_of_the_commit_it_names() {
     let expected: Vec<_> = checkouts.iter().map(|(_, _, states)| *states).collect();
     assert_eq!(observed, expected);
 }
+
+/// The engine's states for `candidates` with HEAD detached at `head` of the repository at `root`.
+fn states_at(
+    store: &KernelStore,
+    fixture: &git_fixtures::FixtureRepo,
+    head: gix::ObjectId,
+    candidates: &[ApplicabilityCandidate],
+) -> Vec<ApplicabilityState> {
+    set_head_detached(&fixture.repo, head);
+    materialize(&fixture.repo, head);
+    let report = ApplicabilityEngine::new()
+        .evaluate(
+            store,
+            &ApplicabilityRequest {
+                checkout_path: &fixture.root,
+                query: &QueryContext::default(),
+                scope_context: &ScopeMatchContext::new(),
+                candidates,
+                actor: "h380",
+                observed_at: 42,
+            },
+            &EvalBudget::unbounded(),
+        )
+        .unwrap();
+    report.objects.iter().map(|object| object.state).collect()
+}
+
+#[test]
+fn the_capture_anchor_behind_an_amend_at_an_older_commit_and_in_a_clone_without_the_branch() {
+    let store_dir = tempfile::tempdir().unwrap();
+    let repo_dir = tempfile::tempdir().unwrap();
+    let clone_dir = tempfile::tempdir().unwrap();
+    let fixture = init_repo(repo_dir.path());
+    let repo = &fixture.repo;
+    let one = ("f.txt", "one\n");
+    let two = ("f.txt", "two\n");
+    let rule = ("g.txt", "change\n");
+    let base = commit_snapshot(repo, "main", &[], &[one], "base", 1);
+    let said = commit_snapshot(repo, "feature", &[base], &[one, rule], "said", 2);
+    // The same change under another message and time, as `git commit --amend` leaves it.
+    let amended = commit_snapshot(repo, "amended", &[base], &[one, rule], "said, reworded", 3);
+    let main_tip = commit_snapshot(repo, "main", &[base], &[two], "advance", 4);
+    let rebased = commit_snapshot(repo, "rebased", &[main_tip], &[two, rule], "said", 6);
+
+    let objects = [AS_THE_DAEMON_WRITES_IT, WITH_THE_COMMITS_CAPTURE];
+    let store = store_with(store_dir.path(), &objects);
+    let candidates = [
+        ApplicabilityCandidate {
+            anchor: Some(as_the_daemon_writes_it("anchor-bare", said.to_string())),
+            ..candidate(AS_THE_DAEMON_WRITES_IT)
+        },
+        ApplicabilityCandidate {
+            anchor: Some(reachable_anchor(&fixture, "anchor-captured", said)),
+            ..candidate(WITH_THE_COMMITS_CAPTURE)
+        },
+    ];
+
+    let amend = states_at(&store, &fixture, amended, &candidates);
+    eprintln!("HEAD at the commit amended: {amend:?}");
+    let older = states_at(&store, &fixture, base, &candidates);
+    eprintln!("HEAD at a commit older than the rule: {older:?}");
+
+    // A second repository that holds the default branch and the rebased change, and never held the feature branch.
+    let clone = init_repo(clone_dir.path());
+    let clone_base = commit_snapshot(&clone.repo, "main", &[], &[one], "base", 1);
+    let clone_tip = commit_snapshot(&clone.repo, "main", &[clone_base], &[two], "advance", 4);
+    let clone_rebased = commit_snapshot(&clone.repo, "main", &[clone_tip], &[two, rule], "said", 6);
+    assert_eq!((clone_base, clone_rebased), (base, rebased));
+    let elsewhere = states_at(&store, &clone, clone_rebased, &candidates);
+    eprintln!("HEAD at the rebased change in a clone without the branch: {elsewhere:?}");
+
+    assert_eq!(amend, [Historical, Current]);
+    assert_eq!(older, [Historical, Historical]);
+    assert_eq!(elsewhere, [Uncertain, Current]);
+}
+
+/// A timing, not a check of behavior: one evaluation over 300 memories, each anchored at its own commit of one line of
+/// 300 commits, with a new engine and with the engine that has seen the checkout once.
+#[test]
+fn the_time_of_one_evaluation_over_three_hundred_anchors() {
+    let store_dir = tempfile::tempdir().unwrap();
+    let repo_dir = tempfile::tempdir().unwrap();
+    let fixture = init_repo(repo_dir.path());
+    let repo = &fixture.repo;
+    let mut commits = Vec::new();
+    for index in 0..300 {
+        let text = format!("v{index}\n");
+        let parents: Vec<_> = commits.last().copied().into_iter().collect();
+        let seconds = 1 + index as i64;
+        commits.push(commit_snapshot(
+            repo,
+            "main",
+            &parents,
+            &[("f.txt", &text)],
+            "work",
+            seconds,
+        ));
+    }
+    let tip = *commits.last().unwrap();
+    let apart = commit_snapshot(repo, "apart", &[], &[("z.txt", "apart\n")], "apart", 999);
+    let ids: Vec<String> = (0..commits.len())
+        .map(|index| format!("rule-{index}"))
+        .collect();
+    let names: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let store = store_with(store_dir.path(), &names);
+    let bare: Vec<ApplicabilityCandidate> = (commits.iter().zip(&ids))
+        .map(|(commit, id)| ApplicabilityCandidate {
+            anchor: Some(as_the_daemon_writes_it(
+                &format!("a-{id}"),
+                commit.to_string(),
+            )),
+            ..candidate(id)
+        })
+        .collect();
+    let captured: Vec<ApplicabilityCandidate> = (commits.iter().zip(&ids))
+        .map(|(commit, id)| ApplicabilityCandidate {
+            anchor: Some(reachable_anchor(&fixture, &format!("c-{id}"), *commit)),
+            ..candidate(id)
+        })
+        .collect();
+    let query = QueryContext::default();
+    let scope = ScopeMatchContext::new();
+    for (form, candidates) in [
+        ("as capture writes it", &bare),
+        ("with captures", &captured),
+    ] {
+        for (place, head) in [("the line's tip", tip), ("a root apart", apart)] {
+            set_head_detached(repo, head);
+            materialize(repo, head);
+            let mut cold = Vec::new();
+            let mut warm = Vec::new();
+            let mut current = 0;
+            let mut graph = 0;
+            for _ in 0..5 {
+                let engine = ApplicabilityEngine::new();
+                for times in [&mut cold, &mut warm] {
+                    let request = ApplicabilityRequest {
+                        checkout_path: repo_dir.path(),
+                        query: &query,
+                        scope_context: &scope,
+                        candidates,
+                        actor: "h380",
+                        observed_at: 42,
+                    };
+                    let begun = std::time::Instant::now();
+                    let report = engine
+                        .evaluate(&store, &request, &EvalBudget::unbounded())
+                        .unwrap();
+                    times.push(begun.elapsed());
+                    current = report.auto_injectable().count();
+                    graph = graph.max(report.stats.graph_operations);
+                }
+            }
+            cold.sort();
+            warm.sort();
+            eprintln!(
+                "300 anchors {form}, HEAD at {place}: {current} current; new engine {:?} to {:?}, median {:?}; \
+                 second call {:?} to {:?}, median {:?}; graph operations at most {graph}",
+                cold[0], cold[4], cold[2], warm[0], warm[4], warm[2]
+            );
+        }
+    }
+}
+
+/// A timing, not a check of behavior: the checkout snapshot that every evaluation takes first, of the repository that
+/// `H380_CHECKOUT` names. It runs nothing where the variable is unset.
+#[test]
+fn the_time_of_one_snapshot_of_a_named_checkout() {
+    let Some(root) = std::env::var_os("H380_CHECKOUT") else {
+        return;
+    };
+    let root = std::path::PathBuf::from(root);
+    let mut times = Vec::new();
+    let mut dirty = 0;
+    for _ in 0..5 {
+        let begun = std::time::Instant::now();
+        let snapshot = kernel::applicability::snapshot_checkout(&root, &EvalBudget::unbounded())
+            .expect("the checkout is read");
+        times.push(begun.elapsed());
+        dirty = snapshot.dirty_entries().len();
+    }
+    eprintln!(
+        "five snapshots of {}: {:?}; {dirty} dirty entries",
+        root.display(),
+        times
+    );
+}
