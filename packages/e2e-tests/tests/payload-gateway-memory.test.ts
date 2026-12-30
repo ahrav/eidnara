@@ -9,7 +9,7 @@
  * the mapped workspace's Find has a row to leave out.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawnSync } from "node:child_process";
 import {
     closeSync,
     constants,
@@ -434,13 +434,20 @@ describe.skipIf(!PAYLOAD_DIR)(
                     const search = { query: "harbour", sources: ["memory"] };
                     return rowFor(await call("eidnara_search", search), id)?.body === content;
                 };
+                const deleteMemory = (directory: string) => {
+                    const launcher = join(PAYLOAD_DIR as string, "payload/bin/eidnara-host");
+                    const named = ["--workspace", "unread", "--directory", directory];
+                    const args = ["workspace", "delete-memory", ...named, "--operator", "e2e"];
+                    const env = { XDG_DATA_HOME: oc.env.dataDir };
+                    return spawnSync(launcher, args, { encoding: "utf8", env });
+                };
                 // A delete whose copies for search still stand is `pending`, and the same command goes on with it.
                 const waitUntilDeleted = async (directory: string) => {
-                    let last: ReturnType<PayloadHost["deleteMemory"]> | undefined;
+                    let last: ReturnType<typeof deleteMemory> | undefined;
                     await waitFor(
                         "a delete that is done",
                         async () => {
-                            last = oc.host.deleteMemory(directory);
+                            last = deleteMemory(directory);
                             return last.status === 0 || undefined;
                         },
                         60_000,
@@ -450,7 +457,7 @@ describe.skipIf(!PAYLOAD_DIR)(
                 expect(await stands()).toBe(true);
                 git(checkout, ["init", "-q"]);
                 expect(await stands()).toBe(false);
-                expect(oc.host.deleteMemory(folder)).toMatchObject({ status: 1, stdout: "" });
+                expect(deleteMemory(folder)).toMatchObject({ status: 1, stdout: "" });
                 await waitUntilDeleted(checkout);
 
                 git(folder, ["init", "-q"]);
