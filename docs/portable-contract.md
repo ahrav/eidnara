@@ -1939,9 +1939,9 @@ says so.
   that is to have memory
   although its user turned the product off by its switch `enabled` starts a daemon of its own, with a data root
   of its own and an `XDG_CONFIG_HOME` of its own, each an absolute path: a daemon reads the user's configuration
-  of the environment it was started with, and one daemon serves a data root. That daemon holds none of the
-  memory stored under another data root, and a project's own file turns that project's memory off there too. The
-  pinned build of release 1 follows `memory.enabled` alone, and a host of it needs no such start.
+  of the environment it was started with, and one daemon serves a data root. That daemon reads memory
+  only from its own data root, including memory imported there, and a project's own file turns that project's memory off
+  there too. The pinned build of release 1 follows `memory.enabled` alone, and a host of it needs no such start.
 - On builds that support it, an operator uses `eidnara-host workspace erase-record`, as
   [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
   even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored
@@ -2046,10 +2046,19 @@ says so.
   delete work on it as on any other, and `eidnara-host workspace show` prints the operator's id and the time of the
   archive. `eidnara-host workspace restore` ends the archive; each binding is then served the records that remain under
   its usual Find and Read rules. Neither is an operation of this contract. A transfer is the host's change of who
-  reaches the id, or a whole data root moved to another place while its daemon is stopped. In both, keys and revisions
-  are unchanged, and a mapped workspace is reached only while its project keeps its path. After a transfer, a record of
-  scope `principal` is served only to a version 2 binding of its principal that reaches the workspace's memory through
-  `memory` or a mapped alias.
+  reaches the id, a whole data root moved to another place while its daemon is stopped, or, on builds that support it, the
+  hand-over of one archived workspace's memory to another data root. In each, the records carried keep their keys and
+  revisions; in the first two every record is carried, and a new binding reaches a mapped workspace's memory only if it
+  maps the same resolved project root. After a transfer, a record of scope `principal` is served only to a version 2
+  binding of its principal that reaches the workspace's memory through `memory` or a mapped alias. The operator hands over
+  the archived workspace's memory by `eidnara-host workspace export` and `eidnara-host workspace import`, neither of which
+  is an operation of this contract. The import carries a record of scope `principal` only where the operator maps its
+  principal to a principal in the receiving data root, even if the two names are the same. The receiving data root is
+  another store: the hand-over carries no receipt for a `write` that took effect in the first store. On a binding that
+  serves version 2's `write`, the same write sent there is judged by the receiving store's own state and can take effect a
+  second time. A caller settles an unknown `write` in the first store before the archive if it can, and does not resend it
+  to the receiving data root to learn the outcome. An erase or a delete under one data root reaches neither the exported
+  file nor the records under another.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.
