@@ -16,6 +16,7 @@ the runs that lay the two side by side.
 | `from-opencode-db.ts` | The same from the files that a run keeps by itself: OpenCode's own session store and the keyed log; with `--books`, the files that the seat's prototype of the driver keeps too. |
 | `from-pi-sessions.ts` | Pi's own session files beside the driver's rows. |
 | `mutants.ts`, `mutation-run.sh` | Twenty planted defects for the scorer and the report, and the loop that asks the crate's own tests and the second accountant about each. |
+| `gate-counts.ts` | The three counts of a gate's object, from a run's isolation records. |
 | `two-rules.ts` | The whole-word rule of the document beside the one of `packages/e2e-tests/src/ab-eval/world.ts`. |
 | `lived-lines.ts` | The report's lines under "What each arm lived" beside the records, the ledger and OpenCode's store. |
 | `run-memory-tool.ts`, `three-words.ts` | A seventh planted miss (a fact that the agent writes with the memory tool and is not given), and every row that the driver can write for a miss of an Eidnara arm, to see which stages the report can name. |
