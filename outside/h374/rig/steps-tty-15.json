@@ -1,0 +1,8 @@
+[
+  {"after": "", "wait": 2500, "send": "CALL Bash {\"command\":\"cd nested && pwd\",\"description\":\"change directory\"}"},
+  {"after": "", "wait": 800, "send": "<ENTER>"},
+  {"after": "TOOLSAID", "wait": 1500, "send": "The anchor of this project is called h374cwd2."},
+  {"after": "", "wait": 800, "send": "<ENTER>"},
+  {"after": "Noted", "wait": 1500, "send": "/exit"},
+  {"after": "", "wait": 800, "send": "<ENTER>"}
+]

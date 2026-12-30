@@ -1,0 +1,18 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+CALLBash{"command":"cdnested&&pwd","description":"changedirectory"}
+--- step 3: after "TOOLSAID" 
+❯ CALL Bash {"command":"cd nested && pwd","description":"change directory"}                                                                                     ·Pontificating… (running UserPromptSubmit hook · 0s)❯   · esc to interrupt · ← for agents Changedirectory  ⎿  $ cd nested && pwd✢Ponicating…(0s · ↓4 tokens)● Ran 2 shell commands · 1 failed●TOOLSAID:Exitcode1/bin/bash:line1:cd:nested:Nosuchfileordirectoryrunning Sp hook · 0s · ↓4 tokens)*23 tokens)✶34✻4✻Sautéed for 0s · done 11:26 PM❯ ← for agents
+--- step 4: after "" 
+Theanchorofthisprojectiscalledh374cwd3.
+--- step 5: after "Noted" 
+❯ The anchor of this project is called h374cwd3.                                                                                                                ·Contemplating… (running UserPromptSubmit hook · 0s)  ⎿  Tip: Use /memory to view and manage Claude memory❯   · esc to interrupt · ← for agents●Noted.· Contemplating… (running Stop hook · 0s · ↓2 tokens)✻Sautéed for 0s · done 11:26 PM❯ ← for agents
+--- step 6: after "" 
+❯ /exit                       Exit the CLI  /context                    Show what fills the context/exit
+--- the end
+78
+Resume this session with:
+claude --allowedTools Bash --resume 44a426a9-cf55-4a7c-8827-478fd8a6b724
+
+--- exit 0

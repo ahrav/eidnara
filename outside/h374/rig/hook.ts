@@ -59,6 +59,12 @@ record.event = event;
 const name = String(event.hook_event_name ?? "");
 const session = String(event.session_id ?? "");
 const cwd = String(event.cwd ?? process.cwd());
+// The directory that the hook's Binds map. The event's `cwd` follows a `cd` of the model's own shell tool, so it is a
+// tool caller's word; `CLAUDE_PROJECT_DIR`, which the harness sets for a hook to the directory it was started in, is
+// not. H374_DIR=project binds that one; without it the hook binds the event's `cwd`, as its first form did.
+const projectDir = process.env.CLAUDE_PROJECT_DIR ?? null;
+const dir = process.env.H374_DIR === "project" && projectDir ? projectDir : cwd;
+record.cwd_and_project_dir = cwd === projectDir ? "equal" : { cwd, project_dir: projectDir };
 if (process.env.H374_INNER && !noGuard.has("inner")) {
     record.passed_over = "inner";
     done();
@@ -121,9 +127,9 @@ async function drain(gw: Gateway, most = 8): Promise<Array<Record<string, unknow
 
 async function capture(offer: { id: string; by: "user" | "assistant"; text: string } | null, work: boolean): Promise<void> {
     const gw = new Gateway(HOST, env);
-    const bound = await gw.bind({ workspace, principal, hostSession, directory: cwd, operations: ["find", "read", "capture", "infer"], versions: [1, 2] });
+    const bound = await gw.bind({ workspace, principal, hostSession, directory: dir, operations: ["find", "read", "capture", "infer"], versions: [1, 2] });
     record.bind = { version: bound.version, refusal: bound.refusal, unsupported: bound.unsupported, memory: (bound.capabilities as Array<{ source: string; operations: string[] }> | undefined)?.find((c) => c.source === "memory")?.operations };
-    const spool = join(S, "hookstate", `spool-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.jsonl`);
+    const spool = join(S, "hookstate", `spool-${createHash("sha256").update(dir).digest("hex").slice(0, 16)}.jsonl`);
     if (gw.handle) {
         // What an earlier event could not hand in, because no Bind was to be had, goes first (H374_SPOOL=1). A part keeps
         // the id it was given at its submit, so one that is handed in twice under one host session is one part.
@@ -181,7 +187,7 @@ async function again(): Promise<string> {
     if (!existsSync(file)) return "";
     const given = [...new Map((readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) as Array<{ key: string; revision: number }>).map((g) => [g.key, g])).values()];
     const gw = new Gateway(HOST, env);
-    const bound = await gw.bind({ workspace, principal, hostSession: `${session}-select`, directory: cwd, operations: ["find", "read"], versions: [1, 2] });
+    const bound = await gw.bind({ workspace, principal, hostSession: `${session}-select`, directory: dir, operations: ["find", "read"], versions: [1, 2] });
     const lines: string[] = [];
     const note: Record<string, unknown> = { version: bound.version, refusal: bound.refusal, given: given.length };
     if (gw.handle) {
@@ -205,7 +211,7 @@ async function again(): Promise<string> {
 // Context selection for one typed message: the records that a Find for the message's own words returns, read whole.
 async function select(text: string): Promise<string> {
     const gw = new Gateway(HOST, env);
-    const bound = await gw.bind({ workspace, principal, hostSession: `${session}-select`, directory: cwd, operations: ["find", "read"], versions: [1, 2] });
+    const bound = await gw.bind({ workspace, principal, hostSession: `${session}-select`, directory: dir, operations: ["find", "read"], versions: [1, 2] });
     const lines: string[] = [];
     const note: Record<string, unknown> = { version: bound.version, refusal: bound.refusal };
     if (gw.handle) {
@@ -260,13 +266,13 @@ function origin(path: string = String(event.transcript_path), promptId: string =
 // is settled by the session file's word. What the file calls `typed` or `sdk` goes to the spool as a part of
 // `by: user` and is handed in with the next Bind; what it calls the harness's own is dropped; a prompt with no entry
 // yet stays noted. So nothing of Eidnara's stands between a submit and the model's request.
-const pendingFile = join(S, "hookstate", `pending-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.jsonl`);
+const pendingFile = join(S, "hookstate", `pending-${createHash("sha256").update(dir).digest("hex").slice(0, 16)}.jsonl`);
 function settle(): void {
     if (!existsSync(pendingFile)) return;
     const noted = readFileSync(pendingFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) as Array<{ session: string; prompt_id: string; transcript_path: string; text: string }>;
     const kept: typeof noted = [];
     const tally = { handed_to_the_spool: 0, dropped_as_the_harness_own: 0, kept_without_an_entry: 0 };
-    const spool = join(S, "hookstate", `spool-${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.jsonl`);
+    const spool = join(S, "hookstate", `spool-${createHash("sha256").update(dir).digest("hex").slice(0, 16)}.jsonl`);
     for (const p of noted) {
         const from = origin(p.transcript_path, p.prompt_id);
         if (!from) {

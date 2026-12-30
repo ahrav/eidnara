@@ -1,0 +1,18 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+CALLBash{"command":"cdnested&&pwd","description":"changedirectory"}
+--- step 3: after "TOOLSAID" 
+❯ CALL Bash {"command":"cd nested && pwd","description":"change directory"}                                                                                     ·Reticulating… (running UserPromptSubmit hook · 0s)❯   · esc to interrupt · ← for agents Changedirectory  ⎿  $ cd nested && pwd✢Reulating…(0s · ↓4 tokens)● Ran 2 shell commands · 1 failed●TOOLSAID:Exitcode1/bin/bash:line1:cd:nested:Nosuchfileordirectoryrunning Sp hook · 0s · ↓4 tokens)*23 tokens)✻Cogitated for 0s · done 11:25 PM❯ ← for agents
+--- step 4: after "" 
+Theanchorofthisprojectiscalledh374cwd2.
+--- step 5: after "Noted" 
+❯ The anchor of this project is called h374cwd2.                                                                                                                ✢Burrowing… (running UserPromptSubmit hook · 0s)  ⎿  Tip: Size a workflow in your prompt: try "use at most 5 agents", or set a default with Dynamic workflow size in /config❯   · esc to interrupt · ← for agents●Noted.✢ Burrowing… (running Stop hook · 0s)·Burrowing… · ↓2 tokens)✻Sautéed for 0s · done 11:25 PM❯ ← for agents
+--- step 6: after "" 
+❯ /exit                       Exit the CLI  /context                    Show what fills the context/exit
+--- the end
+78
+Resume this session with:
+claude --allowedTools Bash --resume fb253377-ed3c-45f1-8a4c-ecfdbad32cc4
+
+--- exit 0
