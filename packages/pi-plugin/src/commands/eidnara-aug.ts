@@ -46,6 +46,9 @@ export interface PiContextResearcherConfig {
     allowHomeProject?: boolean;
 }
 
+const NEEDS_INTERFACE =
+    "/eidnara-aug needs a session with an interface. Your prompt was not sent.\n";
+
 type ResolveContextResearcherConfig = (ctx: {
     cwd: string;
 }) => PiContextResearcherConfig | undefined;
@@ -79,6 +82,12 @@ export function registerCtxAugCommand(
         description: "Augment your prompt with relevant project context (context_researcher)",
         handler: async (args, ctx) => {
             if (ended?.aborted) return;
+            // Pi ends such a session as soon as the command returns, so the turn of a prompt it sent never runs.
+            if (!ctx.hasUI) {
+                process.stderr.write(NEEDS_INTERFACE);
+                process.exitCode = 1;
+                return;
+            }
             const prompt = args.trim();
             const typed = { prompt, at: Date.now() };
             const send = (text: string): void => {
@@ -109,7 +118,6 @@ export function registerCtxAugCommand(
 
             // Pi hands an extension the keys of its own terminal alone, and `hasUI` holds in RPC mode too.
             const hearsKeys = ctx.mode === "tui";
-            // `ctx.hasUI` gates the progress notification; augmentation still runs without a UI.
             if (ctx.hasUI) {
                 ctx.ui.notify(
                     hearsKeys

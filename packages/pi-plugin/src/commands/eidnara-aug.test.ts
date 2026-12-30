@@ -282,57 +282,26 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
-    it("sends the original prompt without a UI when the session directory has no project identity", async () => {
-        const runner = installRunner({ ok: true, assistantText: "unused", durationMs: 1 });
-        const home = mkdtempSync(join(tmpdir(), "eidnara-pi-eidnara-aug-home-"));
+    it.each([
+        "print",
+        "json",
+    ])("refuses the command in %s mode, where no turn would follow, and calls no researcher", async (mode) => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        const before = process.exitCode;
         try {
-            __setProjectIdentityTestHooks({ homeDirectory: () => home });
-            const fake = createFakePi();
-            const notify = mock(() => undefined);
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
-            const command = fake.commands.get("eidnara-aug") as {
-                handler: (args: string, ctx: never) => Promise<void>;
-            };
-            const ctx = { ...fakeContext("ses-aug", home), hasUI: false, ui: { notify } };
+            const typed = typeInTerminal({ mode, hasUI: false });
+            typed.answer();
+            await typed.done;
 
-            await command.handler("implement feature", ctx as never);
-
-            expect(runner.run).not.toHaveBeenCalled();
-            expect(notify).not.toHaveBeenCalled();
-            expect(fake.sentMessages).toEqual(["implement feature"]);
+            expect(stderr.mock.calls).toEqual([
+                ["/eidnara-aug needs a session with an interface. Your prompt was not sent.\n"],
+            ]);
+            expect(process.exitCode).toBe(1);
+            expect(typed.run).not.toHaveBeenCalled();
+            expect([typed.sent, typed.typedAs(), typed.said()]).toEqual([[], [], []]);
         } finally {
-            runner.constructor.mockRestore();
-            __resetProjectIdentityForTests();
-            rmSync(home, { recursive: true, force: true });
-        }
-    });
-
-    it("does not send the prompt without a UI when the signal is aborted and there is no project identity", async () => {
-        const runner = installRunner({ ok: true, assistantText: "unused", durationMs: 1 });
-        const home = mkdtempSync(join(tmpdir(), "eidnara-pi-eidnara-aug-home-"));
-        try {
-            __setProjectIdentityTestHooks({ homeDirectory: () => home });
-            const fake = createFakePi();
-            registerCtxAugCommand(fake.pi as never, { model: "test/model" }, noText);
-            const command = fake.commands.get("eidnara-aug") as {
-                handler: (args: string, ctx: never) => Promise<void>;
-            };
-            const controller = new AbortController();
-            controller.abort();
-            const ctx = {
-                ...fakeContext("ses-aug", home),
-                hasUI: false,
-                signal: controller.signal,
-            };
-
-            await command.handler("implement feature", ctx as never);
-
-            expect(runner.run).not.toHaveBeenCalled();
-            expect(fake.sentMessages).toEqual([]);
-        } finally {
-            runner.constructor.mockRestore();
-            __resetProjectIdentityForTests();
-            rmSync(home, { recursive: true, force: true });
+            process.exitCode = before ?? 0;
+            stderr.mockRestore();
         }
     });
 
