@@ -72,3 +72,17 @@ for event in explicit_reject quarantine; do
 done
 TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_MIX=1 H358_OUT="$out/real-told.mixes" \
   "$build" outside_h358::h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide --exact --nocapture 2>&1 | line
+# 8. A probe of the seat's own (outside/h358/cases-own): a principal's own note under a caution and behind a hide, under
+#    version 2 behind a first Bind of version 1. The told real build files the disposition on a route of the owner's name.
+for provider in scripted-both; do
+  H358_PROVIDER=$provider H358_CASES="$here/cases-own" H358_OUT="$out/$provider.cases-own" "$suite" h358_run --exact --nocapture 2>&1 | line
+done
+TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases-own" H358_OUT="$out/real.cases-own" \
+  "$build" outside_h358::h358_run_on_a_real_build --exact --nocapture 2>&1 | line
+TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases-own" H358_OUT="$out/real-told.cases-own" \
+  "$build" outside_h358::h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide --exact --nocapture 2>&1 | line
+for event in explicit_reject quarantine; do
+  SHARED_CASE_MATRIX_HIDE=$event TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases-own" \
+    H358_OUT="$out/real-told.cases-own.hide-by-$event" \
+    "$build" outside_h358::h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide --exact --nocapture 2>&1 | line
+done

@@ -1,7 +1,8 @@
 //! The real-build provider with a way to state a caution and a hide: a disposition of `kernel.commit`, sent through a
 //! plugin's route on the daemon that the provider started. The device of the outside seat h335's prototype
 //! (`crates/daemon/tests/shared_case_matrix/stating.rs` on `eid-outside/eid-1/outside-h335-fields`), taken as it stands
-//! there but for this paragraph, so that the seat h358 can hold a version 2 binding of a real build to a hidden record
+//! there but for this paragraph and for one addition, so that the seat h358 can hold a version 2 binding of a real
+//! build to a hidden record
 //! and to a caution: the events are the product's own (`mark_stale`, `mark_disputed`, and `contradict` for a hide), and
 //! the build provider's seeding mode files none of them.
 
@@ -35,6 +36,9 @@ pub struct Stating {
     roots: HashMap<String, PathBuf>,
     /// The workspace of the memory that each key names.
     workspaces: HashMap<String, String>,
+    /// The seat h358's addition: the principal whose own note each key names, in whose name the route of a disposition on
+    /// it is opened, since a route of no principal does not find a principal's own record.
+    owners: HashMap<String, String>,
     stated: usize,
 }
 
@@ -57,6 +61,7 @@ impl Stating {
             runtime,
             roots: HashMap::new(),
             workspaces: HashMap::new(),
+            owners: HashMap::new(),
             stated: 0,
         }
     }
@@ -70,6 +75,7 @@ impl Stating {
         let none = || ProviderError("no memory is stored under that key".to_owned());
         let head = self.inner.head_object_id(key).ok_or_else(none)?;
         let workspace = self.workspaces.get(key).ok_or_else(none)?;
+        let owner = self.owners.get(key).cloned();
         let root = self.roots.get(workspace).ok_or_else(none)?.clone();
         self.stated += 1;
         let sent_as = format!("stated-{}", self.stated);
@@ -82,7 +88,8 @@ impl Stating {
                 module_id: "context".to_owned(),
                 kind: TargetKind::ToolProvider,
             };
-            let identity = route_identity(&root, "opencode", session);
+            let mut identity = route_identity(&root, "opencode", session);
+            identity.principal = owner;
             let route = client.open_route(target, identity).await;
             let route = route.map_err(|error| failed("a plugin's route", error))?;
             let mut operation = json!({"op": "disposition", "object_id": head, "event": event});
@@ -124,6 +131,7 @@ impl Provider for Stating {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.roots.clear();
         self.workspaces.clear();
+        self.owners.clear();
         self.inner.open(scan_bound)
     }
 
@@ -170,7 +178,10 @@ impl Provider for Stating {
                         };
                         self.roots.insert(workspace.clone(), root);
                     }
-                    (Statement::Put { workspace, .. }, Some(stored)) => {
+                    (Statement::Put { workspace, memory }, Some(stored)) => {
+                        if let (true, Some(author)) = (memory.own, &memory.author) {
+                            (self.owners).insert(stored.key.clone(), author.clone());
+                        }
                         (self.workspaces).insert(stored.key.clone(), workspace.clone());
                     }
                     _ => {}

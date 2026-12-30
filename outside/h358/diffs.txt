@@ -108,3 +108,10 @@ h358 diff release-2026.12.29.v2dir.answers.jsonl (577 calls) against real.v2dir.
 
 h358 diff scripted-both.offer-2.answers.jsonl (390 calls) against release-2026.12.29.offer-2.answers.jsonl (390 calls): 0 kinds of difference
 
+h358 diff scripted-both.cases-own.answers.jsonl (11 calls) against real-told.cases-own.answers.jsonl (11 calls): 3 kinds of difference
+    1  bind.capabilities: 4 entries -> 3
+         in: an outside seat's probe (h358): under a version 2 bindin
+    1  bind.capabilities[].candidates: absent -> true
+         in: an outside seat's probe (h358): under a version 2 bindin
+    1  bind.capabilities[].source: "derived" -> "host_records"
+         in: an outside seat's probe (h358): under a version 2 bindin

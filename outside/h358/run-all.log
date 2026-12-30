@@ -71,7 +71,10 @@ h358 real.cases-stale: 2 cases, 0 pass, 2 fail, 0 not served, bound {1, 2}, pass
 h358 real-told.cases-under-2.hide-by-explicit_reject: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s, answers 43cd53fbac0a4671
 h358 real-told.cases-under-2.hide-by-quarantine: 4 cases, 3 pass, 1 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 1.6 s, answers 43cd53fbac0a4671
 h358 real-told.mixes: 156 cases, 152 pass, 4 fail, 0 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 94.0 s, answers 77dcf8a4a81e4d00
+h358 scripted-both.cases-own: 1 cases, 1 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.0 s, answers 302597735879942b
+h358 real.cases-own: 1 cases, 0 pass, 0 fail, 1 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 0.4 s, answers dc61aab702defd1f
+h358 real-told.cases-own: 1 cases, 1 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 0.5 s, answers dbe0883e01f14b19
+h358 real-told.cases-own.hide-by-explicit_reject: 1 cases, 1 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 0.5 s, answers dbe0883e01f14b19
+h358 real-told.cases-own.hide-by-quarantine: 1 cases, 1 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 0.5 s, answers dbe0883e01f14b19
 
-real	7m56.602s
-user	2m9.926s
-sys	1m2.821s
+(the eight parts of the script in two sittings: parts 1 to 7 in 7 min 57 s, part 8 behind them)

@@ -1,0 +1,24 @@
+{
+  "name": "an outside seat's probe (h358): under a version 2 binding a principal's own note is served to that principal with the word of its caution, and behind a hide it is no result for that principal and its key reads as an unwritten one; another principal is told of neither",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "shared", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "alice's note to the workspace", "writer": "assistant", "lineage": "shared", "author": "alice"}},
+    {"put": {"memory": "hers", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "alice's own note, which the store comes to serve as outdated", "writer": "assistant", "lineage": "hers", "author": "alice", "own": true}},
+    {"put": {"memory": "hidden", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "alice's own note, which the store comes to hide", "writer": "assistant", "lineage": "hidden", "author": "alice", "own": true}},
+    {"bind": {"gateway": "first", "workspace": "a", "principal": "alice", "host_session": "first", "versions": [1], "sources": ["memory", "cautioned"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"close": {"gateway": "first"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 2}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 3, "includes": ["shared", "hers", "hidden"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"caution": {"memory": "hers", "label": "outdated"}},
+    {"hide": {"memory": "hidden"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "labels": {"hers": "outdated"}, "includes": ["shared"], "excludes": ["hidden"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers", "label": "outdated"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "hidden"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 2}}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["shared"], "excludes": ["hers", "hidden"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "hidden"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}
