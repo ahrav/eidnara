@@ -579,6 +579,11 @@ export function openCodeChildEnv(
     // about two minutes where npm's cache holds no earlier result, and OpenCode drops its report.
     childEnv.npm_config_audit = "false";
     if (options.fixtureKey) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
+    // npm reads a setting's name in any case and takes the spelling that comes last, so an inherited spelling of a
+    // setting that `extraEnv` gives is dropped: the child holds the caller's alone.
+    const given = Object.keys(options.extraEnv ?? {}).map((name) => name.toLowerCase());
+    for (const key of Object.keys(childEnv))
+        if (/^npm_config_/i.test(key) && given.includes(key.toLowerCase())) delete childEnv[key];
     return { ...childEnv, ...options.extraEnv };
 }
 

@@ -1375,8 +1375,8 @@ describe.skipIf(!active)("the harness of an arm", () => {
 
     afterAll(() => proxied());
 
-    /** What `npm_config_offline` is in the harness's environment where a run starts the arm of `name` with `means`. */
-    async function offlineOf(name: string, means: Means): Promise<string | undefined> {
+    /** Each spelling of `npm_config_offline` in the harness's environment where a run starts the arm of `name` with `means`. */
+    async function offlineOf(name: string, means: Means): Promise<string[]> {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "offline-")));
         const workdir = join(root, "work");
         mkdirSync(workdir);
@@ -1391,7 +1391,7 @@ describe.skipIf(!active)("the harness of an arm", () => {
             await arm.openSession(0);
             // The arm's own record of the process that it started, which no child of the harness is.
             const members = readFileSync(`/proc/${arm.harnessPid()}/environ`, "utf8").split("\0");
-            return members.find((of) => of.startsWith("npm_config_offline="))?.split("=")[1];
+            return members.filter((of) => /^npm_config_offline=/i.test(of)).sort();
         } finally {
             await arm.stop();
             rmSync(root, { recursive: true, force: true });
@@ -1405,22 +1405,21 @@ describe.skipIf(!active)("the harness of an arm", () => {
     it(
         "starts OpenCode with npm offline, and Pi with no word of its own on that",
         async () => {
-            // A harness inherits this process's word on npm, so for the test that word is another than the arm's.
-            await withVariables({ npm_config_offline: "false" }, async () => {
+            // A harness inherits this process's word on npm, so for the test that word is another than the arm's, in
+            // two spellings: npm reads each, and takes the one that comes last.
+            const words = { npm_config_offline: "false", NPM_CONFIG_OFFLINE: "false" };
+            const inherited = ["NPM_CONFIG_OFFLINE=false", "npm_config_offline=false"];
+            await withVariables(words, async () => {
                 for (const means of DRIVER_MEANS) {
-                    expect([means, await offlineOf("opencode", means)]).toEqual([means, "true"]);
-                    expect([means, await offlineOf("pi", means)]).toEqual([means, "false"]);
+                    const own = ["npm_config_offline=true"];
+                    expect([means, await offlineOf("opencode", means)]).toEqual([means, own]);
+                    expect([means, await offlineOf("pi", means)]).toEqual([means, inherited]);
                 }
-            });
-            // Where this process has no word, as the driver of an ordinary run has none, each of Pi's has none.
-            const own = process.env.npm_config_offline;
-            delete process.env.npm_config_offline;
-            try {
+                // Where this process has no word, as the driver of an ordinary run has none, each of Pi's has none.
+                for (const name of Object.keys(words)) delete process.env[name];
                 for (const means of DRIVER_MEANS)
-                    expect([means, await offlineOf("pi", means)]).toEqual([means, undefined]);
-            } finally {
-                if (own !== undefined) process.env.npm_config_offline = own;
-            }
+                    expect([means, await offlineOf("pi", means)]).toEqual([means, []]);
+            });
         },
         STARTING_MS,
     );
