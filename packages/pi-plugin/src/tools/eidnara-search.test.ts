@@ -146,6 +146,7 @@ describe("createEidnaraSearchTool", () => {
         expect(text).toContain("match=fused lanes=dense provenance=unknown");
         expect(text).toContain("Handlers end in Handler.");
         expect(text).not.toContain("legacy snapshot");
+        expect(text).not.toContain("ranked search is not set up");
         expect(tool.transport.methods()).toEqual(["retrieval.query", "kernel.read"]);
     });
 

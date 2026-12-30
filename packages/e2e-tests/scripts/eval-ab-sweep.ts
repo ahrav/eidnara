@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { estimatedUsd, loadRun, PRICE_NOTE } from "../src/ab-eval/results";
+import { answersHelp, SWEEP_USAGE } from "../src/ab-eval/usage";
 
 interface TurnRow {
     session: number;
@@ -53,7 +54,7 @@ function score(rows: TurnRow[], name: string): string {
 
 function main(): void {
     const roots = process.argv.slice(2).map((path) => resolve(path));
-    if (roots.length === 0) throw new Error("usage: eval-ab-sweep <run dir>...");
+    if (roots.length === 0) throw new Error(`usage: ${SWEEP_USAGE}`);
     const lines = [
         "| run | model | arm | cross | in | tool | repo | control | abstain | all | failed turns | over-window | work p50/p99 ms | >5 s | probe p50 ms | est $ | harness/daemon RSS MB |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -90,4 +91,4 @@ function main(): void {
     if (out) writeFileSync(out, `${table}\n`);
 }
 
-main();
+if (!answersHelp(process.argv, SWEEP_USAGE)) main();
