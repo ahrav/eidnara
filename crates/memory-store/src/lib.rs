@@ -9011,23 +9011,24 @@ impl MemoryStore {
         Ok(persons)
     }
 
-    /// Writes the row of `project_root` and the mark of `person` for an accepted transform where no
-    /// [`Self::commit_transform`] wrote them there: one that had nothing to commit, and one whose commit stands under
-    /// another root than its route's bind resolved, where an error of this write refuses a pass whose commit stands. A
-    /// session with no cache row gets neither, and the answer is `false`.
+    /// Writes the row of `root` and the mark of `person` for an accepted transform where no [`Self::commit_transform`]
+    /// wrote them there: one that had nothing to commit, and one whose commit stands under another root than its route's
+    /// bind resolved, where an error of this write refuses a pass whose commit stands. `root` is written as it is given:
+    /// the caller hands over the root as its route's bind resolved it, and a fresh resolution would put the mark elsewhere
+    /// once a link has taken the place of that root or of a directory above it. A session with no cache row gets neither,
+    /// and the answer is `false`.
     /// The transform is activity of the session, dated `observed_at`, so that retention takes the root's row and the mark
     /// at once. A scan receipt is of the root's text: where that row stands already, the mark is written and no receipt.
     pub fn mark_transform_session_root(
         &self,
         session_id: &str,
-        project_root: &str,
+        root: &str,
         person: &str,
         observed_at: i64,
     ) -> Result<bool, MemoryStoreError> {
-        let root = canonical_root(project_root).to_string_lossy().into_owned();
         let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
         write.domain_owner("session", session_id, CACHE_STATE_RETAINED_OWNER_KEY);
-        write.identity("project_root", &root)?;
+        write.identity("project_root", root)?;
         write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
             let active = "UPDATE cache_state SET last_activity_at = MAX(last_activity_at, ?2)
@@ -9040,7 +9041,7 @@ impl MemoryStore {
                  VALUES (?1, ?2, ?3) ON CONFLICT(session_id, project_root) DO NOTHING",
                 params![session_id, root, observed_at],
             )?;
-            mark_session_root(tx, session_id, &root, person)?;
+            mark_session_root(tx, session_id, root, person)?;
             Ok(if inserted > 0 {
                 WriteDisposition::Applied(true)
             } else {

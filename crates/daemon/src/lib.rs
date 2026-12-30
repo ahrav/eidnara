@@ -11826,7 +11826,8 @@ impl HandlerCore {
         // The commit of an accepted transform marks the session for the route's person on the root that the route's path
         // names by then. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session
         // to a person whom this process refuses, and so does one whose path has come to name another root than the bind
-        // resolved, or whose root was gone at the bind and had a name of its own. The gate keeps the mark off a session
+        // resolved, or whose root was gone at the bind and had a name of its own. The store writes the root as it is handed
+        // over, so that the mark stands on it also where a link has taken its place. The gate keeps the mark off a session
         // that was deleted since the pass began and made anew. The map takes a mark that the store took, and none behind a
         // delete that overtook the pass: the epoch is read once the map's lock is held, and the delete advances it ahead of
         // its purge of the map.
@@ -42816,6 +42817,32 @@ mod tests {
                 assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
                 assert_served_both_segments(&handler, HERS).await;
             }
+        }
+    }
+
+    /// A link that has taken the place of a route's bound root leaves the bind's root the one that the route's pass marks,
+    /// whether the pass commits or not: with the directory back in its place, a second person is refused there behind a
+    /// restart. It rejects a mark under what the root's path names at the time of the pass alone.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mark_stands_on_the_binds_root_where_a_link_has_taken_its_place() {
+        for memory_auto_inject in [true, false] {
+            let config = DaemonConfig {
+                memory_auto_inject,
+                ..default_test_config()
+            };
+            let (_, store, _dir, root) = session_made_by(NOBODYS, config.clone()).await;
+            let handler = restarted_with_persons(&store, &root);
+            bind_persons(&handler, &root, &config);
+            let aside = root.with_file_name("aside");
+            replace_by_link(&root, &aside);
+            let passed = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(passed["committed"], json!(memory_auto_inject));
+            std::fs::remove_file(&root).unwrap();
+            std::fs::rename(&aside, &root).unwrap();
+            let handler = restarted_with_persons(&store, &root);
+            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_served_both_segments(&handler, HERS).await;
         }
     }
 
