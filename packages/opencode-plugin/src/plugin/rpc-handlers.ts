@@ -1113,10 +1113,12 @@ export function registerRpcHandlers(
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const capture = captureStatusText(inputs.moduleStatus, offers === true);
         if (capture !== undefined) detail.captureStatus = capture;
-        // The memory commands refuse a session whose directory OpenCode did not name, and without an owner nobody here knows
-        // whether its memory is on.
-        const named = owner?.liveSessionState.namedDirectoryBySession.get(sessionId);
-        const memoryClient = named === dir ? inputs.memoryClient : undefined;
+        // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked
+        // for none yet. Without an owner nobody here knows whether the session's memory is on.
+        const live = owner?.liveSessionState;
+        const isPinned = live?.sessionDirectoryBySession.has(sessionId);
+        const isFallback = isPinned && live?.namedDirectoryBySession.get(sessionId) !== dir;
+        const memoryClient = owner && !isFallback ? inputs.memoryClient : undefined;
         detail.personLine = sessionNameLines(inputs.person, memoryClient);
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;

@@ -1125,7 +1125,7 @@ export class HostModuleTransport {
         generationSensitive?: boolean;
         /** The connection generation the body was built under. Checked after lane admission and route settlement, right before the send, so a turnover that lands while this call waits in the session lane returns `connection_generation_changed` instead of delivering the body to the new connection. */
         expectedGeneration?: number;
-        /** Whose name the route has to be opened with, `undefined` for nobody's. Another one is answered as another generation is, with nothing sent. */
+        /** The name that the route has to be opened with. Without this member no name is asked for, and `{ name: undefined }` asks for a route that names nobody. A route of another name is answered as another generation is, also where the generation is the same, and the body is not sent. */
         expectedPerson?: { name: string | undefined };
         /** Producer-backed calls can outlive the default transport budget. */
         timeoutMs?: number;
@@ -1174,6 +1174,7 @@ export class HostModuleTransport {
         const expectedGeneration =
             args.expectedGeneration ??
             (args.generationSensitive ? this.connectionGeneration : undefined);
+        const expectedPerson = args.expectedPerson && { ...args.expectedPerson };
         const laneKey = laneFor(args.sessionId, args.method, args.body);
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
         const closeEpoch = this.sessionLanes.get(laneKey)?.closeEpoch ?? 0;
@@ -1239,7 +1240,7 @@ export class HostModuleTransport {
                     const { generation, person } = ensuredRoute;
                     if (
                         (expectedGeneration ?? generation) !== generation ||
-                        (args.expectedPerson && args.expectedPerson.name !== person?.name)
+                        (expectedPerson && expectedPerson.name !== person?.name)
                     ) {
                         return {
                             transport_status: "connection_generation_changed",

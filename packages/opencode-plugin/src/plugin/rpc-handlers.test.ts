@@ -317,17 +317,34 @@ describe("registerRpcHandlers", () => {
             (id, root) => ({ ...ALICE, name: (id === sessionId && names.get(root)) || "mallory" }),
         );
         try {
-            for (const [pinned, line] of [
+            // The instance that owns the session has not looked for its directory in the last one, and another one polls.
+            for (const [pinned, line, isNamed = pinned !== undefined] of [
                 [tree.below, `${ALICE_LINE}\n${memoryReadsAs("bob")}`],
                 [tree.first, ALICE_LINE],
+                [tree.below, ALICE_LINE, false],
+                [undefined, `${ALICE_LINE}\n${memoryReadsAs("bob")}`],
             ] as const) {
                 const live = createLiveSessionState();
-                live.sessionDirectoryBySession.set(sessionId, pinned);
-                live.namedDirectoryBySession.set(sessionId, tree.below);
-                const at = [undefined, undefined, tree.below] as const;
-                const rest = [undefined, undefined, undefined, () => ALICE] as const;
-                const { handlers } = register({}, DAEMON_STATUS, live, ...at, ...rest);
+                if (pinned !== undefined) live.sessionDirectoryBySession.set(sessionId, pinned);
+                if (isNamed) live.namedDirectoryBySession.set(sessionId, tree.below);
+                const lifetime = new AbortController();
+                const of = (state: typeof live, directory: string) =>
+                    register(
+                        {},
+                        DAEMON_STATUS,
+                        state,
+                        undefined,
+                        lifetime.signal,
+                        directory,
+                        () => tree.below,
+                        undefined,
+                        undefined,
+                        () => ALICE,
+                    ).handlers;
+                const own = of(live, tree.below);
+                const handlers = isNamed ? own : of(createLiveSessionState(), tree.linked);
                 const detail = await handlers.get("status-detail")?.({ sessionId });
+                lifetime.abort();
                 const { personLine } = detail as unknown as StatusDetail;
                 expect(evenBlanks(personLine ?? "")).toBe(line);
             }

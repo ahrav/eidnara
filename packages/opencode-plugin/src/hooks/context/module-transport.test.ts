@@ -56,7 +56,7 @@ import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { answerOf } from "../../testing/command-answer";
-import { ALICE } from "../../testing/named-person";
+import { ALICE, memoryReadsAs } from "../../testing/named-person";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { createKernelTransport } from "./kernel-transport";
 import {
@@ -636,7 +636,7 @@ describe("the connection of one process", () => {
     function kernelOver({ transport, bring }: Pick<OneFile, "transport" | "bring">) {
         const kernel = new FakeKernel();
         const id = "mem_served";
-        const root = tmpdir();
+        const root = realpathSync(tmpdir());
         kernel.seedDecision({
             object_id: id,
             decision_kind: "PROJECT_RULES",
@@ -723,45 +723,96 @@ describe("the connection of one process", () => {
         }
     });
 
-    // Rejects a mark whose name is read behind the preview's answer: a call of the session that waited there has opened the
-    // route anew by then, and the mark that was judged under one name is committed under the other.
-    test("a mark is judged anew where a call behind its preview opens the route under another name", async () => {
-        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
-        const previous = process.env[key];
-        await overOneFile(async (file) => {
-            const { id, memory, commits, previews, hooks } = kernelOver(file);
-            let waiting: Promise<unknown> | undefined;
-            hooks.atPreview = () => {
-                if (waiting) return;
-                configurePrincipal({ ...ALICE, name: "bob" });
-                process.env[key] = `${previous ?? ""}changed`;
-                waiting = memory.read({ surface: "explicit_search" });
-            };
+    // Rejects a compare with what the caller makes of the name while the call waits for its lane or its route.
+    test("a call is held to the name that it began with", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const request = mock(async () => ({ ok: true }));
+            bring(asClient(servingClient({ request }).client));
+            const opened = transport(startCheck().demandStart);
             try {
                 configurePrincipal(ALICE);
-                const outcome = await runMemoryMarkCommand({
-                    client: memory,
-                    operationId: "mark",
-                    actor: "user:test",
-                    args: { event: "mark_stale", objectId: id, confirmed: true },
-                });
-                await waiting;
-                expect({ kind: outcome.kind, previews, commits }).toEqual({
-                    kind: "applied",
-                    previews: ["alice", "bob"],
-                    commits: ["bob"],
-                });
+                for (const [begun, later] of [
+                    ["bob", "alice"],
+                    ["alice", "bob"],
+                ] as const) {
+                    const expectedPerson = { name: begun as string };
+                    const answer = opened.call({
+                        sessionId: "s",
+                        projectRoot: tmpdir(),
+                        method: "session.status",
+                        body: { method: "session.status" },
+                        expectedPerson,
+                    });
+                    expectedPerson.name = later;
+                    const refused = { transport_status: "connection_generation_changed" };
+                    expect(await answer).toMatchObject(begun === "alice" ? { ok: true } : refused);
+                    expect(request).toHaveBeenCalledTimes(begun === "alice" ? 1 : 0);
+                }
             } finally {
                 configurePrincipal(undefined);
-                if (previous === undefined) delete process.env[key];
-                else process.env[key] = previous;
             }
         });
     });
 
+    // Rejects a mark whose name is read behind the preview's answer: a call of the session that waited there has opened the
+    // route anew by then, and the mark that was judged under one name is committed under the other. Rejects judgments without
+    // an end, one behind a command that was cancelled, and one that goes by what the caller has made of its arguments since.
+    test("a mark is judged anew, once, where a call behind its preview opens the route under another name", async () => {
+        const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+        const previous = process.env[key];
+        const diverged = { kind: "unavailable", reason: "snapshot_diverged" };
+        for (const { names, isCancelled = false, previews, end } of [
+            { names: ["bob"], previews: ["alice", "bob"], end: { kind: "applied" } },
+            {
+                names: ["bob", "carol", "dave"],
+                previews: ["alice", "bob"],
+                end: { kind: "refused", step: "preview", state: diverged },
+            },
+            {
+                names: ["bob"],
+                isCancelled: true,
+                previews: ["alice"],
+                end: { kind: "refused", step: "preview", state: { kind: "cancelled" } },
+            },
+        ]) {
+            await overOneFile(async (file) => {
+                const { id, memory, hooks, ...sent } = kernelOver(file);
+                const args = { event: "mark_stale" as const, objectId: id, confirmed: true };
+                const waiting: Promise<unknown>[] = [];
+                hooks.atPreview = () => {
+                    const name = names[waiting.length];
+                    if (name === undefined) return;
+                    configurePrincipal({ ...ALICE, name });
+                    process.env[key] = `${previous ?? ""}changed to ${name}`;
+                    args.objectId = "mem_of_another_wish";
+                    waiting.push(memory.read({ surface: "explicit_search" }));
+                };
+                try {
+                    configurePrincipal(ALICE);
+                    const outcome = await runMemoryMarkCommand({
+                        client: memory,
+                        operationId: "mark",
+                        actor: "user:test",
+                        args,
+                        isCancelled: () => isCancelled && waiting.length > 0,
+                    });
+                    await Promise.all(waiting);
+                    expect(outcome).toMatchObject(end);
+                    if (outcome.kind === "applied") expect(outcome.result.object_id).toBe(id);
+                    const commits = outcome.kind === "applied" ? ["bob"] : [];
+                    expect(sent).toEqual({ previews, commits });
+                } finally {
+                    configurePrincipal(undefined);
+                    if (previous === undefined) delete process.env[key];
+                    else process.env[key] = previous;
+                }
+            });
+        }
+    });
+
     // Rejects a status that reads the route of its own instance alone, and one that calls the name of the route that stands the
     // name read last.
-    test("the status of a session names both persons where a second directory was started behind a changed file", async () => {
+    test("the status of a session names both persons where the name configured has changed since its route was opened", async () => {
         await overOneFile(async (file) => {
             const { id, memory } = kernelOver(file);
             const own = file.transport(startCheck().demandStart) as unknown as HostModuleTransport;
@@ -783,9 +834,7 @@ describe("the connection of one process", () => {
                 );
             const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
             const previous = process.env[key];
-            const readsAs = (name: string) =>
-                `The memory commands of this session read as "${name}"; restart the OpenCode server so that the session has one name.`;
-            const line = readsAs("bob");
+            const line = memoryReadsAs("bob");
             const names = async () =>
                 (await run("eidnara-status")).match(/^(Name|The memory commands).*/gm);
             try {

@@ -56,7 +56,7 @@ export interface KernelTransportCall {
     timeoutMs?: number;
     /** The `KernelTransport.connectionIdentity()` the body was built under; a transport whose identity has moved refuses to send it. */
     connectionIdentity?: string;
-    /** Whose name the route has to be opened with, `undefined` for nobody's; a transport refuses to send the body over another route, as for a moved identity. */
+    /** The name that the route has to be opened with. Without this member no name is asked for, and `{ name: undefined }` asks for a route that names nobody. A transport refuses to send the body over a route of another name, as for a moved identity. */
     expectedPerson?: { name: string | undefined };
 }
 
@@ -88,7 +88,7 @@ export class StoreLifecycleError extends Error {
     }
 }
 
-/** Thrown by a transport that refused to send a body built under a previous connection identity, or for a route of another person's name. Nothing reached a daemon, so the client treats the outcome as `snapshot_diverged`: its tokens are dropped and the caller's read-then-retry path rebuilds the request against the daemon now behind the transport. */
+/** Thrown by a transport that refused to send a body built under a previous connection identity, or for a route of another name. The refused attempt sent nothing, so the client treats it as `snapshot_diverged`, or as `outcome_unknown` where an earlier send of the same write lost its answer: its tokens are dropped and the caller's read-then-retry path rebuilds the request against the daemon now behind the transport. */
 export class ConnectionIdentityChangedError extends Error {
     constructor() {
         super("daemon connection changed before the request was sent");
@@ -195,7 +195,7 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     assertedTaintClass?: string;
     /** `false` leaves the tokens of the receipt out of the token cache. */
     cacheTokens?: boolean;
-    /** The name that the commit was previewed under. Over a route of another name nothing is sent, and the answer is `snapshot_diverged`, or `outcome_unknown` where an earlier send of the commit lost its answer. */
+    /** {@link KernelTransportCall.expectedPerson} of the name that the commit was previewed under. Over a route of another name the commit is not sent, and the answer is `snapshot_diverged`, or `outcome_unknown` where an earlier send of it lost its answer. The read that fetches a missing token asks for no name. */
     expectedPerson?: KernelTransportCall["expectedPerson"];
 }
 
@@ -523,7 +523,7 @@ export class KernelClient {
                     ...(connectionIdentity === undefined ? {} : { connectionIdentity }),
                 };
             } catch (error) {
-                // A refused identity means the tokens this body carried belong to a daemon that is gone; they are dropped before any exit, including a cancellation, so the caller's next body is not built from them.
+                // A refused identity means that the tokens this body carried belong to a daemon that is gone, or that the route has another reader; they are dropped before any exit, including a cancellation, so the caller's next body is not built from them.
                 const identityChanged = error instanceof ConnectionIdentityChangedError;
                 if (identityChanged) this.tokens.dropProject(this.projectRoot);
                 // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request. The host's own `cancelled` says no more of a write.
@@ -886,11 +886,10 @@ export class KernelClient {
             ({ tokens, missing } = this.collectTokens(args));
             if (missing.length > 0) return { state: nonAvailable(conflict("retracted")) };
         }
-        const { signal, expectedPerson } = args;
         const { result, connectionIdentity } = await this.call(
             "kernel.commit",
             () => this.commitBody(args, tokens, deadline),
-            { signal, deadline, reissuable: true, mutating: true, expectedPerson },
+            { ...args, deadline, reissuable: true, mutating: true },
             parseCommitResponse,
         );
         if (isAvailable(result) && args.cacheTokens !== false) {
@@ -916,6 +915,7 @@ export class KernelClient {
             ...(input.tokens === undefined
                 ? {}
                 : { tokens: input.tokens.map((token) => ({ ...token })) }),
+            ...(input.expectedPerson && { expectedPerson: { ...input.expectedPerson } }),
         };
         // The key fields are hashed under the separator; a field carrying it is refused here so the derivation's `RangeError` never escapes into the tool.
         const producer = args.producer ?? this.producer;
