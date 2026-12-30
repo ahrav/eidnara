@@ -276,7 +276,9 @@ export class Consumer {
                 })),
             kept: keptOf(output, this.host),
             told: toldOf(output),
-            missing: missingOf(output, this.host),
+            // 7.10.5: the result takes the place of the host array up to the end of the submitted window; what stands
+            // behind the window (a suffix that follows) stays in the request by itself and is no part of the count.
+            missing: missingOf(output, this.host.slice(0, this.host.findIndex((row) => row.id === window.at(-1)?.id) + 1 || this.host.length)),
             sha256: sha(output),
         };
         this.lastToModel = output;

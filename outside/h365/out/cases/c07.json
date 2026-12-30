@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "turn 1, no previous_output_revision",
-   "at": "2026-12-30T20:37:23.602Z",
+   "at": "2026-12-30T20:59:58.093Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c07",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "5f7f-18f622821f99bc4f-1",
+    "output_revision": "1de27-18f623bd7da404bb-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -92,7 +92,7 @@
   {
    "n": 2,
    "label": "turn 2, no previous_output_revision",
-   "at": "2026-12-30T20:37:23.885Z",
+   "at": "2026-12-30T20:59:58.376Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c07",
@@ -140,7 +140,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "5f7f-18f622821f99bc4f-2",
+    "output_revision": "1de27-18f623bd7da404bb-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -184,7 +184,7 @@
   {
    "n": 3,
    "label": "turn 3, no previous_output_revision",
-   "at": "2026-12-30T20:37:24.072Z",
+   "at": "2026-12-30T20:59:58.564Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c07",
@@ -235,7 +235,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "5f7f-18f622821f99bc4f-3",
+    "output_revision": "1de27-18f623bd7da404bb-3",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -280,7 +280,7 @@
   {
    "n": 4,
    "label": "turn 4, no previous_output_revision",
-   "at": "2026-12-30T20:37:24.247Z",
+   "at": "2026-12-30T20:59:58.736Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c07",
@@ -331,7 +331,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "5f7f-18f622821f99bc4f-4",
+    "output_revision": "1de27-18f623bd7da404bb-4",
     "reconcile_pending": false,
     "row_version": 19,
     "served_from": "transform",
@@ -377,7 +377,7 @@
   {
    "n": 5,
    "label": "turn 5, no previous_output_revision",
-   "at": "2026-12-30T20:37:24.408Z",
+   "at": "2026-12-30T20:59:58.897Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c07",
@@ -428,7 +428,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "5f7f-18f622821f99bc4f-5",
+    "output_revision": "1de27-18f623bd7da404bb-5",
     "reconcile_pending": false,
     "row_version": 25,
     "served_from": "transform",
@@ -475,7 +475,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:37:23.877Z",
+   "at": "2026-12-30T20:59:58.368Z",
    "label": "behind: turn 1, no previous_output_revision",
    "segments": [
     {
@@ -488,7 +488,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:37:24.064Z",
+   "at": "2026-12-30T20:59:58.556Z",
    "label": "behind: turn 2, no previous_output_revision",
    "segments": [
     {
@@ -511,7 +511,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:37:24.239Z",
+   "at": "2026-12-30T20:59:58.729Z",
    "label": "behind: turn 3, no previous_output_revision",
    "segments": [
     {
@@ -543,7 +543,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:37:24.401Z",
+   "at": "2026-12-30T20:59:58.890Z",
    "label": "behind: turn 4, no previous_output_revision",
    "segments": [
     {
@@ -584,7 +584,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:37:24.554Z",
+   "at": "2026-12-30T20:59:59.044Z",
    "label": "behind: turn 5, no previous_output_revision",
    "segments": [
     {

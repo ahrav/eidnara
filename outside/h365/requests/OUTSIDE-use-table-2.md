@@ -16,6 +16,7 @@ Seat h365 (use, ergonomics; O5.3). Build, branch and rig as in part 1 (`OUTSIDE-
 | s10 | 450 short messages, two more a pass | none | pass 1 fired (segment m1..m250); pass 2 `HARD`, `coverage_fold`, m250/1; passes 3, 4 `SOFT+`, unmoved | "the scheduler defers both while context pressure is low" | contradicted at pass 2 |
 | s10b | the same | 1,000 of 200,000 | the same four answers | the same | contradicted at pass 2 |
 | s10d | 396 short messages, two more a pass | 1,000 of 200,000 | passes 1, 2 nothing; pass 3 (400 messages) fired (m1..m200); pass 4 `HARD`, `coverage_fold`, m200/1; passes 5, 6 `SOFT+` | the same; and "a first pass" of the cold import is the third pass here, since the section calls first each pass with `null` and no coverage | contradicted at pass 4 |
+| s22 | 20 short messages, two more a pass; the window ends two messages early and says `suffix_follows: true` | none | pass 1 fired (segment m1..m17); pass 2 `HARD`, `coverage_fold`, m17/1, three messages of the window left; pass 4 m21/2 | 7.10.3: "It holds the window to be at the cap, whatever its own count: it fires the History Summarizer and folds a published segment" | held; one boolean of the consumer folds a session of 300 bytes |
 | c01, c11 | 201 messages of 2.4 KiB | 60,200 of 70,000 | each pass fired, each next pass folded, also with no new message | no sentence gives the share of the limit at which an ordinary pass fires or folds | silent |
 
 ### D. The 39 error probes (case `errors`; Section 7.10.4's table)
@@ -93,7 +94,7 @@ What it leaves: a row that the consumer did not mark (m5) cannot be told from th
 
 ### H. What the statement comes to
 
-"An applied edit is confirmed before history advances": not met on this wire, in any case. The consumer has no request to confirm with (table B), the answer that carries the edit says `committed: true` of itself, and in 55 of 55 moves the rendered boundary stood moved before the consumer had sent anything (table A); the record says that this is the design (7.10.4; D78). What the design gives in its place held in every case: each answer is whole by itself, so no applied output lost a message (89 of 89).
+"An applied edit is confirmed before history advances": not met on this wire, in any case. The consumer has no request to confirm with (table B), the answer that carries the edit says `committed: true` of itself, and in 55 of 55 moves the rendered boundary stood moved before the consumer had sent anything (table A); the record says that this is the design (7.10.4; D78). What the design gives in its place held in every case: each answer is whole by itself, so no applied output lost a message (93 of 93).
 
 "A user instruction stays distinct from untrusted tool output": met for the result of a tool that the model called (its own tag, table F; its own class, table E), and met in the source store for a row that the consumer marks (table E). Not met in the transcript from which a fold is written, for a marked row, a prompt template's body, the output of a shell command that the user ran, another extension's message and the text of a file attached in OpenCode (table F): the model that writes the summary reads them as `U:`. And the mark fails silently toward "no source" where it is misspelled (table E, table D).
 

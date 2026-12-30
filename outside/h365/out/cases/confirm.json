@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "by the document 1",
-   "at": "2026-12-30T20:52:40.348Z",
+   "at": "2026-12-30T21:00:05.208Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-confirm",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "1d1b5-18f62357881cd446-1",
+    "output_revision": "1df91-18f623bf25b43f49-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -92,7 +92,7 @@
   {
    "n": 2,
    "label": "by the document 2",
-   "at": "2026-12-30T20:52:40.703Z",
+   "at": "2026-12-30T21:00:05.492Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-confirm",
@@ -100,7 +100,7 @@
     "base_revision": "h365-h365-confirm-2-4c349c6b764a025a",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "1d1b5-18f62357881cd446-1",
+    "previous_output_revision": "1df91-18f623bf25b43f49-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -141,7 +141,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "1d1b5-18f62357881cd446-2",
+    "output_revision": "1df91-18f623bf25b43f49-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -185,7 +185,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:52:40.695Z",
+   "at": "2026-12-30T21:00:05.484Z",
    "label": "behind: by the document 1",
    "segments": [
     {
@@ -198,7 +198,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:52:40.882Z",
+   "at": "2026-12-30T21:00:05.673Z",
    "label": "behind: by the document 2",
    "segments": [
     {
@@ -221,7 +221,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:52:40.919Z",
+   "at": "2026-12-30T21:00:05.709Z",
    "label": "behind the asks",
    "segments": [
     {
@@ -246,17 +246,17 @@
  ],
  "notes": [
   "by the document: 1 answers named a new boundary; the consumer declares {\"mid\":\"m32\",\"sequence\":1}",
-  "{\"name\":\"retrieval.prepare, the context's members beside action and edit_bytes\",\"sent\":{\"method\":\"retrieval.prepare\",\"context_revision\":\"1d1b5-18f62357881cd446-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"action\":\"replace\",\"edit_bytes\":100},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
-  "{\"name\":\"retrieval.prepare, the context under a member context\",\"sent\":{\"method\":\"retrieval.prepare\",\"context\":{\"context_revision\":\"1d1b5-18f62357881cd446-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]},\"action\":\"replace\",\"edit_bytes\":100},\"error\":{\"name\":\"HostCallError\",\"code\":\"invalid_params\",\"message\":\"invalid retrieval.prepare: missing field `context_revision`\",\"kind\":\"terminal\"}}",
-  "{\"name\":\"retrieval.prepare, action append\",\"sent\":{\"method\":\"retrieval.prepare\",\"context_revision\":\"1d1b5-18f62357881cd446-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"action\":\"append\",\"edit_bytes\":10},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
+  "{\"name\":\"retrieval.prepare, the context's members beside action and edit_bytes\",\"sent\":{\"method\":\"retrieval.prepare\",\"context_revision\":\"1df91-18f623bf25b43f49-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"action\":\"replace\",\"edit_bytes\":100},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
+  "{\"name\":\"retrieval.prepare, the context under a member context\",\"sent\":{\"method\":\"retrieval.prepare\",\"context\":{\"context_revision\":\"1df91-18f623bf25b43f49-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]},\"action\":\"replace\",\"edit_bytes\":100},\"error\":{\"name\":\"HostCallError\",\"code\":\"invalid_params\",\"message\":\"invalid retrieval.prepare: missing field `context_revision`\",\"kind\":\"terminal\"}}",
+  "{\"name\":\"retrieval.prepare, action append\",\"sent\":{\"method\":\"retrieval.prepare\",\"context_revision\":\"1df91-18f623bf25b43f49-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"action\":\"append\",\"edit_bytes\":10},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
   "{\"name\":\"retrieval.prepare without project_root\",\"sent\":{\"method\":\"retrieval.prepare\",\"action\":\"append\",\"edit_bytes\":10},\"error\":{\"name\":\"HostCallError\",\"code\":\"invalid_params\",\"message\":\"retrieval.prepare requires project_root\",\"kind\":\"terminal\"}}",
-  "{\"name\":\"retrieval.apply\",\"sent\":{\"method\":\"retrieval.apply\",\"preparation_id\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"accounting_profile\":{\"identity\":\"x\",\"revision\":\"1\"},\"context_revision\":\"1d1b5-18f62357881cd446-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
+  "{\"name\":\"retrieval.apply\",\"sent\":{\"method\":\"retrieval.apply\",\"preparation_id\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"accounting_profile\":{\"identity\":\"x\",\"revision\":\"1\"},\"context_revision\":\"1df91-18f623bf25b43f49-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
   "{\"name\":\"retrieval.confirm of the applied output\",\"sent\":{\"method\":\"retrieval.confirm\",\"preparation_id\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"forwarded_identity\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"applied_identity\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"outcome\":\"applied_replacement\"},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
-  "{\"name\":\"transform.ack naming the applied output's revision\",\"sent\":{\"method\":\"transform.ack\",\"output_revision\":\"1d1b5-18f62357881cd446-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"bad_request\",\"message\":\"transform delivery acknowledgement requires transform_pass_id\",\"kind\":\"terminal\"}}",
+  "{\"name\":\"transform.ack naming the applied output's revision\",\"sent\":{\"method\":\"transform.ack\",\"output_revision\":\"1df91-18f623bf25b43f49-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"bad_request\",\"message\":\"transform delivery acknowledgement requires transform_pass_id\",\"kind\":\"terminal\"}}",
   "{\"name\":\"transform.ack with nothing beside the session\",\"sent\":{\"method\":\"transform.ack\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"bad_request\",\"message\":\"transform delivery acknowledgement requires transform_pass_id\",\"kind\":\"terminal\"}}",
-  "{\"name\":\"transform.ack, the output's revision as transform_pass_id\",\"sent\":{\"method\":\"transform.ack\",\"transform_pass_id\":\"1d1b5-18f62357881cd446-2\"},\"answer\":{\"ok\":true,\"updated\":0}}",
-  "{\"name\":\"transform.nack, the output's revision as transform_pass_id\",\"sent\":{\"method\":\"transform.nack\",\"transform_pass_id\":\"1d1b5-18f62357881cd446-2\"},\"answer\":{\"ok\":true,\"updated\":0}}",
-  "{\"name\":\"transform.nack naming the output's revision\",\"sent\":{\"method\":\"transform.nack\",\"output_revision\":\"1d1b5-18f62357881cd446-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"bad_request\",\"message\":\"transform delivery acknowledgement requires transform_pass_id\",\"kind\":\"terminal\"}}",
-  "{\"name\":\"transform.confirm (a method the document does not name)\",\"sent\":{\"method\":\"transform.confirm\",\"output_revision\":\"1d1b5-18f62357881cd446-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"unrecognized_request_shape\",\"message\":\"no `method` or `kind` field matched a known request; got top-level keys: [method, output_revision, project_root, session_id]\",\"kind\":\"terminal\"}}"
+  "{\"name\":\"transform.ack, the output's revision as transform_pass_id\",\"sent\":{\"method\":\"transform.ack\",\"transform_pass_id\":\"1df91-18f623bf25b43f49-2\"},\"answer\":{\"ok\":true,\"updated\":0}}",
+  "{\"name\":\"transform.nack, the output's revision as transform_pass_id\",\"sent\":{\"method\":\"transform.nack\",\"transform_pass_id\":\"1df91-18f623bf25b43f49-2\"},\"answer\":{\"ok\":true,\"updated\":0}}",
+  "{\"name\":\"transform.nack naming the output's revision\",\"sent\":{\"method\":\"transform.nack\",\"output_revision\":\"1df91-18f623bf25b43f49-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"bad_request\",\"message\":\"transform delivery acknowledgement requires transform_pass_id\",\"kind\":\"terminal\"}}",
+  "{\"name\":\"transform.confirm (a method the document does not name)\",\"sent\":{\"method\":\"transform.confirm\",\"output_revision\":\"1df91-18f623bf25b43f49-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"unrecognized_request_shape\",\"message\":\"no `method` or `kind` field matched a known request; got top-level keys: [method, output_revision, project_root, session_id]\",\"kind\":\"terminal\"}}"
  ]
 }

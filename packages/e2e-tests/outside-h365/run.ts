@@ -459,6 +459,23 @@ const CASES: Record<string, () => Promise<void>> = {
             await c.settle("behind: the same once more");
         }),
 
+    /** S22: a small window that says `suffix_follows: true` (7.10.3: the daemon "holds the window to be at the cap, whatever its own count"), no usage told. */
+    s22: () =>
+        cell("s22", async (c) => {
+            for (let n = 1; n <= 20; n += 1) c.consumer.host.push(row(n, `message ${n} body`));
+            for (let k = 1; k <= 4; k += 1) {
+                await c.script();
+                // The consumer keeps its last two messages behind the window, as a suffix that follows.
+                const window = c.consumer.window().slice(0, -2);
+                await c.consumer.pass(`${window.length} of ${c.consumer.host.length} short messages in the window, suffix_follows true`, {
+                    window,
+                    overrides: { suffix_follows: true },
+                });
+                await c.settle(`behind: pass ${k}`);
+                for (let n = 0; n < 2; n += 1) c.consumer.host.push(row(c.consumer.host.length + 1, `message ${c.consumer.host.length + 1} body`));
+            }
+        }),
+
     /** S10b: as S10, with a low usage told in so many words (1,000 of 200,000 tokens). */
     s10b: () =>
         cell("s10b", async (c) => {

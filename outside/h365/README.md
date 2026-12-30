@@ -20,13 +20,14 @@ against the tip's daemon. The requests that the seat filed stand in `requests/` 
   taken from; each fact taken from anywhere else is marked "OUTSIDE THE DOCUMENT".
 - `packages/e2e-tests/outside-h365/rig.ts`: one daemon a case under a scratch directory, the looks behind each pass
   (`transform.boundary`, `session.status`), the record of a case. The transport and the fixture are the repository's.
-- `packages/e2e-tests/outside-h365/run.ts`: the 26 cases.
+- `packages/e2e-tests/outside-h365/run.ts`: the 27 cases.
   - `c01` to `c12`: applying and declaring (by the document; nothing applied; a lost answer; a boundary declared and
     the output not applied; a revision never issued; an older revision; no revision; a stale boundary; an unknown
     boundary; a window that does not start at its boundary; one body twice; a step back of the user).
   - `s01`, `s02`, `s03`, `s21`: calm passes with the applied output named; an error behind a fold; four passes at
     once; 1,000 messages in one window.
-  - `s10`, `s10b`, `s10c`, `s10d`: when the first fold comes with no pressure told.
+  - `s10`, `s10b`, `s10c`, `s10d`, `s22`: when the first fold comes with no pressure told; a small window that says
+    `suffix_follows`.
   - `errors`: 39 bodies with one member spoiled each, and three of `transform.boundary`.
   - `confirm`: `retrieval.prepare`, `retrieval.apply`, `retrieval.confirm`, `transform.ack`, `transform.nack`.
   - `marks`: eighteen rows with right and wrong marks of what the user typed, with source capture on.
@@ -51,7 +52,7 @@ bun install --frozen-lockfile
 cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked
 bun run --cwd packages/shm-native build:native && bun run build
 cd packages/e2e-tests
-H365_SCRATCH=$(mktemp -d "$TMPDIR/h365.XXXXXX") bun outside-h365/run.ts            # all 26 cases, some 25 s
+H365_SCRATCH=$(mktemp -d "$TMPDIR/h365.XXXXXX") bun outside-h365/run.ts            # all 27 cases, some 25 s
 H365_SCRATCH=<dir> bun outside-h365/run.ts c02 confirm                             # some of them
 H365_SCRATCH=<dir> TMPDIR=<dir>/t bun outside-h365/real-pi.ts                      # the real Pi session, some 40 s
 H365_SCRATCH=<dir> TMPDIR=<dir>/t bun outside-h365/real-oc.ts                      # the real OpenCode session
@@ -63,7 +64,7 @@ Records go to `$H365_SCRATCH/out/cases/`; a case's data directory is removed whe
 
 - No request of the wire confirms an applied history edit; the daemon's answer says `committed: true` and the rendered
   boundary moves ahead of any word of the consumer (55 of 55 moves; six turns with no answer applied, five advances).
-  Each answer is whole by itself: none of the 89 applied outputs lost or doubled a message.
+  Each answer is whole by itself: none of the 93 applied outputs lost or doubled a message.
 - The document's one "confirm" (`retrieval.*`, Section 7.8) answers `disabled` on every route; nothing installs a
   receipt limit set. `transform.ack` is named once, has no specified body, and answers `{"ok":true,"updated":0}`.
 - The transcript from which a fold is written gives `U:` ("`U:` means user") to a row marked `"userTyped": false`, a

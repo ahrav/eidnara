@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "turn 1, applied",
-   "at": "2026-12-30T20:37:20.468Z",
+   "at": "2026-12-30T20:59:54.948Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c04",
@@ -50,7 +50,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "5eef-18f6228164ca56a6-1",
+    "output_revision": "1dd97-18f623bcc20e4533-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -92,7 +92,7 @@
   {
    "n": 2,
    "label": "turn 2, boundary taken, output not applied",
-   "at": "2026-12-30T20:37:20.751Z",
+   "at": "2026-12-30T20:59:55.232Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c04",
@@ -100,7 +100,7 @@
     "base_revision": "h365-h365-c04-2-4c349c6b764a025a",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "5eef-18f6228164ca56a6-1",
+    "previous_output_revision": "1dd97-18f623bcc20e4533-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -141,7 +141,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "5eef-18f6228164ca56a6-2",
+    "output_revision": "1dd97-18f623bcc20e4533-2",
     "reconcile_pending": false,
     "row_version": 7,
     "served_from": "transform",
@@ -157,7 +157,7 @@
   {
    "n": 3,
    "label": "turn 3, boundary taken, output not applied",
-   "at": "2026-12-30T20:37:20.937Z",
+   "at": "2026-12-30T20:59:55.417Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c04",
@@ -168,7 +168,7 @@
     "base_revision": "h365-h365-c04-3-75033ff312cc3a68",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "5eef-18f6228164ca56a6-1",
+    "previous_output_revision": "1dd97-18f623bcc20e4533-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -209,7 +209,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "5eef-18f6228164ca56a6-3",
+    "output_revision": "1dd97-18f623bcc20e4533-3",
     "reconcile_pending": false,
     "row_version": 13,
     "served_from": "transform",
@@ -225,7 +225,7 @@
   {
    "n": 4,
    "label": "turn 4, boundary taken, output not applied",
-   "at": "2026-12-30T20:37:21.112Z",
+   "at": "2026-12-30T20:59:55.589Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c04",
@@ -236,7 +236,7 @@
     "base_revision": "h365-h365-c04-4-fabbab0d6251d02b",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "5eef-18f6228164ca56a6-1",
+    "previous_output_revision": "1dd97-18f623bcc20e4533-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -277,7 +277,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "5eef-18f6228164ca56a6-4",
+    "output_revision": "1dd97-18f623bcc20e4533-4",
     "reconcile_pending": false,
     "row_version": 19,
     "served_from": "transform",
@@ -293,7 +293,7 @@
   {
    "n": 5,
    "label": "turn 5, boundary taken, output not applied",
-   "at": "2026-12-30T20:37:21.275Z",
+   "at": "2026-12-30T20:59:55.754Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-c04",
@@ -304,7 +304,7 @@
     "base_revision": "h365-h365-c04-5-9d06390d13c72373",
     "serializer_profile": "pi",
     "render_config": "h365",
-    "previous_output_revision": "5eef-18f6228164ca56a6-1",
+    "previous_output_revision": "1dd97-18f623bcc20e4533-1",
     "usage": {
      "current_total_input_tokens": 60200,
      "context_limit_tokens": 70000
@@ -345,7 +345,7 @@
      "state": "idle"
     },
     "materialize_reason": "coverage_fold",
-    "output_revision": "5eef-18f6228164ca56a6-5",
+    "output_revision": "1dd97-18f623bcc20e4533-5",
     "reconcile_pending": false,
     "row_version": 25,
     "served_from": "transform",
@@ -361,7 +361,7 @@
  ],
  "looks": [
   {
-   "at": "2026-12-30T20:37:20.743Z",
+   "at": "2026-12-30T20:59:55.225Z",
    "label": "behind: turn 1, applied",
    "segments": [
     {
@@ -374,7 +374,7 @@
    "anchors": []
   },
   {
-   "at": "2026-12-30T20:37:20.928Z",
+   "at": "2026-12-30T20:59:55.408Z",
    "label": "behind: turn 2, boundary taken, output not applied",
    "segments": [
     {
@@ -397,7 +397,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:37:21.104Z",
+   "at": "2026-12-30T20:59:55.582Z",
    "label": "behind: turn 3, boundary taken, output not applied",
    "segments": [
     {
@@ -429,7 +429,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:37:21.268Z",
+   "at": "2026-12-30T20:59:55.747Z",
    "label": "behind: turn 4, boundary taken, output not applied",
    "segments": [
     {
@@ -470,7 +470,7 @@
    ]
   },
   {
-   "at": "2026-12-30T20:37:21.422Z",
+   "at": "2026-12-30T20:59:55.900Z",
    "label": "behind: turn 5, boundary taken, output not applied",
    "segments": [
     {

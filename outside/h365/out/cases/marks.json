@@ -5,7 +5,7 @@
   {
    "n": 1,
    "label": "eighteen rows with marks",
-   "at": "2026-12-30T20:37:37.696Z",
+   "at": "2026-12-30T21:00:12.735Z",
    "sent": {
     "kind": "transform",
     "session_id": "h365-marks",
@@ -40,7 +40,7 @@
      "state": "idle"
     },
     "materialize_reason": "first_render",
-    "output_revision": "625b-18f6228567d2ec11-1",
+    "output_revision": "1e12d-18f623c0e66be329-1",
     "reconcile_pending": false,
     "row_version": 1,
     "served_from": "transform",
@@ -84,7 +84,7 @@
  "notes": [
   "{\"counters_before\":{\"active\":0,\"adapter_refused\":0,\"admitted\":0,\"completed\":0,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":0,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":0,\"publish_ms_max\":0,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":0,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":0,\"units_published\":0,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}}",
   "{\"answer_status\":\"ok\"}",
-  "{\"counters_after\":{\"active\":0,\"adapter_refused\":4,\"admitted\":1,\"completed\":1,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":2,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":31,\"publish_ms_max\":31,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":0,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":0,\"units_published\":13,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}}",
+  "{\"counters_after\":{\"active\":0,\"adapter_refused\":4,\"admitted\":1,\"completed\":1,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":2,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":32,\"publish_ms_max\":32,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":0,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":0,\"units_published\":13,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}}",
   "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m9\",\"block_index\":\"0\"},\"sourceClass\":\"explicit_user\"}}",
   "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m6\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
   "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m8\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
