@@ -5,7 +5,7 @@
 //! ```text
 //! lifecycle/
 //!   generations/<payload-manifest-digest>/   staged payload files + manifest.json
-//!   generations/tmp-<random>/                incomplete staging temps
+//!   generations/tmp-<random>/                incomplete staging temps, and generations whose removal was cut
 //!   current-profile.json                     {"schema":1,"current":"<digest>"}
 //! ```
 //!
@@ -134,7 +134,7 @@ pub const EMBEDDING_BUNDLE: &str = "payload/model/gte-modernbert-base-f32/manife
 /// that exact shape, so a foreign name that merely starts with `tmp-` survives.
 pub const STAGING_TEMP_PREFIX: &str = "tmp-";
 
-/// `create_staging_temp` draws 8 random bytes, so the name carries 16 hex digits.
+/// The random name of a staging temp draws 8 random bytes, so it carries 16 hex digits.
 const STAGING_TEMP_HEX_LEN: usize = 16;
 
 /// `prune` reclaims a leftover profile temp only once it is older than this.
@@ -186,7 +186,7 @@ pub enum GenerationError {
     InsufficientStorage,
     /// `NativePayloadInvalid` leaves `current` unchanged and selects no other generation after validation, staging-identity, exchange-repair, or checked-arithmetic failure.
     ///
-    /// Exception: a post-rename `fsync` failure in `replace_profile_at` or `promote_temp` reports
+    /// Exception: a post-rename `fsync` failure in `replace_profile_at`, `promote_temp` or `rename_to_temp` reports
     /// this variant after the namespace change; the renamed entry's durability is unproven.
     NativePayloadInvalid {
         detail: &'static str,
@@ -1458,10 +1458,7 @@ impl GenerationStore {
     }
 
     fn create_staging_temp(&self) -> Result<(String, OwnedFd), GenerationError> {
-        let mut suffix = [0u8; 8];
-        getrandom::getrandom(&mut suffix)
-            .map_err(|_| GenerationError::Instance(InstanceError::Random))?;
-        let temp_name = format!("{STAGING_TEMP_PREFIX}{}", hex(&suffix));
+        let temp_name = staging_temp_name()?;
         mkdirat(
             &self.generations_fd,
             temp_name.as_str(),
@@ -1829,15 +1826,17 @@ impl GenerationStore {
         )
     }
 
-    /// Removes one unselected object matching `expected`. The caller holds the lifecycle transaction lock.
+    /// Removes one unselected object matching `expected`, and every staging temp. The caller's `transaction` is exclusive; a shared one is refused before anything changes.
+    /// The object loses its name before its files go, so a removal that was cut leaves a temp, which the same call takes when it is sent again. `Ok` says that the digest's name is gone: a temp that cannot be removed is reported and fails nothing.
     /// Missing objects are reconciled from the generation directory, independently of source files.
     /// Supply every live reference in `protected`; exclude an owned abort candidate only after proving it unpinned under the lock.
     pub fn discard_unselected(
         &self,
         expected: &GenerationManifest,
-        _transaction: &LifecycleTransactionLock,
+        transaction: &LifecycleTransactionLock,
         protected: &BTreeSet<String>,
     ) -> Result<(), GenerationError> {
+        require_exclusive(transaction)?;
         self.verify_named_identity()?;
         let digest = expected.digest();
         if protected.contains(&digest) {
@@ -1864,12 +1863,13 @@ impl GenerationStore {
         if named.contains(&digest) {
             return Err(invalid("generation is a member of a retained composition"));
         }
-        match rustix::fs::statat(
+        // A reader that opened the directory ahead of the rename is refused its lock until the files are gone.
+        let _pin = match rustix::fs::statat(
             &self.generations_fd,
             digest.as_str(),
             AtFlags::SYMLINK_NOFOLLOW,
         ) {
-            Err(rustix::io::Errno::NOENT) => {}
+            Err(rustix::io::Errno::NOENT) => None,
             Err(_) => return Err(invalid("generation lookup failed")),
             Ok(_) => {
                 let validated = self.validate(&digest)?;
@@ -1881,11 +1881,51 @@ impl GenerationStore {
                 if validated.manifest != *expected {
                     return Err(invalid("generation does not match owned manifest"));
                 }
-                remove_tree(&self.generations_fd, &digest)?;
+                self.rename_to_temp(&digest)?;
+                Some(validated)
             }
-        }
-        fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
+        };
+        report_left_temps(&self.remove_staging_temps(transaction)?);
         self.verify_named_identity()
+    }
+
+    /// Renames the entry `digest` to a fresh staging-temp name, syncs the rename, and answers that name. `prune` removes it, and `discard_unselected` leaves it to its sweep. The digest's name leaves in this one step, so a process that ends inside the removal leaves a temp and no part of a generation under a digest. The caller holds the directory's exclusive lock, which stays with the renamed directory.
+    ///
+    /// An overlay mount that redirects no directory answers `EXDEV` for one of a lower layer. That one is removed under its own name, and the answered name holds nothing.
+    fn rename_to_temp(&self, digest: &str) -> Result<String, GenerationError> {
+        let temp_name = staging_temp_name()?;
+        match rename_no_replace(&self.generations_fd, digest, &temp_name) {
+            Ok(true) => {}
+            Ok(false) => return Err(invalid("generation retirement name is taken")),
+            Err(rustix::io::Errno::XDEV) => remove_tree(&self.generations_fd, digest)?,
+            Err(e) => return Err(classify_errno(e, "generation retirement rename failed")),
+        }
+        #[cfg(test)]
+        tests::behind_retirement_rename(self, &temp_name)?;
+        fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
+        Ok(temp_name)
+    }
+
+    /// Removes each staging temp and syncs the removals. Under the exclusive `transaction` no stager is live, so a temp that stands is what a stager or a removal that was cut left. A temp that cannot be removed does not stop the sweep: the names of those left are answered, for [`report_left_temps`].
+    ///
+    /// # Errors
+    ///
+    /// A shared `transaction`, a quarantined deployment profile, a replaced store, and a failure to list or sync the generations directory.
+    pub fn remove_staging_temps(
+        &self,
+        transaction: &LifecycleTransactionLock,
+    ) -> Result<Vec<String>, GenerationError> {
+        require_exclusive(transaction)?;
+        self.ensure_mutable()?;
+        let (mut names, _) = read_dir_names_partitioned(&self.generations_fd)
+            .map_err(|_| invalid("directory listing failed"))?;
+        // A removal that was cut may not have synced its rename, and the digest's name must not come back over a part of the files.
+        fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
+        names.retain(|name| {
+            is_staging_temp_name(name) && remove_tree(&self.generations_fd, name).is_err()
+        });
+        fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
+        Ok(names)
     }
 
     /// `prune` removes complete generations outside `protected` and owned incomplete staging temps.
@@ -1928,6 +1968,8 @@ impl GenerationStore {
         if named_quarantined {
             report.quarantined += 1;
         }
+        // A removal that was cut may not have synced its rename; see `remove_staging_temps`.
+        fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
         for name in entries {
             if is_staging_temp_name(&name) {
                 match remove_tree(&self.generations_fd, &name) {
@@ -1968,11 +2010,11 @@ impl GenerationStore {
             if self.is_quarantined_schema(&name) {
                 report.quarantined += 1;
             } else {
-                match remove_tree(&self.generations_fd, &name) {
-                    Ok(()) => {
-                        let _ = self.forget_start_check(&name);
-                        report.removed_generations += 1;
-                    }
+                // Behind the rename no later pass meets the digest, so its check goes first.
+                let _ = self.forget_start_check(&name);
+                let renamed = self.rename_to_temp(&name);
+                match renamed.and_then(|temp| remove_tree(&self.generations_fd, &temp)) {
+                    Ok(()) => report.removed_generations += 1,
                     Err(err) => {
                         first_error.get_or_insert(err);
                     }
@@ -1989,6 +2031,28 @@ impl GenerationStore {
             Some(err) => Err(err),
             None => Ok(report),
         }
+    }
+}
+
+fn staging_temp_name() -> Result<String, GenerationError> {
+    let mut suffix = [0u8; 8];
+    getrandom::getrandom(&mut suffix)
+        .map_err(|_| GenerationError::Instance(InstanceError::Random))?;
+    Ok(format!("{STAGING_TEMP_PREFIX}{}", hex(&suffix)))
+}
+
+fn require_exclusive(transaction: &LifecycleTransactionLock) -> Result<(), GenerationError> {
+    let exclusive = transaction.is_exclusive().then_some(());
+    exclusive.ok_or_else(|| invalid("removal requires the exclusive transaction"))
+}
+
+/// Reports the temps that [`GenerationStore::remove_staging_temps`] left, where it left any, as one line that names them and no path.
+pub fn report_left_temps(left: &[String]) {
+    if !left.is_empty() {
+        crate::reportln!(
+            "search rebuild: a leftover staging directory could not be removed and is left; an erase can answer pending until it is gone ({})",
+            left.join(", ")
+        );
     }
 }
 
@@ -3250,6 +3314,209 @@ mod tests {
         assert!(store.validate(&owned).is_err());
         store.validate(&current).unwrap();
         store.validate(&other).unwrap();
+    }
+
+    type BehindRename = fn(&GenerationStore, &str) -> Result<(), GenerationError>;
+
+    thread_local! {
+        /// What a test of this thread runs behind the rename of a generation that is removed, with the temp's name.
+        static BEHIND_RENAME: std::cell::Cell<Option<BehindRename>> = const { std::cell::Cell::new(None) };
+    }
+
+    pub(super) fn behind_retirement_rename(
+        store: &GenerationStore,
+        temp_name: &str,
+    ) -> Result<(), GenerationError> {
+        BEHIND_RENAME
+            .get()
+            .map_or(Ok(()), |run| run(store, temp_name))
+    }
+
+    /// Every name under the store's `generations`, in order.
+    fn names(store: &GenerationStore) -> Vec<String> {
+        let mut names = read_dir_names(&store.generations_fd).unwrap();
+        names.sort();
+        names
+    }
+
+    /// Stages the one file `name` and selects it for nothing.
+    fn stage_one(store: &GenerationStore, src: &Path, name: &str) -> String {
+        let sources = [SourceSpec {
+            rel_path: name.to_owned(),
+            source: write_source(src, name, name.as_bytes()),
+            executable: false,
+            expected_size: None,
+            expected_sha256: None,
+        }];
+        store.stage(&sources, &meta(), &BTreeSet::new()).unwrap()
+    }
+
+    /// Plants the staging temp `tmp-<hex>` with a file in a directory of its own, and answers that directory.
+    fn plant_temp(store: &GenerationStore, hex: &str) -> PathBuf {
+        let temp = store.root().join(GENERATIONS_DIR_NAME);
+        let inner = temp.join(format!("{STAGING_TEMP_PREFIX}{hex}")).join("in");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(inner.join("search.sqlite"), b"ended text").unwrap();
+        inner
+    }
+
+    /// A removal that ends behind its rename, with none to all of the generation's files gone, leaves a temp and nothing
+    /// under the digest, and the same removal sent again leaves neither; so does one that is not cut. The renamed directory
+    /// still refuses a reader's lock. It rejects a removal under the digest's own name, a replay that finds the digest gone
+    /// and leaves the temp for the next stager, a rename without the lock on the directory, and a prune that leaves the start
+    /// check of a digest that no later pass meets.
+    #[test]
+    fn a_removal_cut_behind_its_rename_ends_when_it_is_sent_again() {
+        let files = ["bin/eidnara-host", "notices.txt", GENERATION_MANIFEST_NAME];
+        let cuts = [None].into_iter().chain((0..=files.len()).map(Some));
+        for (by_prune, cut) in cuts.flat_map(|cut| [(false, cut), (true, cut)]) {
+            let case = format!("prune {by_prune}, cut {cut:?}");
+            let (root, src) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+            let transaction =
+                LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+            let store = store_at(root.path());
+            let none = BTreeSet::new();
+            let sources = sources_in(src.path());
+            let replaced = store.stage(&sources, &meta(), &none).unwrap();
+            let manifest = store.validate(&replaced).unwrap().manifest;
+            let kept = store.stage_and_promote(&sources[1..], &meta(), &none);
+            let kept = kept.unwrap();
+            let check = store.root().join(CHECKS_DIR_NAME);
+            crate::store_fs::create_owned_dir(&store.root_fd, CHECKS_DIR_NAME).unwrap();
+            let check = check.join(format!("{replaced}.v1"));
+            std::fs::write(&check, b"").unwrap();
+            let remove = || match by_prune {
+                false => store.discard_unselected(&manifest, &transaction, &none),
+                true => store.prune(&none).map(drop),
+            };
+
+            if let Some(gone) = cut {
+                BEHIND_RENAME.set(Some(|store, temp_name| {
+                    let renamed = open_child_dir(&store.generations_fd, temp_name).unwrap();
+                    assert!(pin_dir(&renamed).is_err(), "a reader locks {temp_name}");
+                    Err(invalid("cut behind the rename"))
+                }));
+                let ended = remove();
+                BEHIND_RENAME.set(None);
+                assert!(
+                    matches!(
+                        ended,
+                        Err(GenerationError::NativePayloadInvalid {
+                            detail: "cut behind the rename"
+                        })
+                    ),
+                    "{case}: {ended:?}"
+                );
+                let mut left = names(&store);
+                left.retain(|name| *name != kept);
+                let [temp] = &left[..] else {
+                    panic!("{case}: {left:?}");
+                };
+                assert!(is_staging_temp_name(temp), "{case}: {temp}");
+                let temp = store.root().join(GENERATIONS_DIR_NAME).join(temp);
+                for file in &files[..gone] {
+                    std::fs::remove_file(temp.join(file)).unwrap();
+                }
+            }
+            remove().unwrap_or_else(|error| panic!("{case}: {error}"));
+            assert_eq!(names(&store), std::slice::from_ref(&kept), "{case}");
+            assert!(!by_prune || !check.exists(), "{case}");
+            store.validate(&kept).unwrap();
+        }
+    }
+
+    /// The sweep takes each staging temp and nothing else, and neither it nor a discard changes a name under a shared
+    /// transaction, nor the sweep beside a deployment profile of an unknown form. It rejects a sweep that takes an
+    /// unselected generation or a name of another form, one that a caller beside a live stager can run, and one that
+    /// changes a store that `prune` leaves alone.
+    #[test]
+    fn the_sweep_takes_temps_alone_and_only_under_the_exclusive_transaction() {
+        let (root, src) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = store_at(root.path());
+        let exclusive = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+        let current = stage_default(&store, src.path());
+        let seed = stage_one(&store, src.path(), "search.sqlite");
+        let selected = store.select_search(&seed, &exclusive, &mut |_| Ok(()));
+        selected.unwrap();
+        let unselected = stage_one(&store, src.path(), "unselected");
+        let generations = store.root().join(GENERATIONS_DIR_NAME);
+        for foreign in [
+            "tmp-backup",
+            "tmp-DEADBEEF00000000",
+            "tmp-0123456789abcdef0",
+        ] {
+            std::fs::create_dir(generations.join(foreign)).unwrap();
+        }
+        let kept = names(&store);
+        plant_temp(&store, "0123456789abcdef");
+        plant_temp(&store, "fedcba9876543210");
+        let all = names(&store);
+        assert_eq!(all.len(), kept.len() + 2);
+
+        drop(exclusive);
+        let shared = LifecycleTransactionLock::acquire_shared(Some(root.path()));
+        let shared = shared.unwrap().expect("the shared lock");
+        assert!(store.remove_staging_temps(&shared).is_err());
+        let manifest = store.validate(&unselected).unwrap().manifest;
+        let discarded = store.discard_unselected(&manifest, &shared, &BTreeSet::new());
+        assert!(discarded.is_err());
+        assert_eq!(names(&store), all);
+        drop(shared);
+
+        let exclusive = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+        let profile_path = store.root().join(CURRENT_PROFILE_NAME);
+        let profile = std::fs::read(&profile_path).unwrap();
+        std::fs::write(&profile_path, br#"{"schema":99}"#).unwrap();
+        assert!(matches!(
+            store.remove_staging_temps(&exclusive),
+            Err(GenerationError::UnsupportedStateSchema)
+        ));
+        assert_eq!(names(&store), all);
+        std::fs::write(&profile_path, &profile).unwrap();
+        let left = store.remove_staging_temps(&exclusive).unwrap();
+        assert_eq!((left, names(&store)), (Vec::new(), kept));
+        for digest in [current, seed, unselected] {
+            store.validate(&digest).unwrap();
+        }
+    }
+
+    /// Beside a temp that cannot be removed the sweep takes the later ones and hands back the name of that one, and a
+    /// discard still removes its generation. It rejects a sweep that ends at the first failure or hides it, and a discard
+    /// that fails for a temp.
+    #[test]
+    fn a_temp_that_cannot_be_removed_is_handed_back_and_stops_no_removal() {
+        assert!(
+            !rustix::process::geteuid().is_root(),
+            "the mode below stops no removal of root's"
+        );
+        let (root, src) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = store_at(root.path());
+        let transaction = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+        let unselected = stage_one(&store, src.path(), "unselected");
+        let manifest = store.validate(&unselected).unwrap().manifest;
+        for hex in ["0123456789abcdef", "fedcba9876543210", "00112233aabbccdd"] {
+            plant_temp(&store, hex);
+        }
+        // The sweep takes the names in the order of their listing, so the first of them is the one that stays.
+        let (listed, _) = read_dir_names_partitioned(&store.generations_fd).unwrap();
+        let stuck = listed.into_iter().find(|name| is_staging_temp_name(name));
+        let stuck = stuck.unwrap();
+        let inner = store.root().join(GENERATIONS_DIR_NAME).join(&stuck);
+        let inner = inner.join("in");
+        std::fs::set_permissions(&inner, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+        let left = store.remove_staging_temps(&transaction).unwrap();
+        assert_eq!(left, std::slice::from_ref(&stuck));
+        let mut both = [stuck.clone(), unselected];
+        both.sort();
+        assert_eq!(names(&store), both);
+        let discarded = store.discard_unselected(&manifest, &transaction, &BTreeSet::new());
+        discarded.unwrap();
+        assert_eq!(names(&store), [stuck]);
+
+        std::fs::set_permissions(&inner, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let left = store.remove_staging_temps(&transaction).unwrap();
+        assert_eq!((left, names(&store)), (Vec::new(), Vec::new()));
     }
 
     #[test]
