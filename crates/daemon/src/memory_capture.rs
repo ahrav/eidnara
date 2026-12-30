@@ -5670,9 +5670,12 @@ const BM25_B: f64 = 0.75;
 ///
 /// Each summary is taken once as this build gives a stored text out, and its
 /// length, its words, its rank and the offer go by that text. A row whose id
-/// this build's scanner finds a secret in, or cannot read, is left out ahead of
-/// the ranking: an id goes to the model as stored, and no link could name a
-/// masked one. So two rows of
+/// this build's scanner finds a secret in, or cannot read, is left out of every
+/// request, ahead of the ranking. A canonical request shows the id as stored, and
+/// the store refuses a plan that names it, so an answer to a compact one would
+/// lose what it says of the row. An earlier build stored such an id where a writer
+/// chose its own; this build's Kernel takes none, and its own ids are hashes.
+/// So two rows of
 /// the reads that look alike are ranked alike, whatever secret they hold.
 /// `caps` counts stored bytes, so a longer secret can keep an older row out
 /// of a read.

@@ -2300,9 +2300,10 @@ impl CaptureWork {
             // The statements a reading named wait until every link and
             // class of the extractor's proposals is final
             // ([`join_read_statements`]), so those proposals are widened,
-            // collapsed and settled as they are with the reading off. A
-            // change a reading named carries a link and is settled among
-            // the proposals.
+            // collapsed and settled as they are with the reading off, but for
+            // the copies at the stage of two (`judged`, below). A change a
+            // reading named carries a link and is settled among the
+            // proposals.
             let evidence = decision.evidence;
             let mut repeated_parts = decision.repeated_parts;
             // Words of a fence, a tag block or a wrapped file alone have no
@@ -2389,19 +2390,36 @@ impl CaptureWork {
             let is_old =
                 |id: &str| (contradicted.iter()).any(|(by, row)| *by >= index && row == id);
             let mut written_beside = Vec::new();
-            // At the stage of two a copy is judged by the statements that join
-            // the source's memories. The earlier stages judge a memory alone.
-            let said = if plan.withheld.is_some() {
-                read.clone()
-            } else {
-                Vec::new()
-            };
-            let mut settle_repeat = |memory: &mut CapturedMemory, reading| {
+            // Each memory with the class and the lead it is judged by. At the
+            // stage of two they are those that the join gives it, once a link
+            // to another text is gone; at the earlier stages its own.
+            let mut judged = memories.clone();
+            if let Some(withheld) = &plan.withheld {
+                for memory in &mut judged {
+                    let named = memory.duplicate_of.as_deref().and_then(approved_target);
+                    let (content, lead) = (&memory.content, memory.lead.as_deref());
+                    if named.is_some_and(|row| super::is_another_approved_text(row, content, lead))
+                    {
+                        memory.duplicate_of = None;
+                    }
+                }
+                judged = join_read_statements(
+                    &job.text,
+                    states_whole,
+                    prose,
+                    judged,
+                    read.clone(),
+                    [copies.as_slice(), withheld],
+                    &[],
+                );
+            }
+            let mut settle_repeat = |memory: &mut CapturedMemory,
+                                     joined: &CapturedMemory,
+                                     reading| {
                 // A run can itself carry the replacement of the old value.
                 if memory.replaces.is_some() {
                     return true;
                 }
-                let joined = as_joined(memory, &said);
                 let key = super::quotation_key(&memory.quote);
                 let named = repeats
                     .iter()
@@ -2419,7 +2437,7 @@ impl CaptureWork {
                         .any(|(part, target)| part.expanded == key && target.id == row.id)
                 };
                 let has_named = named.clone().next().is_some();
-                let stated = has_named && super::user_stated(states_whole, prose, &joined);
+                let stated = has_named && super::user_stated(states_whole, prose, joined);
                 let different = named.filter(|row| {
                     (stated || is_part(row))
                         && super::is_another_approved_text(
@@ -2429,11 +2447,11 @@ impl CaptureWork {
                         )
                 });
                 if different.clone().next().is_some() {
-                    if let Some(copy) = plan.selected_copy(states_whole, prose, &joined) {
+                    if let Some(copy) = plan.selected_copy(states_whole, prose, joined) {
                         memory.duplicate_of = Some(copy);
                         return true;
                     }
-                    let stands = reading || super::outlives_its_task(&joined);
+                    let stands = reading || super::outlives_its_task(joined);
                     if let Some(held) = different.clone().find(|row| {
                         let gives_way = (!stands && !is_part(row)) || corrected.contains(&row.id);
                         stated && (is_old(&row.id) || (!row.contested && gives_way))
@@ -2455,15 +2473,15 @@ impl CaptureWork {
                         .as_deref()
                         .is_some_and(|id| approved_target(id).is_none())
                         || (memory.duplicate_of.is_none() && stated))
-                    && let Some(copy) = plan.selected_copy(states_whole, prose, &joined)
+                    && let Some(copy) = plan.selected_copy(states_whole, prose, joined)
                 {
                     // The named copy can be an unapproved note, or the collapse can lose the link.
                     memory.duplicate_of = Some(copy);
                 }
                 true
             };
-            for memory in &mut memories {
-                settle_repeat(memory, false);
+            for (memory, joined) in memories.iter_mut().zip(&judged) {
+                settle_repeat(memory, joined, false);
             }
             // A reading of the same words under another category must not write
             // the old value the extractor just suppressed.
@@ -2471,7 +2489,7 @@ impl CaptureWork {
                 read.retain_mut(|statement| {
                     let label = super::quotation_attribution(statement.speaker);
                     statement.content = format!("{label}: {}", statement.quote);
-                    settle_repeat(statement, true)
+                    settle_repeat(statement, &statement.clone(), true)
                 });
             }
             let whole = |memory: &CapturedMemory| {
@@ -2483,8 +2501,7 @@ impl CaptureWork {
             // contest goes before the links are settled, so it takes the row
             // from no other memory and gives work in progress no class.
             if plan.withheld.is_some() {
-                for memory in &mut memories {
-                    let joined = as_joined(memory, &said);
+                for (memory, joined) in memories.iter_mut().zip(&judged) {
                     memory.contests.retain(|target| {
                         let row = plan.existing.iter().filter(|row| row.id == *target);
                         super::approved_copy(row, &joined.content, joined.lead.as_deref()).is_none()
@@ -2708,8 +2725,22 @@ impl CaptureWork {
             // so one that only repeats a row a sibling replaces is dropped.
             // A memory that gained failure lines the row lacks names none.
             // A statement eligible for approval names a row of its own
-            // delivery class ([`copy_of_class`]).
+            // delivery class ([`copy_of_class`]). The class and the lead are
+            // those that the join gives the memory, so the join runs once to
+            // tell them and once more behind the mark.
             let states_whole = super::states_whole_message(&job);
+            let withheld = plan.withheld.as_deref().unwrap_or_default();
+            let join = |memories: Vec<CapturedMemory>| {
+                join_read_statements(
+                    &job.text,
+                    states_whole,
+                    &proses[index],
+                    memories,
+                    read.clone(),
+                    [copies.as_slice(), withheld],
+                    &settled_rows,
+                )
+            };
             let link_selected_copies = |memories: &mut Vec<CapturedMemory>| {
                 if plan.withheld.is_none() {
                     return;
@@ -2717,11 +2748,11 @@ impl CaptureWork {
                 // One source alone stands at this stage, so no other one's
                 // links are left to settle against.
                 debug_assert_eq!(plan.jobs.len(), 1);
-                for memory in memories.iter_mut() {
+                let judged = join(memories.clone());
+                for (memory, joined) in memories.iter_mut().zip(judged) {
                     if memory.duplicate_of.is_some() || memory.replaces.is_some() {
                         continue;
                     }
-                    let joined = as_joined(memory, &read);
                     if let Some(copy) = plan.selected_copy(states_whole, &proses[index], &joined) {
                         *memory = joined;
                         memory.duplicate_of = Some(copy);
@@ -2731,23 +2762,10 @@ impl CaptureWork {
             };
             // The extractor's memories take their failure lines and their
             // selected copies first, as with the reading off, and the
-            // statements a reading named join what that leaves. A copy is
-            // looked for in the class and with the lead that the join gives
-            // the memory ([`as_joined`]).
+            // statements a reading named join what that leaves.
             let finish = |mut memories: Vec<CapturedMemory>| {
                 link_selected_copies(&mut memories);
-                join_read_statements(
-                    &job.text,
-                    states_whole,
-                    &proses[index],
-                    memories,
-                    read.clone(),
-                    [
-                        copies.as_slice(),
-                        plan.withheld.as_deref().unwrap_or_default(),
-                    ],
-                    &settled_rows,
-                )
+                join(memories)
             };
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
                 plan.existing
@@ -2914,7 +2932,7 @@ impl CaptureWork {
 /// proposals of the same message settled into. It runs once every link and
 /// class of those memories is final and they hold their failure lines and
 /// selected copies, so each is read here as publication writes it, but for the
-/// lead and the class that a statement gives one here ([`as_joined`]).
+/// lead and the class that a statement gives one here.
 ///
 /// `read` holds the statements in message order, `memories` the settled
 /// memories of the source, and `text` the message. For each statement, the
@@ -3099,25 +3117,6 @@ pub(super) fn keep_statement_text(
 /// longer, or none when either carries none.
 pub(super) fn joined_class(kept: Option<Lifetime>, joined: Option<Lifetime>) -> Option<Lifetime> {
     kept.zip(joined).map(|(kept, joined)| kept.max(joined))
-}
-
-/// `memory` with the lead and in the class that a statement of `read` with its
-/// quotation gives it in [`join_read_statements`]: a change that a reading named,
-/// or a memory of the statement's category that contests nothing. A link of such a
-/// memory to a duplicate stands or falls by that class. Any other memory as it is.
-fn as_joined(memory: &CapturedMemory, read: &[CapturedMemory]) -> CapturedMemory {
-    let mut joined = memory.clone();
-    let said = read.iter().find(|said| {
-        said.quote == memory.quote
-            && (memory.stands_alone
-                || (memory.contests.is_empty() && said.category == memory.category))
-    });
-    if let Some(said) = said.filter(|_| memory.replaces.is_none()) {
-        joined.stands_alone = true;
-        joined.lead = joined.lead.or_else(|| said.lead.clone());
-        joined.lifetime = joined_class(joined.lifetime, said.lifetime);
-    }
-    joined
 }
 
 /// The memory of `rows` that a statement may name as the copy of its text

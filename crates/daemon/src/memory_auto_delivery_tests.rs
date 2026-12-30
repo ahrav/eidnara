@@ -5509,15 +5509,7 @@ async fn plan_of_a_change(
     (quote, names): (&str, &str),
     extracted: impl Fn(&[Value]) -> Value,
 ) -> Value {
-    let config = DaemonConfig {
-        statement_reading: crate::config::StatementReadingConfig {
-            enabled: true,
-            model: None,
-            changes: true,
-        },
-        ..capture_config()
-    };
-    bind(handler, SECOND, project, "s2", config);
+    bind(handler, SECOND, project, "s2", reading_config(true));
     let (_, _, completed) = queue_counts(store, project);
     let id = format!("said-{completed}");
     let (route, message) = ((SECOND, "s2"), (id.as_str(), "user", text));
@@ -5547,6 +5539,18 @@ async fn plan_of_a_change(
     publish_frozen(handler, store, project, &job).await
 }
 
+/// The configuration of a route whose statement reading is on.
+fn reading_config(changes: bool) -> DaemonConfig {
+    DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            model: None,
+            changes,
+        },
+        ..capture_config()
+    }
+}
+
 /// A statement reading's entry for a lasting statement of the user.
 fn lasting(quote: &str, lead: Option<&str>) -> Value {
     json!({"quote": quote, "lead": lead, "holds": "lasting", "speaker": "user",
@@ -5570,6 +5574,17 @@ fn unguarded_kernel(root: &Path) -> rusqlite::Connection {
     kernel
 }
 
+/// Makes the row `id` one of a writer that no correction replaces.
+fn give_to_another_writer(kernel: &rusqlite::Connection, id: &str) {
+    for (table, column) in [
+        ("object_registry", "object_id"),
+        ("admission_decisions", "subject_object_id"),
+    ] {
+        let rename = format!("UPDATE {table} SET source_id='another_writer' WHERE {column}=?1");
+        assert!(kernel.execute(&rename, [id]).unwrap() > 0, "{table}");
+    }
+}
+
 /// A statement served automatically that another writer holds leaves the request,
 /// and a repeat of it is still marked its duplicate on a route that names nobody.
 #[tokio::test]
@@ -5577,14 +5592,7 @@ async fn a_repeat_behind_two_failures_names_a_served_row_that_no_correction_repl
     let (handler, store, dir, project) = delivery_handler(capture_config()).await;
     approve_each(&handler, [THURSDAY]).await;
     let copy = memory_id(&handler, &project, &stated(THURSDAY));
-    let kernel = unguarded_kernel(dir.path());
-    for (table, column) in [
-        ("object_registry", "object_id"),
-        ("admission_decisions", "subject_object_id"),
-    ] {
-        let rename = format!("UPDATE {table} SET source_id='another_writer' WHERE {column}=?1");
-        assert!(kernel.execute(&rename, [&copy]).unwrap() > 0, "{table}");
-    }
+    give_to_another_writer(&unguarded_kernel(dir.path()), &copy);
     let visible = [(stated(THURSDAY), "visible".to_owned())];
     let served = explicit_search(&handler, (THIRD, "s3"), &project).await;
     assert_eq!(served, visible);
@@ -5598,19 +5606,26 @@ async fn a_repeat_behind_two_failures_names_a_served_row_that_no_correction_repl
 }
 
 /// An earlier build stored a row under an id in which this build's scanner finds a
-/// secret. At each stage the request offers the other row alone, by its stored id.
+/// secret. At each stage the request offers the others alone, by their stored ids,
+/// and the row takes no place among the 64 that are selected. A correction of it
+/// completes its source and is stored: a plan that named the row would be refused.
 #[tokio::test]
 async fn no_request_shows_a_row_whose_stored_id_holds_a_secret() {
+    const FLAGGED: &str = "Use port 4321 for the backup server.";
     let (handler, store, dir, project) = delivery_handler(capture_config()).await;
-    write_row(&handler, &project, "mem-1", "eidnara_memory", OLD_PORT).await;
-    write_row(
-        &handler,
-        &project,
-        "mem-2",
-        "eidnara_memory",
-        REPORTED_THURSDAY,
-    )
-    .await;
+    let samples: Vec<_> = (1..64)
+        .map(|n| {
+            (
+                format!("mem-sample-{n}"),
+                format!("Archive sample {n} is kept."),
+            )
+        })
+        .collect();
+    let samples = samples
+        .iter()
+        .map(|(id, text)| (id.as_str(), text.as_str()));
+    write_agent_notes(&handler, &project, samples.chain([("mem-1", OLD_PORT)])).await;
+    write_row(&handler, &project, "mem-2", "eidnara_memory", FLAGGED).await;
     let (id, value) = keyed_credential("db");
     let kernel = unguarded_kernel(dir.path());
     for (table, column) in [
@@ -5628,12 +5643,27 @@ async fn no_request_shows_a_row_whose_stored_id_holds_a_secret() {
     let jobs = enqueue(&handler, SECOND, "s2", &[("m1", "user", NEW_PORT)]).await;
     for failures in 0..3 {
         let (work, prompt) = issue(&handler, SECOND, "s2").await;
-        assert_eq!(prompt_memories(&prompt), [OLD_PORT], "{failures}");
+        let offered = prompt_memories(&prompt);
+        assert_eq!(offered.len(), if failures == 2 { 8 } else { 64 });
+        assert_eq!(offered[0], OLD_PORT);
+        assert!(!offered.contains(&FLAGGED), "{failures}");
         assert_eq!(prompt["existing_memories"][0]["id"], "mem-1");
         assert!(!work.to_string().contains(&value), "{failures}");
         stop_answer(&handler, SECOND, "s2", &work).await;
         set_retry_at(&store, &[&jobs[0]], 0);
     }
+
+    handler.native_capture.lock().unwrap().compact_for_test = None;
+    let correction = "Use port 5000 for the backup server, not 4321.";
+    let message = [("m2", "user", correction)];
+    capture(&handler, FIRST, "s1", &message, |_, existing| {
+        assert!(ids_containing(existing, "backup").is_empty());
+        vec![fact(correction)]
+    })
+    .await;
+    assert_eq!(queue_counts(&store, &project).2, 1);
+    let rows = memory_rows(&handler, &project);
+    assert!(rows.iter().any(|row| row.1 == stated(correction)));
 }
 
 /// A change reading names the user's words as an exception to a kept rule, and a
@@ -5701,15 +5731,245 @@ async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_
     }
 }
 
-/// The extractor repeats a stored statement in one class, and a statement reading
-/// calls it lasting. The repeat is judged in the class the reading gives it: it is
-/// stored beside work in progress of the same words, and is a rule's copy.
+/// The user repeats a contested rule, and a reading names it with a lead that the rule
+/// lacks. The repeat states the rule on its own, so the join leaves it as it is: it
+/// is the rule's copy, named so or not, and settles the contest.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_that_a_reading_leads_settles_the_contest_of_its_rule() {
+    let lead = "On the production gateway.";
+    let text = format!("{lead} {LIMIT_300}");
+    for is_named in [false, true] {
+        let (handler, store, _dir, project, statement, _) = contested_limit_store().await;
+        let read = json!([lasting(LIMIT_300, Some(lead))]);
+        let no_change = ("words of no message", "at most 300");
+        let message = (text.as_str(), 2);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                let named = is_named.then(|| offered_id(rows, &stated(LIMIT_300), None));
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_300,
+                "speaker": "user", "lifetime": "lasting", "duplicate_of": named}])
+            },
+        )
+        .await;
+        let copy = &plan["memories"][0]["duplicate_of"];
+        assert_eq!(copy, statement.as_str(), "{is_named}: {plan}");
+        let rows = memory_rows(&handler, &project);
+        let limits: Vec<_> = rows
+            .iter()
+            .filter(|row| row.1 == stated(LIMIT_300))
+            .collect();
+        assert_eq!(limits.len(), 1, "{is_named}: {rows:?}");
+        assert!(
+            limits[0].3.get("contested_by").is_none(),
+            "{is_named}: {rows:?}"
+        );
+    }
+}
+
+/// Two approved rows hold the same words, and the one selected first belongs to
+/// another writer. The request leaves it out, and the prompt's ceiling drops the
+/// other, which stays ahead of it for the repeat.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_names_a_row_the_ceiling_drops_ahead_of_one_left_out() {
+    let twin = format!("Use {}for the staging server.", "port 5000 or ".repeat(150));
+    let old = twin.replace("5000", "4321");
+    let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [TOPICS[0], old.as_str(), twin.as_str()]).await;
+    let kept = memory_id(&handler, &project, &stated(&twin));
+    let short = |quote| Extracted {
+        content: Some("A project fact."),
+        ..fact(quote)
+    };
+    let message = [("twin", "user", twin.as_str())];
+    capture(&handler, FIRST, "s1", &message, |_, existing| {
+        vec![Extracted {
+            replaces: ids_containing(existing, "4321"),
+            ..short(&twin)
+        }]
+    })
+    .await;
+    let rows = memory_rows(&handler, &project);
+    let newer = rows
+        .iter()
+        .find(|row| row.1 == stated(&twin) && row.0 != kept);
+    give_to_another_writer(&unguarded_kernel(dir.path()), &newer.unwrap().0);
+
+    let filler = "\u{1}".repeat((240 * 1024 - 1000 - twin.len()) / 6);
+    let text = format!("{twin}\n\n{}\n\n{filler}", TOPICS[0]);
+    let message = ("again", "user", text.as_str());
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        assert_eq!(offered_texts(existing), [stated(TOPICS[0])]);
+        vec![short(&twin)]
+    })
+    .await;
+    assert_eq!(plan["memories"][0]["duplicate_of"], kept.as_str());
+}
+
+/// A note that is not served automatically is no approved statement of the user, so
+/// a contest of one in the memory's own words stays, and the note as it was.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_keeps_its_contest_of_a_note_in_its_words() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    write_agent_note(&handler, &project, LIMIT_300).await;
+    let message = ("m1", "user", LIMIT_300);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        vec![Extracted {
+            contests: vec![offered_id(existing, LIMIT_300, None)],
+            ..fact(LIMIT_300)
+        }]
+    })
+    .await;
+    assert_eq!(
+        plan["memories"][0]["contests"],
+        json!(["mem-agent"]),
+        "{plan}"
+    );
+    let rows = memory_rows(&handler, &project);
+    let note = rows.iter().find(|row| row.0 == "mem-agent").unwrap();
+    assert_eq!((note.1.as_str(), &note.3), (LIMIT_300, &Value::Null));
+}
+
+/// A message quotes a statement and corrects it, and the quotation contests another
+/// row. It is no copy of the statement, which the correction replaces or retires,
+/// and stays for its contest.
+#[tokio::test]
+async fn a_copy_behind_two_failures_of_a_row_that_goes_keeps_its_contest_of_another() {
+    const RESTATED: &str = "Use port 4321 for our staging server.";
+    const DISKS: &str = "The staging server has two disks.";
+    for further in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [OLD_PORT, RESTATED, DISKS]).await;
+        let disks = memory_id(&handler, &project, &stated(DISKS));
+        let text = format!("{OLD_PORT}\n\n{NEW_PORT}");
+        let message = ("m4", "user", text.as_str());
+        let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+            let id = |text| offered_id(existing, &stated(text), None);
+            let gone = if further {
+                vec![id(RESTATED), id(OLD_PORT)]
+            } else {
+                vec![id(OLD_PORT)]
+            };
+            vec![
+                Extracted {
+                    contests: vec![id(DISKS)],
+                    ..fact(OLD_PORT)
+                },
+                Extracted {
+                    replaces: gone,
+                    ..fact(NEW_PORT)
+                },
+            ]
+        })
+        .await;
+        let repeat = &plan["memories"][0];
+        assert_eq!(repeat["quote"], OLD_PORT, "{plan}");
+        assert_eq!(repeat["contests"], json!([disks]), "{plan}");
+        assert!(repeat["duplicate_of"].is_null(), "{plan}");
+    }
+}
+
+/// Answers the next work of the session with nothing. Returns what it asks and the
+/// message it asks it of.
+async fn answer_in_turn(handler: &Handler) -> (&'static str, String) {
+    let (work, prompt) = issue(handler, SECOND, "s2").await;
+    let (kind, text, output) = match work["system"].as_str().unwrap() {
+        crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT => {
+            ("reading", &prompt["message"], json!({"statements": []}))
+        }
+        crate::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT => {
+            ("changes", &prompt["message"], json!({"changes": []}))
+        }
+        _ => {
+            let [message] = prompt["messages"].as_array().unwrap().as_slice() else {
+                panic!("not one message: {prompt}");
+            };
+            let decisions = json!([{"message_id": message["id"], "memories": []}]);
+            let output = json!({"version": 1, "decisions": decisions});
+            ("extraction", &message["text"], output)
+        }
+    };
+    submit_capture(handler, SECOND, "s2", &work, output.to_string()).await;
+    (kind, text.as_str().unwrap().to_owned())
+}
+
+/// At the stage of one or two the window's first source alone is read, for its
+/// statements and then for its changes, and extracted, whatever brought it there.
+#[tokio::test]
+async fn a_source_at_one_or_two_is_read_and_extracted_ahead_of_the_next_ones_reading() {
+    for end in ["model_failed", "provider_unavailable"] {
+        for stage in [1, 2] {
+            let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+            approve_each(&handler, [THURSDAY]).await;
+            let messages = [("m1", "user", TUESDAY), ("m2", "user", PNPM)];
+            let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+            for ends in 0..stage {
+                for at in 0..=ends {
+                    let (work, _) = issue(&handler, SECOND, "s2").await;
+                    end_without_answer(&handler, SECOND, "s2", &work, end).await;
+                    let later = now_ms() + 60_000;
+                    set_retry_at(&store, &[&jobs[0]], later);
+                    set_retry_at(&store, &[&jobs[1]], if at == ends { later } else { 0 });
+                }
+                end_backoffs(&store);
+            }
+            bind(&handler, SECOND, &project, "s2", reading_config(true));
+            for expected in [
+                ("reading", TUESDAY),
+                ("changes", TUESDAY),
+                ("extraction", TUESDAY),
+                ("reading", PNPM),
+            ] {
+                let (kind, text) = answer_in_turn(&handler).await;
+                assert_eq!((kind, text.as_str()), expected, "{end}, {stage}");
+            }
+        }
+    }
+}
+
+/// A source behind three holds leads no window that holds another one, though it is
+/// the older one and at the same stage: the newer is read and extracted alone.
+#[tokio::test]
+async fn a_source_with_three_holds_is_not_read_ahead_of_a_newer_one() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enqueue(&handler, SECOND, "s2", &[("m1", "user", TUESDAY)]).await;
+    for _ in 0..9 {
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        end_without_answer(&handler, SECOND, "s2", &work, "provider_unavailable").await;
+        store
+            .execute_tag_sql_for_test(
+                "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+            )
+            .unwrap();
+    }
+    enqueue(&handler, SECOND, "s2", &[("m2", "user", PNPM)]).await;
+    bind(&handler, SECOND, &project, "s2", reading_config(false));
+    for expected in [
+        ("reading", PNPM),
+        ("extraction", PNPM),
+        ("reading", TUESDAY),
+    ] {
+        let (kind, text) = answer_in_turn(&handler).await;
+        assert_eq!((kind, text.as_str()), expected);
+    }
+}
+
+/// The extractor repeats a stored statement, and a statement reading calls the words
+/// lasting. The repeat is judged in the class it is stored in. The reading gives its
+/// class to a request, which is then no copy of work in progress of the same words
+/// and is a rule's copy, and none to work in progress, which is stored as it is.
 #[tokio::test]
 async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it() {
-    for (copy_class, class, is_named) in [
-        ("current_work", "request", false),
-        ("current_work", "request", true),
-        ("lasting", "current_work", false),
+    for (copy_class, class, is_named, stored_class) in [
+        ("current_work", "request", false, "lasting"),
+        ("current_work", "request", true, "lasting"),
+        ("lasting", "request", false, "lasting"),
+        ("lasting", "current_work", false, "current_work"),
     ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         approve_each(&handler, [LIMIT_300]).await;
@@ -5738,8 +5998,8 @@ async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it()
         .await;
         let memories = plan["memories"].as_array().unwrap();
         assert_eq!(memories.len(), 1, "{plan}");
-        assert_eq!(memories[0]["lifetime"], "lasting", "{plan}");
-        let marked = (copy_class == "lasting").then_some(copy.as_str());
+        assert_eq!(memories[0]["lifetime"], stored_class, "{plan}");
+        let marked = (copy_class == stored_class).then_some(copy.as_str());
         assert_eq!(memories[0]["duplicate_of"].as_str(), marked, "{plan}");
     }
 }
@@ -5747,13 +6007,19 @@ async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it()
 /// A change in the words of a stored rule. Read with a lead that the rule lacks, it
 /// is another statement and is stored. Read with none, it is the rule's copy, and a
 /// shorter statement inside its words with a lead of its own is still stored, since
-/// the copy says those words under another one.
+/// the copy says those words under another one. It keeps its contest of a rule in
+/// its own words under another lead.
 #[tokio::test]
 async fn a_change_behind_two_failures_is_read_with_the_lead_it_is_stored_with() {
     const RULE: &str = "Always deploy from the release branch and never on Fridays.";
     const PART: &str = "never on Fridays";
     let production = format!("For production:\n- {RULE}");
-    for (stored_lead, whole) in [(None, true), (Some("For staging:"), false)] {
+    let staging = Some("For staging:");
+    for (stored_lead, whole, names) in [
+        (None, true, "by hand"),
+        (staging, false, "by hand"),
+        (staging, true, "release branch"),
+    ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         approve_each(&handler, ["Always deploy by hand."]).await;
         let first = format!("{}\n- {RULE}", stored_lead.unwrap_or("Our rule"));
@@ -5765,7 +6031,7 @@ async fn a_change_behind_two_failures_is_read_with_the_lead_it_is_stored_with() 
         let copy = memory_id(&handler, &project, &stated(RULE));
 
         let read = lasting(if whole { RULE } else { PART }, Some("For production:"));
-        let change = (RULE, "by hand");
+        let change = (RULE, names);
         let message = (production.as_str(), 2);
         let plan = plan_of_a_change(
             &handler,
@@ -5783,7 +6049,8 @@ async fn a_change_behind_two_failures_is_read_with_the_lead_it_is_stored_with() 
         .await;
         let memories = plan["memories"].as_array().unwrap();
         assert_eq!(memories[0]["quote"], RULE, "{plan}");
-        assert_eq!(memories[0]["contests"], json!([by_hand]), "{plan}");
+        let contested = if names == "by hand" { &by_hand } else { &copy };
+        assert_eq!(memories[0]["contests"], json!([contested]), "{plan}");
         let marked = memories[0]["duplicate_of"].as_str();
         assert_eq!(marked, (!whole).then_some(copy.as_str()), "{plan}");
         let scoped = memories.last().unwrap();
