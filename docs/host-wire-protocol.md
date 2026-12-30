@@ -2668,7 +2668,9 @@ is stored as a labeled memory for explicit search with no statement record, it c
 lookup are these. A statement whose stored plan names `replaces` or `also_replaces` is not looked up, so a correction in
 the words of a fact that was rejected or quarantined can be approved; the session review looks up the sentence that it
 would write in every case. A statement without a `lead` matches the words under any `lead`, and one with a `lead`
-matches that one alone. What cannot be approved, such as a `request`, a `status` or an assistant's report, is looked up
+matches that one alone, with one exception: a quotation under `Assistant reported:` or `Relayed text:` matches a
+rejected or quarantined fact of its words whatever `lead` the quotation or the fact has, and an approved fact by the
+rule for a `lead`. What cannot be approved, such as a `request`, a `status` or an assistant's report, is looked up
 as well and matches both delivery classes. A quotation under `Assistant reported:` or `Relayed text:` is looked up among the project's memories too, under
 the route's principal, or under none where it names none, within what the statement records leave of one second and
 1,024 matches on each read, so in the words of a memory that was rejected or quarantined any fact written for the
