@@ -214,8 +214,9 @@ const EXPIRED_SOURCES_SQL: &str = "SELECT job.project,job.job_id,job.harness,job
 const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms),COALESCE(SUM(session_id<>?3 AND rowid<=?4),0) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 /// Whether the queue holds anything, and where ?3 names a session a frozen plan, a source of it, or one above rowid ?4.
 const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?3 IS NULL OR prepared_json IS NOT NULL OR session_id=?3 OR rowid>?4))";
-/// The pending sources over every project of one harness, `?1`, with a frozen plan and without, each with its project.
-const PENDING_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+/// The pending sources over every project of one harness, `?1`, with a frozen plan and without, each with its project. As
+/// [`PENDING_OF_PROJECT_SQL`] it reads the rows and no index, so that none that waits is hidden from the user's drop.
+const PENDING_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs NOT INDEXED WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 /// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
 /// and a message id. The read runs one search of a session's rows for each named pair, so its cost is the number of
@@ -1871,7 +1872,8 @@ impl MemoryStore {
     }
 
     /// Drops the pending sources of `harness`, with a frozen plan and without, those of `project` or of
-    /// every project under the same principal or none, at the wish of the user. It is the write of a project's delete with `CAPTURE_DROPPED`: the
+    /// every project under the same principal or none, at the wish of the user. It clears what a project's delete does, with
+    /// `CAPTURE_DROPPED`, and finds each row by the rowid it counted, since a damaged index of the key can name another: the
     /// text and the plan go, the identity stays for [`CAPTURE_REPLAY_RETENTION_MS`], and an extraction that is
     /// out stores nothing. The identity holds the session's id, so what a fork offers of it is a new
     /// source. None of them counts as failed or as given up.
@@ -1881,6 +1883,10 @@ impl MemoryStore {
     /// goes in its place.
     ///
     /// The caller holds the daemon's capture commit gate, under which a publication reads a plan and commits it.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the write does, or does not reach one of the rows, with no row changed.
     pub fn drop_unprepared_captures(
         &self,
         project: &str,
@@ -1899,7 +1905,7 @@ impl MemoryStore {
                 } else if through.is_some_and(|through| rowid > through) {
                     dropped.since += 1;
                 } else {
-                    let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
+                    let changed = tx.execute_cached("UPDATE memory_capture_jobs NOT INDEXED SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE rowid=?5 AND project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED, rowid])?;
                     // As in `abandon_captures`: such a row still waits, and its plan would be published.
                     if changed != 1 {
                         return Err(rusqlite::Error::StatementChangedRows(changed));
@@ -2305,18 +2311,24 @@ mod tests {
         change_behind_an_index(dir, "idx_memory_capture_pending", sql);
     }
 
+    /// The index of the table's key goes with the words that make it one.
     fn change_behind_an_index(dir: &std::path::Path, index: &str, sql: &str) {
+        let (key, no_key) = ("job_id TEXT PRIMARY KEY,", "job_id TEXT,");
         // Each connection reads the schema that the one before it left.
         for sql in [
             &*format!(
                 "PRAGMA writable_schema=ON;
                  CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='{index}';
+                 UPDATE sqlite_schema SET sql=replace(sql,'{key}','{no_key}') WHERE '{index}' LIKE 'sqlite_autoindex%';
                  DELETE FROM sqlite_schema WHERE name='{index}';"
             ),
             sql,
-            "PRAGMA writable_schema=ON;
-             INSERT INTO sqlite_schema SELECT * FROM taken;
-             DROP TABLE taken;",
+            &*format!(
+                "PRAGMA writable_schema=ON;
+                 UPDATE sqlite_schema SET sql=replace(sql,'{no_key}','{key}');
+                 INSERT INTO sqlite_schema SELECT * FROM taken;
+                 DROP TABLE taken;"
+            ),
         ] {
             rusqlite::Connection::open(dir.join("memory.sqlite"))
                 .unwrap()
@@ -5499,17 +5511,19 @@ mod tests {
             ("/project", "pi"),
             ("/project", "opencode"),
             ("/other", "pi"),
+            ("/project:principal:a", "pi"),
         ];
         // One message waits for a model in each queue, and one with its frozen plan.
-        let [ours, other_harness, other_project] = queues.map(|(project, harness)| {
+        let [ours, other_harness, other_project, another] = queues.map(|(project, harness)| {
             ["unread", "frozen"].map(|message| accepted(offer(project, harness, message)))
         });
         let [unread_row, frozen_row] =
             [&ours[0], &ours[1]].map(|id| store.capture_row_for_test("/project", id));
         let harness_row = store.capture_row_for_test("/project", &other_harness[1]);
         let project_row = store.capture_row_for_test("/other", &other_project[1]);
+        let principals_row = store.capture_row_for_test(queues[3].0, &another[1]);
         store.begin_memory_capture_attempt(unread_row, 0).unwrap();
-        for row in [frozen_row, harness_row, project_row] {
+        for row in [frozen_row, harness_row, project_row, principals_row] {
             store.begin_memory_capture_attempt(row, 0).unwrap();
             store.prepare_memory_capture(row, "[]").unwrap();
         }
@@ -5571,6 +5585,75 @@ mod tests {
         assert_eq!(waits("opencode", false), (2, 0));
         assert_eq!(plan(project_row), None);
         assert_eq!(plan(harness_row), Some(("[]".into(), 1)));
+        let of_another = store.unprepared_by_project(queues[3].0, "pi", false);
+        assert_eq!(of_another.unwrap().count, 2, "another principal's");
+        assert_eq!(plan(principals_row), Some(("[]".into(), 1)));
+    }
+
+    /// A message with a plan that the pending index does not list is counted, and since its entry is missing the drop fails
+    /// and changes nothing. Rejects a drop that trusts that index: it takes the other one and tells of no more.
+    #[test]
+    fn a_drop_ends_well_over_no_row_that_a_damaged_index_hides() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        for message_id in ["listed", "hidden"] {
+            let source = CaptureSource {
+                message_id,
+                ..source("An unread project fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, 1).unwrap());
+        }
+        let ends =
+            "UPDATE memory_capture_jobs SET abandoned_at_ms=9,text='',last_error='model_failed'
+                    WHERE message_id='hidden'";
+        store.execute_tag_sql_for_test(ends).unwrap();
+        drop(store);
+        let waits_again =
+            "UPDATE memory_capture_jobs SET abandoned_at_ms=NULL,last_error=NULL,text='A fact.',
+                           prepared_json='[]' WHERE message_id='hidden'";
+        change_behind_the_pending_index(dir.path(), waits_again);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let (project, harness) = (source("").project, source("").harness);
+        let counted = || {
+            let waiting = store.unprepared_by_project(project, harness, false);
+            waiting.unwrap().count
+        };
+        assert_eq!(counted(), 2);
+        let dropped = store.drop_unprepared_captures(project, harness, false, None, 12);
+        assert!(dropped.is_err(), "{dropped:?}");
+        assert_eq!(counted(), 2);
+    }
+
+    /// The key's index names the later message under the job of the asked one, and the asked one under the later one's. The
+    /// drop clears the row that it told of. Rejects a write that finds its row by the job: it clears the later one, and the
+    /// asked one waits behind a count of one.
+    #[test]
+    fn a_drop_clears_the_row_it_counted_where_the_keys_index_names_another() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        for message_id in ["asked", "later"] {
+            let source = CaptureSource {
+                message_id,
+                ..source("An unread project fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, 1).unwrap());
+        }
+        drop(store);
+        let change_places = "CREATE TEMP TABLE ids AS SELECT rowid AS row, job_id FROM memory_capture_jobs;
+                             UPDATE memory_capture_jobs AS job SET job_id=(SELECT job_id FROM ids WHERE row=3-job.rowid)";
+        let key = "sqlite_autoindex_memory_capture_jobs_1";
+        change_behind_an_index(dir.path(), key, change_places);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let (project, harness) = (source("").project, source("").harness);
+        let dropped = store.drop_unprepared_captures(project, harness, false, Some(1), 12);
+        let dropped = dropped.unwrap();
+        assert_eq!((dropped.count, dropped.since), (1, 1));
+        let waits =
+            "SELECT group_concat(message_id) FROM memory_capture_jobs NOT INDEXED WHERE text<>''";
+        let waits: String = store
+            .with_conn_for_test(|conn| conn.query_row(waits, [], |row| row.get(0)))
+            .unwrap();
+        assert_eq!(waits, "later");
     }
 
     /// A yes covers the messages that the question counted, also one that got a plan meanwhile. One that comes behind the

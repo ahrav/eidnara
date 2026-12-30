@@ -7574,9 +7574,12 @@ async fn waits_with_a_plan(
     jobs.remove(0)
 }
 
-/// Counts what waits, or drops it, as `/eidnara-memory-mark drop-waiting` asks.
-async fn drop_waiting(handler: &Handler, preview: bool) -> Value {
-    let request = json!({"method": "memory.capture.drop", "session_id": "s1", "all": false, "preview": preview});
+/// Counts what waits, or drops it, as `/eidnara-memory-mark drop-waiting` asks. A `through` is the bound of a count.
+async fn drop_waiting(handler: &Handler, preview: bool, through: Option<&Value>) -> Value {
+    let mut request = json!({"method": "memory.capture.drop", "session_id": "s1", "all": false, "preview": preview});
+    if let Some(through) = through {
+        request["through"] = through.clone();
+    }
     let answer = handler.dispatch_value_for_test(test_route(FIRST), request);
     body(answer.await)
 }
@@ -7589,19 +7592,17 @@ async fn a_drop_takes_a_message_whose_memory_is_written_and_not_yet_saved() {
     for drops in [true, false] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         let job = waits_with_a_plan(&handler, &store, &project, ("m1", THURSDAY)).await;
-        let counted = drop_waiting(&handler, true).await["count"].take();
+        let mut counted = drop_waiting(&handler, true, None).await;
         let mut dropped = Value::Null;
         if drops {
-            dropped = drop_waiting(&handler, false).await["count"].take();
+            let through = Some(&counted["through"]);
+            dropped = drop_waiting(&handler, false, through).await["count"].take();
         }
         let status = json!({"method": "memory.capture.status", "session_id": "s1"});
         let status = handler.dispatch_value_for_test(test_route(FIRST), status);
         let prepared = body(status.await)["prepared"].take();
         let (.., text, plan) = queue_row(&store, &job);
-        let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
-        handler
-            .handle_native_capture_next(test_route(FIRST), &next)
-            .await;
+        assert_eq!(next_work(&handler, FIRST, "s1").await["state"], "ready");
         let saved = explicit_search(&handler, (THIRD, "s3"), &project).await;
 
         let expected = if drops {
@@ -7619,7 +7620,14 @@ async fn a_drop_takes_a_message_whose_memory_is_written_and_not_yet_saved() {
             )
         };
         assert_eq!(
-            (counted, dropped, prepared, text, plan, saved),
+            (
+                counted["count"].take(),
+                dropped,
+                prepared,
+                text,
+                plan,
+                saved
+            ),
             expected,
             "counted, dropped, prepared, text, plan, memories in the Kernel"
         );
@@ -7636,14 +7644,14 @@ async fn a_drop_that_meets_a_held_capture_gate_writes_nothing_and_a_later_one_ta
     let job = waits_with_a_plan(&handler, &store, &project, ("m1", THURSDAY)).await;
     let whole = queue_row(&store, &job);
     let gate = hold_capture_gate(&handler);
-    let refused = within(drop_waiting(&handler, false)).await;
+    let refused = within(drop_waiting(&handler, false, None)).await;
     assert_eq!(refused, json!({"state": "store_failed"}));
     assert_eq!(queue_row(&store, &job), whole);
 
     gate.release();
     poison(&handler.capture_commit_gate);
     let writer = hold_store_writer(dir.path());
-    let (dropped, ()) = tokio::join!(drop_waiting(&handler, false), async {
+    let (dropped, ()) = tokio::join!(drop_waiting(&handler, false, None), async {
         until_the_gate_is_held(&handler).await;
         writer.execute_batch("ROLLBACK").unwrap();
     });
@@ -7655,16 +7663,16 @@ async fn a_drop_that_meets_a_held_capture_gate_writes_nothing_and_a_later_one_ta
 /// One claim has read two plans when the second one's message is dropped, and it does not publish that plan from what it
 /// holds. The test calls the store's drop past the gate, which the first publication holds, so that it stands between the
 /// read and the second publication; it takes both rows, and the first memory was saved ahead of it. The product's drop
-/// waits for the gate and lands between the two. Rejects a publication of the plan that its claim had read.
+/// waits for the gate and can come between the two. Rejects a publication of the plan that its claim had read.
 #[tokio::test]
 async fn a_plan_that_is_dropped_behind_the_claims_read_is_not_published() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    // Past the bound of `within`, so that the claim has the time to try the second plan.
+    waits(&handler, Duration::from_secs(600), Duration::from_secs(600));
     for (id, text) in [("m1", THURSDAY), ("m2", PNPM)] {
         waits_with_a_plan(&handler, &store, &project, (id, text)).await;
     }
     let (mut stops, [go_on]) = stop_at(&handler, ["hold"]);
-    let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
-    let claim = handler.handle_native_capture_next(test_route(FIRST), &next);
     let drops = async {
         assert_eq!(stops.recv().await, Some("hold"));
         let key = capture_key(&project);
@@ -7672,7 +7680,9 @@ async fn a_plan_that_is_dropped_behind_the_claims_read_is_not_published() {
         assert_eq!(dropped.unwrap().count, 2);
         drop(go_on);
     };
-    within(async { tokio::join!(claim, drops) }).await;
+    let claim = next_work(&handler, FIRST, "s1");
+    let (claimed, ()) = within(async { tokio::join!(claim, drops) }).await;
+    assert_eq!(claimed["state"], "ready", "{claimed}");
     let saved = explicit_search(&handler, (THIRD, "s3"), &project).await;
     assert_eq!(saved, [(stated(THURSDAY), "visible".to_owned())]);
 }
