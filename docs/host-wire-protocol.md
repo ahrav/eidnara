@@ -2739,8 +2739,8 @@ adds no fact of its own in either attempt and stays uncounted, unless its route 
 under the project alone. A labeled correction replaces no approved fact that outlives its task: each such fact the
 frozen plan names as a replacement stays live and served on `auto_inject` beside the labeled correction, contested by
 it (below), and as a replacement the labeled commit supersedes or retires only a named fact that is itself labeled.
-Live work in progress that the frozen plan names as a replacement is ended in either attempt, since ending it needs no
-approval, except that a newer plan classed `current_work` whose approval the Kernel accepts supersedes or retires it
+Live work in progress that a whole statement of the frozen plan names as a replacement is ended in either attempt, since
+ending it needs no approval, except that a newer plan classed `current_work` whose approval the Kernel accepts supersedes or retires it
 (below). Every other captured fact remains labeled model inference for explicit search, not human approval
 or automatic-context eligibility; the one text of such a fact that reaches automatic context is the bounded, quoted
 excerpt on a contested statement's line (below). Each reference memory offered to the extractor carries
