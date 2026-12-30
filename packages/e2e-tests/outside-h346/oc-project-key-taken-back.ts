@@ -53,6 +53,7 @@ interface Client {
         create(args: unknown): Promise<{ data?: { id: string } }>;
         prompt(args: unknown): Promise<{ error?: unknown }>;
         fork(args: unknown): Promise<{ data?: { id: string }; error?: unknown }>;
+        command(args: unknown): Promise<{ data?: unknown; error?: unknown }>;
     };
 }
 
@@ -184,6 +185,11 @@ async function main(): Promise<void> {
             );
             return results.slice(-count).map(({ content }) => JSON.stringify(content).slice(0, 1600)).join("\n    ");
         };
+        /** What a command of the colleague's answers. No terminal shows the session, so the command's request carries the answer. */
+        const shown = async (id: string, command: string, more = ""): Promise<string> => {
+            const { data, error } = await client.session.command({ path: { id }, body: { command, arguments: more, model: MODEL } });
+            return (typeof error === "string" ? error : JSON.stringify(error ?? data)).slice(0, 2_600);
+        };
         const search = (query: string): Step[] => [{ tool: "eidnara_search", input: { query } }, { text: "done" }];
         const notes: Step[] = [{ tool: "eidnara_note", input: { action: "read" } }, { text: "done" }];
         const segments = async (id: string): Promise<number> =>
@@ -230,6 +236,7 @@ async function main(): Promise<void> {
         await fill(first, "Fact");
         phase = "before";
         await prompt(first, "ahead of the revoke: go on.");
+        say(`the colleague's /eidnara-status ahead of the revoke:\n${await shown(first, "eidnara-status")}`);
         const take = (): void => {
             if (KIND === "erase") for (const id of ids) told.push(operator("erase-record", ["--key", id], env.dataDir, env.workdir));
             else if (KIND === "delete") told.push(operator("delete-memory", [], env.dataDir, env.workdir));
@@ -248,6 +255,8 @@ async function main(): Promise<void> {
 
         phase = "same";
         for (let turn = 1; turn <= 6; turn += 1) await prompt(first, `behind the revoke, turn ${turn}: go on.`);
+        say(`the colleague's /eidnara-status behind the revoke:\n${await shown(first, "eidnara-status")}`);
+        say(`the colleague's /eidnara-memory-mark list behind the revoke:\n${await shown(first, "eidnara-memory-mark", "list")}`);
         phase = "same-notes";
         await prompt(first, "Read your notes.", notes);
         say(`a read of the notes behind the revoke, in the open session, told the model:\n    ${answers(1)}`);
