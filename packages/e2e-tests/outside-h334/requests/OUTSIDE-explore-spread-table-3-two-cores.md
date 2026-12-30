@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h334 (explore, system). The run, the build (`origin/main` e35d9790b) and the host are those of part 1 (`OUTSIDE-explore-spread-table-1-idle`). I can reach no second host, so part 3 holds each run to two cores of this one with `taskset -c` (the driver, the harness, the daemon and every child inherit it): the series `c`, 10 runs, five at a time, each lane on two cores of its own that share no cache below the socket's (0,1; 8,9; 16,17; 24,25; 32,33), nothing changed in the run, from 12:27:13 to 12:31:20 UTC. It is one architecture and one kernel: what a host of another architecture does is not measured. Each run ended with status 0.
+Seat h334 (explore, system). The run, the build (`origin/main` e35d9790b) and the host are those of part 1 (`OUTSIDE-explore-spread-table-1-idle`). I can reach no second host, so part 3 holds each run to two cores of this one with `taskset -c` (the driver, the harness, the daemon and every child inherit it): the series `c`, 10 runs, five at a time, each lane on two cores of its own, no two lanes under one shared cache (cores 0,1; 8,9; 16,17; 24,25; 32,33; the last-level cache is shared by eight cores, 0 to 7, 8 to 15 and so on), nothing changed in the run, from 12:27:13 to 12:31:20 UTC. It is one architecture and one kernel (Linux 6.12): what a host of another architecture does is not measured. Each run ended with status 0.
 
 ```
 taskset -c 0,1 bun outside-h334/spread-run.ts --out /data/tsw/tmp/h334.KwXwTv/r/c01 --bodies <file>    # and so on, by launch-cd.sh

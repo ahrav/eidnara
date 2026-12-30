@@ -9,7 +9,8 @@
  *       [--bodies <file>]
  *
  * The isolation target is not started: it gives none of the nine scores. `--bodies` writes each request that reached
- * the model as one line of JSON, in the order in which they arrived.
+ * the model as one line of JSON, in the order in which they arrived. With H334_KEEP_ARMS set the arms' directories are
+ * left, which hold the plugin's log of each arm and, for an arm with a daemon, some 360 MB.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -293,6 +294,6 @@ const status = await main(
 );
 if (values.bodies) writeFileSync(values.bodies, heard.map((call) => `${JSON.stringify(call)}\n`).join(""));
 // An arm with a daemon leaves its copies of both harnesses, some 360 MB.
-rmSync(join(out, "arms"), { recursive: true, force: true });
+if (!process.env.H334_KEEP_ARMS) rmSync(join(out, "arms"), { recursive: true, force: true });
 console.log(JSON.stringify({ ended: "the run", status, ms: Date.now() - began, out }));
 process.exit(status);

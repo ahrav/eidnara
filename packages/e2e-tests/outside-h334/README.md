@@ -1,7 +1,7 @@
 # Outside seat h334 (explore, system): how far two runs of the scripted comparison differ
 
 A measurement, not a change of the product: the scripted comparison of memory means of `origin/main` at `e35d9790b`
-was run 88 times on one host (x86_64, 96 cores) with nothing changed, under load, held to two cores, and with one
+was run 89 times on one host (x86_64, 96 cores) with nothing changed, under load, held to two cores, and with one
 thing changed at a time. The findings stand as requests to the campaign's lead, copied under `requests/`. Nothing here
 is run by a gate, and no file of a ticket's tree is changed by the commit that adds this directory. A second commit holds
 a prototype in `crates/daemon/src/memory_render.rs`, which the series `p` and `q` were made on.
@@ -28,6 +28,7 @@ a prototype in `crates/daemon/src/memory_render.rs`, which the series `p` and `q
 | `p01`..`p42` | 10 | as `e`, on the prototype's fixture |
 | `q01`, `q11` | 2 | `spread-run.ts` on the prototype's fixture |
 | `f01`, `f11`, `k01`, `k11`, `w01`, `w11` | 6 | the driver's poll at 50, 250 and 1,000 ms (an environment variable of that series alone), on the prototype's fixture |
+| `x01` | 1 | held to two cores, the means `eidnara` alone, the arms kept for the plugin's log |
 
 ## What is kept
 
@@ -37,6 +38,7 @@ a prototype in `crates/daemon/src/memory_render.rs`, which the series `p` and `q
 - `verdicts/`: the thresholds file of `OUTSIDE-explore-one-run-and-a-line` and the verdicts of the 20 idle runs.
 - `bodies/`: every request that reached the scripted model in five runs (`v01`, `v02`, `b01`, `b11`, `c32`).
 - `tests/`: what the daemon's library tests said of the prototype: one whole run, and the nine that failed in it run alone on the prototype and on the tip.
+- `plugin-logs/`: the plugin's own log of three arms (`a11` aged, `x01` aged and fresh).
 
 ## The tables
 
