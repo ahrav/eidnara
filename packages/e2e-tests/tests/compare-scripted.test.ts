@@ -634,10 +634,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         // Between them the two runs hold each means on both projects, whose files are equal.
         for (const { asked, reports, scores } of [main, off]) {
             const paths = new Set(asked.flatMap(({ paths }) => paths));
-            // In the two segments that the driver names: a file of a project or of the product may hold such a word.
-            const named = [...paths].map((path) => path.split("/").slice(0, 3).join("/"));
-            const telling = named.filter((path) => /fresh|aged|none|keyed|eidnara|off/.test(path));
-            expect(telling).toEqual([]);
+            expect(
+                [...paths].filter((path) => /fresh|aged|none|keyed|eidnara|off/.test(path)),
+            ).toEqual([]);
             // The harness alone is asked the same on both projects: its places are as long in bytes, which are what
             // the scripted model counts. A provider's count of tokens can differ by a few for each arm.
             const [fresh, aged] = AGES.map((age) => scores("none", age).tokens.tokens_in);
@@ -1412,7 +1411,12 @@ describe.skipIf(!active)("the harness of an arm", () => {
             // two spellings: npm reads each, and takes the one that comes last.
             const words = { npm_config_offline: "false", NPM_CONFIG_OFFLINE: "false" };
             const inherited = ["NPM_CONFIG_OFFLINE=false", "npm_config_offline=false"];
-            await withVariables(words, async () => {
+            // A spelling of the caller's own would reach Pi's arms beside these two, so each that this process holds
+            // goes for the test's duration; `withVariables` puts each back.
+            const held = Object.keys(process.env).filter((of) => /^npm_config_offline$/i.test(of));
+            const back = Object.fromEntries(held.map((name) => [name, process.env[name] ?? ""]));
+            await withVariables({ ...back, ...words }, async () => {
+                for (const name of held) if (!(name in words)) delete process.env[name];
                 for (const means of DRIVER_MEANS) {
                     const own = ["npm_config_offline=true"];
                     expect([means, await offlineOf("opencode", means)]).toEqual([means, own]);
