@@ -935,10 +935,12 @@ describe("Pi eidnara_memory under a provider whose tool-call ids repeat", () => 
         const second = parseResult<CommitJson>(await turn(createArgs("Rule two stands."), "0"));
         expect([first.outcome, second.outcome]).toEqual(["applied", "applied"]);
         expect(second.objects).not.toEqual(first.objects);
-        expect(kernel.liveRows().map((row) => row.decision?.payload.summary)).toEqual([
-            "Rule one stands.",
-            "Rule two stands.",
-        ]);
+        expect(
+            kernel
+                .liveRows()
+                .map((row) => row.decision?.payload.summary)
+                .sort(),
+        ).toEqual(["Rule one stands.", "Rule two stands."]);
         const [target] = first.objects;
         const revised = parseResult<CommitJson>(
             await turn({ action: "revise", objectId: target, content: "Rule one moved." }, "0"),
@@ -948,9 +950,12 @@ describe("Pi eidnara_memory under a provider whose tool-call ids repeat", () => 
             await turn({ action: "archive", objectId: second.objects[0] }, "0"),
         );
         expect(archived.outcome).toBe("applied");
-        expect(kernel.liveRows().map((row) => row.decision?.payload.summary)).toEqual([
-            "Rule one moved.",
-        ]);
+        expect(
+            kernel
+                .liveRows()
+                .map((row) => row.decision?.payload.summary)
+                .sort(),
+        ).toEqual(["Rule one moved."]);
     });
 
     it("stores a call once that is delivered twice, in a first turn and in a later one", async () => {

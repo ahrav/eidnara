@@ -1,7 +1,7 @@
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
-import { toolCallIdFromContext } from "../../plugin/rust-tool-backends";
+import { executionCallIdFromContext, toolCallIdFromContext } from "../../plugin/rust-tool-backends";
 import { MemoryInputError } from "../../shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "../../shared/kernel-client/wire";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
@@ -169,7 +169,10 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 if (!projectIdentity) {
                     return "Error: Could not resolve project identity for memory action.";
                 }
-                const toolCallId = toolCallIdFromContext(toolContext);
+                // A read writes nothing, so it keeps the provider's id.
+                const toolCallId = isEidnaraMemoryMutation(action)
+                    ? executionCallIdFromContext(toolContext)
+                    : toolCallIdFromContext(toolContext);
                 if (!toolCallId && isEidnaraMemoryMutation(action)) {
                     return "Error: eidnara_memory mutation requires a stable tool-call identity.";
                 }

@@ -3,6 +3,7 @@ import { wakePlaneStatus } from "../../features/context/conditional-notes/wake-p
 import type { RustNoteToolRequest, RustToolBackends } from "../../plugin/rust-tool-backends";
 import {
     boundedCommandId,
+    executionCallIdFromContext,
     isRustAuthorityDrainingError,
     isRustToolSessionDeletedError,
     toolCallIdFromContext,
@@ -165,7 +166,10 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
             const action = args.action ?? (args.content?.trim() ? "write" : "read");
             // The command id is the daemon ledger's replay key for a redelivered mutation, so
             // mutations require a host tool-call identity. `read` has no ledger entry.
-            const callId = toolCallIdFromContext(toolContext);
+            const callId =
+                action === "read"
+                    ? toolCallIdFromContext(toolContext)
+                    : executionCallIdFromContext(toolContext);
             if (action !== "read" && !callId) {
                 const outcome =
                     action === "write" ? "written" : action === "update" ? "updated" : "dismissed";

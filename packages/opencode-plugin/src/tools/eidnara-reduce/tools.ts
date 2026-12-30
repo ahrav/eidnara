@@ -2,8 +2,8 @@ import { type ToolDefinition, tool } from "@opencode-ai/plugin";
 import type { RustToolBackends } from "../../plugin/rust-tool-backends";
 import {
     boundedCommandId,
+    executionCallIdFromContext,
     isRustToolSessionDeletedError,
-    toolCallIdFromContext,
 } from "../../plugin/rust-tool-backends";
 import { getErrorMessage } from "../../shared/error-message";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
@@ -41,7 +41,7 @@ function createEidnaraReduceTool(deps: EidnaraReduceToolDeps): ToolDefinition {
             }
             // The command id keys the daemon's reduce ledger, so a redelivered call replays instead
             // of queueing the same tags twice; only the host's tool-call id is stable across deliveries.
-            const callId = toolCallIdFromContext(toolContext);
+            const callId = executionCallIdFromContext(toolContext);
             if (!callId) {
                 return "Error: eidnara_reduce requires a stable tool-call identity from the host; nothing was queued.";
             }

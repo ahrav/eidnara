@@ -34,6 +34,22 @@ export function toolCallIdFromContext(context: unknown): string | undefined {
     return undefined;
 }
 
+/**
+ * The id of this execution of a tool call, which a write's identity derives from. A provider can give two calls of one
+ * session one id, as a server does that numbers the calls of each answer from zero. OpenCode holds each call under the
+ * assistant message that made it, so the message's id tells a later execution from the first one delivered again, which
+ * comes under the same message. Where the context names no message, the provider's id stands alone. The daemon's
+ * recorder of tool results reads two turns under one call id as two executions in the same way.
+ */
+export function executionCallIdFromContext(context: unknown): string | undefined {
+    const callId = toolCallIdFromContext(context);
+    if (callId === undefined) return undefined;
+    const messageId = (context as { messageID?: unknown }).messageID;
+    return typeof messageId === "string" && messageId.trim()
+        ? `${callId}#message-${messageId.trim()}`
+        : callId;
+}
+
 /** The daemon rejects facade and agent-drop command ids above this many bytes. */
 const MAX_COMMAND_ID_BYTES = 128;
 

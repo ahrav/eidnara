@@ -550,9 +550,12 @@ describe("eidnara_memory reads beyond the daemon row cap", () => {
         expect(merged.objects).toContain("mem_a");
         expect(merged.objects).toContain("mem_b");
         expect(merged.objects).toContain("mem_c");
-        expect(kernel.liveRows().map((row) => row.decision?.payload.summary)).toEqual([
-            "A, B, and C.",
-        ]);
+        expect(
+            kernel
+                .liveRows()
+                .map((row) => row.decision?.payload.summary)
+                .sort(),
+        ).toEqual(["A, B, and C."]);
         // Every follow-up read after the truncated preflight names a strict subset of the ids.
         const idReads = tool.transport.calls
             .filter((call) => call.method === "kernel.read")
@@ -2699,5 +2702,66 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
                 "Error: Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.",
             );
         expect(tool.transport.calls).toHaveLength(0);
+    });
+});
+
+// A provider can give two calls of one session one id, as a server does that numbers the calls of each answer from
+// zero. OpenCode holds each call under the assistant message that made it. The expectations are the person's: what
+// the agent is asked to remember in a later turn is stored, and a call that is delivered twice is stored once. A wrong
+// implementation that these reject: an identity of a write that is the session's id and the provider's call id alone.
+describe("eidnara_memory under a provider whose tool-call ids repeat", () => {
+    function session() {
+        const tool = harness();
+        const deliver = (args: Record<string, unknown>, callID: string, messageID: string) =>
+            tool.definition.execute(
+                args as never,
+                {
+                    sessionID: SESSION,
+                    directory: ROOT,
+                    callID,
+                    messageID,
+                    agent: "primary",
+                } as never,
+            ) as Promise<string>;
+        return { ...tool, deliver };
+    }
+
+    test("a later message's create, revise and archive under the first message's call id are stored", async () => {
+        const { kernel, deliver } = session();
+        const first = parseJson<CommitJson>(
+            await deliver(createArgs("Rule one stands."), "0", "msg_1"),
+        );
+        const second = parseJson<CommitJson>(
+            await deliver(createArgs("Rule two stands."), "0", "msg_2"),
+        );
+        expect([first.outcome, second.outcome]).toEqual(["applied", "applied"]);
+        expect(
+            kernel
+                .liveRows()
+                .map((row) => row.decision?.payload.summary)
+                .sort(),
+        ).toEqual(["Rule one stands.", "Rule two stands."]);
+        const revise = { action: "revise", objectId: first.objects[0], content: "Rule one moved." };
+        expect(parseJson<CommitJson>(await deliver(revise, "0", "msg_3")).outcome).toBe("applied");
+        const archive = { action: "archive", objectId: second.objects[0] };
+        expect(parseJson<CommitJson>(await deliver(archive, "0", "msg_4")).outcome).toBe("applied");
+        expect(
+            kernel
+                .liveRows()
+                .map((row) => row.decision?.payload.summary)
+                .sort(),
+        ).toEqual(["Rule one moved."]);
+    });
+
+    test("a call that is delivered twice under one message is stored once", async () => {
+        const { kernel, deliver } = session();
+        const once = parseJson<CommitJson>(
+            await deliver(createArgs("Rule one stands."), "0", "msg_1"),
+        );
+        const again = parseJson<CommitJson>(
+            await deliver(createArgs("Rule one stands."), "0", "msg_1"),
+        );
+        expect([once.outcome, again.outcome]).toEqual(["applied", "already applied"]);
+        expect(kernel.liveRows()).toHaveLength(1);
     });
 });
