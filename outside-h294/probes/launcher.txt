@@ -1,0 +1,26 @@
+start --payload-dir:
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+
+generations: 512e69b1.. 
+stop:
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+
+planted a staging temp with a database and a digest's directory without its manifest: 512e69b1.. aaaaaaaa.. tmp-0123456789abcdef 
+start (no payload named):
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+
+generations: 512e69b1.. aaaaaaaa.. tmp-0123456789abcdef 
+restart (no payload named):
+{"schema":"eidnara.daemon/v1","command":"restart","ok":true,"state":"running","reason":"started","remediation"
+
+generations: 512e69b1.. aaaaaaaa.. tmp-0123456789abcdef 
+stop:
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+
+start --payload-dir:
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+
+generations: 512e69b1.. 
+stop:
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+

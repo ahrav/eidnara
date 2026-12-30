@@ -31,3 +31,7 @@ Operations: `expiry`, `erase`, `session-delete`, `project-erase`, `rebuild`, `di
 `tables/` holds one line a cut (`*.tsv`; the pairs gzipped), the counts (`*.repair.tsv`, `*.summary.tsv`), the calls
 behind which an answer was no finished run's (`*.calls.tsv`) and the answers of each such cut (`*.detail.md`);
 `probes/` the probes' words. Built and run at `7be3a4e38`; `target-proto` and `proto-single` with the prototype commit.
+
+`launcher.sh <eidnara-host> <scratch directory>` runs the shipped binary's launcher over a planted staging temp and a
+digest's directory without its manifest: `start` and `restart` without a payload, then `start --payload-dir`;
+`probes/launcher.txt` holds its words at `7be3a4e38`.
