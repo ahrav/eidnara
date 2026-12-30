@@ -1,0 +1,6 @@
+05:02:59 returned pi: summaries in the store before 3, behind two requests 5; first request 88363 chars, steps in it 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16; second request 21752 chars, steps 13,14,15,16,17; told ["This request went out without the project's memory: Eidnara's daemon is not up yet.","Eidnara's daemon is up: this request carries the project's memory again."]
+05:03:00 stop: exit 0: Daemon stop: stopped (stopped)
+Check lifec
+05:03:18 returned opencode: summaries in the store before 3, behind two requests 5; first request 53624 chars, steps in it 10,11,12,13,14,15,16; second request 36731 chars, steps 13,14,15,16,17; told []
+05:03:19 stop: exit 0: Daemon stop: stopped (stopped)
+Check lifec

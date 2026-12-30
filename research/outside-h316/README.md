@@ -24,3 +24,8 @@ Order:
 
 `lib.ts` holds the home's layout, the two harnesses, the scripted extractor and the counts. `cases/` and `logs/` are the
 records of the run of 30 December 2026 on an x86_64 host. Each case ran once.
+
+Later on the same day: `long.ts` and `long-again.sh` (a long session in each harness that goes on across the return of an
+older store), `syncgc.ts` run once more with no other daemon alive (`logs/syncgc2.log`), four cases once more
+(`cases/*-again.json`), and four cases with the tip of the default branch at 05:15 UTC, `b21f05bf5`, installed in the
+place of the release (`build3.sh`, `cases/tip-*.json`).

@@ -1,0 +1,15 @@
+05:08:46 before any start, files under kernel/artifacts with: qzerase 2, qzbetapi 2, qzbetaoc 2
+05:08:49 daemon up for about 0 s: qzerase 2, qzbetapi 2, qzbetaoc 2
+05:08:59 daemon up for about 10 s: qzerase 2, qzbetapi 2, qzbetaoc 2
+05:09:10 daemon up for about 20 s: qzerase 2, qzbetapi 2, qzbetaoc 2
+05:09:20 daemon up for about 30 s: qzerase 2, qzbetapi 2, qzbetaoc 2
+05:09:30 daemon up for about 40 s: qzerase 0, qzbetapi 0, qzbetaoc 0
+05:09:40 daemon up for about 50 s: qzerase 0, qzbetapi 0, qzbetaoc 0
+05:09:50 daemon up for about 60 s: qzerase 0, qzbetapi 0, qzbetaoc 0
+05:10:00 daemon up for about 70 s: qzerase 0, qzbetapi 0, qzbetaoc 0
+05:10:10 daemon up for about 80 s: qzerase 0, qzbetapi 0, qzbetaoc 0
+05:10:20 daemon up for about 90 s: qzerase 0, qzbetapi 0, qzbetaoc 0
+05:10:30 daemon up for about 100 s: qzerase 0, qzbetapi 0, qzbetaoc 0
+05:10:40 stop: exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fence
+05:10:40 with the daemon stopped: qzerase 0, qzbetapi 0, qzbetaoc 0

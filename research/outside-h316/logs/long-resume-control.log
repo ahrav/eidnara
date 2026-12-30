@@ -1,0 +1,6 @@
+05:02:26 control pi: summaries in the store before 9, behind two requests 10; first request 10350 chars, steps in it 15,16; second request 10409 chars, steps 15,16,17; told []
+05:02:27 stop: exit 0: Daemon stop: stopped (stopped)
+Check lifec
+05:02:44 control opencode: summaries in the store before 9, behind two requests 11; first request 25329 chars, steps in it 15,16; second request 19754 chars, steps 16,17; told []
+05:02:45 stop: exit 0: Daemon stop: stopped (stopped)
+Check lifec
