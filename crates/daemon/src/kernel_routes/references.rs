@@ -132,31 +132,41 @@ impl Ids {
 
     /// The key's newest row. The rows are numbered from 0 without a gap, since each write takes the number behind the
     /// newest and the store deletes none. So a key of many hand-ins costs a search and no walk.
+    ///
+    /// Another writer's row under the id, which a caller of an earlier build could write, is no reference: the operation is
+    /// refused as the kernel refuses a row under a held id, and the row stays as it is and is not told of.
     fn newest(&self, envelope: &Envelope<'_>) -> Result<Option<Row>, KernelError> {
-        let row = |number| {
+        let stands = |number| {
             let [object_id, _] = self.row(number);
-            let row = envelope.supersession_row(&object_id)?;
-            Ok(row.map(|row| Row {
-                number,
-                object_id,
-                order: row.source_revision,
-                is_live: row.invalidated_commit_seq.is_none(),
-            }))
+            Ok(envelope.supersession_row(&object_id)?.is_some())
         };
-        let Some(mut newest) = row(0)? else {
+        if !stands(0)? {
             return Ok(None);
-        };
-        let mut step = 1;
+        }
+        let (mut number, mut step) = (0, 1);
         // The step doubles past each row that it finds and halves at each miss, down to none.
         while step > 0 {
-            if let Some(further) = row(newest.number + step)? {
-                newest = further;
+            if stands(number + step)? {
+                number += step;
                 step *= 2;
             } else {
                 step /= 2;
             }
         }
-        Ok(Some(newest))
+        let [object_id, _] = self.row(number);
+        let object = (envelope.object_state(&object_id)?)
+            .map(|state| state.object)
+            .filter(|object| {
+                let is_own = object.object_kind == "decision" && object.source_id == self.0;
+                is_own && is_reference(object)
+            })
+            .ok_or(KernelError::Conflict)?;
+        Ok(Some(Row {
+            number,
+            object_id,
+            order: object.source_revision,
+            is_live: object.invalidated_commit_seq.is_none(),
+        }))
     }
 }
 

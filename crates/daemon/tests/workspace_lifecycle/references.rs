@@ -11,7 +11,7 @@ use base64::Engine as _;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, ingest_begin_request,
-    intent,
+    intent, sha256_hex,
 };
 use host_runtime::RouteHandle;
 use kernel::{ArtifactStorageStep, EventKind, SourceClass, TaintClass};
@@ -868,6 +868,56 @@ async fn the_domains_row_passes_an_id_that_an_older_row_holds() {
         let sql =
             "SELECT COUNT(*) FROM domains WHERE domain_id='host-references' AND object_id='hrr_1'";
         assert_eq!(count(daemon.data_home(), sql), 1);
+    }
+}
+
+/// A row that another writer laid under the id of a key's first row, as a caller of an earlier build could, is no
+/// reference, live or retired: each operation on the key is refused, tells nothing of the row and leaves it as it is.
+///
+/// Rejects an operation that answers the row's order or its text as the key's, and one that overwrites or ends it.
+#[tokio::test]
+async fn a_row_of_another_writer_under_a_references_id_is_none() {
+    for is_live in [true, false] {
+        let daemon = KernelDaemon::start().await;
+        let root = daemon.data_home();
+        let alice = Host::open(&daemon, 21, Some("alice")).await;
+        // The digest is of the JSON array of `<project>:principal:<term>` and the key; the term is worked by `sha256sum`
+        // in the tests of a principal's records.
+        let term = "87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+        let named = format!(
+            r#"["{}:principal:{term}","vesselthorn/41"]"#,
+            daemon.project_digest()
+        );
+        let id = format!("hrp_{}_0", sha256_hex(named.as_bytes()));
+        let laid = daemon.store().commit(intent("laid"), |envelope| {
+            let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+            ensure_domain(envelope, DOMAIN)?;
+            let mut row = decision_spec_in_domain(&id, &scope, DOMAIN, "DECISION", "larkmoss");
+            row.payload.rationale = r#"["vesselthorn/41",3,["larkmoss"]]"#.to_owned();
+            envelope.insert_decision(row)?;
+            Ok(String::new())
+        });
+        laid.unwrap();
+        if !is_live {
+            let retired = daemon.store().commit(intent("retired"), |envelope| {
+                envelope.retire_decision(&id)?;
+                Ok(String::new())
+            });
+            retired.unwrap();
+        }
+        let stood = (daemon.tip(), payload(root, &id));
+        for operation in [
+            refer("vesselthorn/41", 3, 1, &["larkmoss"]),
+            refer("vesselthorn/41", 3, 2, &["larkmoss"]),
+            retire("vesselthorn/41", 3),
+        ] {
+            let answer = alice.ask(operation).await;
+            let refused = json!({"state": {"kind": "invalid", "reason": "already_exists"}});
+            assert_eq!(answer, refused, "{is_live}");
+        }
+        assert_eq!((daemon.tip(), payload(root, &id)), stood);
+        let other = alice.send(refer("cairnfold/7", 3, 1, &[])).await;
+        assert_eq!(other["reference"], written(3, 1));
     }
 }
 
