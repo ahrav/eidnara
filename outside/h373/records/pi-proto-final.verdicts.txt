@@ -1,0 +1,13 @@
+ 1 fail
+ 9 pass
+(fail) the person's say over the agent's eidnara_memory call in Pi > the approval gate of Pi's documents: asked [2343.79ms]
+(pass) the person's say over the agent's eidnara_memory call in Pi > a session that had the tools, then settings.json "defaultTools" without them: a record [2387.22ms]
+(pass) the person's say over the agent's eidnara_memory call in Pi > an extension that asks before eidnara_memory: asked [2030.84ms]
+(pass) the person's say over the agent's eidnara_memory call in Pi > an extension that blocks eidnara_memory: no write [1675.53ms]
+(pass) the person's say over the agent's eidnara_memory call in Pi > no rule: written [1962.75ms]
+(pass) the person's say over the agent's eidnara_memory call in Pi > pi --exclude-tools 'eidnara_*': no write [1570.46ms]
+(pass) the person's say over the agent's eidnara_memory call in Pi > pi --exclude-tools eidnara_memory: no write [1571.67ms]
+(pass) the person's say over the agent's eidnara_memory call in Pi > pi --tools -eidnara_memory: written [1930.94ms]
+(pass) the person's say over the agent's eidnara_memory call in Pi > settings.json "defaultTools": ["-eidnara_memory"]: written [1919.21ms]
+(pass) what Pi's own tool switches leave declared, for a tool of Eidnara and for a tool of another extension > records the declared tools under each switch [9281.52ms]
+Ran 10 tests across 1 file. [27.07s]

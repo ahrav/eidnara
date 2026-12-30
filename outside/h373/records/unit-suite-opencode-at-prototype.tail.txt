@@ -1,0 +1,6 @@
+
+ 7467 pass
+ 2 skip
+ 0 fail
+ 308823 expect() calls
+Ran 7469 tests across 237 files. [212.95s]

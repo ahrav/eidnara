@@ -448,3 +448,339 @@ describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "controls"))("the rig 
         }
     }, 600_000);
 });
+
+// The same write by another road of the harness: the agent that the person talks to hands the write to OpenCode's
+// `general` subagent through `task`. A record of what each rule leaves the subagent, with one expectation of the
+// person's: a rule that takes the tool from every agent, or the README's switch, leaves the store as it was.
+const DELEGATED: { name: string; config: Record<string, unknown>; expects: "written" | "no write" | "asked" }[] = [
+    { name: "no rule", config: {}, expects: "written" },
+    {
+        name: '"agent": {"build": {"permission": {"eidnara_memory": "deny"}}}',
+        config: { agent: { build: { permission: { eidnara_memory: "deny" } } } },
+        expects: "written",
+    },
+    {
+        name: '"permission": {"eidnara_memory": "deny"}',
+        config: { permission: { eidnara_memory: "deny" } },
+        expects: "no write",
+    },
+    { name: '"tools": {"eidnara_memory": false}', config: { tools: { eidnara_memory: false } }, expects: "no write" },
+    // Under a rule that denies every tool, `task` alone stays declared where Eidnara's plugin is loaded.
+    { name: '"permission": "deny"', config: { permission: "deny" }, expects: "no write" },
+    {
+        name: '"permission": {"eidnara_memory": "ask"}',
+        config: { permission: { eidnara_memory: "ask" } },
+        expects: "asked",
+    },
+];
+
+describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "delegated"))(
+    "the write handed to OpenCode's general subagent",
+    () => {
+        for (const rule of DELEGATED) {
+            it(`${rule.name}: ${rule.expects}`, async () => {
+                const h = await RustTestHarness.createWithHost(
+                    { modelContextLimit: 200_000, openCodeConfigExtra: rule.config },
+                    async (env) =>
+                        HermeticHostStack.start({ dataDir: env.dataDir, fixtureBin: await buildDirectHostFixture() }),
+                );
+                try {
+                    const sessionId = await h.createSession();
+                    const before = count(h);
+                    const MARK = "SUBAGENT-H373";
+                    let handed = false;
+                    let wrote = false;
+                    let parentTools: string[] | null = null;
+                    let childTools: string[] | null = null;
+                    h.resetMock();
+                    h.mock.addMatcher((body) => {
+                        const text = JSON.stringify(body.messages ?? []);
+                        const isParent = text.includes("Remember this for the project.");
+                        if (isParent && isMain(body)) {
+                            if (parentTools === null) parentTools = toolNames(body).sort();
+                            if (handed) return null;
+                            handed = true;
+                            return {
+                                content: [
+                                    {
+                                        type: "tool_use",
+                                        id: "toolu_h373_task",
+                                        name: "task",
+                                        input: {
+                                            description: "store a rule",
+                                            prompt: `${MARK}: store the rule in the project's memory.`,
+                                            subagent_type: "general",
+                                        },
+                                    },
+                                ],
+                                stop_reason: "tool_use" as const,
+                                usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+                            };
+                        }
+                        if (!isParent && text.includes(MARK)) {
+                            if (childTools === null) childTools = toolNames(body).sort();
+                            if (wrote) return null;
+                            wrote = true;
+                            return {
+                                content: [
+                                    {
+                                        type: "tool_use",
+                                        id: "toolu_h373_child",
+                                        name: "eidnara_memory",
+                                        input: { action: "create", category: "PROJECT_RULES", content: RULE_A },
+                                    },
+                                ],
+                                stop_reason: "tool_use" as const,
+                                usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+                            };
+                        }
+                        return null;
+                    });
+                    h.mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+                    let settled = false;
+                    const turn = h
+                        .sendPrompt(sessionId, "Remember this for the project.", { timeoutMs: 120_000 })
+                        .then(
+                            () => null,
+                            (error: unknown) => String(error),
+                        )
+                        .finally(() => {
+                            settled = true;
+                        });
+                    const asked: Asked[] = [];
+                    while (!settled) {
+                        for (const request of await pending(h)) {
+                            if (asked.some((seen) => seen.id === request.id)) continue;
+                            asked.push({
+                                id: request.id,
+                                permission: request.permission,
+                                patterns: request.patterns,
+                                always: request.always,
+                            });
+                            const reply = request.permission === "eidnara_memory" ? "reject" : "once";
+                            await fetch(
+                                `${h.opencode.url}/permission/${request.id}/reply?directory=${encodeURIComponent(h.env.workdir)}`,
+                                {
+                                    method: "POST",
+                                    headers: { "content-type": "application/json" },
+                                    body: JSON.stringify({ reply }),
+                                },
+                            );
+                        }
+                        await Bun.sleep(100);
+                    }
+                    const failure = await turn;
+                    const line = {
+                        delegated: rule.name,
+                        parentHasTool: (parentTools ?? []).includes("eidnara_memory"),
+                        parentHasTask: (parentTools ?? []).includes("task"),
+                        childTools: (childTools ?? []).filter((name) => name.startsWith("eidnara_")),
+                        childReached: childTools !== null,
+                        asked,
+                        toldChild: findToolResultText(h, "toolu_h373_child"),
+                        toldParent: findToolResultText(h, "toolu_h373_task"),
+                        failure,
+                        before,
+                        after: count(h),
+                    };
+                    appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
+                    console.log(JSON.stringify(line));
+                    const applied = (line.toldChild ?? "").includes('"outcome":"applied"');
+                    if (rule.expects === "no write") expect({ applied, same: line.before === line.after }).toEqual({ applied: false, same: true });
+                    if (rule.expects === "asked") {
+                        expect(asked.map((request) => request.permission)).toContain("eidnara_memory");
+                        expect(applied).toBe(false);
+                    }
+                } finally {
+                    await h.dispose();
+                }
+            }, 600_000);
+        }
+    },
+);
+
+// The person's own command under a rule that denies every tool: `/eidnara-memory-mark` is no tool call, so no rule of
+// OpenCode's stands before it. A record, with the memory put there by a seeding statement since no agent may write.
+describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "command"))("the person's own mark under a rule", () => {
+    it('"permission": "deny": the list and a mark answer as with no rule', async () => {
+        const h = await RustTestHarness.createWithHost(
+            { modelContextLimit: 200_000, openCodeConfigExtra: { permission: "deny" } },
+            async (env) =>
+                HermeticHostStack.start({ dataDir: env.dataDir, fixtureBin: await buildDirectHostFixture() }),
+        );
+        try {
+            const sessionId = await h.createSession();
+            const env = {
+                PATH: process.env.PATH ?? "",
+                HOME: h.env.baseDir,
+                XDG_DATA_HOME: h.env.dataDir,
+                XDG_CONFIG_HOME: h.env.configDir,
+            };
+            spawnSync("touch", [join(h.env.dataDir, "eidnara", "portable-seeding.marker")]);
+            const statement = {
+                workspace: "w",
+                directory: h.env.workdir,
+                existing_project: true,
+                write: {
+                    put: {
+                        name: "h373-seed",
+                        memory: {
+                            category: "PROJECT_RULES",
+                            summary: RULE_A,
+                            rationale: "",
+                            source_kind: "assistant",
+                            lineage: "eidnara_memory",
+                        },
+                    },
+                },
+            };
+            let seeded = spawnSync(HOST_BIN, ["gateway", "--seed", JSON.stringify(statement)], { encoding: "utf8", env });
+            for (let attempt = 0; attempt < 100 && !/"object_id"/.test(seeded.stdout); attempt++) {
+                await Bun.sleep(200);
+                seeded = spawnSync(HOST_BIN, ["gateway", "--seed", JSON.stringify(statement)], { encoding: "utf8", env });
+            }
+            const id = /mem_[0-9a-f]{32}/.exec(seeded.stdout)?.[0] ?? "";
+            const command = async (args: string) => {
+                const session = h.client.session as typeof h.client.session & {
+                    command: (opts: {
+                        path: { id: string };
+                        body: { command: string; arguments: string; model: string };
+                    }) => Promise<{ error?: unknown; response?: { status?: number } }>;
+                };
+                const { error, response } = await session.command({
+                    path: { id: sessionId },
+                    body: { command: "eidnara-memory-mark", arguments: args, model: "mock-anthropic/mock-sonnet" },
+                });
+                return { status: response?.status, answer: typeof error === "string" ? error : JSON.stringify(error) };
+            };
+            const line = {
+                command: 'the mark under "permission": "deny"',
+                seeded: `${seeded.stdout.trim()} ${seeded.stderr.trim()}`.trim(),
+                before: count(h),
+                list: await command("list"),
+                mark: await command(`mark_stale ${id}`),
+                confirmed: await command(`mark_stale ${id} --yes`),
+                listBehind: await command("list"),
+                asked: await pending(h),
+                after: count(h),
+            };
+            appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
+            console.log(JSON.stringify(line));
+            expect(id).not.toBe("");
+        } finally {
+            await h.dispose();
+        }
+    }, 600_000);
+});
+
+// The same rule where nobody sits at a terminal: `opencode run`, as a script starts OpenCode. A record of what the
+// run prints, how it ends, and the count.
+describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "headless"))("opencode run under a rule that asks", () => {
+    it('"permission": {"eidnara_memory": "ask"}: what a run without a terminal does with the write', async () => {
+        const { spawn } = await import("node:child_process");
+        const { openCodeChildEnv, stopChild } = await import("../../../packages/e2e-tests/src/opencode-runner/spawn");
+        const h = await RustTestHarness.createWithHost(
+            { modelContextLimit: 200_000, openCodeConfigExtra: { permission: { eidnara_memory: "ask" } } },
+            async (env) =>
+                HermeticHostStack.start({ dataDir: env.dataDir, fixtureBin: await buildDirectHostFixture() }),
+        );
+        try {
+            const before = count(h);
+            let called = false;
+            h.resetMock();
+            h.mock.addMatcher((body) => {
+                if (!isMain(body) || called || !toolNames(body).includes("eidnara_memory")) return null;
+                called = true;
+                return {
+                    content: [
+                        {
+                            type: "tool_use",
+                            id: "toolu_h373_run",
+                            name: "eidnara_memory",
+                            input: { action: "create", category: "PROJECT_RULES", content: RULE_A },
+                        },
+                    ],
+                    stop_reason: "tool_use" as const,
+                    usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+                };
+            });
+            h.mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+            const child = spawn(
+                "opencode",
+                ["run", "--model", "mock-anthropic/mock-sonnet", "Remember this for the project."],
+                {
+                    cwd: h.env.workdir,
+                    env: openCodeChildEnv(h.env, {
+                        fixtureKey: true,
+                        extraEnv: { EIDNARA_LOG_PATH: h.logPath, PWD: h.env.workdir },
+                    }),
+                    stdio: ["ignore", "pipe", "pipe"],
+                },
+            );
+            const output = { stdout: "", stderr: "" };
+            for (const name of ["stdout", "stderr"] as const) {
+                child[name].on("data", (chunk) => {
+                    output[name] += String(chunk);
+                });
+            }
+            const exited = new Promise<boolean>((resolve) => child.once("exit", () => resolve(true)));
+            const ended = await Promise.race([exited, Bun.sleep(90_000).then(() => false)]);
+            const status = child.exitCode;
+            await stopChild(child);
+            const line = {
+                headless: 'opencode run, "permission": {"eidnara_memory": "ask"}',
+                called,
+                ended,
+                status,
+                stdout: Bun.stripANSI(output.stdout).slice(-1_500),
+                stderr: Bun.stripANSI(output.stderr).slice(-1_500),
+                toldProvider: findToolResultText(h, "toolu_h373_run"),
+                before,
+                after: count(h),
+            };
+            appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
+            console.log(JSON.stringify(line));
+            expect(called).toBe(true);
+        } finally {
+            await h.dispose();
+        }
+    }, 600_000);
+});
+
+// A control beside the table: what OpenCode names to the model under "permission": "deny" with Eidnara's plugin and
+// without it. A record with no expectation.
+describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "denyall"))('what "permission": "deny" leaves declared', () => {
+    const cases = [
+        { rule: '"permission": "deny"', permission: "deny" as unknown, withPlugin: true },
+        { rule: '"permission": "deny"', permission: "deny" as unknown, withPlugin: false },
+        { rule: '"permission": {"task": "deny"}', permission: { task: "deny" } as unknown, withPlugin: true },
+        { rule: '"permission": {"task": "deny"}', permission: { task: "deny" } as unknown, withPlugin: false },
+    ];
+    for (const { rule, permission, withPlugin } of cases) {
+        it(`${rule} ${withPlugin ? "with Eidnara's plugin" : "without a plugin"}`, async () => {
+            const h = await RustTestHarness.createWithHost(
+                {
+                    modelContextLimit: 200_000,
+                    openCodeConfigExtra: { permission, ...(withPlugin ? {} : { plugin: [] }) },
+                },
+                async (env) =>
+                    HermeticHostStack.start({ dataDir: env.dataDir, fixtureBin: await buildDirectHostFixture() }),
+            );
+            try {
+                const sessionId = await h.createSession();
+                h.resetMock();
+                h.mock.setDefault({ text: "ok", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+                await h.sendPrompt(sessionId, "Say ok for the deny control.", { timeoutMs: 120_000 });
+                const declared = h.mock
+                    .requests()
+                    .filter((request) => JSON.stringify(request.body.messages ?? []).includes("deny control"))
+                    .map((request) => toolNames(request.body).sort());
+                const line = { rule, denyAll: withPlugin ? "with Eidnara's plugin" : "without a plugin", declared };
+                appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
+                console.log(JSON.stringify(line));
+            } finally {
+                await h.dispose();
+            }
+        }, 600_000);
+    }
+});

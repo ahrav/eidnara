@@ -1,0 +1,6 @@
+ 1 pass
+ 2 fail
+(fail) eidnara_memory and the user's permission rule in OpenCode > a write is asked for under the tool's name with its action as the pattern, ahead of the commit [9.66ms]
+(fail) eidnara_memory and the user's permission rule in OpenCode > a write that OpenCode refuses reaches no daemon [0.54ms]
+(pass) eidnara_memory and the user's permission rule in OpenCode > a get is asked for nothing [2.06ms]
+Ran 3 tests across 1 file. [523.00ms]

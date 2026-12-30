@@ -1,0 +1,6 @@
+(fail) Pi eidnara_memory revise > renders the same conflict text as OpenCode after a concurrent change [3.10ms]
+
+ 1740 pass
+ 1 fail
+ 223688 expect() calls
+Ran 1741 tests across 58 files. [90.95s]

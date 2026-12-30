@@ -1,6 +1,0 @@
-(pass) the person's say over the agent's eidnara_memory call in OpenCode > "permission": {"eidnara_memory": {"archive": "deny", "*": "allow"}}: written [7525.84ms]
-(pass) the person's say over the agent's eidnara_memory call in OpenCode > "permission": {"eidnara_memory": {"*": "allow", "archive": "deny"}}: by action [7222.11ms]
-(pass) the person's say over the agent's eidnara_memory call in OpenCode > "permission": {"eidnara_memory": {"*": "allow", "archive": "ask"}}: by action [7251.88ms]
- 3 pass
- 0 fail
-Ran 4 tests across 1 file. [22.39s]
