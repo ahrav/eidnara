@@ -1,0 +1,17 @@
+build: payload-manifest digest b44664912296d3c759bc377fba24ba3de281ccc94acc71451265c89e93b57baa (SHA-256 without the final newline)
+harness: 2.1.358 (Claude Code)
+servers at the first event: [{"name":"eidnara","status":"connected","source":"local"}]
+call: ToolSearch {"query":"select:mcp__eidnara__memory_find,mcp__eidnara__memory_read"}
+call: mcp__eidnara__memory_find {"query":"echo","sources":["memory"],"limit":5}
+call: mcp__eidnara__memory_read {"source":"memory","key":"mem_29006d9b69e1edd339ee40d459c1fe0b","revision":1}
+292 | 
+293 | /** The revision a client opened with, from the tool mode's log in the files where the harness keeps standard error. */
+294 | export function offeredRevision(log: string): string {
+295 |     const offered = /\\"event\\":\\"initialize\\",\\"offered\\":\\"([\d-]+)\\"/.exec(log)?.[1];
+296 |     if (offered === undefined)
+297 |         throw new Error("the tool server logged no revision of the client's");
+                        ^
+error: the tool server logged no revision of the client's
+      at offeredRevision (/data/tsw/tmp/h319.lLnvYC/rel/packages/e2e-tests/scripts/run-tool-only-harness.ts:297:19)
+      at harnessAnswers (/data/tsw/tmp/h319.lLnvYC/rel/packages/e2e-tests/scripts/run-tool-only-harness.ts:457:63)
+

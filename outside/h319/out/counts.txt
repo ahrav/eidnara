@@ -1,0 +1,74 @@
+300	calls of unlisted tools release
+144	calls of unlisted tools tip
+25	days release
+12	days tip
+0	files under the data root that hold captoffer
+0	files under the data root that hold gatewrit
+0	files under the data root that hold hollowmere
+50	files under the data root that hold seedmark (release)
+24	files under the data root that hold seedmark (tip)
+0	files under the data root that hold toolwrit
+752	later-session requests release
+360	later-session requests tip
+0	later-session requests whose block holds an agent-written word release
+0	later-session requests whose block holds an agent-written word tip
+288	later-session requests with a block release
+128	later-session requests with a block tip
+12	memory tool writes release alloff
+12	memory tool writes release alloff: no such tool
+12	memory tool writes release capoff
+12	memory tool writes release capoff: applied
+12	memory tool writes release compoff
+12	memory tool writes release compoff: applied
+12	memory tool writes release memoff
+12	memory tool writes release memoff: Error: Memory is disabled
+12	memory tool writes release nosum
+12	memory tool writes release nosum: applied
+15	memory tool writes release ship
+15	memory tool writes release ship: applied
+6	memory tool writes tip alloff
+6	memory tool writes tip alloff: no such tool
+6	memory tool writes tip capoff
+6	memory tool writes tip capoff: applied
+6	memory tool writes tip compoff
+6	memory tool writes tip compoff: applied
+6	memory tool writes tip memoff
+6	memory tool writes tip memoff: Error: Memory is disabled
+6	memory tool writes tip nosum
+6	memory tool writes tip nosum: applied
+6	memory tool writes tip ship
+6	memory tool writes tip ship: applied
+75	tool-mode launches release
+36	tool-mode launches tip
+gateway Bind, versions 1 and 2, mapped to the pr: {"request_id":"b1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"ws-h319","princi
+gateway an operation that the contract does not : {"request_id":"e1","refusal":"malformed_request"}  ||  {"request_id":"s1","refusal":"malformed_request"}
+gateway capture, offer of one part by the user: {"request_id":"c1","outcome":"denied"}
+gateway capture, work: {"request_id":"c2","refusal":"malformed_request"}
+gateway end: {"request_id":"x1","outcome":"denied"}
+gateway find: hollowmere gatewrit captoffer depl: {"request_id":"f1","results":[{"source":"memory","key":"mem_X","revision":N,"provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}  ||  {"request_id":"f1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+gateway read of the first result: {"request_id":"r1","outcome":"content","revision":N,"content":{"category":"PROJECT_RULES","summary":"User stated: We always deploy from the branch named plovdiv.","rationale":"We always deploy from the branch named plovdiv."},"provenance":{"source_kind":"assis
+gateway write, put: {"request_id":"w1","outcome":"denied"}
+marked find: {"request_id":"call-N","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+seed gateway --seed with the marker file (s (alloff): 0:{"object_id":"mem_X","revision":1}
+seed gateway --seed with the marker file (s (capoff): 0:{"object_id":"mem_X","revision":1}
+seed gateway --seed with the marker file (s (compoff): 0:{"object_id":"mem_X","revision":1}
+seed gateway --seed with the marker file (s (memoff): 0:{"object_id":"mem_X","revision":1}
+seed gateway --seed with the marker file (s (nosum): 0:{"object_id":"mem_X","revision":1}
+seed gateway --seed with the marker file (s (ship): 0:{"object_id":"mem_X","revision":1}
+seed gateway --seed without the marker file (alloff): 1:eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written
+eidnara-host gateway: the marker fil
+seed gateway --seed without the marker file (capoff): 1:eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written
+eidnara-host gateway: the marker fil
+seed gateway --seed without the marker file (compoff): 1:eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written
+eidnara-host gateway: the marker fil
+seed gateway --seed without the marker file (memoff): 1:eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written
+eidnara-host gateway: the marker fil
+seed gateway --seed without the marker file (nosum): 1:eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written
+eidnara-host gateway: the marker fil
+seed gateway --seed without the marker file (ship): 1:eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written
+eidnara-host gateway: the marker fil
+served: search_only
+tool-mode exit: 0
+tool-mode listing: [{"name":"memory_find","annotations":{"readOnlyHint":true}},{"name":"memory_read","annotations":{"readOnlyHint":true}}]
+tool-mode tools: memory_find,memory_read
+unlisted answer: {"code":-32602,"message":"Unknown tool"}

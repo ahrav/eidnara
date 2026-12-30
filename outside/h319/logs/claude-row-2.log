@@ -1,0 +1,43 @@
+build: payload-manifest digest b44664912296d3c759bc377fba24ba3de281ccc94acc71451265c89e93b57baa (SHA-256 without the final newline)
+harness: 2.1.358 (Claude Code)
+servers at the first event: [{"name":"eidnara","status":"connected","source":"local"}]
+call: ToolSearch {"query":"select:mcp__eidnara__memory_find,mcp__eidnara__memory_read"}
+call: mcp__eidnara__memory_find {"query":"echo","sources":["memory"],"limit":5}
+call: mcp__eidnara__memory_read {"source":"memory","key":"mem_29006d9b69e1edd339ee40d459c1fe0b","revision":1}
+293 | 
+294 | /** The revision a client opened with, from the tool mode's log in the files where the harness keeps standard error. */
+295 | export function offeredRevision(log: string): string {
+296 |     const offered = /\\"event\\":\\"initialize\\",\\"offered\\":\\"([\d-]+)\\"/.exec(log)?.[1];
+297 |     if (offered === undefined)
+298 |         throw new Error("the tool server logged no revision of the client's");
+                        ^
+error: the tool server logged no revision of the client's
+      at offeredRevision (/data/tsw/tmp/h319.lLnvYC/rel/packages/e2e-tests/scripts/claude-row.ts:298:19)
+      at harnessAnswers (/data/tsw/tmp/h319.lLnvYC/rel/packages/e2e-tests/scripts/claude-row.ts:469:63)
+
+H319 files of the harness's home (bytes, path), without its install:
+3145 harness/.cache/claude-cli-nodejs/-data-tsw-tmp-h319-lLnvYC-t-eidnara-tools-gqjU2A-harness-project/mcp-logs-eidnara/2026-12-30T05-26-26-984Z.jsonl
+1 harness/claude-1001/fswatch-probe-6ce48da512df/probe
+2216 harness/config/.claude.json
+167 harness/config/backups/.claude.json.backup.1798608386868
+92 harness/config/plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json
+207039 harness/config/projects/-data-tsw-tmp-h319-lLnvYC-t-eidnara-tools-gqjU2A-harness-project/c01393e0-6265-492b-9948-abe8c1114114.jsonl
+
+H319 the tool server.s log as the harness kept it: {"debug":"Starting connection with timeout of 30000ms","event":"dial_start","timestamp":"2026-12-30T05:26:26.984Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"error":"Server stderr: {\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3030,\"wait_us\":0,\"mapped\":false,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n","event":"server_stderr","outputOffset":15,"timestamp":"2026-12-30T05:26:26.995Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"Successfully connected (transport: stdio) in 13ms","timestamp":"2026-12-30T05:26:26.995Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":false,\"hasResources\":false,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"},\"protocolEra\":\"legacy\",\"negotiatedProtocolVersion\":\"2025-11-25\"}","timestamp":"2026-12-30T05:26:26.995Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"Calling MCP tool: memory_find","timestamp":"2026-12-30T05:26:27.068Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"Tool 'memory_find' completed successfully in 6ms","timestamp":"2026-12-30T05:26:27.074Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"Calling MCP tool: memory_read","timestamp":"2026-12-30T05:26:27.097Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"Tool 'memory_read' completed successfully in 2ms","timestamp":"2026-12-30T05:26:27.099Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"Sending SIGINT to MCP server process","timestamp":"2026-12-30T05:26:27.122Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"STDIO connection closed after 0s (cleanly)","timestamp":"2026-12-30T05:26:27.123Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"Cleared connection cache for reconnection","timestamp":"2026-12-30T05:26:27.123Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+{"debug":"MCP server process closed","timestamp":"2026-12-30T05:26:27.124Z","sessionId":"c01393e0-6265-492b-9948-abe8c1114114","cwd":"/data/tsw/tmp/h319.lLnvYC/t/eidnara-tools-gqjU2A/harness/project"}
+
+H319 the prompt's word larkspurfen under the daemon's data root: []
+H319 the prompt's word larkspurfen under the harness's home: ["harness/config/projects/-data-tsw-tmp-h319-lLnvYC-t-eidnara-tools-gqjU2A-harness-project/c01393e0-6265-492b-9948-abe8c1114114.jsonl"]
+H319 the memory's text (echo foxtrot) under the harness's home: ["harness/config/projects/-data-tsw-tmp-h319-lLnvYC-t-eidnara-tools-gqjU2A-harness-project/c01393e0-6265-492b-9948-abe8c1114114.jsonl"]
+H319 the memory's text (echo foxtrot) under the daemon's data root: ["data/eidnara/context/kernel/kernel.sqlite-wal"]
+H319 rows of the daemon's store.db behind the run: memory_capture_jobs=0 history_segments=0 tags=0 notes=0 user_hints=0 pass_trace=0 
