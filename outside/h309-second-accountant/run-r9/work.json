@@ -1,0 +1,794 @@
+[
+  {
+    "harness": "h309-invented-harness",
+    "age": "fresh",
+    "means": "none",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 64989,
+        "estimatedInputTokens": 27079,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 32899,
+        "estimatedInputTokens": 13708,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 33350,
+        "estimatedInputTokens": 13896,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 33509,
+        "estimatedInputTokens": 13962,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 33666,
+        "estimatedInputTokens": 14028,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 33857,
+        "estimatedInputTokens": 14107,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 34008,
+        "estimatedInputTokens": 14170,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 34164,
+        "estimatedInputTokens": 14235,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 34340,
+        "estimatedInputTokens": 14308,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 1,
+        "requestBytes": 32257,
+        "estimatedInputTokens": 13440,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h309-invented-harness",
+    "age": "fresh",
+    "means": "keyed",
+    "unanswered": 1,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 66859,
+        "estimatedInputTokens": 27858,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 33835,
+        "estimatedInputTokens": 14098,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 34286,
+        "estimatedInputTokens": 14286,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 34445,
+        "estimatedInputTokens": 14352,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 34602,
+        "estimatedInputTokens": 14418,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 34793,
+        "estimatedInputTokens": 14497,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 34944,
+        "estimatedInputTokens": 14560,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 35100,
+        "estimatedInputTokens": 14625,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 35276,
+        "estimatedInputTokens": 14698,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 1,
+        "requestBytes": 33191,
+        "estimatedInputTokens": 13830,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h309-invented-harness",
+    "age": "fresh",
+    "means": "eidnara",
+    "unanswered": 0,
+    "stored": true,
+    "searchAdmission": null,
+    "fusedSearches": [
+      false
+    ],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 103687,
+        "estimatedInputTokens": 43203,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 52266,
+        "estimatedInputTokens": 21778,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 52729,
+        "estimatedInputTokens": 21970,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 52900,
+        "estimatedInputTokens": 22042,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 53070,
+        "estimatedInputTokens": 22113,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 53275,
+        "estimatedInputTokens": 22198,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 53440,
+        "estimatedInputTokens": 22267,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 53610,
+        "estimatedInputTokens": 22338,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 53800,
+        "estimatedInputTokens": 22417,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:0",
+        "requests": 1,
+        "requestBytes": 52874,
+        "estimatedInputTokens": 22031,
+        "productCalls": 1
+      }
+    ]
+  },
+  {
+    "harness": "h309-invented-harness",
+    "age": "fresh",
+    "means": "eidnara_off",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 103711,
+        "estimatedInputTokens": 43213,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 52282,
+        "estimatedInputTokens": 21784,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 52745,
+        "estimatedInputTokens": 21977,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:3",
+        "requests": 1,
+        "requestBytes": 52916,
+        "estimatedInputTokens": 22048,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:4",
+        "requests": 1,
+        "requestBytes": 53086,
+        "estimatedInputTokens": 22119,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:5",
+        "requests": 1,
+        "requestBytes": 53291,
+        "estimatedInputTokens": 22205,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:6",
+        "requests": 1,
+        "requestBytes": 53456,
+        "estimatedInputTokens": 22273,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:7",
+        "requests": 1,
+        "requestBytes": 53626,
+        "estimatedInputTokens": 22344,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:8",
+        "requests": 1,
+        "requestBytes": 53816,
+        "estimatedInputTokens": 22423,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 1,
+        "requestBytes": 51608,
+        "estimatedInputTokens": 21503,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h309-invented-harness",
+    "age": "aged",
+    "means": "none",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 65026,
+        "estimatedInputTokens": 27095,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 32932,
+        "estimatedInputTokens": 13722,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 33083,
+        "estimatedInputTokens": 13785,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 64983,
+        "estimatedInputTokens": 27076,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 32895,
+        "estimatedInputTokens": 13706,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 33346,
+        "estimatedInputTokens": 13894,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 33505,
+        "estimatedInputTokens": 13960,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 33662,
+        "estimatedInputTokens": 14026,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 33853,
+        "estimatedInputTokens": 14105,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 34013,
+        "estimatedInputTokens": 14172,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 34169,
+        "estimatedInputTokens": 14237,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 34345,
+        "estimatedInputTokens": 14310,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:0",
+        "requests": 1,
+        "requestBytes": 32272,
+        "estimatedInputTokens": 13447,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 65291,
+        "estimatedInputTokens": 27205,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:0",
+        "requests": 1,
+        "requestBytes": 32255,
+        "estimatedInputTokens": 13440,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h309-invented-harness",
+    "age": "aged",
+    "means": "keyed",
+    "unanswered": 1,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 66896,
+        "estimatedInputTokens": 27874,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 33868,
+        "estimatedInputTokens": 14112,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 34019,
+        "estimatedInputTokens": 14175,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 66853,
+        "estimatedInputTokens": 27856,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 33831,
+        "estimatedInputTokens": 14096,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 34282,
+        "estimatedInputTokens": 14284,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 34441,
+        "estimatedInputTokens": 14350,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 34598,
+        "estimatedInputTokens": 14416,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 34789,
+        "estimatedInputTokens": 14495,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 34949,
+        "estimatedInputTokens": 14562,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 35105,
+        "estimatedInputTokens": 14627,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 35281,
+        "estimatedInputTokens": 14700,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:0",
+        "requests": 1,
+        "requestBytes": 33206,
+        "estimatedInputTokens": 13836,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 67161,
+        "estimatedInputTokens": 27984,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:0",
+        "requests": 1,
+        "requestBytes": 33189,
+        "estimatedInputTokens": 13829,
+        "productCalls": 0
+      }
+    ]
+  },
+  {
+    "harness": "h309-invented-harness",
+    "age": "aged",
+    "means": "eidnara",
+    "unanswered": 0,
+    "stored": true,
+    "searchAdmission": null,
+    "fusedSearches": [
+      false
+    ],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 103724,
+        "estimatedInputTokens": 43218,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 52299,
+        "estimatedInputTokens": 21791,
+        "productCalls": 1
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 52462,
+        "estimatedInputTokens": 21859,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 104919,
+        "estimatedInputTokens": 43716,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 52881,
+        "estimatedInputTokens": 22034,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 53344,
+        "estimatedInputTokens": 22227,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 53515,
+        "estimatedInputTokens": 22298,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 53685,
+        "estimatedInputTokens": 22369,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 53890,
+        "estimatedInputTokens": 22454,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 54064,
+        "estimatedInputTokens": 22527,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 54234,
+        "estimatedInputTokens": 22598,
+        "productCalls": 1
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 54424,
+        "estimatedInputTokens": 22677,
+        "productCalls": 1
+      },
+      {
+        "turn": "2:0",
+        "requests": 1,
+        "requestBytes": 53001,
+        "estimatedInputTokens": 22084,
+        "productCalls": 1
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 106785,
+        "estimatedInputTokens": 44494,
+        "productCalls": 1
+      },
+      {
+        "turn": "3:0",
+        "requests": 1,
+        "requestBytes": 53100,
+        "estimatedInputTokens": 22125,
+        "productCalls": 1
+      }
+    ]
+  },
+  {
+    "harness": "h309-invented-harness",
+    "age": "aged",
+    "means": "eidnara_off",
+    "unanswered": 0,
+    "stored": null,
+    "searchAdmission": null,
+    "fusedSearches": [],
+    "workTurns": [
+      {
+        "turn": "0:0",
+        "requests": 2,
+        "requestBytes": 103748,
+        "estimatedInputTokens": 43229,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:1",
+        "requests": 1,
+        "requestBytes": 52315,
+        "estimatedInputTokens": 21798,
+        "productCalls": 0
+      },
+      {
+        "turn": "0:2",
+        "requests": 1,
+        "requestBytes": 52478,
+        "estimatedInputTokens": 21866,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:0",
+        "requests": 2,
+        "requestBytes": 103705,
+        "estimatedInputTokens": 43210,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:1",
+        "requests": 1,
+        "requestBytes": 52278,
+        "estimatedInputTokens": 21783,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:2",
+        "requests": 1,
+        "requestBytes": 52741,
+        "estimatedInputTokens": 21975,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:3",
+        "requests": 1,
+        "requestBytes": 52912,
+        "estimatedInputTokens": 22047,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:4",
+        "requests": 1,
+        "requestBytes": 53082,
+        "estimatedInputTokens": 22118,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:5",
+        "requests": 1,
+        "requestBytes": 53287,
+        "estimatedInputTokens": 22203,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:6",
+        "requests": 1,
+        "requestBytes": 53461,
+        "estimatedInputTokens": 22275,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:7",
+        "requests": 1,
+        "requestBytes": 53631,
+        "estimatedInputTokens": 22346,
+        "productCalls": 0
+      },
+      {
+        "turn": "1:8",
+        "requests": 1,
+        "requestBytes": 53821,
+        "estimatedInputTokens": 22425,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:0",
+        "requests": 1,
+        "requestBytes": 51623,
+        "estimatedInputTokens": 21510,
+        "productCalls": 0
+      },
+      {
+        "turn": "2:1",
+        "requests": 2,
+        "requestBytes": 104037,
+        "estimatedInputTokens": 43349,
+        "productCalls": 0
+      },
+      {
+        "turn": "3:0",
+        "requests": 1,
+        "requestBytes": 51606,
+        "estimatedInputTokens": 21503,
+        "productCalls": 0
+      }
+    ]
+  }
+]

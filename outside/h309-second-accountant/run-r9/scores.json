@@ -1,0 +1,630 @@
+{
+  "schema": "eval-compare-scores/v1",
+  "workflow": "h309-invented-depot",
+  "scores": [
+    {
+      "harness": "h309-invented-harness",
+      "age": "fresh",
+      "means": "eidnara",
+      "correctness": {
+        "numerator": 5,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 1,
+        "denominator": 6
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 1,
+        "denominator": 2
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 1,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 1,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 8,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 91,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 191,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 9,
+        "tool_calls": 1
+      },
+      "tokens": {
+        "tokens_in": 203574,
+        "tokens_out": 817,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 45036,
+        "tokens_out": 1048,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "index": {
+          "store": {
+            "file": 1843200,
+            "wal": 7140024,
+            "shm": 65536
+          },
+          "processor_ms": 2690,
+          "product_calls": 8
+        }
+      }
+    },
+    {
+      "harness": "h309-invented-harness",
+      "age": "fresh",
+      "means": "eidnara_off",
+      "correctness": {
+        "numerator": 2,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 5,
+        "denominator": 6
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 5,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 1,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 8,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 82,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 102,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 8,
+        "tool_calls": 0
+      },
+      "tokens": {
+        "tokens_in": 175959,
+        "tokens_out": 664,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "index": {
+          "store": {
+            "file": 1794048,
+            "wal": 4346664,
+            "shm": 65536
+          },
+          "processor_ms": 1860,
+          "product_calls": 0
+        }
+      }
+    },
+    {
+      "harness": "h309-invented-harness",
+      "age": "fresh",
+      "means": "keyed",
+      "correctness": {
+        "numerator": 4,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 2,
+        "denominator": 6
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 1,
+        "denominator": 2
+      },
+      "duplicate_actions": 1,
+      "lost": {
+        "capture": 0,
+        "retrieval": 1,
+        "selection": 1,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 1
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 8,
+        "censored": 1,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 107,
+            "n": 8,
+            "censored": 1,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 20000,
+            "n": 8,
+            "censored": 1,
+            "bound": "lower"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 17,
+        "tool_calls": 9
+      },
+      "tokens": {
+        "tokens_in": 240641,
+        "tokens_out": 1944,
+        "lower_bound": true
+      },
+      "upkeep_tokens": {
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "log": {
+          "bytes": 3793
+        }
+      }
+    },
+    {
+      "harness": "h309-invented-harness",
+      "age": "fresh",
+      "means": "none",
+      "correctness": {
+        "numerator": 3,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 5,
+        "denominator": 6
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 5,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 8,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 52,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 75,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 8,
+        "tool_calls": 0
+      },
+      "tokens": {
+        "tokens_in": 111270,
+        "tokens_out": 663,
+        "lower_bound": false
+      },
+      "upkeep_tokens": null,
+      "index_upkeep": "none"
+    },
+    {
+      "harness": "h309-invented-harness",
+      "age": "aged",
+      "means": "eidnara",
+      "correctness": {
+        "numerator": 4,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 2,
+        "denominator": 6
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 2,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 1,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 1,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 8,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 98,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 192,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 9,
+        "tool_calls": 1
+      },
+      "tokens": {
+        "tokens_in": 204420,
+        "tokens_out": 817,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 46260,
+        "tokens_out": 1048,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "index": {
+          "store": {
+            "file": 1937408,
+            "wal": 8116464,
+            "shm": 65536
+          },
+          "processor_ms": 3160,
+          "product_calls": 8
+        }
+      }
+    },
+    {
+      "harness": "h309-invented-harness",
+      "age": "aged",
+      "means": "eidnara_off",
+      "correctness": {
+        "numerator": 2,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 5,
+        "denominator": 6
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 5,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 1,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 8,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 83,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 112,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 8,
+        "tool_calls": 0
+      },
+      "tokens": {
+        "tokens_in": 175954,
+        "tokens_out": 664,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "index": {
+          "store": {
+            "file": 1798144,
+            "wal": 4326064,
+            "shm": 65536
+          },
+          "processor_ms": 2000,
+          "product_calls": 0
+        }
+      }
+    },
+    {
+      "harness": "h309-invented-harness",
+      "age": "aged",
+      "means": "keyed",
+      "correctness": {
+        "numerator": 4,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 2,
+        "denominator": 6
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "duplicate_actions": 1,
+      "lost": {
+        "capture": 0,
+        "retrieval": 1,
+        "selection": 1,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 1
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 8,
+        "censored": 1,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 105,
+            "n": 8,
+            "censored": 1,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 20000,
+            "n": 8,
+            "censored": 1,
+            "bound": "lower"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 17,
+        "tool_calls": 9
+      },
+      "tokens": {
+        "tokens_in": 241738,
+        "tokens_out": 1944,
+        "lower_bound": true
+      },
+      "upkeep_tokens": {
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "log": {
+          "bytes": 5112
+        }
+      }
+    },
+    {
+      "harness": "h309-invented-harness",
+      "age": "aged",
+      "means": "none",
+      "correctness": {
+        "numerator": 3,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 5,
+        "denominator": 6
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 5,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 0,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "latency": {
+        "n": 8,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 53,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 68,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 8,
+        "tool_calls": 0
+      },
+      "tokens": {
+        "tokens_in": 111263,
+        "tokens_out": 663,
+        "lower_bound": false
+      },
+      "upkeep_tokens": null,
+      "index_upkeep": "none"
+    }
+  ],
+  "verdicts": {
+    "quality": {
+      "q_correct_eidnara_fresh": "met",
+      "q_correct_eidnara_over_none_aged": "met",
+      "q_duplicates_keyed_aged": "not_met",
+      "q_missed_keyed_fresh": "met",
+      "q_stale_eidnara_aged": "not_met",
+      "q_stale_none_fresh": "met"
+    },
+    "cost": {
+      "c_calls_keyed_over_none_fresh": "not_met",
+      "c_latency_keyed_fresh": "met",
+      "c_latency_none_fresh": "met",
+      "c_tokens_eidnara_over_none_fresh": "met",
+      "c_tokens_keyed_aged": "not_measured",
+      "c_tokens_keyed_aged_floor": "met",
+      "c_upkeep_eidnara_aged": "met",
+      "c_upkeep_keyed_fresh": "met",
+      "c_upkeep_none_fresh": "not_measured",
+      "c_upkeep_tokens_eidnara_fresh": "met",
+      "c_upkeep_tokens_keyed_aged": "met",
+      "c_upkeep_tokens_none_aged": "not_measured"
+    }
+  }
+}

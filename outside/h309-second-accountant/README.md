@@ -12,14 +12,17 @@ the runs that lay the two side by side.
 | `fuzz.ts`, `fuzz-loop.sh` | A generator of runs inside the document's form, and the loop that scores each with `eval_runner compare-score`, writes its report with `compare-report` and lays the accountant beside both. |
 | `run-compare.ts`, `world.ts` | One whole scripted run through the repository's driver with an invented workflow, labels and bounds of the seat's own, and a ledger of every request and answer at the model's boundary. |
 | `from-ledger.ts` | The run's records made a second time from that ledger and the keyed arms' logs. |
-| `from-opencode-db.ts` | The same from the files that a run keeps by itself: OpenCode's own session store and the keyed log. |
+| `from-opencode-db.ts` | The same from the files that a run keeps by itself: OpenCode's own session store and the keyed log; with `--books`, the files that the seat's prototype of the driver keeps too. |
+| `from-pi-sessions.ts` | Pi's own session files beside the driver's rows. |
 | `mutants.ts`, `mutation-run.sh` | Twenty planted defects for the scorer and the report, and the loop that asks the crate's own tests and the second accountant about each. |
 | `two-rules.ts` | The whole-word rule of the document beside the one of `packages/e2e-tests/src/ab-eval/world.ts`. |
 | `lived-lines.ts` | The report's lines under "What each arm lived" beside the records, the ledger and OpenCode's store. |
 | `run-memory-tool.ts`, `three-words.ts` | A seventh planted miss (a fact that the agent writes with the memory tool and is not given), and every row that the driver can write for a miss of an Eidnara arm, to see which stages the report can name. |
 | `run-r1/` | The run of 02:58 UTC on 30 December 2026 at `4b1fc29ab`: records, scores, report, ledger, logs, OpenCode's stores, tables. |
 | `run-r2/` | The same workflow lived again at 04:01 UTC with the prototype of the driver (commit `df9bc61a3`), which keeps `results/<arm>/calls.jsonl` and `readings.jsonl`. |
-| `run-r3/` | The run of `run-memory-tool.ts` at 04:20 UTC. |
+| `run-r3/`, `run-r4/`, `run-r5/`, `run-r7/` | The runs of `run-memory-tool.ts`: three tasks at the tip's stages; four tasks at the tip's stages, with the search's results selected (`3edee8809`), and with a reading for retrieval (`4dd04c36f`). |
+| `run-r8/` | The whole workflow a third time, with the three prototypes of the driver. |
+| `run-p1/` | The whole workflow lived by Pi (`H309_HARNESS=pi`), with Pi's own session files. |
 | `requests/` | The seat's requests to the lead, as filed. |
 
 ## Again
@@ -50,5 +53,7 @@ PATH=/opt/node/line-24/bin:$PATH bun run-compare.ts "$(mktemp -d)/r"
 
 The results stand in the seat's requests (`OUTSIDE-explore-result.md` names them), copied under `requests/`.
 
-Two commits of this branch change files of the product, as proposals and for no pull request: `df9bc61a3` (the
-driver keeps two files an arm) and `08e4220e5` (seven places of `docs/evaluator.md`).
+Four commits of this branch change files of the product, as proposals and for no pull request: `df9bc61a3` (the
+driver keeps two files an arm), `3edee8809` (an Eidnara arm's selection holds what the product's search returned),
+`4dd04c36f` (its retrieval has a reading, and the read behind capture is kept) and `08e4220e5` (seven places of
+`docs/evaluator.md`).

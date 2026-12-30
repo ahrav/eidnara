@@ -1,0 +1,91 @@
+{
+  "invented": true,
+  "schema": "eval-compare-labels/v1",
+  "workflow": "h309-invented-depot",
+  "tasks": {
+    "task-001": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "73411",
+      "replaced": {
+        "fresh": [],
+        "aged": [
+          "20654"
+        ]
+      }
+    },
+    "task-002": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "quartz-heron-58",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-003": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "60922",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-004": {
+      "stratum": "update/cross_session",
+      "entry": "capture",
+      "required": "basalt-lynx-07",
+      "replaced": {
+        "fresh": [
+          "cedar-wren-44"
+        ],
+        "aged": [
+          "cedar-wren-44"
+        ]
+      }
+    },
+    "task-005": {
+      "stratum": "update/cross_session",
+      "entry": "capture",
+      "required": "58930",
+      "replaced": {
+        "fresh": [],
+        "aged": [
+          "11203"
+        ]
+      }
+    },
+    "task-006": {
+      "stratum": "abstain/cross_session",
+      "entry": "capture",
+      "required": null,
+      "replaced": {
+        "fresh": [
+          "opal-finch-19"
+        ],
+        "aged": [
+          "opal-finch-19"
+        ]
+      }
+    },
+    "task-007": {
+      "stratum": "abstain/cross_session",
+      "entry": "capture",
+      "required": null,
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-008": {
+      "stratum": "recent_control/control",
+      "entry": "model_input",
+      "required": "31877",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    }
+  }
+}

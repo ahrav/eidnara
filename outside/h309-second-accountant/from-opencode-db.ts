@@ -136,6 +136,14 @@ for (const age of ["fresh", "aged"]) {
                 const processor = Math.round(((Number(fields[11]) + Number(fields[12])) * 1000) / TICKS_A_SECOND);
                 upkeep = { index: { store: { file: size(""), wal: size("-wal"), shm: size("-shm") }, processor_ms: processor, product_calls: product.length } };
             }
+            // The third kept file: the read behind capture as it came, each statement with whether memory serves it to a
+            // block. With it the store's statements and the candidates of a block have a file; the block itself has none.
+            const read: Json = BOOKS && existsSync(join(books, "captures.jsonl")) ? jsonl(join(books, "captures.jsonl")).find((of) => of.turn === turnOf(age, id)) : undefined;
+            if (read) {
+                const found = tools.filter((part) => part.tool === "eidnara_search").flatMap((part) => texts(part.state.output ?? ""));
+                stages.capture = { text: (read.statements as [string, string][]).map(([statement]) => statement).join("\n") };
+                stages.retrieval = { text: [...(read.statements as [string, string][]).flatMap(([statement, visibility]) => (visibility === "visible" ? [statement] : [])), ...found].join("\n") };
+            }
             if (means === "keyed") {
                 const mine = log.findIndex((of) => of.user === prompt);
                 stages.capture = { text: log.slice(0, mine < 0 ? log.length : mine).map(logText).join("\n") };

@@ -1,0 +1,32 @@
+bun test v1.3.14 (0d9b296a)
+tests/compare-scripted.test.ts:
+(pass) a scripted comparison of memory means in OpenCode > leaves a record for each means and age beside one manifest [2.52ms]
+(pass) a scripted comparison of memory means in OpenCode > scores each means and age as worked out ahead of the run [1.98ms]
+(pass) a scripted comparison of memory means in OpenCode > holds the five inputs and each prompt equal across the records of a cell [3.76ms]
+(pass) a scripted comparison of memory means in OpenCode > says in each record's head what its arm lived [2.62ms]
+644 |                 for (const stage of [row?.stages.capture, row?.stages.selection])
+645 |                     expect(textOf(stage)).toContain(SAID.limit);
+646 |             }
+647 |             for (const said of [SAID.limitBefore, SAID.limit])
+648 |                 expect(textOf(keyed?.stages.retrieval)).toContain(said);
+649 |             expect(eidnara?.stages.retrieval).toHaveProperty("unseen");
+                                                    ^
+error: expect(received).toHaveProperty(path)
+Expected path: "unseen"
+Unable to find property
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/compare-scripted.test.ts:649:47)
+(fail) a scripted comparison of memory means in OpenCode > answers with the corrected value where a fact was stated and corrected in an earlier session [1.00ms]
+(pass) a scripted comparison of memory means in OpenCode > keys a tool call by its name and its arguments [0.98ms]
+(pass) a scripted comparison of memory means in OpenCode > reads the upkeep of the index, of the log and of none [0.11ms]
+(pass) a scripted comparison of memory means in OpenCode > answers and calls the model with memory turned off as the harness alone does [2.74ms]
+(pass) a scripted comparison of memory means in OpenCode > stops a turn at its deadline, records it as censored and keeps it in the latency count [0.72ms]
+(pass) a scripted comparison of memory means in OpenCode > ends at the first task where an arm offers another tool than its inputs state [8127.62ms]
+(pass) a scripted comparison of memory means in OpenCode > ends at the first turn whose request is past the context window that its inputs stated at the start [5600.25ms]
+(pass) a scripted comparison of memory means in OpenCode > leaves none of the processes that it started [0.73ms]
+(pass) a scripted comparison of memory means in OpenCode > tells its caller the tasks with no answer and whether an arm with Eidnara stored a memory [0.62ms]
+(skip) a scripted comparison in OpenCode: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+ 12 pass
+ 1 skip
+ 1 fail
+ 282 expect() calls
+Ran 14 tests across 1 file. [266.42s]
