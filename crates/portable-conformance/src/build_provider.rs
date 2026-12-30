@@ -850,9 +850,37 @@ fn with_grace(deadline_ms: u32) -> Duration {
     Duration::from_millis(u64::from(deadline_ms.min(DEADLINE_MS.1)) + u64::from(CLIENT_GRACE_MS))
 }
 
+impl BuildProvider {
+    /// The product's own name of what serves under the data root: the generation that the daemon's last start staged
+    /// from a payload with a manifest, by the SHA-256 of the generation's manifest, which lists the SHA-256 of every
+    /// file that serves. `None` before a first start, and for a development payload, whose generation holds no binary.
+    /// A prototype of the outside seat h368: the name is the same behind every launcher of one build.
+    fn served_generation(&self) -> Option<String> {
+        let is_digest =
+            |text: &str| text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let lifecycle = self.data_root.join(MANAGED_DIR).join("lifecycle");
+        let profile = bounded(&lifecycle.join("current-profile.json")).ok()?;
+        let profile: serde_json::Value = serde_json::from_slice(&profile).ok()?;
+        let current = profile.get("current")?.as_str()?;
+        if !is_digest(current) {
+            return None;
+        }
+        let manifest = lifecycle.join("generations").join(current);
+        let manifest = manifest.join("manifest.json");
+        // The generation is named by its manifest's digest, which is held to that here.
+        if sha256(&manifest).ok()? != current {
+            return None;
+        }
+        let manifest = bounded(&manifest).ok()?;
+        let manifest: serde_json::Value = serde_json::from_slice(&manifest).ok()?;
+        let source = manifest.get("source_payload_manifest_sha256")?.as_str()?;
+        is_digest(source).then(|| format!("generation:{current}"))
+    }
+}
+
 impl Provider for BuildProvider {
     fn build_identity(&self) -> String {
-        self.identity.clone()
+        (self.served_generation()).unwrap_or_else(|| self.identity.clone())
     }
 
     fn passed_over(&self) -> Vec<String> {
