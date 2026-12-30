@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
 use crate::case::{Grant, ReachEntry, of_contract};
-use crate::decoded::{StandIn, decoded};
+use crate::decoded::{StandIn, Unkept, compared};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
     make_directory,
@@ -57,6 +57,8 @@ const CLOSE_WAIT: Duration = Duration::from_secs(10);
 /// its gateways with standard error on the null device, which takes each line at once.
 const EXIT_PROBE: Duration = Duration::from_secs(6);
 const MAX_UNKNOWN_RESENDS: usize = 8;
+/// What the strict reading's failure at a place says of the other reading.
+const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_client`) passes over a member that a later build adds";
 
 /// How a build is started: the launcher's path, the arguments `start` takes after its name, and the environment
 /// every child runs with beside the data root variable.
@@ -144,6 +146,8 @@ pub struct BuildProvider {
     answered_in_place: u64,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
+    /// The places that a client's reading passed over; `None` under the strict reading, the default.
+    passed_over: Option<Vec<String>>,
     scratch: Scratch,
     /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
     running: bool,
@@ -452,6 +456,7 @@ impl BuildProvider {
             named: None,
             answered_in_place: 0,
             direct: false,
+            passed_over: None,
             scratch,
             running: false,
             ready: false,
@@ -461,6 +466,26 @@ impl BuildProvider {
             stated: HashSet::new(),
             store: Store::default(),
         }
+    }
+
+    /// Has the provider read each later answer line of the build's gateways as a client of the contract does, for a build
+    /// later than this crate: an answer member that this crate's decoding does not keep is passed over, and an unknown word
+    /// reads as its fallback. For each line that this crate's decoding does not keep whole, the first place of the line
+    /// that the decoded answer does not encode stands in [`Report::passed_over`](crate::Report::passed_over). That place
+    /// is an added member, the member of an unknown word, a member that this crate knows and the word's fallback does not
+    /// carry, or a fault of the build in a line that holds no unknown word, such as a `handle` beside a `refusal`. Where a
+    /// Find's report holds a `freshness` ahead of an unknown `outcome`, the list holds the `freshness` and nothing names
+    /// the outcome. A place behind the first in the same line, an unknown word behind an added member among them, is read
+    /// the same way and is listed nowhere.
+    /// By default such a line fails its call, and one that does not decode fails it in both readings. A case over an
+    /// unknown word may pass or fail. The suite refuses an unknown `gap`, `scope` or `unsupported` reason and an unknown
+    /// `outcome` of a `reach` or an `end`, so that case fails. An unknown `outcome` of any other answer reads as
+    /// `unavailable`, and an unknown `freshness`, `label` or `retention` as `stale`, `disputed` or `durable`, as the
+    /// contract has a client read them. The suite judges the fallback as it judges any answer, so a case can fail on it:
+    /// an unknown `retention` of `host_records` reads `durable`, which the suite refuses of that source, whatever the case
+    /// expects. A case that passes says nothing of what was passed over: read the report's list before relying on a pass.
+    pub fn read_as_a_client(&mut self) {
+        self.passed_over.get_or_insert_default();
     }
 
     /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
@@ -719,7 +744,22 @@ impl BuildProvider {
         }
         let gateway = self.store.gateways.get_mut(name).expect("started");
         let answer = (gateway.answer(line, wait)).and_then(|answer| {
-            let read = |line| decoded(line, "the gateway's").map_err(ProviderError);
+            let read = |line| {
+                compared(line, "the gateway's").or_else(|Unkept { said, place }| {
+                    let Some(place) = place else {
+                        return Err(error(said));
+                    };
+                    let Some(places) = &mut self.passed_over else {
+                        return Err(error(format!("{said}{CLIENTS_READING}")));
+                    };
+                    // The compare may have put words of its own into the answer it decoded, so this decodes the line anew.
+                    let answer = decode_answer(line).ok_or_else(|| error(said))?;
+                    if !places.contains(&place) {
+                        places.push(place);
+                    }
+                    Ok(answer)
+                })
+            };
             answer.as_deref().map(read).transpose()
         });
         if answer.is_err() {
@@ -794,6 +834,10 @@ impl Provider for BuildProvider {
 
     fn answered_in_place(&self) -> u64 {
         self.answered_in_place
+    }
+
+    fn passed_over(&self) -> Vec<String> {
+        self.passed_over.clone().unwrap_or_default()
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {

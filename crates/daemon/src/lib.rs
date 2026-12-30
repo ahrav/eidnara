@@ -8582,11 +8582,11 @@ impl HandlerCore {
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
     /// 1. Ahead of whatever the Kernel commits here, the memory store ends, in one write, each message under the session's id that waits to become a memory, one with a prepared answer too, and clears its text and that answer. Once that write has committed, a delete that ends partway, as where the daemon is killed, leaves none of them to be handed out again, and their rows publish nothing. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
-    /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
+    /// 2. The memory store deletes the session's rows. Of the note tool's commands of the session in the notes project it keeps the ids and takes the stored answers: a command of those that is sent again is not run again, and is told that the session was deleted. Two answers stand ahead of that one: an update of a note that is gone is told so, and while a route over which the session sent a transform is open, each note command of the session answers `session_unresolved` until the session sends another transform. The capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
     /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message under the session's id, as step 2 does.
-    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed, the command ledger and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
+    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing. A retry continues from what is still live.
     /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing, and stay so. A retry meets the same fault until the Kernel is repaired.
@@ -15245,6 +15245,7 @@ impl HandlerCore {
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
+                        project,
                         session,
                         action,
                         command_id.as_deref(),
@@ -15314,7 +15315,7 @@ impl HandlerCore {
                             action,
                             command_id.as_deref(),
                             |tx| {
-                                let note = tx.insert_note(NoteInput {
+                                let (note_id, saved) = tx.insert_note_once(NoteInput {
                                     project_path: project,
                                     route_project_root: Some(
                                         facade_scope.route_project_root.as_str(),
@@ -15325,10 +15326,12 @@ impl HandlerCore {
                                     anchor_block_id: anchor.as_deref(),
                                     now_ms: now,
                                 })?;
-                                facade_text_response(
-                                    format!("Saved session note #{}.", note.id),
-                                    false,
-                                )
+                                let answer = if saved {
+                                    format!("Saved session note #{note_id}.")
+                                } else {
+                                    format!("Session note #{note_id} already holds these words; nothing was saved.")
+                                };
+                                facade_text_response(answer, false)
                             },
                         ),
                         "notes",
@@ -15472,6 +15475,7 @@ impl HandlerCore {
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
+                        project,
                         session,
                         action,
                         command_id.as_deref(),
@@ -20487,7 +20491,11 @@ fn facade_command_outcome(
                 _ => json!({
                     "content": [{
                         "type": "text",
-                        "text": "Error: this command was run before, and the answer stored for it cannot be read. Read the notes to see what it did.",
+                        "text": if bytes.is_empty() {
+                            "Error: the session was deleted behind this command, which had run before; it is not run again."
+                        } else {
+                            "Error: this command was run before, and the answer stored for it cannot be read. Read the notes to see what it did."
+                        },
                     }],
                     "isError": true,
                 }),
@@ -20503,14 +20511,16 @@ fn facade_command_outcome(
 
 fn refuse_conditioned_note_without_evaluator(
     store: &MemoryStore,
-    identity_scope: &str,
+    project: &str,
+    session: &str,
     action: &str,
     command_id: Option<&str>,
     refusal: &str,
 ) -> PreparedOutcome {
     if let Some(command_id) = command_id {
         match store.facade_mutation_ledger_response(
-            identity_scope,
+            project,
+            session,
             prompt_surface::EIDNARA_NOTE_TOOL,
             action,
             command_id,
@@ -44802,6 +44812,378 @@ mod tests {
         );
     }
 
+    /// The body of the answer to a write of `content` as a note on route `channel`, under `command_id`.
+    async fn write_note(handler: &Handler, channel: u16, command_id: &str, content: &str) -> Value {
+        let arguments = json!({ "action": "write", "content": content, "command_id": command_id });
+        tool_body(call_facade_on_channel(handler, channel, "eidnara_note", arguments).await)
+    }
+
+    /// The body of the answer to an update of note `note_id` to `content` on route `channel`, under the id `update`.
+    async fn update_note(handler: &Handler, channel: u16, note_id: i64, content: &str) -> Value {
+        let arguments = json!({
+            "action": "update", "note_id": note_id, "content": content, "command_id": "update",
+        });
+        tool_body(call_facade_on_channel(handler, channel, "eidnara_note", arguments).await)
+    }
+
+    fn note_answer(text: &str) -> Value {
+        json!({ "content": [{ "type": "text", "text": text }], "isError": false })
+    }
+
+    const NOTE_1_STANDS: &str = "Session note #1 already holds these words; nothing was saved.";
+
+    /// `session` on routes 7 and 9, of the projects `/repo` and `/other`, and `other-session` on route 8, of `/repo`.
+    fn three_note_routes() -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        for (channel, root, session) in [
+            (7, "/repo", "session"),
+            (8, "/repo", "other-session"),
+            (9, "/other", "session"),
+        ] {
+            let binding = binding_with_harness(root, PI_HARNESS, session);
+            handler.bind_route(test_route(channel), binding);
+        }
+        (handler, store, dir)
+    }
+
+    /// The number and the text of each active note of `session` in `/repo`, the oldest first.
+    fn active_notes(store: &MemoryStore) -> Vec<(i64, String)> {
+        let notes = store.read_project_notes("/repo", Some("session"), &["active"], 100, 0);
+        let mut notes: Vec<_> = notes
+            .unwrap()
+            .into_iter()
+            .map(|note| (note.id, note.content))
+            .collect();
+        notes.sort();
+        notes
+    }
+
+    /// It fails a write that looks for its command id alone, and so stores the words again under a new one, and one that
+    /// touches the note that stands.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_under_a_new_command_id_is_one_note() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        let first = write_note(&handler, 7, "call-1", words).await;
+        assert_eq!(first, note_answer("Saved session note #1."));
+        let stored = store.get_note_by_id("/repo", "session", 1).unwrap();
+        let second = write_note(&handler, 7, "call-2", words).await;
+        assert_eq!(second, note_answer(NOTE_1_STANDS));
+        assert_eq!(active_notes(&store), [(1, words.to_string())]);
+        assert_eq!(store.get_note_by_id("/repo", "session", 1).unwrap(), stored);
+    }
+
+    /// It fails a look ahead of the ledger: that one answers the first command with the note that stands. Behind the
+    /// dismissal it fails a write that runs again beside its stored answer, which finds no note there and saves one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_under_its_own_command_id_gets_its_first_answer() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        write_note(&handler, 7, "call-1", words).await;
+        write_note(&handler, 7, "call-2", words).await;
+        for dismissed in [false, true] {
+            if dismissed {
+                let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "call-3" });
+                let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
+                assert_eq!(text, "Note #1 dismissed.");
+            }
+            for (command_id, answer) in [
+                ("call-1", "Saved session note #1."),
+                ("call-2", NOTE_1_STANDS),
+            ] {
+                let mut expected = note_answer(answer);
+                expected["replayed"] = json!(true);
+                let again = write_note(&handler, 7, command_id, words).await;
+                assert_eq!(again, expected, "{command_id}, dismissed: {dismissed}");
+            }
+            assert_eq!(active_notes(&store).len(), usize::from(!dismissed));
+        }
+    }
+
+    /// It fails a look over the notes of the project, of the session in every project, of every status or of every type,
+    /// and one that takes for the plain note one with a condition or one whose turn the user took back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn no_note_saved_again_where_no_plain_active_note_of_the_session_holds_the_words() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        let saved = async |channel: u16, number: i64, words: &str| {
+            let command_id = format!("call-{number}");
+            let body = write_note(&handler, channel, &command_id, words).await;
+            assert_eq!(body, note_answer(&format!("Saved session note #{number}.")));
+        };
+        saved(7, 1, words).await;
+        saved(7, 2, "the harbor opens at ten").await;
+        saved(8, 3, words).await;
+        saved(9, 4, words).await;
+        let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
+        let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
+        assert_eq!(text, "Note #1 dismissed.");
+        saved(7, 5, words).await;
+
+        let held = "the ferry leaves at noon";
+        let conditioned = store
+            .insert_note(NoteInput {
+                project_path: "/repo",
+                route_project_root: None,
+                session_id: "session",
+                content: held,
+                surface_condition: Some("a condition"),
+                anchor_block_id: None,
+                now_ms: 1,
+            })
+            .unwrap();
+        assert_eq!((conditioned.id, conditioned.status.as_str()), (6, "active"));
+        let projects_own = store
+            .insert_project_note(NoteWriteInput {
+                project_path: "/repo",
+                route_project_root: None,
+                session_id: Some("session"),
+                content: held,
+                surface_condition: None,
+                anchor_block_id: None,
+                anchor_ordinal: None,
+                compiled_provider: None,
+                compiled_config: None,
+                compiled_at: None,
+                compile_status: None,
+                now_ms: 2,
+            })
+            .unwrap();
+        assert_eq!(
+            (projects_own.id, projects_own.status.as_str()),
+            (7, "active")
+        );
+        saved(7, 8, held).await;
+
+        // Each read of that note says from here on that it may not hold any more, and none says so of the next.
+        let marked = store.mark_undone_note("/repo", "session", 8, "gone", None);
+        assert!(marked.unwrap());
+        saved(7, 9, held).await;
+        let stands = "Session note #9 already holds these words; nothing was saved.";
+        let again = write_note(&handler, 7, "again", held).await;
+        assert_eq!(again, note_answer(stands));
+
+        // Each status that is neither `active` nor `dismissed`, on the one plain note that held the words until then.
+        for (number, to_status) in (9..).zip(["pending", "ready", "surfacing", "surfaced"]) {
+            let note = store.get_note_by_id("/repo", "session", number).unwrap();
+            let moved = store.transition_note(memory_store::NoteTransitionInput {
+                project_path: "/repo",
+                note_id: number,
+                from_status: "active",
+                source_revision: note.unwrap().status_version,
+                to_status,
+                result: None,
+                now_ms: 3,
+            });
+            assert!(matches!(moved, Ok(NoteCasOutcome::Applied(note)) if note.status == to_status));
+            saved(7, number + 1, held).await;
+        }
+    }
+
+    /// It fails a comparison of the request's own text with the stored one, by the masked value, and one that folds the
+    /// blanks inside or the case. The facade trims the edges ahead of the store, whose own test holds them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_is_compared_as_the_store_keeps_it() {
+        let (handler, store, _dir) = three_note_routes();
+        let (secret, masked) = served_text::tests::older("the deploy");
+        for (command_id, content, answer) in [
+            ("call-1", "the harbor opens", "Saved session note #1."),
+            ("call-2", " \n the harbor opens\t ", NOTE_1_STANDS),
+            ("call-3", "the harbor  opens", "Saved session note #2."),
+            ("call-4", &secret, "Saved session note #3."),
+            (
+                "call-5",
+                &secret,
+                "Session note #3 already holds these words; nothing was saved.",
+            ),
+            ("call-6", "The harbor opens", "Saved session note #4."),
+        ] {
+            let body = write_note(&handler, 7, command_id, content).await;
+            assert_eq!(body, note_answer(answer), "{command_id}");
+        }
+        assert_eq!(
+            active_notes(&store),
+            [
+                (1, "the harbor opens".to_string()),
+                (2, "the harbor  opens".to_string()),
+                (3, masked),
+                (4, "The harbor opens".to_string()),
+            ]
+        );
+    }
+
+    /// Two equal notes of an earlier build stay two, and the answer names the older. It fails a write that joins them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_leaves_the_two_that_an_earlier_build_saved() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        for now_ms in [1, 2] {
+            store
+                .insert_note(NoteInput {
+                    project_path: "/repo",
+                    route_project_root: None,
+                    session_id: "session",
+                    content: words,
+                    surface_condition: None,
+                    anchor_block_id: None,
+                    now_ms,
+                })
+                .unwrap();
+        }
+        let body = write_note(&handler, 7, "call-1", words).await;
+        assert_eq!(body, note_answer(NOTE_1_STANDS));
+        assert_eq!(
+            active_notes(&store),
+            [(1, words.to_string()), (2, words.to_string())]
+        );
+    }
+
+    /// Two live projects use one session id, as behind a copied session file, and send the same command ids. Each command
+    /// acts in its own project, and is answered again with its own answer. It fails a ledger that goes by the session
+    /// alone: there the second project's write is not run, and its update is shown the first one's words.
+    #[tokio::test(flavor = "current_thread")]
+    async fn two_projects_that_use_one_session_id_answer_each_their_own_commands() {
+        let (handler, _store, _dir) = three_note_routes();
+        for replayed in [false, true] {
+            for (channel, id, words) in [(7, 1, "the harbor opens"), (9, 2, "the ferry leaves")] {
+                let edited = format!("{words} late");
+                let mut saved = note_answer(&format!("Saved session note #{id}."));
+                let mut updated = note_answer(&format!("Updated note #{id}: {edited}"));
+                if replayed {
+                    saved["replayed"] = json!(true);
+                    updated["replayed"] = json!(true);
+                }
+                assert_eq!(write_note(&handler, channel, "write", words).await, saved);
+                assert_eq!(update_note(&handler, channel, id, &edited).await, updated);
+            }
+        }
+        // With no evaluator the ledger alone is asked, and the other project's command is no answer there either.
+        write_note(&handler, 7, "only here", "the gate opens").await;
+        let conditioned = json!({
+            "action": "write", "content": "the gate opens", "surface_condition": "a condition",
+            "command_id": "only here",
+        });
+        let refused = call_facade_on_channel(&handler, 9, "eidnara_note", conditioned).await;
+        let refused = tool_text(refused);
+        assert!(
+            refused.starts_with("Error: Conditional-note evaluation is unavailable"),
+            "{refused}"
+        );
+    }
+
+    const SESSION_DELETED: &str = "Error: the session was deleted behind this command, which had run before; it is not run again.";
+
+    async fn delete_the_session(handler: &Handler) {
+        let request = json!({ "method": "session.delete", "session_id": "session" });
+        let deleted = handler
+            .core
+            .handle_session_delete_value(test_route(7), &request);
+        let deleted = tool_body(deleted.await);
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+    }
+
+    /// Behind its session's delete a command that is delivered again acts no second time and is shown no word of what
+    /// it did, also behind a second delete. A later session of the same id in a second project uses the same command
+    /// ids, and they run there. It fails a delete that leaves the stored answers, which show the deleted words, and one
+    /// that takes the rows whole, behind which the deleted note comes back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_command_delivered_again_behind_its_sessions_delete_is_refused() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        write_note(&handler, 7, "write", words).await;
+        let shown = note_answer("Updated note #1: the harbor opens at ten");
+        let updated = update_note(&handler, 7, 1, "the harbor opens at ten").await;
+        assert_eq!(updated, shown);
+        let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
+        call_facade(&handler, "eidnara_note", dismiss.clone()).await;
+        let refusal = json!({
+            "content": [{ "type": "text", "text": SESSION_DELETED }],
+            "isError": true,
+            "replayed": true,
+        });
+        for _ in 0..2 {
+            delete_the_session(&handler).await;
+            assert_eq!(write_note(&handler, 7, "write", words).await, refusal);
+            let dismissed = call_facade(&handler, "eidnara_note", dismiss.clone()).await;
+            assert_eq!(tool_body(dismissed), refusal);
+            let updated = update_note(&handler, 7, 1, "the harbor opens at ten").await;
+            // The note is read ahead of the ledger.
+            let gone = "Error: Note #1 not found in your session/project or has no compatible fields to update.";
+            assert_eq!(updated["content"][0]["text"], json!(gone));
+            assert_eq!(active_notes(&store), []);
+        }
+        // A command that had not run before is no repeat, as of a session that goes on behind its delete.
+        let fresh = write_note(&handler, 7, "fresh", words).await;
+        assert_eq!(fresh, note_answer("Saved session note #2."));
+
+        let mut written = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
+        assert_eq!(written, note_answer("Saved session note #3."));
+        let mut updated = update_note(&handler, 9, 3, "the ferry leaves at one").await;
+        let shown = note_answer("Updated note #3: the ferry leaves at one");
+        assert_eq!(updated, shown);
+        let later = json!({
+            "action": "update", "note_id": 3, "content": "the ferry leaves at two", "command_id": "later",
+        });
+        call_facade_on_channel(&handler, 9, "eidnara_note", later).await;
+
+        // One more delete in the first project leaves the second one's note and answers.
+        let note = store.get_note_by_id("/other", "session", 3).unwrap();
+        assert_eq!(note.as_ref().unwrap().content, "the ferry leaves at two");
+        delete_the_session(&handler).await;
+        written["replayed"] = json!(true);
+        updated["replayed"] = json!(true);
+        let again = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
+        assert_eq!(again, written);
+        let again = update_note(&handler, 9, 3, "the ferry leaves at one").await;
+        assert_eq!(again, updated);
+        let notes = store.read_project_notes("/other", Some("session"), &["active"], 100, 0);
+        assert_eq!(notes.unwrap(), Vec::from_iter(note));
+    }
+
+    /// A note with a condition outlives its session's delete. Its write delivered again adds no second one, with an
+    /// evaluator at hand and without, and its first update delivered again takes back no later one. It fails a delete
+    /// that takes the rows of the ledger whole.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_conditioned_write_delivered_again_behind_its_sessions_delete_is_refused() {
+        let (handler, store, _dir) = three_note_routes();
+        let project = activate_notes_module_authority_via_finish_prepare(&store, "/repo");
+        register_note_evaluator(&handler, 7, "evaluator", false).await;
+        let conditioned = json!({
+            "action": "write", "content": "the ferry leaves at noon", "surface_condition": "the ice breaks",
+            "command_id": "write",
+        });
+        let created = call_facade(&handler, "eidnara_note", conditioned.clone()).await;
+        assert!(tool_text(created).starts_with("Created conditional note #1."));
+        let edited = "the ferry leaves at one";
+        let updated = update_note(&handler, 7, 1, edited).await;
+        let shown = note_answer(&format!("Updated note #1: {edited}"));
+        assert_eq!(updated, shown);
+        let later = json!({
+            "action": "update", "note_id": 1, "content": "the ferry leaves at two", "command_id": "later",
+        });
+        call_facade(&handler, "eidnara_note", later).await;
+        let note = store.get_note_by_id(&project, "session", 1).unwrap();
+        assert_eq!(note.as_ref().unwrap().content, "the ferry leaves at two");
+        delete_the_session(&handler).await;
+        for with_evaluator in [true, false] {
+            if !with_evaluator {
+                handler.note_evaluator_registrations.lock().unwrap().clear();
+            }
+            let again = call_facade(&handler, "eidnara_note", conditioned.clone()).await;
+            assert_eq!(tool_text(again), SESSION_DELETED);
+            let notes = store.read_project_notes(&project, None, &["pending"], 100, 0);
+            assert_eq!(
+                notes.unwrap().len(),
+                1,
+                "with an evaluator: {with_evaluator}"
+            );
+        }
+        let again = update_note(&handler, 7, 1, edited).await;
+        assert_eq!(again["content"][0]["text"], json!(SESSION_DELETED));
+        assert_eq!(store.get_note_by_id(&project, "session", 1).unwrap(), note);
+    }
+
     /// A command that is sent twice gets its first answer again, which holds the text of the note.
     #[tokio::test(flavor = "current_thread")]
     async fn an_answer_that_an_older_build_stored_is_given_again_masked() {
@@ -44825,6 +45207,10 @@ mod tests {
         });
         let first = tool_body(call_facade(&handler, "eidnara_note", plain.clone()).await);
         assert_eq!(first["isError"], json!(false), "{first}");
+        // A write that ran again would find no note that holds its words, and save one.
+        let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
+        let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
+        assert_eq!(text, "Note #1 dismissed.");
         let store_answer = |answer: &str| {
             store
                 .execute_tag_sql_for_test(&format!(
@@ -44832,11 +45218,9 @@ mod tests {
                 ))
                 .unwrap();
         };
-        let text =
-            |of: String| json!({"content": [{"type": "text", "text": of}], "isError": false});
         let (stored, shown) = older("Created note #1: deploy");
-        store_answer(&text(stored).to_string());
-        let mut expected = text(shown);
+        store_answer(&note_answer(&stored).to_string());
+        let mut expected = note_answer(&shown);
         expected["replayed"] = json!(true);
         for command in [&plain, &conditioned] {
             let again = tool_body(call_facade(&handler, "eidnara_note", command.clone()).await);
@@ -44852,10 +45236,7 @@ mod tests {
                 (&json!(true), &json!(true))
             );
         }
-        let notes = store
-            .read_project_notes("/repo", Some("session"), &["active"], 100, 0)
-            .unwrap();
-        assert_eq!(notes.len(), 1, "a replay writes nothing");
+        assert_eq!(active_notes(&store), [], "a replay writes nothing");
     }
 
     #[test]
