@@ -1030,7 +1030,7 @@ async fn an_answer_without_a_text_is_shown_by_its_calls_alone() {
         ] {
             assert!(prompts.contains(text), "{text}: {prompts}");
         }
-        assert!(!prompts.contains("withheld"), "{prompts}");
+        assert!(!prompts.contains("[answer withheld"), "{prompts}");
         assert!(!prompts.contains(REASONING), "{prompts}");
         for text in ["[media:", COMMAND] {
             assert_eq!(prompts.contains(text), !is_listed, "{text}: {prompts}");

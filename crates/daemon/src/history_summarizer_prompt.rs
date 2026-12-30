@@ -776,7 +776,9 @@ mod tests {
             "at most {} bytes appears whole",
             crate::tool_outcome::WHOLE_OUTPUT_MAX_BYTES
         );
+        let withheld = crate::tool_outcome::OUTPUT_WITHHELD.replacen("; ", "`", 1) + "`";
         for field in [
+            withheld.as_str(),
             "`; completed`",
             "`; error`",
             "`; bytes=N`",
