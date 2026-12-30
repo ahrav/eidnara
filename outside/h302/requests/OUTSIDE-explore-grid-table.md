@@ -10,7 +10,7 @@ Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 202
 
 **The nine builds.** `r1` `contract-release-1` (`9e3cff10a6cf`), `r2` `eidnara-2026.12.27` (`9bf1e8da97ec`), `r3` `.27.2` (`56769b1cbe57`), `r4` `.28` (`6b9105fe6bc8`), `r5` `.28.2` (`873e59cb362d`), `r6` `.28.3` (`0e915779a4fc`), `r7` `.28.4` (`a932e6fb7f44`), `r8` `.29` (`64398ec5bae7`), `tip` the default branch at `a611e993f0d3`. Of each: a debug `eidnara-host` (`cargo build --locked -p daemon --bin eidnara-host`, 45 to 183 s a build on this host), a release `shm_native.node`, the built plugin bundles (`bun install --frozen-lockfile --ignore-scripts`, `bun run build`, Bun 1.3.14, Node 24.24.0 first on `PATH`), and its `portable-conformance` crate with one example of 40 lines. Every daemon ran on a data root of its own under my scratch directory with a development payload (`--payload-dir`, as `crates/daemon/tests/support/two_builds.rs` starts another build) and an environment that holds nothing but the data root and the two test variables of that file.
 
-**The joints and the runs.** A is the client side, B the daemon and gateway. 81 ordered pairs a joint, the 9 equal pairs as the control; joints G, R, P, L, S and U ran twice and agree in every cell, P2, S2 and C ran once.
+**The joints and the runs.** A is the client side, B the daemon and gateway. 81 ordered pairs a joint, the 9 equal pairs as the control; joints G, R, P, L, S and U ran twice and agree in every cell, P2, S2, D, C and F ran once.
 
 | joint | what A is and does | runs |
 | --- | --- | --- |
@@ -19,9 +19,11 @@ Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 202
 | P | A's Pi and OpenCode plugin in a scripted session over the mock provider against a running daemon of B (`host.connection_file`): a turn, a create, a search, a seeded statement, a second process with a search | 81 pairs, 162 sessions |
 | P2 | Pi, the unrefused pairs: create, get, revise, search, archive, search, note write, note read | 27 |
 | C | A's Pi plugin at the direct-host fixture of B (the daemon's test fixture with its deterministic model, started by A's own `HermeticHostStack` as `typed-capture-pi.test.ts` starts it): a typed sentence and a second turn, then the rows of `memory_capture_jobs` in B's store | 81 |
+| F | the unrefused pairs, and the plugins of `r3` and of the tip with the check of the word switched off against all nine: a Pi session of 16 turns at a window of 20,000 tokens, folded by B's fixture with its deterministic summarizer; behind each turn the count of messages, the first message's size and which turns' marks the request still holds | 45 |
 | L | A's `status`, `start`, `restart`, `stop` at a data root where B's daemon runs | 81 |
 | S | A writes a root by its seeding mode (a memory, a correction, a retirement, and where A takes them a memory with an author and one kept for one principal); B starts on it, reads, writes a memory, a correction and an own memory; A starts again and reads; each read as `p-1` and `p-2`, under `[1]` and `[1,2]` | 81 walks, 1,296 bound gateways |
 | S2 | A writes three memories in two workspaces; B erases one record and deletes one workspace's memory with its own commands; A starts again, reads, sends its first statement again; the data root's files are searched for the erased words | 81 |
+| D | one seeding `put` under one `name`, sent by A, sent again byte for byte by B on the same root, and once more by A; the printed receipts and the count of a Find's results | 81 |
 | U | the update and the way back with both parts of one age at each step: plugin and daemon of A write a rule through Pi, those of B over the same root and project find it and write one, those of A again find both | 81 walks, 243 sessions |
 
 **Pairs in each class, by joint.** The five classes are the lead's. "Refused with a sentence" counts a refusal whose words name the side to change.
@@ -34,9 +36,11 @@ Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 202
 | P, both harnesses (81) | 27 | 54 | 0 | 0 | 0 |
 | P2 (27) | 27 | 0 | 0 | 0 | 0 |
 | C, the capture queue (81) | 27 | 54 | 0 | 0 | 0 |
+| F, a folded session (45) | 45 | 0 | 0 | 0 | 0 |
 | L, `status` and `start` (81) | 27 | 0 | 54 | 0 | 0 |
 | S (81) | 53 | 0 | 0 | 28 | 0 |
 | S2 (81) | 81 | 0 | 0 | 0 | 0 |
+| D, a statement sent again (81) | 53 | 0 | 0 | 28 (stored twice) | 0 |
 | U (81) | 81 | 0 | 0 | 0 | 0 |
 
 No pair of the nine builds leaves a store that the other does not open, in either order: 243 starts of joint S, 243 of S2 and 243 of U read `"ok":true,"state":"running"`, and no erased or deleted text came back.
@@ -56,7 +60,7 @@ r8:     R+  R+  R+  R+  R+  R+  R+  =   W
 tip:    R+  R+  R+  R+  R+  R+  R+  W   =
 ```
 
-27 `W` with the diagonal, 34 `R+`, 20 `R-`. Joint L has the same 54 cells refused (`incompatible_daemon`, `align_versions`), and `restart` and `stop` take effect in all 81. Joint C has the same matrix: in the 27 `W` cells the typed sentence and the answer stand in the fixture's capture queue behind the first turn (4 rows behind two turns, the same 16 columns), also from the two plugins that predate the wire word at every later fixture; in the 54 refused cells the queue holds no row.
+27 `W` with the diagonal, 34 `R+`, 20 `R-`. Joint L has the same 54 cells refused (`incompatible_daemon`, `align_versions`), and `restart` and `stop` take effect in all 81. Joint C has the same matrix: in the 27 `W` cells the typed sentence and the answer stand in the fixture's capture queue behind the first turn (4 rows behind two turns, the same 16 columns), also from the two plugins that predate the wire word at every later fixture; in the 54 refused cells the queue holds no row. Joint F: the trace of the 16 turns is the daemon's alone, one trace at `r1`'s fixture and one at every later fixture, and each of the 45 runs equals the trace of that fixture's own build; no plugin of another age applies a fold differently.
 
 **Joint G, version 2 sets: the suite of the row against the build of the column**, as passed / failed / not served. The version 1 sets have no failed case in any of the 81 cells (31 passed and 6 not served for `r1`'s 37 on every build; 33 and 7 for `r2`'s 40, 35 and 7 for the 42 of `r3` to `r8`, 40 and 9 for the tip's 49, on every build from `r2` on; on `r1` two or three of the later cases more read not served, for the source `host_records` that `r1` does not list).
 
@@ -87,5 +91,7 @@ r7:     W   W   W   W   W   W   =   L   L
 r8:     L   L   L   L   L   L   L   =   W
 tip:    L   L   L   L   L   L   L   W   =
 ```
+
+Joint D has the same 28 cells as joint S: in each, the statement that A sent first is stored a second time under another `object_id` when B sends it, and both builds then answer the Find with two results of one text; in the other 53 cells B prints A's receipt and the Find has one result.
 
 Part 2 (`OUTSIDE-explore-grid-table-2.md`) names each silent loss with its member or row and its smallest pair, holds the table against the README's list, and states what the runs leave unestablished.
