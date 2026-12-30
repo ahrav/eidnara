@@ -1,0 +1,9 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/named-person-mark-on-tool-note-opencode.test.ts:
+(pass) a named person's mark on a note of the project's, in OpenCode > asks before it writes, and says in the answer that the mark holds for every session of the project [7263.43ms]
+
+ 1 pass
+ 0 fail
+ 10 expect() calls
+Ran 1 test across 1 file. [11.12s]

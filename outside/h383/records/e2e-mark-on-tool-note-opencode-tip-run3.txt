@@ -1,0 +1,22 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/named-person-mark-on-tool-note-opencode.test.ts:
+107 |             expect(list).toContain(`the project's: ${NOTE}`);
+108 |             expect(list).toContain("You confirm it first");
+109 | 
+110 |             const asked = await mark("mark_stale", id);
+111 |             // The README: "a mark on one of the project's says before you confirm that it holds for all of them".
+112 |             expect(asked.slice(asked.indexOf("Error: "))).toStartWith(
+                                                                ^
+error: expect(received).toStartWith(expected)
+
+Expected to start with: "Error: Eidnara Memory: Confirmation Needed\n"
+Received: "Error: Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_066497e2f8a48ccbab72e07851781ad2\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3.\nThis memory is kept for the project and not under the name \"bob\": a mark on it holds for every session of this project, whatever name it has.\nThis mark does not hold the rule back in a session that names a person: captured there again, it is kept under that session's name, and sessions of another name, or of none, stay without it.\n"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/named-person-mark-on-tool-note-opencode.test.ts:112:59)
+(fail) a named person's mark on a note of the project's, in OpenCode > asks before it writes, and says in the answer that the mark holds for every session of the project [6267.42ms]
+
+ 0 pass
+ 1 fail
+ 9 expect() calls
+Ran 1 test across 1 file. [10.16s]
