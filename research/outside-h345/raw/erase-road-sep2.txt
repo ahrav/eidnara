@@ -1,0 +1,14 @@
+sep2: seeded: true
+sep2: show, the folder as it was: exit 0: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/we-sep2/proj"}
+ eidnara-host workspace: read; nothing was written
+sep2: the folder deleted and an empty one made at its path, as the README says for a project that was deleted
+sep2: show: exit 0: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/we-sep2/proj"}
+ eidnara-host workspace: read; nothing was written
+sep2: delete-memory: exit 0: {"joined":[],"state":"done"}
+ eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+sep2: show behind the delete: exit 0: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/we-sep2/proj"}
+ eidnara-host workspace: read; nothing was written
+sep2: with the pin removed by hand, a Bind at the path finds of the first folder's rule: 1
+sep2: show then: exit 0: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/we-sep2/proj"}
+ eidnara-host workspace: read; nothing was written
+exit=0

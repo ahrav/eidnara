@@ -1,0 +1,13 @@
+proto: seeded: true
+proto: show, the folder as it was: exit 0: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/we-proto/proj"}
+ eidnara-host workspace: read; nothing was written
+proto: the folder deleted and an empty one made at its path, as the README says for a project that was deleted
+proto: show: exit 0: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/we-proto/proj"}
+ eidnara-host workspace: read; nothing was written
+proto: delete-memory: exit 1: eidnara-host workspace: delete rejected (invalid: admission_policy); nothing was written
+proto: show behind the delete: exit 0: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/we-proto/proj"}
+ eidnara-host workspace: read; nothing was written
+proto: with the pin removed by hand, a Bind at the path finds of the first folder's rule: 1
+proto: show then: exit 0: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/we-proto/proj"}
+ eidnara-host workspace: read; nothing was written
+exit=0

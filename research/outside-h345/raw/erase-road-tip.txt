@@ -1,0 +1,12 @@
+tip: seeded: true
+tip: show, the folder as it was: exit 0: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/we-tip/proj"}
+ eidnara-host workspace: read; nothing was written
+tip: the folder deleted and an empty one made at its path, as the README says for a project that was deleted
+tip: show: exit 0: {"memories":1,"kept_for_one_person":0,"state":"open","root":"$S/we-tip/proj"}
+ eidnara-host workspace: read; nothing was written
+tip: delete-memory: exit 0: {"joined":[],"state":"done"}
+ eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+tip: show behind the delete: exit 0: {"memories":0,"kept_for_one_person":0,"state":"open","root":"$S/we-tip/proj"}
+ eidnara-host workspace: read; nothing was written
+tip: a Bind at the path finds of the first folder's rule: 0
+exit=0

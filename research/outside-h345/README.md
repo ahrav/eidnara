@@ -42,3 +42,6 @@ findings quote. The two probes of the isolation target stand in `crates/daemon/t
 `oc-subdir.ts` are the folder below a checkout's root across a branch switch that removes it and makes it again
 (`raw/subdir-xfs.txt`, `raw/oc-subdir-*.txt`); `sep2` in `raw/` is the prototype with the pin of the checkout's root
 (`fc0994ded`), and `run2` a second run of the same build.
+
+`erase-road.ts` is the README's road to the memory of a deleted project (an empty directory at the old path, then
+`workspace show` and `delete-memory`) on the tip and with each form of the pin (`raw/erase-road-*.txt`).
