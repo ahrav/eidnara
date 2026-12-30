@@ -364,14 +364,18 @@ To take the memory to another machine:
 2. On both machines close every OpenCode and Pi, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that
    the harness has.
 3. On both run `eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`. A harness
-   that you open now starts the daemon again, so leave them all closed until the copy is in its place.
+   that you open now starts the daemon again, and so does the next message in a session that is still open, of any
+   project of this data root, so leave them all closed until the copy is in its place.
 4. On the new machine remove `$XDG_DATA_HOME/eidnara/context`, or move it out of `eidnara` to keep it: two stores cannot
    be joined, so what that machine remembered is not in the copy. Then put a whole copy of the `context` from here in
    its place, made with `cp -a` or the like. A file of the former store that stays beside the copy can damage it. Where
    `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
 5. Open the harness on the new machine.
 
-Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. These steps are for the
+Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. The copy holds
+the memory of every project of the data root, and what was typed in their sessions. A project's memory can be deleted on
+the new machine; what was typed there stays until you delete all that Eidnara stored, but for a Pi session that
+`/eidnara-forget` lists there. These steps are for the
 daemon that your harness starts. One that `host.connection_file` names has its store where it was started: stop it, look
 at it and copy it there.
 
@@ -1365,8 +1369,15 @@ To take one workspace's memory out of use and keep it, archive it: `eidnara-host
 arguments brings back what stood. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns
 memory off for every workspace of the data root. An id under which nothing is stored is archived as well, so read the
 workspace first with `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host
-mapped, add `--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose
-memory is meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+mapped, add `--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose
+memory is meant.
+Where the folder is gone, make an empty one at its old path first, as [Erasing one memory](#erasing-one-memory) says.
+An archive does not reach what OpenCode keeps for a folder below the root that has a memory of its own, and `show`
+prints the root's state for such a folder.
+While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+An archive takes the memory block out of a session that was shown the memory, and nothing else: its stored history
+keeps the text, and the session's summaries and its own `eidnara_search` can still state it, until that session is
+deleted as [Erasing one memory](#erasing-one-memory) says. Its notes stay.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
@@ -1604,6 +1615,8 @@ script that runs again by itself. What that section says of a memory that an ear
 too.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
+A memory that is put back so is found by a search. It stands in no session's block, also where it stood there before;
+state a rule again in a session to have it there.
 
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
