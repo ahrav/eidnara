@@ -839,12 +839,24 @@ describe("what a status says of memory", () => {
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
-        expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
-        expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
-        for (const capture of ["off", undefined, true])
-            expect(captureStatusText({ capture }, true)).toBeUndefined();
-        for (const capture of ["on", "unanswered"])
-            expect(captureStatusText({ capture }, false)).toBeUndefined();
+        const remedy = "start a new session";
+        expect(captureStatusText({ capture: "on" }, true, remedy)).toStartWith("Capture is on: ");
+        expect(captureStatusText({ capture: "unanswered" }, true, remedy)).toContain(
+            "gave no answer",
+        );
+        for (const capture of ["off", undefined, true, "a later word"])
+            expect(captureStatusText({ capture }, true, remedy)).toBeUndefined();
+        for (const capture of ["on", "unanswered", "refused"])
+            expect(captureStatusText({ capture }, false, remedy)).toBeUndefined();
+    });
+
+    it("tells of a refused session in one wording for each cause, with what its harness offers", () => {
+        // Fails where a changed name is called another folder.
+        for (const remedy of ["start a new session", "fork this session"] as const) {
+            expect(captureStatusText({ capture: "refused" }, true, remedy)).toBe(
+                `Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, ${remedy}.`,
+            );
+        }
     });
 
     it("still counts what waits and what is lost where this process hands nothing in, with no word on a model", () => {
@@ -855,7 +867,7 @@ describe("what a status says of memory", () => {
         const counted = memoryStatusText({ ...waits, capture: "on" }, undefined);
         expect(counted).toStartWith("3 messages wait to be read for memory");
         expect(counted).toContain("Eidnara gave up on 2 messages");
-        for (const capture of ["on", "unanswered"])
+        for (const capture of ["on", "unanswered", "refused"])
             expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
                 `${CAPTURE_IS_OFF} ${counted}`,
             );

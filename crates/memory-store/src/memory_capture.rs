@@ -206,6 +206,19 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 
+/// Whether a capture row of `session_id` stands under another project value than `project`, also one whose text is gone.
+fn is_captured_elsewhere(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    project: &str,
+) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2)",
+        [session_id, project],
+        |row| row.get(0),
+    )
+}
+
 fn pending_capture_counts(
     conn: &storage::GuardedConn<'_>,
     project: &str,
@@ -1111,11 +1124,7 @@ impl MemoryStore {
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
             // a source that has its row writes no text.
             if text.len() > MAX_CAPTURE_SOURCE_BYTES { return Ok(WriteDisposition::Replay(None)); }
-            let mismatched: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2)",
-                params![source.session_id, source.project], |row| row.get(0),
-            )?;
-            if mismatched { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
+            if is_captured_elsewhere(tx, source.session_id, source.project)? { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
             let (project_pending, total) = pending_capture_counts(tx, source.project)?;
             if project_pending >= MAX_PENDING_CAPTURE_PER_PROJECT || total >= MAX_PENDING_CAPTURE_TOTAL {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
@@ -1926,6 +1935,18 @@ impl MemoryStore {
             }
             Ok(WriteDisposition::Applied(!jobs.is_empty()))
         })
+    }
+
+    /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`]. The enqueue expires old
+    /// rows ahead of its question and this read expires none, so it can still say yes where the last such row is due to go.
+    pub fn refuses_capture_of(
+        &self,
+        session_id: &str,
+        project: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| is_captured_elsewhere(conn, session_id, project))
+            .map_err(Into::into)
     }
 
     pub fn memory_capture_status(

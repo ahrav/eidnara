@@ -576,6 +576,10 @@ describe("Pi status dialog", () => {
         for (const [capture, says] of [
             ["on", "Capture is on: "],
             ["unanswered", "cannot tell now whether capture is on"],
+            [
+                "refused",
+                "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, fork this session.",
+            ],
         ] as const)
             for (const offersCapture of [true, false]) {
                 const name = `ses-status-capture-${offersCapture}-${capture}`;
@@ -589,7 +593,7 @@ describe("Pi status dialog", () => {
                 const text = rows().join(" ");
                 // A status that failed says nothing of capture either.
                 expect(text).toContain(`${DAEMON_STATUS.history_segment_count} history_segments`);
-                expect(text.includes(says)).toBe(offersCapture);
+                expect(text.replace(/[\s│]+/g, " ").includes(says)).toBe(offersCapture);
                 expect(text).not.toContain("Automatic capture is off");
             }
     });

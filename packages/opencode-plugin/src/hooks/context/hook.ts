@@ -547,7 +547,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The rejected memories whose rules a session's user stated again, the newest first. The daemon
      * names each once, and the list of memories shows them until the session ends or this process. */
     const rejectedRepeats = new BoundedSessionMap<string[]>(MAX_LIVE_USAGE_SESSIONS);
-    /** Sessions in whose terminal the user was told that their memory belongs to another folder: the refusal lasts, so it
+    /** Sessions in whose terminal the user was told that their messages are refused for memory: the refusal lasts, so it
      * is named once. Where the other terminals alone could be told, the first one that shows the session is told as well. */
     const foreignWarned: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const foreignWarnedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);

@@ -478,6 +478,8 @@ describe("registerRpcHandlers", () => {
     const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    const REFUSED =
+        "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
     const PROJECT_OFF =
         "Automatic capture is off for this project (FILE). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
     test.each<[string, string | undefined, string[], string[]]>([
@@ -490,10 +492,12 @@ describe("registerRpcHandlers", () => {
             [CAPTURE_ON, MEMORY_EXTRACTION_WAITS_NOTICE],
         ],
         ["the user's own", "unanswered", [CAPTURE_OFF], [UNANSWERED]],
+        ["the user's own", "refused", [CAPTURE_OFF], [REFUSED]],
         ["the user's own", "off", [PROJECT_OFF], [PROJECT_OFF]],
         ["the user's own", undefined, [], []],
         ["a subagent's", "on", [], []],
         ["a subagent's", "unanswered", [], []],
+        ["a subagent's", "refused", [], []],
     ])("status-detail in a session of %s where the daemon says %s, as the project's file stands", async (whose, capture, under, out) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-switch-"));
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;

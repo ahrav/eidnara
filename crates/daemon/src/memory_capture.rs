@@ -2846,7 +2846,8 @@ impl HandlerCore {
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
     /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
-    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"refused"`,
+    /// with a look or without, where the store keeps the session for another project, or under another name or none. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
     /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
@@ -2862,6 +2863,13 @@ impl HandlerCore {
             || !capture_enabled(binding);
         if is_off {
             return Some("off");
+        }
+        let project = capture_project(binding);
+        if store
+            .refuses_capture_of(&binding.session, &project)
+            .unwrap_or(false)
+        {
+            return Some("refused");
         }
         match looked? {
             CaptureWord::Yes { models, .. } => {

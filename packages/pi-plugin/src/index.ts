@@ -2061,7 +2061,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             ? "daemon still starting"
             : "unconfirmed";
     }
-    /** The sessions the daemon refuses because their memory belongs to another folder, each with
+    /** The sessions whose messages the daemon refuses, since what was said in them was taken for another folder or name, each with
      * the folder it was refused in and whether its user was told. Pi can take one session through
      * several folders, and its own folder still accepts it. */
     const foreignSessions = new Map<string, { projectRoot: string; told: boolean }>();
@@ -2084,7 +2084,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     ): string | undefined {
         const refused = sessionId ? foreignSessions.get(sessionId) : undefined;
         if (projectRoot && refused?.projectRoot === projectRoot)
-            return "Memory capture: refused, session of another folder";
+            return "Memory capture: refused for this session";
         return projectRoot && unconfirmedCheckpoints.has(projectRoot)
             ? "Memory capture: unconfirmed"
             : undefined;

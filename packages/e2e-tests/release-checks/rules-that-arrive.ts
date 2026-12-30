@@ -358,7 +358,7 @@ export const SITUATIONS: Readonly<Record<string, (own: Case, text: string) => Pr
         const parent = await own.sitting("the parent");
         renameSync(own.user.workdir, `${own.user.workdir}-moved`);
         symlinkSync(`${own.user.workdir}-moved`, own.user.workdir);
-        await own.refused(text, parent, "belongs to another folder");
+        await own.refused(text, parent, "for another folder, or under another name");
         await own.sitting("the fork", undefined, parent, true);
     },
     "fork-lost-parent": async (own, text) => {

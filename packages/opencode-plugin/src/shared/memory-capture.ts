@@ -352,7 +352,7 @@ export function captureNoStands(
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
- * that where `capture` is `"on"` or `"unanswered"`, and `notice` does not stand. A caller leaves `offers` out where it
+ * that where `capture` is `"on"`, `"refused"` or `"unanswered"`, and `notice` does not stand. A caller leaves `offers` out where it
  * says nothing of that, as for a subagent's session.
  */
 export function memoryStatusText(
@@ -363,7 +363,7 @@ export function memoryStatusText(
 ): string | undefined {
     const capture = record(status)?.capture;
     // The sentence of the daemon's own off, and behind it what waits and what is lost.
-    if (offers === false && (capture === "on" || capture === "unanswered"))
+    if (offers === false && (capture === "on" || capture === "refused" || capture === "unanswered"))
         return `${waitingStatusText({ capture: "off" }, undefined)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
@@ -395,17 +395,30 @@ function waitingStatusText(
     return `${waiting} ${notice ?? WAITING_HERE_CAN_BE_DROPPED}`;
 }
 
+/** What the harness offers to a user whose session is refused for memory. */
+type RefusedSessionRemedy = "fork this session" | "start a new session";
+
+/** For whom Eidnara took what was said in a refused session: the daemon does not say which of these it is. */
+const TAKEN_FOR_ANOTHER =
+    "for another folder, or under another name than the one it has now, or under none";
+
 /**
- * What a status says of capture that is on, or of which nobody could tell: `capture` of `session.status`. `offers` is
- * whether this process hands in what is said in the session, which it does not for a subagent, nor while a no of its
- * load stands. `undefined` where one of the two says nothing, and where capture is off, which
- * {@link memoryStatusText} tells.
+ * What a status says of capture that is on, that is refused for the session, or of which nobody could tell: `capture` of
+ * `session.status`. `offers` is whether this process hands in what is said in the session, which it does not for a
+ * subagent, nor while a no of its load stands. `undefined` where one of the two says nothing, and where capture is off,
+ * which {@link memoryStatusText} tells.
  */
-export function captureStatusText(status: unknown, offers: boolean): string | undefined {
+export function captureStatusText(
+    status: unknown,
+    offers: boolean,
+    remedy: RefusedSessionRemedy,
+): string | undefined {
     if (!offers) return undefined;
     const capture = record(status)?.capture;
     if (capture === "on")
         return "Capture is on: Eidnara takes in what you say in this session for memory.";
+    if (capture === "refused")
+        return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${remedy}.`;
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     return undefined;
@@ -1752,7 +1765,7 @@ function refusedWhole(state: string | undefined, response: unknown): boolean {
     );
 }
 
-/** Whether `error` refuses a session whose earlier sources the store keeps for another project.
+/** Whether `error` refuses a session whose earlier sources the store keeps for another project or under another name.
  * Every later checkpoint of that session meets the same answer while the store keeps them. */
 export function refusesForeignSession(error: unknown): boolean {
     return error instanceof Error && caughtField(error, "code") === "project_mismatch";
@@ -1760,13 +1773,13 @@ export function refusesForeignSession(error: unknown): boolean {
 
 /** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files
  * that the user named, and with source capture on the messages and the failed commands, are still kept for the folder. */
-export function foreignSessionNotice(remedy: string): string {
-    return `This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${remedy}.`;
+export function foreignSessionNotice(remedy: RefusedSessionRemedy): string {
+    return `Eidnara took what was said in this session earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${remedy}.`;
 }
 
 /** What a terminal is told that does not show the session. */
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
-    "Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there.";
+    "Another session goes on where Eidnara took what was said in it earlier for another folder, or under another name or none, so its messages are not queued for new memory. To save memory there, start a new session there.";
 
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.

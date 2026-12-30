@@ -681,6 +681,10 @@ describe("Pi /eidnara-status", () => {
         for (const [capture, says] of [
             ["on", "Capture is on: "],
             ["unanswered", "Eidnara cannot tell now whether capture is on"],
+            [
+                "refused",
+                "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, fork this session.",
+            ],
         ] as const)
             for (const offersCapture of [true, false]) {
                 const { pi, run } = harness();
@@ -751,11 +755,14 @@ describe("Pi /eidnara-status", () => {
     it("has the daemon look at the user's file as the dialog opens, and at no refresh of it", async () => {
         const on = "Capture is on";
         const off = "Automatic capture is off";
+        const refused = "Capture is refused for this session";
         // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
         for (const [first, later, shown] of [
             ["on", [undefined, undefined], [on, on, on]],
             ["on", ["off", undefined], [on, off, undefined]],
             ["off", ["off", undefined], [off, off, undefined]],
+            ["refused", ["refused", undefined], [refused, refused, undefined]],
+            ["on", ["refused", undefined], [on, refused, undefined]],
             ["on", ["another connection", undefined], [on, undefined, undefined]],
             ["on", ["no answer"], [on, undefined]],
         ] as const) {
@@ -766,7 +773,8 @@ describe("Pi /eidnara-status", () => {
                 const said = body.looks === true ? first : answers.shift();
                 if (said === "no answer") throw new Error("the daemon is gone");
                 if (said === "another connection") generation += 1;
-                const capture = said === "on" || said === "off" ? { capture: said } : {};
+                const isWord = said === "on" || said === "off" || said === "refused";
+                const capture = isWord ? { capture: said } : {};
                 return { result: { ...DAEMON_STATUS, ...capture } };
             });
             registerCtxStatusCommand(pi, {
@@ -781,7 +789,7 @@ describe("Pi /eidnara-status", () => {
             const { ui } = dialogUi(async (dialog) => {
                 const says = () => {
                     const text = dialog.render(100).join("\n");
-                    return [on, off].filter((word) => text.includes(word));
+                    return [on, off, refused].filter((word) => text.includes(word));
                 };
                 said.push(says());
                 for (const _answer of later) {
