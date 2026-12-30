@@ -161,3 +161,21 @@ The store's commit log (`records/store-commit-log.txt`) holds three erase commit
 | the store's commit log | no row for an absorbed or a refused send; for an applied one the actor (`agent:pi`, `agent:opencode`, `user:pi`, `user:opencode`, `operator`), the cause (the tool-call id, the mark's line) and the second | `records/store-commit-log.txt`, read with `sqlite3` from a copy of the store; no command of the product prints it |
 | `/eidnara-memory-mark show <id>` | "No source is kept: the memory tool or a gateway wrote this memory." and "This answer says no time" | `records/show-list-1.txt` |
 | `eidnara-host workspace show` | the count of memories | every cell above |
+
+## 11. Across harnesses, the plain case (`records/cross-harness-1.txt`)
+
+The tool's body and the mark command's own answer, on a fresh data root; one process a call. Here the statement was
+met in every cell.
+
+| Cell | Call | Answer | Count |
+| --- | --- | --- | --- |
+| X1 | Pi writes a memory (`sess-x1`, `call-a`) | `"outcome":"applied"`, `mem_d51d5690...` | 2 |
+| X2 | OpenCode corrects it (`ses_x2`, `call-b`) | `"outcome":"applied"`, new id `mem_9f0c1d2e...` | 2 |
+| X3 | Pi reads it under the id it wrote | the corrected text, and the note "mem_d51d5690... is an earlier version of mem_9f0c1d2e...; this answer is for the newest." | 2 |
+| X6 | OpenCode's correction delivered again (`ses_x2`, `call-b`) | `"outcome":"already applied"` | 2 |
+| X7 | Pi retires the newest version | `"outcome":"applied"` | 1 |
+| X8 | OpenCode reads both ids | `"memories":[]`, both ids under `missingObjectIds` | 1 |
+| X11 | a second memory written in Pi and corrected in OpenCode; the person marks it stale in Pi under the first id | `## Eidnara Memory: Not Applied` ... `is an earlier version of ...; this answer is for the newest.` ... `Nothing was written. To mark the newest version, run:` and the command's line, as the README's line 1300 says | 2 |
+
+Cell X4 of the record is the same mark through the rig's first form, which printed the raw outcome
+(`invalid:not_found`) and not the command's own answer; X11 replaces it.

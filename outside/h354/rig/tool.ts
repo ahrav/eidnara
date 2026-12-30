@@ -47,7 +47,9 @@ for (const step of JSON.parse(stepsJson) as Record<string, any>[]) {
                     actor: `user:${harness}`,
                     args: parsed.args,
                 });
-                line = { outcome, answer: mark.formatMemoryMarkOutcome(outcome, parsed.args) };
+                // The answer as the command gives it: a mark under an earlier version's id names the newest version.
+                const answer = await list.memoryMarkAnswer({ client, outcome, args: parsed.args });
+                line = { outcome, answer: answer.text };
             }
         } else if (step.kind === "list") {
             const page = await list.renderMemoryList({ client, projectRoot: step.project, request: { page: step.page ?? 1, words: step.words ?? [] } });
