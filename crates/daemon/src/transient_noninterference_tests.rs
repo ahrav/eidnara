@@ -48,7 +48,8 @@ struct Run {
     /// Whether a second daemon then opens the root and takes one more pass.
     #[serde(default)]
     restart: bool,
-    /// Whether the root is also read behind the turn's last request and behind the fold's first run.
+    /// Whether the root is also read behind the turn's last request, while the fold's first run is under way, and
+    /// behind that run.
     #[serde(default)]
     snapshots: bool,
 }
@@ -682,11 +683,22 @@ async fn play(run: &Run) -> Played {
     *producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule of the session.".to_owned());
     let folds = (run.exchanges * 2 + 1) as usize;
     let request = run.request(&window(rows.len(), folds), 0, 48_000, "cfg1");
+    // The summarizer's answer is held back for a look at the root while the fold's run is under way.
+    (producer.block_output).store(run.snapshots, Ordering::SeqCst);
     let fired = source_capture_tests::pass(&handler, request).await;
     let is_fired = fired["history_summarizer"]["fired"] == true;
     served.push(fired);
     if is_fired {
         wait_for_count(&producer.starts, 1).await;
+        if run.snapshots {
+            wait_for_count(&producer.await_outputs, 1).await;
+            source_capture_tests::settle(&handler).await;
+            look("run");
+        }
+    }
+    producer.block_output.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    if is_fired {
         wait_for_idle(&store).await;
     }
     settled(&handler).await;
