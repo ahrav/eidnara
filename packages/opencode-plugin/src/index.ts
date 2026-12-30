@@ -125,8 +125,8 @@ Object.assign(managedDemandStart, lazyDemandStart);
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
  * connection and the private capture projects, which the last one to end closes. An instance counts
- * from the return of its hooks until its capture has closed. Where OpenCode disposes none, both
- * last as long as the process.
+ * from the return of its hooks until its capture has closed and its wait for its deletions has ended.
+ * Where OpenCode disposes none, both last as long as the process.
  */
 let liveInstances = 0;
 

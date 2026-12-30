@@ -25,6 +25,7 @@ describe.skipIf(!prereqs.ok)("a session deleted at a shell", () => {
                     fixtureKey: true,
                     extraEnv: {
                         EIDNARA_LOG_PATH: logPath,
+                        EIDNARA_LOG_LEVEL: "info",
                         // OpenCode reads its project directory from `PWD` ahead of its own.
                         PWD: h.env.workdir,
                         // Without a network OpenCode installs its plugin package anew at each start, and a process that
@@ -41,12 +42,12 @@ describe.skipIf(!prereqs.ok)("a session deleted at a shell", () => {
     }
 
     /** The deletions that the plugin has noted and that no daemon has confirmed. */
-    function notes(): { sessionId: string; notedAt: number }[] {
+    function notesOf(session: string): { sessionId: string; notedAt: number }[] {
         const directory = join(storageSubtreePath(h.env.dataDir), "deletions");
         if (!existsSync(directory)) return [];
-        return readdirSync(directory).map((name) =>
-            JSON.parse(readFileSync(join(directory, name), "utf8")),
-        );
+        return readdirSync(directory)
+            .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")))
+            .filter(({ sessionId }) => sessionId === session);
     }
 
     /** How many rows of the session the daemon's own answer to its deletion counts. */
@@ -87,8 +88,14 @@ describe.skipIf(!prereqs.ok)("a session deleted at a shell", () => {
     });
 
     it("has no row in the store and no note once the command has ended", async () => {
+        const { row_version } = await h.host.primaryStatus(
+            sessions.deleted,
+            h.env.workdir,
+            "session.status",
+        );
+        expect(row_version).toBeGreaterThan(0);
         deleteAtShell(sessions.deleted);
-        expect(notes()).toEqual([]);
+        expect(notesOf(sessions.deleted)).toEqual([]);
         expect(await rowsDeleted(sessions.deleted)).toBe(0);
         // The control: the same question finds the rows of a session that nobody has deleted.
         expect(await rowsDeleted(sessions.kept)).toBeGreaterThan(0);
@@ -102,7 +109,7 @@ describe.skipIf(!prereqs.ok)("a session deleted at a shell", () => {
         } finally {
             await h.host.resumeHost();
         }
-        const noted = notes().filter(({ sessionId }) => sessionId === sessions.unanswered);
+        const noted = notesOf(sessions.unanswered);
         expect(noted).toHaveLength(1);
         // OpenCode ends the plugin's instance behind the event that notes the deletion, so that end can wait for it.
         const disposal = log.split("\n").find((line) => line.includes("instance disposed"));

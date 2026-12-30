@@ -15,6 +15,7 @@ import { FrameType } from "./shared/host-client/protocol";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 import * as deletions from "./shared/session-deletions";
+import { withTimeout } from "./shared/with-timeout";
 import {
     disposeInstance,
     freshPluginServer,
@@ -354,11 +355,12 @@ describe("daemon transport teardown on instance disposal", () => {
             const sweep = spyOn(owner, "closeProcessHostClients").mockReturnValue(held.promise);
             try {
                 const { ending, staying } = await twoInstances();
-                await ending.dispose();
-                await staying.deleteSession("ses_gone");
+                await ending.deleteSession("ses_gone");
                 // The daemon has the opening of the route, whose answer the close waits for.
                 const open = await harness.nextRequest();
-                await staying.dispose();
+                await ending.dispose();
+                // The last one has no deletion of its own.
+                await withTimeout(staying.dispose(), 2_000, "the end waits for the close");
                 expect(sweep).toHaveBeenCalledTimes(1);
                 harness.openRoute(open);
             } finally {
