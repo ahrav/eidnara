@@ -1870,6 +1870,7 @@ async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
         memstore_incarnation: "",
         walk: Walk::PRODUCTION,
         before_dispute_for_test: None,
+        in_commit_for_test: None,
     };
     let named = || later_memory_citing(&kernel, &scope, &earlier, &[&claim]).unwrap();
     assert_eq!(named().as_ref(), Some(&later));
@@ -4700,6 +4701,7 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
             memstore_incarnation: &memstore_incarnation,
             walk: Walk::PRODUCTION,
             before_dispute_for_test: Some(&before_dispute),
+            in_commit_for_test: None,
         };
         let apply = |scope: &ApplyScope<'_>| {
             apply_proposal(
@@ -4816,6 +4818,10 @@ enum Fall {
     MarkedStaleAndArchived,
     /// The user edits the command that this message of session `s2` stores, and capture publishes it anew.
     CommandEdited(&'static str),
+    /// The stored bytes of the command's body are deleted, and its descriptor stays.
+    BodyDeleted,
+    /// The claim's descriptor alone is retired, inside the reviewer's own commit.
+    ClaimRetiredInCommit,
 }
 
 /// Runs the one review that `rig` has waiting, in `propose`, to `proposal`.
@@ -4841,7 +4847,7 @@ fn cited_first(rig: &Rig) -> String {
     selected.proposal.contradictions[0].evidence_id.clone()
 }
 
-/// Applies the one proposal of `rig` by hand in `mode`. The hook lays `fall` between the reviewer's question whether the cited references stand and its write. Returns the outcome, and the commits the call wrote behind the fall.
+/// Applies the one proposal of `rig` by hand in `mode`. The hook lays `fall` between the reviewer's question whether the cited references stand and its write. [`Fall::ClaimRetiredInCommit`] is laid behind every read that the reviewer makes ahead of its commit. Returns the outcome, and the commits the call wrote behind the fall.
 async fn applied_behind(
     rig: &Rig,
     mode: ReviewApply,
@@ -4855,6 +4861,15 @@ async fn applied_behind(
     let cited: Vec<String> = contradictions.map(|one| one.evidence_id.clone()).collect();
     let kernel = rig.handler.kernel.kernel_store().unwrap();
     let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let claim = match fall {
+        Fall::ClaimRetiredInCommit => Some(claim_of(rig, &stated(TYPED_LINE)).await.object_id),
+        _ => None,
+    };
+    let retire_the_claim = |envelope: &mut kernel::Envelope<'_>| {
+        if let Some(claim) = &claim {
+            envelope.retire_observation(claim).unwrap();
+        }
+    };
     let before = kernel.tip().unwrap();
     let left = AtomicI64::new(0);
     let lay = || {
@@ -4865,6 +4880,19 @@ async fn applied_behind(
             }
             if fall == Fall::MarkedStaleAndArchived {
                 log_archive(&kernel, project.digest(), "archived", 0);
+            }
+            if fall == Fall::BodyDeleted {
+                let digest = format!("{:x}", Sha256::digest(COMMAND_BODY.as_bytes()));
+                let request = kernel::ArtifactDeletionRequest {
+                    intent: kernel_route_fixtures::intent("delete the body"),
+                    identity: kernel::ArtifactDeletionIdentity::Digest(digest),
+                    kind: kernel::ArtifactDeletionKind::Delete,
+                    operator_id: None,
+                    target_locator: None,
+                    reason: None,
+                    deleted_at: crate::now_ms(),
+                };
+                kernel.delete_artifact(request).unwrap();
             }
             if let Fall::CommandEdited(id) = fall {
                 let at_ms = SAID_AT_MS + 200_000;
@@ -4885,12 +4913,18 @@ async fn applied_behind(
         memstore_incarnation: &memstore_incarnation,
         walk: Walk::PRODUCTION,
         before_dispute_for_test: Some(&lay),
+        in_commit_for_test: Some(&retire_the_claim),
     };
     let now = crate::now_ms();
     let applied = apply_proposal(&kernel, &rig.store, &scope, &job, mode, Some(&cited), now);
     let left = left.load(Ordering::Relaxed);
     assert!(left >= before, "the hook ran: {applied:?}");
-    assert_eq!(left > before, fall != Fall::Nothing, "a fall is a commit");
+    let commits = !matches!(fall, Fall::Nothing | Fall::ClaimRetiredInCommit);
+    assert_eq!(
+        left > before,
+        commits,
+        "a fall ahead of the commit is a commit"
+    );
     (applied, kernel.tip().unwrap() - left)
 }
 
@@ -4901,14 +4935,19 @@ async fn contested_in_the_block(rig: &Rig, quote: &str) -> Option<bool> {
     line.map(|line| line.contains("; contested "))
 }
 
-/// Applies `proposal` in `mode` behind a stale mark and behind an edited command, each in a rig of its own: the outcome is `expected`, with `commits` behind the fall, the review hold has ended, and the older memory stands in the next session's block with no contest.
+/// Applies `proposal` in `mode` behind each fall of a statement's ground, each in a rig of its own: the outcome is `expected`, with `commits` behind the fall, the review hold has ended, and the older memory stands in the next session's block with no contest.
 async fn a_fall_changes_nothing(
     proposal: &str,
     mode: ReviewApply,
     expected: crate::memory_reviewer::review_cycle::Applied,
     commits: i64,
 ) {
-    for fall in [Fall::MarkedStale, Fall::CommandEdited("cmd-1")] {
+    for fall in [
+        Fall::MarkedStale,
+        Fall::CommandEdited("cmd-1"),
+        Fall::BodyDeleted,
+        Fall::ClaimRetiredInCommit,
+    ] {
         let rig = proposed_on_a_claim(proposal).await;
         let (applied, behind) = applied_behind(&rig, mode, fall).await;
         let block = contested_in_the_block(&rig, THURSDAY).await;
@@ -4920,7 +4959,7 @@ async fn a_fall_changes_nothing(
     }
 }
 
-/// A later statement that the user marks stale, or whose command she edits, between the reviewer's question and its write disputes nothing: the write answers `Dropped` and leaves no commit, the review hold ends, and the older memory stays in the next session's block. Rejects a write that acts on the answer read ahead of it. In a project archived in the same window the write is refused and its hold stays, which rejects the question asked ahead of the archive's refusal.
+/// A later statement that the user marks stale, or whose command she edits, between the reviewer's question and its write disputes nothing: the write answers `Dropped` and leaves no commit, the review hold ends, and the older memory stays in the next session's block. Rejects a write that acts on the answer read ahead of it, also one read just ahead of its commit, by the claim that is retired inside it. In a project archived in the same window the write is refused and its hold stays, which rejects the question asked ahead of the archive's refusal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_statement_that_falls_between_the_check_and_the_write_disputes_nothing() {
     use crate::memory_reviewer::review_cycle::Applied;

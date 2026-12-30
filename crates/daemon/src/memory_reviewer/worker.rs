@@ -1103,6 +1103,8 @@ impl Worker {
                                             walk,
                                             #[cfg(test)]
                                             before_dispute_for_test: None,
+                                            #[cfg(test)]
+                                            in_commit_for_test: None,
                                         },
                                         &job.causal_identity,
                                         mode,

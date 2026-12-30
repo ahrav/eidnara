@@ -1557,6 +1557,9 @@ pub struct ApplyScope<'a> {
     /// Installs a user's change after the validated proposal, citation and target reads and ahead of every write that changes a memory.
     #[cfg(test)]
     pub(crate) before_dispute_for_test: Option<&'a (dyn Fn() + Sync)>,
+    /// Changes a row inside the commit of a dispute or a contest, ahead of its question whether the ground holds.
+    #[cfg(test)]
+    pub(crate) in_commit_for_test: Option<&'a (dyn Fn(&mut kernel::Envelope<'_>) + Sync)>,
 }
 
 /// The contradictions of a change proposal that pass the action rule: the model states `low` uncertainty, and the contradiction cites one of `later`, the later references that count as evidence in a review stage 1 flagged, a later statement's claim among them where the selection linked one. `later` is `None` for a review stage 1 did not flag. The memory's own source, another memory the run found and a project file the run read are none of them, so a proposal that cites only those changes nothing.
@@ -1960,6 +1963,10 @@ fn contest_with_later_statement(
     let project = crate::kernel_routes::ProjectBinding::new(scope.project_root);
     // The commit's result is the id of the row that now carries the contest, or empty when the statement kept its row.
     let committed = kernel.commit(intent, |envelope| {
+        #[cfg(test)]
+        if let Some(in_commit) = scope.in_commit_for_test {
+            in_commit(envelope);
+        }
         // A later memory named through a message no claim cites has no ground among them.
         for (_, ground) in citations {
             if ground.statement.as_ref() == Some(&later) && !holds_in(ground, envelope)? {
@@ -2006,6 +2013,10 @@ fn dispute(
     let (mut fallen, mut keeps_mark) = (false, false);
     let committed = kernel.commit(intent, |envelope| {
         archive::refuse_write(envelope, scope.project_digest, KernelError::Busy)?;
+        #[cfg(test)]
+        if let Some(in_commit) = scope.in_commit_for_test {
+            in_commit(envelope);
+        }
         fallen = !holds_in(ground, envelope)?;
         if fallen {
             return Err(KernelError::AdmissionPolicy);
