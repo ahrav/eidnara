@@ -95,10 +95,6 @@ fn names(directory: &Path) -> Vec<String> {
 /// that says that nothing was written where a whole copy of the memories remains.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_export_that_cannot_take_its_file_back_says_so() {
-    assert!(
-        !rustix::process::geteuid().is_root(),
-        "the modes below stop no act of root's"
-    );
     let state = tempfile::tempdir().expect("a state root");
     let root = root_of(&state);
     let daemon = start(&root);
@@ -126,6 +122,11 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     });
     assert_eq!(said.await, Err(remains.to_owned()));
     assert_eq!(std::fs::read(&replaced.to).unwrap(), b"theirs");
+    if rustix::process::geteuid().is_root() {
+        eprintln!("the modes below stop no act of root's, so the cases behind them are left out");
+        daemon.shutdown();
+        return;
+    }
     let held = export("held");
     let said = held.send(&config, |_| {
         mode(0o500);

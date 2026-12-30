@@ -1495,14 +1495,15 @@ archive and the export `--directory` with the project's root, which then names t
 build writes the file; the command that reads one into another data root is not in it yet. Name a place on a file
 system that has hard links, which FAT and exFAT have not, and carry the file from there. The file holds each memory
 that it carries under its key with every revision, the retired ones and the earlier texts among them. It holds no
-memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories and
-their keys it names no person; a memory that is kept for one person, or that was written under a person's name,
-carries a digest of that name, by which someone who guesses the name can confirm it. The command leaves out, and
-counts in its line, each memory that a read hides, that is marked as stale or disputed, by you, by an agent or by
-Eidnara, or that an earlier version's rules admitted, whose text was erased, that was merged into another, that an
-accepted proposal of Eidnara's review made or revised, or that records a command that failed. A sentence of yours
-that the review recorded is your memory and stands in the file. Keep the file as you keep the data root: it holds the
-memories' text as this build gives it out. An erase or a delete does not reach this file.
+memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories, their
+keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is kept
+for one person, or that was written under a person's name, carries a digest of that name, by which someone who guesses
+the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is marked
+as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text was
+erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records a
+command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Keep the file
+as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
+this file.
 
 ## Configuration
 
