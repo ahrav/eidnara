@@ -17931,8 +17931,10 @@ mod tests {
             for id in &ids {
                 hold(&mut state, member, id);
             }
+            // One memory can wait in two members, each for its own notice.
+            hold(&mut state, "rejected_repeats", &ids[64]);
             assert_eq!(state.held_ids_for_test(member), ids[1..]);
-            assert_eq!(state.held_repeats_for_test(), ["waits"]);
+            assert_eq!(state.held_repeats_for_test(), ["waits", ids[64].as_str()]);
         }
     }
 
