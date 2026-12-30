@@ -608,7 +608,7 @@ async function executeMemoryList(
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
-        memoryNotice: deps.memoryNotice,
+        memoryNotice: deps.offersCapture?.(sessionId) === false ? undefined : deps.memoryNotice,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };

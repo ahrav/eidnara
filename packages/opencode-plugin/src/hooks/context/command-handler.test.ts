@@ -1952,6 +1952,21 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("names no missing model in the list of a session whose capture this instance keeps off", async () => {
+            const notice = "Memory extraction waits for a summarizer model.";
+            const { run } = setup(undefined, {
+                kernelClient: kernelResolver(new FakeKernel()),
+                namedProjectRoot: async () => "/repo/project",
+                memoryNotice: notice,
+                offersCapture: (sessionId) => sessionId === "ses-offers",
+            });
+            for (const session of ["ses-offers", "ses-held"]) {
+                const listed = await answerOf(run(COMMAND, session, "list"));
+                expect(listed).toContain("/repo/project has no memory to list.");
+                expect(listed.includes(notice)).toBe(session === "ses-offers");
+            }
+        });
+
         it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
             const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
             const asked: unknown[] = [];
