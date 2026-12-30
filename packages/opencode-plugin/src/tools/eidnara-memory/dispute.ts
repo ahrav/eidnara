@@ -30,9 +30,9 @@ function isDisputeEvent(value: unknown): value is (typeof EIDNARA_MEMORY_DISPUTE
     return (EIDNARA_MEMORY_DISPUTE_EVENTS as readonly unknown[]).includes(value);
 }
 
-/** What a dispute adds to an answer whose text says that nothing was written, where its preview read no receipt: the mark of an earlier delivery can stand. A read shows no `mark_disputed`, since the memories that a tool wrote are labeled without one, and it lists a contradicted memory as missing. */
+/** What a dispute adds to an answer whose text says that nothing was written, where its preview read no receipt: the mark of an earlier delivery can stand. A read names no `mark_disputed`: a memory with that mark is labeled, as one that a tool wrote is without it. A contradicted memory is listed as missing. */
 function earlierMarkText({ event }: EidnaraMemoryArgs, objectId: string): string {
-    const unseen = event === "contradict" ? "A" : "No read shows that mark, and a";
+    const unseen = event === "contradict" ? "A" : "No read names that mark, and a";
     return ` An earlier delivery of this call may have put its mark on \`${objectId}\`. ${unseen} dispute sent as a new call is recorded a second time.`;
 }
 
