@@ -46,6 +46,8 @@ open and first turn, and the product's calls and tokens behind turns of history.
 whose connection lives a few milliseconds (Pi opens one for each request, and so does a harness that the daemon
 starts), and it holds each new connection for the read of `/proc/net/tcp`, about 8 ms on the seat's host. Without the
 flag the worker looks about 10 ms later and the call is not held. The runs behind the seat's tables (`r1` to `r3`,
-`p1` to `p3`) were made without it; the runs that name senders in Pi and in a session that folds (`p4`, `f1` to `f5`,
-`n1`, `y1`, `y2`) were made with it and are read for senders, counts, tokens and processor time, not for latency.
+`p1` to `p3`) and the runs without a meter (`b1`, `b2`, `q1`, `q2`) were made without it. Every later run was made
+with the look at the accept, before the flag stood: in Pi `p4`, `s1`, `i1`, `y1`, `y2`, `f1` to `f5` and `n1`, which
+are read for senders, counts, tokens, bytes and processor time and not for latency; in OpenCode `x1`, `x2` and `g1`
+to `g3`, where a session keeps one connection and the hold falls once a session.
 In Pi alone it moved `latency` p50 from 6 to 14 ms and the harness's processor time from 0.85 to 1.05 s.
