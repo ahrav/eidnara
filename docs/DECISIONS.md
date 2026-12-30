@@ -1188,9 +1188,10 @@ repository.
   that wait in the queue when the user changes their key go out under the new one. The keys are compared when a session
   opens, for the models named then. So what was kept until the configuration names a model of another provider, or turns
   the review on, can go to it under the key of any session of the project. A memory that such a session creates by its
-  tool is the project's, and a review may read it. The rule goes by the keys that a session has while it is open:
-  resumed with the daemon's keys, it offers its earlier messages again and they are learned from, as the harness then
-  sends the conversation under those keys itself.
+  tool is the project's, and a review may read it, unless the session names a person and the call leaves `forProject`
+  out, when it is that person's. The rule goes by the keys that a session has while it is open: resumed with the
+  daemon's keys, it offers its earlier messages again and they are learned from, as the harness then sends the
+  conversation under those keys itself.
 - Evidence: `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, and there
   `a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later` and
@@ -1668,7 +1669,10 @@ repository.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
-  window. Where the daemon has
+  window. The daemon keeps the same rule for its own wait of three seconds at a full window: the request that starts a
+  summary run or first meets it waits, and no later request of the session waits for that run; a new run is waited for
+  once again. Where the wait for an earlier run has used up the three seconds, a request that then starts a run does not
+  wait for it, and the next request does. Where the daemon has
   named a fold of the session and the two requests cannot be compared, the text of the whole request counts, by the
   measure of D84. That is so behind a return to another branch, where the summaries that an edit took away are gone and
   the messages stand in the request themselves, all of them where no summary is left, and behind a start.

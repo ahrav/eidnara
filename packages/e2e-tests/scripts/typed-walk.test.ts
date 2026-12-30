@@ -20,6 +20,7 @@ import {
     CELLS,
     type Cell,
     extraction,
+    hostTask,
     type Memory,
     makePlace,
     nameOf,
@@ -47,6 +48,10 @@ interface Fault {
     block?: (stored: string[], session: number) => string[];
     /** What the tool mode reads, in place of what is stored. */
     tools?: (stored: Memory[]) => Memory[];
+    /** What the host's task prints once it goes on, in place of what is stored. */
+    task?: { told?: string; content?: Memory };
+    /** The script of the first start of the host's task, in place of one that waits at the half-way line. */
+    taskBegins?: string;
     /** The request's body, in place of the usual one. */
     body?: (block: string) => { system: string; messages: string };
 }
@@ -59,6 +64,13 @@ interface Left {
 
 const blockOf = (rules: readonly string[]): string =>
     `<project-memory>\n<PROJECT_RULES>\n${rules.map((rule, at) => `m${at}: ${rule}`).join("\n")}\n</PROJECT_RULES>\n</project-memory>`;
+
+/** A host's task that a shell runs in the example's place, by the walk's own reader of it. */
+const shell = (script: string, ...args: string[]) =>
+    hostTask("sh", ["-c", script, ...args], { PATH: process.env.PATH });
+/** Says the half-way line and waits for the end of its input, as the example does. */
+const HALF_WAY = "echo 'resumed_task: half way; the state is in `task.json`' >&2; exec cat";
+const NOTHING_FOUND = "echo 'resumed_task: the Find named no result' >&2; exit 1";
 
 /**
  * The cell's world with a list of rules in place of the store. What is typed is read by the script's own extractor, and
@@ -82,6 +94,7 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
     let isOpen = false;
     let hasTurn = false;
     let isHeld = false;
+    let used: string | undefined;
     const list = () =>
         place === "below" && harness === "OpenCode" ? lists.folder : lists.checkout;
     /** Reads the oldest message that waits in the open session's harness. */
@@ -184,6 +197,22 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
             const memories = found.map((summary) => ({ summary, rationale: "" }));
             return fault.tools?.(memories) ?? memories;
         },
+        task: {
+            begin() {
+                refuseOpenSession();
+                acts.push("the task begins");
+                [used] = lists.checkout;
+                return shell(fault.taskBegins ?? (used ? HALF_WAY : NOTHING_FOUND)).begin();
+            },
+            resume() {
+                refuseOpenSession();
+                acts.push(`the task goes on, on daemon ${daemon}`);
+                const [summary = ""] = lists.checkout;
+                const told = summary === used ? "content" : "changed";
+                const printed = { told, content: { summary, rationale: "" }, ...fault.task };
+                return shell('printf "%s\\n" "$0"', JSON.stringify(printed)).resume();
+            },
+        },
         async close() {
             closed.push({ record, acts });
             if (fault.closes) throw new Error(fault.closes);
@@ -202,6 +231,9 @@ async function run(cells: readonly Cell[], fault: Fault = {}) {
             return scripted(cell, cell === cells[0] ? fault : {}, closed);
         };
         const status = await runCells(cells, open, (line) => lines.push(line));
+        expect(lines.shift()).toBe(
+            "The host's task is the example `resumed_task`; it stands in the place of another system's host.",
+        );
         return { status, lines, closed };
     } finally {
         errors.mockRestore();
@@ -217,7 +249,9 @@ const LATE = {
 } as const;
 const EARLY = CELLS.filter(({ endsEarly }) => endsEarly).map((cell) => ({ ...cell, limit: LATE }));
 const decision = shownAs(DECISION);
-const RETRIEVED = "the decision, then the correction, and the correction by the tool mode's Read";
+const TASK = "the correction by the host's task, told `changed`";
+const RETRIEVED = `the decision, then the correction, and the correction by the tool mode's Read, and ${TASK}`;
+const PASSED = "retrieved, retrieved, and used by the host's task, resumed and told `changed`";
 
 describe("the typed walk", () => {
     it("has ten cells, prints a line for each and one with the counts, and ends with 0 in a sound world", async () => {
@@ -226,12 +260,12 @@ describe("the typed walk", () => {
         const own = "known limit: below a checkout's root OpenCode keeps another project";
         const late = "known limit, ticket #1678: a statement read late replaced the correction";
         expect(lines).toEqual([
-            "Pi first, at a checkout's root: retrieved, retrieved",
-            "OpenCode first, at a checkout's root: retrieved, retrieved",
-            "Pi first, in a directory with no repository: retrieved, retrieved",
-            "OpenCode first, in a directory with no repository: retrieved, retrieved",
-            "Pi first, in a directory with no repository, through a link: retrieved, retrieved",
-            "OpenCode first, in a directory with no repository, through a link: retrieved, retrieved",
+            `Pi first, at a checkout's root: ${PASSED}`,
+            `OpenCode first, at a checkout's root: ${PASSED}`,
+            `Pi first, in a directory with no repository: ${PASSED}`,
+            `OpenCode first, in a directory with no repository: ${PASSED}`,
+            `Pi first, in a directory with no repository, through a link: ${PASSED}`,
+            `OpenCode first, in a directory with no repository, through a link: ${PASSED}`,
             `Pi first, two levels below a checkout's root: ${own}`,
             `OpenCode first, two levels below a checkout's root: ${own}`,
             `Pi first, at a checkout's root, the first session ends early: ${late}`,
@@ -244,10 +278,15 @@ describe("the typed walk", () => {
         const ask = "What is left to do here?";
         const change = "Name every temporary file with the prefix kw83.";
         expect(first).toEqual([
-            ...["Pi on daemon 1", DECISION.typed, "end"],
+            ...["Pi on daemon 1", DECISION.typed, "end", "the task begins"],
             ...["OpenCode on daemon 2", ask, change, "end"],
-            ...["Pi on daemon 3", ask, "read", "end"],
+            ...["Pi on daemon 3", ask, "read", "end", "the task goes on, on daemon 3"],
         ]);
+        // A cell with a known limit runs no task.
+        const tasks = closed.map(
+            ({ acts }) => acts.filter((act) => act.includes("the task")).length,
+        );
+        expect(tasks).toEqual([2, 2, 2, 2, 2, 2, 0, 0, 0, 0]);
     });
 
     it.each<[string, Fault, string]>([
@@ -312,14 +351,97 @@ describe("the typed walk", () => {
         ],
     ])("fails and names the cell where %s", async (_name, fault, read) => {
         const { status, lines, closed } = await run([PI_FIRST, OPENCODE_FIRST], fault);
-        const end = "by the tool mode's Read";
+        const end = `by the tool mode's Read, and ${TASK}`;
         expect(lines).toEqual([
             `Pi first, at a checkout's root: expected the decision, then the correction, and the correction ${end}; read ${read} ${end}`,
-            "OpenCode first, at a checkout's root: retrieved, retrieved",
+            `OpenCode first, at a checkout's root: ${PASSED}`,
             "1 cells as expected, 0 of them known limits",
         ]);
         expect(status).toBe(1);
         expect(closed).toHaveLength(2);
+    });
+
+    const old: Memory = { summary: decision, rationale: "" };
+    it.each<[string, Fault, string]>([
+        [
+            "prints the old value",
+            { task: { content: old } },
+            RETRIEVED.replace(TASK, "the decision by the host's task, told `changed`"),
+        ],
+        [
+            "is told that the record is as it was",
+            { task: { told: "content" } },
+            RETRIEVED.replace(TASK, "the correction by the host's task, told `content`"),
+        ],
+        [
+            "ends with no half-way line",
+            { taskBegins: NOTHING_FOUND },
+            "the host's task ended with no half-way line",
+        ],
+        [
+            "ends by itself at its half-way line",
+            { taskBegins: `trap '' TERM; ${HALF_WAY.replace("exec cat", "exit 0")}` },
+            "the host's task ended by itself half way",
+        ],
+    ])("fails a cell whose host's task %s", async (_name, fault, read) => {
+        const { status, lines, closed } = await run([PI_FIRST, OPENCODE_FIRST], fault);
+        expect(lines).toEqual([
+            `Pi first, at a checkout's root: expected ${RETRIEVED}; read ${read}`,
+            `OpenCode first, at a checkout's root: ${PASSED}`,
+            "1 cells as expected, 0 of them known limits",
+        ]);
+        expect(status).toBe(1);
+        expect(closed).toHaveLength(2);
+    });
+
+    it("runs no task in a cell with a known limit, whatever its row without the limit states", async () => {
+        const shows = ["nothing", "the correction", "the correction"] as const;
+        const marked = { ...PI_FIRST, limit: { clause: "a fault", shows } };
+        const block: Fault["block"] = (rules, session) => (session === 2 ? [] : rules);
+        const { status, closed } = await run([marked], { block });
+        expect(status).toBe(0);
+        expect(closed[0]?.acts.filter((act) => act.includes("the task"))).toEqual([]);
+    });
+
+    it("starts no task behind a stop, and waits for no output that has no end or that a stray process holds open", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "walk-task-"));
+        const pid = join(dir, "pid");
+        try {
+            const env = { PATH: process.env.PATH };
+            const marks = hostTask("touch", [pid], env, { stop: AbortSignal.abort() });
+            await expect(marks.begin()).rejects.toThrow();
+            await expect(marks.resume()).rejects.toThrow();
+            expect(existsSync(pid)).toBe(false);
+            const script = 'echo "{}"; tail -f /dev/null & echo $! > "$0"';
+            const strays = hostTask("sh", ["-c", script, pid], env, { drainMs: 50 });
+            for (const start of [strays.begin, strays.resume]) {
+                await expect(start()).rejects.toThrow();
+                process.kill(Number(readFileSync(pid, "utf8")));
+            }
+            const endless = hostTask("sh", ["-c", "yes >&2 & exec yes"], env);
+            await expect(endless.begin()).rejects.toThrow("no half-way line");
+            await expect(endless.resume()).rejects.toThrow("the host's task ended with");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("stops the host's task at its half-way line, and takes no answer of a start that failed", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "walk-task-"));
+        try {
+            const pid = join(dir, "it's a pid");
+            await shell(`echo $$ > "$0"; ${HALF_WAY}`, pid).begin();
+            const task = Number(readFileSync(pid, "utf8"));
+            expect(() => process.kill(task, 0)).toThrow("ESRCH");
+            const printed = JSON.stringify({ told: "changed", content: old });
+            expect(await shell('printf "%s" "$0"', printed).resume()).toEqual(JSON.parse(printed));
+            const failed = shell('printf "%s" "$0"; exit 1', printed).resume();
+            await expect(failed).rejects.toThrow("the host's task ended with 1");
+            const refused = shell("echo 'resumed_task: why' >&2; exit 1").begin();
+            await expect(refused).rejects.toThrow("no half-way line\nresumed_task: why");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it.each([1, 2])("fails a cell whose daemon runs on through restart %i", async (keepsAt) => {
@@ -338,7 +460,7 @@ describe("the typed walk", () => {
         const said = fault.keepsAt ? "the daemon was not restarted" : RETRIEVED;
         expect(lines).toEqual([
             `Pi first, at a checkout's root: expected ${RETRIEVED}; read ${said}`,
-            "OpenCode first, at a checkout's root: retrieved, retrieved",
+            `OpenCode first, at a checkout's root: ${PASSED}`,
             "1 cells as expected, 0 of them known limits",
         ]);
         expect(status).toBe(1);

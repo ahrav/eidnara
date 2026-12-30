@@ -2806,6 +2806,19 @@ async fn drained(handler: &Handler, channel: u16, session: &str) -> (String, Val
     drained_by(handler, channel, session, json!({})).await
 }
 
+/// The whole answer of a call for work of `session`, with the members of `more` in the request.
+async fn end_of_drain(handler: &Handler, channel: u16, session: &str, more: Value) -> Value {
+    let mut next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
+    next.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    body(
+        handler
+            .handle_native_capture_next(test_route(channel), &next)
+            .await,
+    )
+}
+
 /// [`drained`] with the members of `more` in the request.
 async fn drained_by(
     handler: &Handler,
@@ -2813,15 +2826,7 @@ async fn drained_by(
     session: &str,
     more: Value,
 ) -> (String, Value) {
-    let mut next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
-    next.as_object_mut()
-        .unwrap()
-        .extend(more.as_object().unwrap().clone());
-    let answer = body(
-        handler
-            .handle_native_capture_next(test_route(channel), &next)
-            .await,
-    );
+    let answer = end_of_drain(handler, channel, session, more).await;
     let starts = &answer["rejected_repeat_starts"];
     let is_absent = |member: &str| answer.get(member).is_none();
     assert!(answer["rejected_repeats"].is_array() || is_absent("rejected_repeats"));
@@ -3489,6 +3494,1280 @@ async fn a_repeat_committed_by_a_later_drain_is_told_where_it_was_said() {
                 ready(json!({first.as_str(): FRIDAYS}))
             );
         }
+    }
+}
+
+/// A project with a session `says` on channel 32 and a session `works` on channel 33.
+async fn two_sessions() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    let rig = delivery_handler(capture_config()).await;
+    bind(&rig.0, 32, &rig.3, "says", capture_config());
+    bind(&rig.0, 33, &rig.3, "works", capture_config());
+    rig
+}
+
+/// Has `text` said in `says` and extracted by the drain of `works`, as `quote` that replaces the stored `targets`.
+async fn correct(
+    handler: &Handler,
+    id: &str,
+    text: &str,
+    (quote, targets): (&str, &[&str]),
+) -> String {
+    let messages = [(id, "user", text)];
+    let job = enqueue(handler, 32, "says", &messages).await.remove(0);
+    extract_correction(handler, &messages, (quote, targets)).await;
+    job
+}
+
+async fn extract_correction(
+    handler: &Handler,
+    messages: &[(&str, &str, &str)],
+    (quote, targets): (&str, &[&str]),
+) {
+    drain(handler, 33, "works", messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, targets),
+            ..classed(quote, "lasting")
+        }]
+    })
+    .await;
+}
+
+/// `replaced` and `not_replaced` of the answer that ends a drain of `session`, null where it has none.
+async fn corrected(handler: &Handler, channel: u16, session: &str) -> [Value; 2] {
+    corrected_by(handler, channel, session, json!({})).await
+}
+
+/// [`corrected`] with the members of `more` in the request.
+async fn corrected_by(handler: &Handler, channel: u16, session: &str, more: Value) -> [Value; 2] {
+    let answer = end_of_drain(handler, channel, session, more).await;
+    assert_eq!(answer["state"], "ready", "{answer}");
+    members_of(&answer)
+}
+
+fn members_of(answer: &Value) -> [Value; 2] {
+    ["replaced", "not_replaced"].map(|member| {
+        let told = answer.get(member);
+        // A member that would be empty is absent.
+        assert!(
+            told.is_none_or(|ids| ids.as_array().is_some_and(|ids| !ids.is_empty())),
+            "{answer}"
+        );
+        told.cloned().unwrap_or_default()
+    })
+}
+
+const UNTOLD: [Value; 2] = [Value::Null, Value::Null];
+/// [`TUESDAY`] in a list below a line that opens it, and as a list of one line.
+const LISTED: &str = "Notes for the release:\n\n- We moved the release cut from Thursday to Tuesday.\n- Logs rotate every night.";
+const AT_FIVE: &str = "We moved the release cut from Thursday to 5 p.m.";
+const LISTED_ALONE: &str = "- We moved the release cut from Thursday to Tuesday.";
+
+/// The session where a correction was said is told once of each memory that it replaced, by the id of that memory: of
+/// the statement it supersedes, of a further one that it retires, of a note that capture did not write, of a rule that
+/// the extractor took a new rule to correct, and of one whose new value was masked. The session that did the work is
+/// told nothing, and neither is one with the same id in another project, in the other harness or of a principal. An id
+/// of the new statement in the member, or an id for the first target alone, would fail here.
+#[tokio::test]
+async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    let tests = "Run the unit tests before every commit.";
+    let prefix = "Use the prefix kv42 in the title of each commit.";
+    let vault = "Read the staging password from the vault.";
+    let masked = "For staging, <REDACTED:password> is the new password.";
+    for (stored, is_note, quote) in [
+        (&[THURSDAY][..], false, TUESDAY),
+        (&[THURSDAY, echo], false, TUESDAY),
+        (&[THURSDAY], true, TUESDAY),
+        (&[tests], false, prefix),
+        (&[vault], false, masked),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let mut ids = Vec::new();
+        for (at, text) in stored.iter().enumerate() {
+            let role = if *text == echo { "assistant" } else { "user" };
+            if is_note {
+                write_agent_note(&handler, &project, text).await;
+            } else {
+                let messages = [(["m1", "m2"][at], role, *text)];
+                capture(&handler, FIRST, "s1", &messages, |text, _| vec![fact(text)]).await;
+            }
+            let rows = memory_rows(&handler, &project);
+            let row = rows.iter().find(|row| row.1.contains(text)).unwrap();
+            ids.push(row.0.clone());
+        }
+        correct(&handler, "correction", quote, (quote, stored)).await;
+        let summaries: Vec<_> = memory_rows(&handler, &project)
+            .into_iter()
+            .map(|row| row.1)
+            .collect();
+        assert_eq!(summaries, [stated(quote)], "{stored:?}");
+
+        assert_eq!(corrected(&handler, 33, "works").await, UNTOLD, "{stored:?}");
+        let elsewhere = tempfile::tempdir().unwrap();
+        bind(&handler, 34, elsewhere.path(), "says", capture_config());
+        for (channel, harness, principal) in [(35, "opencode", None), (36, "pi", Some("alice"))] {
+            let binding = SessionBinding {
+                config: capture_config(),
+                principal: principal.map(str::to_owned),
+                ..binding_with_harness(project.to_str().unwrap(), harness, "says")
+            };
+            handler.bind_route(test_route(channel), binding);
+        }
+        for channel in [34, 35, 36] {
+            assert_eq!(corrected(&handler, channel, "says").await, UNTOLD);
+        }
+        let told = corrected(&handler, 32, "says").await;
+        assert_eq!(told, [json!(ids), Value::Null], "{stored:?}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{stored:?}");
+    }
+}
+
+/// A correction whose approval the Kernel refused leaves the rule in the block, contested by its words. The contest
+/// writes the rule again under an id of its own, and that id is the one the session is told, since the id that the
+/// correction named stands nowhere any more. The block prints it, and a mark under it is taken.
+#[tokio::test]
+async fn a_correction_whose_approval_is_refused_is_told_by_the_rule_that_stands() {
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let messages = [("m2", "user", TUESDAY)];
+    let jobs = enqueue(&handler, 32, "says", &messages).await;
+    fill_statement_lineage(&handler, &project, &jobs[0]);
+    extract_correction(&handler, &messages, (TUESDAY, &[THURSDAY])).await;
+
+    let stands = memory_id(&handler, &project, &stated(THURSDAY));
+    assert_ne!(stands, first);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(line.starts_with(&format!("{stands} (stated ")), "{block}");
+    assert_eq!(corrected(&handler, 33, "works").await, UNTOLD);
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [Value::Null, json!([stands])]
+    );
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    let marked = mark(&handler, &project, &stands, "mark_stale").await;
+    assert_eq!(marked, ("active".to_owned(), "stale".to_owned(), false));
+}
+
+/// A correction in a statement without standing is stored for search and replaces nothing: an item of a list, also of
+/// one line, ahead of another item or of a question on its line, a quoted line, and a fragment of a long message. The parse drops its link, and
+/// the session is told of the rule that still stands in the block. A member for what the commit decides alone would
+/// tell nothing here.
+#[tokio::test]
+async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() {
+    let fragment = format!("{}:0", "b".repeat(64));
+    let first_of_two = format!("{LISTED_ALONE}\n- Logs rotate every night.");
+    let quoted = format!("> {TUESDAY}");
+    let asks_too = format!("{LISTED_ALONE} Can you update the calendar?");
+    let open_end = format!(
+        "{}\n- Can you update the calendar?",
+        LISTED_ALONE.trim_end_matches('.')
+    );
+    // The same words stand once more as a question.
+    let asked = format!("{}?", TUESDAY.trim_end_matches('.'));
+    let asked_again = format!("{LISTED_ALONE}\n- {asked}");
+    let asked_before = format!("- {asked}\n{LISTED_ALONE}");
+    let in_bold = format!("- **{TUESDAY}** Can you update the calendar?");
+    let paragraph_behind = format!(
+        "{}\n\ncan you update the calendar?",
+        LISTED_ALONE.trim_end_matches('.')
+    );
+    let line_behind = format!(
+        "{}\nCan you update the calendar?",
+        LISTED_ALONE.trim_end_matches('.')
+    );
+    let at_five = format!("- {AT_FIVE} Can you update the calendar?");
+    let unspaced = format!("- {}\u{3002}OK\u{ff1f}", TUESDAY.trim_end_matches('.'));
+    for (id, text) in [
+        ("m2", LISTED),
+        ("m2", LISTED_ALONE),
+        ("m2", &first_of_two),
+        ("m2", &quoted),
+        ("m2", &asks_too),
+        ("m2", &open_end),
+        ("m2", &asked_again),
+        ("m2", &asked_before),
+        ("m2", &in_bold),
+        ("m2", &unspaced),
+        ("m2", &paragraph_behind),
+        ("m2", &line_behind),
+        ("m2", &at_five),
+        (&fragment, TUESDAY),
+    ] {
+        let bold = format!("**{TUESDAY}**");
+        let quotes = [&bold, AT_FIVE, TUESDAY, TUESDAY.trim_end_matches('.')];
+        let quote = quotes.into_iter().find(|it| text.contains(it)).unwrap();
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, id, text, (quote, &[THURSDAY])).await;
+
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        assert!(
+            block.contains(&stated(THURSDAY)) && !block.contains(quote),
+            "{text}: {block}"
+        );
+        let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        found.sort();
+        let mut kept = [
+            (stated(THURSDAY), "visible".to_owned()),
+            (stated(quote), "labeled".to_owned()),
+        ];
+        kept.sort();
+        assert_eq!(found, kept, "{text}");
+        assert_eq!(corrected(&handler, 33, "works").await, UNTOLD, "{text}");
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            [Value::Null, json!([first])],
+            "{text}"
+        );
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{text}");
+    }
+}
+
+/// The further target of a correction in a list is told beside the first one. The item can be stored under a longer
+/// quotation than the one that named them, here with its full stop.
+#[tokio::test]
+async fn a_listed_correction_is_told_by_each_rule_it_named() {
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let stored = [("m1", "user", THURSDAY), ("m2", "user", echo)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let rows = memory_rows(&handler, &project);
+    let id = |text: &str| {
+        rows.iter()
+            .find(|row| row.1.ends_with(text))
+            .unwrap()
+            .0
+            .clone()
+    };
+    let messages = [("m3", "user", LISTED)];
+    enqueue(&handler, 32, "says", &messages).await;
+    drain(&handler, 33, "works", &messages, |_, existing| {
+        let cut = TUESDAY.trim_end_matches('.');
+        let corrects = Extracted {
+            replaces: ids_of(existing, &[THURSDAY, echo]),
+            ..classed(cut, "lasting")
+        };
+        vec![corrects, classed(TUESDAY, "lasting")]
+    })
+    .await;
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [Value::Null, json!([id(THURSDAY), id(echo)])]
+    );
+}
+
+/// An item that is stored nowhere, since the store holds its words, corrects nothing, and neither does one that is kept
+/// out, since the user rejected its words. Another memory of the same message that is stored does not stand for it, also
+/// where it holds the words of the item.
+#[tokio::test]
+async fn an_item_that_is_not_kept_is_told_of_no_rule() {
+    let nightly = "Logs rotate every night.";
+    let around = format!("{TUESDAY}\n- {nightly}");
+    let neighbors = [nightly, &around];
+    for (is_rejected, neighbor) in [false, true]
+        .into_iter()
+        .flat_map(|is_rejected| neighbors.map(|neighbor| (is_rejected, neighbor)))
+    {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let held = say_whole(&handler, (FIRST, "s1"), "m0", TUESDAY).await;
+        if is_rejected {
+            mark(&handler, &project, &held, "explicit_reject").await;
+        }
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let messages = [("m2", "user", LISTED)];
+        enqueue(&handler, 32, "says", &messages).await;
+        drain(&handler, 33, "works", &messages, |_, existing| {
+            let target = offered_id(existing, &stated(THURSDAY), None);
+            vec![replacing(TUESDAY, &target), classed(neighbor, "lasting")]
+        })
+        .await;
+        let found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        assert!(
+            found.iter().any(|row| row.0 == stated(neighbor)),
+            "{found:?}"
+        );
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            UNTOLD,
+            "{is_rejected}"
+        );
+    }
+}
+
+/// Words that the user passes on, or that no speaker is named for, are no correction of theirs, though they are kept for
+/// search. Neither is a rule named that the user took out while the model read the correction, since it is hidden by then.
+#[tokio::test]
+async fn neither_anothers_words_nor_a_hidden_rule_is_told() {
+    for speaker in [Voice::User, Voice::Other, Voice::Absent] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let messages = [("m2", "user", LISTED)];
+        enqueue(&handler, 32, "says", &messages).await;
+        drain(&handler, 33, "works", &messages, |_, existing| {
+            let target = offered_id(existing, &stated(THURSDAY), None);
+            vec![Extracted {
+                speaker,
+                ..replacing(TUESDAY, &target)
+            }]
+        })
+        .await;
+        assert_eq!(memory_rows(&handler, &project).len(), 2);
+        let told = match speaker {
+            Voice::User => [Value::Null, json!([first])],
+            _ => UNTOLD,
+        };
+        assert_eq!(corrected(&handler, 32, "says").await, told);
+    }
+
+    // An assistant's report is no rule that stands, and neither is a rule that the user marked stale.
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    for (role, stored) in [("assistant", echo), ("user", THURSDAY)] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let messages = [("m1", role, stored)];
+        capture(&handler, FIRST, "s1", &messages, |text, _| vec![fact(text)]).await;
+        if role == "user" {
+            let id = memory_id(&handler, &project, &stated(stored));
+            mark(&handler, &project, &id, "mark_stale").await;
+        }
+        correct(&handler, "m2", LISTED, (TUESDAY, &[stored])).await;
+        assert_eq!(memory_rows(&handler, &project).len(), 2);
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{role}");
+    }
+
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    enqueue(&handler, 32, "says", &[("m2", "user", LISTED)]).await;
+    let (work, prompt) = issue(&handler, 33, "works").await;
+    mark(&handler, &project, &first, "explicit_reject").await;
+    let output = json!({"version": 1, "decisions": [{
+        "message_id": prompt["messages"][0]["id"],
+        "memories": [{
+            "category": "PROJECT_RULES", "content": "The cut is on Tuesday.", "quote": TUESDAY,
+            "speaker": "user", "lifetime": "lasting",
+            "replaces": prompt["existing_memories"][0]["id"],
+        }],
+    }]});
+    submit_capture(&handler, 33, "works", &work, output.to_string()).await;
+    let found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(found, [(stated(TUESDAY), "labeled".to_owned())]);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+}
+
+/// A correction that has standing and is no whole statement replaces nothing. A whole sentence behind a colon in its
+/// paragraph is recorded as a contest, and its session is told by the row that the contest wrote. A clause cut out of its
+/// sentence, and a line with no closing mark ahead of another one, contest nothing, and the session is told by the rule's
+/// own id.
+#[tokio::test]
+async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_replace() {
+    let rule = "We cut release branches from main every Thursday.";
+    let behind_a_colon = format!("Correction on the release schedule: the plan changed. {TUESDAY}");
+    let cut = "We moved the release cut from Thursday to Tuesday";
+    let cut_out = format!("{cut}, so tell the others (they asked");
+    let line_of_its_own = format!("{cut}\nCan you update the calendar?");
+    for (message, quote) in [
+        (&behind_a_colon, TUESDAY),
+        (&cut_out, cut),
+        (&line_of_its_own, cut),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", rule).await;
+        correct(&handler, "m2", message, (quote, &[rule])).await;
+        let stands = memory_id(&handler, &project, &stated(rule));
+        assert_eq!(stands == first, quote == cut, "{message}");
+        assert_eq!(live_statement_records(&handler, &project), [stated(rule)]);
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            [Value::Null, json!([stands])],
+            "{message}"
+        );
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{message}");
+    }
+}
+
+/// The ids that wait to be told of as left standing.
+fn waiting(handler: &Handler) -> Vec<String> {
+    let held = handler.native_capture.lock().unwrap();
+    held.held_ids_for_test("not_replaced")
+}
+
+/// Commits `write` to the store as a writer beside capture does, a session review among them.
+fn commit_beside(
+    handler: &Handler,
+    project: &Path,
+    key: &str,
+    write: impl FnOnce(
+        &mut kernel::Envelope<'_>,
+        &kernel_routes::ProjectBinding,
+    ) -> Result<(), kernel::KernelError>,
+) {
+    let binding = kernel_routes::ProjectBinding::new(project);
+    let intent = kernel::CommitIntent {
+        producer: "test".into(),
+        operation_key: binding.operation_key("test", key).unwrap(),
+        request_digest: "0".repeat(64),
+        actor: "test".into(),
+        cause: "a writer beside capture".into(),
+    };
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let write = |envelope: &mut kernel::Envelope<'_>| {
+        write(envelope, &binding)?;
+        Ok(String::new())
+    };
+    kernel.commit_before(deadline, intent, write).unwrap();
+}
+
+/// A rule that waits to be told of as left standing is told only where it stands as the answer is made, and by the row
+/// that holds it then. A session review that replaced or contested it, the user's marks and an erase write to the store
+/// without a word to capture. A notice that was dropped waits no more, and does not come back where the user states a
+/// stale rule again. A rule that was made sensitive still stands: the block leaves it out, and explicit search serves it as approved.
+#[tokio::test]
+async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
+    for behind in [
+        "nothing",
+        "contested",
+        "replaced",
+        "erased",
+        "mark_stale",
+        "mark_disputed",
+        "explicit_reject",
+        "sensitive",
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+        let run = json!({ "unattended": true });
+        let told = |id: &str| [Value::Null, json!([id])];
+        let heard = corrected_by(&handler, 32, "says", run.clone()).await;
+        assert_eq!(heard, told(&first), "{behind}");
+
+        let later = memory_id(&handler, &project, &stated(TUESDAY));
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let ids = std::slice::from_ref(&first);
+        let rows = kernel.decisions_for_objects_as_of(ids, kernel.tip().unwrap());
+        let row = rows.unwrap().remove(0);
+        match behind {
+            "nothing" => {}
+            "sensitive" => {
+                let raw = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+                raw.execute_batch(&format!(
+                    "DROP TRIGGER object_registry_append_only_update;
+                     UPDATE object_registry SET sensitivity_class='sensitive' WHERE object_id='{first}';"
+                ))
+                .unwrap();
+                let block = project_memory_block(&serve(&handler, THIRD, "s3").await);
+                assert!(!block.is_some_and(|block| block.contains(&stated(THURSDAY))));
+            }
+            "contested" => commit_beside(&handler, &project, "review", |envelope, binding| {
+                memory_capture::contest_reviewed_statement(envelope, binding, &row, &later, 0)
+                    .map(|id| assert!(id.is_some()))
+            }),
+            "replaced" => commit_beside(&handler, &project, "review", |envelope, binding| {
+                let change = memory_capture::Change {
+                    effect: "replaced".into(),
+                    memory: later.clone(),
+                    session: "says".into(),
+                    message: "m2".into(),
+                };
+                memory_capture::retire_reviewed_statement(envelope, binding, &row, change, 0)
+                    .map(|id| assert!(id.is_some()))
+            }),
+            _ => {
+                let operation = match behind {
+                    "erased" => {
+                        json!({"op": "erase_decision", "object_id": first, "operator_id": "operator"})
+                    }
+                    event => disposition_of(&first, event),
+                };
+                let answer =
+                    commit_as(&handler, &project, ("user", None), behind, operation, false);
+                assert_eq!(answer.await["state"]["kind"], "available", "{behind}");
+            }
+        }
+        let expected = match behind {
+            "nothing" | "sensitive" => told(&first),
+            "contested" => {
+                let stands = memory_id(&handler, &project, &stated(THURSDAY));
+                assert_ne!(stands, first);
+                let heard = corrected_by(&handler, 32, "says", run).await;
+                assert_eq!(
+                    heard,
+                    told(&stands),
+                    "no unattended answer has carried the new row"
+                );
+                told(&stands)
+            }
+            _ => UNTOLD,
+        };
+        assert_eq!(corrected(&handler, 32, "says").await, expected, "{behind}");
+        assert!(waiting(&handler).is_empty(), "{behind}");
+        if behind == "mark_stale" {
+            // The user states it again, which is the one way back that a stale rule has.
+            say_whole(&handler, (FIRST, "s1"), "again", THURSDAY).await;
+            let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+            assert!(block.contains(&stated(THURSDAY)), "{block}");
+        }
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{behind}");
+    }
+}
+
+/// Has a session review contest the live statement of `text` with the memory `later`, and returns its new id.
+fn contest_by_review(
+    handler: &Handler,
+    project: &Path,
+    key: &str,
+    text: &str,
+    later: &str,
+) -> String {
+    let id = memory_id(handler, project, &stated(text));
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let rows = kernel.decisions_for_objects_as_of(&[id], kernel.tip().unwrap());
+    let row = rows.unwrap().remove(0);
+    commit_beside(handler, project, key, |envelope, binding| {
+        memory_capture::contest_reviewed_statement(envelope, binding, &row, later, 0)
+            .map(|id| assert!(id.is_some()))
+    });
+    memory_id(handler, project, &stated(text))
+}
+
+/// A waiting rule that reviews wrote again and again is followed over 16 of those rewrites. Behind one more it is not
+/// found, and its notice is dropped and does not come back.
+#[tokio::test]
+async fn a_rule_left_standing_is_followed_over_sixteen_rewrites() {
+    for rewrites in [16, 17] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let nightly = "Logs rotate every night.";
+        say_whole(&handler, (FIRST, "s1"), "m2", nightly).await;
+        correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+        // A review contests a statement again only with another memory than the last one.
+        let later = [TUESDAY, nightly].map(|text| memory_id(&handler, &project, &stated(text)));
+        let mut head = String::new();
+        for at in 0..rewrites {
+            let key = format!("review-{at}");
+            head = contest_by_review(&handler, &project, &key, THURSDAY, &later[at % 2]);
+        }
+        let told = match rewrites {
+            16 => [Value::Null, json!([head])],
+            _ => UNTOLD,
+        };
+        assert_eq!(corrected(&handler, 32, "says").await, told, "{rewrites}");
+        assert!(waiting(&handler).is_empty(), "{rewrites}");
+    }
+}
+
+/// A correction that replaced the row which a waiting rule was written to took the rule: the session that corrected it is
+/// told of that row, and the one whose notice waited is not told that its rule stands under the new statement, also where
+/// a further one says the words of the rule again.
+#[tokio::test]
+async fn a_rule_replaced_behind_a_review_is_not_told_as_left_standing() {
+    let monday = "The release cut is on Monday now, no longer on Thursday.";
+    for is_said_again in [false, true] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+        let later = memory_id(&handler, &project, &stated(TUESDAY));
+        let contested = contest_by_review(&handler, &project, "review", THURSDAY, &later);
+        let messages = [("m3", "user", monday)];
+        enqueue(&handler, 33, "works", &messages).await;
+        extract_correction(&handler, &messages, (monday, &[&stated(THURSDAY)])).await;
+        let told = [json!([contested]), Value::Null];
+        assert_eq!(corrected(&handler, 33, "works").await, told);
+        if is_said_again {
+            let messages = [("m4", "user", THURSDAY)];
+            enqueue(&handler, 33, "works", &messages).await;
+            extract_correction(&handler, &messages, (THURSDAY, &[monday])).await;
+            assert_eq!(
+                live_statement_records(&handler, &project),
+                [stated(THURSDAY)]
+            );
+        }
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    }
+}
+
+/// One rule that two corrections of a session named under two of its rows, with a review between them, is told once.
+#[tokio::test]
+async fn a_rule_left_standing_twice_under_two_rows_is_told_once() {
+    let (handler, _store, _dir, project) = two_sessions().await;
+    say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let later = memory_id(&handler, &project, &stated(TUESDAY));
+    let contested = contest_by_review(&handler, &project, "review", THURSDAY, &later);
+    let again = "- The cut moved from Thursday to Wednesday.";
+    correct(&handler, "m3", again, (&again[2..], &[&stated(THURSDAY)])).await;
+    assert_eq!(waiting(&handler).len(), 2);
+    let told = [Value::Null, json!([contested])];
+    let run = json!({ "unattended": true });
+    assert_eq!(corrected_by(&handler, 32, "says", run).await, told);
+    assert_eq!(corrected(&handler, 32, "says").await, told);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+}
+
+/// A caller that goes away while the store is asked about a waiting rule is told nothing, so both members wait on.
+#[tokio::test]
+async fn a_caller_that_leaves_during_the_look_takes_no_correction_along() {
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let pnpm = say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
+    let thursday = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let npm = "Use npm for installs in this repository.";
+    correct(&handler, "m2", npm, (npm, &[PNPM])).await;
+    correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let (mut stops, [go_on]) = stop_at(&handler, ["looked"]);
+    let call = end_of_drain(&handler, 32, "says", json!({}));
+    let reached = within(async {
+        tokio::select! {
+            answer = call => panic!("the caller left ahead of the answer: {answer}"),
+            step = stops.recv() => step,
+        }
+    });
+    assert_eq!(reached.await, Some("looked"));
+    drop(go_on);
+    within(async {
+        while handler.native_capture.lock().unwrap().reserved_for_test() > 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    let both = [json!([pnpm]), json!([thursday])];
+    assert_eq!(corrected(&handler, 32, "says").await, both);
+}
+
+/// The answer of the commit that replaced a waiting rule is lost, so nothing tells the daemon that the rule went. The
+/// replay of the receipt tells of no correction, and the notice that waited does not name the new statement.
+#[tokio::test]
+async fn a_rule_replaced_by_a_commit_whose_answer_was_lost_is_not_told() {
+    let monday = "The release cut is on Monday now, no longer on Thursday.";
+    let (handler, store, _dir, project) = two_sessions().await;
+    say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let messages = [("m3", "user", monday)];
+    let job = enqueue(&handler, 32, "says", &messages).await.remove(0);
+    let (work, prompt) = issue(&handler, 33, "works").await;
+    let existing = prompt["existing_memories"].as_array().unwrap();
+    let output = json!({"version": 1, "decisions": [{
+        "message_id": prompt["messages"][0]["id"],
+        "memories": [{
+            "content": monday, "quote": monday, "category": "PROJECT_RULES", "lifetime": "lasting",
+            "speaker": "user", "replaces": ids_of(existing, &[THURSDAY])[0],
+        }],
+    }]});
+    let submission = json!({
+        "method": "memory.capture.submit", "session_id": "works", "lease": work["lease"],
+        "model": work["model"], "output": output.to_string(),
+    });
+    let is_lost = std::sync::atomic::AtomicBool::new(false);
+    let lose = move |step: &'static str| {
+        let is_first = step == "hold" && !is_lost.swap(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(!is_first, "the answer of the commit is lost");
+    };
+    handler.native_capture.lock().unwrap().step_for_test = Some(Arc::new(lose));
+    let submitted = handler.handle_native_capture_submit(test_route(33), &submission);
+    submitted.await;
+    assert_eq!(live_statement_records(&handler, &project), [stated(monday)]);
+    assert!(
+        !job_outcome(&store, &job).0,
+        "the plan waits for its replay"
+    );
+
+    set_retry_at(&store, &[&job], 0);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    assert!(
+        job_outcome(&store, &job).0,
+        "the replay completed the source"
+    );
+}
+
+/// An answer that ends a drain at once, since another session's drain has the queue, looks at no rule. What was replaced
+/// is told in it, and a rule left standing waits for the session's next one. It waits on as well where the store does not
+/// answer in time.
+#[tokio::test]
+async fn a_rule_left_standing_waits_for_an_answer_that_looked_at_it() {
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let pnpm = say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
+    let thursday = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let npm = "Use npm for installs in this repository.";
+    correct(&handler, "m2", npm, (npm, &[PNPM])).await;
+    correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let run = json!({ "unattended": true });
+    let both = [json!([pnpm]), json!([thursday])];
+    assert_eq!(corrected_by(&handler, 32, "says", run).await, both);
+    let messages = [("m4", "user", "Logs rotate at midnight.")];
+    enqueue(&handler, 33, "works", &messages).await;
+    let (work, prompt) = issue(&handler, 33, "works").await;
+    let answer = end_of_drain(&handler, 32, "says", json!({})).await;
+    assert_eq!(answer["state"], "pending");
+    // The look for the unattended answer serves that one alone.
+    assert_eq!(members_of(&answer), [json!([pnpm]), Value::Null]);
+    let id = &prompt["messages"][0]["id"];
+    let output = json!({"version": 1, "decisions": [{"message_id": id, "memories": []}]});
+    submit_capture(&handler, 33, "works", &work, output.to_string()).await;
+
+    // Nor does one whose look the store does not answer.
+    let npm_id = memory_id(&handler, &project, &stated(npm));
+    let yarn = "Use yarn for installs in this repository.";
+    correct(&handler, "m5", yarn, (yarn, &[npm])).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let (held, is_held) = std::sync::mpsc::channel();
+    let (release, is_released) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        kernel.with_readers_held_for_test(|| {
+            held.send(()).unwrap();
+            assert!(
+                is_released.recv().is_err(),
+                "held until the answer is there"
+            );
+        });
+    });
+    is_held.recv().unwrap();
+    let told = within(corrected(&handler, 32, "says")).await;
+    assert_eq!(told, [json!([npm_id]), Value::Null]);
+    drop(release);
+    holder.join().unwrap();
+    let told = corrected(&handler, 32, "says").await;
+    assert_eq!(told, [Value::Null, json!([thursday])]);
+}
+
+/// A turn in which nothing was corrected gains no member: a new rule, a question that contests a stored one, as a
+/// sentence and as an item of a list, where it contests nothing, and a link that fails another check, from a sentence
+/// and from an item, and words in a fence, which are nobody's statement. A question corrects nothing either where the row that it names is an assistant's report.
+#[tokio::test]
+async fn a_turn_without_a_correction_is_told_nothing() {
+    let question = "Did we move the release cut from Thursday to Tuesday?";
+    let nightly = "- Logs rotate at midnight.";
+    let listed_question = format!("- {question}");
+    let cut_question = "the release cut from Thursday to Tuesday";
+    // A dot that ends no sentence stands ahead of the question mark.
+    let dotted = "- Did we move the release cut from Thursday in v1.2 of the plan?";
+    let shortened = "- Did we move the release cut from Thursday, e.g. to a day in the U.S.?";
+    let cut_short = "move the release cut from Thursday, e.g.";
+    let wrapped = "Did we move the release cut from Thursday\nto Tuesday?";
+    let wrapped_item = format!("- {}\n  to Tuesday?\n- Logs rotate.", &wrapped[..41]);
+    let asks_at_five = format!("- {AT_FIVE}?");
+    let titled = "- Did we move the release cut from Thursday as Dr. Lee asked?";
+    let numbered = "- Did we move the release cut from Thursday to No. 12 of the list?";
+    let asked = format!("{}?", TUESDAY.trim_end_matches('.'));
+    let asked_again = format!("{LISTED_ALONE}\n- {asked}");
+    let bold_question = format!("- **{question}**");
+    let fenced = format!("Look at this:\n\n```\n{TUESDAY}\n```");
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    for (text, quote, targets, held) in [
+        (TUESDAY, TUESDAY, &[][..], 2),
+        (question, question, &[THURSDAY], 2),
+        (
+            "Logs rotate at midnight.",
+            "Logs rotate at midnight.",
+            &[THURSDAY],
+            2,
+        ),
+        (nightly, "Logs rotate at midnight.", &[THURSDAY], 2),
+        (&listed_question, question, &[THURSDAY], 2),
+        (&listed_question, cut_question, &[THURSDAY], 2),
+        (&listed_question, question, &[echo], 3),
+        (dotted, "move the release cut from Thursday", &[THURSDAY], 2),
+        (
+            shortened,
+            "move the release cut from Thursday",
+            &[THURSDAY],
+            2,
+        ),
+        (&asked_again, &asked, &[THURSDAY], 2),
+        (&bold_question, cut_question, &[THURSDAY], 2),
+        // Which of the two places it was quoted from cannot be told.
+        (&asked_again, asked.trim_end_matches('?'), &[THURSDAY], 2),
+        (&fenced, TUESDAY, &[THURSDAY], 2),
+        (
+            wrapped,
+            "move the release cut from Thursday",
+            &[THURSDAY],
+            2,
+        ),
+        (
+            &wrapped_item,
+            "move the release cut from Thursday",
+            &[THURSDAY],
+            2,
+        ),
+        (&asks_at_five, AT_FIVE, &[THURSDAY], 2),
+        (titled, "move the release cut from Thursday", &[THURSDAY], 2),
+        (
+            numbered,
+            "move the release cut from Thursday",
+            &[THURSDAY],
+            2,
+        ),
+        (shortened, cut_short, &[THURSDAY], 2),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        if targets == [echo] {
+            let report = [("m0", "assistant", echo)];
+            capture(&handler, FIRST, "s1", &report, |text, _| vec![fact(text)]).await;
+        }
+        correct(&handler, "m2", text, (quote, targets)).await;
+        let rows = memory_rows(&handler, &project);
+        assert_eq!(rows.len(), held, "{text}");
+        let is_contested = rows.iter().any(|row| row.3["contested_by"].is_object());
+        assert_eq!(is_contested, text == question, "{text}");
+        for (channel, session) in [(33, "works"), (32, "says")] {
+            let told = corrected(&handler, channel, session).await;
+            assert_eq!(told, UNTOLD, "{text}");
+        }
+    }
+}
+
+/// What any session is still to be told of as left standing goes by the row that its rule stands under, whoever moved
+/// it since: a question or an assistant's report that contests it, also ahead of the commit of the correction, or a
+/// refused correction of another session. Work in progress that a later statement ended is told of no more.
+#[tokio::test]
+async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
+    let question = "Did we move the release cut from Thursday to Tuesday?";
+    let report = "The release script cuts branches on Wednesday, not Thursday.";
+    for (case, text, role) in [
+        ("behind", question, "user"),
+        ("behind", report, "assistant"),
+        ("ahead", question, "user"),
+        ("refused elsewhere", TUESDAY, "user"),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let rule = stated(THURSDAY);
+        let heard_first = role == "assistant";
+        let listed = ("listed", "user", LISTED);
+        let contest = ("contest", role, text);
+        if case == "ahead" {
+            // One batch: the parse of the item is over when the contest ahead of it commits.
+            let messages = [contest, listed];
+            enqueue(&handler, 32, "says", &messages).await;
+            drain(&handler, 33, "works", &messages, |text, existing| {
+                let target = offered_id(existing, &rule, None);
+                let contests = vec![target.clone()];
+                match text == LISTED {
+                    true => vec![replacing(TUESDAY, &target)],
+                    false => vec![Extracted {
+                        contests,
+                        ..fact(text)
+                    }],
+                }
+            })
+            .await;
+        } else {
+            correct(&handler, "listed", LISTED, (TUESDAY, &[THURSDAY])).await;
+            if heard_first {
+                let run = json!({ "unattended": true });
+                let heard = corrected_by(&handler, 32, "says", run).await;
+                assert_eq!(heard, [Value::Null, json!([first])]);
+            }
+            let messages = [contest];
+            let jobs = enqueue(&handler, 33, "works", &messages).await;
+            if case == "refused elsewhere" {
+                fill_statement_lineage(&handler, &project, &jobs[0]);
+            }
+            extract_correction(&handler, &messages, (text, &[&rule])).await;
+        }
+        let stands = memory_id(&handler, &project, &rule);
+        assert_ne!(stands, first, "{case}: the contest wrote the rule again");
+        let told = [Value::Null, json!([stands])];
+        let works = corrected(&handler, 33, "works").await;
+        if heard_first {
+            let run = json!({ "unattended": true });
+            let heard = corrected_by(&handler, 32, "says", run).await;
+            assert_eq!(heard, told, "no unattended answer has carried the new row");
+        }
+        assert_eq!(corrected(&handler, 32, "says").await, told, "{case} {role}");
+        let is_told = case == "refused elsewhere";
+        assert_eq!(works, if is_told { told } else { UNTOLD }, "{case} {role}");
+    }
+
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let plan = [("m1", "user", RETRY_PLAN)];
+    capture(&handler, FIRST, "s1", &plan, |text, _| {
+        vec![classed(text, "current_work")]
+    })
+    .await;
+    let done = "The retry budget is in the client config now.";
+    correct(&handler, "m2", &format!("- {done}"), (done, &[RETRY_PLAN])).await;
+    assert_eq!(
+        waiting(&handler).len(),
+        1,
+        "the item left the plan as it was"
+    );
+    let run = json!({ "unattended": true });
+    let live = memory_id(&handler, &project, &stated(RETRY_PLAN));
+    let told = corrected_by(&handler, 32, "says", run).await;
+    assert_eq!(told, [Value::Null, json!([live])]);
+    let ends = "Drop the move of the retry budget.";
+    correct(&handler, "m3", ends, (ends, &[RETRY_PLAN])).await;
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    assert!(waiting(&handler).is_empty());
+
+    // A question of a named person contests no rule of the workspace, so the rule stands as it did.
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    correct(&handler, "listed", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let binding = SessionBinding {
+        config: capture_config(),
+        principal: Some("alice".to_owned()),
+        ..binding_with_harness(project.to_str().unwrap(), "pi", "hers")
+    };
+    handler.bind_route(test_route(36), binding);
+    let messages = [("asks", "user", question)];
+    capture(&handler, 36, "hers", &messages, |text, existing| {
+        vec![Extracted {
+            contests: ids_of(existing, &[THURSDAY]),
+            ..fact(text)
+        }]
+    })
+    .await;
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [Value::Null, json!([first])]
+    );
+
+    // A contest that a restatement settles writes the rule once more, also where the correction that named it is still to
+    // be committed.
+    for is_committed in [true, false] {
+        let (handler, store, _dir, project) = two_sessions().await;
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        correct(&handler, "asks", question, (question, &[THURSDAY])).await;
+        let rule = stated(THURSDAY);
+        let contested = memory_id(&handler, &project, &rule);
+        if !is_committed {
+            waits(&handler, Duration::ZERO, Duration::ZERO);
+        }
+        let listed = correct(&handler, "listed", LISTED, (TUESDAY, &[&rule])).await;
+        assert_eq!(job_outcome(&store, &listed).0, is_committed);
+        production_waits(&handler);
+        let messages = [("again", "user", THURSDAY)];
+        enqueue(&handler, 33, "works", &messages).await;
+        drain(&handler, 33, "works", &messages, |text, existing| {
+            vec![Extracted {
+                duplicate_of: Some(offered_id(existing, &rule, None)),
+                ..classed(text, "lasting")
+            }]
+        })
+        .await;
+        let settled = memory_id(&handler, &project, &rule);
+        assert_ne!(settled, contested);
+        set_retry_at(&store, &[&listed], 0);
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            [Value::Null, json!([settled])],
+            "{is_committed}"
+        );
+    }
+}
+
+/// One correction can retire a report and leave the user's rule standing, where the Kernel refuses its approval. The
+/// session is told of each in its own member, so its notice must not say that nothing was replaced.
+#[tokio::test]
+async fn a_correction_that_replaced_one_memory_and_left_another_is_told_of_both() {
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let stored = [("m1", "user", THURSDAY), ("m2", "assistant", echo)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let rows = memory_rows(&handler, &project);
+    let report = rows.iter().find(|row| row.1.ends_with(echo)).unwrap();
+    let messages = [("m3", "user", TUESDAY)];
+    let jobs = enqueue(&handler, 32, "says", &messages).await;
+    fill_statement_lineage(&handler, &project, &jobs[0]);
+    extract_correction(&handler, &messages, (TUESDAY, &[THURSDAY, echo])).await;
+    let stands = memory_id(&handler, &project, &stated(THURSDAY));
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [json!([report.0]), json!([stands])]
+    );
+}
+
+/// Live work in progress that a statement ends is no rule that it replaced or left standing, with the approval of the
+/// statement given or refused.
+#[tokio::test]
+async fn ended_work_in_progress_is_told_in_neither_member() {
+    let newer = "Put the retry budget in the server config instead.";
+    for is_refused in [false, true] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let plan = [("m1", "user", RETRY_PLAN)];
+        capture(&handler, FIRST, "s1", &plan, |text, _| {
+            vec![classed(text, "current_work")]
+        })
+        .await;
+        let messages = [("m2", "user", newer)];
+        let jobs = enqueue(&handler, 32, "says", &messages).await;
+        if is_refused {
+            fill_statement_lineage(&handler, &project, &jobs[0]);
+        }
+        drain(&handler, 33, "works", &messages, |text, existing| {
+            vec![Extracted {
+                replaces: ids_of(existing, &[RETRY_PLAN]),
+                ..classed(text, "current_work")
+            }]
+        })
+        .await;
+        let refused = capture_counter(&handler, "decisions_approval_refused");
+        assert_eq!(refused, u64::from(is_refused));
+        let rows = memory_rows(&handler, &project);
+        let ended = rows.iter().find(|row| row.1 == stated(RETRY_PLAN)).unwrap();
+        assert!(ended.3["ended_by"].is_object(), "{ended:?}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    }
+}
+
+/// A memory that a correction named and that a later statement replaced ahead of the answer is told as replaced alone,
+/// whichever way the first correction failed and whether the later one is of the same message or of another. Where
+/// another session said it, here one of the other harness, that session is told, and this one hears of the rule no more. A second refused correction
+/// is told once, by the row that stands.
+#[tokio::test]
+async fn a_rule_that_was_named_and_then_replaced_is_told_as_replaced_alone() {
+    let final_day = "We moved the release cut from Thursday to Monday.";
+    let both = format!("{final_day}\n\n{LISTED_ALONE}");
+    for (case, said_by) in [
+        ("listed", "says"),
+        ("listed", "works"),
+        ("listed", "one message"),
+        ("listed, then asked about", "says"),
+        ("refused", "says"),
+        ("refused twice", "says"),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let mut stands = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        if said_by == "works" {
+            let binding = SessionBinding {
+                config: capture_config(),
+                ..binding_with_harness(project.to_str().unwrap(), "opencode", "works")
+            };
+            handler.bind_route(test_route(34), binding);
+        }
+        if said_by == "one message" {
+            let messages = [("m2", "user", both.as_str())];
+            enqueue(&handler, 32, "says", &messages).await;
+            drain(&handler, 33, "works", &messages, |_, existing| {
+                let targets = ids_of(existing, &[THURSDAY]);
+                vec![
+                    replacing(TUESDAY, &targets[0]),
+                    replacing(final_day, &targets[0]),
+                ]
+            })
+            .await;
+        } else if case.starts_with("listed") {
+            correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+            if case != "listed" {
+                let question = "Did we move the release cut from Thursday to Tuesday?";
+                correct(&handler, "m3", question, (question, &[&stated(THURSDAY)])).await;
+                stands = memory_id(&handler, &project, &stated(THURSDAY));
+            }
+        } else {
+            for (at, id) in ["m2", "m3"].iter().enumerate() {
+                if at == 1 && case == "refused" {
+                    break;
+                }
+                let text = [TUESDAY, "The release cut left Thursday for Wednesday."][at];
+                let messages = [(*id, "user", text)];
+                let jobs = enqueue(&handler, 32, "says", &messages).await;
+                fill_statement_lineage_as(&handler, &project, &jobs[0], id);
+                let rule = stated(THURSDAY);
+                extract_correction(&handler, &messages, (text, &[&rule])).await;
+                let row = memory_id(&handler, &project, &rule);
+                assert_ne!(row, stands, "each contest writes the rule again");
+                stands = row;
+            }
+            let run = json!({ "unattended": true });
+            let told = corrected_by(&handler, 32, "says", run).await;
+            assert_eq!(told, [Value::Null, json!([stands])], "{case}");
+        }
+        let replaced = [json!([stands]), Value::Null];
+        if said_by != "one message" {
+            let (channel, session) = match said_by {
+                "says" => (32, "says"),
+                _ => (34, "works"),
+            };
+            let messages = [("m4", "user", final_day)];
+            enqueue(&handler, channel, session, &messages).await;
+            drain(&handler, channel, session, &messages, |_, existing| {
+                let target = offered_id(existing, &stated(THURSDAY), None);
+                vec![replacing(final_day, &target)]
+            })
+            .await;
+        }
+        let (says, works) = match said_by {
+            "works" => (UNTOLD, replaced),
+            _ => (replaced, UNTOLD),
+        };
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            says,
+            "{case} {said_by}"
+        );
+        let channel = if said_by == "works" { 34 } else { 33 };
+        assert_eq!(
+            corrected(&handler, channel, "works").await,
+            works,
+            "{case} {said_by}"
+        );
+    }
+}
+
+/// Both members come once in an unattended answer and wait on for a terminal. A rule that is named again comes once more
+/// in each. An answer to a call that was on its way takes them along, and no later one has them.
+#[tokio::test]
+async fn an_unattended_run_and_then_a_terminal_are_told_of_both_members_once() {
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let pnpm = say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
+    let thursday = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let npm = "Use npm for installs in this repository.";
+    correct(&handler, "m2", npm, (npm, &[PNPM])).await;
+    correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let run = json!({ "unattended": true });
+    let both = [json!([pnpm]), json!([thursday])];
+    let by_a_run = async || corrected_by(&handler, 32, "says", run.clone()).await;
+    assert_eq!(by_a_run().await, both);
+    assert_eq!(by_a_run().await, UNTOLD);
+
+    let again = "The release:\n\n- The cut moved from Thursday to Wednesday.";
+    let quote = "The cut moved from Thursday to Wednesday.";
+    correct(&handler, "m4", again, (quote, &[THURSDAY])).await;
+    assert_eq!(by_a_run().await, [Value::Null, json!([thursday])]);
+    assert_eq!(corrected(&handler, 32, "says").await, both);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    assert_eq!(by_a_run().await, UNTOLD);
+}
+
+/// The members stand in no other answer: not where a message is taken, not beside work, and not where its answer is
+/// submitted, though they wait meanwhile.
+#[tokio::test]
+async fn no_answer_but_the_end_of_a_drain_tells_of_a_correction() {
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    correct(&handler, "m2", TUESDAY, (TUESDAY, &[THURSDAY])).await;
+    let queued = json!({
+        "method": "memory.capture", "session_id": "says", "model": "test/model",
+        "messages": [{"id": "m3", "role": "user", "text": PNPM}],
+    });
+    let taken = body(handler.handle_memory_capture(test_route(32), &queued).await);
+    assert_eq!(taken["state"], "accepted");
+    let (work, prompt) = issue(&handler, 32, "says").await;
+    let id = &prompt["messages"][0]["id"];
+    let output = json!({"version": 1, "decisions": [{"message_id": id, "memories": []}]});
+    let submission = json!({
+        "method": "memory.capture.submit", "session_id": "says", "lease": work["lease"],
+        "model": work["model"], "output": output.to_string(),
+    });
+    let submitted = body(
+        handler
+            .handle_native_capture_submit(test_route(32), &submission)
+            .await,
+    );
+    assert_eq!(submitted["state"], "processed");
+    for answer in [&taken, &work, &submitted] {
+        assert_eq!(members_of(answer), UNTOLD, "{answer}");
+    }
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [json!([first]), Value::Null]
+    );
+}
+
+/// A frozen plan can commit in a later drain of another session. The session where the correction was said is told of
+/// it at the end of its own next drain, and not before the commit. A deletion of the session drops the wait, and so
+/// does a start of the daemon, which loses a link that the parse dropped as well.
+#[tokio::test]
+async fn a_correction_committed_by_a_later_drain_is_told_where_it_was_said() {
+    for (text, behind) in [
+        (TUESDAY, "nothing"),
+        (LISTED, "nothing"),
+        (TUESDAY, "a deletion"),
+        (LISTED, "a deletion"),
+        (TUESDAY, "a start ahead of the commit"),
+        (LISTED, "a start ahead of the commit"),
+        (TUESDAY, "a start"),
+        (LISTED, "a start"),
+    ] {
+        let (handler, store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        waits(&handler, Duration::ZERO, Duration::ZERO);
+        let job = correct(&handler, "m2", text, (TUESDAY, &[THURSDAY])).await;
+        assert_eq!(
+            memory_rows(&handler, &project).len(),
+            1,
+            "the plan is not committed yet"
+        );
+        let waits = |member| {
+            let held = handler.native_capture.lock().unwrap();
+            held.held_ids_for_test(member)
+        };
+        let waiting = [waits("replaced"), waits("not_replaced")];
+        assert!(waiting.iter().all(Vec::is_empty), "{waiting:?}");
+        if behind == "a start ahead of the commit" {
+            start_the_daemon_anew(&handler, &store);
+        }
+        production_waits(&handler);
+        set_retry_at(&store, &[&job], 0);
+        assert_eq!(
+            corrected(&handler, 33, "works").await,
+            UNTOLD,
+            "{text} {behind}"
+        );
+        let stored = memory_rows(&handler, &project);
+        assert!(
+            stored.iter().any(|row| row.1 == stated(TUESDAY)),
+            "{stored:?}"
+        );
+        let mut channel = 32;
+        match behind {
+            "a start" => start_the_daemon_anew(&handler, &store),
+            "a deletion" => {
+                delete_session(&handler, 32, "says").await;
+                channel = 34;
+                bind(&handler, channel, &project, "says", capture_config());
+            }
+            _ => {}
+        }
+        let told = match (behind, text) {
+            ("a deletion" | "a start", _) | ("a start ahead of the commit", LISTED) => UNTOLD,
+            (_, TUESDAY) => [json!([first]), Value::Null],
+            _ => [Value::Null, json!([first])],
+        };
+        assert_eq!(
+            corrected(&handler, channel, "says").await,
+            told,
+            "{text} {behind}"
+        );
+    }
+}
+
+/// The Kernel commits the plan and the store refuses to complete its source, so a later drain replays the receipt. The
+/// session has been told by then, and the replay tells it nothing more.
+#[tokio::test]
+async fn a_replayed_receipt_tells_of_no_correction_again() {
+    for text in [TUESDAY, LISTED] {
+        let (handler, store, _dir, _project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let messages = [("m2", "user", text)];
+        let jobs = enqueue(&handler, 32, "says", &messages).await;
+        plant_trigger(
+            &store,
+            &format!(
+                "CREATE TRIGGER refuse_completion BEFORE UPDATE OF commit_seq ON memory_capture_jobs \
+                 WHEN NEW.commit_seq IS NOT NULL AND NEW.job_id='{}' \
+                 BEGIN SELECT RAISE(ABORT,'refused'); END",
+                jobs[0]
+            ),
+        );
+        extract_correction(&handler, &messages, (TUESDAY, &[THURSDAY])).await;
+        let answer = end_of_drain(&handler, 32, "says", json!({})).await;
+        assert_eq!(answer["state"], "pending", "the plan waits for its replay");
+        let told = match text {
+            TUESDAY => [json!([first]), Value::Null],
+            _ => [Value::Null, json!([first])],
+        };
+        assert_eq!(members_of(&answer), told, "{text}");
+
+        plant_trigger(&store, "DROP TRIGGER refuse_completion");
+        set_retry_at(&store, &[&jobs[0]], 0);
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{text}");
+        let (done, ..) = job_outcome(&store, &jobs[0]);
+        assert!(done, "the replay completed the source");
     }
 }
 
@@ -4330,6 +5609,11 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
 /// Fills the statement lineage of capture job `job` with 64 accepted records,
 /// the Kernel's bound for one lineage, so the job's own statement is refused.
 fn fill_statement_lineage(handler: &Handler, project: &Path, job: &str) {
+    fill_statement_lineage_as(handler, project, job, "fill");
+}
+
+/// [`fill_statement_lineage`] with `name` in the ids of the records, for a second job of one project.
+fn fill_statement_lineage_as(handler: &Handler, project: &Path, job: &str, name: &str) {
     let kernel = handler.kernel.kernel_store().unwrap();
     let binding = kernel_routes::ProjectBinding::new(project);
     let source_id = format!("memory_capture_statement:{}", &job[..32]);
@@ -4338,7 +5622,7 @@ fn fill_statement_lineage(handler: &Handler, project: &Path, job: &str) {
             Instant::now() + Duration::from_secs(5),
             kernel::CommitIntent {
                 producer: "test".into(),
-                operation_key: binding.operation_key("test", "fill-lineage").unwrap(),
+                operation_key: binding.operation_key("test", name).unwrap(),
                 request_digest: "0".repeat(64),
                 actor: "test".into(),
                 cause: "fill one statement lineage".into(),
@@ -4354,9 +5638,9 @@ fn fill_statement_lineage(handler: &Handler, project: &Path, job: &str) {
                     &mut refusal,
                 )?;
                 for index in 0..64 {
-                    let id = format!("stm_fill{index}");
+                    let id = format!("stm_{name}{index}");
                     envelope.insert_decision(kernel::DecisionSpec {
-                        decision_id: format!("dst_fill{index}"),
+                        decision_id: format!("dst_{name}{index}"),
                         object_id: id.clone(),
                         domain_id: "user-statements".into(),
                         proposition_id: None,
@@ -4762,6 +6046,17 @@ async fn issue(handler: &Handler, channel: u16, session: &str) -> (Value, Value)
     assert_eq!(work["state"], "work", "{work}");
     let prompt = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
     (work, prompt)
+}
+
+/// The texts of the stored rows a request offers, in its order.
+fn offered_texts(existing: &[Value]) -> Vec<&str> {
+    (existing.iter())
+        .map(|memory| memory["content"].as_str().unwrap())
+        .collect()
+}
+
+fn prompt_memories(prompt: &Value) -> Vec<&str> {
+    offered_texts(prompt["existing_memories"].as_array().unwrap())
 }
 
 fn prompt_texts(prompt: &Value) -> Vec<&str> {
@@ -5588,11 +6883,11 @@ async fn a_source_waits_where_no_request_can_name_the_first_model_of_the_chain()
 /// Three sources share one batch and the provider stops every answer to a
 /// request that holds the first. After the batch fails once, each source is
 /// extracted alone: the first is stopped again, and the other two are
-/// captured by their own requests. The first source's third request carries
-/// no stored rows. Its third failure pauses it, and it stays under `failed`
+/// captured by their own requests. The first source's third request keeps
+/// the two stored rows. Its third failure pauses it, and it stays under `failed`
 /// with its error until its ninth recorded failure abandons it.
 #[tokio::test]
-async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_rows_while_its_batch_is_captured()
+async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_with_the_kept_rows_while_its_batch_is_captured()
  {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let digest = kernel_routes::ProjectBinding::new(&project)
@@ -5656,9 +6951,9 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
     let (bare, prompt) = issue(&handler, FIRST, "s1").await;
     assert_eq!(prompt_texts(&prompt), [stopped]);
     assert_eq!(
-        prompt["existing_memories"],
-        json!([]),
-        "after two failures the source is extracted without the stored rows"
+        prompt_memories(&prompt),
+        [stated(THURSDAY), stated(PNPM)],
+        "after two failures the source is extracted beside the stored rows a correction can name"
     );
     stop_answer(&handler, FIRST, "s1", &bare).await;
 
@@ -5724,9 +7019,9 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
         .unwrap();
     let (last, prompt) = issue(&handler, FIRST, "s1").await;
     assert_eq!(
-        prompt["existing_memories"],
-        json!([]),
-        "the third request of an allowance carries no stored rows"
+        prompt_memories(&prompt),
+        [stated(THURSDAY), stated(PNPM)],
+        "the third request of an allowance keeps the stored rows a correction can name"
     );
     stop_answer(&handler, FIRST, "s1", &last).await;
     let (attempts, _, error, abandoned, text, _) = queue_row(&store, first);
@@ -5746,13 +7041,13 @@ async fn a_source_the_provider_keeps_stopping_is_sent_alone_then_without_stored_
 
 /// In a second session a user repeats a sentence an approved statement
 /// already holds and then corrects it, and both sources reach the request
-/// that carries no stored rows. Each is extracted alone and names no target.
+/// that keeps the replaceable stored rows. Each is extracted alone, and its answer names no target.
 /// Acceptance links the repeat to the approved row, so that statement is
 /// stored once. The correction is written as a new row, and the row it
 /// corrects stays live beside it.
 #[tokio::test]
-async fn a_source_extracted_without_stored_rows_names_an_approved_copy_and_adds_any_other_statement()
- {
+async fn a_source_extracted_with_the_kept_rows_names_an_approved_copy_and_adds_any_other_statement()
+{
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let digest = kernel_routes::ProjectBinding::new(&project)
         .digest()
@@ -5792,7 +7087,7 @@ async fn a_source_extracted_without_stored_rows_names_an_approved_copy_and_adds_
         [THURSDAY],
         "a source that failed twice is extracted alone"
     );
-    assert_eq!(prompt["existing_memories"], json!([]));
+    assert_eq!(prompt_memories(&prompt), [stated(THURSDAY)]);
     answer_alone(&handler, SECOND, "s2", &bare, THURSDAY).await;
     assert_eq!(
         explicit_search(&handler, (THIRD, "s3"), &project).await,
@@ -5806,7 +7101,7 @@ async fn a_source_extracted_without_stored_rows_names_an_approved_copy_and_adds_
 
     let (bare, prompt) = issue(&handler, SECOND, "s2").await;
     assert_eq!(prompt_texts(&prompt), [TUESDAY]);
-    assert_eq!(prompt["existing_memories"], json!([]));
+    assert_eq!(prompt_memories(&prompt), [stated(THURSDAY)]);
     answer_alone(&handler, SECOND, "s2", &bare, TUESDAY).await;
     let status = store.memory_capture_status(&digest).unwrap();
     assert_eq!((status.pending, status.completed), (0, 3));
@@ -5825,17 +7120,1500 @@ async fn a_source_extracted_without_stored_rows_names_an_approved_copy_and_adds_
     assert_eq!(records, [stated(THURSDAY), stated(TUESDAY)]);
 }
 
+/// The ids of rows a test writes, each in a commit of its own.
+const IDS: [&str; 9] = [
+    "mem-1", "mem-2", "mem-3", "mem-4", "mem-5", "mem-6", "mem-7", "mem-8", "mem-9",
+];
+const OLD_PORT: &str = "Use port 4321 for the staging server.";
+const NEW_PORT: &str = "Use port 5000 for the staging server, not 4321.";
+/// Two statements that share no word with the ports and fill a request between them.
+const TOPICS: [&str; 2] = [
+    "Amber exports, violet imports, copper ledgers, silver invoices and granite backups rotate monthly",
+    "Cobalt metrics, walnut dashboards, crimson alerts, indigo traces and olive reports expire yearly",
+];
+
+/// Has each of `texts` approved as a statement of the user, in a message of its own.
+async fn approve_each<'a>(handler: &Handler, texts: impl IntoIterator<Item = &'a str>) {
+    for (at, text) in texts.into_iter().enumerate() {
+        let id = format!("approved-{at}");
+        capture(handler, FIRST, "s1", &[(&id, "user", text)], |_, _| {
+            vec![Extracted {
+                content: Some("A project fact."),
+                ..fact(text)
+            }]
+        })
+        .await;
+    }
+}
+
+/// Writes a stored memory of `source` in a commit of its own.
+async fn write_row(handler: &Handler, project: &Path, id: &'static str, source: &str, text: &str) {
+    let row = json!({"op": "insert_decision", "spec": {
+        "decision_id": format!("dec-{id}"), "object_id": id, "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES", "payload": {"summary": text, "rationale": ""},
+        "source_id": source, "source_revision": 1,
+    }});
+    let written = commit_operation(handler, project, id, row).await;
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+}
+
+/// Writes `rows` as `(id, source, text)`, the oldest first, and queues `text`.
+/// Returns the stored rows of the source's request behind one failure and of its
+/// request behind two.
+async fn rows_behind_one_and_two_failures(
+    rows: &[(&'static str, &str, String)],
+    text: &str,
+) -> [Vec<String>; 2] {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    for (id, source, summary) in rows {
+        write_row(&handler, &project, id, source, summary).await;
+    }
+    let (route, message) = ((SECOND, "s2"), ("m1", "user", text));
+    let job = enqueue_after_failures(&handler, &store, &project, route, message, 1).await;
+    let (work, second) = issue(&handler, SECOND, "s2").await;
+    stop_answer(&handler, SECOND, "s2", &work).await;
+    set_retry_at(&store, &[&job], 0);
+    let (_, third) = issue(&handler, SECOND, "s2").await;
+    assert_eq!(third["messages"], second["messages"]);
+    [second, third].map(|prompt| {
+        let rows = prompt_memories(&prompt).into_iter();
+        rows.map(str::to_owned).collect()
+    })
+}
+
+/// Nine replaceable rows, the oldest of them the one the message corrects, which
+/// the request offers first, and behind it one that no correction replaces. Behind
+/// two failures that one leaves without taking a place, and the last alone with it.
+#[tokio::test]
+async fn the_request_behind_two_failures_keeps_eight_replaceable_rows_in_their_order() {
+    let sample = |n: usize| format!("Archive sample {n} is kept.");
+    let unkept = "An operator archived it.".to_owned();
+    let mut rows: Vec<_> = (IDS.into_iter().enumerate())
+        .map(|(n, id)| {
+            let text = if n == 0 {
+                OLD_PORT.to_owned()
+            } else {
+                sample(n)
+            };
+            (id, "eidnara_memory", text)
+        })
+        .collect();
+    rows.push(("mem-10", "operator", unkept.clone()));
+    let [second, third] = rows_behind_one_and_two_failures(&rows, NEW_PORT).await;
+    let mut expected = vec![OLD_PORT.to_owned(), unkept];
+    expected.extend([8, 7, 6, 5, 4, 3, 2, 1].map(sample));
+    assert_eq!(second, expected);
+    expected.remove(1);
+    expected.pop();
+    assert_eq!(third, expected);
+}
+
+/// Two rows leave 48 bytes. A row of 49 leaves and takes no place, and six of 8
+/// behind it fill both bounds, so that a row of one byte finds no room. A row that
+/// cannot be replaced takes neither a place nor a byte.
+#[tokio::test]
+async fn the_request_behind_two_failures_keeps_each_row_that_fits_what_is_left_of_4096_bytes() {
+    let row = |id, text: String| (id, "eidnara_memory", text);
+    let newest_first = [
+        ("mem-6", "operator", "An operator archived it.".to_owned()),
+        row("mem-5", "é".repeat(1024)),
+        row("mem-4", format!("{}ab", "ab ".repeat(666))),
+        row("mem-3", format!("{}o", "go ".repeat(16))),
+        row("mem-2", "sample 6".to_owned()),
+        row("mem-1", "sample 5".to_owned()),
+        row("mem-0", "sample 4".to_owned()),
+        row("mem-a", "sample 3".to_owned()),
+        row("mem-b", "sample 2".to_owned()),
+        row("mem-c", "sample 1".to_owned()),
+        row("mem-d", "x".to_owned()),
+    ];
+    assert_eq!(
+        newest_first.each_ref().map(|row| row.2.len()),
+        [24, 2048, 2000, 49, 8, 8, 8, 8, 8, 8, 1]
+    );
+    let mut rows = newest_first.clone();
+    rows.reverse();
+    let [mut second, third] = rows_behind_one_and_two_failures(&rows, PNPM).await;
+    assert_eq!(second, newest_first.map(|row| row.2));
+    second.remove(3);
+    second.remove(0);
+    second.pop();
+    assert_eq!(third, second);
+}
+
+/// An end with no answer counts with the recorded failures. At two of them, in any
+/// order, the request keeps the approved statement and not the row that no
+/// correction replaces, and a repeat that names nothing is marked its duplicate. A
+/// third end brings the source round: behind its hold the request carries both
+/// rows, and nothing is marked, though two failures stand recorded.
+#[tokio::test]
+async fn two_ends_without_an_answer_keep_the_rows_and_the_mark_of_two_failures() {
+    let (failed, unanswered) = ("model_failed", "provider_unavailable");
+    for (ends, at_two) in [
+        (&[unanswered, unanswered][..], true),
+        (&[failed, unanswered], true),
+        (&[unanswered, failed], true),
+        (&[failed, failed, unanswered], false),
+    ] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [THURSDAY]).await;
+        write_row(&handler, &project, "mem-1", "operator", REPORTED_THURSDAY).await;
+        let jobs = enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
+        let both = [stated(THURSDAY), REPORTED_THURSDAY.to_owned()];
+        for (at, end) in ends.iter().enumerate() {
+            let (work, prompt) = issue(&handler, SECOND, "s2").await;
+            let sent = if at == 2 { &both[..1] } else { &both };
+            assert_eq!(prompt_memories(&prompt), sent, "{ends:?}, {at}");
+            end_without_answer(&handler, SECOND, "s2", &work, end).await;
+            store
+                .execute_tag_sql_for_test(
+                    "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+                )
+                .unwrap();
+        }
+        let (work, prompt) = issue(&handler, SECOND, "s2").await;
+        let sent = if at_two { &both[..1] } else { &both };
+        assert_eq!(prompt_memories(&prompt), sent, "{ends:?}");
+        waits(&handler, Duration::ZERO, Duration::ZERO);
+        answer_alone(&handler, SECOND, "s2", &work, THURSDAY).await;
+        let frozen: Value = serde_json::from_str(&queue_row(&store, &jobs[0]).5.unwrap()).unwrap();
+        let copy = memory_id(&handler, &project, &stated(THURSDAY));
+        assert_eq!(frozen["memories"].as_array().unwrap().len(), 1, "{ends:?}");
+        assert_eq!(frozen["memories"][0]["quote"], THURSDAY, "{ends:?}");
+        let marked = &frozen["memories"][0]["duplicate_of"];
+        assert_eq!(marked.as_str(), at_two.then_some(copy.as_str()), "{ends:?}");
+    }
+}
+
+/// The user repeats one of two approved statements, and the answer names the other
+/// as replaced. A memory that also named its copy would be refused whole.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_that_replaces_another_row_is_marked_no_duplicate() {
+    let restated = "Use port 5000 for the staging server.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [OLD_PORT, restated]).await;
+    let old = memory_id(&handler, &project, &stated(OLD_PORT));
+    let message = ("m3", "user", restated);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        assert_eq!(existing.len(), 2);
+        vec![Extracted {
+            replaces: ids_containing(existing, "4321"),
+            ..fact(restated)
+        }]
+    })
+    .await;
+    assert_eq!(plan["memories"].as_array().unwrap().len(), 1);
+    assert_eq!(plan["memories"][0]["replaces"], old.as_str());
+    assert!(plan["memories"][0]["duplicate_of"].is_null(), "{plan}");
+    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(
+        rows,
+        [(); 2].map(|()| (stated(restated), "visible".to_owned()))
+    );
+}
+
+/// A message quotes the stored statement and then corrects it, and the answer names
+/// no target for the quotation. A plan that marked it a duplicate would meet a
+/// conflict, and one that stored it would keep the old value beside the correction.
+#[tokio::test]
+async fn a_copy_behind_two_failures_of_the_row_its_sibling_replaces_is_not_stored() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [OLD_PORT]).await;
+    let text = format!("{OLD_PORT}\n\n{NEW_PORT}");
+    let message = ("m2", "user", text.as_str());
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        vec![
+            fact(OLD_PORT),
+            Extracted {
+                replaces: ids_containing(existing, "4321"),
+                ..fact(NEW_PORT)
+            },
+        ]
+    })
+    .await;
+    assert_eq!(plan["memories"].as_array().unwrap().len(), 1, "{plan}");
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(NEW_PORT), "visible".to_owned())]
+    );
+}
+
+/// A `current_work` repeat of a contested lasting statement names it, which the
+/// request shows. The link is kept as at the earlier stages.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_that_names_a_contested_row_of_another_class_writes_no_fact() {
+    let (handler, store, _dir, project, statement, _) = contested_limit_store().await;
+    let before = memory_rows(&handler, &project);
+    let message = ("m3", "user", LIMIT_300);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        let row = (existing.iter())
+            .find(|row| row["content"] == stated(LIMIT_300).as_str())
+            .unwrap();
+        assert_eq!(row["contested"], true);
+        vec![Extracted {
+            duplicate_of: Some(row["id"].as_str().unwrap().to_owned()),
+            ..classed(LIMIT_300, "current_work")
+        }]
+    })
+    .await;
+    assert_eq!(plan["memories"][0]["duplicate_of"], statement.as_str());
+    assert_eq!(memory_rows(&handler, &project), before);
+}
+
+/// A `current_work` memory that contests one served statement repeats another,
+/// a lasting one. It is of the class `request` when its copy is looked up, and
+/// so names a row that work in progress would not.
+#[tokio::test]
+async fn work_in_progress_behind_two_failures_that_keeps_a_contest_is_marked_as_a_request() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [LIMIT_300, LIMIT_500]).await;
+    let contested = memory_id(&handler, &project, &stated(LIMIT_300));
+    let copy = memory_id(&handler, &project, &stated(LIMIT_500));
+    let message = ("m3", "user", LIMIT_500);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        vec![Extracted {
+            contests: ids_containing(existing, "at most 300"),
+            ..classed(LIMIT_500, "current_work")
+        }]
+    })
+    .await;
+    assert_eq!(plan["memories"][0]["lifetime"], "request");
+    assert_eq!(plan["memories"][0]["contests"], json!([contested]));
+    assert_eq!(plan["memories"][0]["duplicate_of"], copy.as_str());
+    let rows = memory_rows(&handler, &project);
+    assert_eq!(rows.len(), 2);
+    let limit = rows.iter().find(|row| row.1 == stated(LIMIT_300)).unwrap();
+    assert_eq!(limit.3["contested_by"]["memory"], copy.as_str());
+}
+
+/// The answer names a statement as contested by its own repeat. The same words
+/// contradict nothing, so the contest goes and the repeat is the statement's copy.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_contests_no_row_it_is_marked_a_duplicate_of() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [LIMIT_300]).await;
+    let copy = memory_id(&handler, &project, &stated(LIMIT_300));
+    let message = ("m2", "user", LIMIT_300);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        vec![Extracted {
+            contests: vec![offered_id(existing, &stated(LIMIT_300), None)],
+            ..fact(LIMIT_300)
+        }]
+    })
+    .await;
+    assert_eq!(plan["memories"][0]["duplicate_of"], copy.as_str());
+    assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
+}
+
+/// Extracts `text` behind `failures` recorded failures on a route whose statement
+/// and change readings are on. The statement reading answers with `said`, and the
+/// change reading with one entry: `quote` narrows the shown statement that holds
+/// `names`. `extracted` gives the extractor's memories for the rows it is offered.
+/// Returns the frozen plan, published since.
+async fn plan_of_a_change(
+    handler: &Handler,
+    store: &MemoryStore,
+    project: &Path,
+    (text, failures): (&str, usize),
+    said: Value,
+    (quote, names): (&str, &str),
+    extracted: impl Fn(&[Value]) -> Value,
+) -> Value {
+    bind(handler, SECOND, project, "s2", reading_config(true));
+    let (_, _, completed) = queue_counts(store, project);
+    let id = format!("said-{completed}");
+    let (route, message) = ((SECOND, "s2"), (id.as_str(), "user", text));
+    let job = enqueue_after_failures(handler, store, project, route, message, failures).await;
+    store
+        .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0")
+        .unwrap();
+    waits(handler, Duration::ZERO, Duration::ZERO);
+    loop {
+        let (work, prompt) = issue(handler, SECOND, "s2").await;
+        let system = work["system"].as_str().unwrap();
+        if system == crate::memory_capture::CAPTURE_SYSTEM_PROMPT {
+            let offered = prompt["existing_memories"].as_array().unwrap();
+            let output = json!({"version": 1, "decisions": [
+                {"message_id": prompt["messages"][0]["id"], "memories": extracted(offered)},
+            ]});
+            submit_capture(handler, SECOND, "s2", &work, output.to_string()).await;
+            break;
+        }
+        let output = if system == crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT {
+            json!({"statements": said})
+        } else {
+            let mut shown = prompt["delivered"].as_array().unwrap().iter();
+            let row = shown.find(|row| row["text"].as_str().unwrap().contains(names));
+            json!({"changes": [{"quote": quote, "changes": row.unwrap()["id"], "how": "narrows",
+                "speaker": "user"}]})
+        };
+        submit_capture(handler, SECOND, "s2", &work, output.to_string()).await;
+    }
+    publish_frozen(handler, store, project, &job).await
+}
+
+/// The configuration of a route whose statement reading is on.
+fn reading_config(changes: bool) -> DaemonConfig {
+    DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            model: None,
+            changes,
+        },
+        ..capture_config()
+    }
+}
+
+/// A statement reading's entry for a lasting statement of the user.
+fn lasting(quote: &str, lead: Option<&str>) -> Value {
+    json!({"quote": quote, "lead": lead, "holds": "lasting", "speaker": "user",
+        "category": "PROJECT_RULES"})
+}
+
+/// The Kernel's database without its triggers, for a row that no writer of this
+/// build writes.
+fn unguarded_kernel(root: &Path) -> rusqlite::Connection {
+    let path = candidate_pass_tests::find_file(root, "kernel.sqlite");
+    let kernel = rusqlite::Connection::open(path).unwrap();
+    kernel.pragma_update(None, "foreign_keys", false).unwrap();
+    let triggers: String = kernel
+        .query_row(
+            "SELECT group_concat('DROP TRIGGER ' || name, ';') FROM sqlite_master WHERE type='trigger'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    kernel.execute_batch(&triggers).unwrap();
+    kernel
+}
+
+/// Makes the row `id` one of a writer that no correction replaces.
+fn give_to_another_writer(kernel: &rusqlite::Connection, id: &str) {
+    for (table, column) in [
+        ("object_registry", "object_id"),
+        ("admission_decisions", "subject_object_id"),
+    ] {
+        let rename = format!("UPDATE {table} SET source_id='another_writer' WHERE {column}=?1");
+        assert!(kernel.execute(&rename, [id]).unwrap() > 0, "{table}");
+    }
+}
+
+/// A statement served automatically that another writer holds leaves the request,
+/// and a repeat of it is still marked its duplicate on a route that names nobody.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_names_a_served_row_that_no_correction_replaces() {
+    let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [THURSDAY]).await;
+    let copy = memory_id(&handler, &project, &stated(THURSDAY));
+    give_to_another_writer(&unguarded_kernel(dir.path()), &copy);
+    let visible = [(stated(THURSDAY), "visible".to_owned())];
+    let served = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(served, visible);
+    let message = ("m2", "user", THURSDAY);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        assert!(existing.is_empty(), "{existing:?}");
+        vec![fact(THURSDAY)]
+    })
+    .await;
+    assert_eq!(plan["memories"][0]["duplicate_of"], copy.as_str(), "{plan}");
+}
+
+/// An earlier build stored a row under an id in which this build's scanner finds a
+/// secret, or which it cannot read. At each stage the request offers the others
+/// alone, by their stored ids,
+/// and the row takes no place among the 64 that are selected. A correction of it
+/// completes its source and is stored: a plan that named the row would be refused.
+#[tokio::test]
+async fn no_request_shows_a_row_whose_stored_id_holds_a_secret() {
+    const FLAGGED: &str = "Use port 4321 for the backup server.";
+    let unscannable = crate::served_text::tests::unscannable();
+    for (id, value) in [keyed_credential("db"), (unscannable, "filler".to_owned())] {
+        let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+        let samples: Vec<_> = (1..64)
+            .map(|n| {
+                (
+                    format!("mem-sample-{n}"),
+                    format!("Archive sample {n} is kept."),
+                )
+            })
+            .collect();
+        let samples = samples
+            .iter()
+            .map(|(id, text)| (id.as_str(), text.as_str()));
+        write_agent_notes(&handler, &project, samples.chain([("mem-1", OLD_PORT)])).await;
+        write_row(&handler, &project, "mem-2", "eidnara_memory", FLAGGED).await;
+        let kernel = unguarded_kernel(dir.path());
+        for (table, column) in [
+            ("object_registry", "object_id"),
+            ("decisions", "object_id"),
+            ("admission_decisions", "subject_object_id"),
+        ] {
+            let rename = format!("UPDATE {table} SET {column}=?1 WHERE {column}='mem-2'");
+            assert_eq!(kernel.execute(&rename, [&id]).unwrap(), 1, "{table}");
+        }
+        let stored = memory_rows(&handler, &project);
+        assert!(stored.iter().any(|row| row.0 == id), "{stored:?}");
+
+        handler.native_capture.lock().unwrap().compact_for_test = Some(false);
+        let jobs = enqueue(&handler, SECOND, "s2", &[("m1", "user", NEW_PORT)]).await;
+        for failures in 0..3 {
+            let (work, prompt) = issue(&handler, SECOND, "s2").await;
+            let offered = prompt_memories(&prompt);
+            assert_eq!(offered.len(), if failures == 2 { 8 } else { 64 });
+            assert_eq!(offered[0], OLD_PORT);
+            assert!(!offered.contains(&FLAGGED), "{failures}");
+            assert_eq!(prompt["existing_memories"][0]["id"], "mem-1");
+            assert!(!work.to_string().contains(&value), "{failures}");
+            stop_answer(&handler, SECOND, "s2", &work).await;
+            set_retry_at(&store, &[&jobs[0]], 0);
+        }
+
+        handler.native_capture.lock().unwrap().compact_for_test = None;
+        let correction = "Use port 5000 for the backup server, not 4321.";
+        let message = [("m2", "user", correction)];
+        capture(&handler, FIRST, "s1", &message, |_, existing| {
+            assert!(ids_containing(existing, "backup").is_empty());
+            vec![fact(correction)]
+        })
+        .await;
+        assert_eq!(queue_counts(&store, &project).2, 1);
+        let rows = memory_rows(&handler, &project);
+        assert!(rows.iter().any(|row| row.1 == stated(correction)));
+    }
+}
+
+/// A change reading names the user's words as an exception to a kept rule, and a
+/// statement reading calls them lasting. The change is judged in the lasting class
+/// that it is stored in: it is no copy of work in progress in the same words, also
+/// where the extractor repeats them as a request and names the rule, and it is one
+/// of a rule. A change in the words of the rule it names is that rule's copy and
+/// contests nothing.
+#[tokio::test]
+async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_is_stored_in() {
+    for (said, copy_class, named, is_marked) in [
+        (LIMIT_500, "current_work", false, false),
+        (LIMIT_500, "current_work", true, false),
+        (LIMIT_500, "lasting", false, true),
+        (LIMIT_300, "lasting", false, true),
+    ] {
+        let case = format!("{said}, {copy_class}, {named}");
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        for (id, text, class) in [("m1", LIMIT_300, "lasting"), ("m2", LIMIT_500, copy_class)] {
+            capture(&handler, FIRST, "s1", &[(id, "user", text)], |_, _| {
+                vec![classed(text, class)]
+            })
+            .await;
+        }
+        let limit = memory_id(&handler, &project, &stated(LIMIT_300));
+        let copy = memory_id(&handler, &project, &stated(said));
+        let read = json!([lasting(said, None)]);
+        let change = (said, "at most 300");
+        let plan = plan_of_a_change(&handler, &store, &project, (said, 2), read, change, |rows| {
+            assert_eq!(rows.len(), 2);
+            let repeat = json!({"category": "PROJECT_RULES", "content": "A limit.", "quote": said,
+                "speaker": "user", "lifetime": "request",
+                "duplicate_of": ids_containing(rows, "at most 300")[0]});
+            json!(named.then_some(repeat).into_iter().collect::<Vec<_>>())
+        })
+        .await;
+        let memories = plan["memories"].as_array().unwrap();
+        assert_eq!(memories.len(), 1, "{case}: {plan}");
+        assert_eq!(memories[0]["lifetime"], "lasting", "{case}");
+        let contests = (said != LIMIT_300).then(|| json!([limit]));
+        assert_eq!(
+            memories[0].get("contests"),
+            contests.as_ref(),
+            "{case}: {plan}"
+        );
+        let marked = memories[0]["duplicate_of"].as_str();
+        assert_eq!(marked, is_marked.then_some(copy.as_str()), "{case}");
+
+        let rows = memory_rows(&handler, &project);
+        assert_eq!(
+            rows.len(),
+            if is_marked { 2 } else { 3 },
+            "{case}: {rows:?}"
+        );
+        let contested = rows.iter().find(|row| row.1 == stated(LIMIT_300)).unwrap();
+        let by = contested
+            .3
+            .get("contested_by")
+            .map(|by| by["memory"].clone());
+        let holder = rows
+            .iter()
+            .find(|row| row.1 == stated(LIMIT_500) && row.3["lifetime"] == "lasting");
+        let expected = contests.and(holder).map(|row| json!(row.0));
+        assert_eq!(by, expected, "{case}: {rows:?}");
+    }
+}
+
+/// The user repeats a contested rule, and a reading names it with a lead that the rule
+/// lacks. The repeat states the rule on its own, so the join leaves it as it is: it
+/// is the rule's copy, named so or not, and settles the contest. A request that names
+/// the rule stays its copy too, and settles none.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_that_a_reading_leads_settles_the_contest_of_its_rule() {
+    let lead = "On the production gateway.";
+    let text = format!("{lead} {LIMIT_300}");
+    for (class, is_named) in [("lasting", false), ("lasting", true), ("request", true)] {
+        let (handler, store, _dir, project, statement, _) = contested_limit_store().await;
+        let read = json!([lasting(LIMIT_300, Some(lead))]);
+        let no_change = ("words of no message", "at most 300");
+        let message = (text.as_str(), 2);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                let named = is_named.then(|| offered_id(rows, &stated(LIMIT_300), None));
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_300,
+                "speaker": "user", "lifetime": class, "duplicate_of": named}])
+            },
+        )
+        .await;
+        let copy = &plan["memories"][0]["duplicate_of"];
+        assert_eq!(copy, statement.as_str(), "{is_named}: {plan}");
+        let rows = memory_rows(&handler, &project);
+        let limits: Vec<_> = rows
+            .iter()
+            .filter(|row| row.1 == stated(LIMIT_300))
+            .collect();
+        assert_eq!(limits.len(), 1, "{is_named}: {rows:?}");
+        let is_settled = limits[0].3.get("contested_by").is_none();
+        assert_eq!(is_settled, class == "lasting", "{is_named}: {rows:?}");
+    }
+}
+
+/// The user repeats a contested rule. The extractor calls the words a request, and names
+/// another rule or none as what they repeat; a reading calls them lasting. At the stage of
+/// two the repeat is the rule's copy with the reading's class and settles the contest. At
+/// the other stages a request that names another rule keeps its class and settles none.
+#[tokio::test]
+async fn a_request_behind_two_failures_a_reading_calls_lasting_settles_its_contest() {
+    for (failures, named, settles) in [
+        (1, Some(RETRY_PLAN), false),
+        (2, Some(RETRY_PLAN), true),
+        (2, None, true),
+    ] {
+        let (handler, store, _dir, project, statement, _) = contested_limit_store().await;
+        approve_each(&handler, [RETRY_PLAN]).await;
+        let read = json!([lasting(LIMIT_300, None)]);
+        let no_change = ("words of no message", "retry");
+        let message = (LIMIT_300, failures);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                let named = named.map(|text| offered_id(rows, &stated(text), None));
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_300,
+                "speaker": "user", "lifetime": "request", "duplicate_of": named}])
+            },
+        )
+        .await;
+        let memory = &plan["memories"][0];
+        assert_eq!(
+            memory["duplicate_of"],
+            statement.as_str(),
+            "{failures}, {named:?}: {plan}"
+        );
+        let rows = memory_rows(&handler, &project);
+        let limits: Vec<_> = rows
+            .iter()
+            .filter(|row| row.1 == stated(LIMIT_300))
+            .collect();
+        let is_settled = limits[0].3.get("contested_by").is_none();
+        assert_eq!(
+            (limits.len(), is_settled),
+            (1, settles),
+            "{failures}, {named:?}: {rows:?}"
+        );
+    }
+}
+
+/// Two approved rows hold the same words, and the one selected first belongs to
+/// another writer. The request leaves it out, and the prompt's ceiling drops the
+/// other, which stays ahead of it for the repeat.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_names_a_row_the_ceiling_drops_ahead_of_one_left_out() {
+    let twin = format!("Use {}for the staging server.", "port 5000 or ".repeat(150));
+    let old = twin.replace("5000", "4321");
+    let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [TOPICS[0], old.as_str(), twin.as_str()]).await;
+    let kept = memory_id(&handler, &project, &stated(&twin));
+    let short = |quote| Extracted {
+        content: Some("A project fact."),
+        ..fact(quote)
+    };
+    let message = [("twin", "user", twin.as_str())];
+    capture(&handler, FIRST, "s1", &message, |_, existing| {
+        vec![Extracted {
+            replaces: ids_containing(existing, "4321"),
+            ..short(&twin)
+        }]
+    })
+    .await;
+    let rows = memory_rows(&handler, &project);
+    let newer = rows
+        .iter()
+        .find(|row| row.1 == stated(&twin) && row.0 != kept);
+    give_to_another_writer(&unguarded_kernel(dir.path()), &newer.unwrap().0);
+
+    let filler = "\u{1}".repeat((240 * 1024 - 1000 - twin.len()) / 6);
+    let text = format!("{twin}\n\n{}\n\n{filler}", TOPICS[0]);
+    let message = ("again", "user", text.as_str());
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        assert_eq!(offered_texts(existing), [stated(TOPICS[0])]);
+        vec![short(&twin)]
+    })
+    .await;
+    assert_eq!(plan["memories"][0]["duplicate_of"], kept.as_str());
+}
+
+/// A note that is not served automatically is no approved statement of the user, so
+/// a contest of one in the memory's own words stays, and the note as it was.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_keeps_its_contest_of_a_note_in_its_words() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    write_agent_note(&handler, &project, LIMIT_300).await;
+    let message = ("m1", "user", LIMIT_300);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        vec![Extracted {
+            contests: vec![offered_id(existing, LIMIT_300, None)],
+            ..fact(LIMIT_300)
+        }]
+    })
+    .await;
+    assert_eq!(
+        plan["memories"][0]["contests"],
+        json!(["mem-agent"]),
+        "{plan}"
+    );
+    let rows = memory_rows(&handler, &project);
+    let note = rows.iter().find(|row| row.0 == "mem-agent").unwrap();
+    assert_eq!((note.1.as_str(), &note.3), (LIMIT_300, &Value::Null));
+}
+
+/// A message quotes a statement and corrects it, and the quotation contests another
+/// row. It is no copy of the statement, which the correction replaces or retires,
+/// and stays for its contest.
+#[tokio::test]
+async fn a_copy_behind_two_failures_of_a_row_that_goes_keeps_its_contest_of_another() {
+    const RESTATED: &str = "Use port 4321 for our staging server.";
+    const DISKS: &str = "The staging server has two disks.";
+    for further in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [OLD_PORT, RESTATED, DISKS]).await;
+        let disks = memory_id(&handler, &project, &stated(DISKS));
+        let text = format!("{OLD_PORT}\n\n{NEW_PORT}");
+        let message = ("m4", "user", text.as_str());
+        let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+            let id = |text| offered_id(existing, &stated(text), None);
+            let gone = if further {
+                vec![id(RESTATED), id(OLD_PORT)]
+            } else {
+                vec![id(OLD_PORT)]
+            };
+            vec![
+                Extracted {
+                    contests: vec![id(DISKS)],
+                    ..fact(OLD_PORT)
+                },
+                Extracted {
+                    replaces: gone,
+                    ..fact(NEW_PORT)
+                },
+            ]
+        })
+        .await;
+        let repeat = &plan["memories"][0];
+        assert_eq!(repeat["quote"], OLD_PORT, "{plan}");
+        assert_eq!(repeat["contests"], json!([disks]), "{plan}");
+        assert!(repeat["duplicate_of"].is_null(), "{plan}");
+    }
+}
+
+/// Answers the next work of the session with nothing. Returns what it asks and the
+/// message it asks it of.
+async fn answer_in_turn(handler: &Handler) -> (&'static str, String) {
+    let (work, prompt) = issue(handler, SECOND, "s2").await;
+    let (kind, text, output) = match work["system"].as_str().unwrap() {
+        crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT => {
+            ("reading", &prompt["message"], json!({"statements": []}))
+        }
+        crate::memory_capture::STATEMENT_CHANGE_SYSTEM_PROMPT => {
+            ("changes", &prompt["message"], json!({"changes": []}))
+        }
+        _ => {
+            let [message] = prompt["messages"].as_array().unwrap().as_slice() else {
+                panic!("not one message: {prompt}");
+            };
+            let decisions = json!([{"message_id": message["id"], "memories": []}]);
+            let output = json!({"version": 1, "decisions": decisions});
+            ("extraction", &message["text"], output)
+        }
+    };
+    submit_capture(handler, SECOND, "s2", &work, output.to_string()).await;
+    (kind, text.as_str().unwrap().to_owned())
+}
+
+/// At the stage of one or two the window's first source alone is read, for its
+/// statements and then for its changes, and extracted, whatever brought it there.
+#[tokio::test]
+async fn a_source_at_one_or_two_is_read_and_extracted_ahead_of_the_next_ones_reading() {
+    for end in ["model_failed", "provider_unavailable"] {
+        for stage in [1, 2] {
+            let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+            approve_each(&handler, [THURSDAY]).await;
+            let messages = [("m1", "user", TUESDAY), ("m2", "user", PNPM)];
+            let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+            for ends in 0..stage {
+                for at in 0..=ends {
+                    let (work, _) = issue(&handler, SECOND, "s2").await;
+                    end_without_answer(&handler, SECOND, "s2", &work, end).await;
+                    let later = now_ms() + 60_000;
+                    set_retry_at(&store, &[&jobs[0]], later);
+                    set_retry_at(&store, &[&jobs[1]], if at == ends { later } else { 0 });
+                }
+                end_backoffs(&store);
+            }
+            bind(&handler, SECOND, &project, "s2", reading_config(true));
+            for expected in [
+                ("reading", TUESDAY),
+                ("changes", TUESDAY),
+                ("extraction", TUESDAY),
+                ("reading", PNPM),
+            ] {
+                let (kind, text) = answer_in_turn(&handler).await;
+                assert_eq!((kind, text.as_str()), expected, "{end}, {stage}");
+            }
+        }
+    }
+}
+
+/// A source behind three holds leads no window that holds another one, though it is
+/// the older one and at the same stage: the newer is read and extracted alone.
+#[tokio::test]
+async fn a_source_with_three_holds_is_not_read_ahead_of_a_newer_one() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enqueue(&handler, SECOND, "s2", &[("m1", "user", TUESDAY)]).await;
+    for _ in 0..9 {
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        end_without_answer(&handler, SECOND, "s2", &work, "provider_unavailable").await;
+        store
+            .execute_tag_sql_for_test(
+                "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+            )
+            .unwrap();
+    }
+    enqueue(&handler, SECOND, "s2", &[("m2", "user", PNPM)]).await;
+    bind(&handler, SECOND, &project, "s2", reading_config(false));
+    for expected in [
+        ("reading", PNPM),
+        ("extraction", PNPM),
+        ("reading", TUESDAY),
+    ] {
+        let (kind, text) = answer_in_turn(&handler).await;
+        assert_eq!((kind, text.as_str()), expected);
+    }
+}
+
+/// The extractor repeats a stored statement, and a statement reading calls the words
+/// lasting. At the stage of two the repeat is judged in the class it is stored in.
+/// The reading gives its class to a request, which is then no copy of work in
+/// progress of the same words and is a rule's copy. It gives none to work in progress
+/// that states the words whole, which is stored as it is, also where the extractor
+/// names another rule as what it repeats. At the other stages a request that names
+/// another rule keeps its class and is a copy of the work, and one that names none is
+/// read as lasting and is no copy.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it() {
+    for (failures, copy_class, class, is_named, stored_class, is_marked) in [
+        (2, "current_work", "request", false, "lasting", false),
+        (2, "current_work", "request", true, "lasting", false),
+        (1, "current_work", "request", true, "request", true),
+        (3, "current_work", "request", true, "request", true),
+        (2, "lasting", "request", false, "lasting", true),
+        (2, "lasting", "current_work", false, "current_work", false),
+        (2, "request", "current_work", true, "current_work", false),
+        (1, "current_work", "request", false, "lasting", false),
+    ] {
+        let case = format!("{failures}, {copy_class}, {class}, {is_named}");
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [LIMIT_300]).await;
+        let message = [("m1", "user", LIMIT_500)];
+        capture(&handler, FIRST, "s1", &message, |_, _| {
+            vec![classed(LIMIT_500, copy_class)]
+        })
+        .await;
+        let copy = memory_id(&handler, &project, &stated(LIMIT_500));
+        let read = json!([lasting(LIMIT_500, None)]);
+        let no_change = ("words of no message", "at most 300");
+        let message = (LIMIT_500, failures);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                let named = is_named.then(|| ids_containing(rows, "at most 300").remove(0));
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
+                "speaker": "user", "lifetime": class, "duplicate_of": named}])
+            },
+        )
+        .await;
+        let memories = plan["memories"].as_array().unwrap();
+        assert_eq!(memories.len(), 1, "{plan}");
+        assert_eq!(memories[0]["lifetime"], stored_class, "{case}: {plan}");
+        let marked = is_marked.then_some(copy.as_str());
+        assert_eq!(
+            memories[0]["duplicate_of"].as_str(),
+            marked,
+            "{case}: {plan}"
+        );
+        let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        rows.retain(|row| row.0 == stated(LIMIT_500) && row.1 == "visible");
+        let is_approved = copy_class != "request";
+        let expected = usize::from(is_approved) + usize::from(!is_marked);
+        assert_eq!(rows.len(), expected, "{case}");
+    }
+}
+
+/// The extractor calls the words a request, names another rule as what they repeat and
+/// contests the live work in the same words. That contest goes first, so the reading
+/// gives the request its lasting class, and its lead where it names one, and the rule
+/// is stored beside the work.
+#[tokio::test]
+async fn a_request_behind_two_failures_that_contests_its_own_words_takes_the_readings_class() {
+    for lead in [None, Some("On the production gateway.")] {
+        let text = format!("{} {LIMIT_500}", lead.unwrap_or("Note this."));
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [LIMIT_300]).await;
+        let message = [("m1", "user", LIMIT_500)];
+        capture(&handler, FIRST, "s1", &message, |_, _| {
+            vec![classed(LIMIT_500, "current_work")]
+        })
+        .await;
+        let read = json!([lasting(LIMIT_500, lead)]);
+        let no_change = ("words of no message", "at most 300");
+        let message = (text.as_str(), 2);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
+            "speaker": "user", "lifetime": "request",
+            "duplicate_of": offered_id(rows, &stated(LIMIT_300), None),
+            "contests": [offered_id(rows, &stated(LIMIT_500), None)]}])
+            },
+        )
+        .await;
+        assert_eq!(plan["memories"][0]["lifetime"], "lasting", "{plan}");
+        assert_eq!(plan["memories"][0]["lead"].as_str(), lead, "{plan}");
+        assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
+        assert!(plan["memories"][0]["duplicate_of"].is_null(), "{plan}");
+        let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        rows.retain(|row| row.0 == stated(LIMIT_500) && row.1 == "visible");
+        assert_eq!(rows.len(), 2, "the work and the rule");
+    }
+}
+
+/// A repeat whose own class ends with its task names a rule of another text. It gives
+/// way to the rule, but at the stage of two where a reading of its category calls its
+/// words lasting. A reading of another category stores the words under that one.
+#[tokio::test]
+async fn a_repeat_of_another_text_gives_way_to_it_but_for_a_reading_of_its_category_at_two() {
+    for (failures, category, class, stands) in [
+        (1, "PROJECT_RULES", "current_work", false),
+        (2, "PROJECT_RULES", "current_work", true),
+        (2, "CONSTRAINTS", "current_work", false),
+        (2, "CONSTRAINTS", "request", false),
+    ] {
+        let case = format!("{failures}, {category}, {class}");
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [LIMIT_300]).await;
+        let limit = memory_id(&handler, &project, &stated(LIMIT_300));
+        let mut read = lasting(LIMIT_500, None);
+        read["category"] = json!(category);
+        let no_change = ("words of no message", "at most 300");
+        let message = (LIMIT_500, failures);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            json!([read]),
+            no_change,
+            |rows| {
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
+                    "speaker": "user", "lifetime": class,
+                    "duplicate_of": offered_id(rows, &stated(LIMIT_300), None)}])
+            },
+        )
+        .await;
+        let marked = plan["memories"][0]["duplicate_of"].as_str();
+        assert_eq!(
+            marked,
+            (!stands).then_some(limit.as_str()),
+            "{case}: {plan}"
+        );
+        let rows = memory_rows(&handler, &project);
+        let said: Vec<_> = (rows.iter().filter(|row| row.1 == stated(LIMIT_500)))
+            .map(|row| row.3["lifetime"].as_str().unwrap())
+            .collect();
+        let expected: &[&str] = match (category, stands) {
+            ("CONSTRAINTS", _) => &["lasting"],
+            (_, true) => &["current_work"],
+            (_, false) => &[],
+        };
+        assert_eq!(said, expected, "{case}: {rows:?}");
+    }
+}
+
+/// A message gives the old value in other words, which a reading calls lasting, and
+/// corrects it. The old value is stored under no class beside its correction.
+#[tokio::test]
+async fn an_old_value_behind_two_failures_that_a_reading_calls_lasting_goes_with_its_correction() {
+    const OLD: &str = "We cut the release branches from main on Thursdays.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [THURSDAY]).await;
+    let text = format!("{OLD}\n\n{TUESDAY}");
+    let read = json!([lasting(OLD, None)]);
+    let no_change = ("words of no message", "every Thursday");
+    let message = (text.as_str(), 2);
+    plan_of_a_change(
+        &handler,
+        &store,
+        &project,
+        message,
+        read,
+        no_change,
+        |rows| {
+            let rule = offered_id(rows, &stated(THURSDAY), None);
+            let memory = |quote: &str| {
+                json!({"category": "PROJECT_RULES", "content": format!("A fact: {quote}"),
+                "quote": quote, "speaker": "user", "lifetime": "lasting"})
+            };
+            let (mut old, mut new) = (memory(OLD), memory(TUESDAY));
+            old["duplicate_of"] = json!(rule);
+            new["replaces"] = json!(rule);
+            json!([old, new])
+        },
+    )
+    .await;
+    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(rows, [(stated(TUESDAY), "visible".to_owned())]);
+}
+
+/// The earlier stages keep a contest that names a rule in the memory's own words.
+#[tokio::test]
+async fn work_in_progress_behind_one_failure_keeps_its_contest_of_a_rule_in_its_words() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [RETRY_PLAN]).await;
+    let rule = memory_id(&handler, &project, &stated(RETRY_PLAN));
+    let message = ("m2", "user", RETRY_PLAN);
+    let route = (SECOND, "s2");
+    let job = enqueue_after_failures(&handler, &store, &project, route, message, 1).await;
+    waits(&handler, Duration::ZERO, Duration::ZERO);
+    drain(&handler, SECOND, "s2", &[message], |_, existing| {
+        vec![Extracted {
+            contests: vec![offered_id(existing, &stated(RETRY_PLAN), None)],
+            ..classed(RETRY_PLAN, "current_work")
+        }]
+    })
+    .await;
+    let plan = publish_frozen(&handler, &store, &project, &job).await;
+    assert_eq!(plan["memories"][0]["contests"], json!([rule]), "{plan}");
+    assert_eq!(plan["memories"][0]["lifetime"], "request", "{plan}");
+}
+
+/// A list item states nothing on its own, so work in progress in its words takes the
+/// lasting class of the reading and is the rule's copy. Two requests that join into
+/// one statement look for its copy while they are joined, by their own class: the
+/// statement is a copy of the live work in its words and stays a request.
+#[tokio::test]
+async fn a_clause_or_a_run_behind_two_failures_is_judged_with_what_a_reading_says_of_it() {
+    const ITEM: &str = "squash merge every pull request";
+    const FIRST_STEP: &str = "Move the retry budget into the client config.";
+    const SECOND_STEP: &str = "Then drop the budget from the server config.";
+    let list = format!("Team rules:\n- {ITEM}");
+    let steps = format!("{FIRST_STEP} {SECOND_STEP}");
+    let proposed = |quote: &str, class: &str, copy: Option<&str>| {
+        json!({"category": "PROJECT_RULES", "content": format!("A fact: {quote}"), "quote": quote,
+            "speaker": "user", "lifetime": class, "duplicate_of": copy})
+    };
+    for is_run in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let (text, quote) = if is_run {
+            (&steps, steps.as_str())
+        } else {
+            (&list, ITEM)
+        };
+        let no_change = (
+            "words of no message",
+            if is_run { "4321" } else { "squash" },
+        );
+        if is_run {
+            approve_each(&handler, [OLD_PORT]).await;
+            let message = [("m1", "user", steps.as_str())];
+            capture(&handler, FIRST, "s1", &message, |_, _| {
+                vec![classed(&steps, "current_work")]
+            })
+            .await;
+        } else {
+            let read = json!([lasting(ITEM, None)]);
+            let none = |_: &[Value]| json!([]);
+            plan_of_a_change(&handler, &store, &project, (text, 0), read, no_change, none).await;
+        }
+        let copy = memory_id(&handler, &project, &stated(quote));
+        let read = json!([lasting(quote, None)]);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            (text, 2),
+            read,
+            no_change,
+            |rows| {
+                if is_run {
+                    let named = offered_id(rows, &stated(OLD_PORT), None);
+                    json!([steps.as_str(), SECOND_STEP].map(|part| proposed(
+                        part,
+                        "request",
+                        Some(&named)
+                    )))
+                } else {
+                    json!([proposed(ITEM, "current_work", None)])
+                }
+            },
+        )
+        .await;
+        let memories = plan["memories"].as_array().unwrap();
+        assert_eq!(memories.len(), 1, "{plan}");
+        assert_eq!(memories[0]["quote"], quote, "{plan}");
+        let class = if is_run { "request" } else { "lasting" };
+        assert_eq!(memories[0]["lifetime"], class, "{plan}");
+        assert_eq!(memories[0]["duplicate_of"], copy.as_str(), "{plan}");
+    }
+}
+
+/// Two requests join into one statement and name another rule. While they are joined
+/// their copy is looked for in the prompt alone: live work in their words is it where
+/// the request offers it. Left out, it is none, and the reading's class stands.
+#[tokio::test]
+async fn a_run_behind_two_failures_looks_for_its_copy_in_the_prompt_alone() {
+    const LAST_STEP: &str = "Then drop it from the server.";
+    let steps = format!("Move the budget into the client. {LAST_STEP}");
+    let ahead = TOPICS.map(|topic| format!("{topic:-<2019}."));
+    let text = format!("{steps}\n\n{}", TOPICS.join(". "));
+    for (is_kept, is_read, is_copy) in [
+        (true, true, true),
+        (false, true, false),
+        (false, false, true),
+    ] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let ahead = &ahead[..if is_kept { 1 } else { 2 }];
+        approve_each(&handler, ahead.iter().map(String::as_str)).await;
+        capture(&handler, FIRST, "s1", &[("m1", "user", &steps)], |_, _| {
+            vec![classed(&steps, "current_work")]
+        })
+        .await;
+        let work = memory_id(&handler, &project, &stated(&steps));
+        let rule = memory_id(&handler, &project, &stated(&ahead[0]));
+        let read = if is_read {
+            json!([lasting(&steps, None)])
+        } else {
+            json!([])
+        };
+        let no_change = ("words of no message", "Amber");
+        let message = (text.as_str(), 2);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                assert_eq!(ids_containing(rows, LAST_STEP).len(), usize::from(is_kept));
+                let named = &ids_containing(rows, "Amber")[0];
+                let part = |quote: &str| {
+                    json!({"category": "PROJECT_RULES", "content": format!("A fact: {quote}"),
+                    "quote": quote, "speaker": "user", "lifetime": "request",
+                    "duplicate_of": named})
+                };
+                json!([part(&steps), part(LAST_STEP)])
+            },
+        )
+        .await;
+        let memories = plan["memories"].as_array().unwrap();
+        assert_eq!(memories.len(), 1, "{is_kept}, {is_read}: {plan}");
+        assert_eq!(memories[0]["quote"], steps.as_str(), "{plan}");
+        let copy = memories[0]["duplicate_of"].as_str();
+        assert_eq!(copy, is_copy.then_some(work.as_str()), "{plan}");
+        let class = if is_copy { "request" } else { "lasting" };
+        assert_eq!(memories[0]["lifetime"], class, "{plan}");
+        if !is_copy {
+            assert_eq!(plan["beside"], json!([rule]), "{plan}");
+        }
+    }
+}
+
+/// A rule and work in progress hold the same words, and the rule is offered first. A
+/// repeat as work in progress names another text as its copy and contests a third
+/// statement. The look behind the named one takes the work, and the link stays though
+/// the contest makes the repeat a request.
+#[tokio::test]
+async fn work_in_progress_behind_two_failures_keeps_the_copy_it_took_ahead_of_its_contest() {
+    const OTHER: &str = "The gateway logs the name of each client.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [LIMIT_300, OTHER]).await;
+    let mut ids = Vec::new();
+    for (id, class) in [("work", "current_work"), ("rule", "lasting")] {
+        capture(&handler, FIRST, "s1", &[(id, "user", LIMIT_500)], |_, _| {
+            vec![classed(LIMIT_500, class)]
+        })
+        .await;
+        let rows = memory_rows(&handler, &project);
+        let row =
+            (rows.iter()).find(|row| row.1 == stated(LIMIT_500) && row.3["lifetime"] == class);
+        ids.push(row.unwrap().0.clone());
+    }
+    let limit = memory_id(&handler, &project, &stated(LIMIT_300));
+    let message = ("m1", "user", LIMIT_500);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        let twins: Vec<_> = (existing.iter())
+            .filter(|row| row["content"] == stated(LIMIT_500).as_str())
+            .map(|row| row["current_work"] == true)
+            .collect();
+        assert_eq!(twins, [false, true], "the rule is offered first");
+        vec![Extracted {
+            duplicate_of: Some(offered_id(existing, &stated(OTHER), None)),
+            contests: vec![offered_id(existing, &stated(LIMIT_300), None)],
+            ..classed(LIMIT_500, "current_work")
+        }]
+    })
+    .await;
+    let repeat = &plan["memories"][0];
+    assert_eq!(repeat["lifetime"], "request", "{plan}");
+    assert_eq!(repeat["contests"], json!([limit]), "{plan}");
+    assert_eq!(repeat["duplicate_of"], ids[0].as_str(), "{plan}");
+}
+
+/// A change in the words of a stored rule. Read with a lead that the rule lacks, it
+/// is another statement and is stored. Read with none, it is the rule's copy, and a
+/// shorter statement inside its words with a lead of its own is still stored, since
+/// the copy says those words under another one. It keeps its contest of a rule in
+/// its own words under another lead.
+#[tokio::test]
+async fn a_change_behind_two_failures_is_read_with_the_lead_it_is_stored_with() {
+    const RULE: &str = "Always deploy from the release branch and never on Fridays.";
+    const PART: &str = "never on Fridays";
+    let production = format!("For production:\n- {RULE}");
+    let staging = Some("For staging:");
+    for (stored_lead, whole, names) in [
+        (None, true, "by hand"),
+        (staging, false, "by hand"),
+        (staging, true, "release branch"),
+    ] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, ["Always deploy by hand."]).await;
+        let first = format!("{}\n- {RULE}", stored_lead.unwrap_or("Our rule"));
+        let read = json!([lasting(RULE, stored_lead)]);
+        let none = |_: &[Value]| json!([]);
+        let change = ("Always", "by hand");
+        plan_of_a_change(&handler, &store, &project, (&first, 0), read, change, none).await;
+        let by_hand = memory_id(&handler, &project, &stated("Always deploy by hand."));
+        let copy = memory_id(&handler, &project, &stated(RULE));
+
+        let read = lasting(if whole { RULE } else { PART }, Some("For production:"));
+        let change = (RULE, names);
+        let message = (production.as_str(), 2);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            json!([read]),
+            change,
+            |_| {
+                let whole_rule = json!({"category": "PROJECT_RULES", "content": "A rule.",
+                    "quote": RULE, "speaker": "user", "lifetime": "lasting"});
+                json!([whole_rule])
+            },
+        )
+        .await;
+        let memories = plan["memories"].as_array().unwrap();
+        assert_eq!(memories[0]["quote"], RULE, "{plan}");
+        let contested = if names == "by hand" { &by_hand } else { &copy };
+        assert_eq!(memories[0]["contests"], json!([contested]), "{plan}");
+        let marked = memories[0]["duplicate_of"].as_str();
+        assert_eq!(marked, (!whole).then_some(copy.as_str()), "{plan}");
+        let scoped = memories.last().unwrap();
+        assert_eq!(memories.len(), if whole { 1 } else { 2 }, "{plan}");
+        assert_eq!(scoped["quote"], read["quote"], "{plan}");
+        assert_eq!(scoped["lead"], "For production:", "{plan}");
+    }
+}
+
+/// A change reading is shown a statement that the request behind two failures leaves
+/// out. The change is dropped with its link, and the words are stored as the
+/// statement reading named them.
+#[tokio::test]
+async fn a_change_behind_two_failures_of_a_row_left_out_changes_nothing() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let ahead = TOPICS.map(|topic| format!("{topic:-<2019}."));
+    let texts = ahead.iter().map(String::as_str).chain([OLD_PORT]);
+    approve_each(&handler, texts).await;
+    let text = format!("{NEW_PORT}\n\n{}", TOPICS.join(". "));
+    let (read, change) = (json!([lasting(NEW_PORT, None)]), (NEW_PORT, "4321"));
+    let plan = plan_of_a_change(
+        &handler,
+        &store,
+        &project,
+        (&text, 2),
+        read,
+        change,
+        |rows| {
+            assert_eq!(rows.len(), 2);
+            assert!(ids_containing(rows, "4321").is_empty());
+            json!([])
+        },
+    )
+    .await;
+    let memories = plan["memories"].as_array().unwrap();
+    assert_eq!(memories.len(), 1, "{plan}");
+    assert_eq!(memories[0]["quote"], NEW_PORT);
+    assert_eq!(memories[0]["lifetime"], "lasting");
+    assert!(memories[0].get("contests").is_none(), "{plan}");
+    let rows = memory_rows(&handler, &project);
+    let old = rows.iter().find(|row| row.1 == stated(OLD_PORT)).unwrap();
+    assert!(old.3.get("contested_by").is_none(), "{rows:?}");
+}
+
+/// An answer names one statement as contested by its own repeat and by an
+/// observation behind it. The repeat is a copy, named so by the answer or found so by
+/// the daemon, and takes nothing from the observation, which the statement is shown
+/// beside.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_leaves_its_contest_to_the_observation_beside_it() {
+    for is_named in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [LIMIT_300]).await;
+        let limit = memory_id(&handler, &project, &stated(LIMIT_300));
+        let text = format!("{LIMIT_300}\n\n{LIMIT_OBSERVED}");
+        let message = ("m2", "assistant", text.as_str());
+        let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+            [LIMIT_300, LIMIT_OBSERVED]
+                .map(|quote| Extracted {
+                    contests: vec![offered_id(existing, &stated(LIMIT_300), None)],
+                    duplicate_of: (is_named && quote == LIMIT_300)
+                        .then(|| offered_id(existing, &stated(LIMIT_300), None)),
+                    ..fact(quote)
+                })
+                .into()
+        })
+        .await;
+        assert_eq!(
+            plan["memories"][0]["duplicate_of"],
+            limit.as_str(),
+            "{plan}"
+        );
+        assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
+        assert_eq!(plan["memories"][1]["contests"], json!([limit]), "{plan}");
+        let rows = memory_rows(&handler, &project);
+        let observed = rows.iter().find(|row| row.1.contains("500 now")).unwrap();
+        let contested = rows.iter().find(|row| row.1 == stated(LIMIT_300)).unwrap();
+        assert_eq!(contested.3["contested_by"]["memory"], observed.0.as_str());
+    }
+}
+
+/// The user says a rule's words again as work in progress, and the answer names the
+/// rule as contested. The same words contradict nothing: the plan keeps its class,
+/// is no copy of the rule and is delivered.
+#[tokio::test]
+async fn work_in_progress_behind_two_failures_contests_no_rule_of_its_own_words() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [RETRY_PLAN]).await;
+    let message = ("m2", "user", RETRY_PLAN);
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        vec![Extracted {
+            contests: vec![offered_id(existing, &stated(RETRY_PLAN), None)],
+            ..classed(RETRY_PLAN, "current_work")
+        }]
+    })
+    .await;
+    assert_eq!(plan["memories"][0]["lifetime"], "current_work", "{plan}");
+    assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
+    assert!(plan["memories"][0]["duplicate_of"].is_null(), "{plan}");
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let work = block_element(&block, "CURRENT_WORK").expect("the plan is delivered");
+    assert!(work.contains(RETRY_PLAN), "{block}");
+}
+
+/// Two approved rows hold the same words. A repeat names the one the request offers
+/// first: with one of them left out by the bound, with both dropped by the prompt's
+/// ceiling, and with both offered and the second named as contested, which it is not.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_names_the_first_of_two_equal_rows() {
+    let long = |port| {
+        format!(
+            "Use {}for the staging server.",
+            format!("port {port} or ").repeat(152)
+        )
+    };
+    let (old, twin) = (long(4321), long(5000));
+    let near_the_ceiling = "\u{1}".repeat((240 * 1024 - 1000 - twin.len()) / 6);
+    for (beside, ahead, kept) in [
+        (TOPICS[0], &TOPICS[..1], 2),
+        (near_the_ceiling.as_str(), &[], 0),
+        ("Thanks!", &[], 2),
+    ] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let texts = ahead.iter().copied().chain([old.as_str(), twin.as_str()]);
+        approve_each(&handler, texts).await;
+        let short = |quote| Extracted {
+            content: Some("A project fact."),
+            ..fact(quote)
+        };
+        let message = [("twin", "user", twin.as_str())];
+        capture(&handler, FIRST, "s1", &message, |_, existing| {
+            vec![Extracted {
+                replaces: ids_containing(existing, "4321"),
+                ..short(&twin)
+            }]
+        })
+        .await;
+        let mut twins = memory_rows(&handler, &project);
+        twins.retain(|row| row.1 == stated(&twin));
+        twins.sort_by_key(|row| std::cmp::Reverse(row.2));
+        assert_eq!(twins.len(), 2);
+
+        let text = format!("{twin}\n\n{beside}");
+        let message = ("again", "user", text.as_str());
+        let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+            assert_eq!(existing.len(), kept);
+            vec![Extracted {
+                contests: ids_containing(existing, "5000")
+                    .into_iter()
+                    .skip(1)
+                    .collect(),
+                ..short(&twin)
+            }]
+        })
+        .await;
+        let repeat = &plan["memories"][0];
+        assert_eq!(repeat["duplicate_of"], twins[0].0.as_str(), "{kept}");
+        assert!(repeat.get("contests").is_none(), "{plan}");
+        let mut rows = memory_rows(&handler, &project);
+        rows.retain(|row| row.1 == stated(&twin));
+        assert!(
+            rows.iter().all(|row| row.3.get("contested_by").is_none()),
+            "{rows:?}"
+        );
+    }
+}
+
+/// The approved copy of a repeat has no place in the request: two statements ahead
+/// of it leave room for a short note alone, or the prompt's ceiling drops it. The
+/// repeat names it all the same, also where the answer named another statement or
+/// the note as its duplicate, and it is written beside no other row.
+#[tokio::test]
+async fn a_repeat_behind_two_failures_names_its_copy_among_the_rows_left_out() {
+    let ahead = TOPICS.map(|topic| format!("{topic:-<2019}."));
+    let topics = TOPICS.join(". ");
+    let long = format!("Use {}for the staging server.", "port 4321 or ".repeat(140));
+    // The row fits the bound, and U+0001 takes six bytes in JSON: the message leaves
+    // less than the row's length below the prompt's ceiling.
+    assert!(stated(&long).len() <= 4096);
+    let near_the_ceiling = "\u{1}".repeat((240 * 1024 - 1000 - long.len()) / 6);
+    let note = "Staging has port 4321.";
+    for (rule, beside, ahead, note, named) in [
+        (OLD_PORT, topics.as_str(), &ahead[..], Some(note), None),
+        (OLD_PORT, topics.as_str(), &ahead[..], Some(note), Some(0)),
+        (OLD_PORT, topics.as_str(), &ahead[..], Some(note), Some(2)),
+        (long.as_str(), near_the_ceiling.as_str(), &[], None, None),
+    ] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, ahead.iter().map(String::as_str).chain([rule])).await;
+        if let Some(note) = note {
+            write_agent_note(&handler, &project, note).await;
+        }
+        let copy = memory_id(&handler, &project, &stated(rule));
+        let stored = memory_rows(&handler, &project);
+        let text = format!("{rule}\n\n{beside}");
+        let message = ("m4", "user", text.as_str());
+        let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+            let mut expected: Vec<_> = ahead.iter().rev().map(|text| stated(text)).collect();
+            expected.extend(note.map(str::to_owned));
+            assert_eq!(offered_texts(existing), expected);
+            vec![Extracted {
+                duplicate_of: named
+                    .map(|at: usize| existing[at]["id"].as_str().unwrap().to_owned()),
+                content: Some("A project fact."),
+                ..fact(rule)
+            }]
+        })
+        .await;
+        assert_eq!(plan["memories"][0]["duplicate_of"], copy.as_str());
+        assert!(plan.get("beside").is_none(), "{plan}");
+        assert_eq!(memory_rows(&handler, &project), stored);
+    }
+}
+
+/// Two statements ahead of the corrected one fill the request, and the answer
+/// names it by its stored id all the same. The target is released: the correction
+/// is stored beside the statement.
+#[tokio::test]
+async fn a_correction_behind_two_failures_of_a_row_left_out_is_stored_beside_it() {
+    let ahead = TOPICS.map(|topic| format!("{topic:-<2019}."));
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let texts = ahead.iter().map(String::as_str).chain([OLD_PORT]);
+    approve_each(&handler, texts).await;
+    handler.native_capture.lock().unwrap().compact_for_test = Some(false);
+    let old = memory_id(&handler, &project, &stated(OLD_PORT));
+    let text = format!("{NEW_PORT}\n\n{}", TOPICS.join(". "));
+    let message = ("m4", "user", text.as_str());
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        assert_eq!(existing.len(), 2);
+        assert!(existing.iter().all(|row| row["id"] != old.as_str()));
+        vec![Extracted {
+            replaces: vec![old.clone()],
+            ..fact(NEW_PORT)
+        }]
+    })
+    .await;
+    assert!(plan["memories"][0]["replaces"].is_null(), "{plan}");
+    assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
+    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    for text in [OLD_PORT, NEW_PORT] {
+        assert!(
+            rows.contains(&(stated(text), "visible".to_owned())),
+            "{rows:?}"
+        );
+    }
+}
+
 const STAGING: &str = "The staging deploy fails on startup";
 
-/// Approves the user's statement of [`STAGING`], then extracts, without stored
+/// Approves the user's statement of [`STAGING`], then extracts, with the kept
 /// rows, an assistant message that repeats it as the line introducing a log
 /// block that holds `failure`. Returns the rows of the project and the
 /// approved statement's text.
-async fn report_extracted_without_stored_rows(failure: &str) -> (Vec<(String, String)>, String) {
+async fn report_extracted_with_the_kept_rows(failure: &str) -> (Vec<(String, String)>, String) {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    let digest = kernel_routes::ProjectBinding::new(&project)
-        .digest()
-        .to_owned();
     let statement = format!("{STAGING}.");
     capture(
         &handler,
@@ -5851,19 +8629,18 @@ async fn report_extracted_without_stored_rows(failure: &str) -> (Vec<(String, St
     );
 
     let report = format!("{STAGING}:\n```log\n{failure}\n```");
-    let jobs = enqueue(&handler, SECOND, "s2", &[("m2", "assistant", &report)]).await;
-    let row = store.capture_row_for_test(&digest, &jobs[0]);
-    for _ in 0..2 {
-        store
-            .fail_memory_capture(row, "model_failed", 0, true, now_ms())
-            .unwrap();
-    }
-    let (bare, prompt) = issue(&handler, SECOND, "s2").await;
-    assert_eq!(prompt_texts(&prompt), [report.as_str()]);
-    assert_eq!(prompt["existing_memories"], json!([]));
-    answer_alone(&handler, SECOND, "s2", &bare, STAGING).await;
-    let status = store.memory_capture_status(&digest).unwrap();
-    assert_eq!((status.pending, status.failed, status.completed), (0, 0, 2));
+    let message = ("m2", "assistant", report.as_str());
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        assert_eq!(offered_texts(existing), [stated(&statement)]);
+        vec![fact(STAGING)]
+    })
+    .await;
+    let memories = plan["memories"].as_array().unwrap();
+    assert_eq!(memories.len(), 1);
+    let is_lined = memories[0]["content"].as_str().unwrap().contains(failure);
+    let copy = memory_id(&handler, &project, &stated(&statement));
+    let marked = memories[0]["duplicate_of"].as_str();
+    assert_eq!(marked, (!is_lined).then_some(copy.as_str()));
     assert_eq!(
         live_statement_records(&handler, &project),
         [stated(&statement)]
@@ -5874,14 +8651,14 @@ async fn report_extracted_without_stored_rows(failure: &str) -> (Vec<(String, St
     )
 }
 
-/// A source extracted without stored rows repeats an approved statement as
+/// A source extracted with the kept rows repeats an approved statement as
 /// the line that introduces a failure report. The frozen memory holds the
 /// failure line beside the quotation, so it is more than a copy of the
 /// approved row and is written with that line.
 #[tokio::test]
-async fn a_source_extracted_without_stored_rows_keeps_the_failure_lines_its_quotation_frames() {
+async fn a_source_extracted_with_the_kept_rows_keeps_the_failure_lines_its_quotation_frames() {
     const FAILURE: &str = "ERROR: relation \"billing_events\" does not exist";
-    let (rows, statement) = report_extracted_without_stored_rows(FAILURE).await;
+    let (rows, statement) = report_extracted_with_the_kept_rows(FAILURE).await;
     let reports: Vec<&str> = rows
         .iter()
         .map(|(text, _)| text.as_str())
@@ -5900,15 +8677,76 @@ async fn a_source_extracted_without_stored_rows_keeps_the_failure_lines_its_quot
     );
 }
 
-/// The store refuses a plan whose appended failure line its secret scan
+/// The store refuses a plan whose appended failure lines its secret scan
 /// flags, and the plan freezes with the quotation alone. That text is the
-/// approved row's, so the frozen memory names the row and adds none.
+/// approved row's, so the frozen memory names the row and adds none. The
+/// source holds a line between the assignment and the value; the appended
+/// lines hold none. An assignment with nothing behind it is no such line, and
+/// the memory is written with it.
 #[tokio::test]
-async fn a_source_extracted_without_stored_rows_names_the_approved_copy_once_its_failure_lines_are_refused()
+async fn a_source_extracted_with_the_kept_rows_names_the_approved_copy_once_its_failure_lines_are_refused()
  {
-    let (rows, statement) =
-        report_extracted_without_stored_rows("ERROR: required secret is empty: NPM_TOKEN=").await;
-    assert_eq!(rows, [(statement, "visible".to_string())]);
+    const EMPTY: &str = "ERROR: required secret is empty: NPM_TOKEN=";
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+    let failure = format!("{EMPTY}\n> npm publish\n{value} ERROR");
+    let (rows, statement) = report_extracted_with_the_kept_rows(&failure).await;
+    let approved = [(statement, "visible".to_string())];
+    assert!(rows == approved, "the approved row alone, with no value");
+
+    let (rows, statement) = report_extracted_with_the_kept_rows(EMPTY).await;
+    let reported = format!("Assistant reported: {STAGING}\n{EMPTY}");
+    let expected = [(reported, "labeled"), (statement, "visible")];
+    assert_eq!(rows, expected.map(|(text, seen)| (text, seen.to_string())));
+}
+
+/// Rules of the user that say where a key comes from. JSON text puts a backslash before each of their quotes, which a scan of the whole text reads as a key's value.
+pub(super) const KEY_SOURCES: [&str; 3] = [
+    r#"The upload job always reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" at its start."#,
+    r#"Keep UPLOAD_PASSWORD = "" in the committed sample settings."#,
+    r#"Release scripts must set SIGNING_SECRET = process.env["SIGNING_VAR"] first."#,
+];
+
+/// A rule that says where a key comes from holds no key. It reaches the next
+/// session's block as the user typed it.
+#[tokio::test]
+async fn a_rule_that_says_where_a_key_comes_from_reaches_the_next_session_word_for_word() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let [token, password, secret] = KEY_SOURCES;
+    let rules = [
+        ("m1", "user", token),
+        ("m2", "user", password),
+        ("m3", "user", secret),
+    ];
+    capture(&handler, FIRST, "s1", &rules, |text, _| vec![fact(text)]).await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 3));
+    let delivered = serve(&handler, THIRD, "s3").await;
+    let block = project_memory_block(&delivered).expect("a later session carries the block");
+    for rule in KEY_SOURCES {
+        assert!(block.contains(&stated(rule)), "{rule}: {block}");
+    }
+}
+
+/// The queue keeps a value behind a field's name where more text follows on
+/// its line. The scan finds that value in a quotation that ends in it and not
+/// in the plan's JSON text, and the plan is stored: the source's other rule is
+/// not lost with it, and the stored memory holds the value masked.
+#[tokio::test]
+async fn a_quotation_that_ends_in_a_value_the_queue_keeps_costs_its_source_no_memory() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let first = format!("The staging api_key: {}.", ["lantern", "4482"].concat());
+    let last = "Dana owns the runbook.";
+    let text = format!("{first} Deploys run on Fridays. {last}");
+    capture(&handler, FIRST, "s1", &[("m1", "user", &text)], |_, _| {
+        vec![fact(&first), fact(last)]
+    })
+    .await;
+    assert_eq!(queue_counts(&store, &project), (0, 0, 1));
+    let mut rows: Vec<String> = (memory_rows(&handler, &project).into_iter())
+        .map(|row| row.1)
+        .collect();
+    rows.sort_unstable();
+    let masked = stated("The staging api_key: <REDACTED:api_key>");
+    assert!(rows == [stated(last), masked], "two rows, the first masked");
 }
 
 /// Sets short publication waits, so a test that holds the gate or the Kernel
@@ -7582,8 +10420,8 @@ async fn only_work_a_session_left_open_reaches_a_later_session() {
 }
 
 /// Queues one message, records `failures` model failures of its source, and
-/// returns its job id. After two failures, the source's request carries an
-/// empty `existing_memories`.
+/// returns its job id. After two failures, the source's request keeps the
+/// stored rows a correction can name.
 async fn enqueue_after_failures(
     handler: &Handler,
     store: &MemoryStore,
@@ -7623,11 +10461,11 @@ fn queue_counts(store: &MemoryStore, project: &Path) -> (i64, i64, i64) {
     (status.pending, status.failed, status.completed)
 }
 
-/// Extracts a message whose whole text is `text` without stored rows, under
+/// Extracts a message whose whole text is `text` with the kept rows, under
 /// the class `repeated` or, for `None`, with no class. Returns the
 /// `duplicate_of` its frozen plan holds, read before the plan is published
 /// and its source completes.
-async fn repeat_without_stored_rows(
+async fn repeat_with_the_kept_rows(
     handler: &Handler,
     store: &MemoryStore,
     project: &Path,
@@ -7635,28 +10473,53 @@ async fn repeat_without_stored_rows(
     text: &str,
     repeated: Option<&'static str>,
 ) -> Option<String> {
-    let (_, _, completed) = queue_counts(store, project);
-    let repeat = (id, role, text);
-    let job = enqueue_after_failures(handler, store, project, (SECOND, "s2"), repeat, 2).await;
-    // A spent publication budget leaves the frozen plan in the queue.
-    waits(handler, Duration::ZERO, Duration::ZERO);
-    drain(handler, SECOND, "s2", &[repeat], |_, existing| {
-        assert!(existing.is_empty(), "{id}, {repeated:?}: {existing:?}");
+    let rows = memory_rows(handler, project);
+    let mut stored: Vec<_> = rows.iter().map(|row| row.1.as_str()).collect();
+    stored.sort_unstable();
+    let plan = plan_behind_two_failures(handler, store, project, (id, role, text), |existing| {
+        let mut kept = offered_texts(existing);
+        kept.sort_unstable();
+        assert_eq!(kept, stored, "{id}, {repeated:?}");
         vec![Extracted {
             lifetime: repeated,
             ..fact(text)
         }]
     })
     .await;
-    let frozen = queue_row(store, &job)
-        .5
-        .unwrap_or_else(|| panic!("{id}, {repeated:?}: the plan is frozen"));
-    let frozen: Value = serde_json::from_str(&frozen).unwrap();
-    let linked = frozen["memories"][0]["duplicate_of"]
-        .as_str()
-        .map(str::to_owned);
+    (plan["memories"][0]["duplicate_of"].as_str()).map(str::to_owned)
+}
+
+/// Extracts `message` behind two failures of its source. Returns its frozen plan,
+/// read before the plan is published and the source completes.
+async fn plan_behind_two_failures(
+    handler: &Handler,
+    store: &MemoryStore,
+    project: &Path,
+    message: (&str, &str, &str),
+    extract: impl Fn(&[Value]) -> Vec<Extracted>,
+) -> Value {
+    let job = enqueue_after_failures(handler, store, project, (SECOND, "s2"), message, 2).await;
+    // A spent publication budget leaves the frozen plan in the queue.
+    waits(handler, Duration::ZERO, Duration::ZERO);
+    drain(handler, SECOND, "s2", &[message], |_, existing| {
+        extract(existing)
+    })
+    .await;
+    publish_frozen(handler, store, project, &job).await
+}
+
+/// Publishes the plan that `job` holds frozen, and returns it as it stood before.
+async fn publish_frozen(
+    handler: &Handler,
+    store: &MemoryStore,
+    project: &Path,
+    job: &str,
+) -> Value {
+    let (_, _, completed) = queue_counts(store, project);
+    let frozen = queue_row(store, job).5;
+    let frozen: Value = serde_json::from_str(&frozen.expect("the plan is frozen")).unwrap();
     production_waits(handler);
-    set_retry_at(store, &[&job], 0);
+    set_retry_at(store, &[job], 0);
     let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
     body(
         handler
@@ -7666,12 +10529,12 @@ async fn repeat_without_stored_rows(
     assert_eq!(
         queue_counts(store, project),
         (0, 0, completed + 1),
-        "{id}, {repeated:?}: the repeat's plan is published"
+        "the plan is published: {frozen}"
     );
-    linked
+    frozen
 }
 
-/// A source extracted without stored rows repeats, word for word, a
+/// A source extracted with the kept rows repeats, word for word, a
 /// statement an approved row holds. A whole user statement eligible for
 /// approval names that row when both are work in progress or neither is,
 /// and is stored as its own row when one of the two is work in progress.
@@ -7682,7 +10545,7 @@ async fn repeat_without_stored_rows(
 /// assistant's echo and a user's repeat classed `request` or `status` name
 /// the plan.
 #[tokio::test]
-async fn a_repeat_extracted_without_stored_rows_names_a_copy_of_its_own_delivery_class() {
+async fn a_repeat_extracted_with_the_kept_rows_names_a_copy_of_its_own_delivery_class() {
     let done = "The retry budget is in the client config now.";
     for (stored, repeated) in [
         ("current_work", "current_work"),
@@ -7700,7 +10563,7 @@ async fn a_repeat_extracted_without_stored_rows_names_a_copy_of_its_own_delivery
         )
         .await;
         let first = memory_id(&handler, &project, &stated(RETRY_PLAN));
-        let linked = repeat_without_stored_rows(
+        let linked = repeat_with_the_kept_rows(
             &handler,
             &store,
             &project,
@@ -7737,7 +10600,7 @@ async fn a_repeat_extracted_without_stored_rows_names_a_copy_of_its_own_delivery
         // the row of its class and adds none, whichever row the daemon
         // reads first.
         for (id, class, row) in [("m3", stored, &first), ("m4", repeated, &second)] {
-            let linked = repeat_without_stored_rows(
+            let linked = repeat_with_the_kept_rows(
                 &handler,
                 &store,
                 &project,
@@ -7832,7 +10695,7 @@ async fn a_repeat_extracted_without_stored_rows_names_a_copy_of_its_own_delivery
             |_, _| vec![classed(RETRY_PLAN, "current_work")],
         )
         .await;
-        let linked = repeat_without_stored_rows(
+        let linked = repeat_with_the_kept_rows(
             &handler,
             &store,
             &project,
@@ -7867,7 +10730,7 @@ async fn a_repeat_extracted_without_stored_rows_names_a_copy_of_its_own_delivery
         )
         .await;
         let plan = memory_id(&handler, &project, &stated(RETRY_PLAN));
-        let linked = repeat_without_stored_rows(
+        let linked = repeat_with_the_kept_rows(
             &handler,
             &store,
             &project,
@@ -7885,12 +10748,12 @@ async fn a_repeat_extracted_without_stored_rows_names_a_copy_of_its_own_delivery
     }
 }
 
-/// A completion remark names the live plan under `replaces`. Extracted with
-/// the stored rows, it ends the plan. Extracted without them, after two
-/// failures of its source, its target is released: the remark is stored
-/// labeled, and the plan stays live work in progress for a later session.
+/// A completion remark names the live plan under `replaces`. It ends the plan,
+/// extracted with the stored rows and, after two failures of its source, with
+/// the kept ones: the remark is stored labeled, and no later session is given
+/// the plan.
 #[tokio::test]
-async fn a_completion_remark_extracted_without_stored_rows_leaves_work_in_progress_live() {
+async fn a_completion_remark_extracted_with_the_kept_rows_ends_work_in_progress() {
     let done = "The retry budget is in the client config now.";
     for failures in [0, 2] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -7906,14 +10769,8 @@ async fn a_completion_remark_extracted_without_stored_rows_leaves_work_in_progre
         let remark = ("m2", "user", done);
         enqueue_after_failures(&handler, &store, &project, (FIRST, "s1"), remark, failures).await;
         drain(&handler, FIRST, "s1", &[remark], |_, existing| {
-            assert_eq!(existing.is_empty(), failures == 2, "{existing:?}");
-            let target = if existing.is_empty() {
-                plan.clone()
-            } else {
-                offered_id(existing, &stated(RETRY_PLAN), Some(true))
-            };
             vec![Extracted {
-                replaces: vec![target],
+                replaces: vec![offered_id(existing, &stated(RETRY_PLAN), Some(true))],
                 ..classed(done, "status")
             }]
         })
@@ -7921,46 +10778,24 @@ async fn a_completion_remark_extracted_without_stored_rows_leaves_work_in_progre
 
         let mut rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
         rows.sort();
-        let plan_state = if failures == 0 { "labeled" } else { "visible" };
         let mut expected = vec![
-            (stated(RETRY_PLAN), plan_state.to_string()),
+            (stated(RETRY_PLAN), "labeled".to_string()),
             (stated(done), "labeled".to_string()),
         ];
         expected.sort();
         assert_eq!(rows, expected, "{failures} failures");
         let stored = memory_rows(&handler, &project);
         let served = serve(&handler, SECOND, "s2").await;
-        if failures == 0 {
-            let ended = stored
-                .iter()
-                .find(|row| row.1 == stated(RETRY_PLAN))
-                .expect("the plan stays on explicit search");
-            assert_ne!(ended.0, plan, "the ended plan is a new row");
-            assert_eq!(
-                ended.3["ended_by"]["memory"],
-                memory_id(&handler, &project, &stated(done)).as_str()
-            );
-            assert_eq!(project_memory_block(&served), None, "{served}");
-            continue;
-        }
-        let kept = stored
+        let ended = stored
             .iter()
-            .find(|row| row.0 == plan)
-            .expect("the plan keeps its row");
-        assert!(kept.3.get("ended_by").is_none(), "{:?}", kept.3);
-        assert!(kept.3.get("contested_by").is_none(), "{:?}", kept.3);
+            .find(|row| row.1 == stated(RETRY_PLAN))
+            .expect("the plan stays on explicit search");
+        assert_ne!(ended.0, plan, "the ended plan is a new row");
         assert_eq!(
-            live_statement_records(&handler, &project),
-            [stated(RETRY_PLAN)]
+            ended.3["ended_by"]["memory"],
+            memory_id(&handler, &project, &stated(done)).as_str()
         );
-        let block = project_memory_block(&served).expect("the plan is delivered");
-        let work = block_element(&block, "CURRENT_WORK").expect("the plan's section renders");
-        assert_eq!(
-            work.lines().skip(1).collect::<Vec<_>>(),
-            [format!("{plan}: {}", stated(RETRY_PLAN))],
-            "{block}"
-        );
-        assert!(!block.contains(done), "{block}");
+        assert_eq!(project_memory_block(&served), None, "{served}");
     }
 }
 
@@ -8017,7 +10852,7 @@ async fn a_remark_with_an_appended_failure_line_ends_work_in_progress() {
 /// An assistant's observation contests a plan, and a newer plan is stated
 /// after the contest. The contested plan keeps its place by the commit
 /// that first recorded it, behind the newer plan, and shows the contest on
-/// its line. A repeat of the contested plan extracted without stored rows
+/// its line. A repeat of the contested plan extracted with the kept rows
 /// names it. A completion remark then ends the contested plan: the ended
 /// fact holds the end record and no contest.
 #[tokio::test]
@@ -8071,7 +10906,7 @@ async fn contested_work_in_progress_keeps_its_place_and_ends_like_any_other() {
         "the contested plan follows with its contest: {block}"
     );
 
-    // A repeat of the contested plan, extracted without stored rows, names
+    // A repeat of the contested plan, extracted with the kept rows, names
     // the contested plan and adds no row, and the contest stays.
     let contest = || {
         let rows = memory_rows(&handler, &project);
@@ -8084,7 +10919,7 @@ async fn contested_work_in_progress_keeps_its_place_and_ends_like_any_other() {
     };
     let (contested, observation) = contest();
     assert!(observation["memory"].is_string(), "{observation}");
-    let linked = repeat_without_stored_rows(
+    let linked = repeat_with_the_kept_rows(
         &handler,
         &store,
         &project,
@@ -10709,6 +13544,40 @@ async fn a_command_that_was_called_ahead_of_the_files_change_leaves_no_record() 
         let window = native_window("s1", rows);
         let written = record_window(&handler, &project, "s1", &window).await;
         assert_eq!(written, records, "{called_at:?} {failed_at}");
+    }
+}
+
+/// In a restored project a command that was called at the restore's time and failed behind it leaves no record, and one
+/// that was called and failed behind it leaves one. Rejects a recorder that asks the user's file alone since when it may
+/// read, and one that goes by the time of the failure.
+#[tokio::test]
+async fn a_command_that_was_called_ahead_of_a_restore_leaves_no_record() {
+    for (called_behind, records) in [(0, 0), (1, 1)] {
+        let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        let restored_at = memory_off_tests::restore_anew(&handler, &project).await;
+        let failed_at = restored_at + 1;
+        let mut rows = command_rows(&[failed_run("call-1", "make lint", failed_at)]);
+        let call = rows[1]["message"].as_object_mut().unwrap();
+        assert_eq!(call["role"], "assistant");
+        call["timestamp"] = json!(restored_at + called_behind);
+        let window = native_window("s1", rows);
+        let written = record_window(&handler, &project, "s1", &window).await;
+        assert_eq!(written, records, "called {called_behind} ms behind it");
+    }
+}
+
+/// A command that waits at the capture commit gate while a restore sets its time there failed ahead of that time, and
+/// leaves no record. Neither does one that meets an archive which stands. Rejects a recorder that takes the floor ahead of
+/// the gate.
+#[tokio::test]
+async fn a_command_that_waits_at_the_gate_goes_by_the_restore_behind_it() {
+    for restored in [true, false] {
+        let (mut handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+        let act = memory_off_tests::acts_at_the_gate(&mut handler, &project, restored);
+        let runs = [failed_run("call-1", "make lint", 2_000)];
+        let written = record_failures(&handler, &project, "s1", &runs).await;
+        assert_eq!(written, 0, "restored {restored}");
+        act.join().unwrap();
     }
 }
 
@@ -15940,15 +18809,15 @@ async fn a_statement_that_ends_with_its_task_settles_no_contest() {
     }
 }
 
-/// A source extracted without stored rows repeats a contested statement
+/// A source extracted with the kept rows repeats a contested statement
 /// word for word under a class that ends with its task. A repeat classed
 /// `request` or `status` names the statement and writes no fact. A repeat
-/// classed `current_work` takes that link only to live work in progress: the
-/// first is stored as live work in progress beside the statement, and a
-/// second names the first. The contest stays on its observation in each
+/// classed `current_work` whose answer names no target takes that link only to
+/// live work in progress: the first is stored as live work in progress beside
+/// the statement, and a second names the first. The contest stays on its observation in each
 /// case.
 #[tokio::test]
-async fn a_repeat_extracted_without_stored_rows_settles_no_contest() {
+async fn a_repeat_extracted_with_the_kept_rows_settles_no_contest() {
     for lifetime in ["status", "request", "current_work"] {
         let (handler, store, _dir, project, statement, observation) = contested_limit_store().await;
         let contest_stays = || {
@@ -15966,7 +18835,7 @@ async fn a_repeat_extracted_without_stored_rows_settles_no_contest() {
                 .collect::<Vec<_>>()
         };
         let repeat = |id: &'static str| {
-            repeat_without_stored_rows(
+            repeat_with_the_kept_rows(
                 &handler,
                 &store,
                 &project,
@@ -19619,7 +22488,7 @@ async fn the_contests_of_a_fact_are_kept_along_a_chain_and_through_a_settlement(
 /// A repeat whose words share a stretch with words settled as another speaker's is no statement of the user. The
 /// release day stands, a correction of another rule waits, and the user sends the release day again. In the first
 /// case the answer names the day as its copy, and the repeat is recorded. In the other two the source is on its last
-/// attempt, whose request offers no memory, and the answer gives the day's words as a plain statement: the daemon
+/// attempt, and the answer gives the day's words as a plain statement: the daemon
 /// links it to the day by its words, and the repeat is recorded. Where that answer holds a second memory, which names
 /// another speaker and quotes the day's last words with a space behind them, that memory misquotes the source and is
 /// dropped, and its words stay among the proposals while speakers are settled: the repeat shares them, is the user's
@@ -19635,7 +22504,7 @@ async fn a_repeat_over_words_settled_as_anothers_is_not_recorded() {
         capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
         let day = memory_id(&handler, &project, &stated(THURSDAY));
         let beside = dropped.then(|| beside.clone());
-        let jobs = send_again(&handler, &store, &project, THURSDAY, last, beside).await;
+        let (jobs, _) = send_again(&handler, &store, &project, THURSDAY, last, beside).await;
         let (row, _, record) = stored_row(&handler, &project, &stated(THURSDAY));
         let recorded = record
             .get("stated_again")
@@ -19653,8 +22522,8 @@ async fn a_repeat_over_words_settled_as_anothers_is_not_recorded() {
 /// Queues in the second session a correction of the package manager, whose derived successor id holds a row, so
 /// that it waits, and behind it the message `again`, at its last attempt where `last`. Answers their extraction with
 /// the correction and, for `again`, with its words as the user's statement, which names the offered memory of those
-/// words as its copy where the request offers one, and with `beside` as a second memory. The request of a last
-/// attempt offers no memory. Returns the two jobs.
+/// words as its copy but at the last attempt, and with `beside` as a second memory. Returns the two jobs and the rows
+/// that the request of `again` offers.
 async fn send_again(
     handler: &Handler,
     store: &MemoryStore,
@@ -19662,7 +22531,7 @@ async fn send_again(
     again: &str,
     last: bool,
     beside: Option<Value>,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<Value>) {
     let messages = [("m2", "user", YARN), ("m3", "user", again)];
     let jobs = enqueue(handler, SECOND, "s2", &messages).await;
     let manager = memory_id(handler, project, &stated(PNPM));
@@ -19679,7 +22548,7 @@ async fn send_again(
         }
         memory
     };
-    let mut answered = false;
+    let (mut answered, mut seen) = (false, Vec::new());
     while !answered {
         let (work, prompt) = issue(handler, SECOND, "s2").await;
         let offered = prompt["existing_memories"].as_array().unwrap();
@@ -19689,8 +22558,9 @@ async fn send_again(
                 let mut memories = vec![memory(YARN, id(PNPM).map(|id| ("replaces", id)))];
                 if message["text"] == again {
                     answered = true;
-                    let copy = id(again).map(|id| ("duplicate_of", id));
-                    assert_eq!(copy.is_none(), last, "the last attempt offers no memory");
+                    let copy = id(again).expect("the statement is offered");
+                    let copy = (!last).then_some(("duplicate_of", copy));
+                    seen = offered.clone();
                     memories = vec![memory(again, copy)];
                     memories.extend(beside.clone());
                 }
@@ -19700,7 +22570,7 @@ async fn send_again(
         let output = json!({"version": 1, "decisions": decisions}).to_string();
         submit_capture(handler, SECOND, "s2", &work, output).await;
     }
-    jobs
+    (jobs, seen)
 }
 
 /// A statement follows the rule where the commit records no contest through it. The release day is contested by the
@@ -19752,13 +22622,24 @@ async fn a_statement_follows_where_the_contest_through_it_is_not_recorded() {
 
 /// A contested statement among the rows that a request withholds follows too. The release day is contested by the
 /// later statement, a correction of another rule waits, and the later statement is sent again in a source on its
-/// last attempt, whose request offers no memory: the daemon links the answer's plain statement to the later
-/// statement by its words, the repeat is recorded, and the release day, read as contested among the withheld rows,
-/// names the new row.
+/// last attempt. Two long statements of its words fill that request, so the release day is left out: the daemon links
+/// the answer's plain statement to the later statement by its words, the repeat is recorded, and the release day, read
+/// as contested among the withheld rows, names the new row.
 #[tokio::test]
 async fn a_contested_statement_among_the_withheld_rows_follows() {
     let (handler, store, _dir, project, moved) = a_day_contested_by_its_move().await;
-    send_again(&handler, &store, &project, TUESDAY, true, None).await;
+    let ahead = ["Yarn", "Pnpm"].map(|tool| {
+        format!(
+            "{tool}: we moved the release cut from Thursday to Tuesday {:-<1926}.",
+            ""
+        )
+    });
+    approve_each(&handler, ahead.iter().map(String::as_str)).await;
+    let (_, offered) = send_again(&handler, &store, &project, TUESDAY, true, None).await;
+    assert!(
+        ids_containing(&offered, &stated(THURSDAY)).is_empty(),
+        "the release day is left out"
+    );
     let (again, _, record) = stored_row(&handler, &project, &stated(TUESDAY));
     assert_eq!(record["stated_again"]["message"], "m3", "{record}");
     assert_ne!(again, moved);
@@ -24909,4 +27790,128 @@ async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_
     let mut both = [old, TUESDAY].map(|text| (stated(text), "visible".to_string()));
     both.sort();
     assert_eq!(rows, both);
+}
+
+/// A made-up key of a form that the scan does not know, joined at run time, and a rule of the user that holds it.
+fn rule_with_a_pasted_key() -> [String; 2] {
+    let pasted = ["plm_", &"0a1b2c3d4e5f6071".repeat(4)].concat();
+    let rule = format!("The upload job always signs in with {pasted}.");
+    [pasted, rule]
+}
+
+async fn erase(handler: &Handler, project: &Path, id: &str) {
+    let erase = json!({"op": "erase_decision", "object_id": id, "operator_id": "operator"});
+    let erased = commit_operation(handler, project, format!("erase:{id}").leak(), erase).await;
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+}
+
+/// A key that the scan does not know reaches the next session's block, and so does a rule that names a variable and a file
+/// in words. Behind the stale mark on a rule the request of a later extraction still holds its text. Behind a reject of
+/// the stale rule or an erase of it no request does.
+#[tokio::test]
+async fn a_stale_rules_text_is_given_to_the_extracting_model_until_it_is_rejected_or_erased() {
+    const NAMED: &str = "The upload job always reads its key from UPLOAD_VAR in config/upload.env.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let typed = [("m1", "user", pasted.as_str()), ("m2", "user", NAMED)];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    // Whether the request of one more extraction holds each rule whole, and whether it holds the key or the variable.
+    let given = async |message: &str| {
+        enqueue(&handler, SECOND, "s2", &[(message, "user", message)]).await;
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        answer_alone(&handler, SECOND, "s2", &work, message).await;
+        [&pasted, NAMED, &key, "UPLOAD_VAR"].map(|text| work.to_string().contains(text))
+    };
+    let marked = async |id: &str, event: &str| mark(&handler, &project, id, event).await.1;
+    let ids = [&pasted, NAMED].map(|rule| {
+        assert!(block.contains(&stated(rule)), "a rule is not in the block");
+        memory_id(&handler, &project, &stated(rule))
+    });
+    for id in &ids {
+        assert_eq!(marked(id, "mark_stale").await, "stale");
+    }
+    assert_eq!(given("Dana owns the runbook.").await, [true; 4]);
+    assert_eq!(marked(&ids[1], "explicit_reject").await, "rejected");
+    let left = given("Ivan owns the changelog.").await;
+    assert_eq!(left, [true, false, true, false]);
+    // The id of a rejected memory erases it as well.
+    for id in &ids {
+        erase(&handler, &project, id).await;
+    }
+    assert_eq!(given("Mira owns the glossary.").await, [false; 4]);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let sql = "SELECT COUNT(*) FROM decisions WHERE instr(decision_payload, 'UPLOAD_VAR')";
+    assert_eq!(db.query_row(sql, [], |row| row.get(0)), Ok(0));
+}
+
+/// Behind an erase the next pass of an open session that typed the rule, and of one whose agent was shown it and said it,
+/// still carries the words. The rule stated again is stored.
+#[tokio::test]
+async fn a_session_left_open_behind_an_erase_sends_the_rule_that_it_holds() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let typed = [("m1", "user", pasted.as_str())];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let sent = async |channel: u16, session: &str, role: &str, turns: u64| {
+        let mut messages = vec![wire_with_role("00000001", 1, role, &pasted)];
+        messages.extend((2..=turns).map(|turn| ck(&format!("0000000{turn}"), turn, "Go on.")));
+        let mut request = request_with_usage(messages, 1_000, 200_000);
+        request["session_id"] = json!(session);
+        let mut answer = call_transform_request_on_channel(&handler, channel, request).await;
+        // How often the key stands in the session's messages, and in what the daemon puts ahead of them.
+        let served = answer["messages"].as_array_mut().unwrap();
+        let ahead = served.extract_if(.., |message| message["meta"]["synthetic"] == true);
+        let ahead = json!(ahead.collect::<Vec<_>>());
+        [json!(served), ahead].map(|part| part.to_string().matches(&key).count())
+    };
+    assert_eq!(sent(FIRST, "s1", "user", 2).await, [1, 0]);
+    assert_eq!(sent(THIRD, "s3", "assistant", 2).await, [1, 1]);
+    let id = memory_id(&handler, &project, &stated(&pasted));
+    erase(&handler, &project, &id).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert!(listed.is_empty(), "the erased rule is listed");
+    // The first session was ended and is opened again; the other one stayed open.
+    handler.unbind_route(test_route(FIRST));
+    bind(&handler, FIRST, &project, "s1", capture_config());
+    assert_eq!(sent(FIRST, "s1", "user", 3).await, [1, 0]);
+    assert_eq!(sent(THIRD, "s3", "assistant", 3).await, [1, 0]);
+    capture(&handler, SECOND, "s2", &typed, |text, _| vec![fact(text)]).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert!(listed == [(stated(&pasted), "visible".to_owned())]);
+}
+
+/// A correction names the user's rule under `replaces` and the assistant's repeat of it under `also_replaces`, and
+/// retires the repeat with no link to itself: the list then shows the correction alone. The erase by the correction's
+/// id takes the rule's text and leaves the repeat's row with the text that was stored, until its own id erases it.
+#[tokio::test]
+async fn an_erase_by_a_corrections_id_leaves_the_repeat_that_the_correction_retired() {
+    const CORRECTED: &str = "The upload job always signs in with the deploy account.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let repeat = format!("Noted: {pasted}");
+    let typed = [("m1", "user", &*pasted), ("m2", "assistant", &*repeat)];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let (rule, echo) = (stated(&pasted), format!("Assistant reported: {repeat}"));
+    let repeated = memory_id(&handler, &project, &echo);
+    let named = |text: &str, offered: &[Value]| {
+        let mut correction = replacing(text, &offered_id(offered, &rule, None));
+        correction.replaces.push(offered_id(offered, &echo, None));
+        vec![correction]
+    };
+    capture(&handler, SECOND, "s2", &[("m3", "user", CORRECTED)], named).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(listed, [(stated(CORRECTED), "visible".to_owned())]);
+    let id = memory_id(&handler, &project, &listed[0].0);
+    erase(&handler, &project, &id).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let sql = "SELECT group_concat(object_id) FROM decisions WHERE instr(decision_payload, ?1)";
+    let holding = |text: &str| db.query_row(sql, [text], |row| row.get::<_, Option<String>>(0));
+    let only = Ok(Some(repeated.clone()));
+    assert_eq!(holding(&key), only, "one row holds the key");
+    assert_eq!(holding(&repeat), only, "its text is whole");
+    erase(&handler, &project, &repeated).await;
+    assert_eq!(holding(&key), Ok(None));
 }

@@ -3054,18 +3054,21 @@ async fn a_sessions_own_statements_come_into_the_block_with_the_fold_that_takes_
 }
 
 /// The block is composed for the request that serves the fold. A statement whose message the user undid is in none until
-/// then, as one that was stored behind the summary of its message, and both come with the next fold. A fold that is taken
-/// back gives the message back, and its statement goes.
+/// then, as one that was stored behind the summary of its message, and both come with the next fold. A rule that nothing
+/// has stored is nowhere behind the fold that takes its message. A fold that is taken back gives the message back, and its
+/// statement goes.
 #[tokio::test(flavor = "current_thread")]
 async fn a_statement_is_left_out_until_a_fold_finds_its_message_gone() {
     let mut s = OwnSession::new().await;
     s.turn(1, true).await;
     s.say(2, true);
-    for turn in 3..=4 {
-        s.turn(turn, false).await;
-    }
+    s.turn(3, false).await;
+    let before = s.turn(4, false).await;
     s.summarize(1, (1, 4));
-    assert_eq!(OwnSession::shown(&s.flushed().await, 1), IN_BLOCK);
+    let first = s.flushed().await;
+    assert_eq!(OwnSession::shown(&first, 1), IN_BLOCK);
+    let unstored = [&before, &first].map(|pass| OwnSession::shown(pass, 2));
+    assert_eq!(unstored, [IN_MESSAGE, NOWHERE]);
 
     s.state(2, OwnSession::said_in(2));
     s.turn(5, true).await;

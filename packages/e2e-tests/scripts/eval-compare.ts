@@ -309,7 +309,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // labels and the thresholds as files that can be read. These are told later, with nothing wrong in a record: an
     // `--out` at or below a link that leads nowhere, or in a place that takes no directory after all; a host without
     // `cargo-nextest`, which the isolation target starts; what the older-store test needs beyond the toolchains of the
-    // harnesses that run, which is npm and both pinned toolchains; and labels or thresholds that the scorer refuses for
+    // harnesses that run, which is npm, both pinned toolchains and the shared-memory addon (`detectRustModePrereqs`),
+    // which `checkHost` asks for only where an arm runs Eidnara; and labels or thresholds that the scorer refuses for
     // what they hold. A trial on the run's host shows each of them ahead of a run of record.
     if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
