@@ -15270,10 +15270,13 @@ impl HandlerCore {
                 // masked secret is right.
                 let is_edit = |text: &str, stored: Option<&str>| {
                     stored.is_none_or(|stored| {
-                        let shown_in = |view| text == shown_note_text(stored, view).trim();
-                        let was_shown = text == served_text::served(stored).trim()
-                            || shown_in(NoteView::Read)
-                            || current.type_name == "smart" && shown_in(NoteView::NewNotes);
+                        let masked = served_text::served(stored);
+                        // As it is served, where its own lines can stand four in; then the read's
+                        // form, also where its empty lines came back without their spaces.
+                        let was_shown = text == masked.trim()
+                            || without_shown_indent(text) == masked.trim()
+                            || current.type_name == "smart"
+                                && text == shown_note_text(stored, NoteView::NewNotes).trim();
                         !was_shown
                     })
                 };
@@ -38483,9 +38486,8 @@ mod tests {
         }
     }
 
-    /// An update's answer and an earlier build show the texts as they are served. Rejects a comparison that leaves out one of
-    /// the three forms or a trim of it, an escape ahead of the mask, and a block form that is not what the scan of m1 leaves:
-    /// that scan takes the escaped `<password>` for a password.
+    /// Rejects a comparison that leaves out the form of the read or of the block or a trim of it, an escape ahead of the mask,
+    /// and a block form that is not what the scan of m1 leaves: that scan takes the escaped `<password>` for a password.
     #[tokio::test(flavor = "current_thread")]
     async fn a_note_text_sent_back_as_it_was_shown_is_no_edit_in_each_of_its_forms() {
         let (secret, masked) = served_text::tests::older("deploy");
@@ -38550,6 +38552,29 @@ mod tests {
             let without_indent = |text: &str| text.trim().replace("\n    ", "\n");
             assert_eq!(edited.content, without_indent(&text));
             assert_eq!(edited.surface_condition, Some(without_indent(&waits_for)));
+        }
+    }
+
+    /// The read shows an empty line as four spaces, and a copy can bring it back empty. An update's answer shows the text as
+    /// it is served, whose own lines stand four in here. The content holds a secret that only this build knows, so a copy
+    /// that is taken for an edit puts the mask in its place, and no evaluator lives. Its line feed at the end is trimmed off
+    /// each copy.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_text_sent_back_with_its_empty_lines_or_as_it_is_served_is_no_edit() {
+        let (secret, masked) = served_text::tests::older("Do");
+        let content = format!("{secret}\n\n\n    call Ada\n");
+        let note = ReadyNote::holding(&content, "when\n\n    it is so", "It is so.");
+        let row = note.stored();
+        let copies = [
+            ("content", format!("{masked}\n\n\n        call Ada")),
+            ("content", format!("{masked}\n\n\n    call Ada")),
+            ("surface_condition", "when\n\n        it is so".to_string()),
+            ("surface_condition", "when\n\n    it is so".to_string()),
+        ];
+        for (member, text) in copies {
+            let answer = note.update(json!({ member: text })).await;
+            assert_eq!(answer["isError"], json!(false), "{text:?}: {answer}");
+            assert_eq!(note.stored(), row, "{text:?}");
         }
     }
 
