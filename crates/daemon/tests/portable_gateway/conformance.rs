@@ -186,16 +186,21 @@ async fn connected(connection_file: &Path) -> Result<host_runtime::Client, Provi
     answer.map_err(|error| failed("a plugin's connection", error))
 }
 
-/// An operator's `act`, sent again for up to ten seconds at every answer but `done`, a refusal among them: a repeat of it is
-/// the same request.
+/// An operator's `act`, sent again for up to ten seconds while it is `pending` for a cause that a repeat can clear, or
+/// refused at a connect as [`admitted`] says of a seed. Every other answer but `done` is the error.
 async fn whole(
     act: impl AsyncFnMut() -> Result<Value, String>,
 ) -> Result<Option<Stored>, ProviderError> {
-    let is_whole = |answer: &Result<Value, String>| {
-        (answer.as_ref()).is_ok_and(|erase| erase["state"] == "done")
+    let again = |answer: &Result<Value, String>| match answer {
+        Ok(answer) => answer["state"] == "pending" && answer["cause"] != "search_projection",
+        Err(line) => ["daemon_busy", "daemon_unreachable"]
+            .iter()
+            .any(|word| line.contains(word)),
     };
-    let answer = repeated(act, |answer| !is_whole(answer)).await;
-    (is_whole(&answer).then_some(None)).ok_or_else(|| failed("an operator's act", answer))
+    match repeated(act, again).await {
+        Ok(answer) if answer["state"] == "done" => Ok(None),
+        answer => Err(failed("an operator's act", answer)),
+    }
 }
 
 impl Library {
@@ -496,6 +501,11 @@ impl Provider for Library {
                 runtime.block_on(whole(async || erase.send(&config).await))
             }
             Statement::Delete { workspace } => {
+                let stated = store.workspaces.get(workspace);
+                if stated.is_none_or(|stated| stated.existing_project) {
+                    let refused = "a delete of no stated workspace, or of an existing project";
+                    return Err(ProviderError(refused.to_owned()));
+                }
                 let delete = MemoryDelete {
                     workspace: workspace.clone(),
                     directory: None,
@@ -891,6 +901,100 @@ fn a_restart_of_the_store_starts_another_daemon() {
     let ended = library.daemon_pid();
     (library.set_store(&StoreState::Restarted)).expect("the store comes back");
     assert_ne!(library.daemon_pid(), ended);
+}
+
+/// Rejects a repeat at a refusal that no repeat clears, at `search_projection` or at an answer with no state, and one that
+/// takes the first `pending` for the end.
+#[tokio::test]
+async fn an_operators_act_is_sent_again_at_a_pending_and_at_a_busy_daemon_alone() {
+    let pending = |cause: &str| Ok(json!({"state": "pending", "cause": cause, "joined": []}));
+    let refused = |word: &str| Err(format!("erase refused with {word}; nothing was written"));
+    for (first, sends) in [
+        (pending("claim_artifacts"), 2),
+        (refused("daemon_busy"), 2),
+        (pending("search_projection"), 1),
+        (refused("not_found"), 1),
+        (Ok(Value::Null), 1),
+    ] {
+        let mut answers = vec![Ok(json!({"state": "done", "joined": []})), first.clone()];
+        let ended = whole(async || answers.pop().expect("an answer")).await;
+        assert_eq!(
+            (ended.is_ok(), 2 - answers.len()),
+            (sends == 2, sends),
+            "{first:?}"
+        );
+    }
+}
+
+/// Find and Read answer behind an erase and a delete as behind a retirement, so the commits of the daemon's store tell
+/// them apart. Rejects a provider that seeds a retirement in the place of either act. A delete of an existing project and one
+/// of a workspace that no statement names are refused.
+#[test]
+fn the_library_s_erase_and_delete_are_an_operator_s_commits() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let mut acts = Vec::new();
+    for workspace in ["erased", "deleted"] {
+        let stated = Statement::Workspace {
+            workspace: workspace.to_owned(),
+            directory: None,
+            existing_project: false,
+            resolves: true,
+        };
+        library.seed(&stated).expect("a workspace");
+        let memory = Memory {
+            content: MemoryContent {
+                category: "DECISION".to_owned(),
+                summary: "a memory that an operator takes".to_owned(),
+                rationale: String::new(),
+            },
+            writer: "assistant".to_owned(),
+            lineage: "test".to_owned(),
+            author: None,
+            own: false,
+        };
+        let workspace = workspace.to_owned();
+        let put = Statement::Put {
+            workspace: workspace.clone(),
+            memory,
+        };
+        let Stored { key, revision } = library.seed(&put).expect("a put").expect("a pair");
+        acts.push(if workspace == "erased" {
+            Statement::Erase { key, revision }
+        } else {
+            Statement::Delete { workspace }
+        });
+    }
+    for act in &acts {
+        library.seed(act).expect("the act is done");
+    }
+    let mapped = Statement::Workspace {
+        workspace: "mapped".to_owned(),
+        directory: Some("/made-up/p".to_owned()),
+        existing_project: true,
+        resolves: false,
+    };
+    library.seed(&mapped).expect("a workspace");
+    for workspace in ["mapped", "unstated"] {
+        let workspace = workspace.to_owned();
+        let refused = library.seed(&Statement::Delete { workspace });
+        assert!(refused.is_err_and(|error| error.0.contains("no stated workspace")));
+    }
+    let held = library.standing().1.daemon.as_ref();
+    let root = held.expect("the store's daemon").fixture.root();
+    let store = rusqlite::Connection::open_with_flags(
+        root.join("eidnara/context/kernel/kernel.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    );
+    let store = store.expect("the kernel's store opens");
+    let sql = "SELECT cause FROM commit_log WHERE actor = 'operator' ORDER BY commit_seq";
+    let mut commits = store.prepare(sql).expect("the commits are read");
+    let causes = commits.query_map([], |row| row.get::<_, String>(0));
+    let causes: Vec<String> = causes.and_then(Iterator::collect).expect("the causes");
+    assert_eq!(
+        causes,
+        ["workspace_erase_record", "workspace_delete_memory"]
+    );
 }
 
 /// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored

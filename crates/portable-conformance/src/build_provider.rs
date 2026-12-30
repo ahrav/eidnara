@@ -25,7 +25,8 @@ use crate::ancestry::{is_held_strictly, others_cannot_rename};
 use crate::case::{Grant, ReachEntry, of_contract};
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
-    Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
+    DELETES_NO_PROJECT, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
+    StoreState, Stored,
 };
 use crate::suite::judged;
 
@@ -48,8 +49,8 @@ const COMMAND_WAIT: Duration = Duration::from_secs(90);
 const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
-/// How long an operator's command is repeated while it answers `pending`, as the daemon's isolation tests repeat an erase
-/// on a real build.
+/// How long behind its first run an operator's command is run again while it answers `pending`, as the daemon's isolation
+/// tests repeat an erase on a real build. [`COMMAND_WAIT`] bounds each run, the last among them.
 const PENDING_WINDOW: Duration = Duration::from_secs(60);
 const PENDING_PAUSE: Duration = Duration::from_millis(250);
 /// Who orders each erase and each delete, which the build stores with what it takes.
@@ -80,8 +81,8 @@ const MAX_UNKNOWN_RESENDS: usize = 8;
 ///   the build's seeding mode.
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
 ///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
-///   `state` `done` and ends with 0. Where it prints `pending` and ends with 1, the provider sends the same command again,
-///   but at the `cause` `search_projection`.
+///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` in words and ends with 1, the provider sends
+///   the same command again, but at the `cause` `search_projection`.
 /// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
 ///   memory, with the answers of an erase.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
@@ -590,6 +591,13 @@ impl BuildProvider {
         Ok(())
     }
 
+    /// Refuses a write behind this provider's stop, or on a data root that is no longer its own: the daemon there would be
+    /// another run's.
+    fn runs_its_own_daemon(&self) -> Result<(), ProviderError> {
+        ((self.ready && self.scratch.root_stands()).then_some(()))
+            .ok_or_else(|| error("no daemon of this run takes a write"))
+    }
+
     /// Writes `write` for `workspace` through the seeding mode and returns the head it printed. A retryable refusal
     /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
     /// arguments, and fails past [`MAX_UNKNOWN_RESENDS`] resends or when two consecutive sends print the same kept
@@ -620,6 +628,7 @@ impl BuildProvider {
         let deadline = Instant::now() + RESEND_WINDOW;
         let (mut unknown, mut unknown_sends) = (None::<String>, 0);
         loop {
+            self.runs_its_own_daemon()?;
             let ran = finish(&mut self.command(&args))?;
             if ran.status.success() {
                 let head = serde_json::from_slice(&ran.stdout);
@@ -630,10 +639,7 @@ impl BuildProvider {
             let line = said.lines().next().unwrap_or_default();
             let refused =
                 (line.split_once(SEED_REFUSED)).and_then(|(_, rest)| rest.split_once(';'));
-            if refused.is_some_and(|(word, _)| retryable(word))
-                && self.ready
-                && Instant::now() < deadline
-            {
+            if refused.is_some_and(|(word, _)| retryable(word)) && Instant::now() < deadline {
                 unknown = None;
                 thread::sleep(RESEND_PAUSE);
                 continue;
@@ -706,43 +712,47 @@ impl BuildProvider {
         answer
     }
 
-    /// Runs the operator's command `workspace` with `act` behind it, again while it answers `pending` within
-    /// [`PENDING_WINDOW`], until it answers `done`. Any other end fails with the last answer, and so does the cause
-    /// `search_projection` at once, which asks for a rebuild of the search ahead of a repeat.
-    fn operated(&self, act: &[&str]) -> Result<(), ProviderError> {
+    /// Runs the operator's command `workspace` with `act` behind it, again while it answers `pending` within `window`,
+    /// until it answers `done`. Any other end fails with the last answer, and so does the cause `search_projection` at once,
+    /// which asks for a rebuild of the search ahead of a repeat.
+    fn operated(&self, act: &[&str], window: Duration) -> Result<(), ProviderError> {
         let mut args = vec!["workspace"];
         args.extend(act);
         args.extend(["--operator", OPERATOR]);
-        let deadline = Instant::now() + PENDING_WINDOW;
+        let deadline = Instant::now() + window;
         loop {
+            self.runs_its_own_daemon()?;
             let ran = finish(&mut self.command(&args))?;
             let answer: Value = serde_json::from_slice(&ran.stdout).unwrap_or_default();
             let status = ran.status;
             if answer["state"] == "done" && status.success() {
                 return Ok(());
             }
+            let clears = |cause: &str| cause != "search_projection";
             let pending = answer["state"] == "pending"
-                && answer["cause"] != "search_projection"
+                && answer["cause"].as_str().is_some_and(clears)
                 && status.code() == Some(1);
             if !pending || Instant::now() >= deadline {
-                let (name, said) = (act[0], String::from_utf8_lossy(&ran.stderr));
+                let [answer, said] = [&ran.stdout, &ran.stderr]
+                    .map(|said| String::from_utf8_lossy(said).trim().to_owned());
+                let name = act[0];
                 return Err(error(format!(
-                    "`workspace {name}` ended with {status}, {answer}: {}",
-                    said.trim()
+                    "`workspace {name}` ended with {status}, {answer}: {said}"
                 )));
             }
             thread::sleep(PENDING_PAUSE);
         }
     }
 
-    fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
-        let held = self
-            .store
-            .memories
-            .get(key)
-            .is_some_and(|kept| kept.head.revision == revision);
-        (held.then(|| self.store.memories.remove(key)).flatten())
+    fn kept(&self, key: &str, revision: u64) -> Result<&Kept, ProviderError> {
+        (self.store.memories.get(key))
+            .filter(|kept| kept.head.revision == revision)
             .ok_or_else(|| error("no memory is stored under that pair"))
+    }
+
+    fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
+        self.kept(key, revision)?;
+        Ok(self.store.memories.remove(key).expect("kept"))
     }
 }
 
@@ -865,7 +875,7 @@ impl Provider for BuildProvider {
                 return Ok(None);
             }
             Statement::Erase { key, revision } => {
-                let kept = self.take(key, *revision)?;
+                let kept = self.kept(key, *revision)?;
                 let stated = &self.store.workspaces[&kept.workspace];
                 let mut act = vec!["erase-record", "--workspace", &kept.workspace, "--key", key];
                 if let Some(directory) = stated["directory"].as_str()
@@ -873,11 +883,17 @@ impl Provider for BuildProvider {
                 {
                     act.extend(["--directory", directory]);
                 }
-                self.operated(&act)?;
+                self.operated(&act, PENDING_WINDOW)?;
+                self.store.memories.remove(key);
                 return Ok(None);
             }
             Statement::Delete { workspace } => {
-                self.operated(&["delete-memory", "--workspace", workspace])?;
+                let stated = self.store.workspaces.get(workspace);
+                if stated.is_none_or(|stated| stated["existing_project"] == true) {
+                    return Err(error(DELETES_NO_PROJECT));
+                }
+                let act = ["delete-memory", "--workspace", workspace];
+                self.operated(&act, PENDING_WINDOW)?;
                 (self.store.memories).retain(|_, kept| kept.workspace != *workspace);
                 return Ok(None);
             }
@@ -1557,6 +1573,36 @@ mod tests {
             assert!(stands.is_file() && stands.len() == 0);
         }
         std::fs::remove_dir_all(&dir).expect("the directory goes");
+    }
+
+    /// The launcher answers `pending` at its first run and `done` at each later one, so a provider that passes over the
+    /// window's end takes the `done`. Here the window is over at its start.
+    #[test]
+    fn a_command_that_is_pending_at_its_window_s_end_is_run_no_more() {
+        let base = std::env::temp_dir().join(format!("window-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("data")).expect("the data root");
+        let launcher = base.join("launcher");
+        let text = r#"#!/bin/sh
+if [ -e "$XDG_DATA_HOME/ran" ]; then echo '{"state":"done"}'; exit 0; fi
+: > "$XDG_DATA_HOME/ran"
+echo '{"state":"pending","cause":"claim_artifacts"}'
+exit 1
+"#;
+        std::fs::write(&launcher, text).expect("the launcher");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        std::fs::set_permissions(&launcher, mode).expect("the mode");
+        let launch = Launch {
+            launcher,
+            ..Launch::default()
+        };
+        let mut provider = BuildProvider::new(launch, &base.join("data")).expect("the provider");
+        provider.ready = true;
+        let ended = provider.operated(&["erase-record"], Duration::ZERO);
+        let again = provider.operated(&["erase-record"], Duration::ZERO);
+        drop(provider);
+        std::fs::remove_dir_all(&base).expect("the directory goes");
+        assert!(ended.is_err_and(|error| error.0.contains("claim_artifacts")));
+        assert_eq!(again, Ok(()), "the second run is this call's");
     }
 
     /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its

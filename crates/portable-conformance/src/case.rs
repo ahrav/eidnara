@@ -31,8 +31,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::provider::{
-    BIND_FIELDS, Caution, FIND_FIELDS, OWN_WITHOUT_AUTHOR, READ_FIELDS, Sent, SentCapture,
-    StoreState,
+    BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
+    READ_FIELDS, Sent, SentCapture, StoreState,
 };
 use crate::suite::REQUEST_IDS;
 
@@ -2177,22 +2177,18 @@ impl Case {
             Step::Erase(erase) => {
                 declared.seeded(&erase.memory)?;
                 if declared.readers.contains_key(&erase.memory) {
-                    return Err(format!(
-                        "{:?} is one principal's own, and an erase names no principal",
-                        erase.memory
-                    ));
+                    return Err(format!("{:?}: {ERASES_NO_OWN}", erase.memory));
                 }
+                argued(&declared.homes[&erase.memory])?;
                 declared.retire(&erase.memory);
             }
             Step::Delete(delete) => {
                 let stated = (declared.workspaces.get(&delete.workspace))
                     .ok_or_else(|| undeclared(&delete.workspace))?;
                 if stated.existing_project {
-                    return Err(format!(
-                        "{:?} is an existing project, and a delete would take the memory of every workspace that maps it",
-                        delete.workspace
-                    ));
+                    return Err(format!("{:?}: {DELETES_NO_PROJECT}", delete.workspace));
                 }
+                argued(&delete.workspace)?;
                 let mut taken: Vec<String> = (declared.homes.iter())
                     .filter(|(memory, home)| {
                         **home == delete.workspace && declared.live(memory).is_ok()
@@ -3891,6 +3887,14 @@ fn known(names: &HashSet<String>, name: &str) -> Result<(), String> {
     } else {
         Err(undeclared(name))
     }
+}
+
+/// Refuses an operator's act on a workspace whose name no argument of a command can hold. A Bind takes such a name.
+fn argued(workspace: &str) -> Result<(), String> {
+    if workspace.contains('\0') {
+        return Err(format!("{workspace:?} holds a NUL, which no command takes"));
+    }
+    Ok(())
 }
 
 fn undeclared(name: &str) -> String {

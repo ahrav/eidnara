@@ -2729,11 +2729,8 @@ fn an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it() {
     let without = r#""name": "x", "expect": {"excludes": ["kept"]}"#;
     let [without, again] = [without, r#""expect": {"equal_to": "x"}"#]
         .map(|rest| find_on("g", r#"["memory"]"#, 5, rest));
-    let bounded = base("", &format!("{erase}{without}{delete}{again}")).replacen(
-        r#"{"name": "t", "#,
-        r#"{"name": "t", "scan_bound": 9, "#,
-        1,
-    );
+    let bounded =
+        |text: &str| text.replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 9, "#, 1);
     let mut rows_of = vec![
         (base("", &format!("{b}{delete_b}{find}{content}")), None),
         (
@@ -2742,7 +2739,10 @@ fn an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it() {
         ),
         (base("", &format!("{OTHER}{erase}{delete}")), None),
         (base("", &format!("{delete}{delete}")), None),
-        (bounded, None),
+        (
+            bounded(&base("", &format!("{erase}{without}{delete}{again}"))),
+            None,
+        ),
         (base("", delete_b), Some("\"b\" is not declared")),
         (
             base("", r#", {"erase": {"memory": "m"}}"#),
@@ -2753,11 +2753,21 @@ fn an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it() {
                 "",
                 &format!("{project}{}", delete.replace("\"a\"", "\"w\"")),
             ),
-            Some("is an existing project"),
+            Some("that is no existing project"),
         ),
     ];
+    let joined = [
+        r#""name": "x", "expect": {}"#,
+        r#""expect": {"equal_to": "x"}"#,
+    ]
+    .map(|rest| find_on("g", r#"["memory"]"#, 5, rest));
     for act in [erase, delete] {
         rows_of.push((base("", &format!("{act}{missing}")), None));
+        let across = base("", &joined.join(act));
+        rows_of.push((bounded(&across), Some("under a scan bound")));
+        let nul = |text: String| text.replace(r#""a""#, r#""a\u0000b""#);
+        rows_of.push((nul(base("", &content)), None));
+        rows_of.push((nul(base("", act)), Some("holds a NUL")));
         for behind in [erase, correct, &find, &content] {
             rows_of.push((base("", &format!("{act}{behind}")), Some(RETIRED)));
         }

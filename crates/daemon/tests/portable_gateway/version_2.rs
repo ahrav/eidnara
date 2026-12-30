@@ -6,7 +6,7 @@ use portable_conformance::{
     run,
 };
 use portable_contract::Operation;
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
 /// their paths: the ten of the four words, and the six that send a `write` which their binding allows.
@@ -29,7 +29,8 @@ const UNSERVED: [(&str, Operation); 16] = [
     ("write-retire", Operation::Write),
 ];
 
-/// Runs version 2's cases and the one of [`erases_beside_a_directory`] and holds the whole report: each case once, in
+/// Runs version 2's cases and the two of [`erases_beside_a_directory`] and [`deletes_an_own_memory`], which the directory
+/// does not hold, and holds the whole report: each case once, in
 /// order, passes but the sixteen of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`. The names are pinned
 /// here, so a case file that names another word fails it.
@@ -40,7 +41,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
     assert_eq!(cases.len(), 55);
-    cases.push(erases_beside_a_directory());
+    cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
         let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
@@ -75,17 +76,46 @@ fn erases_beside_a_directory() -> Case {
         json!({"workspace": {"name": "plain", "directory": "e"}}),
     ];
     for name in ["mapped", "plain"] {
-        steps.extend([
-            json!({"put": {"memory": name, "workspace": name, "category": "DECISION", "summary": "quarry",
-                "rationale": "a memory that is erased", "writer": "assistant", "lineage": name}}),
-            json!({"erase": {"memory": name}}),
-            json!({"bind": {"gateway": name, "workspace": name, "principal": "p", "host_session": "s", "versions": [1],
-                "sources": ["memory"], "operations": ["read"], "expect": {"bound": {}}}}),
-            json!({"read": {"gateway": name, "source": "memory", "key": {"latest": name}, "deadline_ms": 1000,
-                "expect": {"outcome": "missing"}}}),
-            json!({"close": {"gateway": name}}),
-        ]);
+        steps.push(json!({"put": {"memory": name, "workspace": name, "category": "DECISION", "summary": "quarry",
+            "rationale": "a memory that is erased", "writer": "assistant", "lineage": name}}));
+        steps.extend(taken_by(json!({"erase": {"memory": name}}), name, name, 1));
     }
     let name = "an erase in an existing project and in a workspace whose directory maps none";
     serde_json::from_value(json!({"name": name, "steps": steps})).expect("a case")
+}
+
+/// A delete of the workspace that holds a memory of the principal's own, on a binding of version 2, which alone reads it.
+fn deletes_an_own_memory() -> Case {
+    let mut steps = vec![
+        json!({"workspace": {"name": "a"}}),
+        json!({"put": {"memory": "hers", "workspace": "a", "category": "DECISION", "summary": "quarry",
+            "rationale": "a note to its author", "writer": "assistant", "lineage": "hers", "author": "p", "own": true}}),
+    ];
+    steps.extend(taken_by(
+        json!({"delete": {"workspace": "a"}}),
+        "a",
+        "hers",
+        2,
+    ));
+    let name = "a delete of a workspace that holds a principal's own memory";
+    serde_json::from_value(json!({"name": name, "steps": steps})).expect("a case")
+}
+
+/// The act between two bindings of the principal to the workspace, with no gateway open beside it: ahead of it a Read of
+/// the memory answers its content, and behind it `missing`.
+fn taken_by(act: Value, workspace: &str, memory: &str, version: u32) -> Vec<Value> {
+    let read = |expect: Value| {
+        [
+            json!({"bind": {"gateway": "g", "workspace": workspace, "principal": "p", "host_session": "s",
+                "versions": [version], "sources": ["memory"], "operations": ["read"],
+                "expect": {"bound": {"version": version}}}}),
+            json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": memory}, "deadline_ms": 1000,
+                "expect": expect}}),
+            json!({"close": {"gateway": "g"}}),
+        ]
+    };
+    let mut steps = read(json!({"outcome": "content", "memory": memory})).to_vec();
+    steps.push(act);
+    steps.extend(read(json!({"outcome": "missing"})));
+    steps
 }

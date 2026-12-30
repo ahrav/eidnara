@@ -76,7 +76,8 @@ pub trait Provider {
     /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, an erase,
     /// a delete, a caution and a hide return `None`, and the suite fails a case whose put or correction returns `None`
     /// or a pair out of those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a
-    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`.
+    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`. An error of a statement that
+    /// writes does not say that the store stands as it did: the write can have been applied, and a delete in part.
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 
     /// Puts the store into a state a case asks for.
@@ -201,10 +202,11 @@ pub enum Statement {
     /// The retirement of the memory stored under this pair.
     Retire { key: String, revision: u64 },
     /// An operator's erase of the memory stored under this pair, which no principal keeps for itself. The provider
-    /// answers once the erase is whole, and each binding then finds and reads the memory as behind a retirement.
+    /// answers once the act is complete by the measure of its store, and an act that does not get there is an error. Each
+    /// binding then finds and reads the memory as behind a retirement, which it can also do ahead of that.
     Erase { key: String, revision: u64 },
     /// An operator's delete of the memory of a workspace that is no existing project: an erase of each of its memories,
-    /// those that a principal keeps for itself among them, and of no other workspace's.
+    /// those that a principal keeps for itself among them, and of no other workspace's. It is complete as an erase is.
     Delete { workspace: String },
     /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
     /// fresh record. A memory with no stated caution carries the label the provider gives it.
@@ -256,6 +258,14 @@ pub struct Memory {
 
 /// What a put that keeps a memory for one principal is refused with where it names none.
 pub(crate) const OWN_WITHOUT_AUTHOR: &str = "a principal's own memory names its author";
+
+/// What an erase of a memory that a principal keeps for itself is refused with.
+pub(crate) const ERASES_NO_OWN: &str =
+    "the memory is one principal's own, and an erase names no principal";
+
+/// What a delete of any other workspace is refused with: every workspace that maps a project shares its memory.
+pub(crate) const DELETES_NO_PROJECT: &str =
+    "a delete names a stated workspace that is no existing project";
 
 /// The key and revision a provider gave a memory when it stored a statement.
 #[derive(Debug, Clone, PartialEq, Eq)]

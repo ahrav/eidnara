@@ -1463,7 +1463,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for the head `o-1` at
 /// revision 1, `ok2` for `o-2` at revision 2, `o-<n>/<r>` for `o-<n>` at revision `<r>`, and any other word for the
 /// standard error line `SAY_<word>` holds. `ACTS` lists the answers of an operator's `workspace` commands in order: `done`,
-/// `refused` for a line on standard error alone, and any other word for a `pending` with that cause; `-<n>` behind a word
+/// `refused` for a line on standard error alone, `unread` for a line that is no JSON, `uncaused` for a `pending` with no
+/// cause, and any other word for a `pending` with that cause; `-<n>` behind a word
 /// ends its command with that status. A
 /// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
 /// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
@@ -1588,11 +1589,31 @@ case "$1" in
       done) echo '{"joined":[],"state":"done"}'; exit 0 ;;
       done-*) echo '{"joined":[],"state":"done"}'; exit "${answer#done-}" ;;
       refused) echo 'eidnara-host workspace: refused; nothing was written' >&2; exit 1 ;;
+      uncaused) echo '{"joined":[],"state":"pending"}'; exit 1 ;;
+      unread) echo 'no answer of the command'; exit 1 ;;
       *-[0-9]) echo "{\"cause\":\"${answer%-*}\",\"joined\":[],\"state\":\"pending\"}"; exit "${answer##*-}" ;;
       *) echo "{\"cause\":\"$answer\",\"joined\":[],\"state\":\"pending\"}"; exit 1 ;;
     esac ;;
 esac
 "#;
+
+/// The put of one memory into the workspace, as the tests of the recording launcher seed it.
+fn recorded_put(workspace: &str) -> Statement {
+    Statement::Put {
+        workspace: workspace.to_owned(),
+        memory: Memory {
+            content: MemoryContent {
+                category: "FACT".to_owned(),
+                summary: "kilo".to_owned(),
+                rationale: String::new(),
+            },
+            writer: "assistant".to_owned(),
+            lineage: "seed".to_owned(),
+            author: None,
+            own: false,
+        },
+    }
+}
 
 /// The recording launcher under a scratch directory, with a data root and a link to it.
 struct Recorded {
@@ -1927,21 +1948,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         existing_project: false,
         resolves: true,
     };
-    let memory = Memory {
-        content: MemoryContent {
-            category: "FACT".to_owned(),
-            summary: "kilo".to_owned(),
-            rationale: String::new(),
-        },
-        writer: "assistant".to_owned(),
-        lineage: "seed".to_owned(),
-        author: None,
-        own: false,
-    };
-    let put = Statement::Put {
-        workspace: "ws-seed".to_owned(),
-        memory,
-    };
+    let put = recorded_put("ws-seed");
     for (answers, failure, sends) in rows {
         let recorded = Recorded::new();
         let said = seed_said();
@@ -2053,8 +2060,10 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
 /// An erase and a delete run the build's command with the workspace, the key and one operator's word, and with the directory
 /// for an existing project alone. A `pending` that a repeat can clear sends the same command again until it is `done`,
 /// and the memory then stands under no pair, while one of another workspace stands. `search_projection`, which no repeat
-/// clears, a refusal, and a `done` or a `pending` that ends with another status than its own fail the statement with the
-/// command's answer at once. Rejects a provider that takes the first answer, and one that repeats whatever it reads.
+/// clears, a refusal, a line that is no answer, a `pending` with no cause, and a `done` or a `pending` that ends with
+/// another status than its own fail the statement with what the command printed at once; the same statement then sends the
+/// command again. Rejects a provider that takes the first answer, one that repeats whatever it reads or at the causes of
+/// today alone, and one that forgets the pair of an erase that failed.
 #[test]
 fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
     let stated = |workspace: &str| Statement::Workspace {
@@ -2062,20 +2071,6 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
         directory: Some("/made-up/p".to_owned()),
         existing_project: workspace == "mapped",
         resolves: false,
-    };
-    let put = |workspace: &str| Statement::Put {
-        workspace: workspace.to_owned(),
-        memory: Memory {
-            content: MemoryContent {
-                category: "FACT".to_owned(),
-                summary: "kilo".to_owned(),
-                rationale: String::new(),
-            },
-            writer: "assistant".to_owned(),
-            lineage: "seed".to_owned(),
-            author: None,
-            own: false,
-        },
     };
     let erased_at = |key: &str| Statement::Erase {
         key: key.to_owned(),
@@ -2125,6 +2120,31 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
             2,
             Some("nothing was written"),
         ),
+        ("plain", &erase, "a_later_cause done done", &erased, 2, None),
+        (
+            "plain",
+            &erase,
+            "uncaused done",
+            &erased,
+            1,
+            Some("pending"),
+        ),
+        (
+            "plain",
+            &erase,
+            "unread done",
+            &erased,
+            1,
+            Some("no answer of the command"),
+        ),
+        (
+            "plain",
+            &erase,
+            "claim_artifacts-0 done",
+            &erased,
+            1,
+            Some("exit status: 0"),
+        ),
         (
             "plain",
             &erase,
@@ -2149,8 +2169,8 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
             stated("plain"),
             stated("mapped"),
             stated("beside"),
-            put(home),
-            put("beside"),
+            recorded_put(home),
+            recorded_put("beside"),
         ] {
             provider.seed(&statement).expect("the memory is stored");
         }
@@ -2171,9 +2191,79 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
             Some(words) => {
                 let error = acted.expect_err(answers);
                 assert!(error.0.contains(words), "{answers}: {error:?}");
+                assert_eq!(provider.seed(act).expect(answers), None);
+                let sent = recorded.calls();
+                assert_eq!(sent.last(), Some(call), "{answers}");
             }
         }
     }
+}
+
+/// A delete of a workspace that the open case does not state, or that maps an existing project, sends nothing. Neither does
+/// an erase, a delete or a seeded put behind the provider's stop, or an act once another directory stands at the data
+/// root's path: the daemon there would be another run's. Behind a restart of the store the acts are sent again.
+#[test]
+fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok o-2/1"), ("ACTS", "done")]);
+    let stated = |workspace: &str| Statement::Workspace {
+        workspace: workspace.to_owned(),
+        directory: Some("/made-up/p".to_owned()),
+        existing_project: workspace == "mapped",
+        resolves: false,
+    };
+    let delete = |workspace: &str| Statement::Delete {
+        workspace: workspace.to_owned(),
+    };
+    provider.open(None).expect("the launcher starts");
+    provider.seed(&stated("earlier")).expect("a workspace");
+    provider.open(None).expect("the next case opens");
+    for statement in [
+        stated("plain"),
+        stated("mapped"),
+        recorded_put("mapped"),
+        recorded_put("plain"),
+    ] {
+        provider.seed(&statement).expect("the memory is stored");
+    }
+    for workspace in ["earlier", "mapped", "unstated"] {
+        let refused = provider.seed(&delete(workspace)).expect_err(workspace).0;
+        assert!(refused.contains("a stated workspace"), "{refused}");
+    }
+    let erase = |key: &str| Statement::Erase {
+        key: key.to_owned(),
+        revision: 1,
+    };
+    let acts = || {
+        let calls = recorded.calls();
+        calls
+            .iter()
+            .filter(|call| call.starts_with("workspace"))
+            .count()
+    };
+    let root = recorded.scratch.path().join("data");
+    let kept = recorded.scratch.path().join("kept");
+    std::fs::rename(&root, &kept).expect("the root moves");
+    std::fs::create_dir(&root).expect("another root in its place");
+    for act in [&erase("o-2"), &delete("plain")] {
+        assert!(provider.seed(act).is_err(), "on another root: {act:?}");
+    }
+    assert!(!root.join("calls").exists());
+    std::fs::remove_dir(&root).expect("the other root goes");
+    std::fs::rename(&kept, &root).expect("the root is back");
+    assert_eq!(acts(), 0);
+    provider
+        .set_store(&StoreState::Restarted)
+        .expect("a restart");
+    let mapped = provider.seed(&erase("o-1"));
+    mapped.expect("the mapped workspace's memory stands, behind a restart too");
+    assert_eq!(acts(), 1);
+    provider.stop().expect("the daemon stops");
+    let sent = recorded.calls();
+    for write in [&erase("o-2"), &delete("plain"), &recorded_put("plain")] {
+        assert!(provider.seed(write).is_err(), "behind the stop: {write:?}");
+    }
+    assert_eq!(recorded.calls(), sent);
 }
 
 /// A Bind of the workspace `ws` for Find under the request id `b`, which the recording launcher's gateways echo.

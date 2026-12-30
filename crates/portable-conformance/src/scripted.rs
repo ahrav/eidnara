@@ -43,8 +43,8 @@ use crate::case::{
     of_contract,
 };
 use crate::provider::{
-    Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, SentCapture,
-    Statement, StoreState, Stored,
+    Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider,
+    ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
 };
 
 /// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
@@ -686,14 +686,23 @@ impl Provider for ScriptedProvider {
                     revision: row.revision,
                 }))
             }
-            Statement::Retire { key, revision } | Statement::Erase { key, revision } => {
+            Statement::Retire { key, revision } => {
                 self.row(key, *revision)?.live = false;
+                Ok(None)
+            }
+            Statement::Erase { key, revision } => {
+                let row = self.row(key, *revision)?;
+                if row.memory.own {
+                    return Err(ProviderError(ERASES_NO_OWN.into()));
+                }
+                row.live = false;
                 Ok(None)
             }
             Statement::Delete { workspace } => {
                 let Store { owners, rows, .. } = &mut self.store;
                 let owner = (owners.get(workspace))
-                    .ok_or_else(|| ProviderError(format!("no statement names {workspace:?}")))?;
+                    .filter(|owner| matches!(owner, Owner::Workspace(_)))
+                    .ok_or_else(|| ProviderError(DELETES_NO_PROJECT.into()))?;
                 (rows.iter_mut())
                     .filter(|row| row.owner == *owner)
                     .for_each(|row| row.live = false);

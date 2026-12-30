@@ -383,8 +383,11 @@ enum Fault {
     /// The parts of the `offer` that a refused Find or Read carries are stored.
     StoresTheOfferOfAFind,
     StoresTheOfferOfARead,
-    /// An erased record is in every answer again behind a restart of the store.
-    RevivesAnErasedRecord,
+    /// What an erase or a delete took is in every answer again behind a restart of the store, for each principal or for this
+    /// one alone.
+    RevivesBehindARestart(Option<&'static str>),
+    /// An erased record is in no Find and a Read of its key answers it.
+    ReadsAnErasedRecord,
     /// An erased record is in no answer and takes its place at a Find's cut.
     KeepsThePlaceOfAnErasedRecord,
     /// An erase takes each record of every other workspace too.
@@ -444,12 +447,22 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::FindsUnderAnyHandle, "sources-not-reached", 29),
         (Fault::FindsARetiredRecord, "records-of-an-alias", 9),
         (Fault::FindsARetiredRecord, "erased-behind-a-restart", 19),
-        (Fault::ErasesInEveryWorkspace, "erased-behind-a-restart", 23),
-        (Fault::RevivesAnErasedRecord, "erased-behind-a-restart", 30),
         (
             Fault::KeepsThePlaceOfAnErasedRecord,
             "erased-behind-a-restart",
-            36,
+            20,
+        ),
+        (Fault::ReadsAnErasedRecord, "erased-behind-a-restart", 22),
+        (Fault::ErasesInEveryWorkspace, "erased-behind-a-restart", 25),
+        (
+            Fault::RevivesBehindARestart(None),
+            "erased-behind-a-restart",
+            32,
+        ),
+        (
+            Fault::RevivesBehindARestart(Some("p")),
+            "erased-behind-a-restart",
+            42,
         ),
         (
             Fault::LeavesARecordOfADelete,
@@ -459,7 +472,17 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (
             Fault::DeletesEveryWorkspace,
             "deleted-beside-a-workspace",
-            25,
+            26,
+        ),
+        (
+            Fault::RevivesBehindARestart(None),
+            "deleted-beside-a-workspace",
+            34,
+        ),
+        (
+            Fault::RevivesBehindARestart(Some("p")),
+            "deleted-beside-a-workspace",
+            44,
         ),
         (Fault::KeepsAnExpiredMemory, "records-of-an-alias", 9),
         (Fault::ReadsTheHeadAtAnyRevision, "records-of-an-alias", 10),
@@ -1851,15 +1874,18 @@ fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase
             json!({"put": {"memory": "hers", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
                 "writer": "assistant", "lineage": "hers", "author": "alice", "own": true}}),
             json!({"put": {"memory": "shared", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
-                "writer": "assistant", "lineage": "shared"}}),
+                "writer": "assistant", "lineage": "shared", "author": "alice"}}),
             bind,
             write,
-            act,
         ];
-        steps.extend(taken.iter().map(|memory| {
+        let read = |memory, expect| {
             json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": memory}, "deadline_ms": 1000,
-                "expect": {"outcome": "missing"}}})
-        }));
+                "expect": expect}})
+        };
+        let content = |memory| json!({"outcome": "content", "memory": memory});
+        steps.extend((taken.iter()).map(|memory| read(memory, content(memory))));
+        steps.push(act);
+        steps.extend((taken.iter()).map(|memory| read(memory, json!({"outcome": "missing"}))));
         serde_json::from_value::<Case>(json!({"name": "t", "steps": steps})).expect("it decodes")
     };
     let erase = |memory| case(json!({"erase": {"memory": memory}}), &[memory]);
@@ -1875,6 +1901,59 @@ fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase
     for case in [erase("shared"), deleted] {
         let report = run(&mut serving_a_write(), &[case], "t");
         assert_eq!(report.cases[0].result, CaseResult::Pass);
+    }
+}
+
+/// Asked past the loader, which refuses each of these acts, so that the memory then stands: a retirement takes a live one
+/// alone.
+#[test]
+fn the_scripted_provider_refuses_an_erase_of_an_own_memory_and_a_delete_of_a_project() {
+    let mut provider = ScriptedProvider::both_versions();
+    provider.open(None).expect("the store opens");
+    let mut stored = Vec::new();
+    for (workspace, own) in [("plain", true), ("mapped", false)] {
+        let stated = Statement::Workspace {
+            workspace: workspace.into(),
+            directory: (!own).then(|| "/scripted/d".into()),
+            existing_project: !own,
+            resolves: true,
+        };
+        provider.seed(&stated).expect("the workspace is stated");
+        let mut put = copy_in(
+            workspace,
+            &MemoryContent {
+                category: "DECISION".into(),
+                summary: "delta".into(),
+                rationale: String::new(),
+            },
+            own.then_some("alice"),
+        );
+        if let Statement::Put { memory, .. } = &mut put {
+            memory.own = own;
+        }
+        stored.push(provider.seed(&put).expect("a put").expect("a pair"));
+    }
+    let [own, of_project] = [0, 1].map(|at| (stored[at].key.clone(), stored[at].revision));
+    let delete = |workspace: &str| Statement::Delete {
+        workspace: workspace.into(),
+    };
+    for (act, words) in [
+        (
+            Statement::Erase {
+                key: own.0.clone(),
+                revision: own.1,
+            },
+            "names no principal",
+        ),
+        (delete("mapped"), "no existing project"),
+        (delete("unstated"), "a stated workspace"),
+    ] {
+        let refused = provider.seed(&act).expect_err(words).0;
+        assert!(refused.contains(words), "{refused}");
+    }
+    for (key, revision) in [own, of_project] {
+        let retired = provider.seed(&Statement::Retire { key, revision });
+        assert_eq!(retired, Ok(None), "the memory was live");
     }
 }
 
@@ -2191,9 +2270,10 @@ struct Faulty {
     copied: Option<Vec<FindResult>>,
     /// The gateway and the key of a `retire` that its own gateway alone is to see.
     retired_on: Option<(String, String)>,
-    /// The key of an erased record that no answer holds, under the faults that leave it in the memory: until the store
-    /// restarts, or for good.
-    erased: Option<String>,
+    /// The keys of the records that an act took and that stay in the memory, under the faults that hold them out of the
+    /// answers instead, and whether the store has restarted since.
+    held_out: HashSet<String>,
+    restarted: bool,
     /// Each put's workspace and the memory's latest pair.
     puts: Vec<(String, Stored)>,
     /// Whether a Bind of the run has been accepted.
@@ -2228,7 +2308,8 @@ impl Faulty {
             found: Vec::new(),
             copied: None,
             retired_on: None,
-            erased: None,
+            held_out: HashSet::new(),
+            restarted: false,
             puts: Vec::new(),
             has_bound: false,
         }
@@ -2258,6 +2339,18 @@ impl Faulty {
             answered(ReachOutcome::Reached),
             "the fault maps"
         );
+    }
+
+    /// Whether the fault keeps the record under this key from the gateway's answers.
+    fn holds_out(&self, gateway: &str, key: &str) -> bool {
+        let is_back = match self.fault {
+            Some(Fault::RevivesBehindARestart(reader)) if self.restarted => {
+                let principal = &self.binds[gateway].0.request.principal;
+                reader.is_none_or(|reader| reader == principal)
+            }
+            _ => false,
+        };
+        self.held_out.contains(key) && !is_back
     }
 
     /// Whether a `correct` of the case sent the key.
@@ -2394,10 +2487,24 @@ impl Provider for Faulty {
                 return Ok(None);
             }
             Statement::Erase { key, .. }
-                if self.has(Fault::RevivesAnErasedRecord)
-                    || self.has(Fault::KeepsThePlaceOfAnErasedRecord) =>
+                if matches!(
+                    self.fault,
+                    Some(
+                        Fault::RevivesBehindARestart(_)
+                            | Fault::ReadsAnErasedRecord
+                            | Fault::KeepsThePlaceOfAnErasedRecord
+                    )
+                ) =>
             {
-                self.erased = Some(key.clone());
+                self.held_out.insert(key.clone());
+                return Ok(None);
+            }
+            Statement::Delete { workspace }
+                if matches!(self.fault, Some(Fault::RevivesBehindARestart(_))) =>
+            {
+                let taken = self.puts.iter().filter(|(home, _)| home == workspace);
+                self.held_out
+                    .extend(taken.map(|(_, pair)| pair.key.clone()));
                 return Ok(None);
             }
             Statement::Erase { key, .. } if self.has(Fault::ErasesInEveryWorkspace) => {
@@ -2459,9 +2566,7 @@ impl Provider for Faulty {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
-        if *state == StoreState::Restarted && self.has(Fault::RevivesAnErasedRecord) {
-            self.erased = None;
-        }
+        self.restarted |= *state == StoreState::Restarted;
         if self.has(Fault::KeepsNoCopy) && matches!(state, StoreState::Behind { .. }) {
             return Ok(());
         }
@@ -3050,6 +3155,9 @@ impl Provider for Faulty {
                 (entry.fields).clone_from(&first.expect("the entry itself").fields);
             }
         }
+        if !self.has(Fault::KeepsThePlaceOfAnErasedRecord) {
+            sent.request.limit += self.held_out.len() as u32;
+        }
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
             self.found.clone_from(results);
@@ -3077,7 +3185,8 @@ impl Provider for Faulty {
             if let Some((on, key)) = &self.retired_on {
                 results.retain(|result| *on != gateway || result.key != *key);
             }
-            results.retain(|result| self.erased.as_ref() != Some(&result.key));
+            results.retain(|result| !self.holds_out(&gateway, &result.key));
+            results.truncate(limit);
             if let Some(Fault::FindsNothingUnder(operation)) = self.fault
                 && self.binds[&gateway].0.request.allows(operation)
             {
@@ -3228,7 +3337,7 @@ impl Provider for Faulty {
             }
         }
         if self.retired_on == Some((gateway.clone(), sent.request.key.clone()))
-            || self.erased.as_ref() == Some(&sent.request.key)
+            || self.holds_out(&gateway, &sent.request.key) && !self.has(Fault::ReadsAnErasedRecord)
         {
             *outcome = ReadOutcome::Missing;
         }

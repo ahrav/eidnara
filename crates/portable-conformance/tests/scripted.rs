@@ -1301,7 +1301,11 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
 
 #[test]
 fn a_copy_behind_fills_the_place_of_a_retired_or_hidden_record_with_the_next_record_it_copied() {
-    let gone: [(&str, Gone); 2] = [
+    let gone: [(&str, Gone); 3] = [
+        ("an erase", |stored| Statement::Erase {
+            key: stored.key.clone(),
+            revision: stored.revision,
+        }),
         ("a retirement", |stored| Statement::Retire {
             key: stored.key.clone(),
             revision: stored.revision,

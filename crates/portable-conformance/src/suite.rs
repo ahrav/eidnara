@@ -505,13 +505,12 @@ impl Run<'_> {
                     key: memory.key.clone(),
                     revision: memory.latest,
                 };
-                self.provider.seed(&statement).map_err(failed)?;
+                self.operated(&statement)?;
                 memory.gone = true;
             }
             Step::Delete(delete) => {
                 let workspace = state.workspaces[&delete.workspace].id.clone();
-                let statement = Statement::Delete { workspace };
-                self.provider.seed(&statement).map_err(failed)?;
+                self.operated(&Statement::Delete { workspace })?;
                 (state.memories.values_mut())
                     .filter(|memory| memory.home == delete.workspace)
                     .for_each(|memory| memory.gone = true);
@@ -563,6 +562,14 @@ impl Run<'_> {
             }
         }
         Ok(None)
+    }
+
+    /// Sends an erase or a delete, which stores nothing under a pair.
+    fn operated(&mut self, act: &Statement) -> Result<(), String> {
+        match self.provider.seed(act).map_err(failed)? {
+            None => Ok(()),
+            Some(_) => Err("the provider stored a memory at an erase or a delete".into()),
+        }
     }
 
     fn stored(&mut self, statement: &Statement) -> Result<Stored, String> {
