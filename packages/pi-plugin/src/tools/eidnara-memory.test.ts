@@ -885,6 +885,21 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
             expect(held()).not.toEqual(before);
         });
 
+        // Rejects a typed sentence as a way where the load takes another setting for capture that is off, and a file named for a `false` that it does not hold.
+        it.each([
+            [
+                { auto_capture: "false" },
+                "memory.auto_capture holds a value that is neither true nor false",
+            ],
+            [{ auto_promote: false }, "memory.auto_promote is set to a value other than true"],
+            [{ auto_promote: "no" }, "memory.auto_promote is set to a value other than true"],
+        ])("capture that is off by %j has the one way too, and no file is named", async (memory, cause) => {
+            settings(join(root, "config", "eidnara"), memory);
+            const { refused } = await registeredIn(project("own"));
+            expect(await refused(revise)).toBe(oneRule(cause));
+            expect(await refused(archive)).toBe(ARCHIVED_RULE);
+        });
+
         // Rejects a tool that goes by the project in which Pi started, and a project's file named as the user's.
         it("goes by the settings of the project that the session is in at the call", async () => {
             const [off, on] = [project("off"), project("on")];

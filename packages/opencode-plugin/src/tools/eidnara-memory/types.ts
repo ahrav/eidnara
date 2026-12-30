@@ -1,4 +1,3 @@
-import type { MemoryOffSource } from "../../config/project-security";
 import type { SessionDirectoryResolver } from "../../hooks/context/session-directory";
 import type { KernelClientResolver } from "../../shared/kernel-client";
 import type { AntiMemoryPayload } from "../../shared/kernel-client/anti-memory";
@@ -77,6 +76,6 @@ export interface EidnaraMemoryToolDeps {
     /** Pins the same route root used by every daemon call for one session. */
     resolveSessionDirectory?: SessionDirectoryResolver;
     allowedActions?: EidnaraMemoryAction[];
-    /** The files that turn capture off, as the plugin's load read them. */
-    captureOffSources?: () => readonly MemoryOffSource[] | undefined;
+    /** Why capture is off by what the plugin loaded, or `undefined` while it is on. */
+    captureOff?: () => string | undefined;
 }

@@ -4,6 +4,7 @@ import { isCompactionEnabled } from "../config/agent-disable";
 import { resolveProjectIdentityForSession } from "../features/context/project-identity";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
+import { captureOffCause } from "../shared/memory-capture";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
@@ -57,7 +58,7 @@ export function createToolRegistry(args: {
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
             allowedActions: eidnaraMemoryActions(pluginConfig),
-            captureOffSources: () => pluginConfig.captureOffSources,
+            captureOff: () => captureOffCause(pluginConfig),
         }),
     };
 

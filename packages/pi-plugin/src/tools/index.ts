@@ -54,8 +54,8 @@ export interface RegisterToolsOptions {
     promptSurface?: PromptSurfaceConfig;
     /** The actions of eidnara_memory; the default ones where it is left out. */
     memoryActions?: readonly EidnaraMemoryAction[];
-    /** The files that turn capture off for a project, asked at a call of eidnara_memory that is refused. */
-    captureOffSources?: EidnaraMemoryToolDeps["captureOffSources"];
+    /** Why capture is off for a project, asked at a call of eidnara_memory that is refused. */
+    captureOff?: EidnaraMemoryToolDeps["captureOff"];
     promptSurfaceRuntime?: PromptSurfaceRuntime;
 }
 
@@ -104,7 +104,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     kernelClient: opts.kernelClient,
                     resolveProjectPath,
                     allowedActions: opts.memoryActions,
-                    captureOffSources: opts.captureOffSources,
+                    captureOff: opts.captureOff,
                 }),
             ),
         );

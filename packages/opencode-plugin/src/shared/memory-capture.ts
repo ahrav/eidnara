@@ -221,6 +221,23 @@ export function memoryAutoCaptureEnabled(config: {
     );
 }
 
+/**
+ * Why capture is off, or `undefined` while it is on, by the same answer as {@link memoryAutoCaptureEnabled}: the switch that
+ * says no, with each file in which the load read a written `false`. A no of the load to `memory.auto_capture` that no file
+ * wrote stands for a value that is no boolean; the load does not tell the two apart for `memory.auto_promote`. It is asked
+ * only while `memory.enabled` is on, which it does not name.
+ */
+export function captureOffCause(
+    config: LoadedOffSources & Parameters<typeof memoryAutoCaptureEnabled>[0],
+): string | undefined {
+    if (memoryAutoCaptureEnabled(config)) return undefined;
+    if (config.memory?.auto_capture !== false)
+        return "memory.auto_promote is set to a value other than true";
+    const files = config.captureOffSources?.filter(({ unread }) => !unread);
+    if (!files?.length) return "memory.auto_capture holds a value that is neither true nor false";
+    return memoryOffCause(files, "memory.auto_capture");
+}
+
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
 /** When the store can drop a queued text that no model has read: past seven days (`CAPTURE_UNPREPARED_MAX_AGE_MS`) once its
  * queue, that of its project, harness and principal, has been asked for work for an hour, and past thirty

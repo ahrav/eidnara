@@ -2488,6 +2488,8 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         beforeEach(() => {
             root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-capture-off-")));
             process.env.XDG_CONFIG_HOME = join(root, "config");
+            // The temporary directory can lie below a checkout, whose project this one would be.
+            mkdirSync(join(root, "project", ".git"), { recursive: true });
         });
         afterEach(() => {
             spyOn(HostModuleTransport.prototype, "canDemandStart").mockRestore();
@@ -2496,12 +2498,15 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             rmSync(root, { recursive: true, force: true });
         });
 
-        /** Writes a no to capture, or a yes, into the settings file of `tier`, and returns the file. */
-        function writeCapture(tier: "user" | "project", auto_capture = false): string {
+        /** Writes a no to capture, or `memory`, into the settings file of `tier`, and returns the file. */
+        function writeCapture(
+            tier: "user" | "project",
+            memory: object = { auto_capture: false },
+        ): string {
             const directory = join(root, tier === "user" ? "config/eidnara" : "project/.eidnara");
             mkdirSync(directory, { recursive: true });
             const file = join(directory, "eidnara.jsonc");
-            writeFileSync(file, JSON.stringify({ memory: { auto_capture } }));
+            writeFileSync(file, JSON.stringify({ memory }));
             return file;
         }
 
@@ -2559,7 +2564,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
 
         // Rejects new words for every refusal, for a file that says yes, and for an archive, which asks for no new rule.
         test("with no such file, and for an archive also with one, the refusal keeps its words", async () => {
-            writeCapture("user", true);
+            writeCapture("user", { auto_capture: true, auto_promote: true });
             const { refused } = registered();
             expect(await refused(revise)).toBe(ONE_RULE("mem_a"));
             expect(await refused(merge)).toBe(SEVERAL_RULES("mem_a and --id=my%20rule"));
@@ -2596,15 +2601,32 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
         });
 
+        // Rejects a typed sentence as a way where the load takes another setting for capture that is off, and a file named for a `false` that it does not hold.
+        test.each([
+            [
+                { auto_capture: "false" },
+                "memory.auto_capture holds a value that is neither true nor false",
+            ],
+            [{ auto_promote: false }, "memory.auto_promote is set to a value other than true"],
+            [{ auto_promote: "no" }, "memory.auto_promote is set to a value other than true"],
+        ])("capture that is off by %j has the one way too, and no file is named", async (memory, cause) => {
+            for (const tier of ["user", "project"] as const) {
+                rmSync(writeCapture("user"));
+                writeCapture(tier, memory);
+                const { refused } = registered();
+                expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+                expect(await refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
+            }
+        });
+
         // Rejects a file in which nobody wrote the `false` named as one that holds it.
         test("a file that the load could not read is not named", async () => {
             const unread = { tier: "user", shownPath: "/u/eidnara.jsonc", unread: true } as const;
             const off = { tier: "project", shownPath: "/p/eidnara.jsonc" } as const;
-            const alone = registered({ captureOffSources: [unread] });
-            expect(await alone.refused(revise)).toBe(ONE_RULE("mem_a"));
-            const beside = registered({ captureOffSources: [unread, off] });
+            writeCapture("user", { auto_capture: false, auto_promote: false });
+            const { refused } = registered({ captureOffSources: [unread, off] });
             const cause = "memory.auto_capture = false in the project's file /p/eidnara.jsonc";
-            expect(await beside.refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+            expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
         });
     });
 });

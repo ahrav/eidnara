@@ -5,7 +5,6 @@
  * `executeEidnaraMemory`, so both harnesses produce byte-identical results.
  */
 
-import type { MemoryOffSource } from "../../config/project-security";
 import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import {
     type CommitResult,
@@ -36,7 +35,6 @@ import {
     parseAntiMemoryContent,
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
-import { memoryOffCause } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
 import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
@@ -389,12 +387,12 @@ const WRITE_SERVED = {
     note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
 } as const;
 
-/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. Where a file turns capture off, nothing reads a typed sentence, so a revise and a merge name the user's mark and a `create` as the one way. A `create` stores for the whole project at normal sensitivity, so where a target is kept for one person or is stricter, the mark stands alone and the user is asked first. */
+/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. Where capture is off, nothing reads a typed sentence, so a revise and a merge name the user's mark and a `create` as the one way. A `create` stores for the whole project at normal sensitivity, so where a target is kept for one person or is stricter, the mark stands alone and the user is asked first. */
 function refusedRewriteText(
     action: EidnaraMemoryAction,
     state: MemoryState,
     targetRows: readonly ReadRow[],
-    captureOffSources: ExecuteEidnaraMemoryArgs["captureOffSources"],
+    captureOff: ExecuteEidnaraMemoryArgs["captureOff"],
 ): string | undefined {
     if (stateKey(state) !== "invalid:admission_policy") return undefined;
     const ids = targetRows
@@ -405,7 +403,7 @@ function refusedRewriteText(
         ids.length === 1
             ? ["This memory rests", "it", `${ids[0]} to take it out`]
             : [`${ids.join(" and ")} rest`, "them", "with the id to take out"];
-    const off = (captureOffSources?.() ?? []).filter(({ unread }) => !unread);
+    const off = captureOff?.();
     const each = ids.length === 1 ? marked : "with each id to take out";
     const isForEveryone = targetRows.every(
         ({ object, decision }) =>
@@ -419,8 +417,8 @@ function refusedRewriteText(
             ? `/${MEMORY_MARK_COMMAND} mark_stale ${ids[0]} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${ids[0]} hides it from every list and search. Its text stays in the store either way.`
             : `state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${marked}.`;
     const told =
-        off.length > 0
-            ? `Memory capture is off (${memoryOffCause(off, "memory.auto_capture")}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /${MEMORY_MARK_COMMAND} mark_stale ${each}${stored}`
+        off !== undefined
+            ? `Memory capture is off (${off}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /${MEMORY_MARK_COMMAND} mark_stale ${each}${stored}`
             : `Tell the user the two ways, in a session opened at the root of this project: ${ways}`;
     return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. ${told} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
@@ -431,11 +429,11 @@ function renderCommit(
     result: CommitResult,
     targetRows: readonly ReadRow[],
     writtenObjectId?: string,
-    captureOffSources?: ExecuteEidnaraMemoryArgs["captureOffSources"],
+    captureOff?: ExecuteEidnaraMemoryArgs["captureOff"],
 ): string {
     if (!isAvailable(result)) {
         return (
-            refusedRewriteText(action, result.state, targetRows, captureOffSources) ??
+            refusedRewriteText(action, result.state, targetRows, captureOff) ??
             renderEidnaraMemoryStateText(
                 result.state,
                 targetRows.map((row) => row.object.object_id),
@@ -464,8 +462,8 @@ export interface ExecuteEidnaraMemoryArgs {
     signal?: AbortSignal;
     /** Whether the tool's allowlist admits `dispute`; `candidates` replies name who can file their confirm forms. */
     disputeAdmitted: boolean;
-    /** The files that turn capture off, as the plugin's load read them; the refusal of a revise or a merge alone asks. */
-    captureOffSources?: () => readonly MemoryOffSource[] | undefined;
+    /** Why capture is off by what the plugin loaded, or `undefined` while it is on; the refusal of a revise or a merge alone asks. */
+    captureOff?: () => string | undefined;
 }
 
 /** `objectIds` scopes the read to the named objects, so a preflight or replay probe reaches a target beyond the daemon's row cap. */
@@ -948,7 +946,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             await client.revise(target, spec, { ...mutation, sourceKind: lineage.sourceKind }),
             predecessors,
             spec.object_id,
-            input.captureOffSources,
+            input.captureOff,
         );
     }
 
@@ -1041,6 +1039,6 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         await client.merge(targets, spec, { ...mutation, sourceKind: lineage.sourceKind }),
         predecessors,
         spec.object_id,
-        input.captureOffSources,
+        input.captureOff,
     );
 }

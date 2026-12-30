@@ -89,6 +89,7 @@ import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    captureOffCause,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     foreignSessionNotice,
@@ -871,8 +872,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
         // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
-        captureOffSources: (projectRoot) =>
-            projectDepsByDir.get(projectRoot)?.config.captureOffSources,
+        captureOff: (projectRoot) => {
+            const loaded = projectDepsByDir.get(projectRoot);
+            return loaded && captureOffCause(loaded.config);
+        },
     });
     info(
         compactionOff
