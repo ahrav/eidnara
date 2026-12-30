@@ -64,6 +64,84 @@ const QUESTION = "What is left to do here?";
 const SEARCH = "temporary file prefix";
 const HOST_BIN =
     process.env.H355_HOST_BIN ?? resolve(import.meta.dir, "../../../target/debug/eidnara-host");
+/**
+ * The tree's own example of a host's task, `resumed_task` of the conformance crate, where `H355_TASK_BIN` names its
+ * program: it is started and started again beside the script's own task, as the typed walk runs it.
+ */
+const TASK_BIN = process.env.H355_TASK_BIN ?? "";
+const exampleArgs = (dataDir: string, directory: string, name = "saved"): string[] => [
+    join(dirname(dataDir), `h355-example-${name.replace(/[^a-z]/g, "")}.json`),
+    directory,
+    SEARCH,
+    HOST_BIN,
+    "gateway",
+];
+
+async function all(stream: NodeJS.ReadableStream): Promise<string> {
+    let text = "";
+    for await (const chunk of stream) text += chunk;
+    return text;
+}
+
+/** The example's first start: it saves its pair, says that it is half way, and is stopped there. */
+async function exampleStarts(
+    say: Say,
+    dataDir: string,
+    directory: string,
+    name?: string,
+): Promise<void> {
+    const task = spawn(TASK_BIN, exampleArgs(dataDir, directory, name), {
+        env: { XDG_DATA_HOME: dataDir },
+        stdio: "pipe",
+    });
+    await once(task, "spawn");
+    let said = "";
+    for await (const chunk of task.stderr) {
+        said += chunk;
+        if (/^resumed_task: half way; .*\n/m.test(said)) break;
+    }
+    await stopChild(task);
+    const [line] = said.split("\n").filter((it) => it.startsWith("resumed_task:"));
+    say("the tree's example starts", { said: line ?? said.slice(-400) });
+}
+
+/** The example's second start: what it prints, its lines on standard error, and its status. */
+async function exampleGoesOn(
+    say: Say,
+    moment: string,
+    dataDir: string,
+    directory: string,
+    name?: string,
+): Promise<void> {
+    const task = spawn(TASK_BIN, exampleArgs(dataDir, directory, name), {
+        env: { XDG_DATA_HOME: dataDir },
+        stdio: "pipe",
+    });
+    await once(task, "spawn");
+    task.stdin.end();
+    const [printed, said, [status]] = await Promise.all([
+        all(task.stdout),
+        all(task.stderr),
+        once(task, "close"),
+    ]);
+    const lines = said.split("\n").filter((it) => it.startsWith("resumed_task:"));
+    let uses = "none";
+    let told: unknown;
+    try {
+        const result = JSON.parse(printed) as { told?: string; content?: Answer["content"] };
+        uses = prefixIn(result.content);
+        told = result.told;
+    } catch {
+        told = "no result line";
+    }
+    say(`${moment}: the tree's example`, {
+        status,
+        uses,
+        told,
+        printed: printed.trim(),
+        said: lines,
+    });
+}
 const WAIT_MS = 180_000;
 
 type Harness = "Pi" | "OpenCode";
@@ -217,11 +295,7 @@ const FOLLOWS = 3;
 const TASK_WAIT_MS = Number(process.env.H355_TASK_WAIT_MS ?? 20_000);
 
 /** The task's first start: one Find, a Read of its first result, and the pair saved. */
-async function taskStarts(
-    say: (what: string, more: Record<string, unknown>) => void,
-    dataDir: string,
-    directory: string,
-): Promise<Saved> {
+async function taskStarts(say: Say, dataDir: string, directory: string): Promise<Saved> {
     const gateway = await Gateway.bind(dataDir, directory, "task-1");
     try {
         const found = await gateway.find(SEARCH);
@@ -232,6 +306,7 @@ async function taskStarts(
         say("task starts: read", { request: read.request, answer: read.line, ms: read.ms });
         if (read.answer.outcome !== "content") throw new Error(`the first Read: ${read.line}`);
         say("task starts: result", { uses: prefixIn(read.answer.content) });
+        if (TASK_BIN) await exampleStarts(say, dataDir, directory);
         return { query: SEARCH, key: first.key, revision: first.revision };
     } finally {
         await gateway.close();
@@ -254,12 +329,13 @@ interface Again {
  * none says so or its wait is over.
  */
 async function taskStartsAgain(
-    say: (what: string, more: Record<string, unknown>) => void,
+    say: Say,
     moment: string,
     dataDir: string,
     directory: string,
     saved: Saved,
 ): Promise<Again> {
+    if (TASK_BIN) await exampleGoesOn(say, moment, dataDir, directory);
     const gateway = await Gateway.bind(dataDir, directory, `task-${moment}`);
     const began = performance.now();
     let sign = false;
@@ -905,6 +981,11 @@ async function freshTask(
     dataDir: string,
     directory: string,
 ): Promise<Record<string, unknown>> {
+    if (TASK_BIN) {
+        // A first start of the tree's example in this state, stopped half way, and its second start at once.
+        await exampleStarts(say, dataDir, directory, moment);
+        await exampleGoesOn(say, moment, dataDir, directory, moment);
+    }
     const gateway = await Gateway.bind(dataDir, directory, `fresh-${moment}`);
     try {
         const found = await gateway.find(SEARCH);
