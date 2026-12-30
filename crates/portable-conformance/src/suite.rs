@@ -29,8 +29,8 @@ use crate::case::{
     holds_alike, load_cases, may_name, of_contract, one_report, source_name,
 };
 use crate::provider::{
-    Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
-    Stored,
+    Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
+    Statement, Stored,
 };
 
 /// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
@@ -326,9 +326,9 @@ impl Remembered {
     }
 }
 
-/// The words of the report for a provider's failure, with its party first.
+/// The words of the report for a failure, with its party first: the provider, unless the text opens with another.
 pub(crate) fn failed(ProviderError(said): ProviderError) -> String {
-    if said.starts_with(PROGRAM_FAILED) {
+    if said.starts_with(PROGRAM_FAILED) || said.starts_with(FAR_END_FAILED) {
         said
     } else {
         format!("the provider failed: {said}")

@@ -59,9 +59,10 @@
 //! where it lands, in the gateway's next step or outside any step. The adapter closes a gateway on the wrapped
 //! provider only where a call of the provider reached that gateway.
 //!
-//! The far end speaks version 1 alone: it refuses a `reach`, an `end`, a `write` or a `capture` by itself, as a build that
-//! serves version 1 alone does. So
-//! a wrapped provider that binds another version its Bind offered has failed the step.
+//! The far end of a client carries version 1 alone, since the contract crate's own client has no `write` and no
+//! `capture`: it refuses a `reach`, an `end`, a `write` or a `capture` by itself, as a build that serves version 1 alone
+//! does. So a Bind that the wrapped provider binds at a later version of its offer fails its step, in a text that opens
+//! "the suite's far end failed: ".
 //!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between
 //! the suite and what it judges, and a step out of range holds the client to its rule and says nothing of the
@@ -78,14 +79,18 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindAnswer, BindBody, BindReply, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer,
-    FindBody, FindRequest, MAX_LINE_BYTES, Malformed, REQUEST_ID_BYTES, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Reply, Request, SourceReport, decode_request,
+    BindAnswer, BindBody, BindReply, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2,
+    CaptureAnswer, CaptureRequest, Client, Coverage, EndAnswer, FindAnswer, FindBody, FindRequest,
+    MAX_LINE_BYTES, Malformed, REQUEST_ID_BYTES, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Reply, Request, SourceReport, WriteAnswer, decode_request,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::provider::{Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
+use crate::provider::{
+    FAR_END_FAILED, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState,
+    Stored,
+};
 use crate::suite::{CaseReport, Report};
 
 /// The reader a client under the suite reads its answer lines from.
@@ -250,7 +255,8 @@ pub(crate) struct Seen {
     /// `reach`, an `end`, a `write` or a `capture`; and how many bytes the client wrote behind its last line feed, a line it
     /// began and did not end.
     pub(crate) written: Mutex<(u64, Option<String>, usize)>,
-    /// Why the far end stopped serving, where the wrapped provider failed a call or panicked in it.
+    /// Why the far end stopped serving: the wrapped provider failed a call or panicked in it, or the far end cannot carry
+    /// a Bind's version, a failure of its own that opens with [`FAR_END_FAILED`].
     pub(crate) failure: Mutex<Option<ProviderError>>,
     /// `called` records whether the far end has handed a line to the wrapped provider.
     pub(crate) called: AtomicBool,
@@ -330,7 +336,8 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// has a client pass over. Each line of those three goes out ahead of the true one under the pending request's id and
 /// breaks the rule of the contract that its fault names; a client that hands one on fails its step with an error that
 /// names the member at fault and the client, or the client's program, or in the suite's own words where the true
-/// answer holds the fault's text.
+/// answer holds the fault's text. Under version 2 the last three write no line for a `reach`, an `end`, a `write` or a
+/// `capture`, and `Words` leaves a capability's `retention` as sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Variation {
@@ -615,7 +622,7 @@ fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
             let key = Value::from(&*read.key).to_string();
             (DECOYS_OF_READ, values.to_vec(), ("KEY", key))
         }
-        // The far end refuses each of these by itself, and no row of these three variations is for one.
+        // No row of these three variations is for one of these.
         Request::Reach(_) | Request::End(_) | Request::Write(_) | Request::Capture(_) => {
             return Vec::new();
         }
@@ -639,11 +646,13 @@ fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
 }
 
 /// The far end of one client's pipes: reads each line the client wrote, gives its request to the wrapped provider
-/// on `gateway` and writes the answer's line. A line the contract refuses, a `reach`, an `end`, a `write` and a `capture`,
-/// it answers by itself as a provider of version 1 answers it.
-/// Where the provider fails a call or panics in it, the far end keeps the failure in `seen` and leaves, so the
-/// client sees its gateway end. Once `seen` is retired, a line the far end reads reaches no provider: the check
-/// stands behind the provider's lock, which a `close` or an `open` behind the retirement takes.
+/// on `gateway` and writes the answer's line. It carries the contract up to the version `highest`. A line the contract
+/// refuses it answers by itself, and below version 2 a `reach`, an `end`, a `write` and a `capture` too, as a provider of
+/// version 1 answers it.
+/// Where the provider fails a call or panics in it, or binds an offered version past `highest`, the far end keeps the
+/// failure in `seen` and leaves, so the client sees its gateway end. Once `seen` is retired, a line the far end reads
+/// reaches no provider: the check stands behind the provider's lock, which a `close` or an `open` behind the retirement
+/// takes.
 /// Each answer line goes out as [`varied`] gives it under `vary`, behind the lines of [`decoys`], which `seen` keeps.
 pub(crate) fn serve<P: Provider>(
     inner: &Mutex<P>,
@@ -652,6 +661,7 @@ pub(crate) fn serve<P: Provider>(
     mut answers: impl Write,
     seen: &Seen,
     vary: &[Variation],
+    highest: u32,
 ) {
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     let mut requests = BufReader::new(requests);
@@ -674,7 +684,7 @@ pub(crate) fn serve<P: Provider>(
             Ok(Request::Bind(request)) => forwarded(inner, seen, |provider| {
                 let offered = request.versions.clone();
                 let answer = provider.bind(gateway, &plain(request))?;
-                encoded(of_version_1(answer, &offered))
+                encoded(carried(answer, &offered, highest))
             }),
             Ok(Request::Find(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.find(gateway, &plain(request)))
@@ -682,12 +692,21 @@ pub(crate) fn serve<P: Provider>(
             Ok(Request::Read(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.read(gateway, &plain(request)))
             }),
-            Ok(
-                request @ (Request::Reach(_)
-                | Request::End(_)
-                | Request::Write(_)
-                | Request::Capture(_)),
-            ) => Some(malformed(Some(request.request_id().to_owned()))),
+            Ok(request) if highest < CONTRACT_VERSION_2 => {
+                Some(malformed(Some(request.request_id().to_owned())))
+            }
+            Ok(Request::Reach(request)) => forwarded(inner, seen, |provider| {
+                encoded(provider.reach(gateway, &plain(request)))
+            }),
+            Ok(Request::End(request)) => forwarded(inner, seen, |provider| {
+                encoded(provider.end(gateway, &plain(request)))
+            }),
+            Ok(Request::Write(request)) => forwarded(inner, seen, |provider| {
+                encoded(provider.write(gateway, &plain(request)))
+            }),
+            Ok(Request::Capture(request)) => forwarded(inner, seen, |provider| {
+                encoded(provider.capture(gateway, &sent_capture(request)))
+            }),
             Err(refused) => Some(malformed(refused.request_id)),
         };
         let Some(answer) = answer else {
@@ -738,18 +757,29 @@ fn forwarded<P: Provider>(
     Some(call.unwrap_or_else(|_| Err(ProviderError("the provider panicked".to_owned()))))
 }
 
-/// `answer`, unless it binds another version of the offer than 1, whose `reach` the far end would refuse. A version
-/// outside the offer is the client's to judge.
-fn of_version_1(answer: BindAnswer, offered: &[u32]) -> Result<BindAnswer, ProviderError> {
+/// `answer`, unless it binds a version of the offer past `highest`, whose requests the far end would refuse: that is the
+/// far end's own failure. A version outside the offer is the client's to judge.
+fn carried(answer: BindAnswer, offered: &[u32], highest: u32) -> Result<BindAnswer, ProviderError> {
     match &answer.body {
-        BindBody::Bound { version, .. }
-            if offered.contains(version) && *version != CONTRACT_VERSION =>
-        {
+        BindBody::Bound { version, .. } if offered.contains(version) && *version > highest => {
             Err(ProviderError(format!(
-                "the provider bound version {version}, and the far end of a client speaks version 1 alone"
+                "{FAR_END_FAILED}it carries the contract up to version {highest}, and the provider bound version {version}"
             )))
         }
         _ => Ok(answer),
+    }
+}
+
+/// The provider's request of a decoded `capture`, with its form as JSON.
+fn sent_capture(request: CaptureRequest) -> SentCapture {
+    let Ok(Value::Object(form)) = serde_json::to_value(&request.form) else {
+        unreachable!("a form encodes as an object of one member");
+    };
+    SentCapture {
+        request_id: request.request_id,
+        handle: request.handle,
+        deadline_ms: request.deadline_ms,
+        form,
     }
 }
 
@@ -781,6 +811,30 @@ impl Echoes for FindAnswer {
 }
 
 impl Echoes for ReadAnswer {
+    fn id(&mut self) -> &mut Option<String> {
+        &mut self.request_id
+    }
+}
+
+impl Echoes for ReachAnswer {
+    fn id(&mut self) -> &mut Option<String> {
+        &mut self.request_id
+    }
+}
+
+impl Echoes for EndAnswer {
+    fn id(&mut self) -> &mut Option<String> {
+        &mut self.request_id
+    }
+}
+
+impl Echoes for WriteAnswer {
+    fn id(&mut self) -> &mut Option<String> {
+        &mut self.request_id
+    }
+}
+
+impl Echoes for CaptureAnswer {
     fn id(&mut self) -> &mut Option<String> {
         &mut self.request_id
     }
@@ -981,7 +1035,10 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             let vary = self.vary.clone();
             let end = thread::Builder::new()
                 .name("through-client".to_owned())
-                .spawn(move || serve(&inner, &name, requests, answered, &far, &vary))
+                .spawn(move || {
+                    let highest = CONTRACT_VERSION;
+                    serve(&inner, &name, requests, answered, &far, &vary, highest);
+                })
                 .map_err(failed)?;
             self.ends.threads.retain(|end| !end.is_finished());
             self.ends.threads.push(end);
@@ -1027,7 +1084,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
     /// and checks the lines the client wrote for it. An answer the client delivered gets the case's id back where
     /// the client paired it; the inner `Err` names the client's own outcome where it delivered no answer. An answer
     /// that the client read from a line of [`decoys`] fails the step; `asked` is that of [`Seen::not_a_decoy`]. A failure
-    /// of the wrapped provider that ended the far end by then is the step's failure.
+    /// that ended the far end by then is the step's failure.
     fn step<A: Echoes + Serialize>(
         &mut self,
         gateway: &str,
@@ -1232,7 +1289,7 @@ mod tests {
     use super::{ASKED_PAIR, Echoes, Seen, Variation, asked_pair, held, serve, varied};
     use crate::{Provider as _, ProviderError, ScriptedProvider};
 
-    /// The far end refuses a well-formed `reach`, and an `end`, with its request id and serves the next line, while another gateway's
+    /// A far end of version 1 refuses a well-formed `reach`, and an `end`, with its request id and serves the next line, while another gateway's
     /// call holds the wrapped provider, here the test's own guard. It counts none of the lines as one the provider took: a
     /// far end that took the provider for a `reach` answers nothing in time, and one that counted it would have a close
     /// reach a provider that saw no line. The close tests of `tests/through_program.rs` show that a Bind counts.
@@ -1250,7 +1307,7 @@ mod tests {
             let provider = held(&inner);
             scope.spawn(|| {
                 let mut answers = Vec::new();
-                serve(&inner, "g", &lines[..], &mut answers, &seen, &[]);
+                serve(&inner, "g", &lines[..], &mut answers, &seen, &[], 1);
                 let _ = sender.send(answers);
             });
             let answers = answered.recv_timeout(Duration::from_secs(10));
@@ -1269,6 +1326,41 @@ mod tests {
         assert!(!seen.called.load(Ordering::SeqCst));
     }
 
+    /// The lines of [`Variation::Discarded`], written by hand.
+    const DISCARDED: &[u8] = b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n";
+
+    /// A far end of version 2 hands each of its four requests on, and writes its answer as it writes one of version 1:
+    /// under [`Variation::Discarded`] behind the seven lines that a client discards. Rejects a far end that writes the new
+    /// answers past the variations.
+    #[test]
+    fn a_far_end_of_version_2_varies_the_answers_to_its_requests() {
+        for (request, id) in [
+            (
+                r#"{"reach":{"request_id":"h-1","handle":"h","sources":[{"source":"team","workspace":"w"}]}}"#,
+                "h-1",
+            ),
+            (r#"{"end":{"request_id":"h-2","handle":"h"}}"#, "h-2"),
+            (
+                r#"{"write":{"request_id":"h-3","handle":"h","source":"memory","write_id":"w","deadline_ms":9,"retire":{"key":"k","revision":0}}}"#,
+                "h-3",
+            ),
+            (
+                r#"{"capture":{"request_id":"h-4","handle":"h","deadline_ms":9,"work":{}}}"#,
+                "h-4",
+            ),
+        ] {
+            let (inner, seen) = (
+                Mutex::new(ScriptedProvider::both_versions()),
+                Seen::default(),
+            );
+            let (line, mut answers) = (format!("{request}\n"), Vec::new());
+            let vary = [Variation::Discarded];
+            serve(&inner, "g", line.as_bytes(), &mut answers, &seen, &vary, 2);
+            let denied = format!("{{\"outcome\":\"denied\",\"request_id\":\"{id}\"}}\n");
+            assert!(answers == [DISCARDED, denied.as_bytes()].concat(), "{id}");
+        }
+    }
+
     /// A line that the far end reads behind its gateway's retirement reaches no provider and is not counted as one the
     /// provider took, so the close behind the retirement leaves the wrapped provider alone. Ahead of the retirement the
     /// provider answers the same line, a Read on a gateway that no Bind bound, and the line is counted. A far end that
@@ -1281,7 +1373,7 @@ mod tests {
             let (inner, seen) = (Mutex::new(ScriptedProvider::new()), Seen::default());
             seen.retired.store(retired, Ordering::SeqCst);
             let mut answers = Vec::new();
-            serve(&inner, "g", &line[..], &mut answers, &seen, &[]);
+            serve(&inner, "g", &line[..], &mut answers, &seen, &[], 1);
             let denied = "{\"request_id\":\"r-1\",\"outcome\":\"denied\"}\n";
             let expected = if retired { "" } else { denied };
             assert_eq!(String::from_utf8(answers).expect("text"), expected);
@@ -1327,10 +1419,9 @@ mod tests {
             let line = varied(sent.to_vec(), &[*one]);
             assert!(line == format!("{written}\n").into_bytes(), "{one:?}");
         }
-        let discarded = b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n";
-        let behind_them = [&discarded[..], ordered.as_bytes(), b"\n"].concat();
+        let behind_them = [DISCARDED, ordered.as_bytes(), b"\n"].concat();
         assert!(varied(sent.to_vec(), &[Variation::Discarded]) == behind_them);
-        let lines = discarded.split(|&byte| byte == b'\n');
+        let lines = DISCARDED.split(|&byte| byte == b'\n');
         let mut ids = lines.filter_map(|line| decode_answer::<ReadAnswer>(line)?.request_id);
         assert!(ids.all(|id| id.is_empty()), "an id a request may hold");
         let padded = |pad: usize| format!("{{\"pad\":\"{}\"}}\n", "-".repeat(pad)).into_bytes();
@@ -1374,6 +1465,7 @@ mod tests {
             &mut answers,
             &seen,
             &[vary],
+            1,
         );
         let sent = String::from_utf8(answers).expect("UTF-8 lines");
         let mut ahead: Vec<String> = sent.lines().map(str::to_owned).collect();

@@ -1200,7 +1200,9 @@ of the contract that the run accepted in the answers to its Binds. No contract r
 and its case files still change between commits: note the checkout's commit beside a result that lists 2.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
-`let mut provider` to `provider.stop().unwrap();` become these.
+`let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
+2's cases too; at the tag `contract-release-1` it carries version 1 alone. `ThroughClient` carries version 1's cases
+alone: the contract crate's own client has no `write` and no `capture` yet.
 
 ```rust
 let provider = BuildProvider::from_release(repository, &data).unwrap();

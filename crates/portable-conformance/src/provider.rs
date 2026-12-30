@@ -189,9 +189,9 @@ pub trait Provider {
     /// and no close ended. A restart of the store may have ended it already, and the close then passes.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 
-    /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
-    /// deadline. The default, 120 s, stands above the real-build provider's bounds on a start and on a Bind's
-    /// resends.
+    /// The longest a client between the suite and this provider waits for the answer to a Bind, a `reach` or an `end`,
+    /// since none of the three carries a deadline. The default, 120 s, stands above the real-build provider's bounds on a
+    /// start and on a Bind's resends.
     fn bind_wait(&self) -> Duration {
         Duration::from_secs(120)
     }
@@ -542,12 +542,16 @@ fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8
 
 /// A provider that could not do what the suite asked; the case it served fails with this message. The suite opens the
 /// failure with "the provider failed: ", unless the message opens "the program failed: ", as each failure does that
-/// `ThroughProgram` finds in its client's program.
+/// `ThroughProgram` finds in its client's program, or "the suite's far end failed: ", as that of a Bind does which was
+/// bound at a version that the far end behind a client does not carry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderError(pub String);
 
 /// How the message of a failure opens that a client's program made and no provider.
 pub(crate) const PROGRAM_FAILED: &str = "the program failed: ";
+
+/// How the message of a failure opens that is the own one of the suite's far end behind a client, and no provider's.
+pub(crate) const FAR_END_FAILED: &str = "the suite's far end failed: ";
 
 impl fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

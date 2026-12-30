@@ -15,15 +15,19 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, DEADLINE_MS, FindAnswer, FindRequest,
-    MAX_LINE_BYTES, ReadAnswer, ReadRequest, Request, decode_request,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION_2, CaptureAnswer,
+    DEADLINE_MS, EndAnswer, EndRequest, FindAnswer, FindRequest, LeasedWork, MAX_LINE_BYTES,
+    ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
+    decode_request,
 };
 use serde::Serialize;
 
 use crate::build_provider::{running_ids, usable_root};
+use crate::case::Quotation;
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
-    Opened, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    FAR_END_FAILED, Opened, PROGRAM_FAILED, Provider, ProviderError, Sent, SentCapture, Statement,
+    StoreState, Stored,
 };
 use crate::through_client::{Echoes, Seen, Variation, asked_pair, held, serve};
 
@@ -120,11 +124,14 @@ struct Running {
 }
 
 impl Running {
-    /// The failure of an end that went wrong for `cause`, with `left` ahead of it: the wrapped provider's where the far
-    /// end holds one, since a program may end behind its gateway, and else the program's.
+    /// The failure of an end that went wrong for `cause`, with `left` ahead of it: the one that the far end holds, the
+    /// wrapped provider's or its own, since a program may end behind its gateway, and else the program's.
     fn failure(&self, left: &str, cause: String) -> ProviderError {
         match held(&self.seen.failure).take() {
-            Some(ProviderError(failure)) => error(format!("{left}{failure}")),
+            Some(ProviderError(failure)) => match failure.strip_prefix(FAR_END_FAILED) {
+                Some(own) => error(format!("{FAR_END_FAILED}{left}{own}")),
+                None => error(format!("{left}{failure}")),
+            },
             None => by_program(format!("{left}{cause}")),
         }
     }
@@ -163,19 +170,20 @@ impl Drop for Running {
     }
 }
 
-/// A provider that sends every Bind, Find and Read through a client's program to the provider `P`.
+/// A provider that sends each request of the contract, up to version 2, through a client's program to the provider `P`.
 ///
 /// `ThroughProgram` wraps any provider and starts a client's program, in any language, once for each gateway a
-/// case names. The program speaks the contract on both sides, as the example `client_filter` does, and starts as
-/// its gateway the command that follows its own arguments. The form writes each step's line to the program as the
-/// suite built it and reads one answer line, which must decode and encode back to the same JSON value; a line of the
+/// case names. The program speaks the contract on both sides, as the example `client_filter`, a client of version 1, does,
+/// and starts as its gateway the command that follows its own arguments. The form writes each step's line to the program
+/// as the suite built it and reads one answer line, which must decode and encode back to the same JSON value; a line of the
 /// program's that reaches the form ahead of a step's line, or behind its last answer, fails that step, the close,
 /// or, behind a case with no close of the gateway, the next `open` or [`ThroughProgram::into_inner`].
 /// The gateway command it hands the program is a relay, one shell line of two `cat` processes over a pair of named
 /// pipes made with `mkfifo` in a directory of the form's own inside its caller's, whose far end is the one of
-/// [`ThroughClient`](crate::ThroughClient) over the wrapped provider. A Bind waits the wrapped provider's
-/// [`Provider::bind_wait`], and a Find or a Read its deadline, the client grace and 2 s. A failure of the wrapped
-/// provider that ended the far end fails the first step to end behind it, the running one among them, whatever the
+/// [`ThroughClient`](crate::ThroughClient) over the wrapped provider, but carries version 2 too. A Bind, a `reach` and an
+/// `end` wait the wrapped provider's [`Provider::bind_wait`], and each other request its deadline, the client grace and
+/// 2 s. [`Provider::infer`] is no request of the contract and goes to the wrapped provider directly. A failure of the
+/// wrapped provider that ended the far end fails the first step to end behind it, the running one among them, whatever the
 /// program wrote or did; a close that finds nothing wrong discards one behind the last answer. Behind every step that
 /// fails, the gateway's program is ended, and its next step starts it anew.
 ///
@@ -184,11 +192,13 @@ impl Drop for Running {
 /// `capabilities[0].operations[2]`. Each other rule of these that the program breaks, at a step, a close, the next
 /// `open` or [`ThroughProgram::into_inner`], fails with the same opening. A failure of the wrapped provider opens
 /// "the provider failed: " in the suite's report, as it does with no program between, also where the program ended
-/// behind it and where the provider has had a Bind for nine tenths of its own [`Provider::bind_wait`] or longer and no
-/// answer came. A Bind that the program hands on later than that, or not at all, fails as the program's. So does one
-/// that the wrapped provider answers outside a bound of the contract, since the program's client discards that answer;
-/// the run at the interface names the fault. What the form itself cannot do, such as a pipe it cannot make, is the
-/// provider's too. A provider that never returns from a call holds the run, as it does with no program between.
+/// behind it and where the provider has had a Bind, a `reach` or an `end` for nine tenths of its own
+/// [`Provider::bind_wait`] or longer and no answer came. One that the program hands on later than that, or not at all,
+/// fails as the program's. So does one that the wrapped provider answers outside a bound of the contract, since the
+/// program's client discards that answer; the run at the interface names the fault. What the form itself cannot do, such
+/// as a pipe it cannot make, is the provider's too. A Bind that the wrapped provider binds at an offered version past 2 is
+/// neither's: it fails with a text that opens "the suite's far end failed: ". A provider that never returns from a call
+/// holds the run, as it does with no program between.
 ///
 /// The form's limits:
 ///
@@ -201,7 +211,7 @@ impl Drop for Running {
 ///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
 ///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
 ///   such lines of a client it holds.
-/// - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each Find or Read deadline from
+/// - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each request's deadline from
 ///   its hand-off to the relay, so the time of the wrapped provider's call counts. The call itself can run on behind
 ///   the deadline.
 /// - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
@@ -356,7 +366,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
                 return;
             };
             let _ = opens.send(());
-            serve(&inner, &name, read, write, &far, &vary);
+            serve(&inner, &name, read, write, &far, &vary, CONTRACT_VERSION_2);
         };
         let spawned = thread::Builder::new().name("through-program".to_owned());
         let thread = (spawned.spawn(far_end)).map_err(|cause| failed("a thread", cause))?;
@@ -470,28 +480,33 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         }
         running.started(start_wait)?;
         (running.answers.recv_timeout(wait)).map_err(|_| {
-            // A client owes a Find or a Read its own `unavailable` at the deadline. A Bind has none, so there the
+            // A client owes each request with a deadline its own `unavailable` there. The others have none, so there the
             // provider is late where it has had the program's whole line for nine tenths of the wait or more; the rest
             // is the program's.
-            let bind = matches!(decode_request(line), Ok(Request::Bind(_)));
+            let without_deadline = match decode_request(line) {
+                Ok(Request::Bind(_)) => Some("the Bind"),
+                Ok(Request::Reach(_)) => Some("the `reach`"),
+                Ok(Request::End(_)) => Some("the `end`"),
+                _ => None,
+            };
             let held_for = held(&running.seen.in_hand).map(|since| since.elapsed());
-            if bind && held_for.is_some_and(|held_for| late(held_for, wait)) {
-                error(format!(
-                    "the wrapped provider did not answer the Bind within {wait:?}"
-                ))
-            } else {
-                by_program("the client's program wrote no answer line")
+            match without_deadline {
+                Some(request) if held_for.is_some_and(|held_for| late(held_for, wait)) => error(
+                    format!("the wrapped provider did not answer {request} within {wait:?}"),
+                ),
+                _ => by_program("the client's program wrote no answer line"),
             }
         })
     }
 }
 
-/// Whether a provider that has had a Bind for `held_for` of its `wait` is late: for nine tenths of the wait or more.
+/// Whether a provider that has had a Bind, a `reach` or an `end` for `held_for` of its `wait` is late: for nine tenths of
+/// the wait or more.
 fn late(held_for: Duration, wait: Duration) -> bool {
     held_for >= wait / 10 * 9
 }
 
-/// The program's client answers a Find or a Read itself at the deadline and the grace; the margin is the
+/// The program's client answers a request with a deadline itself at the deadline and the grace; the margin is the
 /// program's own time to write that answer.
 fn with_margin(deadline_ms: u32) -> Duration {
     let deadline = u64::from(deadline_ms.min(DEADLINE_MS.1));
@@ -566,6 +581,47 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
     ) -> Result<BindAnswer, ProviderError> {
         let wait = held(&self.inner).bind_wait();
         self.exchange(gateway, &request.line(), wait, None)
+    }
+
+    fn reach(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        let wait = held(&self.inner).bind_wait();
+        self.exchange(gateway, &request.line(), wait, None)
+    }
+
+    fn end(
+        &mut self,
+        gateway: &str,
+        request: &Sent<EndRequest>,
+    ) -> Result<EndAnswer, ProviderError> {
+        let wait = held(&self.inner).bind_wait();
+        self.exchange(gateway, &request.line(), wait, None)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let wait = with_margin(request.request.deadline_ms);
+        self.exchange(gateway, &request.line(), wait, None)
+    }
+
+    fn capture(
+        &mut self,
+        gateway: &str,
+        request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let wait = with_margin(request.deadline_ms);
+        self.exchange(gateway, &request.line(), wait, None)
+    }
+
+    /// Asks the wrapped provider directly: the question is the suite's own and no request of the contract.
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        held(&self.inner).infer(work, answer)
     }
 
     fn find(
