@@ -4,21 +4,19 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{read_request, route_request};
-use host_runtime::HostConfig;
 use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
-use tokio_util::sync::CancellationToken;
 
 use super::command::Scripted;
 use super::delete::{MEMORY_STORE, bind_as, capture, put};
 use super::files::{commit, send_as, start};
 use super::route::write;
 use super::scene::*;
+use super::support::data_files::listing;
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{ended, show_command, workspace_command};
 use super::support::kernel_daemon::{
@@ -147,22 +145,26 @@ async fn an_id_never_written_and_the_wrong_data_root_read_zeros() {
     daemon.shutdown();
 }
 
-/// The rows of every table of the Kernel store and of the Memory Store.
-fn stored(root: &Path) -> [BTreeMap<String, Vec<String>>; 2] {
+/// The rows of every table of the Kernel store and of the Memory Store, and the name of every file and directory under
+/// the data root.
+fn stored(root: &Path) -> ([BTreeMap<String, Vec<String>>; 2], Vec<PathBuf>) {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
     let memory = Connection::open_with_flags(root.join(MEMORY_STORE), flags);
-    [
+    let rows = [
         rows(root),
         rows_of(&memory.expect("the Memory Store opens")),
-    ]
+    ];
+    let names = listing(root).expect("the entries stand while they are listed");
+    (rows, names.into_keys().collect())
 }
 
 /// Each row of both stores stands byte for byte behind two runs of the command, for a workspace that holds memories and
-/// for an id never written. A write behind them changes the Kernel's rows that the same comparison reads. A run whose
-/// line cannot be printed says so and ends with status 1.
+/// for an id never written, and behind a run whose line cannot be printed, which says so and ends with status 1; and the
+/// data root holds the files and directories that it held, by their names. A write behind them changes the Kernel's rows
+/// that the same comparison reads, and the daemon's end takes a file that the same listing names.
 ///
-/// Rejects a read that commits, that creates a scope for the id it is asked of, or that stores what it answered, and a
-/// status 0 beside no line.
+/// Rejects a read that commits, that creates a scope for the id it is asked of, or that stores what it answered, in a
+/// row or in a file of its own, and a status 0 beside no line.
 #[tokio::test]
 async fn show_writes_nothing() {
     let state = tempfile::tempdir().expect("a state root");
@@ -178,7 +180,6 @@ async fn show_writes_nothing() {
         let never = show_in(&root, &["--workspace", "workspace-never"]);
         assert_eq!(never, shown(NOTHING));
     }
-    assert_eq!(stored(&root), before);
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
     let mut unread = show_command(&root, &["--workspace", "workspace-a"]);
@@ -186,9 +187,11 @@ async fn show_writes_nothing() {
     let stderr = String::from_utf8(output.stderr).unwrap();
     let ended = (output.status.code().unwrap(), String::new(), stderr);
     assert_eq!(ended, refused("line_not_printed"));
+    assert_eq!(stored(&root), before);
     put(&daemon, &project, "later", vec![insert("later", "later")]).await;
-    assert_ne!(stored(&root)[0], before[0]);
+    assert_ne!(stored(&root).0[0], before.0[0]);
     daemon.shutdown();
+    assert_ne!(stored(&root).1, before.1);
 }
 
 /// A checkout and a directory below its root.
@@ -383,21 +386,23 @@ async fn the_routed_read_leaves_a_waiting_message() {
     let text = "Use port 4321 for staging.";
     capture(&daemon, "m-1", text).await;
     let waiting = stored(daemon.data_home());
-    assert_ne!(waiting[1], bare[1]);
-    let jobs = &waiting[1]["memory_capture_jobs"];
+    assert_ne!(waiting.0[1], bare.0[1]);
+    let jobs = &waiting.0[1]["memory_capture_jobs"];
     assert!(jobs.iter().any(|job| job.contains(text)), "{jobs:?}");
     let ask = route_request(METHOD, SESSION, daemon.project());
     assert_eq!(daemon.call(ask).await, numbers(1, 0));
     assert_eq!(stored(daemon.data_home()), waiting);
 }
 
-/// The command against a host that answers as told. An answer without the two numbers, one that names another state
+/// The command against a host that answers as told. A host that names another wire than the command's is asked for no
+/// route and refused as another build. An answer without the two numbers, one that names another state
 /// beside them, an error and a free-form reason each end with status 1, their word and no line; so does a run with no
 /// data root. The run that is answered prints the two numbers. Each run sends one request, which has no member but the
 /// envelope's.
 ///
 /// Rejects a missing number read as 0, a number taken beside a refusal, a daemon's free text on the operator's
-/// screen, and a request that is sent twice or with an operation key.
+/// screen, a request that is sent twice or with an operation key, and a count asked of a daemon of another build or its
+/// refusal under another word.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn show_prints_the_numbers_of_an_available_answer_alone() {
     let state = tempfile::tempdir().expect("a state root");
@@ -407,22 +412,14 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
         requests: Arc::default(),
         routes: Arc::default(),
     };
-    let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
-    let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
-    let config = HostConfig {
-        data_dir: Some(root.clone()),
-        wire_digest: Some(host_runtime::wire_digest().to_owned()),
-        ..HostConfig::default()
-    };
-    let stop = CancellationToken::new();
-    let running = tokio::spawn(host_runtime::run(host.clone(), config, stop.clone()));
-    let up = async {
-        while host_runtime::Client::connect(&publication).await.is_err() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    let up = tokio::time::timeout(Duration::from_secs(20), up).await;
-    up.expect("the host answers");
+    let args = ["--workspace", "workspace-a"];
+    let (stop, running) = host.serve(&root, Some("0".repeat(64))).await;
+    assert_eq!(show_in(&root, &args), refused("another_build"));
+    assert_eq!(*host.routes.lock().unwrap(), Vec::<String>::new());
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
+    let own = host_runtime::wire_digest().to_owned();
+    let (stop, running) = host.serve(&root, Some(own)).await;
 
     let beside = |kind: &str, reason: &str| {
         let mut answer = numbers(7, 2);
@@ -431,7 +428,6 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
     };
     let mut halved = numbers(7, 2);
     halved.as_object_mut().unwrap().remove("memories");
-    let args = ["--workspace", "workspace-a"];
     let line = "{\"memories\":7,\"kept_for_one_person\":2,\"state\":\"open\"}\n";
     let runs = [
         (Ok(halved), refused("unrecognized_answer")),
@@ -482,12 +478,17 @@ fn an_unknown_word_behind_workspace_names_the_three_acts() {
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }
 
-/// A wrong argument is a usage error with status 2 that repeats no value; a name of another act is one here.
+/// A wrong argument is a usage error with status 2 that repeats no value; a name of another act is one here. The
+/// longest id and the longest directory that a Bind takes are none: their runs go on, to a daemon that is not there and
+/// to a directory that is not.
 ///
-/// Rejects a parser that takes the delete's `--operator` in silence, or that reads zeros for a value left out.
+/// Rejects a parser that takes the delete's `--operator` in silence, or that reads zeros for a value left out, and a
+/// bound that stands one byte below a Bind's.
 #[test]
 fn a_wrong_argument_of_show_is_a_usage_error() {
     let root = tempfile::tempdir().expect("a data root");
+    let root = std::fs::canonicalize(root.path()).expect("the root resolves");
+    let root = root.as_path();
     let wide = "w".repeat(257);
     for (args, reason) in [
         (vec![], "workspace show requires --workspace"),
@@ -512,10 +513,15 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
             "--workspace requires 1 to 256 bytes",
         ),
     ] {
-        let (status, stdout, stderr) = show_in(root.path(), &args);
+        let (status, stdout, stderr) = show_in(root, &args);
         assert_eq!((status, stdout.as_str()), (2, ""), "{args:?}: {stderr}");
         let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{stderr}");
     }
+    let (longest, deepest) = ("w".repeat(256), "/d".repeat(2048));
+    let unreached = show_in(root, &["--workspace", &longest]);
+    assert_eq!(unreached, refused("daemon_unreachable"));
+    let unresolved = show_in(root, &["--workspace", "w", "--directory", &deepest]);
+    assert_eq!(unresolved, refused("directory_unresolved"));
 }
