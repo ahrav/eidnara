@@ -330,10 +330,15 @@ async fn anonymous_memory_plateaus_across_sessions_and_session_state_ends_with_i
             .map(|bytes| bytes / MIB)
             .collect::<Vec<_>>()
     );
-    let low_water =
-        |range: std::ops::Range<usize>| *anonymous[range].iter().min().expect("a window");
-    let early = low_water(window..2 * window);
-    let late = low_water(sessions - window..sessions);
+    // A trim can leave one sample tens of MiB below its neighbors. It does not move the window's
+    // middle sample.
+    let middle = |range: std::ops::Range<usize>| {
+        let mut samples = anonymous[range].to_vec();
+        samples.sort_unstable();
+        samples[samples.len() / 2]
+    };
+    let early = middle(window..2 * window);
+    let late = middle(sessions - window..sessions);
     assert!(
         late <= early + PLATEAU_ALLOWANCE_BYTES,
         "anonymous memory grew {} MiB over {between} sessions, past the {} MiB allowance: {:?}",

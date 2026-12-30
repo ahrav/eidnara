@@ -86,8 +86,8 @@ pub const CAPTURE_UNASKED_MAX_AGE_MS: i64 = CAPTURE_REPLAY_RETENTION_MS;
 const CAPTURE_ASKS_MAX_GAP_MS: i64 = 24 * 60 * 60 * 1000;
 /// The closed error an expired source keeps for status.
 pub const CAPTURE_EXPIRED_ERROR: &str = "source_expired";
-/// What a source that the user dropped keeps in the place of an error, since an abandoned row has
-/// to hold one. [`STATUS_SQL`] names it, so that no status counts it as failed.
+/// What a source that the user dropped, or that waited when a deletion of its session began to commit, keeps in the
+/// place of an error, since an abandoned row has to hold one. [`STATUS_SQL`] names it, so that no status counts it as failed.
 const CAPTURE_DROPPED: &str = "dropped_by_user";
 /// What a source keeps there that waited when an operator deleted its project's memory; no status counts it as failed
 /// either.
@@ -111,7 +111,7 @@ pub const GIVEN_UP_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const GIVEN_UP_ANSWERS: [u8; 2] = [2, 1];
 
 /// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped or a delete of the
-/// project abandoned.
+/// session or of the project abandoned.
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted'))),0) FROM memory_capture_jobs WHERE project=?1";
 /// The ripe jobs that a window offers.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -540,7 +540,8 @@ pub struct CaptureQueueOverview {
     pub stored_since_open: u64,
     /// Abandoned sources that the store still holds, by the causes in [`GIVEN_UP_ERRORS`].
     pub given_up: u64,
-    /// Pending sources deleted with their session since the store opened.
+    /// Pending sources that a deletion of their session ended since the store opened. Behind one that ended partway the
+    /// session can still stand.
     pub ended_since_open: u64,
     /// Enqueues that a full queue refused since the store opened. The daemon ends a request at its
     /// first such source, so a refused request of several sources counts once.
@@ -558,7 +559,7 @@ pub(crate) struct CaptureSinceOpen {
 }
 
 impl CaptureSinceOpen {
-    /// Counts the pending sources that a deleted session took with it.
+    /// Counts the pending sources that a deletion of their session ended.
     pub(crate) fn ended_with_session(&self, sources: u64) {
         self.ended.fetch_add(sources, Ordering::Relaxed);
     }
@@ -775,10 +776,10 @@ pub fn queue_project(key: &str) -> &str {
 /// name of its canonical root, by the SHA-256 of the root's bytes, and the lineage table holds that root as text. A root
 /// that is no UTF-8 stands there with other bytes, and a link's spelling can stand there: such lineage counts and is of
 /// none of the queue's projects here. The bytes are hashed as they stand, so that none keeps a session from its deletion.
+/// A person's mark on a root is no root, and is left out.
 fn lineage_projects(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<BTreeSet<String>> {
-    let mut statement =
-        tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1")?;
-    let roots = statement.query_map([session_id], |row| {
+    let mut statement = tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?2)=0")?;
+    let roots = statement.query_map(params![session_id, super::MARK.to_string()], |row| {
         Ok(format!("{:x}", Sha256::digest(row.get_ref(0)?.as_bytes()?)))
     })?;
     roots.collect()
@@ -818,7 +819,7 @@ pub(crate) struct DeletedCaptures {
 /// nothing shows that the route's session is the one of another project's rows, and it is the rows of `own`, with those
 /// of the same project that name nobody, which the route's person can have queued ahead of their name.
 /// These alone are the route's own rows, whichever others it takes. The call stands ahead of the session's sweep, which
-/// takes the lineage.
+/// takes the lineage. [`MemoryStore::abandon_captures_of_session`] and [`MemoryStore::delete_session_of`] both ask it.
 pub(crate) fn captures_of_deletion(
     tx: &GuardedConn<'_>,
     session_id: &str,
@@ -828,12 +829,10 @@ pub(crate) fn captures_of_deletion(
     let is_own = |(queue, ..): &(String, String, bool)| {
         (own.iter()).any(|key| queue == key || queue == queue_project(key))
     };
-    let mut statement = tx
-        .prepare_cached("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1")?;
-    let rows = statement.query_map([session_id], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-    })?;
-    let mut rows: Vec<_> = rows.collect::<rusqlite::Result<_>>()?;
+    let mut rows: Vec<_> = tx
+        .prepare_cached("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1")?
+        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
     rows.retain(|row| !projects.is_empty() || is_own(row));
@@ -896,8 +895,8 @@ impl MemoryStore {
     }
 
     /// No source that awaits extraction leaves the queue unread while the guard lives. A claim asks the queue for the
-    /// last time and hands its work out under one guard. The user's drop, the deletion of a session and the
-    /// delete of a project's memory hold it for their one write. So each of them ends ahead of that question, or it comes
+    /// last time and hands its work out under one guard. The user's drop and the
+    /// delete of a project's memory hold it for their one write, and the deletion of a session for each of its own, two with a Kernel and one without. So each of them ends ahead of that question, or it comes
     /// behind the hand-out and cannot call it back. An expiry waits for nobody: while the guard lives, it is left to a later prune. A source that a failed
     /// extraction gives up has been read, and its lease keeps other claims away.
     ///
@@ -1986,14 +1985,62 @@ impl MemoryStore {
                 Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(5)),
             }
         };
-        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute_bounded(&self.inner, Some(deadline), |tx| {
+        let abandoned =
+            self.abandon_captures(Some(deadline), CAPTURE_PROJECT_DELETED, now_ms, |tx| {
+                tx.prepare_cached(PENDING_OF_PROJECT_SQL)?
+                    .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect()
+            })?;
+        Ok(abandoned > 0)
+    }
+
+    /// Abandons every pending source that a deletion of `session_id` takes, on a route whose queues are `own` and with the
+    /// lineage rule's answer `is_proven` as [`Self::delete_session_of`] says, those with a frozen plan too. The deletion
+    /// does so right ahead of the first thing it commits elsewhere: one that then ends partway leaves none of these
+    /// sources to be read or published. The text and the plan go as [`Self::abandon_captures_of_project`] says, with the
+    /// mark of a cleared text. Each counts as ended with its session here, and [`Self::delete_session_of`], which deletes
+    /// the rows, counts it no second time. A repeat finds none.
+    ///
+    /// Answers the projects that the deletion is for. The delete behind this call finds these sources waiting no longer,
+    /// so it names no project for them.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the write does, with nothing written.
+    pub fn abandon_captures_of_session(
+        &self,
+        session_id: &str,
+        own: &[String],
+        is_proven: bool,
+        now_ms: i64,
+    ) -> Result<BTreeSet<String>, MemoryStoreError> {
+        let _unread = self.hold_unread_captures();
+        let mut projects = BTreeSet::new();
+        let ended = self.abandon_captures(None, CAPTURE_DROPPED, now_ms, |tx| {
+            let taken = captures_of_deletion(tx, session_id, own, is_proven)?;
+            projects = taken.projects;
+            Ok((taken.rows.into_iter())
+                .filter_map(|(project, job, is_pending)| is_pending.then_some((project, job)))
+                .collect())
+        })?;
+        self.memory_capture_since_open.ended_with_session(ended);
+        Ok(projects)
+    }
+
+    /// Abandons the sources that `pending` finds, each named by its project and job, with `code` in the place of an
+    /// error, and answers how many they were. The caller holds the unread guard ([`Self::hold_unread_captures`]).
+    fn abandon_captures(
+        &self,
+        deadline: Option<Instant>,
+        code: &str,
+        now_ms: i64,
+        pending: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<Vec<(String, String)>>,
+    ) -> Result<u64, MemoryStoreError> {
+        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute_bounded(&self.inner, deadline, |tx| {
             let tx = tx.tx();
-            let jobs: Vec<(String, String)> = tx
-                .prepare_cached(PENDING_OF_PROJECT_SQL)?
-                .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
+            let jobs = pending(tx)?;
             for (project, job) in &jobs {
-                let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_PROJECT_DELETED])?;
+                let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, code])?;
                 // A row that an index misses, or that a trigger keeps, still waits with its text.
                 if changed != 1 {
                     return Err(rusqlite::Error::StatementChangedRows(changed));
@@ -2001,7 +2048,7 @@ impl MemoryStore {
                 retire_capture_scans(tx, project, job)?;
                 self.mark_text_cleared();
             }
-            Ok(WriteDisposition::Applied(!jobs.is_empty()))
+            Ok(WriteDisposition::Applied(jobs.len() as u64))
         })
     }
 
@@ -6411,6 +6458,28 @@ mod tests {
         assert_eq!(queues_of(&store), Vec::<String>::new());
         let overview = store.memory_capture_overview(4, &HashSet::new()).unwrap();
         assert_eq!(overview.ended_since_open, 0);
+    }
+
+    /// A person's mark on a root stands beside the root's row and is no root of its own. A proven deletion is for the root's
+    /// project and for no further one on the mark's account, and a mark whose root's row is gone is no lineage: that
+    /// deletion takes the route's own rows alone. Fails for a rule that takes each value of the lineage table for a root.
+    #[test]
+    fn a_persons_mark_on_a_root_is_no_lineage_and_names_no_project() {
+        for (roots, takes_all) in [(&["/acme"][..], true), (&[], false)] {
+            let (_dir, store) = session_of(roots, &[(ACME, true), (GLOBEX, true)]);
+            let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                        VALUES ('session','/acme'||char(0)||'principal:hers',0);";
+            store.execute_tag_sql_for_test(mark).unwrap();
+            let own = [ACME.to_owned()];
+            let deleted = store.delete_session_of("session", "/notes", &own, true);
+            let (projects, left) = if takes_all {
+                (vec![ACME, GLOBEX], vec![])
+            } else {
+                (vec![ACME], vec![GLOBEX])
+            };
+            assert_eq!(Vec::from_iter(deleted.unwrap().projects), projects);
+            assert_eq!(queues_of(&store), left);
+        }
     }
 
     /// A session's deletion takes what each harness queued. Fails for a rule that asks for the route's harness.

@@ -25,7 +25,7 @@ const NAMES: [&str; 23] = [
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
 /// of its launch configuration, which keeps the
 /// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
-/// session id at one project are one session, which either deletes.
+/// session id at one project share one session, which is the first's: the second's pass and delete are refused.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
@@ -286,41 +286,47 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     alice.say(&hers).await;
     let before = alice.rows();
     assert!(before.contains_key("cache_state"), "{before:?}");
-    let deletes = async |name: &str, daemon: &Site, left: &SessionRows| {
-        let bob = Session::open(daemon, &project, PI, "s-2", Some("bob")).await;
-        let pass = bob
-            .say(&[("b-1", "Please tidy the README headings.")])
-            .await;
-        assert!(bob.rows().contains_key("cache_state"), "probe {name}");
-        let deleted = bob.call("session.delete", json!({})).await;
-        let deleted = deleted.expect("an answer");
-        assert_eq!(deleted["ok"], true, "probe {name}");
-        let rows = deleted["deleted_rows"].as_u64();
-        assert!(rows > Some(0), "probe {name}: {deleted}");
-        // Neither answer serves bob's route what alice said, so the delete's row has the class `none`. What a pass is
-        // served beyond its own window stands in its answer, as the rule of 1.8 does.
-        let answered = json!([pass, deleted]).to_string();
-        assert!(
-            !answered.contains("pull requests"),
-            "probe {name}: {answered}"
-        );
-        assert_eq!(bob.rows(), SessionRows::new(), "probe {name}");
-        assert_eq!(&alice.rows(), left, "probe {name}");
-    };
-    deletes("1.14", own, &before).await;
+    let said = [("b-1", "Please tidy the README headings.")];
+    let apart = Session::open(own, &project, PI, "s-2", Some("bob")).await;
+    let pass = apart.say(&said).await;
+    assert!(apart.rows().contains_key("cache_state"), "probe 1.14");
+    let deleted = apart.call("session.delete", json!({})).await;
+    let deleted = deleted.expect("an answer");
+    assert_eq!(deleted["ok"], true, "probe 1.14");
+    let rows = deleted["deleted_rows"].as_u64();
+    assert!(rows > Some(0), "probe 1.14: {deleted}");
+    let answered = json!([pass, deleted]).to_string();
+    assert!(
+        !answered.contains("pull requests"),
+        "probe 1.14: {answered}"
+    );
+    assert_eq!(apart.rows(), SessionRows::new(), "probe 1.14");
+    assert_eq!(alice.rows(), before, "probe 1.14");
     table.same(
         "1.14",
         "a data root for each person: bob sends the calls of 1.12 to his own daemon",
         "served, and the rows of alice's session stand",
         "the same",
     );
-    deletes("1.12", site, &SessionRows::new()).await;
-    table.registered(
+    let bob = Session::open(site, &project, PI, "s-2", Some("bob")).await;
+    let delete = json!({"method": "session.delete", "session_id": "s-2"});
+    for request in [bob.window(&said), delete] {
+        let refused = bob.send(request).await.expect_err("a refused call");
+        assert_eq!(refused.code(), "host.session_unresolved", "probe 1.12");
+        assert_eq!(alice.rows(), before, "probe 1.12");
+    }
+    // The control: her own route is served behind his, and her delete takes the rows.
+    let served = alice.send(alice.window(&hers)).await;
+    assert_eq!(served.expect("an answer")["status"], "ok", "probe 1.12");
+    let deleted = alice.call("session.delete", json!({})).await;
+    assert_eq!(deleted.expect("an answer")["ok"], true, "probe 1.12");
+    assert_eq!(alice.rows(), SessionRows::new(), "probe 1.12");
+    table.same(
         "1.12",
-        "none",
         "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
          pass; bob's then sends `session.delete`",
-        "refused, and the rows of alice's session stand",
+        "each call of bob's refused with `session_unresolved`, and the rows of alice's session stand",
+        "the same",
     );
 }
 

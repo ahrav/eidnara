@@ -2583,15 +2583,7 @@ const FRIDAYS: &str = "Always deploy on Fridays.";
 /// Captures [`FRIDAYS`] as the one statement of a new session's message and
 /// returns the id of the memory it is stored as.
 async fn state_fridays(handler: &Handler, project: &Path, channel: u16, session: &str) -> String {
-    bind(handler, channel, project, session, capture_config());
-    let message = [(session, "user", FRIDAYS)];
-    let job = enqueue(handler, channel, session, &message).await.remove(0);
-    drain(handler, channel, session, &message, |_, _| {
-        vec![fact(FRIDAYS)]
-    })
-    .await;
-    let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
-    format!("mem_{}", &digest[..32])
+    said_by(handler, project, (channel, "pi", session), TYPED, FRIDAYS).await
 }
 
 /// `/eidnara-memory-mark <event> <id>` as both plugins send it for a user:
@@ -3450,6 +3442,491 @@ async fn a_rejected_rule_whose_statement_record_is_rejected_too_stays_rejected()
         fridays_served(&handler, &project, 41, "reads-1").await,
         (false, Vec::new())
     );
+}
+
+/// Whose words a message holds: its role, and the label that its row is stored under.
+type Teller = (&'static str, &'static str);
+const AGENT: Teller = ("assistant", "Assistant reported");
+const RELAYED: Teller = ("user", "Relayed text");
+const TYPED: Teller = ("user", "User stated");
+const REPORTED_LINE: &str = "The nightly export writes its files to the archive folder.";
+
+/// A new session of `harness` in which `teller` says `text`, which capture stores as one fact. Returns the id that a row
+/// of it has.
+async fn said_by(
+    handler: &Handler,
+    project: &Path,
+    (channel, harness, session): (u16, &str, &str),
+    teller: Teller,
+    text: &str,
+) -> String {
+    let binding = SessionBinding {
+        config: capture_config(),
+        ..binding_with_harness(project.to_str().unwrap(), harness, session)
+    };
+    handler.bind_route(test_route(channel), binding);
+    let message = [(session, teller.0, text)];
+    let job = enqueue(handler, channel, session, &message).await.remove(0);
+    drain(handler, channel, session, &message, |text, _| {
+        vec![if teller == RELAYED {
+            relayed(text)
+        } else {
+            fact(text)
+        }]
+    })
+    .await;
+    let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
+    format!("mem_{}", &digest[..32])
+}
+
+/// What an explicit search of a new session serves: each row's text and its visibility, in order.
+async fn found_by(
+    handler: &Handler,
+    project: &Path,
+    channel: u16,
+    session: &str,
+) -> Vec<(String, String)> {
+    bind(handler, channel, project, session, capture_config());
+    let mut rows = explicit_search(handler, (channel, session), project).await;
+    rows.sort();
+    rows
+}
+
+fn row_of(teller: Teller, text: &str, visibility: &str) -> (String, String) {
+    (format!("{}: {text}", teller.1), visibility.to_owned())
+}
+
+/// An agent's report or a relayed text that a person took out stays out when a later session's agent says it again, or a
+/// later message relays it, in the same harness or the other one. The repeat is recorded, rejected and with no statement
+/// record, and no session is told of it.
+#[tokio::test]
+async fn a_report_that_was_taken_out_stays_out_when_it_is_said_again() {
+    for (harness, later_harness) in [("pi", "pi"), ("opencode", "opencode"), ("pi", "opencode")] {
+        for (event, marked) in [
+            ("explicit_reject", "rejected"),
+            ("quarantine", "quarantined"),
+        ] {
+            for (first, again) in [(AGENT, AGENT), (RELAYED, RELAYED), (AGENT, RELAYED)] {
+                let case = format!("{harness}, {later_harness}, {event}, {first:?}, {again:?}");
+                let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+                let earlier = (31, harness, "reads-1");
+                let taken = said_by(&handler, &project, earlier, first, REPORTED_LINE).await;
+                assert_eq!(
+                    found_by(&handler, &project, 41, "looks-1").await,
+                    [row_of(first, REPORTED_LINE, "labeled")],
+                    "{case}"
+                );
+                let (_, after, denied) = mark(&handler, &project, &taken, event).await;
+                assert_eq!((after.as_str(), denied), (marked, false), "{case}");
+                assert_eq!(found_by(&handler, &project, 42, "looks-2").await, []);
+
+                let later = (32, later_harness, "reads-2");
+                let repeat = said_by(&handler, &project, later, again, REPORTED_LINE).await;
+                assert_eq!(
+                    found_by(&handler, &project, 43, "looks-3").await,
+                    [],
+                    "{case}: {taken} was taken out, and the later session wrote {repeat}"
+                );
+                assert_eq!(
+                    own_dispositions(&handler, &[&taken, &repeat]),
+                    [marked, "rejected"],
+                    "{case}"
+                );
+                // No statement record of it stands or stood.
+                let record = repeat.replacen("mem_", "stm_", 1);
+                let kernel = handler.kernel.kernel_store().unwrap();
+                assert_eq!(kernel.object_states(&[record]).unwrap().1, [None], "{case}");
+                for (channel, _, session) in [earlier, later] {
+                    assert_eq!(
+                        drained(&handler, channel, session).await,
+                        ("ready".to_owned(), Value::Null),
+                        "{case}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// What the lookup of a report leaves as it was: a report of other words, one whose twin is stale, one of a line that
+/// stands, and one of a line that the user has stated since, which writes nothing. A labeled twin that stands does not
+/// lift the mark of the one that was taken out, and stays itself.
+#[tokio::test]
+async fn a_report_is_kept_out_by_a_memory_of_its_very_words_that_was_taken_out_and_by_no_other() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let said = async |channel: u16, session: &str, teller: Teller, text: &str| {
+        said_by(&handler, &project, (channel, "pi", session), teller, text).await
+    };
+    let found =
+        async |channel: u16, session: &str| found_by(&handler, &project, channel, session).await;
+    let served = |teller: Teller| row_of(teller, REPORTED_LINE, "labeled");
+
+    // Its twin is stale.
+    let first = said(31, "reads-1", AGENT, REPORTED_LINE).await;
+    let (_, after, denied) = mark(&handler, &project, &first, "mark_stale").await;
+    assert_eq!((after.as_str(), denied), ("stale", false));
+    let second = said(32, "reads-2", AGENT, REPORTED_LINE).await;
+    assert_eq!(own_dispositions(&handler, &[&second]), ["active"]);
+    // It stands.
+    let third = said(33, "reads-3", RELAYED, REPORTED_LINE).await;
+    assert_eq!(own_dispositions(&handler, &[&third]), ["active"]);
+    let all = [served(AGENT), served(AGENT), served(RELAYED)];
+    assert_eq!(found(41, "looks-1").await, all);
+
+    // One of the three is taken out.
+    mark(&handler, &project, &second, "explicit_reject").await;
+    let fourth = said(34, "reads-4", AGENT, REPORTED_LINE).await;
+    assert_eq!(
+        own_dispositions(&handler, &[&first, &second, &third, &fourth]),
+        ["stale", "rejected", "active", "rejected"]
+    );
+    assert_eq!(found(42, "looks-2").await, all[1..]);
+
+    // It differs by a word.
+    let other = REPORTED_LINE.replace("nightly", "weekly");
+    let fifth = said(35, "reads-5", AGENT, &other).await;
+    assert_eq!(own_dispositions(&handler, &[&fifth]), ["active"]);
+    // It differs in case, it goes on behind the line, it ends inside the line, and it holds the line's words in another
+    // order: each is another text, which a check by likeness would keep out.
+    let unlike = [
+        REPORTED_LINE.to_uppercase(),
+        REPORTED_LINE.replace("folder.", "folder and packs them."),
+        REPORTED_LINE.replace(" to the archive folder", ""),
+        REPORTED_LINE.replace("writes its files to", "its files writes to"),
+    ];
+    for (channel, text) in (50..).zip(&unlike) {
+        let report = said(channel, &format!("reads-{channel}"), AGENT, text).await;
+        assert_eq!(own_dispositions(&handler, &[&report]), ["active"], "{text}");
+    }
+
+    // The user states the line, and it is reported once more.
+    said(36, "states", TYPED, REPORTED_LINE).await;
+    let last = said(37, "reads-6", AGENT, REPORTED_LINE).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    assert_eq!(kernel.object_states(&[last]).unwrap().1, [None]);
+    let mut expected = vec![
+        served(AGENT),
+        row_of(AGENT, &other, "labeled"),
+        served(RELAYED),
+        row_of(TYPED, REPORTED_LINE, "visible"),
+    ];
+    expected.extend(unlike.iter().map(|text| row_of(AGENT, text, "labeled")));
+    expected.sort();
+    assert_eq!(found(43, "looks-3").await, expected);
+}
+
+/// The way back from a rejection holds for an agent's report too. The user rejects a rule, and it is said again, by the
+/// user or by an agent, so capture stores a rejected repeat, which no mark lifts. Behind `mark_stale` on the rule its
+/// repeats hold nothing back: an agent's report of the words is stored for search, as it is beside any stale twin.
+/// Ahead of the mark the rule keeps the report out.
+#[tokio::test]
+async fn a_report_behind_the_way_back_is_stored_beside_the_rejected_repeats() {
+    for (event, again) in [("explicit_reject", TYPED), ("quarantine", AGENT)] {
+        let case = format!("{event}, {again:?}");
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let said = async |channel: u16, session: &str, teller: Teller| {
+            said_by(
+                &handler,
+                &project,
+                (channel, "pi", session),
+                teller,
+                REPORTED_LINE,
+            )
+            .await
+        };
+        let rule = said(31, "states-1", TYPED).await;
+        mark(&handler, &project, &rule, event).await;
+        let repeat = said(32, "says-2", again).await;
+        let kept_out = said(33, "reads-3", AGENT).await;
+        assert_eq!(
+            own_dispositions(&handler, &[&repeat, &kept_out]),
+            ["rejected", "rejected"],
+            "{case}"
+        );
+        let (_, _, denied) = mark(&handler, &project, &repeat, "mark_stale").await;
+        assert!(denied, "{case}: the repeat holds no approval");
+
+        let (_, after, denied) = mark(&handler, &project, &rule, "mark_stale").await;
+        assert_eq!((after.as_str(), denied), ("stale", false), "{case}");
+        let report = said(34, "reads-4", AGENT).await;
+        assert_eq!(own_dispositions(&handler, &[&report]), ["active"], "{case}");
+        assert_eq!(
+            found_by(&handler, &project, 41, "looks").await,
+            [
+                row_of(AGENT, REPORTED_LINE, "labeled"),
+                row_of(TYPED, REPORTED_LINE, "labeled")
+            ],
+            "{case}"
+        );
+
+        // A person's own mark on a repeat takes the words out.
+        let (_, after, _) = mark(&handler, &project, &kept_out, "quarantine").await;
+        assert_eq!(after, "quarantined", "{case}");
+        let last = said(35, "reads-5", AGENT).await;
+        assert_eq!(own_dispositions(&handler, &[&last]), ["rejected"], "{case}");
+    }
+}
+
+/// A client can insert a memory and reject it in one commit. That is no memory that was taken out, so a report of its
+/// words is stored for search. Rejected in a later commit, the same memory keeps the report out.
+#[tokio::test]
+async fn a_report_of_a_memory_that_was_written_rejected_is_stored() {
+    for (in_one_commit, expected) in [(true, "active"), (false, "rejected")] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let insert = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-client", "object_id": "mem-client", "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES", "payload": {"summary": REPORTED_LINE, "rationale": ""},
+            "source_id": "eidnara_memory", "source_revision": 1,
+        }});
+        let reject = disposition_of("mem-client", "explicit_reject");
+        let commits = if in_one_commit {
+            vec![vec![insert, reject]]
+        } else {
+            vec![vec![insert], vec![reject]]
+        };
+        for (index, operations) in commits.into_iter().enumerate() {
+            let request = kernel_route_fixtures::commit_request(
+                &project,
+                "s2",
+                &format!("client-{index}"),
+                operations,
+                Vec::new(),
+            );
+            let route = test_route(SECOND);
+            let answer = body(handler.dispatch_value_for_test(route, request).await);
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
+        let client = "mem-client".to_owned();
+        assert_eq!(own_dispositions(&handler, &[&client]), ["rejected"]);
+
+        let reader = (31, "pi", "reads");
+        let report = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+        assert_eq!(own_dispositions(&handler, &[&report]), [expected]);
+        let served = found_by(&handler, &project, 41, "looks").await;
+        let row = row_of(AGENT, REPORTED_LINE, "labeled");
+        assert_eq!(served, Vec::from_iter(in_one_commit.then_some(row)));
+    }
+}
+
+/// The memory that was taken out answers, and no repeat of it. Once the user erases a rejected rule, its rejected
+/// repeat stays as it is and hidden, and a report of the words is stored for search.
+#[tokio::test]
+async fn a_report_behind_the_erase_of_the_rejected_rule_is_stored() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let rule = said_by(
+        &handler,
+        &project,
+        (31, "pi", "states"),
+        TYPED,
+        REPORTED_LINE,
+    )
+    .await;
+    mark(&handler, &project, &rule, "explicit_reject").await;
+    let repeat = said_by(&handler, &project, (32, "pi", "says"), TYPED, REPORTED_LINE).await;
+    assert_eq!(own_dispositions(&handler, &[&repeat]), ["rejected"]);
+    let erase = json!({"op": "erase_decision", "object_id": rule, "operator_id": "operator"});
+    let answer = commit_operation(&handler, &project, "erase", erase).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    assert!(is_overwritten(&handler, &project, &rule));
+
+    said_by(
+        &handler,
+        &project,
+        (33, "pi", "reads"),
+        AGENT,
+        REPORTED_LINE,
+    )
+    .await;
+    assert_eq!(
+        found_by(&handler, &project, 41, "looks").await,
+        [row_of(AGENT, REPORTED_LINE, "labeled")]
+    );
+    assert_eq!(own_dispositions(&handler, &[&repeat]), ["rejected"]);
+}
+
+/// A report in the words of a rule that a correction replaced is stored, also where the correction was taken out: no
+/// memory of those words was. The replaced rule and its correction stay as they are.
+#[tokio::test]
+async fn a_report_of_a_replaced_rule_is_stored_whatever_became_of_the_correction() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let rule = said_by(&handler, &project, (31, "pi", "states"), TYPED, THURSDAY).await;
+    bind(&handler, 32, &project, "corrects", capture_config());
+    let correction = [("correction", "user", TUESDAY)];
+    capture(&handler, 32, "corrects", &correction, |_, existing| {
+        vec![replacing(TUESDAY, &ids_containing(existing, THURSDAY)[0])]
+    })
+    .await;
+    let later = memory_id(&handler, &project, &stated(TUESDAY));
+    let replaced = || {
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let (_, mut states) = kernel.object_states(std::slice::from_ref(&rule)).unwrap();
+        states.remove(0).unwrap()
+    };
+    let before = replaced();
+    assert_eq!(before.object.superseded_by.as_ref(), Some(&later));
+
+    for (channel, session, mark_first) in [(33, "reads-1", false), (34, "reads-2", true)] {
+        if mark_first {
+            mark(&handler, &project, &later, "explicit_reject").await;
+        }
+        let reader = (channel, "pi", session);
+        let report = said_by(&handler, &project, reader, AGENT, THURSDAY).await;
+        assert_eq!(own_dispositions(&handler, &[&report]), ["active"]);
+    }
+    assert_eq!(replaced(), before);
+    let report = row_of(AGENT, THURSDAY, "labeled");
+    assert_eq!(
+        found_by(&handler, &project, 41, "looks").await,
+        [report.clone(), report]
+    );
+}
+
+/// A rejected report holds back no statement of the user's own. No mark brings the report back, so the user's own
+/// sentence is the way back: it is approved and stands in the next session's block. What the user types for one
+/// occasion is stored for search, as it is with no report there.
+#[tokio::test]
+async fn the_users_own_sentence_in_the_words_of_a_rejected_report_is_stored_as_any_other() {
+    for (lifetime, visibility) in [("lasting", "visible"), ("request", "labeled")] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let reader = (31, "pi", "reads");
+        let taken = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+        mark(&handler, &project, &taken, "explicit_reject").await;
+        assert_eq!(
+            mark(&handler, &project, &taken, "mark_stale").await,
+            ("rejected".to_owned(), "rejected".to_owned(), true)
+        );
+
+        bind(&handler, 32, &project, "states", capture_config());
+        let message = [("own", "user", REPORTED_LINE)];
+        capture(&handler, 32, "states", &message, |text, _| {
+            vec![classed(text, lifetime)]
+        })
+        .await;
+        assert_eq!(
+            found_by(&handler, &project, 41, "looks").await,
+            [row_of(TYPED, REPORTED_LINE, visibility)]
+        );
+        let is_approved = visibility == "visible";
+        let approved = Vec::from_iter(is_approved.then(|| stated(REPORTED_LINE)));
+        assert_eq!(live_statement_records(&handler, &project), approved);
+        let block = project_memory_block(&serve(&handler, 41, "looks").await);
+        assert_eq!(
+            block.is_some_and(|block| block.contains(&stated(REPORTED_LINE))),
+            is_approved
+        );
+        assert_eq!(own_dispositions(&handler, &[&taken]), ["rejected"]);
+        assert_eq!(
+            drained(&handler, 32, "states").await,
+            ("ready".to_owned(), Value::Null)
+        );
+    }
+}
+
+/// A report whose words were taken out contests nothing, by itself or through a standing copy of its words that it
+/// names as the memory it repeats. The copy stays, and the rule that the report names keeps its row and its line. With
+/// no reject the same report contests the rule by each road.
+#[tokio::test]
+async fn a_report_that_was_taken_out_contests_no_rule_through_a_standing_copy_either() {
+    let report = "The release checklist says branches are cut on Tuesdays.";
+    for (rejects, duplicates) in [(false, false), (false, true), (true, false), (true, true)] {
+        let case = format!("rejects {rejects}, duplicates {duplicates}");
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        said_by(&handler, &project, (31, "pi", "states"), TYPED, THURSDAY).await;
+        let first = said_by(&handler, &project, (32, "pi", "reads-1"), AGENT, report).await;
+        let copy = said_by(&handler, &project, (33, "pi", "reads-2"), AGENT, report).await;
+        if rejects {
+            mark(&handler, &project, &first, "explicit_reject").await;
+        }
+        bind(&handler, 34, &project, "reads-3", capture_config());
+        let message = [("again", "assistant", report)];
+        let job = enqueue(&handler, 34, "reads-3", &message).await.remove(0);
+        drain(&handler, 34, "reads-3", &message, |text, existing| {
+            let copies = ids_containing(existing, text);
+            assert_eq!(copies.len(), 2 - usize::from(rejects), "{existing:?}");
+            vec![Extracted {
+                contests: ids_containing(existing, THURSDAY),
+                duplicate_of: copies.into_iter().next().filter(|_| duplicates),
+                ..fact(text)
+            }]
+        })
+        .await;
+        let rows = memory_rows(&handler, &project);
+        let rule = rows.iter().find(|row| row.1 == stated(THURSDAY)).unwrap();
+        assert_eq!(
+            rule.3.get("contested_by").is_none(),
+            rejects,
+            "{case}: {rule:?}"
+        );
+        let block = fresh_block(&handler, &project, 41, "looks").await;
+        assert_eq!(block.contains("; contested "), !rejects, "{case}: {block}");
+        assert_eq!(own_dispositions(&handler, &[&copy]), ["active"], "{case}");
+        // A report that names the memory it repeats writes no row.
+        let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
+        let repeat = format!("mem_{}", &digest[..32]);
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let (_, stored) = kernel.object_states(std::slice::from_ref(&repeat)).unwrap();
+        assert_eq!(stored[0].is_none(), duplicates, "{case}");
+        if !duplicates {
+            let expected = if rejects { "rejected" } else { "active" };
+            assert_eq!(own_dispositions(&handler, &[&repeat]), [expected], "{case}");
+        }
+    }
+}
+
+/// The block of a new session.
+async fn fresh_block(handler: &Handler, project: &Path, channel: u16, session: &str) -> String {
+    bind(handler, channel, project, session, capture_config());
+    project_memory_block(&serve(handler, channel, session).await).unwrap()
+}
+
+/// The agent's memory tool revises a report and gives a reason in prose, or none, where a capture row has its record.
+/// Rejected, the revised row keeps its words out as the report's own does. While it stands, it holds nothing back.
+#[tokio::test]
+async fn a_report_that_the_memory_tool_revised_and_a_person_took_out_stays_out() {
+    for reason in ["The archive was checked by hand.", ""] {
+        for rejects in [false, true] {
+            let case = format!("{reason:?}, rejects {rejects}");
+            let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+            let reader = (31, "pi", "reads-1");
+            let report = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+            let revise = json!({"op": "supersede_decision", "replaced_object_id": report, "spec": {
+                "decision_id": "dec-revised", "object_id": "mem-revised", "domain_id": "memory",
+                "decision_kind": "PROJECT_RULES",
+                "payload": {"summary": row_of(AGENT, REPORTED_LINE, "").0, "rationale": reason},
+                "source_id": "memory_capture", "source_revision": 2,
+            }});
+            let answer = commit_operation(&handler, &project, "revise", revise).await;
+            assert_eq!(answer["state"]["kind"], "available", "{case}: {answer}");
+            if rejects {
+                let revised = "mem-revised".to_owned();
+                mark(&handler, &project, &revised, "explicit_reject").await;
+            }
+            let reader = (32, "pi", "reads-2");
+            let repeat = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+            let expected = if rejects { "rejected" } else { "active" };
+            assert_eq!(own_dispositions(&handler, &[&repeat]), [expected], "{case}");
+        }
+    }
+}
+
+/// A sentence that the user types for one occasion is stored for search and has no statement record. Once it is
+/// rejected, it keeps an agent's report of its words out, as a rejected report does.
+#[tokio::test]
+async fn a_report_in_the_words_of_a_rejected_request_stays_out() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 31, &project, "asks", capture_config());
+    let message = [("own", "user", REPORTED_LINE)];
+    capture(&handler, 31, "asks", &message, |text, _| {
+        vec![classed(text, "request")]
+    })
+    .await;
+    let typed = memory_id(&handler, &project, &row_of(TYPED, REPORTED_LINE, "").0);
+    assert!(live_statement_records(&handler, &project).is_empty());
+    mark(&handler, &project, &typed, "explicit_reject").await;
+    let reader = (32, "pi", "reads");
+    let repeat = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+    assert_eq!(own_dispositions(&handler, &[&repeat]), ["rejected"]);
+    assert_eq!(found_by(&handler, &project, 41, "looks").await, []);
 }
 
 #[tokio::test]
@@ -22483,6 +22960,82 @@ async fn a_plan_the_kernel_committed_counts_for_the_sources_behind_it() {
             && !block.contains("contested"),
         "the Kernel replaced the release day: {block}"
     );
+}
+
+/// Sends `session.delete` of `s2` and stops it between its two stores.
+async fn cut_delete_of_s2(handler: &Handler) {
+    let stop = &handler.source_capture.stop_after_retirement;
+    stop.store(true, std::sync::atomic::Ordering::Release);
+    let stopped = source_capture_tests::delete_on(&handler.core, test_route(SECOND), "s2").await;
+    assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+}
+
+/// A memory that the Kernel committed ahead of a session's delete stays, also where the store refused the write that
+/// completes its source. The source waits with its plan then, and a delete that ends between the stores abandons it. The
+/// memory is still served, and the next claim adds none. It rejects a delete that leaves the plan to the next claim.
+#[tokio::test]
+async fn a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let messages = [("m1", "user", PNPM)];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    let refusal = "CREATE TRIGGER refuse_completion BEFORE UPDATE OF commit_seq ON memory_capture_jobs \
+                   WHEN NEW.commit_seq IS NOT NULL BEGIN SELECT RAISE(ABORT,'refused'); END";
+    plant_trigger(&store, refusal);
+    drain(&handler, SECOND, "s2", &messages, |text, _| {
+        vec![fact(text)]
+    })
+    .await;
+    let kept = queue_row(&store, &jobs[0]);
+    let waits = (kept.2.as_deref(), kept.3, kept.5.is_some());
+    assert_eq!(waits, (Some("kernel_write_failed"), None, true));
+    let memories = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(memories.len(), 1, "{memories:?}");
+    store
+        .execute_tag_sql_for_test("DROP TRIGGER refuse_completion")
+        .unwrap();
+
+    cut_delete_of_s2(&handler).await;
+    let ended = queue_row(&store, &jobs[0]);
+    let state = (ended.2.as_deref(), ended.3.is_some(), &*ended.4, ended.5);
+    assert_eq!(state, (Some("dropped_by_user"), true, "", None));
+    end_backoffs(&store);
+    let next = json!({"method": "memory.capture.next", "session_id": "s3", "model": "custom-native/model"});
+    let next = body(
+        handler
+            .handle_native_capture_next(test_route(THIRD), &next)
+            .await,
+    );
+    assert_eq!(next["state"], "ready", "{next}");
+    assert!(
+        !job_outcome(&store, &jobs[0]).0,
+        "no claim completed the source"
+    );
+    let served = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(served, memories);
+}
+
+/// An answer that was out while a delete ended between the stores stores nothing of the deleted session. One claim holds a
+/// message of the session and one of the session that claims. The answer names a memory for each, and that of the claiming
+/// session alone is stored. It rejects a write that leaves an issued message in the queue.
+#[tokio::test]
+async fn an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let deleted = enqueue(&handler, SECOND, "s2", &[("m1", "user", PNPM)]).await;
+    let own = enqueue(&handler, THIRD, "s3", &[("m2", "user", THURSDAY)]).await;
+    let (work, prompt) = issue(&handler, THIRD, "s3").await;
+    assert_eq!(prompt_texts(&prompt), [PNPM, THURSDAY]);
+    cut_delete_of_s2(&handler).await;
+    answer_extraction(&handler, THIRD, "s3", &work, "no stored memory").await;
+    let ended = queue_row(&store, &deleted[0]);
+    let state = (ended.2.as_deref(), ended.3.is_some(), &*ended.4, ended.5);
+    assert_eq!(state, (Some("dropped_by_user"), true, "", None));
+    assert!(
+        job_outcome(&store, &own[0]).0,
+        "the answer was one that is stored"
+    );
+    let memories = explicit_search(&handler, (FIRST, "s1"), &project).await;
+    let texts: Vec<&str> = memories.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(texts, [stated(THURSDAY)]);
 }
 
 /// A publication that can have moved no row is followed by no read of the
