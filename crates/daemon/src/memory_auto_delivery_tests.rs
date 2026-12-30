@@ -3797,7 +3797,8 @@ async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
 }
 
 /// An answer that ends a drain at once, since another session's drain has the queue, looks at no rule. What was replaced
-/// is told in it, and a rule left standing waits for the session's next one.
+/// is told in it, and a rule left standing waits for the session's next one. It waits on as well where the store does not
+/// answer in time.
 #[tokio::test]
 async fn a_rule_left_standing_waits_for_an_answer_that_looked_at_it() {
     let (handler, _store, _dir, _project) = two_sessions().await;
@@ -3815,6 +3816,21 @@ async fn a_rule_left_standing_waits_for_an_answer_that_looked_at_it() {
     let id = &prompt["messages"][0]["id"];
     let output = json!({"version": 1, "decisions": [{"message_id": id, "memories": []}]});
     submit_capture(&handler, 33, "works", &work, output.to_string()).await;
+
+    // Nor does one whose look the store does not answer.
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let held = Arc::new(std::sync::Barrier::new(2));
+    let holder = {
+        let held = Arc::clone(&held);
+        std::thread::spawn(move || kernel.hold_readers_for_test(&held, Duration::from_secs(4)))
+    };
+    held.wait();
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    assert!(
+        !holder.is_finished(),
+        "the readers were held through the answer"
+    );
+    holder.join().unwrap();
     let told = corrected(&handler, 32, "says").await;
     assert_eq!(told, [Value::Null, json!([thursday])]);
 }
