@@ -8,7 +8,7 @@ lands with a ticket. The seat opened no pull request.
 
 - `crates/daemon/src/transient_repeat_tests.rs`: the scripted turn in Pi's rows and in OpenCode's, the search, and
   the measurements. `the_roads_of_a_repeat_are_measured` writes the table of the roads to the file that `H371_OUT`
-  names, under the label of `H371_LABEL`. `the_reach_and_the_cost_of_the_rule_are_measured` and
+  names, under the label of `H371_LABEL`. `the_reach_and_the_cost_of_the_rule_are_measured`, `the_whole_pass_is_timed` and
   `the_time_of_the_rule_is_measured` read the list of files that `H371_CORPUS` names (and the prose of `H371_PROSE`)
   and do nothing without it. `what_counts_as_a_repeat` and
   `a_later_pass_knows_what_the_model_said_and_not_what_a_tool_printed` hold the rule's reach and its later passes.
@@ -22,7 +22,8 @@ lands with a ticket. The seat opened no pull request.
   - `roads.blocks.txt`: the head.
   - `reach.txt`, `time.debug.txt`, `repeat.txt`: the head's binary. `time.release.txt`: the same test on a release
     build. `time.debug.auto-kind.txt`: the search built with the library's own choice of machine, which is not on
-    the branch. `corpus.txt`: the 237 files of the reach, by
+    the branch. `pass.txt`: a whole pass with the head's rule and with none, in a debug and in a release build.
+    `corpus.txt`: the 237 files of the reach, by
     their paths in the repository; the times read the list of all 2,130 files that the same filter gives.
 - `requests/`: the seat's requests as they stood at its end.
 

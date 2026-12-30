@@ -570,7 +570,7 @@ async fn a_repeat_of_a_listed_result_is_kept_nowhere() {
 
 /// A window in Pi's rows: a listed tool's result that holds `listed`, the answer to it, and then each of `later`, a
 /// file that a tool that is not listed prints (`true`) or a text that the model says.
-fn window_of(listed: &str, later: &[(bool, &str)]) -> Vec<Arc<IngressMessage>> {
+fn rows_of(listed: &str, later: &[(bool, &str)]) -> Vec<Value> {
     let assistant = |id: String, stop: &str, content: Value| {
         pi_row(
             &id,
@@ -628,7 +628,12 @@ fn window_of(listed: &str, later: &[(bool, &str)]) -> Vec<Arc<IngressMessage>> {
             ));
         }
     }
-    let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
+    rows
+}
+
+/// The messages that Pi's codec makes of [`rows_of`].
+fn window_of(listed: &str, later: &[(bool, &str)]) -> Vec<Arc<IngressMessage>> {
+    let rows: Vec<_> = rows_of(listed, later).into_iter().map(Arc::new).collect();
     let messages = codec::pi::derive_pi_window(&rows).unwrap();
     messages.into_iter().map(Arc::new).collect()
 }
@@ -1030,4 +1035,73 @@ fn a_later_pass_knows_what_the_model_said_and_not_what_a_tool_printed() {
         text_of(&window, "r1").contains(ONLY),
         "the printed line is shown"
     );
+}
+
+/// A whole pass over a window that holds a listed result, timed from the client's side: the first pass, which stores
+/// the window, and the median of six more over the same window, as a turn that adds little makes them. `H371_CORPUS`
+/// names the list of the corpus's files; without it the test does nothing. A build whose pass makes no round of the
+/// rule gives the pass without it, and the difference is the rule's share.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_whole_pass_is_timed() {
+    let Ok(list) = std::env::var("H371_CORPUS") else {
+        return;
+    };
+    let list = std::fs::read_to_string(list).unwrap();
+    let read = |path: &str| {
+        std::fs::read_to_string(path)
+            .ok()
+            .filter(|text| !text.is_empty())
+    };
+    let files: Vec<String> = list.lines().filter_map(read).collect();
+    let mut lines = String::new();
+    for (listed_bytes, later_bytes) in [(4_000, 300_000), (64_000, 2_000_000)] {
+        let mut files = files.iter();
+        let mut listed_text = String::new();
+        while listed_text.len() < listed_bytes {
+            listed_text += files.next().expect("a corpus of the window's size");
+        }
+        listed_text.truncate(listed_text.floor_char_boundary(listed_bytes));
+        let (mut later, mut total) = (Vec::new(), 0);
+        while total < later_bytes {
+            let text = files.next().expect("a corpus of the window's size");
+            later.push((true, text.as_str()));
+            total += text.len();
+        }
+        let rows = rows_of(&listed_text, &later);
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", MINE);
+        bound.config = keeping(listed(&[VAULT]));
+        handler.bind_route(test_route(7), bound);
+        let mut window = request("pi", &rows, 0, 1_000);
+        // No fold: the window is far below what the request says the model takes.
+        window["usage"]["context_limit_tokens"] = json!(100_000_000_u64);
+        let mut passes = Vec::new();
+        for _ in 0..7 {
+            let started = std::time::Instant::now();
+            let served = source_capture_tests::pass(&handler, window.clone()).await;
+            passes.push(started.elapsed().as_micros());
+            std::hint::black_box(served);
+            settled(&handler).await;
+        }
+        let first = passes.remove(0);
+        passes.sort_unstable();
+        lines += &format!(
+            "pass|listed_bytes={}|later_bytes={total}|later_blocks={}|first_pass_us={first}|later_passes_us min={} median={} max={}\n",
+            listed_text.len(),
+            later.len(),
+            passes[0],
+            (passes[2] + passes[3]) / 2,
+            passes[5],
+        );
+    }
+    print!("{lines}");
+    if let Ok(out) = std::env::var("H371_OUT") {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(out)
+            .unwrap();
+        file.write_all(lines.as_bytes()).unwrap();
+    }
 }
