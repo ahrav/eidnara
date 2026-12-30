@@ -1,0 +1,13 @@
+note: start: lines shown at the start of Pi: []
+[f01] the start: no tool is listed, and the tool `plain` is kept
+  person: []
+  model: []
+  facts: {"theModelGotTheResult":true,"entriesWhoseTextStandsInTheHistory":[],"entriesWhoseTextASearchFinds":[],"linesOfTheHistoryOnPlain":[]}
+[f07] the person's file names a retention that the schema does not hold (a tool to be kept for good, beside the list)
+  person: ["notify | Eidnara is off: Unknown Eidnara configuration key \"retention.durable_tools\" in /data/tsw/tmp/h311.nXRGPi/c/pi-F7/pi-e2e-1798600966647-tn7pgg/config/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it. | warning","(pi's standard error) "]
+  model: []
+  facts: {"theModelGotTheResult":true,"eidnarasToolsInTheRequest":[],"filesOfTheDataRootThatHoldTheResultsWord":[],"filesOfTheDataRootThatHoldTheTypedWord":[]}
+note: daemon log lines on transient: []
+note: requests of the model in all: 9; ui lines in all: 20
+done pi U pi-F7
+exit 0

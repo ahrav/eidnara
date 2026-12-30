@@ -1,0 +1,82 @@
+(setStatus) {"type":"extension_ui_request","id":"2f1bda31-e3d7-4e1b-b88e-352292f03b94","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 0 (0%)"}
+---
+(setStatus) {"type":"extension_ui_request","id":"30432b3a-ab4c-4a85-ae54-171d01a60bb9","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"7f9020b4-3640-4965-9f25-7e3f08129738","method":"setStatus","statusKey":"eidnara-memory"}
+---
+notify | Your configuration sends the calls to anthropic to 127.0.0.1:40207, and Eidnara's daemon does not use that address, so anthropic models cannot fold history or sort memories for it. In `eidnara setup --harness pi` answer `No summarizer`, and Pi compacts by itself unless you turned that off in its own settings. Or name only models of providers that you call at their own address, which get the text. | warning
+---
+(setStatus) {"type":"extension_ui_request","id":"ac3be724-4610-4c4c-b918-435f6a5b81e2","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"e386bd33-e275-4772-9123-18b6c714e872","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 0 (0%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"615b45e0-4849-4297-a1c8-f27c0330ff4e","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (18%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"6e264c76-6f1a-458e-b7dc-6f26a0544fde","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"7c0c5dcc-73c7-460a-8d8a-d661bb51af52","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"b150696f-3c3c-4d97-a8da-9146967cbfca","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"4dbd839c-ee7b-4608-9bc8-f8ce6ef461b8","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5a295027-bc96-49fc-b7bf-9ae5186f7415","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"0ab17e74-f3b3-4494-ba22-086101cdc118","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"433c8049-a066-41a4-b440-fe8969ed5c83","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"7dee6bd9-20f3-4759-a20c-ff12eef4cee8","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"e8b9e8c6-b478-491a-9009-90ffceb54e7f","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"bb866b59-3ae1-4616-9104-218d91428121","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"8f600a71-1cb5-49da-b9d6-0f6c107131bf","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"2bfdb8d8-2946-48d5-8bea-a75eb693c540","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"ebff921e-0361-4b87-9234-f082b1e3c23c","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"553dcdc1-6fc2-4074-954c-c60fa6ac04c9","method":"setStatus","statusKey":"eidnara-capture"}
+---
+notify | ## Eidnara Memory
+
+2 memories of /data/tsw/tmp/h311.nXRGPi/c/pi-C/pi-e2e-1798600574768-hwgu2p/work, page 1 of 1.
+
+- mem_73b0715857bad6b1db8edd424aee4440
+  block: User stated: The colour code of the plain entry must never be printed in a report.
+- mem_67991150c44bb52d117bbe26366698d4
+  block: User stated: Always use the refund code zq311p02x for refunds of ledger entry 2.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID | info
+---
+(setStatus) {"type":"extension_ui_request","id":"ead30a2d-6e66-4e7d-82a7-ec0951088db8","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 0 (0%)"}
+---
+(setStatus) {"type":"extension_ui_request","id":"bdcc6652-0cce-4bef-8676-9abe8b43c0d9","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"f6cdae35-2dff-4f9d-81b8-70b556dc120f","method":"setStatus","statusKey":"eidnara-memory"}
+---
+notify | Your configuration sends the calls to anthropic to 127.0.0.1:40207, and Eidnara's daemon does not use that address, so anthropic models cannot fold history or sort memories for it. In `eidnara setup --harness pi` answer `No summarizer`, and Pi compacts by itself unless you turned that off in its own settings. Or name only models of providers that you call at their own address, which get the text. | warning
+---
+(setStatus) {"type":"extension_ui_request","id":"d944f5af-b607-4e86-8134-eb4e2d322910","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"a321e274-ac30-4550-8bb5-9265e161362d","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 0 (0%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"92ad0406-a2be-4d69-a5df-b1095cda7df2","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (18%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"8fee2509-9b65-47f7-8bde-8c59fee699dd","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"d57417a7-bee3-4c66-98da-eaa61f5082e6","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"67b2a4e7-42d2-4c50-aa2b-b94b321c5eec","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"062f68e0-cde4-4959-b332-71cdf49db423","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"f8eac012-3fc4-4d53-93d4-2b3c71aed386","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"a66e84b6-59a2-4748-9a7c-a9ca8e9eece9","method":"setStatus","statusKey":"eidnara-capture"}

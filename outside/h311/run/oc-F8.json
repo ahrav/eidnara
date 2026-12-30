@@ -1,0 +1,72 @@
+{
+ "harness": "opencode",
+ "arm": "U",
+ "commit": "2879a1446",
+ "acts": [
+  {
+   "id": "f01",
+   "act": "the start: no tool is listed, and the tool `plain` is kept",
+   "did": "one result of `plain` (entry 1), a wrapup, a search",
+   "person": [],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "§2§ plain entry 1: the colour code is zq311u01x",
+    "wrapup": [
+     "status 400: Eidnara Wrapup: Nothing To Compact\n\nnothing to compact; 2 raw messages already fit within the keep watermark of 20"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f08",
+   "act": "the person wants a whole session kept nowhere and lists every tool with one star",
+   "did": "`retention.transient_tools` is `[\"*\"]`, OpenCode's server started again; one result, a wrapup, a search",
+   "person": [
+    "(status) - Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h311.nXRGPi/c/oc-F8/opencode-e2e-my9kqhqroiyi/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3b0314e (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 9 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~14k,ctx_limit=191808}, publish failures: 0, surface active",
+    "(status) - User config: daemon /data/tsw/tmp/h311.nXRGPi/c/oc-F8/opencode-e2e-my9kqhqroiyi/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h311.nXRGPi/c/oc-F8/opencode-e2e-my9kqhqroiyi/config/eidnara/eidnara.jsonc",
+    "(status) - ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h311.nXRGPi/c/oc-F8/opencode-e2e-my9kqhqroiyi/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h311.nXRGPi/c/oc-F8/opencode-e2e-my9kqhqroiyi/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.",
+    "(log) [eidnara] config warning: [user config] /data/tsw/tmp/h311.nXRGPi/c/oc-F8/opencode-e2e-my9kqhqroiyi/config/eidnara/eidnara.jsonc: entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "§12§ plain entry 2: the colour code is zq311u02x",
+    "wrapup": [
+     "status 400: Eidnara Wrapup: Nothing To Compact\n\nnothing to compact; 12 raw messages already fit within the keep watermark of 20"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  }
+ ],
+ "notes": [
+  "log lines on transient: [\"daemon: config warning: /data/tsw/tmp/h311.nXRGPi/c/oc-F8/opencode-e2e-my9kqhqroiyi/data/fixture-config/eidnara/eidnara.jsonc: entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, withou\",\"daemon: left out the result of a transient tool: transient_source_capture\",\"[eidnara] config warning: [user config] /data/tsw/tmp/h311.nXRGPi/c/oc-F8/opencode-e2e-my9kqhqroiyi/config/eidnara/eidnara.jsonc: entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, wit\"]"
+ ]
+}

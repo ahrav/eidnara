@@ -1,0 +1,190 @@
+{
+ "harness": "pi",
+ "arm": "U",
+ "commit": "2879a1446",
+ "acts": [
+  {
+   "id": "f01",
+   "act": "the start: no tool is listed, and the tool `plain` is kept",
+   "did": "one result of `plain` (entry 1), a wrapup, a search",
+   "person": [],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": true,
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f02",
+   "act": "a kept tool is listed while its session is open, and nothing is started again",
+   "did": "`plain` written into the list of the person's file and of the daemon's; then one result (entry 2), a wrapup, a search",
+   "person": [],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": true,
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 2": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f03",
+   "act": "the harness is started again on the session behind that change",
+   "did": "Pi ended and started on the session's file; then one result (entry 3), a wrapup, a search",
+   "person": [
+    "notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning",
+    "(daemon log) daemon: left out the result of a transient tool: transient_source_capture"
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": true,
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [
+     "Look up colour entry 1.; TC: plain / TC: plain; completed; bytes=43 / I looked it up."
+    ],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 2": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f04",
+   "act": "the tool is taken off the list again: what was left out while it was listed",
+   "did": "the list emptied, Pi started again on the session; then one result (entry 4), a wrapup, a search",
+   "person": [
+    "notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning",
+    "(daemon log) daemon: left out the result of a transient tool: transient_source_capture"
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": true,
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [
+     2
+    ],
+    "linesOfTheHistoryOnPlain": [
+     "Look up colour entry 1.; TC: plain / TC: plain; completed; bytes=43 / I looked it up."
+    ],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 2": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 3": [
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 4": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f05",
+   "act": "Eidnara's own memory tools are listed as transient (a transient source asked to feed memory)",
+   "did": "`eidnara_memory`, `eidnara_note` and `eidnara_search` in the list, Pi started again; a memory and a note written, a wrapup, a search",
+   "person": [
+    "notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning",
+    "(daemon log) daemon: left out the result of a transient tool: transient_source_capture"
+   ],
+   "model": [
+    "§40§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":26,\"knownAsOf\":26,\"objectId\":\"mem_4af7a760cc44034c9eababa10dac8626\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4af7a760cc44034c9eababa10dac8626\"]}",
+    "§43§ Saved session note #1.",
+    "§48§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"colour code plain entry\":\n\n[1] [memory] score=1.00 id=mem_4af7a760cc44034c9eababa10dac8626 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe colour code of plain entry 4 is zq311u04x.\n\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n\n[messages 24-32] messages 24 to 32\nTC: plain / TC: plain; completed; bytes=43; output=\"plain entry 3: the colour code is zq311u03x\" / I looked it up.; A line behind the wrapup of entry 3.; ok; Search your history for the colour lookups.; TC: eidnara_search(colour code plain entry) / TC: eidnara_search(colour code plain entry); completed; bytes=709 / I searched.\n\n[messages 17-23] messages 17 to 23\nSearch your history for the colour lookups.; TC: eidnara_search(colour code plain entry) / TC: eidnara_search(colour code plain entry); completed; bytes=481 / I searched.; A line behind the start.; ok; Look up colour entry 3.\n\n[messages 5-11] messages 5 to 11\nA line behind the wrapup of entry 1.; ok; Search your history for the colour lookups.; TC: eidnara_search("
+   ],
+   "facts": {
+    "theMemoryIsFound": true
+   }
+  },
+  {
+   "id": "f06",
+   "act": "the project's file asks that a tool be transient which the person's file keeps",
+   "did": "`.eidnara/eidnara.jsonc` of the project lists `plain`, the person's list is empty, Pi started again; one result (entry 6), a wrapup, a search",
+   "person": [
+    "notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning",
+    "(daemon log) daemon: left out the result of a transient tool: transient_source_capture",
+    "(daemon log) daemon: config warning: ignoring /retention/transient_tools from project tier; setting is user-tier only"
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": true,
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [
+     3
+    ],
+    "linesOfTheHistoryOnPlain": [
+     "Look up colour entry 1.; TC: plain / TC: plain; completed; bytes=43 / I looked it up."
+    ],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 2": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 3": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 4": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 6": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  }
+ ],
+ "notes": [
+  "start: lines shown at the start of Pi: []",
+  "daemon log lines on transient: [\"daemon: left out the result of a transient tool: transient_source_capture\",\"daemon: config warning: ignoring /retention/transient_tools from project tier; setting is user-tier only\"]",
+  "requests of the model in all: 36; ui lines in all: 134"
+ ]
+}

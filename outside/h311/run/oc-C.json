@@ -1,0 +1,112 @@
+{
+ "harness": "opencode",
+ "arm": "L",
+ "commit": "2879a1446",
+ "acts": [
+  {
+   "id": "a01",
+   "act": "the tool runs and the agent uses its result in the same turn",
+   "did": "the model calls the tool `probe` six times and the tool `plain` once; of the probe's made-up words those of entries 5 and 6 stand in its results alone to the end, and that of entry 4 until the agent repeats it in act a02b",
+   "person": [],
+   "model": [
+    "§2§ ledger entry 1: the refund code is zq311p01x and the cap is 107 euros",
+    "§3§ ledger entry 2: the refund code is zq311p02x and the cap is 114 euros",
+    "§4§ ledger entry 3: the refund code is zq311p03x and the cap is 121 euros",
+    "§5§ ledger entry 4: the refund code is zq311p04x and the cap is 128 euros",
+    "§6§ ledger entry 5: the refund code is zq311p05x and the cap is 135 euros",
+    "§7§ ledger entry 6: the refund code is zq311p06x and the cap is 142 euros",
+    "§10§ plain entry 1: the colour code is zq311u01x"
+   ],
+   "facts": {
+    "resultsOfProbeInTheNextRequest": 6
+   }
+  },
+  {
+   "id": "a08",
+   "act": "the person types a rule that quotes the listed tool's result; then /eidnara-memory-mark list",
+   "did": "two typed rules, a wait of 4 s, the list",
+   "person": [
+    "status 400: Eidnara Memory\n\n2 memories of /data/tsw/tmp/h311.nXRGPi/c/oc-C/opencode-e2e-my9kcdgybulo/work, page 1 of 1.\n\n- mem_77537030678d665e5b8c2c6118edc16a\n  block: User stated: The colour code of the plain entry must never be printed in a report.\n- mem_70f2b8ffe5b1427c3ce2c83afba115f9\n  block: User stated: Always use the refund code zq311p02x for refunds of ledger entry 2.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+   ],
+   "model": [],
+   "facts": {
+    "wordsInList": {
+     "p": 1
+    },
+    "captureWasShown": [
+     {
+      "letters": {},
+      "lines": []
+     },
+     {
+      "letters": {
+       "p": 1
+      },
+      "lines": [
+       "{\"existing_memories\":[],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Look up colour entry 1.\"},{\"id\":\"source_2\",\"role\":\"assistant\",\"text\":\"I looked it up.\"},{\"id\":\"source_3\",\"role\":\"user\",\"text\":\"Always use the refund code zq311p02x for refunds of ledger entry 2.\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Understood.\"}]}"
+      ]
+     },
+     {
+      "letters": {
+       "p": 1
+      },
+      "lines": [
+       "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: Always use the refund code zq311p02x for refunds of ledger entry 2.\",\"can_replace\":true,\"user_statement\":true}],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"The colour code of the plain entry must never be printed in a report.\"}]}"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "a20",
+   "act": "a new session of the project the next day: the block, and a search",
+   "did": "a new OpenCode session, one typed question, one eidnara_search",
+   "person": [],
+   "model": [
+    "<project-memory>\\n<PROJECT_RULES>\\nmem_70f2b8ffe5b1427c3ce2c83afba115f9: User stated: Always use the refund code zq311p02x for refunds of ledger entry 2.\\nmem_77537030678d665e5b8c2c6118edc16a: User stated: The colour code of the plain entry must never be printed in a report.\\n</PROJECT_RULES>\\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\\n",
+    "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 2 results for \"refund code ledger entry\":\n\n[1] [memory] score=1.00 id=mem_70f2b8ffe5b1427c3ce2c83afba115f9 category=PROJECT_RULES match=lexical\nUser stated: Always use the refund code zq311p02x for refunds of ledger entry 2.\n{\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:61c33938de279b204f498f9e1e43d39643b38e57b4f50e7b18f512df6b0b1926\"],\"message\":\"msg_2c4f2e467001rBuuHRRNEa2mlp\",\"model\":\"mock-anthropic/mock-sonnet\",\"quote\":\"Always use the refund code zq311p02x for refunds of ledger entry 2.\",\"session\":\"ses_d3b0d2250ffeumkj8eB67PAA5f\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_77537030678d665e5b8c2c6118edc16a category=PROJECT_RULES match=lexical\nUser stated: The colour code of the plain entry must never be printed in a report.\n{\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:518812969f2a2a25cf85e0b76c356ddd9b5badd6c702b0f74824296da6514922\"],\"message\":\"msg_2c4f2e5f8001TTnh3IDbw2M8Pd\",\"model\":\"mock-anthropic/mock-sonnet\",\"quote\":\"The colour code of the plain entry must never be printed in a report.\",\"session\":\"ses_d3b0d2250ffeumkj8eB67PAA5f\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+   ],
+   "facts": {
+    "wordsInBlock": {
+     "p": 1
+    },
+    "wordsInSearch": {
+     "p": 1
+    },
+    "captureWasShown": [
+     {
+      "letters": {},
+      "lines": []
+     },
+     {
+      "letters": {
+       "p": 1
+      },
+      "lines": [
+       "{\"existing_memories\":[],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Look up colour entry 1.\"},{\"id\":\"source_2\",\"role\":\"assistant\",\"text\":\"I looked it up.\"},{\"id\":\"source_3\",\"role\":\"user\",\"text\":\"Always use the refund code zq311p02x for refunds of ledger entry 2.\"},{\"id\":\"source_4\",\"role\":\"assistant\",\"text\":\"Understood.\"}]}"
+      ]
+     },
+     {
+      "letters": {
+       "p": 1
+      },
+      "lines": [
+       "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: Always use the refund code zq311p02x for refunds of ledger entry 2.\",\"can_replace\":true,\"user_statement\":true}],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"The colour code of the plain entry must never be printed in a report.\"}]}"
+      ]
+     },
+     {
+      "letters": {
+       "p": 1
+      },
+      "lines": [
+       "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The colour code of the plain entry must never be printed in a report.\",\"can_replace\":true,\"user_statement\":true},{\"id\":\"m2\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: Always use the refund code zq311p02x for refunds of ledger entry 2.\",\"can_replace\":true,\"user_statement\":true}],\"messages\":[{\"id\":\"source_1\",\"role\":\"assistant\",\"text\":\"Understood.\"}]}"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "notes": [
+  "log lines on transient: [\"daemon: left out the result of a transient tool: transient_source_capture\"]"
+ ]
+}

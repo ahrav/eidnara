@@ -1,0 +1,220 @@
+{
+ "harness": "opencode",
+ "arm": "U",
+ "commit": "2879a1446",
+ "acts": [
+  {
+   "id": "f01",
+   "act": "the start: no tool is listed, and the tool `plain` is kept",
+   "did": "one result of `plain` (entry 1), a wrapup, a search",
+   "person": [],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "§2§ plain entry 1: the colour code is zq311u01x",
+    "wrapup": [
+     "status 400: Eidnara Wrapup: Nothing To Compact\n\nnothing to compact; 2 raw messages already fit within the keep watermark of 20"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f02",
+   "act": "a kept tool is listed while its session is open, and nothing is started again",
+   "did": "`plain` written into the list of the person's file and of the daemon's; then one result (entry 2), a wrapup, a search",
+   "person": [
+    "(status) - Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3b03152 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~14k,ctx_limit=191808}, publish failures: 0, surface active",
+    "(status) - User config: daemon /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/config/eidnara/eidnara.jsonc",
+    "(status) - ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.",
+    "(status) **Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 30, 2026, 3:27 AM. A long one counts as several. A message of yours was to be read for memory by fixture/deterministic. OpenCode does not list that model, so no memory came of the message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings, not a project's: fixture then gets these messages. Or choose a"
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "§10§ plain entry 2: the colour code is zq311u02x",
+    "wrapup": [
+     "status 400: Eidnara Wrapup: Nothing To Compact\n\nnothing to compact; 10 raw messages already fit within the keep watermark of 20"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 2": [
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f03",
+   "act": "the harness is started again on the session behind that change",
+   "did": "OpenCode's server started again; then one result (entry 3), a wrapup, a search",
+   "person": [
+    "(status) - Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3b03152 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 17 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~14k,ctx_limit=191808}, publish failures: 0, surface active",
+    "(status) - User config: daemon /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/config/eidnara/eidnara.jsonc",
+    "(status) - ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`."
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "§20§ plain entry 3: the colour code is zq311u03x",
+    "wrapup": [
+     "status 400: Eidnara Wrapup: Nothing To Compact\n\nnothing to compact; 20 raw messages already fit within the keep watermark of 20"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 2": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f04",
+   "act": "the tool is taken off the list again: what was left out while it was listed",
+   "did": "the list emptied, OpenCode's server started again; then one result (entry 4), a wrapup, a search",
+   "person": [
+    "(status) - Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3b03152 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 27 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~14k,ctx_limit=191808}, publish failures: 0, surface active",
+    "(status) - User config: daemon /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/config/eidnara/eidnara.jsonc",
+    "(status) - ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`."
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "§30§ plain entry 4: the colour code is zq311u04x",
+    "wrapup": [
+     "status 400: Eidnara Wrapup: Completed\n\ncompacted 8 messages into 2 history_segments; takes effect on your next message (1 round)"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [
+     1
+    ],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 2": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 3": [
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 4": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f06",
+   "act": "the project's file asks that a tool be transient which the person's file keeps",
+   "did": "`.eidnara/eidnara.jsonc` of the project lists `plain`, the person's list is empty, OpenCode's server started again; one result, a wrapup, a search",
+   "person": [
+    "(status) - Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3b03152 (last active 0s ago): 2 history_segments, coverage ordinal 8, boundary present, 0 pending drops, 35 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~14k,ctx_limit=191808}, publish failures: 0, surface active",
+    "(status) - User config: daemon /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/config/eidnara/eidnara.jsonc",
+    "(status) - ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h311.nXRGPi/c/oc-F/opencode-e2e-my9kqhqqkdso/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.",
+    "(log) [eidnara] config warning: [project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice)."
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "§38§ plain entry 5: the colour code is zq311u05x",
+    "wrapup": [
+     "status 400: Eidnara Wrapup: Completed\n\ncompacted 10 messages into 2 history_segments; takes effect on your next message (1 round)"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [
+     1
+    ],
+    "entriesWhoseTextASearchFinds": [
+     2
+    ],
+    "linesOfTheHistoryOnPlain": [
+     "Look up the next colour entry.; TC: plain; completed; bytes=43; output=\\\"plain entry 1: the colour code is zq311u01x\\\" / I looked it up.; A line behind the wrapup.; ok; Search your history for the colour lookups."
+    ],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 2": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 3": [
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 4": [
+      "/eidnara/context/store.db",
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ],
+     "entry 5": [
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  }
+ ],
+ "notes": [
+  "the line behind the wrapup failed: Error: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()",
+  "the line behind the wrapup failed: Error: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()",
+  "log lines on transient: [\"daemon: left out the result of a transient tool: transient_source_capture\",\"daemon: config warning: ignoring /retention/transient_tools from project tier; setting is user-tier only\"]"
+ ]
+}

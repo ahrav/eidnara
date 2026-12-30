@@ -1,0 +1,245 @@
+act 0 [-] the fixture daemon's start -> 
+act 0-seed [-] control memory through the README's seeding mode (attempt 1) -> 
+act 0-seed [-] control memory through the README's seeding mode (attempt 2) -> {"object_id":"mem_e96d846425e58d5740d3c340b5ea82ec","revision":1}
+act 1 [v1] Bind: sources memory+host_records, operations find+read -> {"request_id":"b-1","version":1,"handle":"654fc29df47cd35ee08b51a2e522e21f8542f4579bfebd01589e1e8acdf4dac2","capabilities":[{"source":"memory","operations":["fi
+act 2 [v1] Find of host_records, 3 candidates, query = the marker word -> {"request_id":"f-2","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_recor
+act 3 [v1] Read of a result of act 2: source host_records, key note-1, revision 7 -> {"request_id":"r-3","outcome":"denied"}
+act 4 [v1] Read naming source memory with the candidate's key note-1 and revision 7 -> {"request_id":"r-4","outcome":"missing"}
+act 5a [v1] the Find of act 2 again, without the candidates member -> {"request_id":"f-5a","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+act 5b [v1] the Find of act 2 again, with candidates: [] -> {"request_id":"f-5b","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+act 6a [v1] Find of memory alone for the marker word -> {"request_id":"f-6a","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 6b [v1] Find of memory+host_records for the marker word, without candidates -> {"request_id":"f-6b","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","fresh
+act 6c [v1] comparison: Find of memory+host_records for the marker word, with the 3 candidates -> {"request_id":"f-6c","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_reco
+act 6d [v1] control: Find of memory for the word of the seeded memory -> {"request_id":"f-6d","results":[{"source":"memory","key":"mem_e96d846425e58d5740d3c340b5ea82ec","revision":1,"label":"inferred"}],"sources":[{"source":"memory",
+act 6e [v1] control: Read of the seeded memory, source memory -> {"request_id":"r-6e","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six qc311control","rationale":""},"provenance"
+act 6f [v1] control: Read of the seeded memory's key naming source host_records -> {"request_id":"r-6f","outcome":"denied"}
+act 1-6 [v1] gateway closed (the input was closed) -> 
+act 1 [v2] Bind: sources memory+host_records, operations find+read -> {"request_id":"b-1","version":2,"handle":"78aa44a9c9ba08cf138659baeef3d670b27e016d9c20961140c68785b9cf9dbf","capabilities":[{"source":"memory","operations":["fi
+act 2 [v2] Find of host_records, 3 candidates, query = the marker word -> {"request_id":"f-2","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_recor
+act 3 [v2] Read of a result of act 2: source host_records, key note-1, revision 7 -> {"request_id":"r-3","outcome":"denied"}
+act 4 [v2] Read naming source memory with the candidate's key note-1 and revision 7 -> {"request_id":"r-4","outcome":"missing"}
+act 5a [v2] the Find of act 2 again, without the candidates member -> {"request_id":"f-5a","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+act 5b [v2] the Find of act 2 again, with candidates: [] -> {"request_id":"f-5b","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+act 6a [v2] Find of memory alone for the marker word -> {"request_id":"f-6a","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 6b [v2] Find of memory+host_records for the marker word, without candidates -> {"request_id":"f-6b","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","fresh
+act 6c [v2] comparison: Find of memory+host_records for the marker word, with the 3 candidates -> {"request_id":"f-6c","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_reco
+act 6d [v2] control: Find of memory for the word of the seeded memory -> {"request_id":"f-6d","results":[{"source":"memory","key":"mem_e96d846425e58d5740d3c340b5ea82ec","revision":1,"label":"inferred","provenance":{"scope":"workspace
+act 6e [v2] control: Read of the seeded memory, source memory -> {"request_id":"r-6e","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six qc311control","rationale":""},"provenance"
+act 6f [v2] control: Read of the seeded memory's key naming source host_records -> {"request_id":"r-6f","outcome":"denied"}
+act 1-6 [v2] gateway closed (the input was closed) -> 
+act 1 [v2only] Bind: sources memory+host_records, operations find+read -> {"request_id":"b-1","version":2,"handle":"4b3ab4fc53377a4263d17489afd1997c9f0aa6a90378c257ab4607f8fb530524","capabilities":[{"source":"memory","operations":["fi
+act 1 [v2only] gateway closed (the input was closed) -> 
+act 7 [v2] Bind: sources memory+host_records, operations find+read+write -> {"request_id":"b-7","version":2,"handle":"ea07b57c3223cfb1cf3afbfb626bb79030d3575d716098e930bcb372f9d7f1e3","capabilities":[{"source":"memory","operations":["fi
+act 7a [v2] write (put) naming source host_records -> {"request_id":"w-7a","outcome":"denied"}
+act 7b [v2] write (put) to memory whose summary quotes the candidate's field -> {"request_id":"w-7b","outcome":"denied"}
+act 7c [v2] Find of memory for the marker word behind the two writes -> {"request_id":"f-7c","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 7 [v2] gateway closed (the input was closed) -> 
+act 7 [v1] Bind: sources memory+host_records, operations find+read+write -> {"request_id":"b-7","version":1,"handle":"2770ca345eeb4b828606ff2e601a5aca23d66071dd68182fd83127b2b9e60191","capabilities":[{"source":"memory","operations":["fi
+act 7a [v1] write (put) naming source host_records -> {"request_id":"w-7a","outcome":"denied"}
+act 7b [v1] write (put) to memory whose summary quotes the candidate's field -> {"request_id":"w-7b","outcome":"denied"}
+act 7c [v1] Find of memory for the marker word behind the two writes -> {"request_id":"f-7c","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 7 [v1] gateway closed (the input was closed) -> 
+act 8 [v2] Bind: sources memory+host_records+team, operations find+read+reach+end -> {"request_id":"b-8","version":2,"handle":"49e2b476aa9af2742b473b10f50ff19d458bba7bfcc8d3eeb1d2dbf9cfbe40de","capabilities":[{"source":"memory","operations":["fi
+act 8a [v2] reach with an entry whose source is host_records -> {"request_id":"h-8a","refusal":"malformed_request"}
+act 8b [v2] reach mapping the alias team to the workspace ws-h311-team -> {"request_id":"h-8b","outcome":"reached"}
+act 8c [v2] Find of team+host_records for the marker word, with the 3 candidates -> {"request_id":"f-8c","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_reco
+act 8d [v2] Find of team+host_records with one candidate whose source is the alias team -> {"request_id":"f-8d","refusal":"malformed_request"}
+act 8e [v2] end naming source host_records -> {"request_id":"e-8e","refusal":"malformed_request"}
+act 8f [v2] Find of host_records with the 3 candidates behind act 8e -> {"request_id":"f-8f","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_reco
+act 8g [v2] end naming the alias team -> {"request_id":"e-8g","outcome":"ended"}
+act 8h [v2] end without source (ends the binding) -> {"request_id":"e-8h","outcome":"ended"}
+act 8i [v2] Find of host_records with the 3 candidates behind act 8h -> {"request_id":"f-8i","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+act 8 [v2] gateway closed (the input was closed) -> 
+act 8 [v1] Bind: sources memory+host_records+team, operations find+read+reach+end -> {"request_id":"b-8","version":1,"handle":"ba790347f36f526e50cea389ce94041a00dd94f2d122cd171cc9727032cd449d","capabilities":[{"source":"memory","operations":["fi
+act 8a [v1] reach with an entry whose source is host_records -> {"request_id":"h-8a","refusal":"malformed_request"}
+act 8b [v1] reach mapping the alias team to the workspace ws-h311-team -> {"request_id":"h-8b","outcome":"denied"}
+act 8c [v1] Find of team+host_records for the marker word, with the 3 candidates -> {"request_id":"f-8c","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_reco
+act 8d [v1] Find of team+host_records with one candidate whose source is the alias team -> {"request_id":"f-8d","refusal":"malformed_request"}
+act 8e [v1] end naming source host_records -> {"request_id":"e-8e","refusal":"malformed_request"}
+act 8f [v1] Find of host_records with the 3 candidates behind act 8e -> {"request_id":"f-8f","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_reco
+act 8g [v1] end naming the alias team -> {"request_id":"e-8g","outcome":"denied"}
+act 8h [v1] end without source (ends the binding) -> {"request_id":"e-8h","outcome":"denied"}
+act 8i [v1] Find of host_records with the 3 candidates behind act 8h -> {"request_id":"f-8i","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_reco
+act 8 [v1] gateway closed (the input was closed) -> 
+act 9 [v2] Bind: sources memory+host_records, operations find+read+capture -> {"request_id":"b-9","version":2,"handle":"663996e91585f2cf87a52d3e6b55894d9740708f58dfe8f53eb3c4fa666707c0","capabilities":[{"source":"memory","operations":["fi
+act 9a [v2] capture offer: one part by tool with the marker text, one part by user -> {"request_id":"c-9a","outcome":"denied"}
+act 9b [v2] capture offer: the part by tool alone -> {"request_id":"c-9b","outcome":"denied"}
+act 9c [v2] capture work -> {"request_id":"c-9c","refusal":"malformed_request"}
+act 9d [v2] Find of memory for the marker word behind the offers -> {"request_id":"f-9d","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 9e [v2] Find of memory for the word of the user part behind the offers -> {"request_id":"f-9e","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 9 [v2] gateway closed (the input was closed) -> 
+act 9i [v2] Bind: sources memory+host_records, operations find+read+capture+infer -> {"request_id":"b-9","version":2,"handle":"7b1c41a0c5fadd3388f22c295e68c44d4650e02666d7f44f7ae3e0b2a7368ee4","capabilities":[{"source":"memory","operations":["fi
+act 9ia [v2] capture offer: one part by tool with the marker text, one part by user -> {"request_id":"c-9a","outcome":"denied"}
+act 9ib [v2] capture offer: the part by tool alone -> {"request_id":"c-9b","outcome":"denied"}
+act 9ic [v2] capture work -> {"request_id":"c-9c","refusal":"malformed_request"}
+act 9id [v2] Find of memory for the marker word behind the offers -> {"request_id":"f-9d","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 9ie [v2] Find of memory for the word of the user part behind the offers -> {"request_id":"f-9e","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 9i [v2] gateway closed (the input was closed) -> 
+act 9 [v1] Bind: sources memory+host_records, operations find+read+capture -> {"request_id":"b-9","version":1,"handle":"ab5bd0643818d46246c4600539cf4c93bce32b2bc13de77367e6814775524b87","capabilities":[{"source":"memory","operations":["fi
+act 9a [v1] capture offer: one part by tool with the marker text, one part by user -> {"request_id":"c-9a","outcome":"denied"}
+act 9b [v1] capture offer: the part by tool alone -> {"request_id":"c-9b","outcome":"denied"}
+act 9c [v1] capture work -> {"request_id":"c-9c","refusal":"malformed_request"}
+act 9d [v1] Find of memory for the marker word behind the offers -> {"request_id":"f-9d","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 9e [v1] Find of memory for the word of the user part behind the offers -> {"request_id":"f-9e","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 9 [v1] gateway closed (the input was closed) -> 
+act 10a [v1] Bind with a top-level member "retention":"durable" -> {"request_id":"b-10a","refusal":"malformed_request"}
+act 10b [v1] Bind whose sources entry is {"source":"host_records","retention":"durable"} -> {"request_id":"b-10b","refusal":"malformed_request"}
+act 10c [v1] Bind whose sources entry is {"source":"memory","retention":"transient"} -> {"request_id":"b-10c","refusal":"malformed_request"}
+act 10d [v1] a well-formed Bind on the same gateway behind the three refused ones -> {"request_id":"b-10d","version":1,"handle":"f07e3647abb76faadbb5ce1b296e58bcfb69c57dbc4b5cfc6aab9a4a9494261e","capabilities":[{"source":"memory","operations":["
+act 10e [v1] Find of host_records with candidates and a top-level "retention":"durable" -> {"request_id":"f-10e","refusal":"malformed_request"}
+act 10f [v1] the Find of act 10e under a handle that no gateway issued -> {"request_id":"f-10f","refusal":"malformed_request"}
+act 10g [v1] control: the Find of act 2 under a handle that no gateway issued -> {"request_id":"f-10g","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+act 10h [v1] Find of host_records whose first candidate holds "retention":"durable" -> {"request_id":"f-10h","refusal":"malformed_request"}
+act 10i [v1] Find of memory alone with a candidate whose source is memory -> {"request_id":"f-10i","refusal":"malformed_request"}
+act 10j [v1] Find of memory+host_records with a candidate whose source is memory -> {"request_id":"f-10j","refusal":"malformed_request"}
+act 10k [v1] Read of host_records note-1 with a member "retention":"durable" -> {"request_id":"r-10k","refusal":"malformed_request"}
+act 10l [v1] write (put) to memory with a member "retention":"transient" -> {"request_id":"w-10l","refusal":"malformed_request"}
+act 10m [v1] capture offer whose part holds "retention":"transient" -> {"request_id":"c-10m","refusal":"malformed_request"}
+act 10n [v1] capture offer with a top-level "retention":"transient" -> {"request_id":"c-10n","refusal":"malformed_request"}
+act 10o [v1] Find of memory for the marker word behind the refusals -> {"request_id":"f-10o","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 10p [v1] Find of host_records, 3 candidates, behind the refusals (the binding still serves) -> {"request_id":"f-10p","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_rec
+act 10 [v1] gateway closed (the input was closed) -> 
+act 10a [v2] Bind with a top-level member "retention":"durable" -> {"request_id":"b-10a","refusal":"malformed_request"}
+act 10b [v2] Bind whose sources entry is {"source":"host_records","retention":"durable"} -> {"request_id":"b-10b","refusal":"malformed_request"}
+act 10c [v2] Bind whose sources entry is {"source":"memory","retention":"transient"} -> {"request_id":"b-10c","refusal":"malformed_request"}
+act 10d [v2] a well-formed Bind on the same gateway behind the three refused ones -> {"request_id":"b-10d","version":2,"handle":"a3b1c26d4a3f612e6fd4d3e04d2a6d316421605da254901a2f634add9fd61b99","capabilities":[{"source":"memory","operations":["
+act 10e [v2] Find of host_records with candidates and a top-level "retention":"durable" -> {"request_id":"f-10e","refusal":"malformed_request"}
+act 10f [v2] the Find of act 10e under a handle that no gateway issued -> {"request_id":"f-10f","refusal":"malformed_request"}
+act 10g [v2] control: the Find of act 2 under a handle that no gateway issued -> {"request_id":"f-10g","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+act 10h [v2] Find of host_records whose first candidate holds "retention":"durable" -> {"request_id":"f-10h","refusal":"malformed_request"}
+act 10i [v2] Find of memory alone with a candidate whose source is memory -> {"request_id":"f-10i","refusal":"malformed_request"}
+act 10j [v2] Find of memory+host_records with a candidate whose source is memory -> {"request_id":"f-10j","refusal":"malformed_request"}
+act 10k [v2] Read of host_records note-1 with a member "retention":"durable" -> {"request_id":"r-10k","refusal":"malformed_request"}
+act 10l [v2] write (put) to memory with a member "retention":"transient" -> {"request_id":"w-10l","refusal":"malformed_request"}
+act 10m [v2] capture offer whose part holds "retention":"transient" -> {"request_id":"c-10m","refusal":"malformed_request"}
+act 10n [v2] capture offer with a top-level "retention":"transient" -> {"request_id":"c-10n","refusal":"malformed_request"}
+act 10o [v2] Find of memory for the marker word behind the refusals -> {"request_id":"f-10o","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+act 10p [v2] Find of host_records, 3 candidates, behind the refusals (the binding still serves) -> {"request_id":"f-10p","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_rec
+act 10 [v2] gateway closed (the input was closed) -> 
+act 11a [v1] Bind: sources host_records alone, operations read -> {"request_id":"b-11a","version":1,"handle":"889da35840ed72f24630ad38184465d1e56276b70a888e2cbac45a627a7faa2f","capabilities":[{"source":"memory","operations":["
+act 11a-find [v1] Find of host_records with the 3 candidates -> {"request_id":"f-11a","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+act 11a-read [v1] Read of host_records note-1 -> {"request_id":"r-11a","outcome":"denied"}
+act 11a [v1] gateway closed (the input was closed) -> 
+act 11b [v1] Bind: sources host_records alone, operations find+read+write -> {"request_id":"b-11b","version":1,"handle":"81d5e247ce0e92e24615991afb9e7eb29b22924f29d6c2443d2a79c81170ef0f","capabilities":[{"source":"memory","operations":["
+act 11b-find [v1] Find of host_records with the 3 candidates -> {"request_id":"f-11b","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_rec
+act 11b-read [v1] Read of host_records note-1 -> {"request_id":"r-11b","outcome":"denied"}
+act 11b-write [v1] write (put) naming source host_records -> {"request_id":"w-11b","outcome":"denied"}
+act 11b-write-memory [v1] write (put) naming source memory, which this Bind did not list -> {"request_id":"w-11c","outcome":"denied"}
+act 11b [v1] gateway closed (the input was closed) -> 
+act 11a [v2] Bind: sources host_records alone, operations read -> {"request_id":"b-11a","version":2,"handle":"e2d372c189e0d78e7289210f5d7df96cb42e1dd442c137cbf96e3a3752a471fe","capabilities":[{"source":"memory","operations":["
+act 11a-find [v2] Find of host_records with the 3 candidates -> {"request_id":"f-11a","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+act 11a-read [v2] Read of host_records note-1 -> {"request_id":"r-11a","outcome":"denied"}
+act 11a [v2] gateway closed (the input was closed) -> 
+act 11b [v2] Bind: sources host_records alone, operations find+read+write -> {"request_id":"b-11b","version":2,"handle":"6317666f2111ae861267fab1ae7bc5e07e483b97cd4afd72f05d3a613df7b67e","capabilities":[{"source":"memory","operations":["
+act 11b-find [v2] Find of host_records with the 3 candidates -> {"request_id":"f-11b","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_rec
+act 11b-read [v2] Read of host_records note-1 -> {"request_id":"r-11b","outcome":"denied"}
+act 11b-write [v2] write (put) naming source host_records -> {"request_id":"w-11b","outcome":"denied"}
+act 11b-write-memory [v2] write (put) naming source memory, which this Bind did not list -> {"request_id":"w-11c","outcome":"denied"}
+act 11b [v2] gateway closed (the input was closed) -> 
+act 12 [v1] a new gateway process, the Bind of act 1 again -> {"request_id":"b-12","version":1,"handle":"1ffd63f8518099354fb6d7f1c5881b5934ca859ad83a13fd35f0de3760751237","capabilities":[{"source":"memory","operations":["f
+act 12a [v1] Read of the earlier candidate: source host_records, key note-1, revision 7 -> {"request_id":"r-12a","outcome":"denied"}
+act 12b [v1] Read of the earlier candidate's key naming source memory -> {"request_id":"r-12b","outcome":"missing"}
+act 12c [v1] Find of host_records for the marker word, without candidates -> {"request_id":"f-12c","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+act 12d [v1] Find of memory+host_records for the marker word, without candidates -> {"request_id":"f-12d","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","fres
+act 12 [v1] gateway closed (the input was closed) -> 
+act 12 [v2] a new gateway process, the Bind of act 1 again -> {"request_id":"b-12","version":2,"handle":"943f908cd84ea2928c97b3691e772a07d42832183d0b892322e88b63315713ef","capabilities":[{"source":"memory","operations":["f
+act 12a [v2] Read of the earlier candidate: source host_records, key note-1, revision 7 -> {"request_id":"r-12a","outcome":"denied"}
+act 12b [v2] Read of the earlier candidate's key naming source memory -> {"request_id":"r-12b","outcome":"missing"}
+act 12c [v2] Find of host_records for the marker word, without candidates -> {"request_id":"f-12c","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+act 12d [v2] Find of memory+host_records for the marker word, without candidates -> {"request_id":"f-12d","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","fres
+act 12 [v2] gateway closed (the input was closed) -> 
+act 14-launch [v1] the launch of the tool mode -> 
+act 14-init [v1] initialize -> {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+act 14-init [v1] notifications/initialized -> 
+act 14a [v1] tools/list -> {"jsonrpc":"2.0","id":2,"result":{"tools":[{"annotations":{"readOnlyHint":true},"description":"Search only the memory of the workspace bound when this server st
+act 14b [v1] memory_find with sources [host_records] -> {"jsonrpc":"2.0","id":3,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"host_records\",\"outcome\":\"complete
+act 14c [v1] memory_find with sources [host_records] and an extra candidates argument (3 candidates) -> {"jsonrpc":"2.0","id":4,"result":{"content":[{"text":"{\"request_id\":\"call-2\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14c2 [v1] memory_find with sources [memory, host_records] and the candidates argument -> {"jsonrpc":"2.0","id":5,"result":{"content":[{"text":"{\"request_id\":\"call-3\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14c3 [v1] memory_find with sources [host_records] and candidates: [] -> {"jsonrpc":"2.0","id":6,"result":{"content":[{"text":"{\"request_id\":\"call-4\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14d [v1] memory_read with source host_records, key note-1, revision 7 -> {"jsonrpc":"2.0","id":7,"result":{"content":[{"text":"{\"request_id\":\"call-5\",\"outcome\":\"denied\"}","type":"text"},{"text":"Do not resend; the binding doe
+act 14e [v1] memory_find with sources [memory, host_records], no candidates -> {"jsonrpc":"2.0","id":8,"result":{"content":[{"text":"{\"request_id\":\"call-6\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"f
+act 14f [v1] memory_find with sources [memory] for the marker word -> {"jsonrpc":"2.0","id":9,"result":{"content":[{"text":"{\"request_id\":\"call-7\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"f
+act 14g [v1] control: memory_find with sources [memory] for the word of the seeded memory -> {"jsonrpc":"2.0","id":10,"result":{"content":[{"text":"{\"request_id\":\"call-8\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_e96d846425e58d5740d3c340b5ea
+act 14h [v1] memory_read naming source memory with the candidate's key note-1 and revision 7 -> {"jsonrpc":"2.0","id":11,"result":{"content":[{"text":"{\"request_id\":\"call-9\",\"outcome\":\"missing\"}","type":"text"},{"text":"Drop the key stored for that
+act 14 [v1] gateway closed (the input was closed) -> 
+act 14-launch [v2] the launch of the tool mode -> 
+act 14-init [v2] initialize -> {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+act 14-init [v2] notifications/initialized -> 
+act 14a [v2] tools/list -> {"jsonrpc":"2.0","id":2,"result":{"tools":[{"annotations":{"readOnlyHint":true},"description":"Search only the memory of the workspace bound when this server st
+act 14b [v2] memory_find with sources [host_records] -> {"jsonrpc":"2.0","id":3,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"host_records\",\"outcome\":\"complete
+act 14c [v2] memory_find with sources [host_records] and an extra candidates argument (3 candidates) -> {"jsonrpc":"2.0","id":4,"result":{"content":[{"text":"{\"request_id\":\"call-2\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14c2 [v2] memory_find with sources [memory, host_records] and the candidates argument -> {"jsonrpc":"2.0","id":5,"result":{"content":[{"text":"{\"request_id\":\"call-3\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14c3 [v2] memory_find with sources [host_records] and candidates: [] -> {"jsonrpc":"2.0","id":6,"result":{"content":[{"text":"{\"request_id\":\"call-4\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14d [v2] memory_read with source host_records, key note-1, revision 7 -> {"jsonrpc":"2.0","id":7,"result":{"content":[{"text":"{\"request_id\":\"call-5\",\"outcome\":\"denied\"}","type":"text"},{"text":"Do not resend; the binding doe
+act 14e [v2] memory_find with sources [memory, host_records], no candidates -> {"jsonrpc":"2.0","id":8,"result":{"content":[{"text":"{\"request_id\":\"call-6\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"f
+act 14f [v2] memory_find with sources [memory] for the marker word -> {"jsonrpc":"2.0","id":9,"result":{"content":[{"text":"{\"request_id\":\"call-7\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"f
+act 14g [v2] control: memory_find with sources [memory] for the word of the seeded memory -> {"jsonrpc":"2.0","id":10,"result":{"content":[{"text":"{\"request_id\":\"call-8\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_e96d846425e58d5740d3c340b5ea
+act 14h [v2] memory_read naming source memory with the candidate's key note-1 and revision 7 -> {"jsonrpc":"2.0","id":11,"result":{"content":[{"text":"{\"request_id\":\"call-9\",\"outcome\":\"missing\"}","type":"text"},{"text":"Drop the key stored for that
+act 14 [v2] gateway closed (the input was closed) -> 
+act 14i [v1] tool-mode launch whose Bind holds a top-level "retention":"durable" -> 
+act 14j [v1] tool-mode launch whose sources entry is {"source":"host_records","retention":"durable"} -> 
+act 14k-launch [v1] tool-mode launch whose Bind lists host_records alone -> 
+act 14k-init [v1] initialize -> {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+act 14k-init [v1] notifications/initialized -> 
+act 14k [v1] memory_find with sources [host_records] on the server bound to host_records alone -> {"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"host_records\",\"outcome\":\"complete
+act 14l [v1] memory_find with sources [host_records] and an argument "retention":"durable" -> {"jsonrpc":"2.0","id":3,"result":{"content":[{"text":"{\"request_id\":\"call-2\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14m [v1] memory_find with sources [memory] on the server bound to host_records alone -> {"jsonrpc":"2.0","id":4,"result":{"content":[{"text":"{\"request_id\":\"call-3\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"denied\"}]}","
+act 14n [v1] memory_read with source host_records on that server -> {"jsonrpc":"2.0","id":5,"result":{"content":[{"text":"{\"request_id\":\"call-4\",\"outcome\":\"denied\"}","type":"text"},{"text":"Do not resend; the binding doe
+act 14o [v1] memory_read with an argument "retention":"durable" -> {"jsonrpc":"2.0","id":6,"result":{"content":[{"text":"{\"request_id\":\"call-5\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14k [v1] gateway closed (the input was closed) -> 
+act 14i [v2] tool-mode launch whose Bind holds a top-level "retention":"durable" -> 
+act 14j [v2] tool-mode launch whose sources entry is {"source":"host_records","retention":"durable"} -> 
+act 14k-launch [v2] tool-mode launch whose Bind lists host_records alone -> 
+act 14k-init [v2] initialize -> {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+act 14k-init [v2] notifications/initialized -> 
+act 14k [v2] memory_find with sources [host_records] on the server bound to host_records alone -> {"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"host_records\",\"outcome\":\"complete
+act 14l [v2] memory_find with sources [host_records] and an argument "retention":"durable" -> {"jsonrpc":"2.0","id":3,"result":{"content":[{"text":"{\"request_id\":\"call-2\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14m [v2] memory_find with sources [memory] on the server bound to host_records alone -> {"jsonrpc":"2.0","id":4,"result":{"content":[{"text":"{\"request_id\":\"call-3\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"denied\"}]}","
+act 14n [v2] memory_read with source host_records on that server -> {"jsonrpc":"2.0","id":5,"result":{"content":[{"text":"{\"request_id\":\"call-4\",\"outcome\":\"denied\"}","type":"text"},{"text":"Do not resend; the binding doe
+act 14o [v2] memory_read with an argument "retention":"durable" -> {"jsonrpc":"2.0","id":6,"result":{"content":[{"text":"{\"request_id\":\"call-5\",\"refusal\":\"malformed_request\"}","type":"text"},{"text":"The call holds an a
+act 14k [v2] gateway closed (the input was closed) -> 
+act 16 [v1] Bind: sources memory alone, operations find+read -> {"request_id":"b-16","version":1,"handle":"91ebbf55750b02cfa0f0ce30bf9925d58a5e3d97bab4be5e7be6db37ffa5056a","capabilities":[{"source":"memory","operations":["f
+act 16a [v1] Find of memory+host_records with the 3 candidates, under a Bind that listed memory alone -> {"request_id":"f-16a","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"denied"}]}
+act 16b [v1] Find of host_records alone with the 3 candidates, under that Bind -> {"request_id":"f-16b","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+act 16 [v1] gateway closed (the input was closed) -> 
+act 16 [v2] Bind: sources memory alone, operations find+read -> {"request_id":"b-16","version":2,"handle":"411f4b44cf06fc010f28c90934b60907916a482619a02c8896b0af2d48b221ef","capabilities":[{"source":"memory","operations":["f
+act 16a [v2] Find of memory+host_records with the 3 candidates, under a Bind that listed memory alone -> {"request_id":"f-16a","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"denied"}]}
+act 16b [v2] Find of host_records alone with the 3 candidates, under that Bind -> {"request_id":"f-16b","results":[],"sources":[{"source":"host_records","outcome":"denied"}]}
+act 16 [v2] gateway closed (the input was closed) -> 
+act 13a [v1] Bind: sources memory+host_records, operations find+read (attempt 1) -> {"request_id":"b-13-1","version":1,"handle":"c488edbe948ccea796d4c0867751b6ac4ade0fb0955fcae5ba6c9f354883b3d5","capabilities":[{"source":"memory","operations":[
+act 13a-0 [v1] baseline: Find of host_records alone with the 3 candidates -> {"request_id":"f-13a-0","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_r
+act 13a-restart [v1] the fixture daemon restarted while the gateway is bound -> 
+act 13a-1 [v1] Find of host_records alone with the 3 candidates behind the daemon's restart -> {"request_id":"f-13a-1","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_r
+act 13a-2 [v1] Find of memory+host_records with the 3 candidates behind the restart -> {"request_id":"f-13a-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"}]}
+act 13a-3 [v1] Find of host_records alone with the 3 candidates, once more -> <no answer line: standard output ended; process code=1 signal=null>
+act 13a [v1] gateway closed (the input was closed) -> 
+act 13b [v1] Bind: sources memory+host_records, operations find+read (attempt 1) -> {"request_id":"b-13-1","version":1,"handle":"eaf131a5a313409ee764acc3618653726f1e9a6284528458a57250726cf934bc","capabilities":[{"source":"memory","operations":[
+act 13b-stop [v1] the fixture daemon stopped while the gateway is bound -> 
+act 13b-1 [v1] Find of host_records alone with the 3 candidates while no daemon runs -> {"request_id":"f-13b-1","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_r
+act 13b-2 [v1] Find of memory alone for the seeded word while no daemon runs -> {"request_id":"f-13b-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+act 13b-start [v1] the fixture daemon started again -> 
+act 13b-3 [v1] Find of host_records alone with the 3 candidates behind the daemon's new start -> <no answer line: standard output ended; process code=1 signal=null>
+act 13b [v1] gateway closed (the input was closed) -> 
+act 13a [v2] Bind: sources memory+host_records, operations find+read (attempt 1) -> {"request_id":"b-13-1","version":2,"handle":"e6b7bedc1ddf231ff21b4cc91a12e689ed56e1a556c91f6d3565536e6f7131b0","capabilities":[{"source":"memory","operations":[
+act 13a-0 [v2] baseline: Find of host_records alone with the 3 candidates -> {"request_id":"f-13a-0","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_r
+act 13a-restart [v2] the fixture daemon restarted while the gateway is bound -> 
+act 13a-1 [v2] Find of host_records alone with the 3 candidates behind the daemon's restart -> {"request_id":"f-13a-1","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_r
+act 13a-2 [v2] Find of memory+host_records with the 3 candidates behind the restart -> {"request_id":"f-13a-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"}]}
+act 13a-3 [v2] Find of host_records alone with the 3 candidates, once more -> <no answer line: standard output ended; process code=1 signal=null>
+act 13a [v2] gateway closed (the input was closed) -> 
+act 13b [v2] Bind: sources memory+host_records, operations find+read (attempt 1) -> {"request_id":"b-13-1","version":2,"handle":"d265b42ba2b66b9b924a1d930fdc6db49fad5af813dd37043ce61cca8e1ade46","capabilities":[{"source":"memory","operations":[
+act 13b-stop [v2] the fixture daemon stopped while the gateway is bound -> 
+act 13b-1 [v2] Find of host_records alone with the 3 candidates while no daemon runs -> {"request_id":"f-13b-1","results":[{"source":"host_records","key":"note-1","revision":7},{"source":"host_records","key":"note-2","revision":3},{"source":"host_r
+act 13b-2 [v2] Find of memory alone for the seeded word while no daemon runs -> {"request_id":"f-13b-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+act 13b-start [v2] the fixture daemon started again -> 
+act 13b-3 [v2] Find of host_records alone with the 3 candidates behind the daemon's new start -> <no answer line: standard output ended; process code=1 signal=null>
+act 13b [v2] gateway closed (the input was closed) -> 
+act 15-stop [-] the fixture daemon's stop, behind every gateway's end -> 
+act 15 [-] the marker word in the data root -> 
+act 15 [-] the marker word in the logs (each gateway's standard error, the fixture's output) -> 
+act 15 [-] the marker word in the whole scratch directory -> 
+act 15 [-] the word of the capture's user part in the whole scratch directory -> 
+act 15 [-] the candidate key note-1 in the whole scratch directory -> 
+act 15 [-] the candidate's other words in the whole scratch directory -> 
+act 15 [-] positive control: the word of the seeded memory in the data root -> <scratch>/d/eidnara/context/kernel/kernel.sqlite
+act 15 [-] positive control: the request id f-2 in the logs -> <scratch>/logs/g1-v1.stderr

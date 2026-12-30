@@ -1,0 +1,68 @@
+{
+ "harness": "opencode",
+ "arm": "U",
+ "commit": "2879a1446",
+ "acts": [
+  {
+   "id": "f01",
+   "act": "the start: no tool is listed, and the tool `plain` is kept",
+   "did": "one result of `plain` (entry 1), a wrapup, a search",
+   "person": [],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "§2§ plain entry 1: the colour code is zq311u01x",
+    "wrapup": [
+     "status 400: Eidnara Wrapup: Nothing To Compact\n\nnothing to compact; 2 raw messages already fit within the keep watermark of 20"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  },
+  {
+   "id": "f07",
+   "act": "the person's file names a retention that the schema does not hold (a tool to be kept for good, beside the list)",
+   "did": "`retention` holds `transient_tools: [\"probe\"]` and `durable_tools: [\"plain\"]`, OpenCode's server started again; one result, a wrapup, a search",
+   "person": [
+    "(log) [eidnara] Eidnara is off: Unknown Eidnara configuration key \"retention.durable_tools\" in /data/tsw/tmp/h311.nXRGPi/c/oc-F7/opencode-e2e-my9kqhqrzabe/config/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart OpenCode after fixing the file."
+   ],
+   "model": [],
+   "facts": {
+    "theModelGotTheResult": "(no result of that call in the next request)",
+    "wrapup": [
+     "status 500: {\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_0c0e34eb\"}}"
+    ],
+    "eidnarasToolsInTheRequest": [
+     "eidnara_memory",
+     "eidnara_note",
+     "eidnara_reduce",
+     "eidnara_search"
+    ],
+    "entriesWhoseTextStandsInTheHistory": [],
+    "entriesWhoseTextASearchFinds": [],
+    "linesOfTheHistoryOnPlain": [],
+    "filesOfTheDataRootThatHoldAnEntrysText": {
+     "entry 1": [
+      "/eidnara/context/store.db-wal",
+      "/eidnara/context/kernel/artifacts/objects/<digest>"
+     ]
+    }
+   }
+  }
+ ],
+ "notes": [
+  "log lines on transient: []"
+ ]
+}

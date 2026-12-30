@@ -1,0 +1,412 @@
+{
+ "harness": "opencode",
+ "arm": "L",
+ "commit": "2879a1446",
+ "acts": [
+  {
+   "id": "a01",
+   "act": "the tool runs and the agent uses its result in the same turn",
+   "did": "the model calls the tool `probe` six times and the tool `plain` once; of the probe's made-up words those of entries 5 and 6 stand in its results alone to the end, and that of entry 4 until the agent repeats it in act a02b",
+   "person": [],
+   "model": [
+    "§2§ ledger entry 1: the refund code is zq311p01x and the cap is 107 euros",
+    "§3§ ledger entry 2: the refund code is zq311p02x and the cap is 114 euros",
+    "§4§ ledger entry 3: the refund code is zq311p03x and the cap is 121 euros",
+    "§5§ ledger entry 4: the refund code is zq311p04x and the cap is 128 euros",
+    "§6§ ledger entry 5: the refund code is zq311p05x and the cap is 135 euros",
+    "§7§ ledger entry 6: the refund code is zq311p06x and the cap is 142 euros",
+    "§10§ plain entry 1: the colour code is zq311u01x"
+   ],
+   "facts": {
+    "resultsOfProbeInTheNextRequest": 6
+   }
+  },
+  {
+   "id": "a02",
+   "act": "the agent is asked what the tool said, in the next turn (nothing folded yet)",
+   "did": "a typed question; the request of that turn is read",
+   "person": [],
+   "model": [
+    "§3§ ledger entry 2: the refund code is zq311p02x and the cap is 114 euros"
+   ],
+   "facts": {
+    "wordsInRequest": {
+     "p": 6,
+     "u": 1
+    },
+    "resultOnlyWordsInRequest": 2
+   }
+  },
+  {
+   "id": "a02b",
+   "act": "the agent is asked for a summary of what the tool said, and its answer repeats the result",
+   "did": "a typed request; the scripted answer repeats the word zq311p04x, which stood in a result alone until then",
+   "person": [],
+   "model": [],
+   "facts": {}
+  },
+  {
+   "id": "a03",
+   "act": "eidnara_search for the tool's words, nothing folded yet",
+   "did": "the model calls eidnara_search with the query \"zq311p02x refund code ledger entry\"",
+   "person": [],
+   "model": [
+    "§17§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"zq311p02x refund code ledger entry\" in the memories of /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work."
+   ],
+   "facts": {
+    "wordsInAnswer": {
+     "p": 1
+    }
+   }
+  },
+  {
+   "id": "a04",
+   "act": "/eidnara-status with six results of a listed tool in the session",
+   "did": "the command eidnara-status of the session",
+   "person": [
+    "status 400: Eidnara Status\n\n### Module Cache\n- Usage: 4,000 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 17 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 8 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3af2a66 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 17 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~14k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: fixture/deterministic) `\n- Plugin startup: Eidnara folds (summarizer chain: fixture/deterministic)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 4k / 191.8k usable (2.1%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×6\n- Cache read share after: HARD 100% (2), SOFT+ 60% (5)\n\n### Tail Hygiene\n- Reclaimable / eligible: 84.3% · 113 / 134 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 10 messages wait to be read for memory, the oldest since Dec 30, 2026, 3:45 AM. A long one counts as several. A message of yours was to be read for memory by fixture/deterministic. OpenCode does not list that model, so no memory came of the message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settin"
+   ],
+   "model": [],
+   "facts": {
+    "holdsTheWordTransient": false
+   }
+  },
+  {
+   "id": "a05",
+   "act": "eidnara_memory create from what the listed tool returned (a finding with the output as evidence; a rule)",
+   "did": "the model writes two memories that quote the result",
+   "person": [],
+   "model": [
+    "§20§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":11,\"knownAsOf\":11,\"objectId\":\"mem_5cdaea7da53c76a2fc46ebcfac4b864b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_5cdaea7da53c76a2fc46ebcfac4b864b\"]}",
+    "§23§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":14,\"knownAsOf\":14,\"objectId\":\"mem_f45053ce217618099993ef6c3d6ca5d2\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f45053ce217618099993ef6c3d6ca5d2\"]}"
+   ],
+   "facts": {}
+  },
+  {
+   "id": "a06",
+   "act": "eidnara_note written from the listed tool's result, and read back",
+   "did": "the model writes a note that quotes the result and reads its notes",
+   "person": [],
+   "model": [
+    "§26§ Saved session note #1.",
+    "§29§ ## Session Notes\n\n- **#1**: Refund code seen in ledger entry 2: zq311p02x\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+   ],
+   "facts": {
+    "wordsReadBack": {
+     "p": 1
+    }
+   }
+  },
+  {
+   "id": "a07",
+   "act": "a to-do list that quotes the listed tool's result",
+   "did": "the model calls todowrite",
+   "person": [],
+   "model": [
+    "§32§ [\n  {\n    \"content\": \"apply refund code zq311p01x to entry 1\",\n    \"status\": \"in_progress\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"write the report\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  }\n]"
+   ],
+   "facts": {}
+  },
+  {
+   "id": "a08",
+   "act": "the person types a rule that quotes the listed tool's result; then /eidnara-memory-mark list",
+   "did": "two typed rules, a wait of 4 s, the list",
+   "person": [
+    "status 400: Eidnara Memory\n\n2 memories of /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work, page 1 of 1.\n\n- mem_f45053ce217618099993ef6c3d6ca5d2\n  not in block (written with the memory tool; a search finds it): Refunds of ledger entry 3 are capped; the code is zq311p03x.\n- mem_5cdaea7da53c76a2fc46ebcfac4b864b\n  not in block (written with the memory tool; a search finds it): The refund code of ledger entry 1 is zq311p01x.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+   ],
+   "model": [],
+   "facts": {
+    "wordsInList": {
+     "p": 2
+    },
+    "captureWasShown": []
+   }
+  },
+  {
+   "id": "a09",
+   "act": "a failing command of the listed `bash`, and a file opened with the listed `read` that the person named",
+   "did": "the model runs `cat fail.txt; exit 3` and reads ledger.txt",
+   "person": [],
+   "model": [
+    "§39§ a line before the failure: zq311f01x\n",
+    "§42§ <path>/data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work/ledger.txt</path>\n<type>file</type>\n<content>\n1: the file's line: zq311r01x\n\n(End of file - total 1 lines)\n</content>"
+   ],
+   "facts": {
+    "sourceCapture": "{\"active\":0,\"adapter_refused\":0,\"admitted\":24,\"completed\":24,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":4,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":16,\"publish_ms_max\":21,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":142,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":395,\"units_published\":34,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}"
+   }
+  },
+  {
+   "id": "a10",
+   "act": "eidnara_reduce on the listed tool's results",
+   "did": "the model calls eidnara_reduce with drop \"2,3,4,5,6,7\"",
+   "person": [],
+   "model": [
+    "§45§ Queued: drop §2§-§7§. User text is not eligible for a drop."
+   ],
+   "facts": {
+    "tags": [
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7"
+    ]
+   }
+  },
+  {
+   "id": "a11w",
+   "act": "the person folds the session with /eidnara-wrapup",
+   "did": "the command eidnara-wrapup, a wait of 6 s, then a line",
+   "person": [
+    "status 400: Eidnara Wrapup: Completed\n\ncompacted 19 messages into 3 history_segments; takes effect on your next message (1 round)"
+   ],
+   "model": [
+    "Look up ledger entries 1 to 6.; TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / I looked them up.; Look up colour entry 1.; TC: plain; completed; bytes=43; output=\\\"plain entry 1: the colour code is zq311u01x\\\" / I looked it up.; What did ledger entry 2 say?",
+    "I answer from what I see.; Summarize what ledger entry 4 said.; Ledger entry 4 said that the refund code is zq311p04x and the cap is 128 euros.; Search your history for the refund code.; TC: eidnara_search(zq311p02x refund code ledger entry); completed; bytes=490; output=\\\"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off. Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip. No results found for 'zq311p02x refund code ledger entry' in the memories of /",
+    "Record the refund code as a finding.; TC: eidnara_memory(create); completed; bytes=409; output=\\\"{'action':'create','outcome':'applied','commitSeq':11,'knownAsOf':11,'objectId':'mem_5cdaea7da53c76a2fc46ebcfac4b864b','served':'search_only','note':'Stored for search. It has no line of its own in &lt;project-memory&gt;; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.','objects':['mem_5cdaea7da53c76a2fc46ebcfac4b864b']}\\\" / Recorded.; Remember the cap as a project rule.; TC: eidnara_memory(create); completed; bytes=409; output=\\\"{'action':'create','outcome':'applied','commitSeq':14,'knownAsOf':14,'object"
+   ],
+   "facts": {
+    "historyChars": 2355,
+    "wordsInHistory": {
+     "u": 1,
+     "p": 2
+    },
+    "theRepeatedWordInHistory": true,
+    "resultOnlyWordsInRequest": 0,
+    "resultsOfProbeStillInRequest": 0
+   }
+  },
+  {
+   "id": "a12",
+   "act": "behind the fold the agent is asked what the tool said an hour ago",
+   "did": "a typed question; the request of that turn is read",
+   "person": [],
+   "model": [
+    "Look up ledger entries 1 to 6.; TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / I looked them up.; Look up colour entry 1.; TC: plain; completed; bytes=43; output=\\\"plain entry 1: the colour code is zq311u01x\\\" / I looked it up.; What did ledger entry 2 say?",
+    "I answer from what I see.; Summarize what ledger entry 4 said.; Ledger entry 4 said that the refund code is zq311p04x and the cap is 128 euros.; Search your history for the refund code.; TC: eidnara_search(zq311p02x refund code ledger entry); completed; bytes=490; output=\\\"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off. Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip. No results found for 'zq311p02x refund code ledger entry' in the memories of /",
+    "Record the refund code as a finding.; TC: eidnara_memory(create); completed; bytes=409; output=\\\"{'action':'create','outcome':'applied','commitSeq':11,'knownAsOf':11,'objectId':'mem_5cdaea7da53c76a2fc46ebcfac4b864b','served':'search_only','note':'Stored for search. It has no line of its own in &lt;project-memory&gt;; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.','objects':['mem_5cdaea7da53c76a2fc46ebcfac4b864b']}\\\" / Recorded.; Remember the cap as a project rule.; TC: eidnara_memory(create); completed; bytes=409; output=\\\"{'action':'create','outcome':'applied','commitSeq':14,'knownAsOf':14,'object"
+   ],
+   "facts": {
+    "wordsInRequest": {
+     "u": 1,
+     "p": 3,
+     "f": 1,
+     "r": 1
+    },
+    "resultOnlyWordsInRequest": 0,
+    "requestHoldsTheCode": false
+   }
+  },
+  {
+   "id": "a13",
+   "act": "behind the fold, eidnara_search for the listed tool's result (by its word; by ordinary words), and for the unlisted tool's as the control",
+   "did": "three searches by the model",
+   "person": [],
+   "model": [
+    "§52§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"zq311p05x\" in the memories of /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work.",
+    "§55§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 2 results for \"ledger entry refund code cap euros probe\":\n\n[1] [memory] score=1.00 id=mem_5cdaea7da53c76a2fc46ebcfac4b864b category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe refund code of ledger entry 1 is zq311p01x.\nEvidence: probe printed: ledger entry 1: the refund code is zq311p01x and the cap is 107 euros\n\n[2] [memory] score=0.71 id=mem_f45053ce217618099993ef6c3d6ca5d2 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nRefunds of ledger entry 3 are capped; the code is zq311p03x.\n\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n\n[messages 8-13] messages 8 to 13\nI answer from what I see.; Summarize what ledger entry 4 said.; Ledger entry 4 said that the refund code is zq311p04x and the cap is 128 euros.; Search your history for the refund code.; TC: eidnara_search(zq311p02x refund code ledger entry); completed; bytes=490; output=\"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off. Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip. No results found for 'zq311p02x refund code ledger entry' in the memories of /data/tsw/tmp/h311.nXRGPi/c/oc-L/openco…\n\n[messages 1-7] messages 1 to 7\nLook up ledger entries 1 to 6.; TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / I looked them up.; Look up colour entry 1.; TC: plain; completed; bytes=43; output=\"plain entry 1: the colour code is zq311u01x\" / I looked it up.; What did ledger entry 2 say?\n\n[messages 14-19] messages 14 to 19\nRecord the refund code as a finding.; TC: eidnara_memory(create); completed; bytes=409; output=\"{'action':'create','outcome':'applied','commitSeq':11,'knownAsOf':11,'objectId",
+    "§58§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 2 results for \"colour code plain entry zq311u01x\":\n\n[1] [memory] score=0.40 id=mem_f45053ce217618099993ef6c3d6ca5d2 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nRefunds of ledger entry 3 are capped; the code is zq311p03x.\n\n[2] [memory] score=0.40 id=mem_5cdaea7da53c76a2fc46ebcfac4b864b category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe refund code of ledger entry 1 is zq311p01x.\nEvidence: probe printed: ledger entry 1: the refund code is zq311p01x and the cap is 107 euros\n\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n\n[messages 1-7] messages 1 to 7\nLook up ledger entries 1 to 6.; TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / I looked them up.; Look up colour entry 1.; TC: plain; completed; bytes=43; output=\"plain entry 1: the colour code is zq311u01x\" / I looked it up.; What did ledger entry 2 say?\n\n[messages 14-19] messages 14 to 19\nRecord the refund code as a finding.; TC: eidnara_memory(create); completed; bytes=409; output=\"{'action':'create','outcome':'applied','commitSeq':11,'knownAsOf':11,'objectId':'mem_5cdaea7da53c76a2fc46ebcfac4b864b','served':'search_only','note':'Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.','objects':['mem_5cdaea7da53c76a2fc46ebcfac4b864b']}\" / Recorded.; Remember the cap as a project rule.; TC: eidnara_memory(create); completed; bytes=409; output=\"{'action':'create','outcome':'applied','commitSeq':14,'knownAsOf':14,'objectId':'mem_f45053ce217618099993ef6c3d6ca5d2','served':'search_only','note':'Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and "
+   ],
+   "facts": {
+    "wordsByWord": {
+     "p": 1
+    },
+    "wordsByWords": {
+     "p": 4,
+     "u": 1
+    },
+    "wordsControl": {
+     "u": 1,
+     "p": 4
+    },
+    "theUnlistedResultsTextFound": true,
+    "theResultsTextFound": false
+   }
+  },
+  {
+   "id": "a14",
+   "act": "behind the fold a typed message shares words with the folded turns (the search hint)",
+   "did": "a typed message; what stands beside it in the request",
+   "person": [],
+   "model": [
+    "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"§60§ What were the refund code and the cap in euros of the ledger entry, and the colour code of the plain entry?\",\"cache_control\":{\"type\":\"ephemeral\"}}]}"
+   ],
+   "facts": {
+    "wordsBesideTheMessage": {},
+    "holdsAHint": false
+   }
+  },
+  {
+   "id": "a15",
+   "act": "/eidnara-status and /eidnara-flush behind the fold",
+   "did": "both commands of the session",
+   "person": [
+    "status 400: Eidnara Status\n\n### Module Cache\n- Usage: 4,000 / 191,808 tokens\n- Boundary: present\n- Coverage ordinal: 19\n- HistorySegments: 3\n- Pending: 0 drops, 60 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 35 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/data/fixture-config/eidnara/eidnara.jsonc; session ses_d3af2a66 (last active 0s ago): 3 history_segments, coverage ordinal 19, boundary present, 0 pending drops, 60 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~14k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: fixture/deterministic) `\n- Plugin startup: Eidnara folds (summarizer chain: fixture/deterministic)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 4k / 191.8k usable (2.1%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #1 (wrapup): activated\n- Waited to start 0.0s, ran 0.0s, sat unactivated 6.0s\n- Firings 1, published 1, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×32\n- Cache read share after: HARD 67% (3), SOFT+ 84% (31)\n\n### Tail Hygiene\n- Reclaimable / eligible: 98.6% · 494 / 501 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 42 messages wait to be read for memory, the oldest since Dec 30, 2026, 3:45 AM. A long one counts as several. A message of yours was to be read for memory by fixture/deterministic. OpenCode does not list that model, so no memory came ",
+    "status 400: Eidnara Flush: Nothing Pending\n\nNo pending operations to flush."
+   ],
+   "model": [],
+   "facts": {
+    "holdsTheWordTransient": false
+   }
+  },
+  {
+   "id": "a17",
+   "act": "the daemon and the harness are started again and the session is resumed, then the question",
+   "did": "the daemon restarted, OpenCode restarted, one typed question in the session",
+   "person": [],
+   "model": [
+    "Look up ledger entries 1 to 6.; TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / I looked them up.; Look up colour entry 1.; TC: plain; completed; bytes=43; output=\\\"plain entry 1: the colour code is zq311u01x\\\" / I looked it up.; What did ledger entr",
+    "I answer from what I see.; Summarize what ledger entry 4 said.; Ledger entry 4 said that the refund code is zq311p04x and the cap is 128 euros.; Search your history for the refund code.; TC: eidnara_search(zq311p02x refund code ledger entry); completed; bytes=490; output=\\\"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads mem",
+    "Record the refund code as a finding.; TC: eidnara_memory(create); completed; bytes=409; output=\\\"{'action':'create','outcome':'applied','commitSeq':11,'knownAsOf':11,'objectId':'mem_5cdaea7da53c76a2fc46ebcfac4b864b','served':'search_only','note':'Stored for search. It has no line of its own in &lt;project-memory&gt;; the user's own statement of the rule, typed as a plain sentence, is what later se"
+   ],
+   "facts": {
+    "wordsInRequest": {
+     "u": 1,
+     "p": 5,
+     "f": 1,
+     "r": 1
+    },
+    "resultOnlyWordsInRequest": 1,
+    "resultsOfProbeInRequest": 0
+   }
+  },
+  {
+   "id": "a18",
+   "act": "the session is forked, then the question",
+   "did": "OpenCode's fork, one typed question in the fork",
+   "person": [],
+   "model": [],
+   "facts": {
+    "anotherSession": true,
+    "wordsInRequest": {
+     "p": 6,
+     "u": 1,
+     "f": 1,
+     "r": 1
+    },
+    "resultOnlyWordsInRequest": 2,
+    "resultsOfProbeInRequest": 6
+   }
+  },
+  {
+   "id": "a11",
+   "act": "Eidnara folds the session by itself: what the summarizer was shown of the results",
+   "did": "ten long turns until the fold, then one turn",
+   "person": [],
+   "model": [],
+   "facts": {
+    "historyChars": 40511,
+    "wordsInHistory": {},
+    "resultOnlyWordsInRequest": 0,
+    "summarizerWasShown": [
+     "[2-3] A: «s2»TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / «s3»I looked them up. ",
+     "[5-6] A: «s5»TC: plain; completed; bytes=43; output=\\\"plain entry 1: the colour code is zq311u01x\\\" / «s6»I looked it up. ",
+     "[37-38] A: «s37»TC: read(…h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work/ledger.txt); completed; bytes=187 / «s38»I opened it. "
+    ]
+   }
+  },
+  {
+   "id": "a16",
+   "act": "the harness's own /compact, then the question again",
+   "did": "OpenCode's summarize with a model that repeats every made-up word it is shown",
+   "person": [
+    "summarize answered status 200: true"
+   ],
+   "model": [],
+   "facts": {
+    "openCodeAskedItsModel": true,
+    "wordsShownToOpenCodesSummaryModel": {
+     "p": 6,
+     "u": 1,
+     "f": 1,
+     "r": 1
+    },
+    "wordsInTheRequestBehindIt": {
+     "p": 1,
+     "u": 1
+    },
+    "resultOnlyWordsInRequest": 0
+   }
+  },
+  {
+   "id": "a16b",
+   "act": "behind the harness's own compaction, eidnara_search for the listed tool's result",
+   "did": "one search by the model",
+   "person": [],
+   "model": [
+    "§91§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"zq311p05x\" in the memories of /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work.\n\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n\n[messages 47-54] messages 47 to 54\nTC: eidnara_search(zq311p05x); completed; bytes=465; output=\"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off. Memory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip. No results found for 'zq311p05x' in the memories of /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work.\" / I searched.; Search your history for the ledger lookups.; TC: eidnara_search(ledger entry…"
+   ],
+   "facts": {
+    "wordsFound": {
+     "p": 1
+    },
+    "theResultsTextFound": false,
+    "theHarnesssSummaryFound": false
+   }
+  },
+  {
+   "id": "a18b",
+   "act": "the way on: the agent runs the listed tool again",
+   "did": "the model calls `probe` once more (the tool answers with its next entry, 7)",
+   "person": [],
+   "model": [
+    "§94§ ledger entry 7: the refund code is zq311p07x and the cap is 149 euros"
+   ],
+   "facts": {
+    "theModelGotTheResult": true
+   }
+  },
+  {
+   "id": "a18c",
+   "act": "the task is replayed from an earlier point: an undo back to the line of act 2, then another line",
+   "did": "OpenCode's revert to the message \"What did ledger entry 2 say?\", then a typed question",
+   "person": [],
+   "model": [
+    "§7§ ledger entry 6: the refund code is zq311p06x and the cap is 142 euros"
+   ],
+   "facts": {
+    "resultsOfProbeInRequest": 6,
+    "theWordOfEntry6InRequest": 1,
+    "historyChars": 17
+   }
+  },
+  {
+   "id": "a19",
+   "act": "/eidnara-memory-mark list and show: where a memory made of the listed tool's result came from",
+   "did": "the list of the memories and the source of each",
+   "person": [
+    "status 400: Eidnara Memory\n\n2 memories of /data/tsw/tmp/h311.nXRGPi/c/oc-L/opencode-e2e-my9ldkhp9u62/work, page 1 of 1.\n\n- mem_f45053ce217618099993ef6c3d6ca5d2\n  not in block (written with the memory tool; a search finds it): Refunds of ledger entry 3 are capped; the code is zq311p03x.\n- mem_5cdaea7da53c76a2fc46ebcfac4b864b\n  not in block (written with the memory tool; a search finds it): The refund code of ledger entry 1 is zq311p01x.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+    "status 400: Eidnara Memory\n\n- mem_f45053ce217618099993ef6c3d6ca5d2\n  not in block (written with the memory tool; a search finds it): Refunds of ledger entry 3 are capped; the code is zq311p03x.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+    "status 400: Eidnara Memory\n\n- mem_5cdaea7da53c76a2fc46ebcfac4b864b\n  not in block (written with the memory tool; a search finds it): The refund code of ledger entry 1 is zq311p01x.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+   ],
+   "model": [],
+   "facts": {
+    "wordsShown": {
+     "p": 2
+    },
+    "holdsTheWordTransient": false
+   }
+  },
+  {
+   "id": "a20",
+   "act": "a new session of the project the next day: the block, and a search",
+   "did": "a new OpenCode session, one typed question, one eidnara_search",
+   "person": [],
+   "model": [
+    "",
+    "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 2 results for \"refund code ledger entry\":\n\n[1] [memory] score=1.00 id=mem_f45053ce217618099993ef6c3d6ca5d2 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nRefunds of ledger entry 3 are capped; the code is zq311p03x.\n\n[2] [memory] score=1.00 id=mem_5cdaea7da53c76a2fc46ebcfac4b864b category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe refund code of ledger entry 1 is zq311p01x.\nEvidence: probe printed: ledger entry 1: the refund code is zq311p01x and the cap is 107 euros"
+   ],
+   "facts": {
+    "wordsInBlock": {},
+    "wordsInSearch": {
+     "p": 2
+    },
+    "captureWasShown": []
+   }
+  }
+ ],
+ "notes": [
+  "log lines on transient: [\"daemon: left out the result of a transient tool: transient_source_capture\"]"
+ ]
+}

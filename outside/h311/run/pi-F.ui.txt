@@ -1,0 +1,267 @@
+(setStatus) {"type":"extension_ui_request","id":"fe65ae62-ea39-4b9d-91e4-d3f692a7a944","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 0 (0%)"}
+---
+(setStatus) {"type":"extension_ui_request","id":"1e5604e6-f721-4caa-b3ae-18a624cad629","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"c98d2c0e-2c80-486b-974a-c6b9908c4931","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"0985281b-2c7b-4862-9902-89cd5d330014","method":"setStatus","statusKey":"eidnara-capture"}
+---
+(setStatus) {"type":"extension_ui_request","id":"e0c68f95-971f-4559-8c5d-e44f67c6d977","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 0 (0%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"c40ada06-0ca8-447d-a6b7-5c6442fa71f0","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"88000307-edbc-4708-a714-b14acb10fc96","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"48b1059c-3600-48b9-ba18-34014c635d1b","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning
+---
+(setStatus) {"type":"extension_ui_request","id":"03c8d199-1013-4026-9537-f309a73eba8c","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · wrapup"}
+---
+(setStatus) {"type":"extension_ui_request","id":"3851b83b-9bb5-43f4-a2fb-be04be683965","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"ea1d5602-b1e6-497f-a6a7-af8776dcda20","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"fda99912-2425-49f0-989c-3ef256a58623","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"046d05d5-5343-4039-85b7-4f9c8a4170c3","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5be04f81-f757-4c39-9610-23dfd14cc8d4","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"f0119be3-82c4-4b66-b621-419463e3a849","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"d19a4b22-0fc4-4316-b001-2790433d6d56","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"b773d1f3-e938-4428-a1d2-4a9c7ee7a6e1","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5bdba47f-855e-4db3-83c6-01f545ded7ad","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"905719eb-8e2f-40b6-93c2-30c4a620850a","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"acb5ccee-bb84-4e74-a29b-72e9e3157f92","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"664fc29e-385d-4c56-809d-3e5a34bc8fc6","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"21d9884a-10de-45d3-8d7a-4245a2e59073","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"790d024f-c88f-41a4-b64e-b7ed8bcc7505","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · wrapup"}
+---
+(setStatus) {"type":"extension_ui_request","id":"afaf7540-6af2-4b63-9c0a-853621dc9988","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"895d216b-5aa7-4e05-bc8a-27755a3296c6","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"9ad4111d-52da-4be7-92dd-c268310802c4","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5dd2d100-ece5-4efa-b326-fa6e345e52ef","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"f3e87efe-61a5-49be-bfcb-936f33053bdd","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"22ee717c-1406-441c-9d83-9deb68a2c476","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"6968cdef-b0c0-4c9f-9ff2-b6857039f835","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"79e3227b-a078-47a4-9696-27fe181ec4e9","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"d7941808-b025-4585-b4f5-cc1269dabd0a","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"448d9be5-e827-4495-948c-2e63ce2bc93f","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%)"}
+---
+(setStatus) {"type":"extension_ui_request","id":"b584955a-31d0-4a94-b379-4e49ff5a4247","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"7c427aa5-8bb7-4b57-a702-bf4c2a837c33","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"bd7ad24e-0f3f-47fa-a631-ffdc999df5f2","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning
+---
+(setStatus) {"type":"extension_ui_request","id":"1e936d5a-1305-43e5-a568-5b5acc142d9e","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"1c8109e4-e189-4094-8466-bd04116f7654","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"200614ee-c02d-4a3e-9902-f779f435b5e0","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"e71b5041-b89a-4c9b-9953-9780ad755ab7","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"9165433d-b47d-491f-b421-1493b8b34b1f","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"6abb5661-e2c9-4af3-ad6a-94f7efb45f3e","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"563bbd37-02f9-4f45-81a3-63d51971821d","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"2ac3547a-9bde-41b5-b1d7-7a771f6e5f94","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · wrapup"}
+---
+(setStatus) {"type":"extension_ui_request","id":"46f15357-1aae-4b74-b1f5-71d7d43025ec","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"44e2d2b5-c6e0-430f-b7bb-2150b88d4718","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5c7f6059-28f3-4081-b1b1-31fbbc03b9f2","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5f94d626-6d8e-4f9d-a255-4e9a24178654","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"4d294fa4-6b99-4411-9aba-ec5652e3bf77","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: -- (--) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"945ed6ec-fdac-4bef-8e01-103b4165c15b","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"b8fd7c07-6f0c-4789-ad68-faedc1158923","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"bb55f285-b858-42a5-84a4-36ffc31b6669","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"9faaa3d4-4d41-4f6d-8b85-13f58175dbd5","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"4f49abfe-6552-4366-afa9-7653620c2663","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"de7d2751-da3b-4c23-92bf-e6e2a5aa1f7b","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"507ffbe1-ecf3-4657-b692-277464a11f9a","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"7c39a8ae-f37d-4019-b6a2-b80a461083b5","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%)"}
+---
+(setStatus) {"type":"extension_ui_request","id":"d4ecddaa-d60a-456e-963f-c78271fb60f7","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5af25113-5105-482d-96eb-55668694efc1","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"8b6a622c-7ef9-46ff-beea-b7a29a72c56b","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning
+---
+(setStatus) {"type":"extension_ui_request","id":"21d280b8-7e1c-49f4-85aa-261840bbf89c","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"84134372-7223-4de4-9cdc-d8ef18876620","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"6be42f3d-f6b3-4951-9309-a8a04ad6dc06","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"96df884f-8ae7-4658-80f3-87a9c453264a","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"4057c5c7-73ce-492f-86e3-e1d78aed6444","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"3b24a689-9431-45fd-98da-7c843561af8c","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"88b3b7f9-132a-4812-adc4-57bc427dc95f","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"58dfb274-09b1-4282-82d2-ae33050108c3","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · wrapup"}
+---
+(setStatus) {"type":"extension_ui_request","id":"4dd9fe42-52d5-4e70-9039-9a3db2edf403","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"9d8c97c6-2f7d-446f-affa-44e87b0d95a7","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"94ab4beb-10a1-4c03-b76a-e468de116d69","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"baa1927a-6f1c-44d1-8710-7ec1655301bd","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"ee867ebb-6574-4a18-b7d5-460f377ff778","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5fd829e5-54b0-4e2d-b5a3-159e7714bcf1","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"0b9cf5b5-9018-4fc5-8008-f03e33285cce","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"a0b452ee-3296-4b36-a294-46363800e702","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"1e769f7d-2980-45c1-bf51-b1a3c224b332","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"310bf49c-4c03-4434-bf2e-13033bc71b7a","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%)"}
+---
+(setStatus) {"type":"extension_ui_request","id":"47fcd261-2461-4449-8178-5d155f622fdc","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"8340dfb7-4143-48b5-81ed-f8059a993e3a","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"6a2290b5-2905-4fc7-9470-e1cad942b355","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning
+---
+(setStatus) {"type":"extension_ui_request","id":"19c3d688-a48c-442a-971c-15b199ed037a","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"741bb701-eb2e-4977-9609-ac0d26fa05a0","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"fa8f0eb1-e75b-4549-b6eb-1851cbd6cff0","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: -- (--) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"01d35d32-a57e-4a61-810e-651a4851fd49","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"29d0403d-fe24-458f-afe6-42bf2af770ce","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"9965e978-c8ea-4ddc-b881-36db0d253fbb","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"6d773ad0-05ea-4111-9925-7a582919b4df","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"799a765f-48d2-48ec-91f3-7360f266b557","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"25a47905-7b80-4b56-ad1a-dd66893f8aca","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"16fc1a3c-85d1-418e-abe0-70261eaa41a2","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"f8c7f2f8-49f0-420f-9c7a-9f8e25211e96","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"3a07ad48-2076-40b7-b059-dd35df601de7","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"a0c365de-f642-42a8-b619-4475d6569e70","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"aae2229b-e097-45a0-bf62-c7fae7fbd15e","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"3360f0f3-f1e9-4ee5-8f43-44c7fcf11bc1","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · wrapup"}
+---
+(setStatus) {"type":"extension_ui_request","id":"56021afc-e561-4f2f-b7c7-146c34bf9a33","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"15d2a471-4019-4cc8-8137-990c5b8d9527","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"d0e551ed-6f49-4f00-960d-46241ebb6247","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"c8358d1f-a5b4-4c1d-b0ed-25da946501fa","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"0d6f2846-cdea-4d1e-821e-2b6b391dda4b","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"c87ac1f7-1fe1-4b38-adc0-462fd14b9c3a","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"7c2a5da8-01eb-4623-b318-081a1c8be320","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"a2ea32b1-9ae5-429e-8cce-36e0a6a8f44d","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"94cc3c03-92b1-4c26-968a-be5e0037dcb2","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"b929c6eb-8a08-4676-9a07-d9611b4433cb","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%)"}
+---
+(setStatus) {"type":"extension_ui_request","id":"665b4369-8c04-4c70-b344-a9702a33f8f2","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"e74a7856-f481-4ed0-91d7-67c8baa99af0","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"ad440eab-4996-469f-9560-df110a788ab6","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+notify | Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many. | warning
+---
+(setStatus) {"type":"extension_ui_request","id":"adf1850b-64bf-4fb5-8330-30bcf405b653","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"687e8ac8-1353-4af3-a4fd-2dd78d674b70","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"3ff954e6-7b22-43f1-a087-fdad3f152546","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: -- (--) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"3425774c-8df7-4326-bc2a-a030fd3939ea","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"63341fb3-9357-42d4-8b9b-913e1a5d87a2","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"65c32cd2-440c-45be-8a7d-91fe1b94e910","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"793d3a9e-7eeb-4027-bdb0-4fbeb866cea7","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"5b74174b-bd63-4ffd-8fa8-783fa3752339","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"cc6cbd56-bb0c-4fc6-8c24-2cb5f0c86325","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"cd7b004c-b8a1-47bb-85ee-80cd0ca2fec6","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"0e880932-2af1-4246-83f3-ebe86fa939f4","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · wrapup"}
+---
+(setStatus) {"type":"extension_ui_request","id":"0b16728a-4074-4d80-a673-18a923c68743","method":"setStatus","statusKey":"eidnara","statusText":"eidnara: 4K (2%) · on"}
+---
+(setStatus) {"type":"extension_ui_request","id":"1e9d011e-b2e6-4b67-9442-c84d6e293d5a","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"e4804297-3917-4063-aa02-054483726dc7","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"65e74bfe-b1ce-473c-8da6-7889bc75b379","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"2b48d0e1-981f-4a40-9909-2579561ad084","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"21f7b1c2-bfa7-499f-8262-e529ea248d48","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"7632a73c-3653-4150-98ad-7c5ac26f66d6","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
+---
+(setStatus) {"type":"extension_ui_request","id":"a1df2bea-284b-4ed5-afc0-a5fa6b38bd61","method":"setStatus","statusKey":"eidnara-memory"}
+---
+(setStatus) {"type":"extension_ui_request","id":"e22a44eb-4b91-4269-a2ee-d992e1c3a492","method":"setStatus","statusKey":"eidnara-capture","statusText":"Memory capture: Pi has no model fixture/deterministic"}
