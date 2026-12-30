@@ -265,14 +265,15 @@ impl<D: Daemon> Sending<'_, D> {
 
     /// Commits `change` of the record with the head `head`, an object id and what a Read says of its record, whose source
     /// kind, lineage and scope a `correct` keeps. With no head it asks for the receipt alone: the write's own operation goes
-    /// with one token at snapshot 0, which the daemon refuses for every id behind its look-up of the receipt. The pair's key
-    /// stands in the head's place and the memory tool's names in the record's, since the digest covers neither.
+    /// with one token at snapshot 0, which the daemon refuses for every id behind its look-up of the receipt. The token names
+    /// the operation key, which no object has as its id, so neither the refusal nor its time depends on the pair. The pair's
+    /// key stands in the head's place and the memory tool's names in the record's, since the digest covers neither.
     async fn commit_change(
         &self,
         change: Change<'_>,
         head: Option<(&str, &Provenance)>,
     ) -> Option<Result<WriteBody, String>> {
-        let probed = head.is_none().then_some(change.key);
+        let probed = head.is_none().then_some(self.key.as_str());
         let id = head.map_or(change.key, |(id, _)| id);
         let Some(content) = change.content else {
             let known = head.map(|(id, _)| id);

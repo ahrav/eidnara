@@ -524,28 +524,30 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
     other.gateway.close().await;
 }
 
-/// KTD7: what a `put` and a `retire`'s look-up send, whole, as a scripted host reads it: the commit goes on Bind's route
-/// with the principal as its actor and the time that is left as its bound, and the look-up holds one token at snapshot 0.
+/// KTD7: what a `put` and the look-ups of two `retire`s send, whole, as a scripted host reads it: the commit goes on Bind's
+/// route with the principal as its actor and the time that is left as its bound, and a look-up holds one token at snapshot
+/// 0, which names its own operation key and so is the same for every pair under one `write_id`.
 #[tokio::test]
 async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
     let host = ScriptedHost::start();
     let mut gateway = Gateway::new(host.config());
     let handle = handle_of(&gateway.bind(&writing(WORKSPACE, "p-1", "s-1")).await);
     host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
-    let pair = ("mem_of_a_kite".to_owned(), 3);
-    for form in [put("a velvet harbor"), retire(&pair)] {
+    let pairs = ["mem_of_a_kite", "mem_of_a_lamp"].map(|key| (key.to_owned(), 3));
+    for form in [put("a velvet harbor"), retire(&pairs[0]), retire(&pairs[1])] {
         let request = write_request(&handle, "a-lamp", form, 4000);
         let answer = json!(gateway.write(&request, Instant::now()).await);
         assert_eq!(answer["outcome"], "unavailable");
     }
     let mut sent = host.script.requests.lock().unwrap().clone();
     assert_eq!(sent[0]["method"], "kernel.read");
+    let key = sent[1]["intent"]["operation_key"].clone();
     for commit in &mut sent[1..] {
         let bound = commit["deadline_ms"].take().as_u64().expect("a bound");
         assert!((1..=4000).contains(&bound), "{bound}");
-        for derived in ["operation_key", "request_digest"] {
-            assert!(commit["intent"][derived].take().is_string(), "{derived}");
-        }
+        assert_eq!(commit["intent"]["operation_key"].take(), key);
+        let digest = commit["intent"]["request_digest"].take();
+        assert!(digest.is_string() && digest != key, "{digest}");
     }
     let id = sent[1]["operations"][0]["spec"]["object_id"].clone();
     sent[1]["operations"][0]["spec"]["decision_id"].take();
@@ -558,11 +560,11 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
     let insert = json!({"op": "insert_decision", "spec": {"decision_id": null, "object_id": id,
         "domain_id": "memory", "decision_kind": "DECISION", "source_id": "eidnara_memory", "source_revision": 1,
         "payload": {"summary": "a velvet harbor", "rationale": "a copper reason"}}});
-    let look_up = json!({"op": "retire_decision", "object_id": pair.0});
-    let token = json!([{"object_id": pair.0, "known_as_of": 0}]);
-    assert_eq!(
-        sent[1..],
-        [commit(insert, json!([])), commit(look_up, token)]
-    );
+    let look_ups = pairs.map(|(key_of_pair, _)| {
+        let operation = json!({"op": "retire_decision", "object_id": key_of_pair});
+        commit(operation, json!([{"object_id": key, "known_as_of": 0}]))
+    });
+    assert_eq!(sent[1], commit(insert, json!([])));
+    assert_eq!(sent[2..], look_ups);
     gateway.close().await;
 }

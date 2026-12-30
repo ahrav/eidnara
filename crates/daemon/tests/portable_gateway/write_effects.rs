@@ -169,6 +169,16 @@ fn commits(daemon: &Daemon) -> i64 {
     count.unwrap()
 }
 
+/// The stored actors of the commits that `write`s made, in their order.
+fn actors(daemon: &Daemon) -> Vec<String> {
+    let store = store(daemon);
+    let of_writes =
+        "SELECT actor FROM commit_log WHERE cause = 'portable_write' ORDER BY commit_seq";
+    let mut rows = store.prepare(of_writes).unwrap();
+    let actors = rows.query_map([], |row| row.get(0)).unwrap();
+    actors.map(Result::unwrap).collect()
+}
+
 /// Sets a column of the one row of a table that `at` names by the object id `id`.
 fn plant(daemon: &Daemon, id: &str, [table, column, at]: [&str; 3], value: &str) {
     let update = format!("UPDATE {table} SET {column} = ?1 WHERE {at} = ?2");
@@ -449,6 +459,8 @@ async fn behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_
     assert_eq!((daemon.tip().await, rows()), (tip, stored));
     pair_of(&again.write("new", put("a paper lantern")).await);
     assert_eq!(rows(), stored + 1);
+    // The erase leaves the principal's name with each commit of a write.
+    assert_eq!(actors(&daemon), ["p-1"; 4]);
     writer.gateway.close().await;
     again.gateway.close().await;
 }
@@ -712,7 +724,7 @@ async fn a_correct_of_a_marked_record_has_the_label_of_a_new_one() {
 
 /// A principal's name in which the daemon's scan finds a secret writes no revision: the daemon refuses a `put` and a
 /// `correct` with a word that names no cause, and the gateway answers `unavailable`. A `retire`, which writes no revision, takes
-/// effect.
+/// effect, and the store holds the name with the secret masked.
 #[tokio::test]
 async fn a_principal_that_the_scan_flags_puts_and_corrects_nothing() {
     let daemon = Daemon::start().await;
@@ -728,8 +740,69 @@ async fn a_principal_that_the_scan_flags_puts_and_corrects_nothing() {
         flagged.write("new", retire(&first)).await,
         named("written", &first)
     );
+    let actors = actors(&daemon);
+    let [_, masked] = &actors[..] else {
+        panic!("two writes: {actors:?}");
+    };
+    assert!(
+        masked.starts_with("alice ") && !masked.contains("lantern"),
+        "{masked}"
+    );
     writer.gateway.close().await;
     flagged.gateway.close().await;
+}
+
+/// One `put` under one `write_id` by one principal is one write for the unmapped workspace and another for the project that
+/// the statement maps it to, also from one directory.
+#[tokio::test]
+async fn a_put_with_the_statement_and_one_without_it_are_two_writes() {
+    let daemon = Daemon::start().await;
+    let mut request = writing(WORKSPACE, "p-1", "s-1");
+    request.directory = mapped("b-1", WORKSPACE, &checkout(&daemon, "checkout")).directory;
+    let unmapped = bound_now(&daemon, &request).await;
+    request.existing_project = true;
+    let of_project = bound_now(&daemon, &request).await;
+    let mut keys = vec![];
+    for writer in [&unmapped, &of_project] {
+        let (key, _) = pair_of(&writer.write("put", put("a velvet harbor")).await);
+        assert_eq!(writer.found("velvet").await, [&*key]);
+        keys.push(key);
+    }
+    assert_ne!(keys[0], keys[1]);
+    unmapped.gateway.close().await;
+    of_project.gateway.close().await;
+}
+
+/// A summary that opens as capture's readings of a user do is stored as the caller sent it, and labeled as any `put` is.
+#[tokio::test]
+async fn a_put_that_opens_as_a_users_statement_is_the_callers_text() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let summary = "User stated: the harbor is velvet";
+    let pair = pair_of(&writer.write("put", put(summary)).await);
+    let read = writer.read(&pair).await;
+    assert_eq!(read["content"]["summary"], summary, "{read}");
+    assert_eq!(read["provenance"]["label"], "inferred");
+    writer.gateway.close().await;
+}
+
+/// The daemon keeps a shared record of another lineage than the memory tool's from every route that names a principal, also
+/// with no approval behind it: the gateway tells its refusal of both forms as `record_protected`.
+#[tokio::test]
+async fn a_shared_record_of_another_lineage_is_protected() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let note = insert_decision("a-note", "a tin kite", json!({"source_id": "notes"}));
+    let root = Path::new(ALPHA_ROOT);
+    daemon.commit(root, "a-note", vec![note]).await;
+    let (pair, tip) = (("a-note".to_owned(), 1), daemon.tip().await);
+    for form in [correct(&pair, "a velvet harbor"), retire(&pair)] {
+        let answer = writer.write("new", form).await;
+        assert_eq!(answer, refused("record_protected"));
+    }
+    assert_eq!(daemon.tip().await, tip);
+    assert_eq!(writer.read(&pair).await["outcome"], "content");
+    writer.gateway.close().await;
 }
 
 /// The line of a write under `handle`, with `request_id`.
