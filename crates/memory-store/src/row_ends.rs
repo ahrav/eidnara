@@ -201,6 +201,14 @@ const OBJECTS: FamilyRows = Kernel(
     &[StoreRemoval("a retirement marks it and deletes nothing")],
 );
 const REFUSED: &[RowEnd] = &[StoreRemoval("append-only: a trigger refuses a deletion")];
+const SESSION_ROOTS: FamilyRows = All(
+    "transform_session_roots",
+    Neither,
+    &[
+        Clock("prune_transform_session_roots", "RETENTION_MS"),
+        DELETE,
+    ],
+);
 
 impl DurableWriteFamily {
     /// The rows that this family's writes insert or change, or an earlier release's did, by table, with every end that they
@@ -211,14 +219,7 @@ impl DurableWriteFamily {
             Self::CacheState => &[
                 STATE,
                 PASS_TRACE,
-                All(
-                    "transform_session_roots",
-                    Neither,
-                    &[
-                        Clock("prune_transform_session_roots", "RETENTION_MS"),
-                        DELETE,
-                    ],
-                ),
+                SESSION_ROOTS,
                 IDENTITIES,
                 All("covered_system_messages", Words, PASS_ENDS),
                 FRONTIERS,
@@ -380,6 +381,7 @@ impl DurableWriteFamily {
             ],
             Self::LineageCopies => &[
                 STATE,
+                SESSION_ROOTS,
                 SESSION_NOTES,
                 NOTE_FEED,
                 SEGMENTS,
