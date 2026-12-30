@@ -1366,6 +1366,40 @@ mod twins_h343 {
         answer["erase"] == done()
     }
 
+    /// What the workspace at `there` is given on the two surfaces of `kernel.read`, the rows of each answer as text:
+    /// the block of its next session, and a search.
+    async fn given(
+        daemon: &KernelDaemon,
+        route: host_runtime::RouteHandle,
+        there: &Path,
+    ) -> Vec<String> {
+        let mut answers = Vec::new();
+        for surface in ["auto_inject", "explicit_search"] {
+            let request = json!({
+                "method": "kernel.read",
+                "session_id": SESSION,
+                "project_root": there.to_str().unwrap(),
+                "surface": surface,
+                "as_of": null,
+                "gated": false,
+            });
+            let mut answer = daemon.call_on(route, request).await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            // The tip moves with every commit of the other workspace, and each row's token names it; the rows may not.
+            if let Some(answer) = answer.as_object_mut() {
+                answer.remove("known_as_of");
+                answer.remove("tip");
+            }
+            for row in answer["rows"].as_array_mut().into_iter().flatten() {
+                if let Some(token) = row["token"].as_object_mut() {
+                    token.remove("known_as_of");
+                }
+            }
+            answers.push(answer.to_string());
+        }
+        answers
+    }
+
     fn reads(daemon: &KernelDaemon, capture: &ArtifactHandle) -> bool {
         daemon.store().read_artifact(capture).is_ok()
     }
@@ -1391,6 +1425,16 @@ mod twins_h343 {
             let expiry = twins.observed_at + HARNESS_CAPTURE_RETENTION_MS;
             let mut memories = vec![("ours".to_string(), Standing::Live)];
             let mut captures = vec![twins.ours.clone()];
+            // The other workspace states the words too, and is read as its next session and as a search read it.
+            let there = twins._elsewhere.path();
+            let route = daemon.bind_root_as(10, there, "opencode").await;
+            let stated = json!({"op": "insert_decision", "spec": spec("theirs-same", 1, &twins.text, "their own reason")});
+            let stated = commit_request(there, "theirs-same", "theirs-same", vec![stated]);
+            let answer = daemon.call_on(route, stated).await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            materialize(&store);
+            let before = given(daemon, route, there).await;
+            assert!(before[1].contains(twins.text.as_str()), "{before:?}");
             for step in 0..steps {
                 let standing: Vec<usize> = (0..memories.len())
                     .filter(|&at| memories[at].1 != Standing::Erased)
@@ -1479,6 +1523,11 @@ mod twins_h343 {
                     }
                 }
                 twins.assert_theirs_whole();
+                assert_eq!(
+                    given(daemon, route, there).await,
+                    before,
+                    "seed {seed} step {step}: {act}"
+                );
             }
             // Everything of ours ends.
             println!("seed {seed}: the end of everything of ours");
@@ -1509,6 +1558,11 @@ mod twins_h343 {
                 "seed {seed}: an erase of ours never answered done"
             );
             twins.assert_theirs_whole();
+            assert_eq!(
+                given(daemon, route, there).await,
+                before,
+                "seed {seed}: at the end"
+            );
             for message in &captures {
                 assert_refused(daemon, message);
             }
