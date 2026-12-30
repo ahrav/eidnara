@@ -11,6 +11,7 @@
  *   - the meter's worker samples the kernel's accounting of the driver's whole process tree.
  *
  * Run: bun outside-h326/metered-compare.ts --out <dir> [--means none,keyed,eidnara,eidnara_off] [--pace-ms 0]
+ *      [--harness pi --tools <json>] [--long <n> --window <tokens>] [--senders] [--strace] [--bare]
  */
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
@@ -333,7 +334,7 @@ for (const name of ["NO_PROXY", "no_proxy"]) {
 }
 const meter = BARE ? null : spawn(
     "node",
-    [join(import.meta.dir, "meter.mjs"), "--root", String(process.pid), "--out", METER, "--adopt-exe", FIXTURE, "--adopt-dir", OUT],
+    [join(import.meta.dir, "meter.mjs"), "--root", String(process.pid), "--out", METER, "--adopt-exe", FIXTURE, "--adopt-dir", OUT, "--identify", process.argv.includes("--senders") ? "accept" : "later"],
     { stdio: ["ignore", "pipe", "inherit"] },
 );
 const control = meter === null ? "" : await new Promise<string>((ready, failed) => {

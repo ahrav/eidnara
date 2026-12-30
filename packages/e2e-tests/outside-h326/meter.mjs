@@ -272,7 +272,14 @@ function usageOf(answer) {
 }
 
 function main() {
-    const { root, out, tick = "100", "adopt-exe": adoptExe, "adopt-dir": adoptDir } = flags(process.argv.slice(2));
+    const {
+        root,
+        out,
+        tick = "100",
+        "adopt-exe": adoptExe,
+        "adopt-dir": adoptDir,
+        identify = "later",
+    } = flags(process.argv.slice(2));
     fs.mkdirSync(out, { recursive: true });
     const requests = fs.openSync(path.join(out, "requests.jsonl"), "a");
     const worker = new Worker(new URL(import.meta.url), {
@@ -292,6 +299,15 @@ function main() {
         const conn = ++conns;
         const { remotePort: clientPort, localPort: proxyPort } = socket;
         const t = now();
+        // `--identify later` (the default) leaves the look to the worker, which costs the call nothing and finds a
+        // client that still holds its connection some 10 ms later. `--identify accept` looks here, ahead of the first
+        // byte: it also finds a client whose connection lives a few milliseconds (Pi opens one for each request),
+        // and it holds the call for the read of `/proc/net/tcp`, about 8 ms on a host with a large socket table. A run
+        // made that way is good for senders, counts and tokens, and not for latency.
+        if (identify !== "accept") {
+            worker.postMessage({ type: "conn", conn, label, clientPort, proxyPort, t });
+            return conn;
+        }
         const inode = socketInode(clientPort, proxyPort);
         const known = lastSender.get(label);
         let pids = inode !== null && known !== undefined ? holders(inode, [known]) : [];

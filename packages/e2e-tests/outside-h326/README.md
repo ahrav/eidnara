@@ -39,3 +39,13 @@ driver reads the kernel's accounting of every arm the same way, the harness alon
 its session's close, of the daemon with its children at the first prompt and behind the last turn, each session's
 open and first turn, and the product's calls and tokens behind turns of history. No record's form changes.
 `account.ts <out>` holds that account against the meter's figures of the same run.
+
+## Which run is good for what
+
+`--senders` makes the meter name a connection's sender at its accept, in the proxy's own thread. That finds a client
+whose connection lives a few milliseconds (Pi opens one for each request, and so does a harness that the daemon
+starts), and it holds each new connection for the read of `/proc/net/tcp`, about 8 ms on the seat's host. Without the
+flag the worker looks about 10 ms later and the call is not held. The runs behind the seat's tables (`r1` to `r3`,
+`p1` to `p3`) were made without it; the runs that name senders in Pi and in a session that folds (`p4`, `f1` to `f5`,
+`n1`, `y1`, `y2`) were made with it and are read for senders, counts, tokens and processor time, not for latency.
+In Pi alone it moved `latency` p50 from 6 to 14 ms and the harness's processor time from 0.85 to 1.05 s.
