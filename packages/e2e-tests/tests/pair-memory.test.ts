@@ -12,7 +12,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import type { PairSummary, RequestRecord } from "../scripts/pair-memory";
+import {
+    type PairSummary,
+    type RequestRecord,
+    runTakenBack,
+    type Word,
+} from "../scripts/pair-memory";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 
@@ -101,6 +106,68 @@ describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () =
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    }, 600_000);
+
+    it("gives the open session nothing of a rule behind its archive, its erase and the delete of the project's memory", async () => {
+        const takenBack = await runTakenBack("pi-pi");
+        // No turn lies between the two requests of the first two: the act was done while A's tool call ran.
+        expect(takenBack?.blocks).toEqual([
+            {
+                act: "ARCHIVE IN TURN",
+                before: ["harnwick", "pellbrook", "tarnfold", "calvergate"],
+                next: ["pellbrook", "tarnfold", "calvergate"],
+                turns: 0,
+            },
+            {
+                act: "ERASE IN TURN",
+                before: ["pellbrook", "tarnfold", "calvergate"],
+                next: ["pellbrook", "calvergate"],
+                turns: 0,
+            },
+            {
+                act: "ERASE",
+                before: ["pellbrook", "calvergate"],
+                next: ["calvergate"],
+                turns: 1,
+            },
+            { act: "DELETE", before: ["calvergate"], next: [], turns: 1 },
+        ]);
+
+        const crane =
+            "Quay rule harnwick: the brackenquay crane is greased on the first day of a month.";
+        const lamps = "Quay rule pellbrook: the brackenquay lamps are lit an hour before sunset.";
+        const ropes = "Quay rule tarnfold: the brackenquay ropes are coiled against the sun.";
+        const gate = "Quay rule calvergate: the brackenquay gate is locked by the last clerk.";
+        const answers = (act: string, texts: string[], missing: Word[], words: Word[]) => ({
+            act,
+            got: texts,
+            missing,
+            found: texts,
+            told: { get: words, search: words },
+        });
+        expect(takenBack?.keptIds).toEqual([
+            answers(
+                "SEED",
+                [gate, crane, lamps, ropes],
+                [],
+                ["harnwick", "pellbrook", "tarnfold", "calvergate"],
+            ),
+            answers(
+                "ARCHIVE IN TURN",
+                [gate, lamps, ropes],
+                ["harnwick"],
+                ["pellbrook", "tarnfold", "calvergate"],
+            ),
+            answers(
+                "ERASE IN TURN",
+                [gate, lamps],
+                ["harnwick", "tarnfold"],
+                ["pellbrook", "calvergate"],
+            ),
+            answers("ERASE", [gate], ["harnwick", "pellbrook", "tarnfold"], ["calvergate"]),
+            answers("DELETE", [], ["calvergate", "harnwick", "pellbrook", "tarnfold"], []),
+        ]);
+        expect(takenBack?.servedOn).toEqual([]);
     }, 600_000);
 });
 

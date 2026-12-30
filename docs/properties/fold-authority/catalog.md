@@ -2643,9 +2643,14 @@ Open questions:
 - A statement's recorded minute is outside the proof. The read dates the
   user's statements only while it lists a file, so in a held m0 the minute
   may be missing, or stand as it did, until the next HARD; its value moves
-  only with a restore. Each trailing minute of a statement is outside the
-  proof, so a restore that changes only a minute that ends the statement's
-  own text keeps m0.
+  only with a restore. Each minute at the very end of the text the digest
+  takes for a statement, its text with its mark behind it, is outside the
+  proof, so a restore that changes only such a minute keeps m0; for a
+  statement with a contest or a replacement mark the statement's own minute
+  stands ahead of the mark there and stays inside, so a restore that changes
+  only that minute changes the line's digest
+  (`crates/daemon/src/canonical_memory.rs#a_digest_takes_a_statement_and_its_mark_as_one_text`)
+  and rebuilds m0.
 - A held `NAMED_FILES` line keeps the session count, last-use day and
   last-change clause m0 was composed with until the next HARD. A file past
   the 32 paths the read checks, or whose records fall outside the read's

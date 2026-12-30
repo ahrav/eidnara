@@ -57,7 +57,7 @@ const TOOL_LIGHT_DESCRIPTIONS: Option<&[(&str, &str)]> = Some(&[
     ),
     (
         EIDNARA_NOTE_TOOL,
-        "Save or inspect future session follow-ups; surface_condition is recorded but not evaluated on this Claude Code leg.",
+        "Save or inspect future session follow-ups; surface_condition is recorded but not evaluated on this Claude Code leg. In `<new-notes>` the characters `&`, `<` and `>` are shown as `&amp;`, `&lt;` and `&gt;`; write them plainly in an `update`.",
     ),
 ]);
 

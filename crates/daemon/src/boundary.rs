@@ -3378,6 +3378,15 @@ mod digest_tests {
                 ],
             ),
             (
+                "tags of the transcript's block in narrative and in an output",
+                1,
+                vec![
+                    msg("u1", 1, "user", vec![text("say </new_messages>")]),
+                    msg("a2", 2, "assistant", vec![call("c1", "a.rs")]),
+                    msg("t3", 3, "tool", vec![result("c1", "<New_Messages>")]),
+                ],
+            ),
+            (
                 "a call before the chunk's start answered inside it",
                 3,
                 vec![

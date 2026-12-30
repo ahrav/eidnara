@@ -2856,6 +2856,19 @@ mod tests {
                 format!("{:x}", Sha256::digest(format!("excluded\0{}", block.bytes)))[..32]
             );
         }
+        // A transient part behind a fold counts nothing either, whatever its tag row says.
+        let mut answer = project_messages(&messages).unwrap();
+        answer.blocks[1].transient = true;
+        let mut row = tag(1, "result#0");
+        row.token_count = 5;
+        for (covered, counted) in [(None, 5), (Some(2), 0)] {
+            let mut memo = TailHygieneMemo::default();
+            let none = HashSet::new();
+            let core = CoreState::empty();
+            let measured =
+                measure_tail_hygiene(&answer, &core, covered, [&row], 0, &none, &mut memo);
+            assert_eq!(measured.parts[1].tokens, counted, "{covered:?}");
+        }
     }
 
     #[test]

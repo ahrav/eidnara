@@ -84,7 +84,11 @@ fingerprints stay, and a block decoded from JSON is unmarked.
 ranges of the native text, and capture's `quotes_user_written_text` reads
 the same function. `chunk_text::presented_prose` maps them through the
 cleaning, the normalization, and the marker escape in one pass, and gives no
-range for a text whose presented length it does not reproduce. A block of more
+range for a text whose presented length it does not reproduce. The pass counts
+the marker escape's width alone, since the other two replacements of
+`crates/daemon/src/history_summarizer_chunk.rs#escape_native` put one byte in the
+place of one: a space for a control character, and a `[` for the `<` of a tag of
+the transcript's block. A block of more
 than 1 MiB of native text is not parsed and has no range, since the layout
 asks for scratch by the line; of a marked block the typed line alone is parsed
 and counted. The fold

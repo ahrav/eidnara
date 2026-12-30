@@ -486,6 +486,86 @@ describe("substituteConfigVariables", () => {
             );
         });
 
+        // Rejects a value with U+FFFD handed on, and a line that shows a byte of the file or the path that an `{env:}` gave.
+        it("records a name file that is not UTF-8 with its token and its path, and shows no byte of it", () => {
+            const file = join(tmpDir, "name");
+            // "Jos\u{e9}" in Latin-1.
+            writeFileSync(file, Buffer.from([0x4a, 0x6f, 0x73, 0xe9]));
+            process.env.EIDNARA_NAME_DIR = tmpDir;
+            for (const [token, shown] of [
+                [`{file:${file}}`, file],
+                [
+                    "{file:{env:EIDNARA_NAME_DIR}/name}",
+                    "path withheld: it contains an {env:} expansion",
+                ],
+            ]) {
+                const message = `Failed to read file for ${token} (${shown}): the file is not UTF-8; using empty string`;
+                expect(substituteConfigVariables({ text: `{"principal":"${token}"}` })).toEqual({
+                    text: '{"principal":""}',
+                    warnings: [message],
+                    failures: [{ message, path: ["principal"], isNotUtf8: true }],
+                });
+            }
+        });
+
+        // Rejects a value of its own for any other member: a shorter `model` or permission key names another one, a list with
+        // an empty entry is dropped whole, and a lost `false` turns the plugin on.
+        it("keeps the text of every other member whose file is not UTF-8, and says nothing", () => {
+            const file = join(tmpDir, "named");
+            writeFileSync(file, Buffer.from("caf\u{e9}", "latin1"));
+            for (const text of [
+                '{"host":{"connection_file":"/srv/#/c.json"}}',
+                '{"command":{"review":{"model":"a/#"}}}',
+                '{"command":{"review":{"agent":"#"}}}',
+                '{"context_researcher":{"fallback_models":["provider/review#"]}}',
+                '{"context_researcher":{"system_prompt":"#"}}',
+                '{"context_researcher":{"permission":{"#*":"allow"}}}',
+                '{"pi":{"subagent_extensions":["/opt/a.ts","/opt/#.ts"]}}',
+                '{"enabled":#}',
+                '{"host":{"principal":"#"}}',
+            ]) {
+                const read = substituteConfigVariables({
+                    text: text.replace("#", `{file:${file}}`),
+                });
+                expect(read).toEqual({
+                    text: text.replace("#", "caf\u{fffd}"),
+                    warnings: [],
+                    failures: [],
+                });
+            }
+        });
+
+        // Rejects a value of `team-` alone, which two people would share, where the reader of places does not see the name.
+        it("keeps the text where a token gives the key or hides the place", () => {
+            const file = join(tmpDir, "name");
+            writeFileSync(file, Buffer.from("Jos\u{e9}", "latin1"));
+            process.env.EIDNARA_KEY = "principal";
+            process.env.EIDNARA_ZEROS = "000";
+            for (const [text, read] of [
+                [`{"{env:EIDNARA_KEY}":"team-{file:${file}}"}`, '{"principal":"team-Jos\u{fffd}"}'],
+                [
+                    `{"toast_duration_ms":5{env:EIDNARA_ZEROS},"principal":"team-{file:${file}}"}`,
+                    '{"toast_duration_ms":5000,"principal":"team-Jos\u{fffd}"}',
+                ],
+            ])
+                expect(substituteConfigVariables({ text: `${text}` }).text).toBe(`${read}`);
+        });
+
+        // Rejects a reader of places that takes the braces of the first token for the object's own, and one that reads past the
+        // braces of the first such token alone.
+        it("records the place of a token behind one outside a string whose path holds an {env:}", () => {
+            process.env.EIDNARA_FLAG_DIR = tmpDir;
+            writeFileSync(join(tmpDir, "flag"), "false");
+            const flag = "{file:{env:EIDNARA_FLAG_DIR}/flag}";
+            const configPath = join(tmpDir, "eidnara.jsonc");
+            for (const ahead of [`"a":${flag}`, `"a":${flag},"c":${flag}`]) {
+                const text = `{${ahead},"b":["{file:./missing}"]}`;
+                expect(substituteConfigVariables({ text, configPath }).failures).toEqual([
+                    { message: expect.stringContaining("not found"), path: ["b", 0] },
+                ]);
+            }
+        });
+
         it("records the array index for a token inside an array element", () => {
             delete process.env.EIDNARA_MISSING_IN_ARRAY;
             const input = `{ "models": ["a/b", "{env:EIDNARA_MISSING_IN_ARRAY}"] }`;

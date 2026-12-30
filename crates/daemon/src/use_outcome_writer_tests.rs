@@ -140,6 +140,7 @@ async fn an_equal_digest_replays_and_another_harness_or_role_conflicts() {
         vec![canonical_memory::CanonicalMemory {
             object_id: "mem-a".to_string(),
             category: "PROJECT_RULES".to_string(),
+            mark: String::new(),
             content: "Rule a.".to_string(),
         }],
     );
@@ -215,6 +216,7 @@ async fn only_an_available_composition_is_recorded() {
             vec![canonical_memory::CanonicalMemory {
                 object_id: "mem-a".to_string(),
                 category: "PROJECT_RULES".to_string(),
+                mark: String::new(),
                 content: "Rule a.".to_string(),
             }],
         );
@@ -735,6 +737,7 @@ async fn a_block_past_the_durable_text_bound_commits_nothing_and_hands_off_no_se
     }
     assert!(counts(&handler).is_empty(), "{:?}", counts(&handler));
     assert!(served(&handler, &project).is_empty());
+    assert!(handler.block_lines.lock().unwrap().is_empty());
 }
 
 /// A numbered block writes no id, so the Memory Store commit no longer bounds the served ids; the numbered trim does: a
@@ -906,6 +909,9 @@ async fn the_real_failure_paths_count_their_outcomes_and_bound_the_wait() {
         "a read at sequence 0 names no commit, so no write is attempted"
     );
     assert!(served(&fresh, &fresh_project).is_empty());
+    let line = "daemon: project memory block of session \"ses\": entries served: 0; left out for room: 0; \
+                left out as the session's own statements: 0";
+    assert_eq!(*fresh.block_lines.lock().unwrap(), [line]);
 }
 
 /// A recorded served set replays from a reader while another writer holds the Kernel writer.
@@ -927,6 +933,7 @@ async fn a_recorded_served_set_replays_while_another_writer_holds_the_writer() {
             .map(|object_id| canonical_memory::CanonicalMemory {
                 object_id: object_id.to_string(),
                 category: "PROJECT_RULES".to_string(),
+                mark: String::new(),
                 content: format!("Rule {object_id}."),
             })
             .to_vec(),
@@ -1110,11 +1117,17 @@ async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
     let (handler, _store, _dir, project) =
         handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
     let kernel = handler.kernel.kernel_store().unwrap();
+    canonical_memory::untime_looks_for_test(&kernel_routes::ProjectBinding::new(&project));
     seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
     const RULE: &str = "Tag each release from the main branch alone.";
     let mut messages = big_messages();
     messages[0] = ck("m1", 1, &format!("{RULE} {}", "word ".repeat(800)));
     state_own_rule(&kernel, &project, RULE);
+    // No clock ends a step that this test needs. The serve's write has a minute, and the wait for the summary is on the
+    // runtime's clock, which stands while a task of the pass can go on.
+    let minute = std::time::Duration::from_secs(60);
+    handler.use_outcome_writes.set_write_budget(minute);
+    tokio::time::pause();
     let emergency = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
     assert_eq!(
         emergency["history_summarizer"]["fired"], true,
@@ -1127,6 +1140,15 @@ async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
         .map(|record| record.decision_object_ids.join(" "))
         .collect();
     assert_eq!(sets, ["mem-a mem-own"]);
+    // The first run's block was stored as well, so the log has both.
+    let line = |counts: &str| {
+        format!("daemon: project memory block of session \"ses\": entries served: {counts}")
+    };
+    let lines = [
+        line("1; left out for room: 0; left out as the session's own statements: 1 (mem-own)"),
+        line("2; left out for room: 0; left out as the session's own statements: 0"),
+    ];
+    assert_eq!(*handler.block_lines.lock().unwrap(), lines);
     assert_eq!(counts(&handler), [("written", 1)]);
 }
 

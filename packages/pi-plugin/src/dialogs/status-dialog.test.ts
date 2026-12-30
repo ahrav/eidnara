@@ -573,16 +573,25 @@ describe("Pi status dialog", () => {
     });
 
     it("says that capture is on, and not where this process hands in nothing", async () => {
-        for (const offersCapture of [true, false]) {
-            const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);
-            await showStatusDialog(
-                fakePi,
-                ctx as never,
-                { ...deps(), offersCapture },
-                daemonSource({ ...DAEMON_STATUS, capture: "on" }),
-            );
-            expect(rows().join(" ").includes("Capture is on: ")).toBe(offersCapture);
-        }
+        for (const [capture, says] of [
+            ["on", "Capture is on: "],
+            ["unanswered", "cannot tell now whether capture is on"],
+        ] as const)
+            for (const offersCapture of [true, false]) {
+                const name = `ses-status-capture-${offersCapture}-${capture}`;
+                const { ctx, rows } = renderingContext(name, 120);
+                await showStatusDialog(
+                    fakePi,
+                    ctx as never,
+                    { ...deps(), offersCapture },
+                    daemonSource({ ...DAEMON_STATUS, capture }),
+                );
+                const text = rows().join(" ");
+                // A status that failed says nothing of capture either.
+                expect(text).toContain(`${DAEMON_STATUS.history_segment_count} history_segments`);
+                expect(text.includes(says)).toBe(offersCapture);
+                expect(text).not.toContain("Automatic capture is off");
+            }
     });
 
     it("keeps every row within the render width, including widths under 24 columns", async () => {
