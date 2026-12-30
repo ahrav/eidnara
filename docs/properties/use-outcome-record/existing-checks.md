@@ -7,11 +7,13 @@ belongs to `/low-level-systems:defensive-assertions-and-invariant-guards`.
 The checks ran in the #1157 PR's gate run, except the five
 `canonical_memory.rs` checks listed after
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`, which later
-changes added, and the check in `memory_off_tests.rs`, which #1810 added; the
+changes added, the two in `own_rule_changes_tests.rs`, which a later change
+added, and the check in `memory_off_tests.rs`, which #1810 added; the
 budget test ran there with its body of that tip, which
 predates the `ALSO_IN_MEMORY` element. Every location was read at the
 #1157 branch tip, except the rows that name their definition, those of
-`canonical_memory.rs` and the one of #1810 among them, which resolve in the
+`canonical_memory.rs` and of `own_rule_changes_tests.rs` and the one of #1810
+among them, which resolve in the
 current tree.
 
 ## Kernel
