@@ -35,7 +35,9 @@ target/debug/examples/eval_runner compare-score --run <out>/records --labels <ou
 target/debug/examples/eval_runner compare-report --run <out> --scores <out>.scores.json --out <out>.report
 ```
 
-Four commits of this branch change files of the product, as proposals and for no pull request: `7caeb4495` (an arm's
+Five commits of this branch change files of the product, as proposals and for no pull request: `7caeb4495` (an arm's
 directory names neither its age nor its means), `8cf57c435` (each arm has a `TMPDIR` of its own), `8f074a2fa` (a
 task past a stated budget is written as censored by it), `1137610e5` (the manifest states the plugin that the arms
-with Eidnara load). `c57fe9a2e` adds the three calls of the recorder to `runArm`.
+with Eidnara load) and `ac9b8b5c4` (a head states what the driver saw that its arm had, and a cell agrees by it).
+`9916b7d9f` is the seat h272's prototype of one `PATH` for the arms of a harness, taken over unchanged.
+`c57fe9a2e` adds the three calls of the recorder to `runArm`.
