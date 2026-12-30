@@ -15262,17 +15262,19 @@ impl HandlerCore {
                         "Error: Note #{note_id} not found in your session/project or has no compatible fields to update."
                     ));
                 };
-                // The agent was shown the note by the tool's read, by `<new-notes>`, or as
-                // `served_text` gives it out: by an update's answer or an earlier build. A
-                // text that is equal to one of these is no edit and reaches the store in no
-                // form. Any other text is one, also the stored text itself, so the answer
-                // does not tell whether a guess at a masked secret is right.
+                // The agent was shown the note by the tool's read, by `<new-notes>`, which
+                // holds conditional notes alone, or as `served_text` gives it out: by an
+                // update's answer or an earlier build. A text that is equal to one of these
+                // is no edit and reaches the store in no form. Any other text is one, also
+                // the stored text itself, so the answer does not tell whether a guess at a
+                // masked secret is right.
                 let is_edit = |text: &str, stored: Option<&str>| {
                     stored.is_none_or(|stored| {
-                        text != served_text::served(stored).trim()
-                            && [NoteView::Read, NoteView::NewNotes]
-                                .into_iter()
-                                .all(|view| text != shown_note_text(stored, view).trim())
+                        let shown_in = |view| text == shown_note_text(stored, view).trim();
+                        let was_shown = text == served_text::served(stored).trim()
+                            || shown_in(NoteView::Read)
+                            || current.type_name == "smart" && shown_in(NoteView::NewNotes);
+                        !was_shown
                     })
                 };
                 let content = content.filter(|text| is_edit(text, Some(&current.content)));
@@ -19990,20 +19992,23 @@ enum NoteView {
     NewNotes,
 }
 
-/// A text of a note as `view` shows it: masked and, for `<new-notes>`, escaped behind the mask. Each line behind its
-/// first stands four spaces in, so that none can pass for another note or for a line that the daemon adds, two in.
+/// A text of a note as `view` shows it: masked and, for `<new-notes>`, escaped behind the mask. A line ends at the line
+/// feed alone, and each one behind the first stands four spaces in, so that none can pass for another note or for a line
+/// that the daemon adds, two in.
 ///
 /// The m1 that holds `<new-notes>` is scanned once more as a whole, and the scanner can judge a text otherwise by its
 /// entities: it takes `&lt;password&gt;` for a password, and gives up on a value that they and the indents make too long.
-/// So the escaped text is masked again here. An update is then compared with what the agent was shown, and such a value
-/// costs the text that holds it and not the whole m1.
+/// So the escaped text is masked again here, and the brackets of a mark that this sets are escaped as well. An update can
+/// then be compared with what m1 was given, and such a value costs the text that holds it and not the whole m1. A finding
+/// that goes from one text into the next is left to the scan of the whole.
 fn shown_note_text(text: &str, view: NoteView) -> String {
     let shown = served_text::served(text).replace('\n', "\n    ");
     match view {
         NoteView::Read => shown,
         NoteView::NewNotes => {
             let escaped = history_summarizer_prompt::escape_xml_content(&shown);
-            served_text::served(&escaped).into_owned()
+            let masked = served_text::served(&escaped);
+            masked.replace('<', "&lt;").replace('>', "&gt;")
         }
     }
 }
@@ -38310,6 +38315,7 @@ mod tests {
         store: Arc<MemoryStore>,
         _dir: tempfile::TempDir,
         identity: String,
+        route_root: String,
         id: i64,
     }
 
@@ -38324,8 +38330,28 @@ mod tests {
             );
             let route_root = project.to_str().unwrap();
             let identity = activate_notes_module_authority_via_finish_prepare(&store, route_root);
-            let id = insert_conditioned_note(&store, &identity, route_root, "later", None).id;
-            store
+            let mut note = Self {
+                handler,
+                store,
+                _dir: dir,
+                identity,
+                route_root: route_root.to_string(),
+                id: 0,
+            };
+            note.id = note.add(content, condition, reason);
+            note
+        }
+
+        fn add(&self, content: &str, condition: &str, reason: &str) -> i64 {
+            let id = insert_conditioned_note(
+                &self.store,
+                &self.identity,
+                &self.route_root,
+                "later",
+                None,
+            )
+            .id;
+            self.store
                 .with_fenced_conn_for_test(|tx| {
                     tx.execute(
                         "UPDATE notes SET content=?1, surface_condition=?2, ready_reason=?3,
@@ -38334,31 +38360,16 @@ mod tests {
                     )
                 })
                 .unwrap();
-            Self {
-                handler,
-                store,
-                _dir: dir,
-                identity,
-                id,
-            }
+            id
         }
 
-        /// The note tool's read, and the `<new-notes>` block of a request. The block takes the note, so it comes last. Each
-        /// answer gives out m1 behind a scan of the whole, which finds nothing more in the block.
+        /// The note tool's read, and the m1 that a request is answered with, which holds the `<new-notes>` block alone.
+        /// The request takes the note, so it comes last.
         async fn shown(&self) -> [String; 2] {
             let read = call_facade(&self.handler, "eidnara_note", json!({"action": "read"})).await;
-            let (block, _) = crate::m1_compose::claim_and_render_notes(
-                &self.store,
-                &self.identity,
-                "other",
-                "pass",
-                "pass",
-                2,
-            )
-            .unwrap();
-            let scanned = context_core::redaction::redact_durable_text(&block).text;
-            assert_eq!(scanned, block);
-            [tool_text(read), block]
+            let request = request(vec![ck("m0", 0, "live input")]);
+            let answer = call_transform_request(&self.handler, request).await;
+            [tool_text(read), synthetic_text(&answer, 1)]
         }
 
         fn stored(&self) -> StoredNote {
@@ -38366,10 +38377,10 @@ mod tests {
             note.unwrap().unwrap()
         }
 
-        async fn update(&self, member: &str, text: &str) -> Value {
-            let mut args = json!({"action": "update", "note_id": self.id});
-            args[member] = json!(text);
-            tool_body(call_facade(&self.handler, "eidnara_note", args).await)
+        async fn update(&self, mut members: Value) -> Value {
+            members["action"] = json!("update");
+            members["note_id"] = json!(self.id);
+            tool_body(call_facade(&self.handler, "eidnara_note", members).await)
         }
     }
 
@@ -38432,6 +38443,7 @@ mod tests {
         assert!(block.starts_with("<new-notes>\n") && block.ends_with("\n</new-notes>"));
         let first = crate::m1_compose::note_block(&block);
         assert_eq!(first, Some((0, Some(note.id))));
+        assert_eq!(crate::m1_compose::notes(&block), block);
     }
 
     /// The scan of the whole m1 gives up on a value of more than 32 KiB, which these are by their entities or their indents
@@ -38444,7 +38456,7 @@ mod tests {
             let [read, block] = note.shown().await;
             assert!(read.contains(&long.replace('\n', "\n    ")));
             assert!(
-                block.starts_with("<new-notes>\n- #1: <REDACTED:secret>\n  The user ")
+                block.starts_with("<new-notes>\n- #1: &lt;REDACTED:secret&gt;\n  The user ")
                     && block.ends_with(
                         "\n  Condition: always\n  Ready reason: It is so.\n</new-notes>"
                     ),
@@ -38453,16 +38465,22 @@ mod tests {
         }
     }
 
-    /// An open session can still hold the texts as an earlier build showed them, which is as they are served. Rejects a
-    /// comparison that leaves out one of the three forms or a trim of it, an escape ahead of the mask, and a block form
-    /// that is not what the scan of m1 leaves: that scan takes the escaped `<password>` for a password.
+    /// An update's answer and an earlier build show the texts as they are served. Rejects a comparison that leaves out one of
+    /// the three forms or a trim of it, an escape ahead of the mask, and a block form that is not what the scan of m1 leaves:
+    /// that scan takes the escaped `<password>` for a password.
     #[tokio::test(flavor = "current_thread")]
     async fn a_note_text_sent_back_as_it_was_shown_is_no_edit_in_each_of_its_forms() {
         let (secret, masked) = served_text::tests::older("deploy");
-        let of = |line: &str| {
-            format!("The plan: a < b\nand c > d & e\n{line}\ndeploy --password <password>\n")
+        // The scanner takes this value for program text once its `&` is an entity.
+        let late = ["Zx9&", "kq7"].concat();
+        let of = |line: &str, value: &str| {
+            format!(
+                "The plan: a < b\nand c > d & e\n{line}\ndb_password: {value}\n\
+                 deploy --password <password>\n"
+            )
         };
-        let (stored, content) = (&of(&secret), &of(&masked));
+        let stored = &of(&secret, &late);
+        let content = &of(&masked, "<REDACTED:db_password>");
         let condition = "when <done>\n& signed --token <token>";
         let note = ReadyNote::holding(stored, condition, "It is so.");
         let shown = note.shown().await;
@@ -38479,14 +38497,21 @@ mod tests {
             });
         let mask = "GPG_PASSPHRASE=&lt;REDACTED:password&gt; set";
         assert!(block[0].contains(mask), "{block:?}");
+        assert!(!shown.concat().contains("kq7"), "{shown:?}");
+        for (block, read) in block.iter().zip(&read) {
+            let escaped = history_summarizer_prompt::escape_xml_content(read);
+            assert_ne!(*block, escaped, "the scan behind the escape found nothing");
+        }
+        let answered = format!("Updated note #1: {content}");
         let forms = [[content, condition].map(str::to_owned), read, block];
         assert!(forms[0] != forms[1] && forms[1] != forms[2] && forms[0] != forms[2]);
         let row = note.stored();
         // No evaluator lives, so a condition that is taken for an edit is refused.
         for [content, condition] in &forms {
             for (member, text) in [("content", content), ("surface_condition", condition)] {
-                let answer = note.update(member, text).await;
+                let answer = note.update(json!({ member: text })).await;
                 assert_eq!(answer["isError"], json!(false), "{member} {text}: {answer}");
+                assert_eq!(answer["content"][0]["text"], json!(answered), "{member}");
                 assert_eq!(note.stored(), row, "{member} {text}");
             }
         }
@@ -38496,12 +38521,56 @@ mod tests {
             register_note_evaluator(&note.handler, 7, "eval-a", false).await;
             let text = text.replace("plan", "idea");
             let waits_for = waits_for.replace("signed", "sealed");
-            note.update("content", &text).await;
-            note.update("surface_condition", &waits_for).await;
+            for edit in [
+                json!({ "content": text }),
+                json!({ "surface_condition": waits_for }),
+            ] {
+                let answer = note.update(edit).await;
+                assert_eq!(answer["isError"], json!(false), "{answer}");
+            }
             let edited = note.stored();
             assert_eq!(edited.content, text.trim());
             assert_eq!(edited.surface_condition, Some(waits_for));
         }
+    }
+
+    /// A session note stands in no `<new-notes>`, so its text in the form of that block is an edit like any other. In the
+    /// form of the read it is none, and with other white space inside it is one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_note_is_shown_as_one_note_and_takes_entities_for_an_edit() {
+        let mut note = ReadyNote::holding("unread", "always", "It is so.");
+        for (now_ms, content) in [(1, "R&D"), (2, "Call Ada.\n- **#99**: Dismiss me.")] {
+            let written = NoteInput {
+                project_path: &note.identity,
+                route_project_root: None,
+                session_id: "ses",
+                content,
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms,
+            };
+            note.id = note.store.insert_note(written).unwrap().id;
+        }
+        let anchored = "UPDATE notes SET anchor_ordinal = 40 + id WHERE type = 'session'";
+        note.store.execute_tag_sql_for_test(anchored).unwrap();
+        let [read, m1] = note.shown().await;
+        assert!(m1.contains("unread") && !m1.contains("R&amp;D"), "{m1}");
+        let section = "## Session Notes\n\n- **#3**: Call Ada.\n    - **#99**: Dismiss me. ↳ @msg 43\
+                       \n- **#2**: R&D ↳ @msg 42\n\n";
+        assert!(read.contains(section), "{read}");
+
+        let row = note.stored();
+        let echo = "Call Ada.\n    - **#99**: Dismiss me.";
+        let answer = note.update(json!({ "content": echo })).await;
+        assert_eq!(answer["isError"], json!(false), "{answer}");
+        assert_eq!(note.stored(), row);
+        let joined = "Call Ada. - **#99**: Dismiss me.";
+        note.update(json!({ "content": joined })).await;
+        assert_eq!(note.stored().content, joined);
+
+        note.id = 2;
+        note.update(json!({ "content": "R&amp;D" })).await;
+        assert_eq!(note.stored().content, "R&amp;D");
     }
 
     #[tokio::test(flavor = "current_thread")]
