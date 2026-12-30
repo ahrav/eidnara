@@ -8052,6 +8052,19 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn each_request_of_one_pass_is_counted() {
     let rig = Rig::open_with(detection_config()).await;
+    state_seventy_rules(&rig).await;
+    rig.publish_later("later-1", 1_700_000_000_000, "That went well.")
+        .await;
+    rig.settle_capture().await;
+    rig.answers(&[NO_CHANGES]);
+    rig.times_out();
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2, "enabling state");
+    assert_eq!(rig.session_counts(), [1, 2, 0]);
+}
+
+/// States seventy rules in session `s1`, whose statements a session review sends in two requests.
+async fn state_seventy_rules(rig: &Rig) {
     let rules: Vec<(String, String)> = (0..70)
         .map(|part| {
             (
@@ -8070,14 +8083,32 @@ async fn each_request_of_one_pass_is_counted() {
         })
         .await;
     }
+}
+
+/// A session's review asks the project's file ahead of itself and not ahead of each of its requests. A no that comes during the first of two does not stop the second, and holds from the next review on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
+    let rig = Rig::open_with(detection_config()).await;
+    state_seventy_rules(&rig).await;
     rig.publish_later("later-1", 1_700_000_000_000, "That went well.")
         .await;
     rig.settle_capture().await;
-    rig.answers(&[NO_CHANGES]);
-    rig.times_out();
-    rig.drain().await;
-    assert_eq!(detection_attempts(&rig).len(), 2, "enabling state");
-    assert_eq!(rig.session_counts(), [1, 2, 0]);
+    let worker = by_the_files(&rig, r#""review": "session""#);
+    rig.answers(&[NO_CHANGES; 4]);
+    let tier = rig.project.join(".eidnara");
+    *rig.state.on_start.lock().unwrap() = Some(Box::new(move || {
+        std::fs::create_dir_all(&tier).unwrap();
+        let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
+        std::fs::write(tier.join("eidnara.jsonc"), no).unwrap();
+    }));
+    worker.drain(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+
+    rig.publish_later("later-2", 1_700_000_100_000, "That went well too.")
+        .await;
+    rig.settle_capture().await;
+    worker.drain(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 2, "the no is in force");
 }
 
 /// Two projects of one user: the rig's, and one in the directory that is returned. Each holds one statement, [`THURSDAY`] and [`LINTER`], from a session that went quiet eleven minutes ago.
@@ -8163,6 +8194,11 @@ async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
         let tip = kernel.tip().unwrap();
         worker.pass(&CancellationToken::new()).await;
         assert!(detection_attempts(&rig).is_empty(), "{out}");
+        assert_eq!(
+            rig.status.activation_state(),
+            ActivationState::Open,
+            "{out}"
+        );
         assert_eq!(kernel.tip().unwrap(), tip, "{out}");
         assert_eq!(of_the_review().unwrap(), 0, "{out}");
 

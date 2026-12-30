@@ -5061,12 +5061,19 @@ mod tests {
         let mut named = names_one.clone();
         named["contradiction_candidates"] = serde_json::json!({ "enabled": true });
         let malformed = serde_json::json!({ "memory_reviewer": { "enabled": "false" } });
+        let number = serde_json::json!({ "memory_reviewer": { "enabled": 0 } });
+        let null = serde_json::json!({ "memory_reviewer": { "enabled": null } });
+        let nothing = serde_json::json!({});
         for (user, project, is_on, consents) in [
             (&summarizer, &no, false, [false, false]),
             (&names_one, &no, false, [true, false]),
             (&named, &no, false, [true, true]),
             (&summarizer, &yes, true, [true, true]),
             (&summarizer, &malformed, true, [true, true]),
+            (&summarizer, &number, true, [true, true]),
+            (&summarizer, &null, true, [true, true]),
+            (&no, &malformed, false, [false, false]),
+            (&nothing, &no, false, [false, false]),
             (&no, &no, false, [false, false]),
         ] {
             let (cfg, warnings) = merge_tiers_with_warnings(Some(user), Some(project));
@@ -9367,11 +9374,12 @@ mod memory_switch {
         assert!(load().memory_enabled);
     }
 
-    /// A file at the checkout's root that breaks turns memory off below it until it is right again, also where the same cache read it whole before. In a route of the root itself, whose own file it is, that earlier object stands in for it.
+    /// A file at the checkout's root that breaks turns memory off below it, and the review with it, until it is right again, also where the same cache read it whole before. In a route of the root itself, whose own file it is, that earlier object stands in for it.
     #[test]
     fn a_file_at_the_checkouts_root_that_breaks_turns_memory_off_below_it_until_it_is_right() {
         let nested = Nested::new();
-        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true } }"#;
+        write_tier(nested.home.join("eidnara"), Some(own), 1_000);
         let (mut below, mut at_the_root) = (ConfigCache::default(), ConfigCache::default());
         for (text, mtime, told) in [
             ("{}", 1_000, None),
@@ -9384,10 +9392,18 @@ mod memory_switch {
             };
             let (config, warnings) = load(&mut below, &nested.project);
             assert_eq!(config.memory_enabled, told.is_none(), "{text}, {mtime}");
+            let is_reviewed = config.memory_reviewer_model().is_some();
+            assert_eq!(is_reviewed, told.is_none(), "{text}, {mtime}");
             assert_eq!(warnings, Vec::from_iter(told), "{text}, {mtime}");
             let (config, _) = load(&mut at_the_root, &nested.checkout);
             assert!(config.memory_enabled, "{text}, {mtime}: at the root");
         }
+        std::fs::remove_dir_all(nested.checkout.join(".eidnara")).unwrap();
+        std::fs::write(nested.checkout.join(".eidnara"), "").unwrap();
+        let (config, warnings) =
+            below.effective_for_env(nested.home.to_str(), None, &nested.project);
+        assert!(!config.memory_enabled && config.memory_reviewer_model().is_none());
+        assert_eq!(warnings, [ROOT_UNREAD]);
     }
 
     /// What `config` reads of the four switches: memory, promotion, capture and the search hint.
