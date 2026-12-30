@@ -6248,7 +6248,7 @@ async fn one_text_of_several_deleted_sessions_is_asked_for_once() {
     assert_eq!(ask_for(&store, 3), (3, 0));
 }
 
-/// An entry at a file's path that is no file, and a shard that cannot be read, are neither taken nor forgotten: no ask is made for them, a capture of other bytes is stored meanwhile, and the file goes with the first pass of the same open store behind the repair. It rejects a step that drops what it cannot look at, and one whose failed unlink refuses every later capture.
+/// An entry at a file's path that is no file, and a shard that cannot be read, are neither taken nor forgotten: no ask is made for them, a capture of other bytes is stored meanwhile, and each file goes behind its repair in the same open store: the one in the shard within two passes, since the directory in the other file's place may come first and a pass may end behind it, and the other with the pass behind the repair of its place. It rejects a step that drops what it cannot look at, and one whose failed unlink refuses every later capture.
 #[tokio::test]
 async fn a_file_that_cannot_be_looked_at_waits_for_the_repair() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -6360,7 +6360,7 @@ async fn an_older_delete_is_reached_beside_a_newer_one_ahead_of_each_pass() {
         let mut page = kernel_route_fixtures::intent(&format!("source-session-retire:{index}"));
         page.producer = "eidnara-daemon/source-capture".to_owned();
         end_capture(&store, page, row);
-        // Four passes of a page take the older files.
+        // On an idle machine the older files are gone behind the third pass; the fourth looks at the kept newer files alone.
         if index >= 3 && !stand(dir.path(), &older).contains(&true) {
             break;
         }
