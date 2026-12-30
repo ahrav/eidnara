@@ -1,5 +1,5 @@
 //! Bounded, process-local accounting for daemon-owned model runs, and for the extraction calls that a harness runs
-//! under the daemon's lease and reports with its answer.
+//! under the daemon's lease and reports with its submit.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError, Weak};

@@ -306,10 +306,10 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                       );
             // An extension's stream can go on behind the abort. Ended, it wakes a waiting reader and keeps no later event.
             controller.signal.addEventListener("abort", () => stream.end(), { once: true });
-            // A message that ends in an error or an abort can carry the counts of the stream's opening.
+            // A message of a broken or unfinished stream can carry the counts of its opening.
             const report = (answer: AssistantMessage | undefined, text: string) => {
                 if (answer?.provider !== model.provider || answer.model !== model.id) return;
-                if (answer.stopReason === "error" || answer.stopReason === "aborted") return;
+                if (!["stop", "length", "toolUse"].includes(answer.stopReason)) return;
                 const usage = usageOf(answer.usage, text);
                 if (usage) reportUsage?.(usage);
             };

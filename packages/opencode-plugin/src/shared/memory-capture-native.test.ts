@@ -73,7 +73,12 @@ describe("native capture exchange", () => {
         expect(submitted.map((sent) => sent.usage)).toEqual([usage, undefined]);
         const calls: unknown[] = [];
         const cut = flushMemoryCapture(
-            { call: async ({ body }) => (calls.push(body), work) },
+            {
+                call: async ({ body }) => {
+                    calls.push(body);
+                    return work;
+                },
+            },
             scope,
             async (_work, _signal, reportUsage) => {
                 reportUsage?.(usage);

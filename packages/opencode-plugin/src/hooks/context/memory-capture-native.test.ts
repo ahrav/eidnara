@@ -574,6 +574,7 @@ describe("OpenCode native memory capture executor", () => {
         for (const [info, end, isReported] of [
             [{ tokens }, undefined, true],
             [{ tokens, finish: "length" }, "output_limit", true],
+            [{ tokens, finish: "content-filter" }, "model_failed", true],
             [{ tokens, finish: "length", modelID: "other" }, "model_failed", false],
             [{}, undefined, false],
             [{ tokens: { ...tokens, cache: {} } }, undefined, false],

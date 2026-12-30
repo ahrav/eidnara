@@ -1006,7 +1006,7 @@ export interface NativeCaptureWork {
 }
 
 /**
- * What the harness says an answered call took, in the four counts of the wire's `usage`: `input` without the two
+ * What the harness says a call took, in the four counts of the wire's `usage`: `input` without the two
  * cache counts, `output` with the model's reasoning. The daemon counts the call for the project with them.
  */
 interface NativeCaptureUsage {

@@ -811,6 +811,7 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
         [counts, "{}", cut, "provider_unavailable", true, true],
         [counts, "{}", { stopReason: "error" }, "provider_unavailable", false, true],
         [counts, "{}", { stopReason: "aborted" }, "provider_unavailable", false, true],
+        [counts, "{}", { stopReason: "pending" }, "provider_unavailable", false, true],
         [counts, "{}", { ...cut, model: "other" }, "output_limit", false],
         [counts, "", {}, undefined, false],
         [undefined, "{}", {}, undefined, false],
