@@ -311,3 +311,47 @@ fn an_expiry_of_one_holders_capture_takes_nothing_from_its_twin() {
     assert_eq!(read(&fixture, &b).as_deref(), Ok(WORDS), "behind a reopen");
     assert!(fixture.object_present(&b.digest));
 }
+
+/// A pin on one holder's row of the digest, taken while that holder alone held the words, keeps the file when both
+/// holders have ended. So the later holder's end waits for a hold in which it has no part: its row's address cannot be
+/// overwritten while the file stands and no live evidence names it. The wait ends with the hold.
+#[test]
+fn a_pin_on_one_holders_ended_row_keeps_the_other_holders_end_waiting() {
+    let mut fixture = Fixture::open();
+    fixture.publish("promoted_memory", "holder-a", 1, WORDS);
+    let binding = fixture.binding();
+    let hold = fixture.store.capture_source_hold(&binding, wide()).unwrap();
+    fixture.publish("promoted_memory", "holder-b", 1, WORDS);
+    let a = fixture.live_entry("promoted_memory", "holder-a").clone();
+    let b = fixture.live_entry("promoted_memory", "holder-b").clone();
+    assert_eq!(a.digest, b.digest, "two holders, one digest");
+    assert_eq!(
+        fixture.pin_refs(&hold.hold_id),
+        std::slice::from_ref(&a.evidence_id),
+        "the hold pins a's row alone"
+    );
+    pass_consumer(&fixture);
+    end_holder(&mut fixture, &a);
+    end_holder(&mut fixture, &b);
+    assert!(
+        !ask_collector(&fixture, &b.digest),
+        "the file stands under the pin on a's ended row"
+    );
+    assert!(fixture.object_present(&b.digest));
+    assert_eq!(
+        forget(&fixture, &b),
+        Err(KernelError::Conflict),
+        "b's end is not complete while the file stands"
+    );
+    (fixture.store)
+        .release_source_hold(&binding, &hold.hold_id, wall_ms())
+        .unwrap();
+    assert!(
+        ask_collector(&fixture, &b.digest),
+        "the file goes once the hold is released"
+    );
+    assert_eq!(
+        (forget(&fixture, &b), forget(&fixture, &a)),
+        (Ok(true), Ok(true))
+    );
+}
