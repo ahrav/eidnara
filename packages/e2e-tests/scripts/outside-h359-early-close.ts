@@ -155,19 +155,25 @@ async function main(): Promise<void> {
         section(
             "1: the name out, a new session, the rule typed, and Pi closed while the extraction is under way",
         );
+        const delayMs =
+            process.env.H359_DELAY_MS === undefined ? undefined : Number(process.env.H359_DELAY_MS);
         const released = Promise.withResolvers<void>();
         let asked = 0;
         live.holds = ({ caller, request }) => {
             if (caller !== "memory_capture" || !request?.lastUser.includes(SHARED.quote))
                 return undefined;
             asked += 1;
-            return released.promise;
+            return delayMs === undefined ? released.promise : Bun.sleep(delayMs);
         };
         id = await aun.bare.open();
         verbatim("/eidnara-status, the name out", await shown(aun.bare, "/eidnara-status"));
         await aun.bare.prompt(SHARED.typed);
-        for (let waited = 0; waited < 120 && asked === 0; waited += 1) await Bun.sleep(250);
-        out(`extractions asked of the sentence and held: ${asked}\n`);
+        // With a delay set, Pi is closed as soon as the agent's answer is there, and the extraction answers by itself.
+        for (let waited = 0; delayMs === undefined && waited < 120 && asked === 0; waited += 1)
+            await Bun.sleep(250);
+        out(
+            `extractions asked of the sentence so far: ${asked}; delay of the extraction's answer: ${delayMs ?? "until Pi has closed"}\n`,
+        );
         verbatim(
             "/eidnara-status, the sentence typed and its reading under way",
             await shown(aun.bare, "/eidnara-status"),
