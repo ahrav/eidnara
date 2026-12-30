@@ -183,54 +183,116 @@ fn a_task_reaches_a_persons_own_record_under_her_name_alone() {
     provider.stop().expect("the daemon stops");
 }
 
+/// The answer line of a scripted gateway to the task's request `id`, the first being the Bind's.
+fn answer(id: usize, mut members: Value) -> String {
+    members["request_id"] = format!("c{id}").into();
+    members.to_string()
+}
+
+fn bound(handle: &str) -> String {
+    let bound = json!({"version": 1, "handle": handle.repeat(64),
+        "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
+        "scope": {"workspace": "resumed-task", "principal": "resumed-task"}});
+    answer(1, bound)
+}
+
+/// A complete Find that names `keys` at revision 1, one behind `marked ` as `disputed`.
+fn found(id: usize, keys: &[&str]) -> String {
+    let result = |key: &&str| match key.strip_prefix("marked ") {
+        Some(key) => json!({"source": "memory", "key": key, "revision": 1, "label": "disputed"}),
+        None => json!({"source": "memory", "key": key, "revision": 1}),
+    };
+    let results: Vec<Value> = keys.iter().map(result).collect();
+    let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    answer(id, json!({"results": results, "sources": [report]}))
+}
+
+fn changed(id: usize, key: &str, revision: u64) -> String {
+    let changed = json!({"outcome": "changed", "key": key, "revision": revision});
+    answer(id, changed)
+}
+
+fn text() -> Value {
+    json!({"category": "FACT", "summary": "heliotrope", "rationale": ""})
+}
+
+fn content(id: usize, revision: u64, label: Option<&str>) -> String {
+    let mut provenance = json!({"source_kind": "assistant", "lineage": "l", "scope": "workspace"});
+    if let Some(label) = label {
+        provenance["label"] = label.into();
+    }
+    let content = json!({"outcome": "content", "revision": revision, "content": text(),
+        "provenance": provenance});
+    answer(id, content)
+}
+
+/// The shell's part of a gateway that gives each request line the next of `answers`, and writes the line to the file that
+/// its first argument names.
+fn scripted(answers: &[String]) -> String {
+    let reads = "read -r l; printf '%s\\n' \"$l\" >> \"$0\"";
+    let answered = answers
+        .iter()
+        .map(|line| format!("{reads}; echo '{line}'\n"));
+    answered.collect::<String>() + "read -r l"
+}
+
+/// The record that the Find names has changed by its Read, so the pair that the task saves is the one that it read, and not
+/// the Find's. On its next binding, under another handle, the task sends a Read of exactly that pair ahead of anything
+/// else, and behind `changed` one of the pair that the answer names, under an id of its own.
+#[test]
+fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let program = example("resumed_task");
+    let [state_file, first, second] =
+        ["state", "first", "second"].map(|it| scratch.path().join(it));
+    let start = |log: &Path, answers: &[String]| {
+        let mut command = Command::new(&program);
+        command.arg(&state_file).args(["/project", QUERY]);
+        command.args(["sh", "-c", &scripted(answers)]).arg(log);
+        let (code, printed, _) = ended(command);
+        assert_eq!(code, 0, "{answers:?}");
+        printed
+    };
+    let answers = [
+        bound("a"),
+        found(2, &["k"]),
+        changed(3, "other", 2),
+        content(4, 2, None),
+    ];
+    assert_eq!(start(&first, &answers), Vec::<Value>::new());
+    let saved = std::fs::read(&state_file).expect("the state file");
+    let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
+    let pair = json!({"source": "memory", "key": "other", "revision": 2, "query": QUERY});
+    assert_eq!(saved, pair);
+
+    let answers = [bound("b"), changed(2, "last", 3), content(3, 3, None)];
+    let used = json!({"told": "changed", "source": "memory", "key": "last", "revision": 3, "content": text()});
+    assert_eq!(start(&second, &answers), [used]);
+    let sent = std::fs::read_to_string(&second).expect("the request lines");
+    let sent: Vec<Value> = (sent.lines())
+        .map(|line| serde_json::from_str(line).expect("a request line is JSON"))
+        .collect();
+    let read = |id: &str, key: &str, revision: u64| {
+        json!({"read": {"request_id": id, "handle": "b".repeat(64), "source": "memory", "key": key,
+            "revision": revision, "deadline_ms": 5000}})
+    };
+    assert_eq!(sent[0]["bind"]["request_id"], "c1", "{sent:?}");
+    assert_eq!(sent[1..], [read("c2", "other", 2), read("c3", "last", 3)]);
+}
+
 /// Behind a scripted gateway each end with 1 says one fixed line for its cause and prints nothing: no text of an answer, of
 /// the query or of the state file. A task that says one phrase for two causes fails at one of them, and one that follows
 /// `changed` with no bound, or at the first key, fails at that row. The first half ends with 0 at the end of its input. A
-/// record that was marked since the Find gives way to the next one with no label. A usage error exits with 2 behind the
-/// call's form alone.
+/// record that is gone or marked `outdated`, also behind a `changed`, gives way to the first one with no label, and one that
+/// is `disputed` is printed with that label. A usage error exits with 2 behind the call's form alone.
 #[test]
 fn behind_a_scripted_gateway_each_end_says_its_line() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let program = example("resumed_task");
-    let answer = |id: usize, mut members: Value| {
-        members["request_id"] = format!("c{id}").into();
-        members.to_string()
-    };
-    let bound = answer(
-        1,
-        json!({"version": 1, "handle": "a".repeat(64),
-            "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
-            "scope": {"workspace": "resumed-task", "principal": "resumed-task"}}),
-    );
     let refused = |id| answer(id, json!({"refusal": "malformed_request"}));
-    let found = |id, keys: &[&str]| {
-        let result = |key: &&str| match key.strip_prefix("marked ") {
-            Some(key) => {
-                json!({"source": "memory", "key": key, "revision": 1, "label": "disputed"})
-            }
-            None => json!({"source": "memory", "key": key, "revision": 1}),
-        };
-        let results: Vec<Value> = keys.iter().map(result).collect();
-        let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
-        answer(id, json!({"results": results, "sources": [report]}))
-    };
     let unsearched = |id, report: Value| answer(id, json!({"results": [], "sources": [report]}));
     let read = |id, outcome: &str| answer(id, json!({"outcome": outcome}));
-    let changed = |id| {
-        let key = ["k", "other"][(id + 1) % 2];
-        answer(id, json!({"outcome": "changed", "key": key, "revision": 1}))
-    };
-    let text = json!({"category": "FACT", "summary": "heliotrope", "rationale": ""});
-    let content = |id, label: Value| {
-        let mut provenance =
-            json!({"source_kind": "assistant", "lineage": "l", "scope": "workspace"});
-        if !label.is_null() {
-            provenance["label"] = label;
-        }
-        let content = json!({"outcome": "content", "revision": 1, "content": text,
-            "provenance": provenance});
-        answer(id, content)
-    };
+    let moved = |id| changed(id, ["k", "other"][(id + 1) % 2], 1);
     let state = json!({"source": "memory", "key": "k", "revision": 1, "query": QUERY}).to_string();
     let kept = scratch.path().join("kept");
     std::fs::write(&kept, &state).expect("the state file");
@@ -242,11 +304,8 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     // Runs the task on the state file at `path` behind a gateway that binds it and gives each further request line the next
     // of `answers`.
     let task = |path: &Path, answers: &[String]| {
-        let mut gateway = format!("read -r l; echo '{bound}'\n");
-        for answer in answers {
-            gateway += &format!("read -r l; echo '{answer}'\n");
-        }
-        with(path, "/project", &["sh", "-c", &(gateway + "read -r l")])
+        let gateway = scripted(&[&[bound("a")], answers].concat());
+        with(path, "/project", &["sh", "-c", &gateway, "/dev/null"])
     };
     let failed = |phrases: &[&str]| (1, vec![], said(phrases));
 
@@ -267,11 +326,11 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         (&kept, vec![], &[read_not_served]),
         (&kept, vec![read(2, "denied")], &[read_not_served]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), read(4, "missing")], &[FINDING_AGAIN, gone]),
-        (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, "outdated".into())], &[FINDING_AGAIN, "only a record marked `outdated` is left; no result"]),
+        (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, "only a record marked `outdated` is left; no result"]),
         (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), read(4, "missing")], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result"]),
-        (&kept, (2..=6).map(changed).collect(), &[CHANGED, CHANGED, CHANGED, "the record changed at every Read"]),
+        (&kept, (2..=6).map(moved).collect(), &[CHANGED, CHANGED, CHANGED, "the record changed at every Read"]),
         (scratch.path(), vec![], &["the state file was not read"]),
-        (&scratch.path().join("absent/state"), vec![found(2, &["k"]), content(3, Value::Null)], &["the state file was not written"]),
+        (&scratch.path().join("absent/state"), vec![found(2, &["k"]), content(3, 1, None)], &["the state file was not written"]),
     ];
     for (path, answers, phrases) in rows {
         assert_eq!(ended(task(path, &answers)), failed(phrases), "{answers:?}");
@@ -292,24 +351,31 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     for (gateway, phrase) in gateways {
         assert_eq!(ended(with(&kept, "/project", gateway)), failed(&[phrase]));
     }
-    let mut unprinted = task(&kept, &[content(2, Value::Null)]);
+    let mut unprinted = task(&kept, &[content(2, 1, None)]);
     let full = std::fs::File::options().write(true).open("/dev/full");
     unprinted.stdout(full.expect("the full device"));
     assert_eq!(ended(unprinted), failed(&["the result was not written"]));
 
     let half_way = format!("half way; the state is in `{}`", fresh.display());
-    let first = [found(2, &["k"]), content(3, Value::Null)];
+    let first = [found(2, &["k"]), content(3, 1, None)];
     assert_eq!(ended(task(&fresh, &first)), (0, vec![], said(&[&half_way])));
-    let marked = [
-        read(2, "missing"),
-        found(3, &["marked k", "l", "m"]),
-        content(4, "outdated".into()),
-        content(5, Value::Null),
+    let outdated = |id, revision| content(id, revision, Some("outdated"));
+    #[rustfmt::skip]
+    let used: [(Vec<String>, &str, &str, &[&str]); 4] = [
+        (vec![read(2, "missing"), found(3, &["marked k", "l", "m"]), outdated(4, 1), content(5, 1, None)], "missing", "m", &[FINDING_AGAIN]),
+        (vec![changed(2, "other", 2), read(3, "missing"), found(4, &["l"]), content(5, 1, None)], "changed", "l", &[CHANGED, FINDING_AGAIN]),
+        (vec![changed(2, "other", 2), outdated(3, 2), found(4, &["l"]), content(5, 1, None)], "changed", "l", &[CHANGED, FINDING_AGAIN]),
+        (vec![content(2, 1, Some("disputed"))], "content", "k", &[]),
     ];
-    let next =
-        json!({"told": "missing", "source": "memory", "key": "m", "revision": 1, "content": text});
-    let expected = (0, vec![next], said(&[FINDING_AGAIN]));
-    assert_eq!(ended(task(&kept, &marked)), expected);
+    for (answers, told, key, phrases) in used {
+        let mut used =
+            json!({"told": told, "source": "memory", "key": key, "revision": 1, "content": text()});
+        if phrases.is_empty() {
+            used["label"] = "disputed".into();
+        }
+        let expected = (0, vec![used], said(phrases));
+        assert_eq!(ended(task(&kept, &answers)), expected, "{answers:?}");
+    }
 
     let usage = "usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]";
     for (directory, gateway) in [("/project", &[][..]), ("project", &["sh"])] {

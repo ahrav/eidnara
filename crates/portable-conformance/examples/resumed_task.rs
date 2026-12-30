@@ -15,7 +15,7 @@
 //! one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
 //! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
 //! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
-//! the state file as it is; a host that goes on saves the pair that it now uses.
+//! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
