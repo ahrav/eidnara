@@ -1,0 +1,2 @@
+{"by":"user","bytes":54,"id":"m-1"}
+We deploy on Fridays only after the smoke test passes.

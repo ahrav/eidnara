@@ -19,6 +19,8 @@ page and the capture case files of `crates/portable-conformance/fixtures-version
 - `host/walk.ts <case> <gateway command>` runs one case: `happy`, `prose`, `stop-silent`, `stop-empty_output`,
   `stop-outcome`, `bill`, `late`, `noinfer`, `toolpart`, `sentences`. The head of each branch in the file says what the case does.
   The model is a stand-in written by hand from the `system` that the scripted provider's first piece held.
+- `implementers/` holds the task of two implementers, who had the two documents and the built prototype alone, and
+  under `one/` (Perl) and `two/` (TypeScript) each one's host, diary, run logs and report.
 - `readers/` holds the brief of four fresh readers, who had the contract's document and the README alone, the whole
   answer of each, and the lines that they wrote as files for `host/replay.ts <lines file> <gateway command>`, which
   sends a reader's Bind, offer and work and then each tested line on a gateway of its own.

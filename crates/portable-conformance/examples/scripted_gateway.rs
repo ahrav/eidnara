@@ -7,6 +7,11 @@
 //! request to its deadline and no lease to its `lease_ms`, as the scripted provider's own page says. A workspace is known
 //! to the store from the Bind that first names it.
 //!
+//! Two things differ from a build's gateway and can mislead a host's developer. The scripted provider labels every
+//! memory `inferred` and names `assistant` as its source kind, also a statement that it stored as the user's own, whose
+//! summary opens with `User stated:`. And this program writes no log, so no `fault` names the rule that a refused line
+//! broke.
+//!
 //! ```text
 //! cargo run --locked -p portable-conformance --example scripted_gateway
 //! ```
