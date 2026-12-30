@@ -1085,6 +1085,7 @@ fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
     let current = json!([{"source": SOURCE, "outcome": "complete", "freshness": "current"}]);
     let of_alice = json!({"key": "doc-1", "revision": 7});
     let lost = json!({"source": SOURCE, "outcome": "unavailable"});
+    let searched = json!({"source": SOURCE, "outcome": "complete", "freshness": "stale"});
     let stale = "reference-stale";
     let rows = [
         // A pair that no `refer` handed in, or one twice, and references of a source that the Find does not search.
@@ -1143,6 +1144,7 @@ fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
         ),
         (own, "7/find/expect/sources", current, "stale"),
         (stale, "5/find/expect/sources/1", lost, "finds no reference"),
+        (stale, "10/find/expect/sources/0", searched, "unavailable"),
         // A pair that another principal, or the principal in another workspace, handed in, two revisions of one key in one
         // answer, more results than the references where no other source gives one, a `retire` that is `changed` to its own
         // pair or `written` under the unwritten key, and a reference of a lost store.

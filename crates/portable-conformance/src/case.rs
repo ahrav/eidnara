@@ -3,7 +3,8 @@
 //!
 //! A case names its workspaces, memories, gateways and directories by case-local names and never holds a key,
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
-//! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
+//! field or word, a name used before it is declared or an expectation that no answer can meet is refused. What a `write` of
+//! `host_references` answers turns on the hand-ins ahead of it, so there the loader weighs no `order` and no key's history.
 //!
 //! A case holds at most four gateways bound at once: the pinned build, which the suite runs on, serves five
 //! connections, and four gateways and one seeding run use all five. The default branch's build serves sixteen. Each
@@ -328,7 +329,8 @@ pub struct EraseStatement {
 /// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
 /// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase. Behind it
 /// no `again` sends a `write` of one of its memories: the contract refuses a `put` or a `correct` with `write_id_reused`
-/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work`, or end a lease.
+/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work` or a reference of
+/// `host_references`, or end a lease.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteStatement {
