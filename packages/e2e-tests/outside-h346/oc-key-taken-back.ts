@@ -42,6 +42,7 @@ import {
     spawnOpencode,
 } from "../src/opencode-runner/spawn";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import { storedRows } from "../src/standing-rules";
 import { type Place, placesOf, type Seen, tally } from "./places";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
@@ -472,6 +473,10 @@ async function main(): Promise<void> {
         if (KIND !== "unregister") {
             await prompt(next, "Look the staging gate code up.", [find("staging gate code"), read("read"), { text: "done" }]);
             say(`a Find and a Read in a new session told the model:\n    ${answers(2)}`);
+        }
+        if (!PLAIN) {
+            const rowsOf = await storedRows(running, { project_root: env.workdir, harness: "opencode", session: next }).catch((error) => `not read: ${String(error).slice(0, 200)}`);
+            say(`the memory of the colleague's own project at the end: ${JSON.stringify(rowsOf)}`);
         }
         const shown = JSON.stringify((await client.session.messages({ path: { id: first } })).data ?? "");
         say(`the colleague's transcript of the first session (GET /session/<id>/message) still shows: ${WORDS.filter((word) => shown.includes(word)).map((word) => NAMES[word]).join(", ") || "none"}`);
