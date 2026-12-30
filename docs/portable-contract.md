@@ -1855,6 +1855,9 @@ says so.
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
   as does the pinned build. This build serves no `reference` source. For a candidate returned from `host_records`,
   Find returns the key and revision as sent, and the host rereads a selected record through its own access.
+- Automatic memory capture can write a record from a message the user typed only after it accepts an extraction answer
+  for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
+  reports that a message is waiting to be read for memory.
 
 ## Deployment
 
@@ -1996,7 +1999,7 @@ says so.
   that those records cited; it leaves other observations, every other source retained by source capture, and the records
   of which memories a session was served.
   It stops no writer: a write that lands behind it is
-  stored as any first write, a message that is captured behind it becomes a record as any other, and a `kernel.commit`
+  stored as any first write, a message that is captured behind it can become a record as any other, and a `kernel.commit`
   repeated under an operation key that was used before the delete stores no record: where the delete or another erase
   overwrote the text of a revision that the commit wrote, or folded another record into, it is refused as a reused key,
   and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.
