@@ -10,7 +10,7 @@ RESULT: the report's arithmetic is right in every cell that a second program can
 
 Seat outside-h309-system (lens explore, word system), 4 hours from 02:41 UTC on 30 December, host x86_64 (`uname -m`, 96 cores), default branch read at `4b1fc29ab`, one build tree (the repository's `target/`, debug), Bun 1.3.14, the Node of line 24, OpenCode 1.19.6, Pi 1.10.0, the repository's scripted model, no provider, labels and bounds of my own. The bet was the lead's offer, taken as dealt.
 
-**The requests, each filed when it stood.** The lead answered thirteen of them "taken as you filed it" (02:52 to 04:49 UTC); the three filed last (`OUTSIDE-explore-prototypes-held-to-the-repositorys-test.md`, 05:02 UTC with a paragraph added at 05:09, `OUTSIDE-explore-verdicts-at-the-figures.md`, 05:22 UTC, and `OUTSIDE-explore-ideas-left.md`, 05:24 UTC) had no answer when I closed this note at 05:27 UTC.
+**The requests, each filed when it stood.** The lead answered thirteen of them "taken as you filed it" (02:52 to 04:49 UTC); the three filed last (`OUTSIDE-explore-prototypes-held-to-the-repositorys-test.md`, 05:02 UTC with a paragraph added at 05:09, `OUTSIDE-explore-verdicts-at-the-figures.md`, 05:22 UTC, and `OUTSIDE-explore-ideas-left.md`, 05:24 UTC) had no answer when I closed this note at 05:26 UTC.
 
 | request | what it holds |
 | --- | --- |
