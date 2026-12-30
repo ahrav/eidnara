@@ -38,7 +38,8 @@ for the word.
   Arms: `on`, `memoff`. `probe-notes.ts`: a note that `authority.seed` writes on a route of another project, and what
   the first session's own `eidnara_note` then lists.
 - `table.ts`, `table-race.ts`, `table-plan.ts`, `table-pi.ts`: the tables over the reports. `agree.ts`: whether the
-  two cells of an arm agree line by line. `deadspan.ts`: the functions that rustc reports as never used, with their
+  two cells of an arm agree line by line. `same.ts`: whether the cells of another build hold each door's word in the
+  same places as those of the final run. `deadspan.ts`: the functions that rustc reports as never used, with their
   lines (for `proto/`).
 - `run-cell.sh`: one cell under `env -i`, with `HOME` and `TMPDIR` inside the cell's own directory, which is removed
   behind the cell.
@@ -71,13 +72,15 @@ rig by `H330_FIXTURE`, as the comparison of the two builds did.
 - `tables/`: `wire.md` (18 cells at rest), `race.md` (39 cells with kills and 20 with holds), `plan.md` (25 cells), `pi.md` (20 cells),
   `gateway.md` (6 cells), `opencode.md` (4 cells) and `probe-notes.md` (the probe's own output): the final run: 132 cells, 1,878 searches, 64,554 files and 4.17 GB read, and 4,362 write calls of
   the daemon that carried a word.
-- `records/reports.tar.gz`: each cell's report and its log; `records/profile-prototype-reports.tar.gz`: those of the
-  sixteen cells of the comparison.
-- `proto/`: `close-the-unsent-doors.patch` (13 lines out of the daemon's dispatch), the `dead_code` warnings that
+- `records/reports.tar.gz`: each cell's report and its log; `records/profile-prototype-reports.tar.gz` and
+  `records/closed-doors-reports.tar.gz`: those of the cells of the two comparisons.
+- `proto/`: `close-the-unsent-doors.patch` (14 lines out of the daemon's dispatch), the `dead_code` warnings that
   `cargo check -p daemon --lib` gives behind it, and the functions among them with their lines; and for the prototype
   that refuses the member `user_profile` of `state_sync` (a commit of its own on this branch, 11 lines in
   `crates/daemon/src/lib.rs`) the six tests of the daemon's library lane (nextest, profile `ci`) that fail behind it, and the
-  13 that plain `cargo test` fails in one process on `e35d9790b` and behind the prototype alike. `tables/profile-prototype.md` has the same eight cells before and behind that prototype. Both are
+  13 that plain `cargo test` fails in one process on `e35d9790b` and behind the prototype alike. `tables/profile-prototype.md` has the same eight cells before and behind that prototype, and
+  `tables/closed-doors.md` seventeen cells on a fixture with the fourteen names closed against the final run, with
+  the twenty tests of the daemon's library lane that turn behind the patch. Both are
   measurements, not changes to land: the daemon's tests are not adapted.
 - `crates/memory-store/src/row_admits.rs` (outside this directory, a commit of its own): the prototype of the judge's
   column. It changes no behavior.
