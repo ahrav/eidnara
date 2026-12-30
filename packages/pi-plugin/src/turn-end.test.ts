@@ -823,8 +823,10 @@ it("the_end_of_a_session_ends_its_eidnara_aug_with_no_word_and_sends_nothing", a
 
     const closed = pi.emit("session_shutdown", { reason: "new" });
     isReplaced = true;
-    await done;
+    // The end of a session waits for its last checkpoint. An answer that came meanwhile would still send the prompt.
+    await eventually(() => checkpoints.length === 1);
     expect(run.mock.calls[0]?.[0].signal.aborted).toBe(true);
+    await done;
     expect(pi.sendUserMessage).not.toHaveBeenCalled();
     expect(pi.notify.mock.calls).toHaveLength(said);
     for (const { end } of checkpoints) end.resolve({ state: "accepted" });
