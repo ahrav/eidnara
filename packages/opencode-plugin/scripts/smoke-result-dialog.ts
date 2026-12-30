@@ -299,7 +299,14 @@ const marked = await scrollStatus(WIDTH, {
     // The roots follow the count, and a row between them would be the count's.
     memoryRoot: undefined,
     blockRoot: undefined,
+    windowUnderFloor: 12_000,
 });
+const noWindow =
+    "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
+const saysNoWindow = (screens: string[][]) =>
+    screens.some((rows) => squeezed(rows.join("")).includes(squeezed(noWindow)));
+check("the status says that the model has no window", saysNoWindow(marked), printed(marked));
+check("the status says so of no other model", !saysNoWindow(usual), printed(usual));
 const memories = marked.some((rows) => squeezed(rows.join("")).includes("Memories4(2markedstale)"));
 check("the status counts the memories marked stale apart", memories, printed(marked));
 

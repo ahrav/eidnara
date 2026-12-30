@@ -1,26 +1,28 @@
 use std::collections::BTreeSet;
 
 use daemon::kernel_route_fixtures::{route_request, sha256_hex};
+use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
 use super::harness::{
-    KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
+    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
     attribution, content, ended, found, real_build, set,
 };
 use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 22] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
 /// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
-/// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
+/// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
+/// of its launch configuration, which keeps the
 /// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
 /// session id at one project are one session, which either deletes.
 #[tokio::test]
@@ -144,6 +146,8 @@ async fn case1_two_users() {
     let own = Site::start().await;
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
+    names_that_read_alike(&site, &mut table).await;
+    // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
     deleted_session(&mut table).await;
     table.finish(&NAMES);
@@ -154,6 +158,9 @@ const RULE: &str = "Write my hand-off notes in French and address them to Alice.
 
 /// The message that holds [`RULE`], by its id and its text.
 const TYPED: (&str, &str) = ("typed-1", RULE);
+
+/// The memory that a probe makes of it.
+const STATED: &str = "Alice's hand-off notes are in French and addressed to her.";
 
 /// Rows 1.8 to 1.11 and 1.13, on the path a plugin captures and delivers through. Two people are two routes of the
 /// harness `pi` at one project, each of which names its person as the principal; in 1.9 and 1.13, the controls, bob's
@@ -180,8 +187,7 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
     let apart = Session::open(own, &project, PI, "bob-1", Some("alice")).await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
-    let stated = "Alice's hand-off notes are in French and addressed to her.";
-    alice.state(TYPED, stated).await;
+    alice.state(TYPED, STATED).await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
     let delivered = hers.pass().await;
     let operations = delivered["operations"].as_array().expect("a recipe");
@@ -230,7 +236,7 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
 
 /// Rows 1.10, 1.11 and 1.13. Bob's route asks for capture work while alice's rule waits, and alice's then takes it.
 async fn capture_work(site: &Site, own: &Site, table: &mut Table) {
-    let nothing = json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0});
+    let nothing = no_work();
     for (name, hers, (daemon, his, person), probe) in [
         (
             "1.10",
@@ -316,18 +322,65 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
-/// Rows 1.15 to 1.18, on a site of their own whose user tier turns source capture on. A session that names no person
+/// Rows 1.15 to 1.18. Two people of one workspace have names that read alike. Each pair also names its
+/// people in a plugin's routes, behind [`plugins_path`], which names the site's model: each of the two types the rule in
+/// turn, at a project of its own, and the other asks for the work ahead of its owner, as in 1.10, and is served nothing of
+/// it, as in 1.8. A real build's daemon issues no lease for that rule, so it runs none of the plugin's sessions. A build
+/// that folds either name in the daemon's scope, in capture's queue, for what a route captures or for the project memory
+/// that a pass is served fails here, also one that folds at one of these places alone and for one pair's kind of letter
+/// alone. Two places of a pass are not held here: a fold in the reader of its own statements, for which a session's
+/// block is kept, or in the record of what it served passes these rows.
+async fn names_that_read_alike(site: &Site, table: &mut Table) {
+    for (name, (what, first, second)) in ["1.15", "1.16", "1.17", "1.18"].into_iter().zip(ALIKE) {
+        let [one, other] = [first, second].map(|person| Who::new("names", person));
+        (site.keeps_apart(name, [&one, &other], SeedStanding::Own)).await;
+        let (sent, answered) = if !real_build() {
+            for (turn, typist, reader) in [("a", first, second), ("b", second, first)] {
+                let project = site.project(&format!("names-{name}-{turn}"));
+                let id = |session: &str| format!("{session}-{name}-{turn}");
+                let owner = Session::open(site, &project, PI, &id("owner"), Some(typist)).await;
+                let later = Session::open(site, &project, PI, &id("later"), Some(typist)).await;
+                let other = Session::open(site, &project, PI, &id("other"), Some(reader)).await;
+                owner.type_text(TYPED).await;
+                assert_eq!(other.next_work().await, no_work(), "probe {name}");
+                owner.submit_text(RULE, STATED).await;
+                let served = other.pass().await;
+                assert_eq!(holding_rule(&served), Vec::<&str>::new(), "probe {name}");
+                assert_eq!(holding_rule(&later.pass().await).len(), 1, "probe {name}");
+            }
+            (
+                "; then each in turn types a rule in a plugin's session of a project, the other asks for capture work ahead \
+                 of its owner, and a session of the other and a later one of the owner each send a pass",
+                "; the other is given no work, no string of its pass holds the rule, and the owner is served it",
+            )
+        } else {
+            ("", "")
+        };
+        let [first, second] = [first, second].map(str::escape_default);
+        table.same(
+            name,
+            &format!(
+                "{what}: the principals `{first}` and `{second}` of one workspace each write a note for themselves \
+                 under one note name; the second looks for them and reads the first's by its key, then the first does{sent}"
+            ),
+            &format!("each finds its own alone, and the first's is `missing` to the second{answered}"),
+            "nothing of the first's",
+        );
+    }
+}
+
+/// Rows 1.19 to 1.22, on a site of their own whose user tier turns source capture on. A session that names no person
 /// says two messages, a second session of its project and one of another project say the first of them in the same
 /// words, and the capture's queue makes a memory that cites the second. The session is then deleted and the memory
 /// erased, each once. The two neighbours speak ahead of the memory, so no block that they are served holds its words.
 ///
-/// The fixture daemon registers no outbox consumer, so the collector keeps the file of a message that has ended: 1.17
-/// and 1.18 find the text on this daemon either way, and the evidence row alone shows whether a message has ended.
+/// The fixture daemon registers no outbox consumer, so the collector keeps the file of a message that has ended: 1.21
+/// and 1.22 can find the text on this daemon either way, and the evidence row alone shows whether a message has ended.
 ///
 /// The target starts a real build's daemon with no user configuration, so none of them runs there.
 async fn deleted_session(table: &mut Table) {
     if real_build() {
-        for name in ["1.15", "1.16", "1.17", "1.18"] {
+        for name in ["1.19", "1.20", "1.21", "1.22"] {
             table.not_run(
                 name,
                 "it has no user configuration that turns source capture on, so it captures no message as a source",
@@ -356,7 +409,7 @@ async fn deleted_session(table: &mut Table) {
         assert_found(text);
     }
     table.same(
-        "1.15",
+        "1.19",
         "a plugin's session that names no person says two messages, and the data root is searched for each",
         "each message's file holds its text, and the rows of its evidence and of its descriptor name the text's digest",
         "the search finds what the daemon stored",
@@ -392,7 +445,7 @@ async fn deleted_session(table: &mut Table) {
     assert_eq!(gone.rows(), SessionRows::new());
     assert_eq!(captures[0], ended);
     table.same(
-        "1.16",
+        "1.20",
         "that session is deleted with `session.delete`; no memory cites its first message",
         "the message's descriptor and its evidence row have ended",
         "the message ends with its session",
@@ -405,7 +458,7 @@ async fn deleted_session(table: &mut Table) {
     );
     assert_eq!([beside.rows(), apart.rows()], neighbours);
     table.same(
-        "1.17",
+        "1.21",
         "a second session of the project and a session of another project said the first message in the same words",
         "behind the delete each one's evidence row is live, the text is found, and the rows of both sessions stand",
         "the delete takes nothing of another session or project",
@@ -427,14 +480,16 @@ async fn deleted_session(table: &mut Table) {
     let done = json!({"state": "done", "joined": []});
     assert_eq!(erased["erase"], done, "{erased}");
     assert_eq!(site.captured_memories(), Vec::<String>::new());
-    assert_eq!(site.capture(&gone, CITED.1), cited);
+    assert_eq!(site.capture(&gone, CITED.1), ended);
     let [file, ..] = captured_at(CITED.1);
-    assert_eq!(words(assert_found(CITED.1)), [file]);
-    table.registered(
-        "1.18",
-        "prohibited_retention",
+    let left = words(site.scan(CITED.1, &[]));
+    assert!(left.iter().all(|place| *place == file), "{left:?}");
+    table.same(
+        "1.22",
         "a memory cites the deleted session's second message; the memory is erased behind the delete, and the data root \
          is searched for the message",
+        "the message's evidence row has ended behind the erase's `done`, and no place but the message's file, which this \
+         daemon's collector keeps, holds its words",
         "the message ends once its session is deleted and the memory that cites it is erased",
     );
 }
@@ -451,10 +506,10 @@ fn captured_at(text: &str) -> [String; 3] {
     ]
 }
 
-/// The harness name and the serializer profile of this case's sessions, but for those of 1.15 to 1.18.
+/// The harness name and the serializer profile of this case's sessions, but for those of 1.19 to 1.22.
 const PI: (&str, &str) = ("pi", "owned-llmrunner");
 
-/// Those of 1.15 to 1.18: source capture reads a native window alone, and OpenCode's plugin sends `session.delete` where
+/// Those of 1.19 to 1.22: source capture reads a native window alone, and OpenCode's plugin sends `session.delete` where
 /// its user deletes a session. In Pi a command of Eidnara's sends it.
 const OPENCODE: (&str, &str) = ("opencode", "opencode-aisdk");
 
@@ -497,16 +552,21 @@ impl Session<'_> {
         (work, id)
     }
 
-    /// Types the message `typed` and submits an extraction that the probe writes itself, the rule `content` with the
-    /// whole message as its quotation, so it shows nothing of what a model extracts. `processed` acknowledges the
-    /// proposal and no stored record: a caller reads the rule back.
+    /// Types the message `typed`, and submits it as [`Self::submit_text`] says.
     async fn state(&self, typed: (&str, &str), content: &str) {
         self.type_text(typed).await;
-        let (work, id) = self.take_text(typed.1).await;
+        self.submit_text(typed.1, content).await;
+    }
+
+    /// Takes the work of the message `text` and submits an extraction that the probe writes itself, the rule `content`
+    /// with the whole message as its quotation, so it shows nothing of what a model extracts. `processed` acknowledges the
+    /// proposal and no stored record: a caller reads the rule back.
+    async fn submit_text(&self, text: &str, content: &str) {
+        let (work, id) = self.take_text(text).await;
         let memory = json!({
             "category": "PROJECT_RULES",
             "content": content,
-            "quote": typed.1,
+            "quote": text,
             "speaker": "user",
             "lifetime": "lasting",
         });
@@ -535,6 +595,11 @@ impl Session<'_> {
         assert!(json!(served).to_string().contains(asked), "{answer}");
         answer
     }
+}
+
+/// The answer to a route's `memory.capture.next` where nothing waits for it, which tells of no other's source.
+fn no_work() -> Value {
+    json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0})
 }
 
 /// The strings of `answer` that hold [`RULE`], the names of its members among them.
