@@ -349,6 +349,18 @@ async fn h349_access_end() {
         found_line(&arm, n, p, "find_after member route=team", &found, median);
     }
     let (bytes, store, rows) = settled(&daemon);
+    if std::env::var("H349_SCAN").is_ok() {
+        // What the files under the data root still hold of the records whose references were retired: a word of their
+        // keys and two of their fields, none of which the reader's own record holds.
+        use super::support::data_files::holding;
+        let needles = ["doc/99", "title99", "team alpha"];
+        let held = holding(root, &needles);
+        let rest = format!(
+            "files_holding: doc/99={:?} title99={:?} team_alpha={:?}",
+            held[0], held[1], held[2]
+        );
+        line(&arm, n, p, "scan_behind_the_access_end", rest);
+    }
     if let Ok(keep) = std::env::var("H349_KEEP") {
         std::fs::copy(root.join(KERNEL_STORE), keep).unwrap();
     }
