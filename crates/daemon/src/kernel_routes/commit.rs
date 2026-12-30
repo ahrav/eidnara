@@ -56,11 +56,13 @@
 //! route that names a principal, on any decision kept for the project, or a route of another harness
 //! than `cli` whose memory is off answers `admission_policy`; an identity reused with different bytes
 //! answers `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a
-//! decision whose text was erased since, because a replay would confirm a guess of that text. Each
-//! refusal writes nothing, and a preview answers the same name its commit would. The refusal of a
-//! route whose memory is off comes ahead of the receipt lookup. On a route of an archived project
-//! every harness, `cli` too, is refused so, but for the operator's orders from `cli`: an erase of a
-//! record or of the project, and an `archive_project`.
+//! decision whose text was erased since, because a replay would confirm a guess of that text; and any
+//! commit but the user's own mark and an erase, while the newest committed window of the session holds a
+//! transient result that no message answers, `unsupported_retention`, whatever it holds. Each refusal
+//! writes nothing, and a preview answers the same name its commit would. That last refusal and the one of
+//! a route whose memory is off come ahead of the receipt lookup. On a route of an archived project
+//! every harness, `cli` too, is refused with `admission_policy`, but for the operator's orders from
+//! `cli`: an erase of a record or of the project, and an `archive_project`.
 //! `admission_policy` also answers a replace and a retirement of a decision the user stated or
 //! approved and, from a route that names a principal, of one kept for the project whose lineage is
 //! not the memory tool's.
@@ -147,6 +149,23 @@ struct CommitRequest {
     /// recorded. Refused for every other operation kind.
     #[serde(default)]
     preview: bool,
+}
+
+impl CommitRequest {
+    /// Whether the model's words can stand in the commit. The user's own mark is a disposition under the source kind
+    /// `user`, and an erase takes words away. Every other commit is a write of the memory tool, a dispute with the path
+    /// that it cites among them, also where a revised memory gives it another source kind.
+    fn is_the_models_own(&self) -> bool {
+        let is_disposition = |operation: &Operation| operation.disposition().is_some();
+        let is_mark = self.source_kind == "user"
+            && !self.operations.is_empty()
+            && self.operations.iter().all(is_disposition);
+        let is_erase = matches!(
+            &*self.operations,
+            [only] if matches!(only.order(), Some((Order::EraseRecord(_) | Order::EraseProject, _)))
+        );
+        !is_mark && !is_erase
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -1611,6 +1630,10 @@ impl HandlerCore {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
+        // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
+        if parsed.is_the_models_own() && self.transient_result_waits(channel).await {
+            return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
+        }
         if parsed.operations.len() > MAX_OPERATIONS {
             return crate::invalid_params_error(format!(
                 "{OPERATION} carries at most {MAX_OPERATIONS} operations"
@@ -1764,6 +1787,7 @@ impl HandlerCore {
             store: self.store(),
             gate: Arc::clone(&self.capture_commit_gate),
             held: Arc::clone(&self.native_capture),
+            routes: Arc::clone(&self.bindings),
         };
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();
