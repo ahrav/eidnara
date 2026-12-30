@@ -1385,6 +1385,14 @@ const RULED_SENTENCES: [&str; 4] = [
     "So mark a tool output as soon as you're done with it rather than hoarding the call for the end of the turn.",
 ];
 
+/// `text` without the line of the day, which two answers tell differently around midnight.
+fn undated(text: &str) -> String {
+    let lines = text
+        .lines()
+        .filter(|line| !line.starts_with("Today's date:"));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 /// Nothing promises the model a summary where none is made, and what a user wrote as guidance stays as written.
 #[tokio::test(flavor = "current_thread")]
 async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_alone() {
@@ -1410,7 +1418,7 @@ async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_
     for preset in ["full", "light"] {
         let folding = guidance(default_test_config(), &format!("folds-{preset}"), preset).await;
         let unset = guidance(native_config(), &format!("unset-{preset}"), preset).await;
-        assert_eq!(folding, unset, "{preset}");
+        assert_eq!(undated(&folding), undated(&unset), "{preset}");
         let alone = guidance(
             with_edits(native_config()),
             &format!("alone-{preset}"),
@@ -1429,8 +1437,9 @@ async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_
         }
         // Sentences are gone, and none is added but the ruled ones: every other one stands in the folding text, in its
         // order. A session whose summary still stands is served the same text, and there a full window releases.
-        let (mut rest, mut ruled) = (folding.as_str(), Vec::new());
-        let sentences = (alone.lines())
+        let (served, standing) = (undated(&alone), undated(&folding));
+        let (mut rest, mut ruled) = (standing.as_str(), Vec::new());
+        let sentences = (served.lines())
             .flat_map(|line| line.split_inclusive(". "))
             .flat_map(|said| said.split_inclusive(".** "));
         for sentence in sentences.map(str::trim).filter(|said| !said.is_empty()) {
