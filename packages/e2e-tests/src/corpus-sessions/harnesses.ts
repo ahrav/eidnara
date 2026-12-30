@@ -6,7 +6,8 @@ import { noteFixtureRoot, removeFixtureRoot } from "../rust-runner/fixture-root.
 import { buildDirectHostFixture, HermeticHostStack } from "../rust-runner/hermetic-host.ts";
 import type { ExpectedRecord } from "../source-corpus/expected.ts";
 import { openCodeMcpConfig } from "./opencode-mix.ts";
-import { corpusProbeExtension, PI_MIX_TOOLS, type PiMixHarness } from "./pi-mix.ts";
+import { PI_MIX_TOOLS, type PiMixHarness } from "./pi-mix.ts";
+import { corpusProbeExtension } from "./pi-probe-extension.ts";
 import { prepareWorkspace } from "./workspace.ts";
 
 const { mkdirSync, mkdtempSync, realpathSync } = process.getBuiltinModule("node:fs");

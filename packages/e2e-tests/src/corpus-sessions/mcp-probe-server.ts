@@ -1,9 +1,10 @@
 /**
  * A stdio MCP server with one tool, `probe`, for the OpenCode corpus mix: `kind: "text"` returns
- * `bytes` ASCII bytes and `kind: "json"` returns a JSON document.
+ * `bytes` ASCII bytes, `kind: "json"` returns a JSON document, and `kind: "reversed"` returns each of `texts` read from its
+ * end, in a block of its own.
  */
 
-export {};
+import { reversed } from "./reversed";
 
 /** One JSON-RPC result body the server answers with. */
 type McpResult = Record<string, unknown>;
@@ -11,7 +12,10 @@ type McpResult = Record<string, unknown>;
 interface Request {
     id?: number;
     method?: string;
-    params?: { protocolVersion?: string; arguments?: { kind?: string; bytes?: number } };
+    params?: {
+        protocolVersion?: string;
+        arguments?: { kind?: string; bytes?: number; texts?: string[] };
+    };
 }
 
 function send(message: unknown): void {
@@ -34,14 +38,19 @@ function answer(request: Request): McpResult | undefined {
                         description: "Return probe output of the requested kind",
                         inputSchema: {
                             type: "object",
-                            properties: { kind: { type: "string" }, bytes: { type: "number" } },
+                            properties: {
+                                kind: { type: "string" },
+                                bytes: { type: "number" },
+                                texts: { type: "array", items: { type: "string" } },
+                            },
                             required: ["kind"],
                         },
                     },
                 ],
             };
         case "tools/call": {
-            const { kind, bytes } = request.params?.arguments ?? {};
+            const { kind, bytes, texts } = request.params?.arguments ?? {};
+            if (kind === "reversed") return { content: reversed(texts) };
             const text =
                 kind === "json"
                     ? JSON.stringify({ status: "ok", items: [1, 2, 3] })

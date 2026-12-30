@@ -212,15 +212,42 @@ product's calls behind it, with their tokens. A task's turn is stopped at its de
 other budgets that a record states the driver enforces the context window alone. The test removes what the driver leaves.
 A comparison of record is run by `eval:compare`, below.
 
+## Transient results
+
+`transient-retention` plants a made-up value in a tool's result, in Pi's own process and in OpenCode, and looks for it in
+all that a session leaves: each file and file name, each cell of each SQLite store, and what a deflated cell inflates to,
+plain, encoded or as a digest (`src/retention-scan.ts`). The scripted model repeats the value in its first answer. The
+session is looked at behind one turn, behind a fold, behind a stop of the daemon and behind its start, with memory
+capture and source capture on. Where the user's file lists the tool in `retention.transient_tools`, or holds a list that
+Eidnara cannot read, which makes every tool transient, the value has to stand in nothing that the daemon or the plugin
+wrote. Where the file lists no tool, the same scan has to find it in the tag rows, the capture queue, the captured
+sources and the summary. What the user said first has to stand there in every session.
+The scan follows the rules of the daemon's own (`crates/daemon/tests/support/data_files.rs`), and its tests hold the cases
+of that one's tests. The further encodings and digests are looked for here alone. `payload-transient-retention` runs the
+listed and the unlisted sessions with search admission installed.
+
+```bash
+TMPDIR=<dir> bun scripts/run-retention-scan.ts [--harness pi|opencode] [--list listed|unreadable|unlisted]
+```
+
+runs the same sessions outside the test runner, those with search admission too where a payload is built, prints each
+place by file, table and column, and exits 1 where a session does not show what it has to: the search for the planted
+words and the summary of a listed session count among that. It runs the plugins as they were last built, so build them
+first with `bun run --cwd ../opencode-plugin build` and `bun run ensure:pi-dist`. It refuses to run without `TMPDIR`,
+with one below `/tmp`, and with one too long for a data root.
+Three finds of the value are printed and fail nothing: in the harness's own transcript, which has to hold it, behind a
+later answer that repeats it, which is kept as any text is and has to be found, and behind a summary that OpenCode makes
+itself.
+
 ## Prerequisites and skipping
 
-Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with four
+Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with five
 exceptions that are gated on the payload variable alone: the payload suites
-(`installed-start`, `payload-fused-search`, `payload-gateway-memory`) and
+(`installed-start`, `payload-fused-search`, `payload-gateway-memory`), `payload-transient-retention` and
 `fixture-production-search`. They skip only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an
 empty value names no payload and skips them as an unset one does). Once it names a directory, a
-missing payload file or a missing Rust prerequisite fails each of the four in `beforeAll`, and a
-missing OpenCode or Pi fails the payload suites.
+missing payload file or a missing Rust prerequisite fails each of the five in `beforeAll`, and a
+missing OpenCode or Pi fails the first four.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
 shared-memory channel the current runtime can start. The plugin reaches the
@@ -348,6 +375,11 @@ Environment:
   through a `gateway` process of the payload's launcher, whose Find must leave
   out a memory of another workspace that the launcher's seeding mode wrote. It
   needs `git` on `PATH`, and a missing payload file, OpenCode, or Pi fails it.
+- The same variable runs `tests/payload-transient-retention.test.ts`, which
+  starts the direct-host fixture on the payload's embedding lane as
+  `fixture-production-search` does. `scripts/run-retention-scan.ts` reads the
+  variable too, and takes `packages/host-linux-x64-gnu` without it where that
+  package is built.
 - The same variable runs `tests/installed-start.test.ts`, the one test in which
   a harness starts its own daemon. It copies the files that the packages
   publish into an install of its own, since a plugin takes the payload from a

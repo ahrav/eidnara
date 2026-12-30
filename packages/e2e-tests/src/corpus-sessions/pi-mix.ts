@@ -41,32 +41,6 @@ function turn(content: unknown[], stopReason: "stop" | "toolUse") {
 }
 
 /**
- * A Pi extension registering `corpus_probe`, the custom tool standing in for an MCP tool (Pi has no
- * MCP client): `kind: "text"` returns `bytes` ASCII bytes and `kind: "json"` a JSON document.
- */
-export function corpusProbeExtension(pi: {
-    registerTool(tool: Record<string, unknown>): void;
-}): void {
-    pi.registerTool({
-        name: "corpus_probe",
-        label: "Corpus probe",
-        description: "Return probe output of the requested kind",
-        parameters: {
-            type: "object",
-            properties: { kind: { type: "string" }, bytes: { type: "number" } },
-            required: ["kind"],
-        },
-        async execute(_id: string, params: { kind?: string; bytes?: number }) {
-            const text =
-                params.kind === "json"
-                    ? JSON.stringify({ status: "ok", items: [1, 2, 3] })
-                    : "x".repeat(Number(params.bytes ?? 10));
-            return { content: [{ type: "text", text }], details: {} };
-        },
-    });
-}
-
-/**
  * The closing turn of a mix. Its pass is the last to offer the session's records, and capture
  * refuses a pass handed off while an earlier pass's job holds the publication slot, so the turn
  * starts once `host` reports capture idle. One idle report is enough because the caller has

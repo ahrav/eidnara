@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. `compare-command` runs no daemon and needs none of these: its harness is a program of its own. The keyed arms run no daemon either: `keyed-arm-opencode` needs the pinned OpenCode on PATH and skips itself without it, and `keyed-arm-pi` needs the pinned Node on PATH and skips itself without it, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
+    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead, and `payload-transient-retention` runs it against the fixture with that payload's embedding lane; the four skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. `compare-command` runs no daemon and needs none of these: its harness is a program of its own. The keyed arms run no daemon either: `keyed-arm-opencode` needs the pinned OpenCode on PATH and skips itself without it, and `keyed-arm-pi` needs the pinned Node on PATH and skips itself without it, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
     "entries": [
         {
             "path": "tests/bedrock-only-opencode.test.ts",
@@ -266,6 +266,15 @@
             ]
         },
         {
+            "path": "tests/payload-transient-retention.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the sessions of transient-retention, listed and unlisted, on the direct-host fixture with search admission installed and the embedding lane of the payload that EIDNARA_E2E_PAYLOAD_DIR names: the planted value stands in no search projection of a listed session, and the control's projections hold it; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, a Rust prerequisite, OpenCode, or Pi is missing",
+            "contract_refs": [
+                "R6",
+                "KTD8"
+            ]
+        },
+        {
             "path": "tests/pi-capture-emptied-project-file.test.ts",
             "tier": "pi-rust",
             "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message and the answer are queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
@@ -490,6 +499,15 @@
             "rationale": "what the plugin takes from the pinned OpenCode of the credential of its calls (#1973): its own answer to `config/providers`, unedited, has OpenAI stated as not moved with the key of the environment alone, and as well with a stored key, a ChatGPT login, such a login beneath a configured key, or a configured header with a credential beside it",
             "contract_refs": [
                 "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/transient-retention.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a tool's result and the model's first answer to it, in Pi's own process and in OpenCode with memory capture and source capture on: behind a turn, a fold, a stop and a start of the daemon the planted value stands in no file, file name or SQLite cell that the daemon or a plugin wrote where the tool is listed as transient or Eidnara cannot read the list, plain, inflated, encoded or as a digest, and in the tag rows, the capture queue, the captured sources and the summary where it is unlisted; the plugin's search answers its words in the control alone",
+            "contract_refs": [
+                "R6",
+                "KTD8"
             ]
         },
         {
