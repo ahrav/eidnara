@@ -779,6 +779,8 @@ impl HandlerCore {
                 }
                 NextStep::Done(answer) => {
                     let looked = work.look_at_left(&guard.key, &session);
+                    #[cfg(test)]
+                    step_for_test(&state, "looked");
                     let mut state = state.lock().expect("native capture leases mutex");
                     // It can have gone away while the store was asked.
                     if !wanted.load(Ordering::Acquire) {

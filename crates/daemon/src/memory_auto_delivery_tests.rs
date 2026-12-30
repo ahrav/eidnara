@@ -3534,9 +3534,14 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
     let asked_before = format!("- {asked}\n{LISTED_ALONE}");
     let in_bold = format!("- **{TUESDAY}** Can you update the calendar?");
     let paragraph_behind = format!(
-        "{}\n\nCan you update the calendar?",
+        "{}\n\ncan you update the calendar?",
         LISTED_ALONE.trim_end_matches('.')
     );
+    let line_behind = format!(
+        "{}\nCan you update the calendar?",
+        LISTED_ALONE.trim_end_matches('.')
+    );
+    let plain_line = &line_behind[2..];
     let at_five = format!("- {AT_FIVE} Can you update the calendar?");
     let unspaced = format!("- {}\u{3002}OK\u{ff1f}", TUESDAY.trim_end_matches('.'));
     for (id, text) in [
@@ -3551,6 +3556,8 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
         ("m2", &in_bold),
         ("m2", &unspaced),
         ("m2", &paragraph_behind),
+        ("m2", &line_behind),
+        ("m2", plain_line),
         ("m2", &at_five),
         (&fragment, TUESDAY),
     ] {
@@ -3969,17 +3976,22 @@ async fn a_caller_that_leaves_during_the_look_takes_no_correction_along() {
     let npm = "Use npm for installs in this repository.";
     correct(&handler, "m2", npm, (npm, &[PNPM])).await;
     correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
-    let kernel = handler.kernel.kernel_store().unwrap();
-    let held = Arc::new(std::sync::Barrier::new(2));
-    let holder = {
-        let held = Arc::clone(&held);
-        std::thread::spawn(move || kernel.hold_readers_for_test(&held, Duration::from_secs(2)))
-    };
-    held.wait();
+    let (mut stops, [go_on]) = stop_at(&handler, ["looked"]);
     let call = end_of_drain(&handler, 32, "says", json!({}));
-    let left = tokio::time::timeout(Duration::from_millis(200), call).await;
-    assert!(left.is_err(), "the caller left ahead of the answer");
-    holder.join().unwrap();
+    let reached = within(async {
+        tokio::select! {
+            answer = call => panic!("the caller left ahead of the answer: {answer}"),
+            step = stops.recv() => step,
+        }
+    });
+    assert_eq!(reached.await, Some("looked"));
+    drop(go_on);
+    within(async {
+        while handler.native_capture.lock().unwrap().reserved_for_test() > 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
     let both = [json!([pnpm]), json!([thursday])];
     assert_eq!(corrected(&handler, 32, "says").await, both);
 }
@@ -4059,18 +4071,21 @@ async fn a_rule_left_standing_waits_for_an_answer_that_looked_at_it() {
     let yarn = "Use yarn for installs in this repository.";
     correct(&handler, "m5", yarn, (yarn, &[npm])).await;
     let kernel = handler.kernel.kernel_store().unwrap();
-    let held = Arc::new(std::sync::Barrier::new(2));
-    let holder = {
-        let held = Arc::clone(&held);
-        std::thread::spawn(move || kernel.hold_readers_for_test(&held, Duration::from_secs(4)))
-    };
-    held.wait();
+    let (held, is_held) = std::sync::mpsc::channel();
+    let (release, is_released) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        kernel.with_readers_held_for_test(|| {
+            held.send(()).unwrap();
+            assert!(
+                is_released.recv().is_err(),
+                "held until the answer is there"
+            );
+        });
+    });
+    is_held.recv().unwrap();
     let told = corrected(&handler, 32, "says").await;
     assert_eq!(told, [json!([npm_id]), Value::Null]);
-    assert!(
-        !holder.is_finished(),
-        "the readers were held through the answer"
-    );
+    drop(release);
     holder.join().unwrap();
     let told = corrected(&handler, 32, "says").await;
     assert_eq!(told, [Value::Null, json!([thursday])]);

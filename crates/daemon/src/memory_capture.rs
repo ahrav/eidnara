@@ -1781,9 +1781,10 @@ fn dropped_links(
 
 /// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
 /// next word that ends one says whether the sentence asks: a word that closes on a terminator, with any marks behind that.
-/// A dot in a version, a name or an abbreviation that [`is_abbreviation`] knows ends none, but behind a dotted abbreviation a capital letter opens a new
-/// sentence, so the proper noun of "5 p.m. Tuesday?" is read as one. A line feed is white space unless a blank line or a
-/// list item follows it. An ellipsis reads as an end, and so does a dot that ends a word of code.
+/// A dot in a version, a name or an abbreviation that [`is_abbreviation`] knows ends none, but behind a dotted
+/// abbreviation a capital letter opens a new sentence, so the proper noun of "5 p.m. Tuesday?" is read as one. A line feed
+/// ends a sentence where the next line is blank, is a list item or opens with a capital letter; ahead of another line it
+/// wraps one in its middle. An ellipsis reads as an end, and so does a dot that ends a word of code.
 fn states_on(text: &str, quote: &str) -> bool {
     let is_mark = |ch: char| !ch.is_alphanumeric() && !is_terminator(ch);
     let parts = |ch: char| ch.is_whitespace() || (!ch.is_ascii() && is_terminator(ch));
@@ -1793,13 +1794,15 @@ fn states_on(text: &str, quote: &str) -> bool {
         word.trim_end_matches(is_mark).ends_with(is_terminator)
             && (asks(word) || (is_new && is_dotted) || !is_abbreviation(word, behind))
     };
-    let opens_block = |line: &str| line.trim().is_empty() || is_list_item(line);
+    let opens = |line: &str| {
+        let line = line.trim_start();
+        line.is_empty() || is_list_item(line) || line.starts_with(char::is_uppercase)
+    };
     let last = quote.split_whitespace().next_back().unwrap_or_default();
     let asks_on = |(at, _): (usize, &str)| {
         let behind = &text[at + quote.len()..];
-        let is_end = |&(at, _): &(usize, &str)| {
-            opens_block(behind[at + 1..].lines().next().unwrap_or_default())
-        };
+        let is_end =
+            |&(at, _): &(usize, &str)| opens(behind[at + 1..].lines().next().unwrap_or_default());
         let end = behind.match_indices('\n').take(1024).find(is_end);
         let behind = &behind[..end.map_or(behind.len(), |(at, _)| at)];
         let mut read = 0;
