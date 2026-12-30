@@ -3553,7 +3553,8 @@ struct LiveHistorySummarizerSession {
     wrapup_generation: Option<u64>,
     /// Cancelled by the pass that retires the snapshot of `wrapup_generation`. The run then ends.
     retired: CancellationToken,
-    /// Set by the first request at a full window that waits for this run. No later one waits for it again.
+    /// Set by the first Emergency95 pass that waits for this run, be it one that meets the run alive or the one that starts
+    /// it with time left. No later pass waits for it at that place.
     waited_for: bool,
 }
 
@@ -3927,6 +3928,8 @@ struct PassSummarizerInputs<'a> {
 struct TransformedPass {
     result: TransformWithProjection,
     emergency_pre_floor: Option<u64>,
+    /// The publication floor in the state that the first transform was handed, so none newer than what it rendered.
+    floor_ahead_of_transform: Option<u64>,
     trigger_timings: HistorySummarizerTriggerTimings,
     /// The response already carries its native messages, encoded beside the summarizer step.
     native_attached: bool,
@@ -6781,8 +6784,8 @@ impl HandlerCore {
             timings,
         };
         // Ahead of the load: a run that ends behind this look can have been under way in the state that is loaded. The
-        // run of a wrapup was told of its end when this pass began, so an emergency pass waits for no more than that end
-        // and can then begin one of its own.
+        // run of a wrapup was told of its end when this pass began, so the first emergency pass that meets it waits for no
+        // more than that end and can then begin one of its own. A later one waits for neither while that run lives.
         let live_run = self
             .live_history_summarizer_run(&parsed.session_id)
             .map(|run| (run, self.end_retired_wrapup_run(&parsed.session_id)));
@@ -11209,10 +11212,17 @@ impl HandlerCore {
         } = carry;
         let wait_deadline = tokio::time::Instant::now() + history_summarizer::EMERGENCY_WAIT_BUDGET;
         let session_id = &env.parsed.session_id;
+        let has_had_its_wait = match &action {
+            PreparedHistorySummarizerAction::Busy { token, .. } => {
+                // The run can have stored its summary behind the transform and still be alive, so a settle without a rerun
+                // compares with the floor from ahead of it.
+                pass.emergency_pre_floor = pass.floor_ahead_of_transform;
+                self.mark_history_summarizer_run_waited_for(session_id, token)
+            }
+            _ => false,
+        };
         let action = match action {
-            PreparedHistorySummarizerAction::Busy {
-                diagnostics, token, ..
-            } if self.mark_history_summarizer_run_waited_for(session_id, &token) => {
+            PreparedHistorySummarizerAction::Busy { diagnostics, .. } if has_had_its_wait => {
                 PreparedHistorySummarizerAction::Complete(diagnostics)
             }
             PreparedHistorySummarizerAction::Busy {
@@ -11817,6 +11827,10 @@ impl HandlerCore {
             derived,
             lineage_root,
         } = start;
+        let floor_ahead_of_transform = pass_load
+            .as_ref()
+            .ok()
+            .and_then(|meta| meta.publication_floor_ordinal);
         let result = self
             .run_transform(env, PassState::from(&pass_load), derived.as_ref(), None)
             .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
@@ -11864,6 +11878,7 @@ impl HandlerCore {
         Ok(TransformedPass {
             result,
             emergency_pre_floor,
+            floor_ahead_of_transform,
             trigger_timings: HistorySummarizerTriggerTimings::default(),
             native_attached: false,
         })
@@ -11924,9 +11939,11 @@ impl HandlerCore {
         // Emergency passes return the freshest fold obtainable during the request.
         // An active run can publish after this request transforms.
         // A final check catches publications that occur after the earlier fallback paths.
-        // A PUBLISH is the only event that advances the publication floor; abandon also bumps the row version.
+        // Once a floor stands, a PUBLISH is the only event that advances it; abandon also bumps the row version.
         // Row advancement alone would rerun spuriously after a failed inline drive because abandon also bumps the row version.
         // The handler reruns once when the publication floor differs from the value observed by this request's transform.
+        // A pass that met a live run compares with the floor from ahead of its transform. Where the transform itself set a
+        // missing floor, or has rendered the new fold already, that costs one more transform.
         // The retry returns the published fold rather than pre-fold bytes.
         if !parsed.is_subagent && pass.result.scheduler_pass == scheduler::PassDecision::Emergency95
         {
@@ -27338,6 +27355,8 @@ mod tests {
         purge_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
         /// `purge_session` waits on `notify` while `block_purge` is set, after recording the purge.
         block_purge: std::sync::atomic::AtomicBool,
+        /// `close` waits on `notify` while `block_close` is set, so a run that has stored its summary stays alive.
+        block_close: std::sync::atomic::AtomicBool,
         await_timeouts: Mutex<Vec<Duration>>,
         on_await_output: Mutex<Option<Box<dyn FnOnce() + Send>>>,
         /// Whether a start is sent once more behind an end that nobody knows, where the gate lets it, as the real producer does.
@@ -27724,6 +27743,9 @@ mod tests {
         }
 
         async fn close(&mut self) -> Result<(), HistorySummarizerProducerError> {
+            while self.state.block_close.load(Ordering::SeqCst) {
+                self.state.notify.notified().await;
+            }
             Ok(())
         }
 
@@ -55742,12 +55764,13 @@ mod tests {
         );
     }
 
-    /// A session at a full window whose summary runs the test's producer holds. `events` tells in order which request came
-    /// to the wait for a live run and how each one was answered.
+    /// A session whose requests reach the Emergency95 pass while the test's producer holds its summary runs. `events` tells in
+    /// order which request came to the wait for a live run and how each one was answered.
     struct FullWindow {
         session: &'static str,
         producer: Arc<ProducerState>,
         handler: Handler,
+        store: Arc<MemoryStore>,
         events: Arc<Mutex<Vec<String>>>,
         _dir: tempfile::TempDir,
     }
@@ -55761,7 +55784,7 @@ mod tests {
         fn with_held_runs(session: &'static str) -> Self {
             let producer = Arc::new(ProducerState::default());
             producer.block_output.store(true, Ordering::SeqCst);
-            let (handler, _store, dir, project) =
+            let (handler, store, dir, project) =
                 handler_with_store(Arc::clone(&producer), default_test_config());
             handler.bind_route(
                 test_route(Self::CHANNEL),
@@ -55771,26 +55794,33 @@ mod tests {
                 session,
                 producer,
                 handler,
+                store,
                 events: Arc::default(),
                 _dir: dir,
             }
         }
 
+        fn body(&self, used: u64) -> Value {
+            let mut request = request_with_usage(big_messages(), used, 50_000);
+            request["session_id"] = json!(self.session);
+            request
+        }
+
+        /// The paused clock moves only while a request is held, since a unit at work keeps it still.
         async fn request(&self, name: &'static str, used: u64) -> Value {
             let events = Arc::clone(&self.events);
             transform::install_transform_attempt_hook(
                 &format!("emergency_wait:{}", self.session),
                 move || events.lock().unwrap().push(format!("{name} waits")),
             );
-            let mut request = request_with_usage(big_messages(), used, 50_000);
-            request["session_id"] = json!(self.session);
+            let request = self.body(used);
+            let sent_at = tokio::time::Instant::now();
             let answer =
                 call_transform_request_on_channel(&self.handler, Self::CHANNEL, request).await;
-            let how = if answer["timings"]["emergency_wait"] == json!(0.0) {
-                "at once"
-            } else {
-                "behind a wait"
-            };
+            let is_held = tokio::time::Instant::now() > sent_at;
+            let reports_no_wait = answer["timings"]["emergency_wait"] == json!(0.0);
+            assert_eq!(reports_no_wait, !is_held, "{name}: {answer}");
+            let how = if is_held { "behind a wait" } else { "at once" };
             let event = format!("{name} is answered {how}");
             self.events.lock().unwrap().push(event);
             answer
@@ -55803,15 +55833,41 @@ mod tests {
             wait_for_count(&self.producer.starts, nth).await;
         }
 
+        /// How many times a transform of the session ran.
+        async fn transforms(&self) -> usize {
+            let request = json!({ "method": "session.status", "session_id": self.session });
+            let status = self
+                .handler
+                .handle_session_status_value(test_route(Self::CHANNEL), &request);
+            let history = tool_body(status.await)["pass_trace"]["scheduler_history"].clone();
+            history.as_array().unwrap().len()
+        }
+
         fn take_events(&self) -> Vec<String> {
             std::mem::take(&mut *self.events.lock().unwrap())
         }
 
         async fn comes_to(&self, event: &str) {
+            let events = || self.events.lock().unwrap();
+            Self::until(event, || events().iter().any(|e| e == event)).await;
+        }
+
+        async fn until(what: &str, has_come: impl Fn() -> bool) {
             let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
-            while !self.events.lock().unwrap().iter().any(|e| e == event) {
-                assert!(std::time::Instant::now() < deadline, "never: {event}");
+            while !has_come() {
+                assert!(std::time::Instant::now() < deadline, "never: {what}");
                 tokio::task::yield_now().await;
+            }
+        }
+
+        /// The place of the session's one live run, which no producer runs.
+        fn claim(&self) -> SessionSetGuard {
+            match self
+                .handler
+                .try_claim_live_history_summarizer_session(self.session, None)
+            {
+                LiveHistorySummarizerSessionClaim::Acquired(guard) => guard,
+                LiveHistorySummarizerSessionClaim::Busy(..) => panic!("a run is alive"),
             }
         }
 
@@ -55822,7 +55878,9 @@ mod tests {
                 .expect("the run is held");
             self.producer.block_output.store(false, Ordering::SeqCst);
             self.producer.notify.notify_waiters();
-            ended.await;
+            tokio::time::timeout(TEST_WAIT_BUDGET, ended)
+                .await
+                .unwrap_or_else(|_| panic!("the run of {} never ended", self.session));
             self.producer.block_output.store(true, Ordering::SeqCst);
         }
     }
@@ -55837,11 +55895,16 @@ mod tests {
             .request("still below", FullWindow::BELOW_THE_WALL)
             .await;
         assert_eq!(met["history_summarizer"]["no_fire"], "busy", "{met}");
+        let mut sent = Vec::new();
         for name in ["first", "second", "third"] {
             let answer = window.request(name, FullWindow::AT_THE_WALL).await;
             assert_eq!(answer["history_summarizer"]["no_fire"], "busy", "{answer}");
             assert!(!m0_text(&answer).contains("autonomous summary"));
+            sent.push(answer["messages"].clone());
         }
+        // The first waited in vain, and those that did not wait are sent as it was.
+        assert!(!sent[0].as_array().unwrap().is_empty());
+        assert!(sent[1] == sent[0] && sent[2] == sent[0], "{sent:?}");
         assert_eq!(
             window.take_events(),
             [
@@ -55858,6 +55921,40 @@ mod tests {
         window.end_the_run().await;
         let later = window.request("later", FullWindow::AT_THE_WALL).await;
         assert!(m0_text(&later).contains("autonomous summary"), "{later}");
+    }
+
+    /// Rejects a request that waits in vain, or does not wait, and misses the summary that the run stores behind the
+    /// request's transform while the run is still alive.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn an_emergency_pass_takes_the_summary_that_a_live_run_stored_behind_its_transform() {
+        for (session, waits) in [("ses-stored-waits", true), ("ses-stored-at-once", false)] {
+            let window = FullWindow::with_held_runs(session);
+            window.begin_below_the_wall(1).await;
+            if !waits {
+                window.request("earlier", FullWindow::AT_THE_WALL).await;
+            }
+            window.take_events();
+            window.producer.block_close.store(true, Ordering::SeqCst);
+            let (producer, store) = (Arc::clone(&window.producer), Arc::clone(&window.store));
+            *window.handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+                producer.block_output.store(false, Ordering::SeqCst);
+                producer.notify.notify_waiters();
+                let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+                while store.load_history_segments(session).unwrap().is_empty() {
+                    assert!(std::time::Instant::now() < deadline, "no summary is stored");
+                    std::thread::sleep(TEST_WAIT_POLL);
+                }
+            }));
+            let answer = window.request("it", FullWindow::AT_THE_WALL).await;
+            let events = window.take_events();
+            assert_eq!(
+                events.contains(&"it waits".to_string()),
+                waits,
+                "{events:?}"
+            );
+            assert_eq!(answer["history_summarizer"]["no_fire"], "busy", "{answer}");
+            assert!(m0_text(&answer).contains("autonomous summary"), "{answer}");
+        }
     }
 
     /// Rejects a mark that is set behind the wait: a request that is dropped in its wait has had the run's one wait.
@@ -55887,14 +55984,17 @@ mod tests {
         }
     }
 
-    /// Rejects a mark that outlives its run, and one that is kept for the session.
+    /// Rejects a mark that outlives its run, and one that is kept for the session. Rejects a request that does not wait and
+    /// transforms twice though no summary was stored since the last one.
     #[tokio::test(flavor = "current_thread", start_paused = true)]
     async fn an_emergency_pass_waits_once_again_for_a_new_run() {
         let window = FullWindow::with_held_runs("ses-one-wait-each-run");
         for run in 1..=2 {
             window.begin_below_the_wall(run).await;
             window.request("first", FullWindow::AT_THE_WALL).await;
+            let transforms = window.transforms().await;
             window.request("second", FullWindow::AT_THE_WALL).await;
+            assert_eq!(window.transforms().await, transforms + 1, "run {run}");
             assert_eq!(
                 window.take_events(),
                 [
@@ -55920,14 +56020,17 @@ mod tests {
         ] {
             let window = FullWindow::with_held_runs(session);
             window.begin_below_the_wall(1).await;
-            let first = window.request("first", FullWindow::AT_THE_WALL);
-            let (first, ()) = tokio::join!(first, async {
-                window.comes_to("first waits").await;
-                window.end_the_run().await;
-                if !time_is_left {
-                    tokio::time::advance(history_summarizer::EMERGENCY_WAIT_BUDGET).await;
-                }
-            });
+            let mut first = Box::pin(window.request("first", FullWindow::AT_THE_WALL));
+            tokio::select! {
+                answer = &mut first => panic!("{answer}"),
+                () = window.comes_to("first waits") => {}
+            }
+            // The request stands still until the time that it finds is settled.
+            window.end_the_run().await;
+            if !time_is_left {
+                tokio::time::advance(history_summarizer::EMERGENCY_WAIT_BUDGET).await;
+            }
+            let first = first.await;
             assert!(m0_text(&first).contains("autonomous summary"), "{first}");
             assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
             let saw_it_start = first["history_summarizer"]["started"] == true;
@@ -55957,20 +56060,37 @@ mod tests {
         );
     }
 
-    /// Rejects a mark by the session's id alone, which a request that met the run before this one puts on this one.
-    #[test]
-    fn a_wait_for_a_history_summarizer_run_that_has_ended_marks_no_newer_one() {
-        let handler = Handler::new();
-        let claim = || match handler.try_claim_live_history_summarizer_session("ses", None) {
-            LiveHistorySummarizerSessionClaim::Acquired(guard) => guard,
-            LiveHistorySummarizerSessionClaim::Busy(..) => panic!("no run is alive"),
-        };
-        let waited_before = |run| handler.mark_history_summarizer_run_waited_for("ses", run);
-        let ended = Arc::clone(&claim().token);
-        let newer = claim();
-        assert!(!waited_before(&ended));
-        assert!(!waited_before(&newer.token));
-        assert!(waited_before(&newer.token));
+    /// Rejects a mark by the session's id alone: a request that met a run which has ended by its wait marks no newer one.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn an_emergency_pass_that_met_an_ended_run_takes_no_wait_from_the_newer_one() {
+        let window = FullWindow::with_held_runs("ses-newer-run");
+        let older = window.claim();
+        let runner = blocking_unit_tests::JoinedUnitRunner::default();
+        let body = window.body(FullWindow::AT_THE_WALL);
+        let mut stale = Box::pin(window.handler.handle_transform_with_runner(
+            test_route(FullWindow::CHANNEL),
+            window.handler.test_client_prepare_request(body),
+            &runner,
+        ));
+        // The first unit has met the older run, and the request has yet to read what the unit brings: the count is looked at
+        // ahead of each poll of the request.
+        let unit_ends = || runner.completed.load(Ordering::SeqCst) == 1;
+        tokio::select! {
+            biased;
+            () = FullWindow::until("the first unit ends", unit_ends) => {}
+            _ = &mut stale => panic!("the request met no run"),
+        }
+        drop(older);
+        let newer = window.claim();
+        stale.await;
+        // The run that ended is taken by a rerun, as one that ends inside the wait is: first unit, rerun, settle.
+        assert_eq!(runner.completed.load(Ordering::SeqCst), 3);
+        window.request("next", FullWindow::AT_THE_WALL).await;
+        assert_eq!(
+            window.take_events(),
+            ["next waits", "next is answered behind a wait"]
+        );
+        drop(newer);
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -56605,7 +56725,10 @@ mod tests {
             LiveHistorySummarizerSessionClaim::Acquired(_) => {
                 panic!("a second claim must observe the existing live session")
             }
-            LiveHistorySummarizerSessionClaim::Busy(_, completion) => completion,
+            LiveHistorySummarizerSessionClaim::Busy(token, completion) => {
+                assert!(Arc::ptr_eq(&token, &guard.token));
+                completion
+            }
         };
 
         drop(guard);
@@ -57478,7 +57601,7 @@ mod tests {
         );
     }
 
-    /// An emergency pass waits for that end, and its own run is stored within the same request.
+    /// The first emergency pass that meets the run waits for that end, and its own run is stored within the same request.
     #[tokio::test(flavor = "current_thread")]
     async fn an_emergency_pass_takes_the_place_of_a_wrapup_s_run_within_its_request() {
         let producer = Arc::new(ProducerState::default());
