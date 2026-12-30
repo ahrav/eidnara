@@ -551,15 +551,19 @@ describe("substituteConfigVariables", () => {
                 expect(substituteConfigVariables({ text: `${text}` }).text).toBe(`${read}`);
         });
 
-        // Rejects a reader of places that takes the braces of the first token for the object's own.
+        // Rejects a reader of places that takes the braces of the first token for the object's own, and one that reads past the
+        // braces of the first such token alone.
         it("records the place of a token behind one outside a string whose path holds an {env:}", () => {
             process.env.EIDNARA_FLAG_DIR = tmpDir;
             writeFileSync(join(tmpDir, "flag"), "false");
-            const text = '{"a":{file:{env:EIDNARA_FLAG_DIR}/flag},"b":["{file:./missing}"]}';
+            const flag = "{file:{env:EIDNARA_FLAG_DIR}/flag}";
             const configPath = join(tmpDir, "eidnara.jsonc");
-            expect(substituteConfigVariables({ text, configPath }).failures).toEqual([
-                { message: expect.stringContaining("not found"), path: ["b", 0] },
-            ]);
+            for (const ahead of [`"a":${flag}`, `"a":${flag},"c":${flag}`]) {
+                const text = `{${ahead},"b":["{file:./missing}"]}`;
+                expect(substituteConfigVariables({ text, configPath }).failures).toEqual([
+                    { message: expect.stringContaining("not found"), path: ["b", 0] },
+                ]);
+            }
         });
 
         it("records the array index for a token inside an array element", () => {
