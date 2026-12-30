@@ -208,7 +208,9 @@ manifest and a record for each harness, age and means in the form of `docs/evalu
 the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
 each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
 Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent and the
-product's calls behind it, with their tokens. A task's turn is stopped at its deadline and recorded as censored. Of the
+product's calls behind it, with their tokens. It names each arm's directory under `arms/` as `place` too: a harness prints
+its working directory into its requests, so that directory's name states neither the arm's age nor its means.
+A task's turn is stopped at its deadline and recorded as censored. Of the
 other budgets that a record states the driver enforces the context window alone. The test removes what the driver leaves.
 A comparison of record is run by `eval:compare`, below.
 

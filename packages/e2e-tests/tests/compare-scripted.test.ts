@@ -40,6 +40,7 @@ import { join } from "node:path";
 import {
     type Age,
     type ArmReport,
+    armPlace,
     type Comparison,
     compare,
     type GivenInputs,
@@ -325,6 +326,8 @@ interface Asked {
     maxTokens: unknown;
     /** The texts of the request's user messages. */
     typed: string[];
+    /** Each path of the run's directory that the request holds, from that directory on. */
+    paths: string[];
     usage?: Record<string, number>;
 }
 
@@ -402,6 +405,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                             role === "user" && typeof text === "string" ? [text] : [],
                         ),
                     ),
+                    paths: JSON.stringify(command.input)
+                        .split(dir)
+                        .slice(1)
+                        .map((behind) => /^[\w./-]*/.exec(behind)?.[0] ?? ""),
                 };
                 asked.push(call);
                 if (alive === 0) alive = processesIn(dir).length;
@@ -454,7 +461,8 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             files: readdirSync(records).sort(),
             alive,
             left,
-            project: (means, age) => projects.get(`0-${age}-${means}`) ?? [],
+            project: (means, age) =>
+                projects.get(armPlace(0, `${HARNESS.name}-${age}-${means}`)) ?? [],
             record(means, age) {
                 const [head, ...rows] = readJsonl(join(records, fileOf(means, age)));
                 return { head: head as RecordHead, rows: rows as RecordRow[] };
@@ -592,6 +600,22 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         // The two ages are two cells: they hold another project.
         const [fresh, aged] = AGES.map((age) => main.record("none", age).head.fixed);
         expect(fresh?.evidence.digest).not.toBe(aged?.evidence.digest);
+    });
+
+    it("tells the model in no request which age or which means its arm lives", () => {
+        // Between them the two runs hold each means on both projects, whose files are equal.
+        for (const { asked, reports, scores } of [main, off]) {
+            const paths = new Set(asked.flatMap(({ paths }) => paths));
+            expect(
+                [...paths].filter((path) => /fresh|aged|none|keyed|eidnara|off/.test(path)),
+            ).toEqual([]);
+            // The harness alone is asked the same on both projects: a place that is longer on one costs it tokens.
+            const [fresh, aged] = AGES.map((age) => scores("none", age).tokens.tokens_in);
+            expect(fresh).toBe(aged);
+            // A harness prints its working directory, so the words were looked for in each arm's place, which
+            // `work.json` names beside the arm.
+            for (const { place } of reports) expect(paths).toContain(`/arms/${place}/work`);
+        }
     });
 
     it("says in each record's head what its arm lived", () => {
@@ -862,9 +886,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         for (const { events } of waited.slice(0, 6))
             expect(events).toEqual(["behind", "caught up", "pause", "behind", "caught up"]);
         // By each wait the daemon's capture had taken more than by the one ahead of it.
-        const [fresh, aged] = AGES.map((age) =>
-            waited.filter(({ root: of }) => of === join(root, `index/arms/0-${age}-eidnara/work`)),
-        );
+        const [fresh, aged] = AGES.map((age) => {
+            const place = armPlace(0, `${HARNESS.name}-${age}-eidnara`);
+            return waited.filter(({ root: of }) => of === join(root, "index/arms", place, "work"));
+        });
         expect([fresh?.length, aged?.length]).toEqual([4, 3]);
         for (const of of [fresh, aged]) {
             const taken = [0, ...(of ?? []).map(({ taken }) => taken)];
