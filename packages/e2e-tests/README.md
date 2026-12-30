@@ -260,7 +260,9 @@ into a fresh directory beside its prefix, is checked there, and is renamed to
 the prefix when the cache has none. A later run uses the prefix while it is
 private and every file the closure pins from it matches its pin; any other
 prefix stops the run with the path to delete. A different binary skips these
-files, and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
+files, but for the tests of `compare-scripted` that score laid-out stages and
+need the Rust-mode prerequisites alone, and `EIDNARA_E2E_REQUIRE_PI=1` turns that
+skip into a failure.
 
 ## Commands
 
