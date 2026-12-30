@@ -1721,9 +1721,6 @@ name, or none, that they were captured under. A name that cannot be read turns E
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
 under none, is not captured under another while what was captured of it is kept. A session that Eidnara served under
 one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In OpenCode
-two cases differ: a session in a folder below a checkout's root that only a note of its own, or only a message captured
-under the earlier name, kept with that folder goes on under the checkout's root under the new name, and does not find
-that note. In OpenCode
 set it before you delete the session, since OpenCode sends a deletion that was refused one more time and then gives it
 up. A session of an earlier release is kept apart only from the first message on that is sent under a name.
 
