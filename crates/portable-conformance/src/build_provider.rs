@@ -135,6 +135,9 @@ pub struct BuildProvider {
     identity: String,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
+    /// Whether each answer line of a gateway is read as a client of the contract reads it; see
+    /// [`BuildProvider::read_as_a_client`].
+    as_a_client: bool,
     scratch: Scratch,
     /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
     running: bool,
@@ -412,6 +415,7 @@ impl BuildProvider {
             data_root,
             identity,
             direct: false,
+            as_a_client: false,
             scratch,
             running: false,
             ready: false,
@@ -421,6 +425,15 @@ impl BuildProvider {
             stated: HashSet::new(),
             store: Store::default(),
         }
+    }
+
+    /// From here on the provider reads each answer line of the build's gateways as a client of the contract reads it,
+    /// by the contract crate's decoder alone: a member that this crate's release does not define is passed over, as the
+    /// contract's section Evolution has a client do. Without it the provider holds a line to what its decoding keeps,
+    /// which is right for the build of this crate's own release and fails every case on a later build of the same
+    /// version that sends a member more.
+    pub fn read_as_a_client(&mut self) {
+        self.as_a_client = true;
     }
 
     /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
@@ -671,9 +684,16 @@ impl BuildProvider {
             let gateway = Gateway::start(&mut self.command(&args))?;
             self.store.gateways.insert(name.to_owned(), gateway);
         }
+        let as_a_client = self.as_a_client;
         let gateway = self.store.gateways.get_mut(name).expect("started");
         let answer = (gateway.answer(line, wait)).and_then(|answer| {
-            let read = |line| decoded(line, "the gateway's").map_err(ProviderError);
+            let read = |line| {
+                if as_a_client {
+                    decode_answer(line).ok_or_else(|| error("the gateway's answer does not decode"))
+                } else {
+                    decoded(line, "the gateway's").map_err(ProviderError)
+                }
+            };
             answer.as_deref().map(read).transpose()
         });
         if answer.is_err() {
