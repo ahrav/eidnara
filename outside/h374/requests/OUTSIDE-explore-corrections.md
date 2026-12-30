@@ -36,8 +36,8 @@ them that I would write otherwise now, each with what stands in its place.
    the branch's own test: probe 1.23 of `crates/daemon/tests/portable_isolation/captured.rs` asserts that a statement
    captured through a host "names the scope `principal` and `alice` as its author and as the one it applies to, and
    the contract serves such a record to her bindings alone". The scope is the ticket's intent.
-6. The result table: parts 1 to 3 are titled "of 3"; there are four parts. Rows 57 to 59 were appended to part 2 two
-   minutes behind the lead's answer to it and stand again in part 4, with row 60. Row 61 is the request
+6. The result table: parts 1 to 3 are titled "of 3" and part 4 "of 4"; there are five parts. Rows 57 to 59 were appended to part 2 two
+   minutes behind the lead's answer to it and stand again in part 4, with row 60. Rows 61 to 68 are part 5; row 61 is also the request
    `OUTSIDE-explore-hook-older-release`.
 7. `OUTSIDE-explore-hook-select`, limits: "whose Find and Read I take to be the tip's (its branch changes 10 lines of
    `find.rs`)". Read now: the branch changes comments and one word of visibility in `find.rs` and nothing in
