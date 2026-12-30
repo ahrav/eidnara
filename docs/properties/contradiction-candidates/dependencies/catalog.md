@@ -1017,7 +1017,7 @@ omitted allowlist; a call with `agent: "context-researcher"`; a pi
 registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
 Read `types.ts:6-44`, `tools.ts:50-60`, `:116-157`, `:171-173`,
-`packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
+`packages/opencode-plugin/src/plugin/tool-registry.ts:62`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
 `packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,
