@@ -207,7 +207,7 @@ impl<D: Daemon> Sending<'_, D> {
         let operation = json!({"op": "insert_decision", "spec": spec});
         let written = written(&new.object_id, new.revision);
         let object_id = Some(&*new.object_id);
-        let said = self.commit(operation, SOURCE_KIND, object_id, None, written);
+        let said = self.commit(operation, SOURCE_KIND, object_id, false, written);
         said.await?.ok()
     }
 
@@ -255,13 +255,7 @@ impl<D: Daemon> Sending<'_, D> {
     async fn earlier(&self, change: Change<'_>) -> Option<Option<WriteBody>> {
         match self.commit_change(change, None).await? {
             Ok(answer) => Some(Some(answer)),
-            Err(reason) => match &*reason {
-                "invalid:not_found"
-                | "conflict:known_as_of_advanced"
-                | "conflict:superseded"
-                | "conflict:retracted" => Some(None),
-                _ => None,
-            },
+            Err(reason) => (reason == "invalid:not_found").then_some(None),
         }
     }
 
@@ -275,12 +269,12 @@ impl<D: Daemon> Sending<'_, D> {
         change: Change<'_>,
         head: Option<(&str, &Provenance)>,
     ) -> Option<Result<WriteBody, String>> {
-        let probed = head.is_none().then_some(self.key.as_str());
+        let is_look_up = head.is_none();
         let id = head.map_or(change.key, |(id, _)| id);
         let Some(content) = change.content else {
             let known = head.map(|(id, _)| id);
             let operation = json!({"op": "retire_decision", "object_id": id});
-            let commit = self.commit(operation, SOURCE_KIND, known, probed, change.written());
+            let commit = self.commit(operation, SOURCE_KIND, known, is_look_up, change.written());
             return commit.await;
         };
         let mut memory = tool_memory(content);
@@ -293,7 +287,7 @@ impl<D: Daemon> Sending<'_, D> {
         let operation = json!({"op": "supersede_decision", "replaced_object_id": id, "spec": spec});
         let object_id = Some(&*new.object_id);
         let kind = memory.source_kind;
-        self.commit(operation, kind, object_id, probed, change.written())
+        self.commit(operation, kind, object_id, is_look_up, change.written())
             .await
     }
 
@@ -305,7 +299,7 @@ impl<D: Daemon> Sending<'_, D> {
         operation: Value,
         source_kind: &str,
         object_id: Option<&str>,
-        probed: Option<&str>,
+        is_look_up: bool,
         written: WriteBody,
     ) -> Option<Result<WriteBody, String>> {
         let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
@@ -319,13 +313,13 @@ impl<D: Daemon> Sending<'_, D> {
             request_digest: &self.digest,
             source_kind,
             operation,
-            probed,
+            is_look_up,
         };
         let source = &self.writer.source;
         let sent = self.daemon.commit(source.route, commit, left);
         let answer: Value = decoded(self.budget, source.is_own, sent.await, |_| true).ok()??;
         // Only a stored receipt answers a look-up, which writes nothing itself.
-        let is_told = probed.is_none() || answer["receipt"]["replayed"] == true;
+        let is_told = !is_look_up || answer["receipt"]["replayed"] == true;
         match rejection(&answer) {
             // The key is spent under another digest, or the text that its write stored was erased.
             Some(("invalid", "operation_key_reused")) => Some(Ok(refused(Refusal::WriteIdReused))),

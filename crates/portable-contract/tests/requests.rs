@@ -491,6 +491,8 @@ fn each_value_of_a_write_is_held_to_its_bound() {
             (" ", false),
             (r"\t\n", false),
             ("\u{3000}", false),
+            // It is no `White_Space` of Unicode, though JavaScript trims it.
+            ("\u{feff}", true),
             (" x ", true),
         ] {
             let named = format!(r#""category":"{category}""#);

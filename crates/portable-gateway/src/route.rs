@@ -307,9 +307,9 @@ pub struct Commit<'a> {
     pub source_kind: &'a str,
     /// One operation of `kernel.commit`, as its body holds it.
     pub operation: Value,
-    /// The object id of the commit's one token, at snapshot 0. No object stands there, so the daemon refuses such a commit
-    /// ahead of its operation, and answers it only where its key is spent.
-    pub probed: Option<&'a str>,
+    /// Whether it asks for the receipt alone. Its one token, at snapshot 0, then names the operation key, which no object has
+    /// as its id, so the daemon refuses such a commit ahead of its operation, and answers it only where its key is spent.
+    pub is_look_up: bool,
 }
 
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
@@ -495,8 +495,8 @@ impl Daemon for Wire {
         let operations = Value::Array(vec![commit.operation]);
         let mut body = body_of(route, intent, digest, kind, operations);
         body["deadline_ms"] = json!(limit.as_millis() as u64);
-        if let Some(object_id) = commit.probed {
-            body["tokens"] = json!([{"object_id": object_id, "known_as_of": 0}]);
+        if commit.is_look_up {
+            body["tokens"] = json!([{"object_id": intent.operation_key, "known_as_of": 0}]);
         }
         route.call(&body, limit).await
     }

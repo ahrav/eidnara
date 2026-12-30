@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use portable_contract::{Request, RetireForm, WriteForm, WriteRequest};
 use portable_gateway::{
-    Arrival, CallFailed, Commit, Daemon as Seam, Gateway, Route, Rows, Served, Unreachable, Wire,
-    serve_arrivals,
+    Arrival, CallFailed, Commit, Daemon as Seam, Gateway, Intent, Route, Rows, Served, Unreachable,
+    Wire, serve_arrivals,
 };
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -478,19 +478,6 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
     // A store that is not open answers so to a route whose memory is on alone.
     let (writer, _) = scripted(&daemon, 0, Act::Answer(closed)).await;
     pair_of(&writer.write("on", put("a kite")).await);
-    // Each of these refusals of a look-up says that the `write_id` is not spent, and the write goes on.
-    for (kind, reason) in [
-        ("invalid", "not_found"),
-        ("conflict", "known_as_of_advanced"),
-        ("conflict", "superseded"),
-        ("conflict", "retracted"),
-    ] {
-        let first = pair_of(&other.write(&format!("of {reason}"), put("a kite")).await);
-        let answer = json!({"state": {"kind": kind, "reason": reason}});
-        let (writer, _) = scripted(&daemon, 1, Act::Answer(answer)).await;
-        let answer = writer.write(reason, retire(&first)).await;
-        assert_eq!(answer, named("written", &first), "{reason}");
-    }
     other.gateway.close().await;
 }
 
@@ -523,7 +510,8 @@ async fn a_write_that_its_client_gave_up_makes_no_call() {
 
 /// Each call of a write is given what is left of the write's one budget, and none is made once it is spent: the daemon's
 /// every answer takes 700 ms of the gateway's clock. A commit that has begun is taken back by no deadline: its answer comes
-/// too late in the second row, the write is `unavailable`, and sent again it is `written` with no further commit.
+/// too late in the second row, the write is `unavailable`, and sent again it is `written` with no further commit. The wire
+/// itself waits no longer than the limit it is given.
 #[tokio::test]
 async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
     let daemon = Daemon::start().await;
@@ -554,6 +542,24 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
         pair_of(&other.write(&id, form).await);
         assert_eq!(daemon.tip().await, tip + 1);
     }
+    let wire = Wire::at(daemon.fixture.connection_file().as_ref());
+    let route = wire.open(Path::new(ALPHA_ROOT), "s-late", None).await;
+    let late = Commit {
+        intent: Intent {
+            producer: "plugin",
+            operation_key: "late",
+            actor: "p-1",
+            cause: "late",
+        },
+        request_digest: &"a".repeat(64),
+        source_kind: "assistant",
+        operation: insert_decision("late", "a late kite", json!({})),
+        is_look_up: false,
+    };
+    let tip = daemon.tip().await;
+    let answer = wire.commit(&route.unwrap(), late, Duration::ZERO).await;
+    assert_eq!(answer, Err(CallFailed::Answered));
+    assert_eq!(daemon.tip().await, tip);
     other.gateway.close().await;
 }
 

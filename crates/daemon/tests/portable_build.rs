@@ -1517,7 +1517,7 @@ case "$1" in
       [ "$GATEWAY" = exit3 ] && exit 3
       bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
-      case "$line" in *'"write"'*) bound=$(echo "$bound" | sed 's/"version":1/"version":2/') ;; esac
+      case "$line" in *'"write"'*'"versions":[2]'*) bound=$(echo "$bound" | sed 's/"version":1/"version":2/') ;; esac
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
         partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
@@ -2492,7 +2492,11 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         operations: vec!["find".to_owned(), "write".to_owned()],
         ..bind_ws()
     };
-    let of_version_1 = (true, bind_ws(), ("away", true, "unavailable", false));
+    let of_version_1 = BindRequest {
+        versions: vec![1],
+        ..writing.clone()
+    };
+    let of_version_1 = (true, of_version_1, ("away", true, "unavailable", false));
     let allowing = [(false, bind_ws()), (true, writing)]
         .into_iter()
         .flat_map(|(is_write, bind)| leaves.map(|row| (is_write, bind.clone(), row)));

@@ -555,7 +555,8 @@ pub enum Rule {
     /// A value of the right type is outside its bounds. Also outside them are a word that `versions`, `sources` or
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
-    /// `host_records`, an entry of `reach` that repeats another's source, a `write` that holds no form or more than one,
+    /// `host_records`, an entry of `reach` that repeats another's source, a `write` that holds no form or more than one or
+    /// whose `category` is white space alone,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
     /// and the principal of a Bind of version 2 that holds a NUL.
