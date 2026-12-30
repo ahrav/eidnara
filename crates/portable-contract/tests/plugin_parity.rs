@@ -90,7 +90,8 @@ fn the_term_vectors() {
 }
 
 /// The plugin's search over rows it holds, as a provider composes it from the crate: the expiry rule, then the
-/// ranking of each row's summary and rationale joined by a line feed.
+/// ranking of each row's summary and rationale joined by a line feed. The vectors hold no row that capture wrote, of
+/// which the plugin's scan matches less text.
 #[test]
 fn the_search_vectors() {
     let fixture = fixture();

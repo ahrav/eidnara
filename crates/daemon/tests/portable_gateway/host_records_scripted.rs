@@ -30,7 +30,7 @@ fn candidate(source: &str, key: &str, text: &str) -> Candidate {
 }
 
 /// A Find of `sources` within one second that carries a candidate for each key and text.
-fn carrying(
+pub(super) fn carrying(
     handle: &str,
     sources: &[&str],
     query: &str,
@@ -46,12 +46,12 @@ fn carrying(
 }
 
 /// The result of the candidate `key`.
-fn hosted(key: &str) -> Value {
+pub(super) fn hosted(key: &str) -> Value {
     json!({"source": "host_records", "key": key, "revision": 7})
 }
 
 /// The report of `host_records` that holds what `report`, one of `memory`, holds.
-fn of_host(mut report: Value) -> Value {
+pub(super) fn of_host(mut report: Value) -> Value {
     report["source"] = json!("host_records");
     report
 }
@@ -60,7 +60,7 @@ fn denied(source: &str) -> Value {
     json!({"source": source, "outcome": "denied"})
 }
 
-fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
+pub(super) fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
     json!({"request_id": "f-1", "results": results, "sources": reports})
 }
 
@@ -278,7 +278,8 @@ fn scanned(rows: Vec<Value>, ids: &[&str]) -> Vec<Step> {
 /// One list, one cut: more distinct terms first, then a memory ahead of a candidate, the newest first, then the lower
 /// key, whatever order the request gives its sources and candidates. A memory past the cut is not looked up. A gateway
 /// that joins the two without a cut, cuts each alone, or sets a candidate ahead of a memory of as many terms, also where
-/// the request names its source first, fails at one of the limits.
+/// the request names its source first, fails at one of the limits. On this version 1 binding a cut between two equal
+/// memories takes the one of the lower object id, and the other is not looked up.
 #[tokio::test]
 async fn a_find_of_both_sources_ranks_and_cuts_one_list() {
     let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
@@ -328,6 +329,12 @@ async fn a_find_of_both_sources_ranks_and_cuts_one_list() {
         sources.reverse();
         reports.reverse();
     }
+    let equal = ["max-key", "short-key"].map(|id| memory(9, id, "alpha"));
+    fixture.script(scanned(equal.to_vec(), &["max-key"]));
+    let ahead = [("a", "alpha beta")];
+    let request = carrying(&handle, &sources, "alpha beta", 2, &ahead);
+    let within = vec![hosted("a"), result("max-key")];
+    assert_eq!(fixture.find(&request).await, answers(within, &reports));
 }
 
 /// A memory inside the cut that is left out behind the ranking, as one whose key leads to another head is, leaves its

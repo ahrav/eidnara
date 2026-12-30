@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
-import type { MemoryOffSource } from "../config/project-security";
+import type { LoadedOffSources } from "../config/project-security";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
     readGitEntry,
@@ -56,7 +56,7 @@ import {
     reportFoldAuthority,
     withDiskAuthority,
 } from "../shared/fold-authority-status";
-import { unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
+import { SESSION_OUTDATED, unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
     type KernelMemorySnapshot,
@@ -71,9 +71,11 @@ import {
     memoryExtractionNotice,
     memoryOffNotice,
     memoryStatusText,
+    projectCaptureOffText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
+import { modelUsageLines } from "../shared/model-usage";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -134,7 +136,9 @@ interface SessionOwner {
     /** The loaded settings, read by key. */
     config: Record<string, unknown>;
     memoryNotice: string | undefined;
-    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    /** What the status says while capture is off, where the project's file alone turned it off. */
+    projectCaptureOff: string | undefined;
+    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread: string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture: boolean;
@@ -757,6 +761,9 @@ export function buildStatusDetail(
         summarizeCompactionTiming(sessionId, directory, moduleStatus),
     );
     if (compactionTiming.length > 0) detail.compactionTiming = compactionTiming;
+    const isRootKnown = memory !== undefined && !memory.blockRootUnknown;
+    const modelUsage = modelUsageLines(moduleStatus, isRootKnown);
+    if (modelUsage.length > 0) detail.modelUsage = modelUsage;
     if (ownership.foldAuthority) {
         detail.foldAuthorityLines = formatFoldAuthorityLines(ownership.foldAuthority);
     }
@@ -874,7 +881,7 @@ export function registerRpcHandlers(
     rpcServer: EidnaraRpcServer,
     args: {
         directory: string;
-        config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+        config: EidnaraConfig & LoadedOffSources;
         /** The loader's word on the files that `config` came from. */
         admission: ConfigAdmission;
         client: PluginContext["client"] | null;
@@ -929,6 +936,7 @@ export function registerRpcHandlers(
             const waits = memoryExtractionNotice(config, args.admission);
             return waits ?? liveSessionState.unlistedReader;
         },
+        projectCaptureOff: projectCaptureOffText(config),
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
@@ -1026,6 +1034,7 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, true);
+        if (inputs === SESSION_OUTDATED) return { error: inputs };
         if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,
@@ -1075,10 +1084,12 @@ export function registerRpcHandlers(
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
+        // What is said in a subagent's session is never taken, whatever a file says.
+        const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
         const memory = [
             owner?.memoryOffUnread,
             standing,
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice),
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;

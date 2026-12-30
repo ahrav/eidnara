@@ -12,6 +12,8 @@ mod support;
 
 #[path = "portable_gateway/captured.rs"]
 mod captured;
+#[path = "portable_gateway/captures.rs"]
+mod captures;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
 #[path = "portable_gateway/config_log.rs"]
@@ -38,6 +40,8 @@ mod masked;
 mod matching;
 #[path = "portable_gateway/memory_off.rs"]
 mod memory_off;
+#[path = "portable_gateway/own.rs"]
+mod own;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
 #[path = "portable_gateway/process.rs"]
@@ -52,16 +56,28 @@ mod reach;
 mod read;
 #[path = "portable_gateway/recovery.rs"]
 mod recovery;
+#[path = "portable_gateway/reserved_rows.rs"]
+mod reserved_rows;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
+#[path = "portable_gateway/seed_keys.rs"]
+mod seed_keys;
 #[path = "portable_gateway/seeder.rs"]
 mod seeder;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
 #[path = "portable_gateway/settled.rs"]
 mod settled;
+#[path = "portable_gateway/six_scopes.rs"]
+mod six_scopes;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
+#[path = "portable_gateway/version_2.rs"]
+mod version_2;
+#[path = "portable_gateway/words.rs"]
+mod words;
+#[path = "portable_gateway/writes.rs"]
+mod writes;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
@@ -588,8 +604,8 @@ fn served_under_version_2() -> Value {
 async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
     let daemon = Daemon::start().await;
     let cases = [
-        (vec!["memory"], vec!["find"], [true, false], false),
-        (vec!["memory"], vec!["read", "write"], [false, true], false),
+        (vec!["memory"], vec!["find", "write"], [true, false], false),
+        (vec!["memory"], vec!["read", "erase"], [false, true], false),
         (vec!["other"], vec!["find", "read"], [false, false], false),
         (
             vec!["host_records"],
@@ -704,8 +720,8 @@ async fn a_second_bind_is_refused_and_a_lookup_needs_no_daemon() {
 
 /// ID3, CF3: an unmapped workspace binds the root a hand computes from its id, and the rows the seeding function
 /// writes for it carry `project:` and the SHA-256 of that root. A `directory` without the statement changes
-/// nothing of it; a second principal and a second host session write under the same scope with a session of their
-/// own; a second workspace gets another scope, and neither workspace is served the other's rows. Bind writes
+/// nothing of it; an equal statement of a second principal and of a second host session is the first one, replayed;
+/// a second workspace gets another scope, and neither workspace is served the other's rows. Bind writes
 /// nothing, and a seed does.
 #[tokio::test]
 async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
@@ -737,32 +753,29 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     assert_eq!(again, alpha);
     let other_principal = seed(&config, &seeded("ws-alpha", "p-2"), &put("m"))
         .await
-        .expect("seeded by a second principal");
+        .expect("replayed for a second principal");
     let other_session = BindRequest {
         host_session: "s-2".to_owned(),
         ..seeded("ws-alpha", "p-1")
     };
     let other_session = seed(&config, &other_session, &put("m"))
         .await
-        .expect("seeded in a second host session");
+        .expect("replayed in a second host session");
     let beta = seed(&config, &seeded("ws-beta", "p-1"), &put("m"))
         .await
         .expect("seeded in ws-beta");
-    assert_ne!(other_principal.object_id, alpha.object_id);
-    assert_ne!(other_session.object_id, alpha.object_id);
+    assert_eq!([&other_principal, &other_session], [&alpha; 2]);
     assert_ne!(beta.object_id, alpha.object_id);
 
-    for written in [&alpha, &other_principal, &other_session] {
-        let row = daemon
-            .row(Path::new(ALPHA_ROOT), &written.object_id)
-            .await
-            .expect("ws-alpha's row is served at its root");
-        assert_eq!(row["scope_id"], ALPHA_SCOPE);
-        assert_eq!(
-            daemon.row(Path::new(BETA_ROOT), &written.object_id).await,
-            None
-        );
-    }
+    let row = daemon
+        .row(Path::new(ALPHA_ROOT), &alpha.object_id)
+        .await
+        .expect("ws-alpha's row is served at its root");
+    assert_eq!(row["scope_id"], ALPHA_SCOPE);
+    assert_eq!(
+        daemon.row(Path::new(BETA_ROOT), &alpha.object_id).await,
+        None
+    );
     let row = daemon
         .row(Path::new(BETA_ROOT), &beta.object_id)
         .await
@@ -1224,7 +1237,7 @@ fn assert_no_git_above(tree: &Path) {
 /// above the directory's real path that holds `.git` as a directory, a file or a link to a directory, past a `.git`
 /// link whose target is absent, or the real path itself where no `.git` stands at or above it. A real path that is
 /// not UTF-8 is refused with nothing written, also where the root above it is UTF-8. Two workspaces at one root
-/// seed under sessions of their own. ID5: a mapped Bind leaves the store's tip as it was.
+/// share its names. ID5: a mapped Bind leaves the store's tip as it was.
 #[tokio::test]
 async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     let daemon = Daemon::start().await;
@@ -1305,9 +1318,9 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
         }
         seeded_ids.insert(case, seeded.object_id);
     }
-    assert_ne!(
+    assert_eq!(
         seeded_ids["dir"], seeded_ids["symlinked"],
-        "two workspaces at one root seed under sessions of their own"
+        "two workspaces at one root share its names"
     );
 
     let config = daemon.config();
@@ -2407,6 +2420,42 @@ fn fresh_commit(objects: &[&str]) -> Value {
     })
 }
 
+/// ID3: a workspace id, a principal and a host session are each compared by their bytes, under version 1 and under
+/// version 2. For each pair of `ALIKE`, at the opening of the route each name has a session of its own, and a name sent
+/// again has its session again. The root is the workspace's, whatever the other two. Rejects a gateway that composes,
+/// trims or folds one of the three names in the session it derives.
+#[tokio::test]
+async fn names_that_read_alike_open_two_sessions() {
+    let host = ScriptedHost::start();
+    type Member = fn(&mut BindRequest) -> &mut String;
+    let members: [(&str, Member); 3] = [
+        ("workspace", |bind| &mut bind.workspace),
+        ("principal", |bind| &mut bind.principal),
+        ("host_session", |bind| &mut bind.host_session),
+    ];
+    for (version, (what, member)) in [1, 2].into_iter().flat_map(|v| members.map(|of| (v, of))) {
+        for (_, first, second) in support::gateway_process::ALIKE {
+            let mut sessions = Vec::new();
+            for name in [first, second, first] {
+                let mut request = bind_request("b-1", &[version], "ws-alpha", "p-1");
+                *member(&mut request) = name.to_owned();
+                let mut gateway = Gateway::new(host.config());
+                handle_of(&gateway.bind(&request).await);
+                gateway.close().await;
+                let (_, identity) = host.opens().pop().expect("an open");
+                let root = unmapped_root(&request.workspace);
+                assert_eq!(identity.project_root.as_os_str(), root.as_os_str());
+                sessions.push(identity.session);
+            }
+            assert_ne!(
+                sessions[0], sessions[1],
+                "{what}, {version}: {first:?}, {second:?}"
+            );
+            assert_eq!(sessions[0], sessions[2], "{what}, {version}: {first:?}");
+        }
+    }
+}
+
 /// K9, I6, ID3, CF3: what a route of the gateway carries across the daemon's admission boundary, as a scripted
 /// host reads it: the module `context` as a tool provider, the harness `cli`, the workspace's root in its own
 /// bytes, the session of the request's workspace, principal and host session, and no other claim. A seed opens
@@ -2457,7 +2506,7 @@ async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
         .as_str()
         .expect("the commit names its memory")
         .to_owned();
-    // The ids and the key are digests of the root, the session and the statement; every other member is fixed.
+    // The ids and the key are digests of the root and the statement; every other member is fixed.
     let mut commit = sent[0].clone();
     for derived in ["operation_key", "request_digest"] {
         assert!(commit["intent"][derived].is_string(), "{derived}");

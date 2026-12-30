@@ -18,7 +18,7 @@ const CHAIN_MODEL_KEYS = ["module_model", "model"] as const;
 const CHAIN_FALLBACK_KEYS = ["module_fallback_models", "fallback_models"] as const;
 const AUTHORITY_BLOCKS: readonly string[] = ["history_summarizer", "compaction"];
 
-function hasVariableReference(text: string): boolean {
+export function hasVariableReference(text: string): boolean {
     return text.includes("{env:") || text.includes("{file:");
 }
 
@@ -133,7 +133,8 @@ const REVIEWER_MODE_DEFAULTS: ReadonlyMap<string, string> = new Map([
 interface ExcludedValue {
     offset: number;
     length: number;
-    warning: string;
+    /** Absent where the key's own check gives it. */
+    warning?: string;
     /** The literal written in the value's place: empty for a model key, the default for a mode key. */
     replacement: string;
 }
@@ -157,6 +158,10 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
                     warning: `Ignoring a history_summarizer.${String(key)} value: summarizer chain keys take a literal, non-blank model id without {env:} or {file:} references.`,
                     replacement: "",
                 });
+            }
+            // `takeUnreadTransientTools` judges the text as written, and gives the one warning on this block.
+            if (block === "retention" && hasVariableReference(value)) {
+                spans.push({ offset, length, replacement: "" });
             }
             const reviewerModel =
                 block === "memory_reviewer" &&
@@ -245,7 +250,7 @@ function repeatedKeyWarnings(rawText: string): string[] {
 
 /** Throws where the text is no JSONC, as its parse behind this does. */
 export function screenProjectTier(rawText: string): ReturnType<typeof screenUserTier> {
-    return { text: rawText, rejections: [], warnings: repeatedKeyWarnings(rawText) };
+    return { text: rawText, unread: false, rejections: [], warnings: repeatedKeyWarnings(rawText) };
 }
 
 /** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
@@ -270,6 +275,8 @@ export function checkNesting(tierText: string, tokenBraces = 0): void {
 
 export function screenUserTier(rawText: string): {
     text: string;
+    /** Whether `rawText` is no JSONC as it is written. The daemon replaces no token, so it reads nothing of such a file. */
+    unread: boolean;
     rejections: string[];
     warnings: string[];
 } {
@@ -279,6 +286,7 @@ export function screenUserTier(rawText: string): {
     } catch {
         return {
             text: rawText,
+            unread: true,
             rejections: ["the user tier is not valid JSONC before variable substitution"],
             warnings: [],
         };
@@ -287,9 +295,9 @@ export function screenUserTier(rawText: string): {
     const warnings = repeatedKeyWarnings(rawText);
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
-        warnings.push(warning);
+        if (warning !== undefined) warnings.push(warning);
     }
-    return { text, rejections: writtenTierRejections(written), warnings };
+    return { text, unread: false, rejections: writtenTierRejections(written), warnings };
 }
 
 export function rejectedAuthorityKeys(paths: readonly (readonly PropertyKey[])[]): string[] {

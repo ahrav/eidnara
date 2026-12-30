@@ -10,6 +10,7 @@ import {
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "../config/fold-authority";
+import type { LoadedOffSources } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -31,9 +32,9 @@ export interface CaptureMessage {
     lead?: never;
     tail?: never;
     /**
-     * When the message was said, by its harness, in epoch milliseconds. In a session that was open while
-     * the user had capture off, the daemon passes over what was said before it was on again, and over a
-     * message that names no time.
+     * When the message was said, by its harness, in epoch milliseconds. The daemon passes over what was said
+     * before the last change of the user's own file and, once it has seen capture off, what was said
+     * before capture was on again and a message that names no time.
      */
     created_at_ms?: number;
 }
@@ -221,22 +222,30 @@ export function memoryAutoCaptureEnabled(config: {
 }
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
-/** The daemon clears a queued text that no model has read in seven days, at a later turn of its own project and harness
- * (`CAPTURE_UNPREPARED_MAX_AGE_MS`). A turn elsewhere clears it after thirty. */
-export const WAITING_MESSAGES_EXPIRE =
-    "Messages that wait can expire after seven days; memories already saved are unaffected.";
+/** When the store can drop a queued text that no model has read: past seven days (`CAPTURE_UNPREPARED_MAX_AGE_MS`) once its
+ * queue, that of its project, harness and principal, has been asked for work for an hour, and past thirty
+ * (`CAPTURE_UNASKED_MAX_AGE_MS`) in any case. */
+const WAITING_CAN_BE_DROPPED =
+    "can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case";
+export const WAITING_MESSAGES_EXPIRE = `A message that waits ${WAITING_CAN_BE_DROPPED}; memories already saved are unaffected.`;
 
 /** For a footer, which has one line and cuts what is longer, the command at its end first. */
 export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
 /**
- * What becomes of messages while the `disable` of `block`, the `history_summarizer` of the user's file, is true and capture is
- * on. Without a model beside it nothing reads them once the key is out, either.
+ * What the user does beside taking `disable` out of `block`, the `history_summarizer` of the user's file: without a model
+ * in it nothing reads what is said once the key is out, either.
  */
-export function messagesWaitWhileOff(block: unknown): string {
-    const once = namesModel(block)
-        ? "take the key out"
-        : "take the key out and name a summarizer model";
-    return `What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`;
+const andAModel = (block: unknown): string =>
+    namesModel(block) ? "" : " and name a summarizer model";
+/**
+ * What becomes of messages while the `disable` of `block` is true and capture is on. `isShort` is for a notice that comes by
+ * itself, where the whole rule finds no room.
+ */
+export function messagesWaitWhileOff(block: unknown, isShort = false): string {
+    const drop = isShort
+        ? "it can be dropped after seven days, or 30 where nobody works"
+        : `a message ${WAITING_CAN_BE_DROPPED}`;
+    return `What you say still waits and is read once you take the key out${andAModel(block)}; ${drop}. To keep none of it, set memory.auto_capture to false.`;
 }
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
@@ -249,38 +258,90 @@ const SETTINGS_REFUSED = "Eidnara's settings are refused";
 export const SETTINGS_REFUSED_STATUS = `${SETTINGS_REFUSED}: run eidnara doctor`;
 export const SETTINGS_REFUSED_NOTICE = `${SETTINGS_REFUSED} as they stand. \`eidnara doctor\` names the file and the reason. Put it right and start again.`;
 
-export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} ${WAITING_MESSAGES_EXPIRE} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session.`;
+export const MEMORY_EXTRACTION_WAITS_NOTICE = `${EXTRACTION_WAITS} Run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`. Restart for a new session. ${WAITING_MESSAGES_EXPIRE}`;
 
 /** Behind a count of what waits: the queue holds each part of a long message as a source of its own. */
 export function countsParts(count: number): string {
     return count === 1 ? " It can be a part of a longer one." : " A long one counts as several.";
 }
 
+/** The seven days of `WAITING_CAN_BE_DROPPED`, for the queue that a status counts. */
+const WAITING_HERE_CAN_BE_DROPPED =
+    "One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.";
+
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
-/**
- * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice`.
- * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
- * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.
- */
-export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
+/** `waiting_messages` of a `session.status`, and the words for its count; `undefined` where none waits. */
+function waitingIn(status: unknown) {
     const {
         count,
         oldest_at_ms: oldest,
         in_other_sessions: others,
     } = record(record(status)?.waiting_messages) ?? {};
-    const isOff = record(status)?.capture === "off";
-    const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
-    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
-        return isOff ? off : notice;
-    }
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
     const since = new Date(oldest).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
     });
+    const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
+    return { count, since, others, text };
+}
+
+/** How many messages wait for a model and since when, for the start of a sentence; `undefined` also while capture is off. */
+export function waitingMessagesText(status: unknown): string | undefined {
+    return record(status)?.capture === "off" ? undefined : waitingIn(status)?.text;
+}
+
+/**
+ * What a status says while capture is off where the project's file alone turned it off, as the plugin's own load read it:
+ * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, and for a file that
+ * gave no object and so holds no such line. With `isStored` the file goes by its name alone, as in
+ * {@link storedMemoryOffNotice}.
+ */
+export function projectCaptureOffText(
+    { memoryOffSources = [], captureOffSources = [], isOffByUser }: LoadedOffSources,
+    isStored = false,
+): string | undefined {
+    const [no] = [...memoryOffSources, ...captureOffSources];
+    if (isOffByUser || no?.tier !== "project" || no.unread) return undefined;
+    const what = memoryOffSources.length > 0 ? "Memory" : "Automatic capture";
+    const file = isStored ? basename(no.shownPath) : no.shownPath;
+    return `${what} is off for this project (${file}). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.`;
+}
+
+/**
+ * What a status says of memory, and last what capture gave up on. Where messages wait: how many and since when, by
+ * `waiting_messages` of `session.status`, how many of them this session does not get, and then `notice` or, where none is
+ * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
+ * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
+ * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one.
+ * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
+ * and the reviews do goes by switches of their own, of which this says nothing.
+ */
+export function memoryStatusText(
+    status: unknown,
+    notice: string | undefined,
+    projectOff?: string,
+): string | undefined {
+    const lost = givenUpIn(status);
+    const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
+    const texts = [waitingStatusText(status, notice, projectOff), loss];
+    return texts.filter((text) => text !== undefined).join(" ") || undefined;
+}
+
+function waitingStatusText(
+    status: unknown,
+    notice: string | undefined,
+    projectOff?: string,
+): string | undefined {
+    const isOff = record(status)?.capture === "off";
+    const off =
+        projectOff ??
+        "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const waits = waitingIn(status);
+    if (waits === undefined) return isOff ? off : notice;
+    const { count, since, others } = waits;
     const elsewhere =
         typeof others === "number" && others > 0
             ? ` ${others} of ${count} ${others === 1 ? "waits for its" : "wait for their"} own session, since this one ${OTHER_KEY}.`
@@ -289,8 +350,8 @@ export function memoryStatusText(status: unknown, notice: string | undefined): s
         const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
         return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
     }
-    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
-    return notice === undefined ? waiting : `${waiting} ${notice}`;
+    const waiting = `${waits.text}.${countsParts(count)}${elsewhere}`;
+    return `${waiting} ${notice ?? WAITING_HERE_CAN_BE_DROPPED}`;
 }
 
 /**
@@ -314,28 +375,50 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const UNREAD_DAYS_BEFORE_NOTICE = 4;
 /** `/reload` of Pi evaluates this module anew, and each directory of OpenCode has its own instance of the plugin. */
 const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+const FAILED_EXTRACTION_NOTICE_SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+
+/** Whether the user could see a notice. */
+type Shown = boolean | Promise<boolean>;
+
+/** Gives `show` the notice until it has answered once in this process that the user could see it. Where that takes a
+ * while, no other pass tells it meanwhile. */
+function showOnce(latch: symbol, notice: string, show: (notice: string) => Shown): void {
+    const shown = globalThis as Record<symbol, unknown>;
+    if (shown[latch] === true) return;
+    const settle = (isShown: boolean) => {
+        shown[latch] = isShown;
+    };
+    const isShown = show(notice);
+    settle(isShown !== false);
+    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+}
+
+/** The part of the user's settings that says whether a model reads what is said, and which. */
+interface SummarizerConfig {
+    history_summarizer?: unknown;
+}
 
 /**
  * Text that waits and that no model has read. `model` is the one that gave no answer; without it none is configured,
- * or the user has turned the summarizer off (`isTurnedOff`).
+ * or the user has turned the summarizer off in `config`.
  */
 export interface UnreadText {
     oldestAtMs: number;
     model?: string;
-    isTurnedOff?: boolean;
+    config?: SummarizerConfig;
 }
 
 /**
- * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
- * whether the user could see it, and where that takes a while no other pass tells it meanwhile.
+ * Tells the user, once in a process, when what no model has read since `oldestAtMs` can be dropped. `show` answers
+ * whether the user could see it.
  */
 export function noticeUnreadText(
-    { oldestAtMs, model, isTurnedOff }: UnreadText,
-    show: (notice: string) => boolean | Promise<boolean>,
+    { oldestAtMs, model, config = {} }: UnreadText,
+    show: (notice: string) => Shown,
 ): void {
-    const shown = globalThis as Record<symbol, unknown>;
     const days = Math.floor((Date.now() - oldestAtMs) / DAY_MS);
-    if (days < UNREAD_DAYS_BEFORE_NOTICE || shown[UNREAD_NOTICE_SHOWN] === true) return;
+    if (days < UNREAD_DAYS_BEFORE_NOTICE) return;
+    const isTurnedOff = isSummarizerTurnedOff(config);
     // One message alone can be without an answer, where the provider refuses it each time, while all others are read.
     const none = isTurnedOff ? SUMMARIZER_DISABLED : "no model is set for that";
     const why =
@@ -343,20 +426,26 @@ export function noticeUnreadText(
             ? `Eidnara cannot make memories of what you say yet, because ${none}.`
             : `Eidnara gets no answer from ${model} about what it should make memories of.`;
     const way = isTurnedOff
-        ? "To have them, take history_summarizer.disable out of it."
+        ? `To have them, take history_summarizer.disable out of it${andAModel(config.history_summarizer)}.`
         : `To have them, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
     const ways =
         model === undefined
             ? `If you want no memories, set memory.auto_capture to false in eidnara.jsonc. ${way}`
             : `Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`${CHOOSE_MODEL_ANSWER}\`.`;
-    const settle = (isShown: boolean) => {
-        shown[UNREAD_NOTICE_SHOWN] = isShown;
-    };
-    const isShown = show(
-        `${why} The oldest message has waited ${days} days; after seven it is not kept. ${ways}`,
-    );
-    settle(isShown !== false);
-    if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
+    const notice = `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. ${ways}`;
+    showOnce(UNREAD_NOTICE_SHOWN, notice, show);
+}
+
+/** Tells the user, once in a process, why an extraction failed. It names no project, no model and no message. */
+export function noticeFailedExtraction(
+    { code, isKeyRefused }: NativeCaptureError,
+    show: (notice: string) => Shown,
+): void {
+    let cause = "the model's provider gave no answer";
+    if (isKeyRefused) cause = "the provider refused the key";
+    if (code === "model_failed" || code === "output_limit") cause = "the model failed on a message";
+    const notice = `Eidnara could not read your last messages for memory: ${cause}. What still waits is tried again. \`/eidnara-status\` says how many.`;
+    showOnce(FAILED_EXTRACTION_NOTICE_SHOWN, notice, show);
 }
 
 /**
@@ -414,7 +503,7 @@ export function memoryExtractionStatus(
         : MEMORY_EXTRACTION_WAITS_STATUS;
 }
 
-export function isSummarizerTurnedOff(config: { history_summarizer?: unknown }): boolean {
+export function isSummarizerTurnedOff(config: SummarizerConfig): boolean {
     return emptyChainCause(config.history_summarizer) === SUMMARIZER_DISABLED;
 }
 
@@ -932,6 +1021,8 @@ export class NativeCaptureError extends Error {
         readonly code: "provider_unavailable" | "model_failed" | "output_limit" | "cancelled",
         /** What stands in the way and the user can change, for their screen alone: our words and the model of the lease. */
         readonly obstacle?: string,
+        /** Of `provider_unavailable`: the provider refused the key. The notice alone goes by it. */
+        readonly isKeyRefused = false,
     ) {
         super(`Native memory capture: ${code}`);
     }
@@ -1165,24 +1256,61 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
     }
 }
 
-/** What the user is told of messages that the daemon gave up. The count takes a part of a long
- * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
- * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
- * for the other harness, and the notice names no path, since it can reach any terminal. A model gave no answer where some
- * waited for neither, and none reads anything where `cause` ({@link emptyChainCause}) says why the user's file has none. */
-function givenUpParts(
-    count: number,
-    unopened = 0,
-    elsewhere = 0,
-    cause?: string | undefined,
-): NoticePart[] {
+/**
+ * What the daemon gave up, by an answer of it. The count takes a part of a long message for one. `unopened` of them waited
+ * for their own session, which the daemon did not see ask for them. It does not see each one, so nothing is said of what
+ * the user opened. `elsewhere` others still waited after more than thirty days, in another project or harness or in one that
+ * the user was away from. A daemon that gives no times leaves them out.
+ */
+export interface GivenUp {
+    count: number;
+    unopened?: number;
+    elsewhere?: number;
+    firstAtMs?: number;
+    lastAtMs?: number;
+}
+
+/** `given_up` of `answer` and what stands beside it, `undefined` without a count. */
+export function givenUpIn(answer: unknown): GivenUp | undefined {
+    const members = record(answer);
+    const count = members?.given_up;
+    if (!boundedInteger(count, Number.MAX_SAFE_INTEGER)) return undefined;
+    const part = (value: unknown) => (boundedInteger(value, count) ? value : 0);
+    return {
+        count,
+        unopened: part(members?.given_up_unopened),
+        elsewhere: part(members?.given_up_elsewhere),
+        firstAtMs: wireTime(members?.given_up_first_at_ms),
+        lastAtMs: wireTime(members?.given_up_last_at_ms),
+    };
+}
+
+/** The days of a loss, behind its count. */
+function lossDays({ firstAtMs, lastAtMs }: GivenUp): string {
+    if (firstAtMs === undefined || lastAtMs === undefined) return "";
+    const [first, last] = [firstAtMs, lastAtMs].map((at) =>
+        new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" }),
+    );
+    return first === last ? ` on ${last}` : ` between ${first} and ${last}`;
+}
+
+/** What the user is told of a loss. It names no path, since the notice can reach any terminal. Where the user's file names a
+ * model and some waited neither for their session nor elsewhere, its key is the first thing to check. That can be the wrong
+ * step, since no answer of the daemon says why it gave one of these up. None reads anything where the user's `config` has
+ * none. A status says that by itself, so `isStatus` leaves out what helps. A cut takes neither the count with its days nor
+ * the step. */
+function givenUpParts(loss: GivenUp, config?: SummarizerConfig, isStatus = false): NoticePart[] {
+    const { count, unopened = 0, elsewhere = 0 } = loss;
+    const cause = config && emptyChainCause(config.history_summarizer);
     const reader =
         cause === SUMMARIZER_DISABLED
-            ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
-            : "Run `eidnara setup` to choose the model that reads them.";
+            ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out${andAModel(config?.history_summarizer)}, and what you say next is read.`
+            : cause !== undefined
+              ? "Run `eidnara setup` to choose the model that reads them."
+              : "Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
     const parts: [text: string, rank: number, isSaid?: boolean][] = [
         [
-            `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
+            `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}${lossDays(loss)}: ` +
                 "saving memories from them failed nine times, or they waited for more than seven days.",
             0,
         ],
@@ -1191,18 +1319,14 @@ function givenUpParts(
             3,
             unopened > 0,
         ],
+        [`${elsewhere} of ${count} still waited after more than thirty days.`, 2, elsewhere > 0],
         [
-            `${elsewhere} of ${count} waited thirty days in another project or for the other harness.`,
-            2,
-            elsewhere > 0,
-        ],
-        [
-            "What still waits there is read once you open that project in that harness and send a message.",
+            "What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message.",
             4,
-            elsewhere > 0 && cause === undefined,
+            elsewhere > 0 && cause === undefined && !isStatus,
         ],
         ["Capture saved no memory from them.", 1],
-        [reader, 1, cause !== undefined || count > unopened + elsewhere],
+        [reader, 0, (cause !== undefined || count > unopened + elsewhere) && !isStatus],
     ];
     return parts.flatMap(([text, rank, isSaid = true]) => (isSaid ? [{ text, rank }] : []));
 }
@@ -1214,6 +1338,19 @@ export const givenUpNotice = (...given: Parameters<typeof givenUpParts>): string
 /** The same as a notice that comes by itself. */
 export const givenUpToast = (...given: Parameters<typeof givenUpParts>): string =>
     fitNotice(givenUpParts(...given));
+
+/** By a symbol, for the reason of {@link UNREAD_NOTICE_SHOWN}. */
+const LAST_LOSS_TOLD = Symbol.for("eidnara.last-loss-told");
+
+/** Notes that a terminal of this process was shown `loss`, so that the daemon's second word on it is not shown there. */
+export function noteLossTold(loss: GivenUp): void {
+    (globalThis as Record<symbol, unknown>)[LAST_LOSS_TOLD] = loss;
+}
+
+function isLossTold({ count, lastAtMs }: GivenUp): boolean {
+    const told = (globalThis as Record<symbol, unknown>)[LAST_LOSS_TOLD] as GivenUp | undefined;
+    return lastAtMs !== undefined && told?.count === count && told.lastAtMs === lastAtMs;
+}
 
 /** The most rejected memories the daemon names in one answer. */
 const MAX_REJECTED_REPEATS = 64;
@@ -1227,27 +1364,51 @@ function rejectedRepeats(response: unknown): string[] {
     return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
 }
 
+/** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
+export type RepeatStarts = ReadonlyMap<string, string>;
+
+/** At most 80 characters in one line. No control character but a tab reaches a terminal, and no embedding, override or
+ * isolate of the text's direction: the cut can have taken its end, and the rest of the notice would read in that order. */
+const REPEAT_START = /^(?:\t|[^\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]){1,80}$/u;
+
+/** The starts that an answer gives for `memories`, those it names. */
+function repeatStarts(response: unknown, memories: readonly string[]): RepeatStarts {
+    const starts = record(record(response)?.rejected_repeat_starts) ?? {};
+    const read = new Map<string, string>();
+    for (const id of memories) {
+        const start = starts[id];
+        if (typeof start === "string" && REPEAT_START.test(start)) read.set(id, start);
+    }
+    return read;
+}
+
 /** What the user is told, in the session where they stated them, of the rules kept out. The command and each id have a
- * line to themselves, since the command takes a word whole, a comma behind an id included. */
-export function rejectedRepeatNotice(memories: readonly string[]): string {
+ * line to themselves, since the command takes a word whole, a comma behind an id included. Without `starts` it is the
+ * text for a log. */
+export function rejectedRepeatNotice(
+    memories: readonly string[],
+    starts: RepeatStarts = new Map(),
+): string {
     const mark = `/${MEMORY_MARK_COMMAND} mark_stale`;
+    const quoted = (id: string, before: string) =>
+        starts.has(id) ? `${before}"${starts.get(id)}…"` : "";
     return memories.length === 1
         ? [
-              "You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:",
+              `You took this rule out of memory before, so it stays out${quoted(memories[0], ": ")}. To bring it back, try this and then state it again:`,
               `${mark} ${memories[0]}`,
           ].join("\n")
         : [
               "You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:",
               `${mark} ID`,
-              ...memories,
+              ...memories.map((id) => id + quoted(id, "\n  ")),
           ].join("\n");
 }
 
 /** Native auth/model execution stays in the harness. Only bounded proposals go
  * back to the daemon; its confirmed receipts, not model success, finish capture.
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
- * `onGivenUp` gets each count of given-up messages that an answer carries: the
- * daemon names each message in one answer alone. `onRepeats` receives the rejected
+ * `onGivenUp` gets each loss that an answer carries, but for one that this process has shown: the
+ * daemon names each to two calls that a user sees. `onRepeats` receives the rejected
  * memories the session's user stated again, where the last answer has any. Each hears
  * whether the call was unattended: the daemon tells the next one that is not of the same. */
 export async function flushMemoryCapture(
@@ -1256,8 +1417,8 @@ export async function flushMemoryCapture(
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
-    onGivenUp?: (count: number, unopened: number, elsewhere: number, isUnattended: boolean) => void,
-    onRepeats?: (memories: string[], isUnattended: boolean) => void,
+    onGivenUp?: (loss: GivenUp, isUnattended: boolean) => void,
+    onRepeats?: (memories: string[], isUnattended: boolean, starts: RepeatStarts) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1280,16 +1441,10 @@ export async function flushMemoryCapture(
                 ...extra,
             },
         });
-        const givenUp = record(answer)?.given_up;
-        if (boundedInteger(givenUp, Number.MAX_SAFE_INTEGER)) {
+        const loss = givenUpIn(answer);
+        if (loss !== undefined && (isUnattended || !isLossTold(loss))) {
             hasToldOfLoss = true;
-            const [unopened = 0, elsewhere = 0] = ["given_up_unopened", "given_up_elsewhere"].map(
-                (name) => {
-                    const part = record(answer)?.[name];
-                    return boundedInteger(part, givenUp) ? part : 0;
-                },
-            );
-            onGivenUp?.(givenUp, unopened, elsewhere, isUnattended);
+            onGivenUp?.(loss, isUnattended);
         }
         return { answer, isUnattended };
     };
@@ -1320,7 +1475,8 @@ export async function flushMemoryCapture(
             // `stale` counts as `pending` for the drain and names no memories.
             const names = state === "ready" || state === "pending";
             const repeats = names ? rejectedRepeats(response) : [];
-            if (repeats.length > 0 && !signal?.aborted) onRepeats?.(repeats, answered.isUnattended);
+            if (repeats.length > 0 && !signal?.aborted)
+                onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
             return outcome;
         }
         let lease: string;
@@ -1391,6 +1547,10 @@ export interface MemoryCaptureScope {
     /** Whether nobody sees a notice of this process, asked at each call. What the daemon tells it then waits on for a
      * terminal. */
     isUnattended?: () => boolean;
+    /** The session has only been opened, and nothing of it was handed in ahead of this drain. */
+    isOpening?: boolean;
+    /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
+    isOver?: () => boolean;
 }
 
 /** The daemon's answer to one call of a drain. */
@@ -1406,23 +1566,23 @@ export interface MemoryCaptureDrainHooks {
     onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): void;
     /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText, isUnattended: boolean): void;
-    /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
-     * number once to a user and once to an unattended caller, so one that arrives during a close is received as well. */
-    onGivenUp(
+    /** Receives what the daemon gave up, of any project, while the pass still runs, also during a close. Whoever shows it to
+     * a user calls {@link noteLossTold}. */
+    onGivenUp(scope: MemoryCaptureScope, loss: GivenUp, isUnattended: boolean): void;
+    /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again, and how the repeats start. */
+    onRepeats?(
         scope: MemoryCaptureScope,
-        count: number,
-        unopened: number,
-        elsewhere: number,
+        memories: string[],
         isUnattended: boolean,
+        starts: RepeatStarts,
     ): void;
-    /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again. */
-    onRepeats?(scope: MemoryCaptureScope, memories: string[], isUnattended: boolean): void;
 }
 
 export interface MemoryCaptureDrain {
-    /** Starts a drain for `scope.projectRoot`, or marks one rerun if a drain is already running. */
+    /** Starts a drain for `scope.projectRoot`. Behind one that runs it marks one rerun, or one for each session that has
+     * only been opened. */
     schedule(scope: MemoryCaptureScope): void;
-    /** Settles once the running drain and its queued rerun finish; `undefined` when idle. */
+    /** Settles once the running drain and its queued reruns finish; `undefined` when idle. */
     pending(projectRoot: string): Promise<void> | undefined;
     /** Settles once every project is idle, including drains scheduled while waiting. */
     settle(): Promise<void>;
@@ -1431,7 +1591,8 @@ export interface MemoryCaptureDrain {
     close(): Promise<void>;
 }
 
-/** One drain per project root runs at a time; a rerun uses the latest scope. A drain never rejects. */
+/** One drain per project root runs at a time; a rerun uses the latest scope of a turn, and the openings come behind it. A
+ * drain never rejects. */
 export function createMemoryCaptureDrain(
     client: Pick<RustModeModuleClient, "call">,
     execute: NativeCaptureExecutor,
@@ -1440,6 +1601,8 @@ export function createMemoryCaptureDrain(
     interface Running {
         done: Promise<void>;
         rerun?: MemoryCaptureScope;
+        /** By session: some text goes to its own session alone, and a turn's failure is told, unlike an opening's. */
+        openings: Map<string, MemoryCaptureScope>;
     }
     const running = new Map<string, Running>();
     const closing = new AbortController();
@@ -1452,6 +1615,13 @@ export function createMemoryCaptureDrain(
     }
     function notify(report: () => void): void {
         if (!closing.signal.aborted) guarded(report);
+    }
+    /** The next pass, which serves the opening of its own session as well. */
+    function take(entry: Running): MemoryCaptureScope | undefined {
+        const next = entry.rerun ?? entry.openings.values().next().value;
+        entry.rerun = undefined;
+        if (next) entry.openings.delete(next.sessionId);
+        return next?.isOver?.() ? take(entry) : next;
     }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
@@ -1476,8 +1646,7 @@ export function createMemoryCaptureDrain(
                     notify(() => hooks.onFailed(scope, error, isLossTold));
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
-                const next = entry.rerun;
-                entry.rerun = undefined;
+                const next = take(entry);
                 if (!next) return;
                 scope = next;
             }
@@ -1490,10 +1659,11 @@ export function createMemoryCaptureDrain(
             if (closing.signal.aborted) return;
             const current = running.get(scope.projectRoot);
             if (current) {
-                current.rerun = scope;
+                if (scope.isOpening) current.openings.set(scope.sessionId, scope);
+                else current.rerun = scope;
                 return;
             }
-            const entry: Running = { done: Promise.resolve() };
+            const entry: Running = { done: Promise.resolve(), openings: new Map() };
             running.set(scope.projectRoot, entry);
             entry.done = drain(entry, scope);
         },

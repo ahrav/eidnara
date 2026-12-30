@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,7 +8,9 @@ import {
     type ConverseBody,
     classify,
     deliveredToken,
+    requestText,
     sendWithRetry,
+    type TurnScope,
 } from "./gateway";
 import type { Turn } from "./world";
 
@@ -21,6 +23,22 @@ const SUMMARIZER_SYSTEM_PROMPT = readFileSync(
 );
 
 const text = (value: string) => [{ text: value }];
+
+// A proxy of the environment would else be asked for the loopback too. Bun keeps the direct route for the rest of
+// the process, whatever the hook behind the tests puts back.
+const proxied = new Map<string, string | undefined>();
+beforeAll(() => {
+    for (const name of ["NO_PROXY", "no_proxy"]) {
+        proxied.set(name, process.env[name]);
+        process.env[name] = [process.env[name], "127.0.0.1", "localhost"].filter(Boolean).join();
+    }
+});
+afterAll(() => {
+    for (const [name, value] of proxied) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+    }
+});
 
 function throttled(): Error {
     return Object.assign(new Error("Too many requests"), {
@@ -744,6 +762,16 @@ describe("what a request offers and what its turn did", () => {
             const summarizer = text("You are a context summarization assistant.");
             await send("converse", { system: summarizer, messages: earlier });
             expect(gateway.mainTurn("0:1")).toEqual(lived);
+            // And so does the product's reading of the user's message, which quotes it.
+            const quoted = `{"messages":["An invented second turn."],"existing_memories":[]}`;
+            await send("converse", {
+                system: text("Extract durable project memory from the new messages."),
+                messages: [{ role: "user", content: text(quoted) }],
+            });
+            expect(records.at(-1)?.caller).toBe("memory_capture");
+            expect(gateway.mainTurn("0:1")).toEqual(lived);
+            expect(gateway.mainRequest("0:1")?.messages as unknown).toEqual(last);
+            expect(gateway.mainRequest("0:2")).toBeUndefined();
             const asked = "An invented second turn.";
             const go = { role: "user", content: text("Continue if you have next steps.") };
             const child = [
@@ -822,5 +850,343 @@ describe("what a request offers and what its turn did", () => {
         } finally {
             rmSync(dumpDir, { recursive: true, force: true });
         }
+    });
+
+    it("ends the harness's open calls when asked, records them, and leaves the product's own", async () => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const records: CallRecord[] = [];
+        let finish = () => {};
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature: false,
+            onCall: (record) => records.push(record),
+            // A provider that answers when told to, and gives a call up when it is aborted.
+            upstream: (_, { abortSignal }) =>
+                new Promise((resolve, reject) => {
+                    const answered = finish;
+                    finish = () => {
+                        answered();
+                        resolve({ usage: { inputTokens: 3 } });
+                    };
+                    abortSignal.addEventListener("abort", () => reject(abortSignal.reason));
+                }),
+        });
+        const capture = {
+            system: text("Extract durable project memory from the new messages."),
+            messages: [{ role: "user", content: text('{"messages":[],"existing_memories":[]}') }],
+        };
+        const agent = {
+            messages: [{ role: "user", content: text("An invented prompt.") }],
+            toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+        };
+        try {
+            await gateway.start();
+            const post = (body: unknown) =>
+                fetch(`${gateway.http1Url}/model/x/converse`, {
+                    method: "POST",
+                    body: JSON.stringify(body),
+                }).then(({ status }) => status);
+            const statuses = [post(agent), post(capture)];
+            const until = Date.now() + 2_000;
+            while (gateway.inFlight < 2 && Date.now() < until) await Bun.sleep(5);
+            expect(gateway.inFlight).toBe(2);
+            gateway.abandonCalls();
+            expect(await statuses[0]).toBe(500);
+            expect(records.map(({ caller, status }) => [caller, status])).toEqual([["main", 500]]);
+            expect(gateway.inFlight).toBe(1);
+            finish();
+            expect(await statuses[1]).toBe(200);
+            expect(records.at(-1)).toMatchObject({ caller: "memory_capture", status: 200 });
+            expect(gateway.inFlight).toBe(0);
+        } finally {
+            await gateway.stop();
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
+
+    it("answers a scripted turn whose message holds a block of memory ahead of the prompt", async () => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const callers: string[] = [];
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature: false,
+            onCall: ({ caller }) => callers.push(caller),
+            upstream: async () => ({ usage: {} }),
+        });
+        try {
+            await gateway.start();
+            const prompt = "An invented prompt.";
+            gateway.scope = {
+                key: "0:0",
+                turn: turn(prompt),
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            const send = (...texts: string[]) =>
+                fetch(`${gateway.http1Url}/model/x/converse`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                        messages: [{ role: "user", content: texts.flatMap(text) }],
+                        toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+                    }),
+                });
+            await send(`${prompt} ${"m".repeat(20_000)}`, prompt);
+            expect([callers, gateway.scriptMismatches]).toEqual([["main_scripted"], 0]);
+            await send(`${prompt} ${"m".repeat(20_000)}`);
+            expect([callers, gateway.scriptMismatches]).toEqual([["main_scripted", "main"], 1]);
+        } finally {
+            await gateway.stop();
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
+
+    it("notes the tool calls of an abandoned stream, and none of one that fails and is asked again", async () => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const records: CallRecord[] = [];
+        const held = Promise.withResolvers<void>();
+        const piece = (input: string) => ({
+            contentBlockDelta: { contentBlockIndex: 1, delta: { toolUse: { input } } },
+        });
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature: false,
+            onCall: (record) => records.push(record),
+            upstream: async (_, { abortSignal }) => ({
+                stream: (async function* () {
+                    const start = { toolUse: { toolUseId: "t1", name: "bash" } };
+                    yield { contentBlockStart: { contentBlockIndex: 1, start } };
+                    yield piece('{"command":');
+                    yield piece('"sleep 9"}');
+                    yield { contentBlockStop: { contentBlockIndex: 1 } };
+                    if (records.length === 0) {
+                        yield { modelStreamErrorException: { message: "invented" } };
+                        return;
+                    }
+                    held.resolve();
+                    await new Promise((resolve) => abortSignal.addEventListener("abort", resolve));
+                    yield { messageStop: { stopReason: "tool_use" } };
+                    yield { metadata: { usage: { inputTokens: 3 } } };
+                })(),
+            }),
+        });
+        try {
+            await gateway.start();
+            gateway.scope = {
+                key: "0:1",
+                turn: { ...turn("An invented prompt."), kind: "probe" },
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            const ask = () =>
+                fetch(`${gateway.http1Url}/model/x/converse-stream`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                        messages: [{ role: "user", content: text("An invented prompt.") }],
+                        toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+                    }),
+                }).then((response) => response.arrayBuffer());
+            await ask();
+            expect(gateway.toolCalls).toEqual([]);
+            const answered = ask();
+            await held.promise;
+            gateway.abandonCalls();
+            await answered;
+            expect(gateway.toolCalls).toEqual([
+                { turn: "0:1", name: "bash", input: { command: "sleep 9" } },
+            ]);
+            expect(gateway.mainTurn("0:1")?.exchanges).toEqual([]);
+            expect(records.map(({ status }) => status)).toEqual([500, 499]);
+        } finally {
+            await gateway.stop();
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
+
+    describe("what the gateway says of a turn", () => {
+        const bash = { tools: [{ toolSpec: { name: "bash" } }] };
+        const prompt = "An invented prompt.";
+        const ask = { role: "user", content: text(prompt) };
+
+        async function withGateway(
+            upstream: (command: unknown) => Promise<unknown>,
+            use: (
+                gateway: BedrockGateway,
+                send: (body: object, route?: string) => Promise<number>,
+                heard: { record: CallRecord; usage: unknown }[],
+            ) => Promise<void>,
+        ): Promise<void> {
+            const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+            const heard: { record: CallRecord; usage: unknown }[] = [];
+            const gateway = new BedrockGateway({
+                arm: "test",
+                role: "main",
+                workdir: dumpDir,
+                dumpDir,
+                stripTemperature: false,
+                windowTokens: 1_000,
+                onCall: (record, usage) => heard.push({ record, usage }),
+                upstream,
+            });
+            await gateway.start();
+            gateway.scope = {
+                key: "0:1",
+                turn: { ...turn(prompt), kind: "probe" },
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            const send = async (body: object, route = "converse") => {
+                const url = `${gateway.http1Url}/model/x/${route}`;
+                const sent = await fetch(url, { method: "POST", body: JSON.stringify(body) });
+                await sent.arrayBuffer();
+                return sent.status;
+            };
+            try {
+                await use(gateway, send, heard);
+            } finally {
+                await gateway.stop();
+                rmSync(dumpDir, { recursive: true, force: true });
+            }
+        }
+
+        it("gives the last request that the model was shown, where that one holds the prompt", () =>
+            withGateway(
+                async () => ({ usage: {} }),
+                async (gateway, send) => {
+                    const shown = () => gateway.mainRequest("0:1")?.messages as unknown;
+                    const long = { role: "user", content: text("x".repeat(9_000)) };
+                    expect(await send({ messages: [ask, long], toolConfig: bash })).toBe(400);
+                    expect(shown()).toBeUndefined();
+                    await send({ messages: [ask], toolConfig: bash });
+                    expect(await send({ messages: [ask, long], toolConfig: bash })).toBe(400);
+                    expect(shown()).toEqual([ask]);
+                    const other = { tools: [{ toolSpec: { name: "glob" } }] };
+                    await send({ messages: [ask, ask], toolConfig: other });
+                    expect(shown()).toEqual([ask]);
+                    const cut = { role: "user", content: text("A summary in its place.") };
+                    await send({ messages: [cut], toolConfig: bash });
+                    expect(shown()).toBeUndefined();
+                    expect(gateway.mainTurn("0:1")?.offered).toEqual(["bash"]);
+                    await send({ messages: [ask], toolConfig: bash });
+                    const child = { tools: [...bash.tools, ...other.tools] };
+                    await send({ messages: [cut], toolConfig: child });
+                    expect(shown()).toEqual([ask]);
+                    gateway.abandonCalls();
+                    await send({ messages: [ask, ask], toolConfig: bash });
+                    expect(shown()).toEqual([ask]);
+                },
+            ));
+
+        it("reads a request block by block, and a result in JSON with its figures as they stand", () => {
+            const json = '[{"version": 1.10, "text": "It\\u0020is\\n41877 of \\"C:\\\\n\\""}]';
+            const blocks = [
+                { toolUse: { toolUseId: "t1", name: "bash", input: { command: "ls" } } },
+                { toolResult: { toolUseId: "t1", content: [{ text: json }, { text: "a\\nb" }] } },
+                { reasoningContent: { reasoningText: { text: "A thought." } } },
+                { cachePoint: { type: "default" } },
+            ];
+            const shown = requestText({
+                system: text("Be brief."),
+                messages: [{ role: "user", content: blocks }],
+            });
+            const lines =
+                'Be brief.|bash|command|ls|[{"version": 1.10, "text": "It is|41877 of "C:\\n""}]|a\\nb|A thought.';
+            expect(shown.split("\n").join("|")).toBe(lines);
+        });
+
+        it("takes an agent that quotes the summarizer's marker for the agent", () => {
+            const quoting = [{ role: "user", content: text("What does <new_messages> mean?") }];
+            expect(classify({ messages: quoting, toolConfig: bash })).toBe("main");
+            expect(classify({ messages: quoting })).toBe("history_summarizer");
+        });
+
+        it("hands on the usage that arrived, and none in the place of what did not", () => {
+            const usages = [{ inputTokens: 3, outputTokens: 0 }, undefined];
+            return withGateway(
+                async () => ({ usage: usages.shift() }),
+                async (_, send, heard) => {
+                    await send({ messages: [ask], toolConfig: bash });
+                    await send({ messages: [ask], toolConfig: bash });
+                    expect(heard.map(({ usage }) => usage)).toEqual([
+                        { inputTokens: 3, outputTokens: 0 },
+                        undefined,
+                    ]);
+                },
+            );
+        });
+
+        it("notes a tool call of an answer in one piece, and one that a stream ends twice once", () => {
+            const use = { toolUseId: "t1", name: "bash", input: { command: "ls" } };
+            const stop = { contentBlockStop: { contentBlockIndex: 0 } };
+            const start = { toolUse: { toolUseId: "t2", name: "read" } };
+            const answers = [
+                { output: { message: { content: [{ toolUse: use }] } }, usage: {} },
+                {
+                    stream: (async function* () {
+                        yield { contentBlockStart: { contentBlockIndex: 0, start } };
+                        yield stop;
+                        yield stop;
+                        yield { messageStop: { stopReason: "tool_use" } };
+                        yield { metadata: { usage: {} } };
+                    })(),
+                },
+            ];
+            return withGateway(
+                async () => answers.shift(),
+                async (gateway, send) => {
+                    await send({ messages: [ask], toolConfig: bash });
+                    await send({ messages: [ask], toolConfig: bash }, "converse-stream");
+                    expect(gateway.toolCalls).toEqual([
+                        { turn: "0:1", name: "bash", input: { command: "ls" } },
+                        { turn: "0:1", name: "read", input: {} },
+                    ]);
+                },
+            );
+        });
+
+        it("ends a call of a turn that was abandoned ahead of the call", () => {
+            let asked = 0;
+            return withGateway(
+                async () => ({ usage: {}, asked: ++asked }),
+                async (gateway, send) => {
+                    gateway.abandonCalls();
+                    expect(await send({ messages: [ask], toolConfig: bash })).toBe(500);
+                    expect(asked).toBe(0);
+                    gateway.scope = { ...(gateway.scope as TurnScope), key: "0:2" };
+                    expect(await send({ messages: [ask], toolConfig: bash })).toBe(200);
+                },
+            );
+        });
+
+        it("answers a history turn whose prompt arrives in one message with a tool's result", () =>
+            withGateway(
+                async () => ({ usage: {} }),
+                async (gateway, _, heard) => {
+                    const steps = [{ kind: "text" as const, text: "Going on." }];
+                    const behind = { ...turn("Thanks, go on."), steps };
+                    gateway.scope = { ...(gateway.scope as TurnScope), turn: behind };
+                    // A task that was stopped behind a tool's result leaves that result to the next prompt's message.
+                    const messages = [
+                        ask,
+                        { role: "assistant", content: [use("t1", "eidnara_search", {})] },
+                        { role: "user", content: [result("t1", "found"), ...text(behind.user)] },
+                    ];
+                    const sent = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                        method: "POST",
+                        body: JSON.stringify({ messages, toolConfig: bash }),
+                    });
+                    expect(await sent.text()).toContain('"text":"Going on."');
+                    expect(heard.map(({ record }) => record.caller)).toEqual(["main_scripted"]);
+                    expect(gateway.scriptMismatches).toBe(0);
+                },
+            ));
     });
 });

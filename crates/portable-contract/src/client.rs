@@ -12,9 +12,10 @@ use crate::answer::decode_noted;
 use crate::held::{Held, HeldContent};
 use crate::json::{Reader, text};
 use crate::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindBody, FindRequest,
-    FindResult, MAX_LINE_BYTES, REQUEST_ID_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Request,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
+    FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, MAX_LINE_BYTES,
+    REQUEST_ID_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Request,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -24,17 +25,18 @@ static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 /// reader thread has yet to queue, behind a line it still holds, is seen by the next request's wait instead.
 const DRAIN_EVENTS: usize = 4;
 
-/// The reply to a Find or a Read.
+/// The reply to a Find, a Read, a `reach` or an `end`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub enum Reply<T> {
     /// The gateway's answer to this request, or the client's own `malformed_request` for a request the contract
     /// refuses, which the client never writes.
     Answer(T),
-    /// The client's own `unavailable`: no answer that the client delivers came within the deadline and the grace, the
-    /// caller cancelled, or the gateway has ended. A line that does not decode or does not fit its request is
-    /// discarded, as [`Client`] states, so a gateway that answered in time can stand behind this reply. The caller
-    /// acts on it as on the outcome `unavailable`; [`Client::take_end`] tells an end of the gateway apart.
+    /// The client's own `unavailable`: no answer that the client delivers came within the deadline and the grace, or
+    /// within the wait of a `reach` or an `end`, the caller cancelled, or the gateway has ended. A line that does not
+    /// decode or does not fit its request is discarded, as [`Client`] states, so a gateway that answered in time can
+    /// stand behind this reply. The caller acts on it as on the outcome `unavailable`; [`Client::take_end`] tells an
+    /// end of the gateway apart.
     Unavailable,
 }
 
@@ -109,7 +111,8 @@ impl Canceller {
 /// binding only of a version its Bind offered: a Bind bound to another version answers
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
-/// gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind [`BindReply::NoAnswer`],
+/// gateway's output ends, a pending Find, Read, `reach` or `end` answers `unavailable`, a pending Bind
+/// [`BindReply::NoAnswer`],
 /// and every later request answers `unavailable`. No line is written behind the latch, which the client's threads
 /// set when they end and the client sets when it ends the gateway: the client reads the latch before it hands a
 /// line to its writer, and a line handed over between that read and the latch's setting is dropped by the writer,
@@ -123,16 +126,18 @@ impl Canceller {
 /// which gives it beside a later Find's result that names the same source, key and revision.
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
-/// a new gateway and binds again, and else it may resend later.
+/// a new gateway and binds again, unless it asked for an `end` of the whole binding. When it reports none, the host
+/// may resend later.
 /// The next Bind follows the rule at [`BindReply::UnofferedVersion`].
 ///
 /// The client works over any line reader and line writer. A reader thread and a writer thread move the lines,
 /// since the standard library reads and writes a pipe with no timeout, so the deadline and a cancel bound every
 /// wait of a call, its write among them. The writer writes one line at a time, and a call has two timed waits.
 /// While its line waits behind an earlier unwritten one, the request's time counts from the call; a Find or a
-/// Read still waiting when it ends answers `unavailable` and is never written, and the gateway keeps serving,
-/// while a Bind answers [`BindReply::NoAnswer`] and ends the gateway, as every Bind with no answer does. Once
-/// the line is handed to the writer, the request's whole time counts again from the hand-off. Checking and
+/// Read still waiting when it ends answers `unavailable` and is never written, and the gateway keeps serving, while a
+/// Bind answers [`BindReply::NoAnswer`] and ends the gateway, as every Bind with no answer does, and a `reach` or an
+/// `end` answers `unavailable` and ends it too. Once the line is handed to the writer, the request's whole time
+/// counts again from the hand-off. Checking and
 /// encoding the request count against the time from the call; decoding its answer and ending the gateway fall
 /// outside both waits.
 #[derive(Debug)]
@@ -182,7 +187,9 @@ enum Outcome<T> {
 impl Client {
     /// A client that writes requests to `writer` and reads answers from `reader`, each on a thread of its own.
     /// The reader thread ends at the end of the output; the writer thread ends when the client treats the gateway
-    /// as ended or is dropped, and closes `writer` then, unless a write is still blocked in it.
+    /// as ended or is dropped, and closes `writer` then, unless a write is still blocked in it. Where the client ends
+    /// the gateway, it closes `writer` and no more: a host that holds another handle of the gateway's input, or whose
+    /// gateway does not read, ends the process itself.
     ///
     /// Neither the end nor a drop can release a thread blocked in a read of `reader` or a write of `writer`: that
     /// thread ends when the peer reads, writes or closes its side. With [`Client::spawn`] the kill of the child
@@ -270,18 +277,17 @@ impl Client {
     /// [`BindReply::UnofferedVersion`] and ends the gateway. Every call drops what the client held for
     /// [`Client::held`].
     pub fn bind(&mut self, mut request: BindRequest, wait: Duration) -> BindReply {
-        self.held = Held::default();
         next_request(&mut request.request_id);
         // The offer is checked against this request's own list, in `unoffered`, ahead of the typed decode.
         let request = Request::Bind(request);
         match self.exchange(&request, wait) {
             Outcome::Answer(answer) => BindReply::Answer(answer),
             Outcome::Late | Outcome::Cancelled | Outcome::Ended => {
-                self.end();
+                self.end_gateway();
                 BindReply::NoAnswer
             }
             Outcome::Unoffered => {
-                self.end();
+                self.end_gateway();
                 BindReply::UnofferedVersion
             }
             Outcome::Closed => BindReply::Unavailable,
@@ -301,7 +307,8 @@ impl Client {
 
     /// Sends a Read under a request id of the client's own and waits for its answer until its deadline and the
     /// grace, both counted from when the client hands the line to its writer. A Read of a pair the client holds is
-    /// sent as any other; a `content` answer is kept for [`Client::held`], within the bound it states.
+    /// sent as any other; a `content` answer is kept for [`Client::held`], unless an `end` named its source or it is
+    /// of `host_records`, within the bound it states.
     pub fn read(&mut self, mut request: ReadRequest) -> Reply<ReadAnswer> {
         next_request(&mut request.request_id);
         let wait = self.with_grace(request.deadline_ms);
@@ -313,19 +320,88 @@ impl Client {
         reply
     }
 
+    /// Sends a `reach` of version 2 under a request id of the client's own and waits for its answer at most `wait`
+    /// from when it hands the line to its writer, since a `reach` carries no deadline. The host calls it on a binding
+    /// of version 2 whose Bind listed `reach`; the client does not check that.
+    ///
+    /// Where no answer that decodes comes in that time, or the caller cancelled, the host cannot tell whether the
+    /// `reach` took effect: the client ends the gateway and returns [`Reply::Unavailable`]. It ends the gateway behind
+    /// an outcome word it does not know as well, under which the host takes no alias as mapped. A `denied` and a
+    /// refusal leave the binding as it stood.
+    pub fn reach(&mut self, mut request: ReachRequest, wait: Duration) -> Reply<ReachAnswer> {
+        next_request(&mut request.request_id);
+        let reply = reply(self.exchange(&Request::Reach(request), wait));
+        match &reply {
+            Reply::Answer(ReachAnswer {
+                body:
+                    ReachBody::Refused { .. }
+                    | ReachBody::Answered {
+                        outcome: ReachOutcome::Reached | ReachOutcome::Denied,
+                    },
+                ..
+            }) => {}
+            Reply::Answer(ReachAnswer {
+                body:
+                    ReachBody::Answered {
+                        outcome: ReachOutcome::Unrecognized,
+                    },
+                ..
+            })
+            | Reply::Unavailable => self.end_gateway(),
+        }
+        reply
+    }
+
+    /// Sends an `end` of version 2 under a request id of the client's own and waits for its answer at most `wait`
+    /// from when it hands the line to its writer, since an `end` carries no deadline. The host calls it on a binding
+    /// of version 2 whose Bind listed `end`; the client does not check that.
+    ///
+    /// Ahead of the line, the client drops what it holds under the request's source, or under every source where the
+    /// request names none, and keeps nothing of it again before the next Bind: from the instant a host writes an
+    /// `end` it takes no text of that source, and no answer lifts that. So [`Client::held`] gives nothing of an
+    /// ended source from this call on, whatever the reply. Once more than sixteen names are ended on one binding, the
+    /// client holds nothing of any source before the next Bind.
+    ///
+    /// Only the outcome `ended` tells the host that the source, or the binding, is ended. Behind every other reply
+    /// the contract has the host end the gateway, and the client does: at a `denied`, at a refusal, which a build
+    /// that serves no `end` gives and the client itself for a request that is out of the contract's bounds, at an
+    /// outcome word it does not know, and where no answer comes within `wait` or the caller cancelled. The reply is
+    /// then the gateway's answer, the client's own refusal, or [`Reply::Unavailable`].
+    ///
+    /// A `source` of `memory` or `host_records`, which the contract lets no `end` name, is refused ahead of all of
+    /// this: the client answers `malformed_request` by itself, writes no line, drops nothing and leaves the gateway
+    /// serving.
+    pub fn end(&mut self, mut request: EndRequest, wait: Duration) -> Reply<EndAnswer> {
+        next_request(&mut request.request_id);
+        if let Some("memory" | HOST_RECORDS_SOURCE) = request.source.as_deref() {
+            return reply(self.exchange(&Request::End(request), wait));
+        }
+        let reply = reply(self.exchange(&Request::End(request), wait));
+        let ended = EndBody::Answered {
+            outcome: EndOutcome::Ended,
+        };
+        if !matches!(&reply, Reply::Answer(EndAnswer { body, .. }) if *body == ended) {
+            self.end_gateway();
+        }
+        reply
+    }
+
     /// The content, source kind and lineage that a Read of this binding answered for the source, key and revision of
     /// `result`, with the label of `result`; it sends nothing. `None`, on which the caller reads, unless the client's
     /// latest Find came behind that Read, named the three with that label and reported the source `current`, whether
     /// `complete` or `partial`, and the gateway has not ended. A result kept from an earlier Find gets nothing where
-    /// the latest one gave its pair another label; a label that a later Read answers changes nothing here. A result of
+    /// the latest one gave its pair another label; a label that a later Read answers changes nothing here. A result whose
+    /// `provenance` is not what the Read answered gets nothing, nor does its pair where the latest Find's is not. A result of
     /// `host_records` is never held, and no Read serves it: the host rereads its own record.
     ///
     /// Held content says what the pair names and not that the pair is still current, so it confirms nothing where
     /// the caller's action for a word asks for a Read, and a later Read that answers `changed` or `missing` does not
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
-    /// for a later one. The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
-    /// what is held stays until the next Bind or the gateway's end, or until a Read answers a held pair with another
-    /// content, source kind or lineage, which drops all of it and holds nothing more before the next Bind.
+    /// for a later one. [`Client::end`] withdraws what is held under the source it ends, at the call.
+    /// The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
+    /// what is held stays until the next Bind, an `end` or the gateway's end, or until a Read answers a held pair with
+    /// another content, source kind, lineage, scope, author or applicability, which drops all of it and holds nothing
+    /// more before the next Bind.
     #[must_use]
     pub fn held(&self, result: &FindResult) -> Option<HeldContent> {
         if self.closed.load(Ordering::SeqCst) {
@@ -336,8 +412,8 @@ impl Client {
 
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
     /// gateway as ended, by the end of its output, a failed read or write, a thread of the client that ended, a Bind
-    /// that answered [`BindReply::NoAnswer`] or a binding of a version its Bind did not offer, and `false` at every
-    /// other call.
+    /// that answered [`BindReply::NoAnswer`], a binding of a version its Bind did not offer, or a [`Client::reach`]
+    /// or [`Client::end`] behind which the client ends the gateway, and `false` at every other call.
     #[must_use = "the end is reported once"]
     pub fn take_end(&mut self) -> bool {
         self.see_end();
@@ -354,8 +430,8 @@ impl Client {
     /// child to `stop` and returns `None`. `close` also returns `None` for a client with no child.
     pub fn close(mut self, wait: Duration) -> Option<std::process::ExitStatus> {
         let child = self.child.take();
-        // `end()` sets the latch, drops the writer's queue, and releases the event slot.
-        self.end();
+        // `end_gateway()` sets the latch, drops the writer's queue, and releases the event slot.
+        self.end_gateway();
         let mut child = child?;
         let Some(until) = Instant::now().checked_add(wait) else {
             return match child.wait() {
@@ -385,6 +461,12 @@ impl Client {
     fn exchange<T: Paired>(&mut self, request: &Request, wait: Duration) -> Outcome<T> {
         let called_at = (self.now)();
         self.see_end();
+        // Behind the two readings, so that a line that waits behind an earlier one counts the drop in its wait.
+        match request {
+            Request::Bind(_) => self.held = Held::default(),
+            Request::End(end) if request.in_range() => self.held.end(end.source.as_deref()),
+            _ => {}
+        }
         self.taken += 1;
         let taken = self.taken;
         let mut outcome = if self.lines.is_none() {
@@ -427,7 +509,12 @@ impl Client {
         let request_id = request.request_id();
         let offer = match request {
             Request::Bind(bind) => Some(bind.versions.as_slice()),
-            Request::Find(_) | Request::Read(_) | Request::Reach(_) | Request::End(_) => None,
+            Request::Find(_)
+            | Request::Read(_)
+            | Request::Reach(_)
+            | Request::End(_)
+            | Request::Write(_)
+            | Request::Capture(_) => None,
         };
         let mut until = called_at.checked_add(wait);
         // Whether the line has to wait behind an earlier one, which its time from the call then bounds.
@@ -452,7 +539,7 @@ impl Client {
                         .as_ref()
                         .is_some_and(|lines| lines.try_send(line).is_ok());
                 if !handed {
-                    self.end();
+                    self.end_gateway();
                     return Outcome::Ended;
                 }
                 self.writing = true;
@@ -478,10 +565,10 @@ impl Client {
                     None
                 }
                 Ok(Event::Wake) => None,
-                // `answer` runs only before `end`, while the receiver it reads has its senders, so `Disconnected`
+                // `answer` runs only before `end_gateway`, while the receiver it reads has its senders, so `Disconnected`
                 // does not come; it reads as the end all the same.
                 Ok(Event::End) | Err(RecvTimeoutError::Disconnected) => {
-                    self.end();
+                    self.end_gateway();
                     return Outcome::Ended;
                 }
                 Err(RecvTimeoutError::Timeout) => return Outcome::Late,
@@ -512,7 +599,7 @@ impl Client {
     fn see_end(&mut self) {
         self.drain();
         if self.closed.load(Ordering::SeqCst) {
-            self.end();
+            self.end_gateway();
         }
     }
 
@@ -521,7 +608,7 @@ impl Client {
     fn drain(&mut self) {
         for _ in 0..DRAIN_EVENTS {
             match self.events.try_recv() {
-                Ok(Event::End) => self.end(),
+                Ok(Event::End) => self.end_gateway(),
                 Ok(Event::Written) => self.writing = false,
                 Ok(Event::Line(_) | Event::Wake) => {}
                 Err(_) => break,
@@ -532,7 +619,7 @@ impl Client {
     /// Treats the gateway as ended: the latch is set ahead of the close of the writer's queue, so the writer writes
     /// no line it takes behind it, the writer thread closes the gateway's input, a thread blocked on the full event
     /// slot is released, what the client held for the binding is dropped, and a child gateway is killed.
-    fn end(&mut self) {
+    fn end_gateway(&mut self) {
         self.closed.store(true, Ordering::SeqCst);
         self.lines = None;
         // The stand-in receiver has no sender, so a later read reports `Disconnected` and `drain` stops at once.
@@ -548,7 +635,7 @@ impl Client {
 
 impl Drop for Client {
     fn drop(&mut self) {
-        self.end();
+        self.end_gateway();
     }
 }
 
@@ -798,6 +885,26 @@ impl Paired for ReadAnswer {
             }
             _ => true,
         }
+    }
+}
+
+impl Paired for ReachAnswer {
+    fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    fn fits(&self, _: &Request, _: u32) -> bool {
+        true
+    }
+}
+
+impl Paired for EndAnswer {
+    fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    fn fits(&self, _: &Request, _: u32) -> bool {
+        true
     }
 }
 
@@ -1238,7 +1345,7 @@ mod tests {
             let _ = done.send(wake.send(Event::Wake).is_err());
         });
         thread::sleep(Duration::from_millis(50));
-        client.end();
+        client.end_gateway();
         assert_eq!(
             released.recv_timeout(Duration::from_secs(5)),
             Ok(true),
@@ -1356,6 +1463,130 @@ mod tests {
                 wake.try_send(Event::Wake).is_ok(),
                 "the writer's report was read"
             );
+        }
+    }
+
+    thread_local! {
+        /// The report of an earlier write, which [`freeing_clock`] sends at its second reading.
+        static FREES: std::cell::RefCell<Vec<Option<SyncSender<Event>>>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// The held clock, at whose second reading the writer reports an earlier line written.
+    fn freeing_clock() -> Instant {
+        FREES.with_borrow_mut(|frees| {
+            if let Some(Some(wake)) = frees.pop() {
+                wake.send(Event::Written).unwrap();
+            }
+        });
+        held_clock()
+    }
+
+    /// An `end` that waits behind an earlier line is not handed over where the writer comes free once the wait from the
+    /// call has passed: it answers `unavailable`, the gateway is ended, and what was held is gone. With the hand-over
+    /// at the instant of the call the line goes to the writer.
+    #[test]
+    fn an_end_freed_once_its_wait_has_passed_is_not_handed_over() {
+        for (readings, handed) in [(3, true), (2, false)] {
+            let (mut client, wake, queue) = bare_client(true);
+            let result = hold_one(&mut client);
+            hold_clock(&mut client, readings);
+            FREES.set(vec![Some(wake), None]);
+            client.now = freeing_clock;
+            let end = EndRequest {
+                request_id: String::new(),
+                handle: "h-1".to_owned(),
+                source: Some("team".to_owned()),
+            };
+            let reply = client.end(end, Duration::from_secs(5));
+            assert_eq!(reply, Reply::Unavailable, "{readings} readings");
+            assert!(FREES.take().is_empty(), "the writer came free");
+            assert_eq!(queue.try_recv().is_ok(), handed, "{readings} readings");
+            assert!(client.take_end(), "{readings} readings");
+            assert_eq!(client.held(&result), None, "{readings} readings");
+        }
+    }
+
+    /// Has `client` hold one record of the source `team`, and returns the Find's result that names it.
+    fn hold_one(client: &mut Client) -> FindResult {
+        let read = ReadRequest {
+            request_id: "c7".to_owned(),
+            handle: "h-1".to_owned(),
+            source: "team".to_owned(),
+            key: "k-1".to_owned(),
+            revision: 4,
+            deadline_ms: 5000,
+        };
+        let answer = br#"{"request_id":"c7","outcome":"content","revision":4,"content":{"category":"FACT","summary":"port 4321","rationale":"so"},"provenance":{"source_kind":"agent","lineage":"tool","scope":"workspace"}}"#;
+        let answer = crate::decode_answer(answer).expect("a Read's answer");
+        client.held.keep(&read, &Reply::Answer(answer));
+        let found = br#"{"request_id":"c8","results":[{"source":"team","key":"k-1","revision":4}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}"#;
+        let found: FindAnswer = crate::decode_answer(found).expect("a Find's answer");
+        let FindBody::Found { results, .. } = &found.body else {
+            panic!("{found:?} is a found answer");
+        };
+        let result = results[0].clone();
+        client.held.name(&Reply::Answer(found));
+        assert!(client.held(&result).is_some());
+        result
+    }
+
+    /// A clock that gives its instant for the readings its test allows and fails at the next one.
+    fn failing_clock() -> Instant {
+        HELD.with(|held| {
+            let (at, readings) = held.get().expect("the test holds the clock");
+            let left = readings.checked_sub(1).expect("the clock fails here");
+            held.set(Some((at, left)));
+            at
+        })
+    }
+
+    /// An `end` or a Bind reads the clock for its wait from the call, then drops what is held, and then hands its line
+    /// over. The clock fails at the first reading or at the hand-over's, and what is held there shows the order; with the drop
+    /// ahead of the first reading its time would stand outside the wait, and behind the hand-over the `end` could be
+    /// on its way while the client still holds the text.
+    #[test]
+    fn an_end_or_a_bind_drops_behind_the_start_of_its_wait_and_ahead_of_its_line() {
+        fn end(client: &mut Client, source: Option<&str>) {
+            let request = EndRequest {
+                request_id: String::new(),
+                handle: "h-1".to_owned(),
+                source: source.map(str::to_owned),
+            };
+            let _ = client.end(request, Duration::from_secs(5));
+        }
+        fn bind(client: &mut Client) {
+            let request = BindRequest {
+                request_id: String::new(),
+                versions: vec![2],
+                workspace: "ws-8".to_owned(),
+                principal: "p-1".to_owned(),
+                host_session: "s-3".to_owned(),
+                sources: vec!["memory".to_owned()],
+                operations: vec!["find".to_owned()],
+                directory: None,
+                existing_project: false,
+            };
+            let _ = client.bind(request, Duration::from_secs(5));
+        }
+        // The `end` of a source, the `end` of the binding, and a Bind.
+        let calls: [fn(&mut Client); 3] = [
+            |client| end(client, Some("team")),
+            |client| end(client, None),
+            bind,
+        ];
+        for (at, call, readings) in
+            (calls.iter().enumerate()).flat_map(|(at, call)| [(at, call, 0), (at, call, 1)])
+        {
+            let (mut client, _wake, queue) = bare_client(false);
+            let result = hold_one(&mut client);
+            hold_clock(&mut client, readings);
+            client.now = failing_clock;
+            let call = std::panic::AssertUnwindSafe(|| call(&mut client));
+            assert!(std::panic::catch_unwind(call).is_err(), "the clock is read");
+            assert!(client.lines.is_some(), "the gateway is not ended");
+            assert!(queue.try_recv().is_err(), "no line is handed over");
+            let held = client.held(&result).is_some();
+            assert_eq!(held, readings == 0, "call {at}, {readings} readings");
         }
     }
 

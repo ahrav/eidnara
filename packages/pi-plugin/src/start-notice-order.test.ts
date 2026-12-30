@@ -438,7 +438,7 @@ describe("Pi start notice delivery order", () => {
         process.env.XDG_DATA_HOME = join(root, "data");
         const project = join(root, "project");
         for (const [dir, principal] of [
-            [join(root, "config", "eidnara"), "alice"],
+            [join(root, "config", "eidnara"), "Jos\u{e9} Jose\u{301} "],
             [join(project, ".eidnara"), "mallory"],
         ] as const) {
             mkdirSync(dir, { recursive: true });
@@ -455,13 +455,16 @@ describe("Pi start notice delivery order", () => {
             activeTest = module.__test;
             activeTest.clearPiEidnaraActive();
             await module.default(orderedPi().pi);
-            expect(principalSpy.mock.calls).toEqual([["alice"]]);
+            expect(principalSpy.mock.calls).toEqual([["Jos\u{e9} Jose\u{301} "]]);
 
             const { default: subagent } = await import("./subagent-entry");
             const { pi, handlers } = orderedPi();
             subagent(pi);
             for (const start of handlers.get("session_start") ?? []) await start({}, {});
-            expect(principalSpy.mock.calls).toEqual([["alice"], ["alice"]]);
+            expect(principalSpy.mock.calls).toEqual([
+                ["Jos\u{e9} Jose\u{301} "],
+                ["Jos\u{e9} Jose\u{301} "],
+            ]);
         } finally {
             principalSpy.mockRestore();
             cwd.mockRestore();
@@ -656,6 +659,7 @@ describe("Pi start notice delivery order", () => {
             obstacle: () => "What it knew of '/srv/data'.",
         } as never);
         const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
         const warned = spyOn(loggerModule.log, "warn").mockImplementation(() => {});
         const logSpy = spyOn(loggerModule, "log").mockImplementation(() => {});
         Object.assign(loggerModule.log, { warn: warned });
@@ -740,7 +744,18 @@ describe("Pi start notice delivery order", () => {
                 lines.filter((line) => line.includes("notice not shown: TypeError")),
             ).toHaveLength(1);
             expect(lines.filter((line) => line.includes("/srv/data"))).toEqual([]);
+
+            // A daemon serves again before the notice that there is none was shown.
+            const full = { ok: false, state: "stopped", reason: "insufficient_storage" };
+            outcome = { result: { ...full, remediation: "free_disk_space" }, storage: null };
+            await demandStart(demand);
+            expect(String(warned.mock.calls.at(-1)?.[0])).toContain("(insufficient_storage)");
+            const shown = notify.mock.calls.length;
+            clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
+            module.showPendingStartNotices(ctx);
+            expect(notify).toHaveBeenCalledTimes(shown);
         } finally {
+            clientSpy.mockRestore();
             logSpy.mockRestore();
             warned.mockRestore();
             configureSpy.mockRestore();

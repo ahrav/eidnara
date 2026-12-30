@@ -1,3 +1,5 @@
+import { dirname } from "node:path";
+import { eidnaraUserConfigBasePath, homeFault } from "@eidnara/opencode/config/config-paths";
 import { checkNesting, leadsNowhere, readTierFile } from "@eidnara/opencode/config/fold-authority";
 import { type ShownSettings, shownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
@@ -34,6 +36,13 @@ function refused(path: string, refusal: TierRefusal, error: unknown): TierReadin
  * stands for a variable, of the defaults and of the other tier.
  */
 export function readConfigurationTier(path: string, tier: "user" | "project"): TierReading {
+    // What stands at `path` then is no file of the user's that a reader reads.
+    const fault = tier === "user" ? homeFault() : undefined;
+    if (fault) return { ...EMPTY, refusal: "unreadable", parseError: fault.sentence };
+    // A link came or went since `path` was made, so the home leads to another place by now, and no reader reads this one.
+    const base = tier === "user" ? eidnaraUserConfigBasePath() : undefined;
+    if (base !== undefined && dirname(base) !== dirname(path))
+        return refused(path, "unreadable", "the configuration home leads elsewhere by now");
     let text: string;
     try {
         text = readTierFile(path, tier).rawText;
