@@ -66,7 +66,10 @@ without a typed word of the person's).
 Second runs added later, each packed: `edge-b`, `r300-tip-b`, `r300-rule20-b`, `r300-rule20room-b`, `ruleall20-b`.
 `rig/compaction-effect.ts` counts the harness's own summary requests behind which the next request was no smaller.
 `runs/sweep.tar.gz` holds the share swept from 30 to 10 percent, alone and with the fold's line over the room, at
-16,000 to 32,000 tokens (`sweep-tip`, `sweep-s30` to `sweep-s10`, and the same with `-room`); `rig/sweep-pivot.ts` and
-`rig/sweep-digest.ts` print it; `runs/sweep-b.tar.gz` holds the second run of each, and `out/sweep-pivot.md` is
-`bun outside/h301/rig/sweep-pivot.ts outside/h301/runs -b` with both unpacked (`out/sweep-digest.md` is the first run alone). `runs/final-check.tar.gz` holds four cells of the tip run once
-more with the rig as it stands at the branch's head, which agree with `r1`.
+16,000 to 32,000 tokens (`sweep-tip`, `sweep-s30` to `sweep-s10`, and the same with `-room`), and
+`runs/sweep-b.tar.gz` the second run of each. The lists of its cells are what
+`H301_WINDOWS=16000,20000,24000,32000 bun outside/h301/rig/rule.ts <0.3 to 0.1> <cfg dir> share|room 1392 "--give-up 100"`
+prints, and its tip is the arm `all` at those windows with `--give-up 100`. `rig/sweep-pivot.ts` and
+`rig/sweep-digest.ts` print it: `out/sweep-pivot.md` is `bun outside/h301/rig/sweep-pivot.ts outside/h301/runs -b`
+with both unpacked, `out/sweep-digest.md` the first run alone. `runs/final-check.tar.gz` holds four cells of the tip
+run once more with the rig as it stands at the branch's head, which agree with `r1`.

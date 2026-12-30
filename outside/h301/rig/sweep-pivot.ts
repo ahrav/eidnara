@@ -1,7 +1,7 @@
 // Seat h301: the share swept, as three small tables: by harness and window, the tip and each share, alone and with
 // the fold's line over the room. With a second argument (the suffix of a second run of every set of bounds, as `-b`)
-// a count shows both runs where they differ (`88/90`), and a token figure is the mean of the two; the largest
-// difference between the two runs of a cell is printed under each table.
+// a count shows both runs where they differ (`88/90`), and a token figure is the mean of the two; how far the two
+// runs of a cell stand apart is printed under each table.
 //   bun outside/h301/rig/sweep-pivot.ts <runs dir> [<suffix of the second run>]
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,8 +35,7 @@ for (const [title, pick, kind] of [
     console.log(`\n### ${title}\n`);
     console.log(`harness, window | tip | ${SHARES.map((s) => `${s}%`).join(" | ")}`);
     console.log(`---|---|${SHARES.map(() => "---").join("|")}`);
-    let widest = 0;
-    let widestAt = "";
+    const gaps: [number, string][] = [];
     const show = (run: string, name: string): string => {
         const a = cell(join(root, run, name));
         const b = second ? cell(join(root, `${run}${second}`, name)) : undefined;
@@ -45,10 +44,7 @@ for (const [title, pick, kind] of [
         if (!b) return `${x}`;
         const y = pick(b);
         const gap = kind === "tokens" ? (100 * Math.abs(x - y)) / Math.max(1, Math.min(x, y)) : Math.abs(x - y);
-        if (gap > widest) {
-            widest = gap;
-            widestAt = `${run} ${name}: ${x} and ${y}`;
-        }
+        gaps.push([gap, `${run} ${name}: ${x} and ${y}`]);
         if (kind === "tokens") return `${Math.round((x + y) / 2)}`;
         return x === y ? `${x}` : `${x}/${y}`;
     };
@@ -57,5 +53,8 @@ for (const [title, pick, kind] of [
         const cols = SHARES.map((s) => (kind === "rules" ? show(`sweep-s${s}`, name) : `${show(`sweep-s${s}`, name)}, ${show(`sweep-s${s}-room`, name)}`));
         console.log(`${harness === "pi" ? "Pi" : "OpenCode"}, ${window} | ${show("sweep-tip", name)} | ${cols.join(" | ")}`);
     }
-    if (second) console.log(`\nThe widest difference between the two runs of a cell: ${kind === "tokens" ? `${widest.toFixed(1)} percent` : `${widest}`} (${widestAt}).`);
+    if (!second) continue;
+    gaps.sort((x, y) => y[0] - x[0]);
+    if (kind === "tokens") console.log(`\nThe two widest differences between the two runs of a cell: ${gaps.slice(0, 2).map((g) => `${g[0].toFixed(1)} percent (${g[1]})`).join("; ")}.`);
+    else console.log(`\nThe two runs of a cell, of ${gaps.length} cells: alike in ${gaps.filter((g) => g[0] === 0).length}, 1 apart in ${gaps.filter((g) => g[0] === 1).length}, 2 apart in ${gaps.filter((g) => g[0] === 2).length}, 3 apart in ${gaps.filter((g) => g[0] === 3).length}, more in ${gaps.filter((g) => g[0] > 3).length}; the widest: ${gaps[0]?.[1]}.`);
 }
