@@ -1,0 +1,18 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode onPtmux;\ (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+❯ SLOW 6000 The vault of this project is called h374tty10.                                                                                                      ✽Germinating… ❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)an✻ni✶it*✢ma·rnei✢Gm*r✶✻e✽G
+--- step 3: after "" 
+❯ SLOW6000Thevaultofthisprojectiscalledh374tty10.
+--- step 4: after "" 
+ctrl+y to paste deleted tex  · ← for agents
+--- step 5: after "" 
+❯ /clear                                                                                                                                                        *Smooshing…   ⎿  Tip: Start small, ask Claude for a plan, and check its edits❯  · esc to interrupt(running SessionEnd hook · 0s)❯
+--- step 6: after "Noted" 
+❯ The line behind the second clear.                                                                                                                             ✽Swooping… ❯  · esc to interrupt(running UserPromptSubmit hook · 0s)●Noted.Swooping…(running Stop hook · 0s) · ↓2 tokens)✻Swooping…✻Brewed for 0s · done 10:42 PM❯
+--- the end
+❯ /exit                                                                                                                                                         ✻Hatching… ❯  · esc to interrupt78
+Resume this session with:
+claude --resume 5d108d97-10d7-4559-9f3c-2fe1aecb0c94
+
+--- exit 0

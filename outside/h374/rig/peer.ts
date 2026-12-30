@@ -28,6 +28,9 @@ const log = (record: Record<string, unknown>): void => {
 type ABlock = { type?: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: string | Array<{ type?: string; text?: string }> };
 interface ABody { model?: string; stream?: boolean; max_tokens?: number; system?: string | Array<{ text?: string }>; messages?: Array<{ role: string; content?: string | ABlock[] }>; tools?: Array<{ name?: string }> }
 type Reply = { kind: "text"; text: string; caller?: string } | { kind: "tool"; name: string; input: unknown };
+// A typed line that opens with "SLOW <ms>" makes the scripted model wait that long before it answers, so that a
+// key can be pressed while a turn is under way.
+let delayMs = 0;
 
 const noReminder = (t: string): string => t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
 const blocksOf = (content: string | ABlock[] | undefined): ABlock[] => (typeof content === "string" ? [{ type: "text", text: content }] : (content ?? []));
@@ -73,6 +76,7 @@ function extraction(sources: Source[]): string {
 // text, each "@@" in it written as "h374", so the model says a marked word that the user did not type; anything else is
 // acknowledged.
 function decide(a: ABody): Reply {
+    delayMs = 0;
     const messages = a.messages ?? [];
     const tools = (a.tools ?? []).map((t) => t.name ?? "");
     const last = messages.at(-1);
@@ -97,6 +101,7 @@ function decide(a: ABody): Reply {
             return { kind: "text", text: `TOOL SAID: ${said.slice(0, 6000)}` };
         } else return { kind: "text", text: `TOOL SAID: ${said.slice(0, 6000)}` };
     }
+    delayMs = Number(/^SLOW (\d+)\b/m.exec(typed)?.[1] ?? 0);
     const say = typed.split("\n").map((l) => /^SAY (.+)$/.exec(l.trim())).filter(Boolean).at(-1);
     if (say && results.length === 0) return { kind: "text", text: (say[1] as string).replaceAll("@@", "h374") };
     const call = typed.split("\n").map((l) => /^CALL (\w+) (\{.*\})\s*$/.exec(l.trim())).filter(Boolean).at(-1);
@@ -123,7 +128,7 @@ let calls = 0;
 const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
-    req.on("end", () => {
+    req.on("end", async () => {
         const raw = Buffer.concat(chunks).toString("utf8");
         const path = (req.url ?? "").split("?")[0];
         if (req.method !== "POST" || path !== "/v1/messages") {
@@ -139,6 +144,7 @@ const server = createServer((req, res) => {
             /* logged as it came */
         }
         const reply = decide(a);
+        if (delayMs > 0 && !(reply.kind === "text" && reply.caller)) await new Promise((r) => setTimeout(r, delayMs));
         const caller = reply.kind === "text" && reply.caller ? reply.caller : "messages";
         const out = reply.kind === "text" ? Math.ceil(reply.text.length / 4) : 20;
         log({ caller, model: a.model, agent: req.headers["user-agent"], stream: a.stream, max_tokens: a.max_tokens, reply, bytes: raw.length, messages: (a.messages ?? []).length, tools: (a.tools ?? []).map((t) => t.name), body: a });

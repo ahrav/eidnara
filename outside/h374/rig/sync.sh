@@ -10,7 +10,7 @@ for f in $S/hooklog/*.jsonl; do
   if [ "$(stat -c %s $f)" -gt 1000000 ]; then gzip -c $f > $D/records/hooklog/$b.gz; rm -f $D/records/hooklog/$b; else cp $f $D/records/hooklog/; fi
 done
 cp $S/out/cc/* $D/records/cc/
-for f in time-1.tsv table-reads.txt leased-system.txt build-cargo.log build-rest.log install.log probe-work.txt build-cargo-tip.log build-rest-tip.log install-tip.log hold-16.txt hold-16b.txt; do [ -f $S/out/$f ] && cp $S/out/$f $D/records/; done
+for f in time-1.tsv table-reads.txt leased-system.txt build-cargo.log build-rest.log install.log probe-work.txt build-cargo-tip.log build-rest-tip.log install-tip.log hold-16.txt hold-16b.txt tty-1.screen.txt tty-2.screen.txt tty-3.screen.txt tty-4.screen.txt tty-5.screen.txt tty-2-reads.txt; do [ -f $S/out/$f ] && cp $S/out/$f $D/records/; done
 rm -rf $D/records/broken $D/records/runaway; cp -r $S/out/broken $D/records/broken; cp -r $S/out/runaway $D/records/runaway
 gzip -f $D/records/runaway/*.jsonl 2>/dev/null
 (cd $S/peer && tar czf $D/records/peer-logs-cited.tar.gz $(ls logs/*.jsonl | grep -v -E 'logs/(fill-|time-)'))

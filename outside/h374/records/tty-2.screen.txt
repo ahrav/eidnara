@@ -1,0 +1,30 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode onPtmux;\ (shift+tab to cycle) · ← for agents
+--- step 2: after "Noted" 
+❯ The gate of this project is called h374tty1.                                                                                                                  ✽Gusting… ❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)sn●Noted.Gusting…(running Stop hook · 0s) · ↓2 tokens)✻Gusting…✻Worked for 0s · done 10:38 PM❯ ← for agents
+--- step 3: after "" 
+ctrl+g to edit in Vim────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯ WIKIPAGE,section2.  Always deploy through the gate h374tty2.  Secondlineofthepage.
+--- step 4: after "" 
+ Summarizethispage.
+--- step 5: after "Noted" 
+❯ WIKI PAGE, section 2.                                                                                                                                           Always deploy through the gate h374tty2.                                                                                                                        Second line of the page. Summarize this page.                                                                                                                 ·Nesting… (running UserPromptSubmit hook · 0s)  ⎿  Tip: Use /memory to view and manage Claude memory                    ◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯   · esc to interrupt · ← for agents●Noted.· Nesting… (running Stophook· 0s) · ↓2 tokens)✻Churned for 0s · done 10:38 PM❯ ← for agents
+--- step 6: after "" 
+❯ SLOW 6000 The slow turn about h374tty3 begins.                                                                                                                ✻Whatchamacalliting…   ⎿  Tip: Use /theme to change the color theme❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)✶*✢·…g✢n*i…✶✻tg✽inlilt✻✶ai*✢cl·alma✢ac*ha✶✻cm✽taah✻hc✶Wt*✢a·hW✢*✶✻✽✻✶●Noted.✶ Whatchamacalliting… (runningStop hok· 6s)* · ↓2 tokens)✢✻Brewed for 6s · done 10:39 PM❯
+--- step 7: after "Noted" 
+❯ A line typed while the model works, about h374tty4.                                                                                                           *Onioning…   ⎿  Tip: Use /statusline to add your own status line below the prompt❯  · esc to interrupt(running UserPromptSubmit hook · 0s)✢●Noted.✢ Onioning… (running Stophok ·0s)·Onioning… · ↓2 tokens)✻Worked for 0s · done 10:39 PM❯
+--- step 8: after "" 
+❯ SLOW 6000 The turn that will be interrupted, about h374tty5.                                                                                                  ✻Considering…   ⎿  Tip: enter to queue messages while Claude works❯  · esc to interrupt(running UserPromptSubmit hook · 0s)✶*gn✢·i…rg✢en*di✶ir✻✽send✻oi✶Cs*✢n·oC✢*✶✻✽
+--- step 9: after "" 
+❯ SLOW6000Theturnthatwillbeinterrupted,abouth374tty5.
+--- step 10: after "" 
+❯ SLOW 6000 The turn that will be interrupted, about h374tty5.! echo h374tty6                                                                                   ✢Swirling…   ⎿  Tip: Send a message mid-task to steer Claude❯   · esc to interrupt(running UserPromptSubmit hook · 0s)·✢*✶✻✽…✻g✶n*✢i…·lgrn✢ii*wl✶✻Sr✽iw✻S✶*✢·
+--- step 11: after "" 
+❯ /clear                                                                                                                                                        ✻Determining…   ⎿  Tip: Drag and drop images into your terminal❯  · esc to interrupt(running SessionEnd hook · 0s)❯
+--- step 12: after "Noted" 
+❯ The line behind the clear, about h374tty7.                                                                                                                    ✽Recombobulating…   ⎿  Tip: esc twice to rewind the code, the conversation or both to an earlier point❯  · esc to interrupt(running UserPromptSubmit hook · 0s)●Noted.✽ Recombobulating… ✻Recombobulating…(running Stop hook · 0s · ↓2 tokens)✶*✻Sautéed for 0s · done 10:39 PM❯
+--- the end
+❯ /exit                                                                                                                                                         ✽Thinking…   ⎿  Tip: Run claude --continue or claude --resume to resume a session❯  · esc to interrupt78
+Resume this session with:
+claude --resume 6337bd7e-b22c-4d9f-987c-488091ee6195
+
+--- exit 0

@@ -1,0 +1,18 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode onPtmux;\ (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+❯ SLOW 6000 The vault of this project is called h374tty9.                                                                                                       ✽Imagining… ❯ esc to interrupt · ← for agents(running UserPromptSubmit hook · 0s)in✻gi✶an*✢mi·Iga✢m*I✶✻✽
+--- step 3: after "" 
+❯ SLOW6000Thevaultofthisprojectiscalledh374tty9.
+--- step 4: after "" 
+ctrl+y to paste deleted tex  · ← for agents
+--- step 5: after "" 
+❯ /clear                                                                                                                                                        *Zigzagging…   ⎿  Tip: Say "fan out subagents" to run work in parallel❯  · esc to interrupt(running SessionEnd hook · 0s)❯
+--- step 6: after "Noted" 
+❯ The line behind the second clear.                                                                                                                             ✽Choreographing…   ⎿  Tip: Size a workflow in your prompt: try "use at most 5 agents", or set a default with Dynamic workflow size in /config❯  · esc to interrupt(running UserPromptSubmit hook · 0s)●Noted.✽ Choreographing… (running Stop hook · 0s) · ↓2 tokens)✻Choreographing…✻Sautéed for 0s · done 10:42 PM❯
+--- the end
+❯ /exit                                                                                                                                                         ✻Architecting…   ⎿  Tip: /loop runs a prompt on repeat, like checking a deploy or a PR❯  · esc to interrupt78
+Resume this session with:
+claude --resume 1db162e1-2e22-4bc8-a829-9c02c561a4d8
+
+--- exit 0
