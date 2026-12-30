@@ -2,6 +2,7 @@
 //! each test runs the production materializer on the daemon's store, as the search lifecycle's owner does.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -383,7 +384,14 @@ async fn a_publication_during_the_wait_is_cleared_by_the_same_call() {
         move || {
             first.into_iter().for_each(|publish| publish());
             late();
-            materialize_within(&store, CLAIM_SLICE_BOUNDS.commits);
+            // One page of every commit so far, so that the consumer passes the erase's commit and the late publication
+            // at once: the call's wait cannot end between the two.
+            let commits = usize::try_from(store.tip().unwrap()).unwrap();
+            let whole = CommitPageBounds {
+                max_commits: NonZeroUsize::new(commits).unwrap(),
+                ..CLAIM_SLICE_BOUNDS.commits
+            };
+            materialize_within(&store, whole);
         },
     );
     let answer = write_within(&daemon, "erase", erase("note"), 30_000).await;
