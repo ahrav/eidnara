@@ -8740,7 +8740,8 @@ mod tests {
         parse_extraction_batch(text, messages, existing, &|_, _| true)
     }
 
-    /// One publication that waits for the Kernel writer as a drain does.
+    /// One publication that waits for the Kernel writer, and scans the statement records, for up to [`UNHURRIED`], where
+    /// a drain has [`COMMIT_WAIT`] and [`STATEMENT_SCAN`].
     fn publish_now(
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,

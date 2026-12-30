@@ -5792,6 +5792,7 @@ fn waits(handler: &Handler, plan_commit_budget: Duration, commit_wait: Duration)
     );
 }
 
+/// The waits of production, but for the two that `CaptureWaits::for_test` makes longer.
 fn production_waits(handler: &Handler) {
     handler
         .native_capture
@@ -5802,8 +5803,8 @@ fn production_waits(handler: &Handler) {
 
 /// Makes the one plan the queue holds what an earlier build froze for the
 /// same reply: `edit` changes its memories, and the stored statement `rule`
-/// stands among the rows it was planned against. Then publishes it, with the
-/// waits of production.
+/// stands among the rows it was planned against. Then publishes it, with
+/// [`production_waits`].
 async fn publish_as_an_earlier_build_froze(
     handler: &Handler,
     store: &MemoryStore,
@@ -19499,27 +19500,36 @@ fn review_contests(handler: &Handler, project: &Path, text: &str, later: &str) {
 /// The rule was typed with a combining mark, and the message that states it again holds the same characters without
 /// the closing mark. A message of OpenCode waits ahead of it, so the repeat is recorded. The answer for it holds no
 /// memory, so the daemon looks for the stored words in the message as they are stored. A daemon that looks for them in
-/// Unicode's Normalization Form C finds none and records no repeat.
+/// Unicode's Normalization Form C finds none and records no repeat. It finds the rule in a message that holds the
+/// composed letter, where the daemon finds none, as the wire document has it.
 #[tokio::test]
 async fn a_rule_typed_with_a_combining_mark_is_found_in_the_message_that_states_it_again() {
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let typed = "Use port 5000 for the cafe\u{301} server";
     let rule = format!("{typed}.");
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", &rule)],
-        |text, _| vec![fact(text)],
-    )
-    .await;
-    enqueue_ago(&store, &project, ("opencode", "s4", "m2"), PNPM, 0);
-    capture(&handler, FIRST, "s1", &[("m3", "user", typed)], |_, _| {
-        Vec::new()
-    })
-    .await;
-    let (_, _, record) = stored_row(&handler, &project, &stated(&rule));
-    assert_eq!(record["stated_again"]["message"], "m3", "{record}");
+    let composed = rule.replace("e\u{301}", "\u{e9}");
+    for (again, is_found) in [(typed, true), (&composed, false)] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", &rule)],
+            |text, _| vec![fact(text)],
+        )
+        .await;
+        enqueue_ago(&store, &project, ("opencode", "s4", "m2"), PNPM, 0);
+        capture(&handler, FIRST, "s1", &[("m3", "user", again)], |_, _| {
+            Vec::new()
+        })
+        .await;
+        let (_, _, record) = stored_row(&handler, &project, &stated(&rule));
+        let by = record.get("stated_again").map(|by| &by["message"]);
+        assert_eq!(
+            by,
+            is_found.then(|| json!("m3")).as_ref(),
+            "{again:?}: {record}"
+        );
+    }
 }
 
 /// A contested statement follows the fact that contests it only while it stands as the repeat's request read it.

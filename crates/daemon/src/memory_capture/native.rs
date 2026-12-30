@@ -84,7 +84,8 @@ impl Default for CaptureWaits {
 
 #[cfg(test)]
 impl CaptureWaits {
-    /// The product's, but for a word and a scan of the statement records that a loaded host does not outlast.
+    /// The product's, but for a word and a scan of the statement records of up to 600 seconds each, which a loaded host
+    /// does not outlast. The product gives each one second.
     pub(crate) fn for_test() -> Self {
         Self {
             statement_scan: Duration::from_secs(600),
