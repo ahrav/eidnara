@@ -156,9 +156,9 @@ impl EmbeddingEngine for TestEngine {
     }
 
     fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, InferenceError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        // The gate slot's guard is released before the wait, so `block_calls` can install a later gate while this call is held.
+        // The gate slot's guard is released before the wait, so `block_calls` can install a later gate while this call is held. A call is counted once it holds its gate, so a test that saw the count can install the next one.
         let gate = self.gate.lock().unwrap().clone();
+        self.calls.fetch_add(1, Ordering::SeqCst);
         if let Some(gate) = gate {
             let mut released = gate.0.lock().unwrap();
             while !*released {
@@ -671,7 +671,7 @@ pub fn inspect(data_home: &Path) -> Connection {
     Connection::open_with_flags(search_path(data_home), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
 }
 
-/// Retires `occurrence` at `commit_seq` and obsoletes its open embedding work, as the batch applier does for an occurrence that stopped being live.
+/// Retires `occurrence` at `commit_seq` and obsoletes its open and stopped embedding work, as the batch applier does for an occurrence that stopped being live.
 pub fn tombstone(projection: &SearchProjection, occurrence: &str, commit_seq: i64) {
     projection
         .write(|conn| {
@@ -685,7 +685,7 @@ pub fn tombstone(projection: &SearchProjection, occurrence: &str, commit_seq: i6
                 NOW,
             )?;
             conn.execute(
-                "UPDATE embedding_jobs SET state='obsolete',updated_at=?2 WHERE occurrence_id=?1 AND state IN ('pending','admitted')",
+                "UPDATE embedding_jobs SET state='obsolete',updated_at=?2 WHERE occurrence_id=?1 AND state IN ('pending','admitted','failed')",
                 rusqlite::params![occurrence, NOW],
             )?;
             Ok(())
