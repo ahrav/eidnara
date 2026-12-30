@@ -43708,6 +43708,46 @@ mod tests {
         }
     }
 
+    /// A stored state that a route made ahead of any pass counts on its root as an accepted transform of that route, also once
+    /// another project's pass is let in by its window: the first project is served, in the process and behind a restart. No
+    /// ordered calls give the session a stored message with no pass of the first project, so the test stores one. It rejects
+    /// a rule that asks the first project for an accepted transform there.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_write_proves_its_root_beside_the_pass_of_another() {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        bind_ses(&handler, 7, &root);
+        bind_ses(&handler, 8, &other);
+        answer_on(&handler, 7, todo_of_ses()).await;
+        assert_refused_to(&handler, &store, 8, stored_window()).await;
+
+        let donor = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "donor");
+        handler.bind_route(test_route(9), donor);
+        let mut window = stored_window();
+        window["session_id"] = json!("donor");
+        accepted_pass(&handler, 9, window).await;
+        let shown = store.load_block_identities("donor", &["m1"]).unwrap();
+        store.upsert_block_identities_for_test("ses", shown);
+        accepted_pass(&handler, 8, stored_window()).await;
+        let mut roots = [root_values(&root, &[]), root_values(&other, &[])].concat();
+        roots.sort();
+        assert_eq!(rows_of(&store, "ses").2, roots);
+        let anew = restarted(&store, &[root.clone(), other]);
+        for handler in [&handler, &anew] {
+            let status = answer_on(handler, 7, status_with_segments()).await;
+            assert!(status.contains("\"ok\":true"), "{status}");
+        }
+        let fork = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "fork");
+        anew.bind_route(test_route(9), fork);
+        let descent = fork_of("ses", json!([["ses", "fork", 3]]));
+        let descent = answer_on(&anew, 9, descent).await;
+        assert!(!descent.contains("session_unresolved"), "{descent}");
+        let another = request(vec![ck("x1", 1, "another conversation")]);
+        accepted_pass(&anew, 7, another).await;
+    }
+
     /// The row that a pass's commit writes follows the path that the route was opened with, and the daemon's own record of the
     /// pass the root that the bind resolved: here a link that leads to another project's directory by then. It rejects a
     /// commit that writes on the bind's root.
