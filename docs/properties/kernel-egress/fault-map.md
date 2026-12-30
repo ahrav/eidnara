@@ -14,7 +14,7 @@ Base: the #2163 branch at `c838345745`. One record,
 | Rows of one batch ahead of their descriptors | available, in process | `KernelStore::ingest_exact_artifacts_held_with`. |
 | What an earlier build or release stored | constructed in tests alone | A second SQLite connection writes an earlier fold's class or a citation of another project's row; `committed_by_the_build_before` in `crates/kernel/tests/kernel_cas.rs` puts an earlier scanner's bytes under a committed row; the publisher's two commits are cut between them by `crates/daemon/src/harness_sources.rs#set_before_descriptor_commit_for_test`. No route reaches these states at this head. |
 | Damage to a stored row | laid by hand alone | A second connection writes a class that is no text, or a commit sequence on which a row's two copies differ. |
-| A refused or interrupted write inside the fold's transaction | in the unit tests of the ingest alone, where a holder is named | The trigger ahead of the `classify` statement stands in the unit tests of `crates/kernel/src/cas/ingest.rs`, over the store's writer, which no test outside the crate reaches; `KernelStore::ingest_artifact_with_fault_for_test` names no holder. |
+| A refused or interrupted write inside the fold's transaction | available, in process, at the commit and at a descriptor's insert; at the fold's own statement in unit tests alone | With a holder named, `crates/kernel/tests/kernel_evidence_holder.rs#a_held_batch_names_a_full_device_under_each_of_its_commits` fails the log's writes under each commit of a held batch, the batch's own among them, and `crates/daemon/tests/evidence_holder.rs#refused_commit` has a trigger refuse an insert that names the evidence inside a held publication's commit. The trigger ahead of the `classify` statement stands in the unit tests of `crates/kernel/src/cas/ingest.rs` alone, over the store's writer, which no test outside the crate reaches, and those ingests name no holder; `KernelStore::ingest_artifact_with_fault_for_test` names none either. |
 | Two ingests at once | not constructed | The store hands out one writer, so two folds run one behind the other; no check starts two holders' ingests together. |
 | A lost message, a clock | not applicable | The fold sends nothing and reads no clock; an expiry takes its time as an argument. |
 
@@ -37,9 +37,11 @@ required state. Four enabling states stand that no check constructs. Each is a
 set of preconditions and not the violation, so a check of it passes on a correct
 build:
 
-1. Two holders of one digest, and the `classify` statement of one holder's
-   tightening refused: both holders' rows and answers stand as before. It
-   needs a fault entry that names a holder, or a unit test of the ingest.
+1. Two holders of one digest, and one holder's tightening refused inside its
+   commit: both holders' classes and answers stand as before. The two tests
+   that refuse a held write (the row of a refused write, above) read that
+   nothing was committed and that the write is stored when it is sent again;
+   neither has a second holder or a row to tighten, and neither reads a class.
 2. Two holders' ingests of one digest started together on one store: each
    holder's rows carry its own strictest class, whichever writer comes first.
 3. A row stored under a scope that names a set of projects, beside a stricter
