@@ -1,7 +1,8 @@
 /**
  * What is said of a start that was refused for the build: of a running daemon that is not confirmed as this install's,
  * and of a process that an update of its package left behind, with a daemon that runs or none. The second is a fact of the
- * process and stands in this module. The memory client reads it, so this module imports nothing that reaches the
+ * process and stands in this module. For the memory client it also tells a start that a running daemon gave no answer from
+ * one refused for the build. The client reads it, so this module imports nothing that reaches the
  * configuration schema or the release file; `start-notice.ts` reaches both.
  */
 

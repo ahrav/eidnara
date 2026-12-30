@@ -378,6 +378,7 @@ describe("KernelClient transport mapping", () => {
         const cancelled = { kind: "cancelled" };
         const waited = () => Object.assign(new Error("late"), { code: "ETIMEDOUT" });
         const refused = () => Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+        const closed = () => Object.assign(new Error("closed"), { code: "session_closed" });
         for (const [name, error, isAborted, read, write] of [
             ["sent", sent, false, passed, unavailable("outcome_unknown")],
             ["sent, aborted", sent, true, cancelled, unavailable("outcome_unknown")],
@@ -399,9 +400,11 @@ describe("KernelClient transport mapping", () => {
             ],
             ["silent start", silent, false, ...Array(2).fill(unavailable("daemon_silent"))],
             ["silent start, aborted", silent, true, cancelled, cancelled],
-            // The transport's own timer ended a wait ahead of the send, half a millisecond early by this clock.
+            // The lane turns a call away that has less than 25 ms left, and the transport's timer can end a wait early.
             ["waited", waited, false, passed, passed],
             ["refused", refused, false, passed, passed],
+            // The transport says that its session closed in the place of the host's answer, which may have been to a sent write.
+            ["closed", closed, false, passed, unavailable("outcome_unknown")],
             // An unbound route ran nothing, and the time for a second send is over.
             ["route", terminal("route_unbound"), false, passed, passed],
         ] as [string, () => Error, boolean, object, object][]) {
@@ -412,7 +415,7 @@ describe("KernelClient transport mapping", () => {
                 let now = 0;
                 const controller = new AbortController();
                 const transport = new FakeTransport().queue(() => {
-                    now = error === waited ? 4_999.5 : 5_000;
+                    now = error === waited ? 4_975 : 5_000;
                     if (isAborted) controller.abort();
                     return error();
                 });
@@ -426,6 +429,50 @@ describe("KernelClient transport mapping", () => {
                 expect([transport.calls.length, transport.rebinds]).toEqual([1, 0]);
             }
         }
+    });
+
+    test("a wait that timed out with the call's own time left is daemon_absent, not a passed deadline", async () => {
+        const late = Object.assign(new Error("late"), { code: "ETIMEDOUT" });
+        const kernel = client(new FakeTransport().queue(late), true, { clock: () => 0 });
+        const result = await kernel.create(spec, { ...intent, deadlineMs: 26 });
+        expect(result.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+    });
+
+    test("a receipt that comes as the time ends is the answer", async () => {
+        let now = 0;
+        const transport = new FakeTransport().queue(() => {
+            now = 5_000;
+            return commitReply(5, false, "decision-object-1");
+        });
+        const kernel = client(transport, true, { clock: () => now });
+        const result = await kernel.create(spec, { ...intent, deadlineMs: 5_000 });
+        expect(result).toMatchObject({
+            state: { kind: "available" },
+            receipt: { commit_seq: 5 },
+            tokens: [{ object_id: "decision-object-1" }],
+        });
+        expect(transport.calls).toHaveLength(1);
+    });
+
+    test("a code that cannot be read hides neither an abort nor the start's refusal in the pause", async () => {
+        const controller = new AbortController();
+        const unreadable = (behind?: object) =>
+            Object.defineProperty(Object.assign(new Error("odd"), { behind }), "code", {
+                get: () => {
+                    throw new Error("unreadable");
+                },
+            });
+        const refusal = { code: "incompatible_daemon", state: "running" };
+        const paused = client(new FakeTransport().queue(unreadable(refusal)));
+        const refused = await paused.read({ surface: "auto_inject" });
+        expect(refused.state).toEqual({ kind: "unavailable", reason: "daemon_unconfirmed" });
+        const transport = new FakeTransport().queue(() => {
+            controller.abort();
+            return unreadable();
+        });
+        const { signal } = controller;
+        const result = await client(transport).read({ surface: "auto_inject", signal });
+        expect(result.state).toEqual({ kind: "cancelled" });
     });
 
     test("a write that may have been sent stays outcome_unknown where the time ends ahead of its second send", async () => {

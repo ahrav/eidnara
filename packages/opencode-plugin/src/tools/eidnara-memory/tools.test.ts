@@ -1,4 +1,4 @@
-import { describe, expect, setSystemTime, test } from "bun:test";
+import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
@@ -1644,11 +1644,15 @@ describe("eidnara_memory dispute", () => {
         const h = disputeHarness();
         const send = h.transport.call.bind(h.transport);
         let refusal: Error = new LaneFullError();
+        const late = new HostCallError("not_sent", "late", "deadline_expired");
         const refuseCommits = async (call: Parameters<typeof send>[0]) => {
             const isPreview = (call.body as { preview?: boolean }).preview === true;
-            if (call.method === "kernel.commit" && !isPreview) throw refusal;
-            return send(call);
+            if (call.method !== "kernel.commit" || isPreview) return send(call);
+            // The client reads its deadline from this clock.
+            if (refusal === late) clock.mockReturnValue(performance.now() + 60_000);
+            throw refusal;
         };
+        const clock = spyOn(performance, "now");
         h.transport.call = refuseCommits;
         expect(await h.execute(byId, "call-a")).toBe(
             "Error: dispute refused at commit: Memory is busy with other calls. Nothing is wrong: send this call again by itself. (unavailable:lane_full)",
@@ -1660,13 +1664,14 @@ describe("eidnara_memory dispute", () => {
         for (const [error, key] of [
             [new LaneFullError(), "lane_full"],
             [Object.assign(new Error("refused"), silent), "daemon_silent"],
-            [Object.assign(new Error("late"), { code: "ETIMEDOUT" }), "deadline_passed"],
+            [late, "deadline_passed"],
         ] as const) {
             refusal = error;
             expect(await h.execute(byId, "call-a")).toBe(
                 `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:${key})`,
             );
         }
+        clock.mockRestore();
         expect(h.kernel.receipts.size).toBe(1);
     });
 

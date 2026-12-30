@@ -1649,7 +1649,7 @@ describe("scanSnapshotForLexicalSearch", () => {
             query: BACKUP_QUERY,
             limit: 10,
             nowMs: 0,
-            // Page 1 receives 600 ms; page 2 passes its expiry check at 800 and receives no budget at 1,200, which the client reports as `cancelled`.
+            // Page 1 receives 600 ms; page 2 passes its expiry check at 800 and receives no budget at 1,200, which the client reports as `deadline_passed`.
             deadline: Deadline.start(1_000, clock),
         });
         expect(scan).toMatchObject({ ok: true, truncated: true });

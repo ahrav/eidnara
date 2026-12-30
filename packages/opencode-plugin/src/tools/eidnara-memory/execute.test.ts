@@ -270,7 +270,15 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a redelivered archive whose receipt check was never sent says that nothing answered it, and does not ask for a new one", async () => {
-        const { kernel, transport, client } = harness();
+        const { kernel, transport } = harness();
+        let now = 0;
+        const client = new KernelClient({
+            transport,
+            enabled: true,
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+            clock: () => now,
+        });
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
         const archive = () => run(client, "archive", { objectId: "mem_a" }, "call-archive");
         expect(JSON.parse(await archive())).toMatchObject({ outcome: "applied" });
@@ -279,10 +287,11 @@ describe("executeEidnaraMemory", () => {
         for (const [error, key] of [
             [new LaneFullError(), "lane_full"],
             [Object.assign(new Error("refused"), silent), "daemon_silent"],
-            [Object.assign(new Error("late"), { code: "ETIMEDOUT" }), "deadline_passed"],
+            [new HostCallError("not_sent", "late", "deadline_expired"), "deadline_passed"],
         ] as const) {
             transport.call = async (call) => {
                 if (call.method !== "kernel.commit") return send(call);
+                if (key === "deadline_passed") now += 60_000;
                 throw error;
             };
             expect(await archive()).toBe(
@@ -638,8 +647,8 @@ describe("executeEidnaraMemory", () => {
                 if (call.method !== "kernel.commit") return reply;
                 throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
             };
-            expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
-                `Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect. A call with this tool-call id has already written ${first.objectId}.`,
+            expect(await run(client, "create", args, "call-anti-masked")).toBe(
+                `Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect. A call with this tool-call id has already written ${first.objectId}. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read ${first.objectId} with eidnara_memory get before you write again.`,
             );
             expect(kernel.liveRows()).toHaveLength(1);
         } finally {
