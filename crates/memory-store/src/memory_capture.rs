@@ -801,19 +801,26 @@ impl MemoryStore {
             })
         })?;
         self.given_up_captures().all = (earlier.sources > 0).then_some(earlier);
-        let (mut counts, conflicted) = PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
+        self.inner.with_conn(|conn| {
+            // This index holds the error, so no text or plan of a source with another one is read.
+            let conflicted = conn.prepare("SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND last_error='reconciliation_conflict'")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<i64>>>()?;
+            let mut attempts = conn.prepare("SELECT attempts FROM memory_capture_jobs WHERE rowid=?1")?;
+            // A damaged row costs its own source the count, and not the store its opening. The read stands in no write,
+            // which the engine would refuse to commit behind a damaged page.
+            *self.plan_counts() = (conflicted.into_iter())
+                .filter_map(|rowid| Some((rowid, attempts.query_row([rowid], |row| row.get(0)).ok()?)))
+                .collect();
+            Ok(())
+        })?;
+        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
             tx.tx().execute("UPDATE memory_capture_jobs SET paused_until_ms=0 WHERE commit_seq IS NULL AND prepared_json IS NULL AND abandoned_at_ms IS NULL AND paused_until_ms>0", [])?;
             let highest = tx.tx().query_row(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
             self.memory_capture_highest_rowid.store(highest, Ordering::Relaxed);
             self.memory_capture_rowid_at_open.store(highest, Ordering::Relaxed);
-            // This index holds the error, so no text or plan of a source with another one is read.
-            let conflicted = tx.tx().prepare("SELECT rowid,attempts FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND last_error='reconciliation_conflict'")?
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-                .collect::<rusqlite::Result<PlanCounts>>()?;
-            Ok(WriteDisposition::Applied((self.plan_counts(), conflicted)))
-        })?;
-        *counts = conflicted;
-        Ok(())
+            Ok(WriteDisposition::Applied(()))
+        })
     }
 
     /// Takes each source that waits now for one of a daemon before this one, as a restart does. The next daemon's store
@@ -4039,6 +4046,55 @@ mod tests {
         let counted = [(unreported, 1), (failed, 1), (conflicted_once, 2)];
         let counted = HashMap::from(counted.map(|(row, plans)| (row.rowid, plans)));
         assert_eq!(*store.plan_counts(), counted);
+    }
+
+    /// A source behind a conflict whose dispatches cannot be read costs the store no opening and no other source its count:
+    /// one whose `attempts` is no number, and one whose text ends early in the file, ahead of its `attempts`. This rejects
+    /// one read of all the rows, which ends at the first damaged one.
+    #[test]
+    fn a_damaged_row_behind_a_conflict_opens_with_no_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let long = "fact ".repeat(8_000);
+        let [no_number, cut, whole] = [(1, "One fact."), (2, &long), (3, "Another fact.")].map(
+            |(index, text): (usize, &str)| {
+                let typed = numbered_source(index, text);
+                let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+                let row = store.capture_row_for_test("/project", &id);
+                for dispatch in 1..=2 {
+                    assert_eq!(conflict(&store, row, dispatch), CaptureRefusal::Retried);
+                }
+                row.rowid
+            },
+        );
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET attempts='damaged' WHERE rowid={no_number}"
+            ))
+            .unwrap();
+        drop(store);
+        let path = dir.path().join("memory.sqlite");
+        let mut file = std::fs::read(&path).unwrap();
+        let page_bytes = usize::from(u16::from_be_bytes([file[16], file[17]]));
+        // An overflow page begins with the number of the next one, 0 on the last.
+        let page = file
+            .chunks_exact_mut(page_bytes)
+            .find(|page| {
+                page[..4] != [0; 4] && page[4..].iter().all(|byte| b"fact ".contains(byte))
+            })
+            .expect("the long text overflows its page");
+        page[..4].fill(0);
+        std::fs::write(&path, &file).unwrap();
+
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        assert_eq!(*store.plan_counts(), HashMap::from([(whole, 2)]));
+        let attempts = |rowid: i64| {
+            store.with_conn_for_test(|conn| {
+                let sql = "SELECT attempts FROM memory_capture_jobs WHERE rowid=?1";
+                conn.query_row(sql, [rowid], |row| row.get::<_, u32>(0))
+            })
+        };
+        assert!(attempts(no_number).is_err() && attempts(cut).is_err());
     }
 
     /// A store that is opened again while a plan of a source is frozen counts its plans from zero: eight more that meet a
