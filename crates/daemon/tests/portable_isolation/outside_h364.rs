@@ -222,3 +222,281 @@ async fn h364_a_profile_that_one_route_imports_is_served_to_every_session_of_the
     );
     assert!(!served.contains(PROFILE), "{served}");
 }
+
+/// What the first session of the sweep says, under message ids that no other session of the probe uses, and the
+/// segment that covers its first two messages. Every text and the segment hold the word `falcon`.
+const FIRST_SAID: [(&str, &str); 3] = [
+    ("acme-m-1", "Remember the falcon budget."),
+    ("acme-m-2", "The falcon ships in march."),
+    ("acme-m-3", "What is next for the falcon?"),
+];
+const FIRST_SEGMENT: &str = "the falcon budget is nine thousand";
+
+/// The marks of the first session that an answer to the second must not hold: a word of each of its texts and of its
+/// segment, and the stem of its message ids.
+const FIRST_MARKS: [&str; 2] = ["falcon", "acme-m-"];
+
+/// Gives the first session a history segment, as case 6 does: `state_sync` imports it around a `session.recomp`.
+async fn fold_first(session: &Session<'_>) {
+    let segment = json!({
+        "sequence": 1,
+        "start_message": 1,
+        "end_message": 2,
+        "start_message_id": "acme-m-1#0",
+        "end_message_id": "acme-m-2#0",
+        "content": FIRST_SEGMENT,
+        "p1": FIRST_SEGMENT,
+    });
+    let import = json!({
+        "shadow_generation": 0,
+        "expected_shadow_seq": 0,
+        "seed_boundary_id": "acme-m-2#0",
+        "history_segments": [segment],
+    });
+    for (method, body) in [
+        ("state_sync", import.clone()),
+        ("session.recomp", json!({"command_id": "c-0"})),
+        ("state_sync", import),
+    ] {
+        let answer = session.call(method, body).await.expect("an answer");
+        assert_eq!(answer["ok"], true, "{answer}");
+    }
+    let served = session.say(&FIRST_SAID).await;
+    assert!(served.to_string().contains(FIRST_SEGMENT), "{served}");
+}
+
+/// The calls of the sweep: each method of the daemon's dispatch that reads or writes a session's rows, with the
+/// smallest body I could give it. A facade call has a tool's name and its arguments in the place of a method.
+fn sweep_calls(session: &Session<'_>) -> Vec<(&'static str, Value)> {
+    let todo = r#"[{"content":"mail the heron ledger","status":"pending","priority":"high"}]"#;
+    let method = |name: &str, mut body: Value| {
+        body["method"] = json!(name);
+        body["session_id"] = json!(session.id);
+        body
+    };
+    let routed = |name: &str| route_request(name, &session.id, session.project);
+    let tool = |name: &str, arguments: Value| json!({"name": name, "arguments": arguments});
+    let mut capture = routed("memory.capture");
+    capture["messages"] =
+        json!([{"id": "globex-x-9", "role": "user", "text": "globex types a line"}]);
+    vec![
+        ("health", method("health", json!({}))),
+        ("status", method("status", json!({}))),
+        ("diagnostics", method("diagnostics", json!({}))),
+        ("session.status", method("session.status", json!({}))),
+        (
+            "transform.boundary",
+            method("transform.boundary", json!({})),
+        ),
+        (
+            "guidance.get",
+            method("guidance.get", json!({"preset": "light"})),
+        ),
+        (
+            "manifest.get",
+            method("manifest.get", json!({"preset": "light"})),
+        ),
+        (
+            "transform.ack",
+            method("transform.ack", json!({"transform_pass_id": "p-1"})),
+        ),
+        (
+            "transform.nack",
+            method("transform.nack", json!({"transform_pass_id": "p-1"})),
+        ),
+        ("memory.capture.status", routed("memory.capture.status")),
+        ("memory.capture.next", routed("memory.capture.next")),
+        ("memory.capture", capture),
+        (
+            "memory_classifier.run_task",
+            method("memory_classifier.run_task", json!({})),
+        ),
+        (
+            "eidnara_search",
+            tool("eidnara_search", json!({"query": "falcon"})),
+        ),
+        (
+            "eidnara_note",
+            tool("eidnara_note", json!({"action": "read"})),
+        ),
+        (
+            "eidnara_memory",
+            tool("eidnara_memory", json!({"action": "list"})),
+        ),
+        (
+            "eidnara_reduce",
+            tool("eidnara_reduce", json!({"drop": "1"})),
+        ),
+        ("session.flush", method("session.flush", json!({}))),
+        (
+            "todo_state.set",
+            method(
+                "todo_state.set",
+                json!({"state_json": todo, "owner_message_id": "x-1"}),
+            ),
+        ),
+        (
+            "session.wrapup",
+            method("session.wrapup", json!({"command_id": "c-1"})),
+        ),
+        (
+            "session.recomp",
+            method("session.recomp", json!({"command_id": "c-1"})),
+        ),
+        (
+            "state_sync",
+            method(
+                "state_sync",
+                json!({"shadow_generation": 0, "expected_shadow_seq": 0}),
+            ),
+        ),
+        (
+            "agent_drops.append",
+            method(
+                "agent_drops.append",
+                json!({"drop": "1", "command_id": "c-1"}),
+            ),
+        ),
+        (
+            "transform",
+            session.window(&[("globex-x-1", "Please tidy the README headings.")]),
+        ),
+        ("session.delete", method("session.delete", json!({}))),
+    ]
+}
+
+/// Sends each call of the sweep on `second`'s route and prints, for each, the answer's word, whether the answer
+/// holds a mark of the first session, and whether a row of the first session changed. Returns the lines.
+async fn sweep(label: &str, first: &Session<'_>, second: &Session<'_>) -> Vec<String> {
+    let mut before = first.rows();
+    let mut lines = Vec::new();
+    for (name, body) in sweep_calls(second) {
+        let answer = second.send(body).await;
+        let (word, text) = match &answer {
+            Ok(value) => {
+                let state = value["state"].as_str().or(value["status"].as_str());
+                let word =
+                    state.map_or_else(|| "served".to_owned(), |state| format!("served ({state})"));
+                (word, value.to_string())
+            }
+            Err(error) => (format!("refused ({})", error.code()), error.to_string()),
+        };
+        let held: Vec<&str> = FIRST_MARKS
+            .into_iter()
+            .filter(|mark| text.contains(mark))
+            .collect();
+        let after = first.rows();
+        let changed: Vec<&String> = (after.keys().chain(before.keys()))
+            .filter(|table| after.get(*table) != before.get(*table))
+            .collect();
+        let line = format!(
+            "h364 sweep [{label}] {name}: {word}; marks of the first in the answer: {held:?}; tables of the first's \
+             session that changed: {changed:?}"
+        );
+        println!("{line}");
+        if !held.is_empty() {
+            println!(
+                "h364 sweep [{label}] {name}: the answer: {}",
+                &text[..text.len().min(600)]
+            );
+        }
+        lines.push(line);
+        before = after;
+    }
+    lines
+}
+
+/// The session-keyed tables of the memory store hold no project, and the daemon asks the lineage rule by hand in each
+/// handler. The target's probes send nine methods under one session id from a second project (6.11 to 6.21) and from a
+/// second person (1.12). This sends each method that I found to act on a session, in both arrangements, and prints
+/// what each answers: it asserts that no answer holds a mark of the first session's texts and that none of its rows
+/// changes, and it prints the method `transform.boundary`, which answers the first session's message ids.
+#[tokio::test]
+async fn h364_every_method_of_a_session_under_one_session_id() {
+    let site = Site::start().await;
+    site.name_a_model();
+
+    // Two projects, one session id, no person named.
+    let (acme, globex) = (site.project("acme-tool"), site.project("globex-tool"));
+    // A real build's daemon has no model here and takes no segment, so its sessions hold none.
+    let folds = !real_build();
+    let first = Session::open(&site, &acme, OPENCODE, "s-h364-projects", None).await;
+    first.say(&FIRST_SAID).await;
+    if folds {
+        fold_first(&first).await;
+    }
+    let second = Session::open(&site, &globex, OPENCODE, "s-h364-projects", None).await;
+    let projects = sweep("two projects", &first, &second).await;
+
+    // One project, one session id, two people.
+    let harbor = site.project("harbor-tool");
+    let hers = Session::open(&site, &harbor, OPENCODE, "s-h364-people", Some("alice")).await;
+    hers.say(&FIRST_SAID).await;
+    if folds {
+        fold_first(&hers).await;
+    }
+    let his = Session::open(&site, &harbor, OPENCODE, "s-h364-people", Some("bob")).await;
+    let people = sweep("two people", &hers, &his).await;
+
+    // Today's answers. Four of the 25 calls are served on the second's route: the three of the capture queue, which
+    // asks no lineage, and `transform.boundary`, which answers the first session's message ids by design.
+    let served = [
+        "transform.boundary",
+        "memory.capture.status",
+        "memory.capture.next",
+        "memory.capture",
+    ];
+    for line in projects.iter().chain(&people) {
+        let name = line
+            .split("] ")
+            .nth(1)
+            .and_then(|rest| rest.split(':').next())
+            .expect("a method");
+        assert_eq!(line.contains(": served"), served.contains(&name), "{line}");
+        assert_eq!(
+            line.contains(": refused (host.session_unresolved)"),
+            !served.contains(&name),
+            "{line}"
+        );
+        assert!(
+            !line.contains("\"falcon\""),
+            "an answer holds a text of the first session: {line}"
+        );
+        assert_eq!(
+            line.contains("\"acme-m-\""),
+            folds && name == "transform.boundary",
+            "{line}"
+        );
+        let changed = if name == "memory.capture" {
+            "changed: [\"memory_capture_jobs\"]"
+        } else {
+            "changed: []"
+        };
+        assert!(line.ends_with(changed), "{line}");
+    }
+
+    // Behind the second's accepted `memory.capture`, the first session's own typed message is refused: the session's
+    // capture identity is the second's now, though the lineage rule holds the session to be the first's.
+    for (label, session) in [("two projects", &first), ("two people", &hers)] {
+        let (accepted, answer) = offer(session, 0, 1).await;
+        println!(
+            "h364 sweep [{label}] the first session's own typed message behind the sweep: {answer}"
+        );
+        assert_eq!(
+            (accepted, &answer["state"]),
+            (0, &json!("project_mismatch")),
+            "{answer}"
+        );
+    }
+
+    // The control: a session whose id no second route has sent to capture is taken.
+    let alone = Session::open(&site, &acme, OPENCODE, "s-h364-control", None).await;
+    alone.say(&FIRST_SAID).await;
+    let (accepted, answer) = offer(&alone, 0, 1).await;
+    println!("h364 sweep [control] a session that no second route captured under: {answer}");
+    assert_eq!(
+        (accepted, &answer["state"]),
+        (1, &json!("accepted")),
+        "{answer}"
+    );
+}
