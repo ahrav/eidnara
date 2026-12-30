@@ -66,8 +66,8 @@ function load(
         console.log(JSON.stringify({ config, admission, warnings: said }));`;
     const child = spawnSync(process.execPath, ["-e", script], {
         encoding: "utf8",
-        // The loader warns of a target in a credential directory of the home, and prints an error in colors where the
-        // host asks for them.
+        // The loader warns of a target in a credential directory of the home, and Bun prints the error of a refused load
+        // in colors where the host asks for them.
         env: {
             ...process.env,
             HOME: root,
