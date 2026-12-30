@@ -750,12 +750,15 @@ fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
     }
 }
 
-/// Assigns the pinned read's composition at a HARD or when a folding child's block is first written or rebuilt, and returns what a serve record of it holds. A committed Available read is still required to record a serve.
-fn freeze_project_memory(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) -> Option<ServedSet> {
+/// Assigns the pinned read's composition at a HARD or when a folding child's block is first written or rebuilt, and returns what a serve record of it holds, beside what the log tells of it. A committed Available read is still required to record a serve.
+fn freeze_project_memory(
+    meta: &mut ModuleMeta,
+    ctx: &ProducerContext<'_>,
+) -> Option<(ServedSet, crate::canonical_memory::BlockReport)> {
     meta.project_memory = ctx.project_memory_composition();
     meta.project_memory_reader.clone_from(&ctx.memory_reader);
     match ctx.injected_memory()? {
-        CanonicalMemoryRead::Available(read) => Some(read.served_set()),
+        CanonicalMemoryRead::Available(read) => Some((read.served_set(), read.report())),
         CanonicalMemoryRead::Withheld(_) => None,
     }
 }
@@ -1456,6 +1459,10 @@ pub struct TransformTimings {
     pub pass_state_load: f64,
     #[serde(default)]
     pub side_channel_drain: f64,
+    /// The elapsed time of the read of the project's memory that the pass injects from, its waits
+    /// among it; 0 where it makes none. A summarizer firing's own read is in `trigger_ms`.
+    #[serde(default)]
+    pub project_memory_read: f64,
     #[serde(default)]
     pub trace_received: f64,
     // Kept for wire neutrality; always zero until the wire change removes them.
@@ -1623,8 +1630,8 @@ pub struct TransformTimings {
 ///
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
-/// checks, the lineage rule (which reads the store only where no live route proves the session, and for a descent), the
-/// session lane wait, and the unit permit; `transform_core` from there to the
+/// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
+/// route names, and for a descent), the session lane wait, and the unit permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -1737,7 +1744,8 @@ pub fn format_pass_timing_line(
     };
     format!(
         "eidnara-pass-timing session={session} total={:.1} handler_total={:.1} request_observed_to_handler={:.1} \
-         pass_state_load={:.1} side_channel_drain={:.1} trace_received={:.1} projection_cache_lookup={:.1} projection_cache_store={:.1} \
+         pass_state_load={:.1} side_channel_drain={:.1} project_memory_read={:.1} trace_received={:.1} \
+         projection_cache_lookup={:.1} projection_cache_store={:.1} \
          native_attach={:.1} trace_complete={:.1} response_observation={:.1} retained_size={:.1} snapshot_store={:.1} projection={:.1} \
          projection_reused_messages={} projection_projected_messages={} store_cache_state={:.1} store_tags={:.1} store_temporal={:.1} \
          store_user_hints={:.1} store_channel1={:.1} store_overlay_frontier={:.1} \
@@ -1763,6 +1771,7 @@ pub fn format_pass_timing_line(
         timings.request_observed_to_handler,
         timings.pass_state_load,
         timings.side_channel_drain,
+        timings.project_memory_read,
         timings.trace_received,
         timings.projection_cache_lookup,
         timings.projection_cache_store,
@@ -2077,8 +2086,9 @@ pub struct TransformWithProjection {
     pub(crate) derived: Option<ProposedDerivedState>,
     pub(crate) boundary_read_error: Option<TransformError>,
     /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
-    /// Within it stands what the block then holds, or `None` where the read was withheld.
-    pub(crate) froze_composition: Option<Option<ServedSet>>,
+    /// Within it stands what the block then holds and what the log can tell of it, or `None` where the block has no read behind
+    /// it: none was taken, it was withheld, or delivery is off.
+    pub(crate) froze_composition: Option<Option<(ServedSet, crate::canonical_memory::BlockReport)>>,
     /// The messages that this run saw edited.
     pub(crate) edited_mids: BTreeSet<String>,
 }
@@ -2334,7 +2344,15 @@ fn compose_fold<'a>(
     {
         return Ok(comp);
     }
-    *folded = common.clone();
+    let long = std::mem::replace(folded, common.clone());
+    // The statements were taken up all the same, and it was room that they did not find.
+    if let (
+        Some(CanonicalMemoryRead::Available(block)),
+        Some(CanonicalMemoryRead::Available(long)),
+    ) = (&mut folded.project_memory, &long.project_memory)
+    {
+        block.stand_in_for(long);
+    }
     compose_m0_for_context(store, inputs, estimate_tokens, folded)
 }
 
@@ -2474,12 +2492,17 @@ fn pass_scheduler_observation(
     }
 }
 
-fn pass_record(req: &TransformRequest, observation: PassSchedulerObservation) -> PassRecord {
+fn pass_record(
+    req: &TransformRequest,
+    ctx: &ProducerContext<'_>,
+    observation: PassSchedulerObservation,
+) -> PassRecord {
     PassRecord {
         observation,
         request_observed_at_ms: req.request_observed_at_ms,
         supersession: Default::default(),
         applied_reductions: false,
+        person: ctx.memory_reader.clone(),
     }
 }
 
@@ -4364,7 +4387,7 @@ fn apply_additive_only(
                 history_segment_max_seq: commit_history_segment_max_seq,
                 project_root: Some(ctx.project_directory),
                 first_divergence: None,
-                pass: Some(pass_record(req, pass_observation.clone())),
+                pass: Some(pass_record(req, ctx, pass_observation.clone())),
                 overlays: TransformOverlayBatch {
                     // Native adoption clears the identity rows a legacy compaction-off row
                     // recorded; the clear rides the adopting commit as the adoption does.
@@ -4896,7 +4919,7 @@ fn apply_once(
                 history_segment_max_seq: None,
                 project_root: Some(ctx.project_directory),
                 first_divergence: first_divergence_json.as_deref(),
-                pass: Some(pass_record(req, pass_observation.clone())),
+                pass: Some(pass_record(req, ctx, pass_observation.clone())),
                 overlays: TransformOverlayBatch::default(),
             },
         )?;
@@ -6972,7 +6995,7 @@ fn apply_once(
                         applied: applied_supersession_count,
                     },
                     applied_reductions: scheduler_applied_reductions,
-                    ..pass_record(req, pass_observation.clone())
+                    ..pass_record(req, ctx, pass_observation.clone())
                 }),
                 overlays: TransformOverlayBatch {
                     max_seen_ordinal: pending_overlays.max_seen_ordinal,
@@ -15105,7 +15128,11 @@ pub(crate) mod tests {
 
     #[test]
     fn pass_timing_line_is_parseable_for_an_empty_session() {
-        let line = format_pass_timing_line("", &TransformTimings::default(), 0.0);
+        let timings = TransformTimings {
+            project_memory_read: 12.34,
+            ..TransformTimings::default()
+        };
+        let line = format_pass_timing_line("", &timings, 0.0);
         let fields = line
             .split_whitespace()
             .skip(1)
@@ -15113,6 +15140,8 @@ pub(crate) mod tests {
             .collect::<BTreeMap<_, _>>();
         assert_eq!(line.split_whitespace().next(), Some("eidnara-pass-timing"));
         assert_eq!(fields.get("session"), Some(&"-"));
+        assert_eq!(fields.len(), line.split_whitespace().skip(1).count());
+        assert_eq!(fields["project_memory_read"], "12.3");
         for key in [
             "total",
             "handler_total",

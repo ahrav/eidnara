@@ -32,7 +32,9 @@ pub struct RecordErase {
     /// The principal whose own memories the erase reaches beside the workspace's, in 1 to 256 bytes with no NUL.
     /// It is a claim of the operator's, which nothing checks. The operation key leaves it out, and yet it is a part of what
     /// makes an erase the same: the daemon keeps the receipts of each principal's route apart, so a memory of the workspace
-    /// that is erased again under another principal, or none, takes one more commit, which changes no row.
+    /// that is erased again under another principal, or none, takes one more commit, which changes no row. Behind an erase
+    /// that was `done` and left no evidence live, the daemon changes no row after that commit either, but for the address
+    /// that an earlier release's erase left, which it overwrites.
     pub principal: Option<String>,
 }
 
@@ -87,7 +89,7 @@ impl RecordErase {
         route.close().await;
         let mut values = vec![&*self.workspace, &self.key, &self.operator];
         values.extend(self.principal.as_deref());
-        applied(answer, &values)
+        applied(answer, &values, self.directory.is_some())
     }
 
     fn operation_key(&self) -> String {
@@ -104,7 +106,9 @@ fn refused_with(word: &str) -> String {
 /// `conflict` before it writes; an `unavailable` answer can stand behind a commit, and so can an answer of any other
 /// form, so each of those leaves the outcome unknown. So does an answer that lacks a part of an applied erase's. A reason or
 /// a code that is spelled as one of `values` is withheld, a code also where it is so behind the client's `host.`.
-fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, String> {
+/// `mapped` says whether the erase gave a directory; where it did not, the refusal of a key that is no memory names
+/// `--directory`.
+fn applied(answer: Result<Value, Failure>, values: &[&str], mapped: bool) -> Result<Value, String> {
     let said = |text: &str| {
         let code = text.strip_prefix("host.").unwrap_or(text);
         worded(if values.contains(&text) || values.contains(&code) {
@@ -128,8 +132,13 @@ fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, Str
     })?;
     if let Some((kind, reason)) = rejection(&answer) {
         return Err(if (kind, reason) == ("invalid", "not_found") {
-            // One line, whether or not another principal's memory has the key.
-            "no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>".to_owned()
+            // Each line is the same whether or not another principal's memory has the key.
+            let line = if mapped {
+                "no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>"
+            } else {
+                "no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project."
+            };
+            line.to_owned()
         } else {
             let reason = said(reason);
             format!("erase rejected ({kind}: {reason}); nothing was written")
