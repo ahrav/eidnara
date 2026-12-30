@@ -1,0 +1,6 @@
+build proto4f, own first: the own rule of aun in the team's workspace (written first), the team's rule (written later)
+aun, limit 1: team: aun's own in team (principal); complete,complete,complete,complete,complete
+aun, limit 2: team: aun's own in team (principal) > team: team (workspace); complete,complete,complete,complete,complete
+bex, limit 1: team: team (workspace); complete,complete,complete,complete,complete
+bex, limit 2: team: team (workspace); complete,complete,complete,complete,complete
+exit=0

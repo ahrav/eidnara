@@ -1,0 +1,30 @@
+build proto4f, sources listed memory,task,team,shared,org; each cell: the place of the person's own rule in the answer, or cut
+
+the later records stand in org (ws-org)
+| later records | limit 1 | limit 8 | limit 32 | results at limit 32 | every source |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 | 1 | 1 | 1 | complete |
+| 1 | 1 | 1 | 1 | 2 | complete |
+| 2 | 1 | 1 | 1 | 3 | complete |
+| 7 | 1 | 1 | 1 | 8 | complete |
+| 8 | 1 | 1 | 1 | 9 | complete |
+| 9 | 1 | 1 | 1 | 10 | complete |
+| 31 | 1 | 1 | 1 | 32 | complete |
+| 32 | 1 | 1 | 1 | 32 | complete |
+| 33 | 1 | 1 | 1 | 32 | complete |
+gateway exit 0
+
+the later records stand in project (proj)
+| later records | limit 1 | limit 8 | limit 32 | results at limit 32 | every source |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1 | 1 | 1 | 1 | complete |
+| 1 | 1 | 1 | 1 | 2 | complete |
+| 2 | 1 | 1 | 1 | 3 | complete |
+| 7 | 1 | 1 | 1 | 8 | complete |
+| 8 | 1 | 1 | 1 | 9 | complete |
+| 9 | 1 | 1 | 1 | 10 | complete |
+| 31 | 1 | 1 | 1 | 32 | complete |
+| 32 | 1 | 1 | 1 | 32 | complete |
+| 33 | 1 | 1 | 1 | 32 | complete |
+gateway exit 0
+exit=0

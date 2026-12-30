@@ -40,7 +40,8 @@ for (const earlier of SCOPES) {
     }
 }
 const reach = aliases.map((source) => ({ source, workspace: `ws-${source}` }));
-const aun = await Gateway.bound(root, "proj", "aun", narrow, reach);
+// The person who asks; with H366_AS another one, who is served none of the own rules of aun.
+const aun = await Gateway.bound(root, "proj", process.env.H366_AS ?? "aun", narrow, reach);
 const narrowerOf = (a: Scope, b: Scope) => (SCOPES.indexOf(a) < SCOPES.indexOf(b) ? a : b);
 let [narrowFirst, narrowServedAtOne, laterFirst, allComplete] = [0, 0, 0, 0];
 console.log(`build ${BUILD}, sources listed ${sources.join(",")}`);
