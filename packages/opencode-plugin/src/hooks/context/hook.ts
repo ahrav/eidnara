@@ -1221,6 +1221,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         try {
             // Ahead of the resend, during which the instance can close: OpenCode is asked nothing behind that.
             const projectRoot = await sessionRootFor(sessionId);
+            void noticeFolder(sessionId);
             // That read can say that this session is a subagent's.
             if (isCaptureClosing || guard.stop()) return;
             // A terminal can show a session of the home directory in an instance of another one.
@@ -1238,7 +1239,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** Has what waits read as a session opens, so that a later request of it can carry that. Nobody waits for it, and it
-     * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon. */
+     * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon. The
+     * sentence of the session's folder goes ahead of all that, also where capture is off. */
     const drainForOpening = (sessionId: string): void => {
         void noticeFolder(sessionId);
         if (isCaptureClosing || captureDisabled() || openedSessions.has(sessionId)) return;
@@ -1554,13 +1556,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => isTold && memoryNoticed.set(sessionId, message));
     };
-    /** Says once in a session that its folder shares the memory of the checkout which holds it: as the session opens or, where
-     * nothing told of that, at its first prompt. Where OpenCode has not named the folder, the next of these asks again. */
+    /** Says once in a session that its folder shares the memory of the checkout which holds it, as soon as OpenCode has named
+     * the folder. It reads nothing ahead of that: a read that fails would choose the session's root. */
     const noticeFolder = async (sessionId: string): Promise<void> => {
-        if (folderNoticed.has(sessionId) || isUnattended()) return;
+        if (folderNoticed.get(sessionId) || isUnattended()) return;
         const isNoted = note(folderNoticed, sessionId);
-        const root = await namedProjectRoot(sessionId);
-        if (root === undefined) return void folderNoticed.delete(sessionId);
+        const root = namedDirectoryBySession.has(sessionId) && (await namedProjectRoot(sessionId));
+        if (!root) return void folderNoticed.delete(sessionId);
         const message = sharedFolderNotice(sessionDirectoryBySession.get(sessionId) ?? root, root);
         if (message === undefined || subagentSessions.has(sessionId)) return;
         const toast = { title: "Eidnara memory", message, variant: "info" } as const;
@@ -1723,6 +1725,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (!sessionId) return;
         if (deletedSessions.has(sessionId)) return;
         const outcome = await rustTransform.run(sessionId, output);
+        void noticeFolder(sessionId);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
         // A pass that was overtaken or not admitted says nothing of the session.
@@ -1797,12 +1800,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onSessionDeleted: (sessionId: string, directory?: string) => {
             addBoundedSession(deletedSessions, sessionId);
             markCheckpointsDeleted(sessionId);
-            if (directory && !sessionDirectoryBySession.has(sessionId)) {
-                sessionDirectoryBySession.set(sessionId, directory);
-            }
+            if (directory) namedDirectoryBySession.set(sessionId, directory);
             rustTransform.clearSession(sessionId);
             foreignWarned.delete(sessionId);
-            folderNoticed.delete(sessionId);
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
@@ -1866,7 +1866,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,
-        sessionDirectory: (sessionId) => sessionDirectoryBySession.get(sessionId),
+        sessionDirectory: (id) =>
+            namedDirectoryBySession.get(id) && sessionDirectoryBySession.get(id),
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
         lifetimes: commandLifetimes,
         isSubagentSession,
@@ -1956,7 +1957,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
-            if (input.sessionID) void noticeFolder(input.sessionID);
             // A run that goes on with a session creates none, and no terminal names it.
             if (untypedRun && input.sessionID) drainForOpening(input.sessionID);
             // The marks are written whether capture is on or not, so a client opened later on the

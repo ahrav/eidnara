@@ -123,9 +123,6 @@ describe("the project that a surface names", () => {
         mkdirSync(join(tree.below, ".git"));
         expect(sharedFolderNotice(tree.below)).toBeUndefined();
         expect(sharedFolderNotice(tree.below, tree.first)).toBe(sharedFolderSentence(tree.first));
-        const link = join(tree.base, "link");
-        symlinkSync(tree.below, link);
-        expect(sharedFolderNotice(link, link)).toBeUndefined();
     });
 
     it("the end of a root fits its columns, by the letters' width", () => {

@@ -5018,7 +5018,7 @@ describe("eidnara hook", () => {
             });
 
             it("reads nothing of the home directory unless the user allows it as a project", async () => {
-                const home = mkdtempSync(join(tmpdir(), "eidnara-opening-home-"));
+                const home = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-opening-home-")));
                 const below = join(home, "notes");
                 mkdirSync(below);
                 __setProjectIdentityTestHooks({ homeDirectory: () => home });
@@ -9835,9 +9835,11 @@ describe("eidnara hook", () => {
                 [tree.linked, tree.linked],
                 [tree.plain, tree.plain],
                 [tree.below, tree.below, tree.first],
+                [link, tree.below, tree.first],
+                [tree.below, tree.below, tree.below],
             ] as const) {
                 if (home) __setProjectIdentityTestHooks({ homeDirectory: () => home });
-                const sessionID = `ses-root-of-${basename(directory)}${home ? "-at-home" : ""}`;
+                const sessionID = `ses-root-of-${basename(directory)}-${basename(home ?? "")}`;
                 const fake = createFakeModuleClient(({ method, body }) =>
                     method === "transform"
                         ? recipeResponse(body, [], { decision: "PASSTHROUGH" })
@@ -9913,7 +9915,7 @@ describe("eidnara hook", () => {
                 const info = hostSession(sessionID, directory);
                 await hook.event({ event: { type: "session.deleted", properties: { info } } });
                 await Bun.sleep(0);
-                const at = new Set([realpathSync(directory), root, ...(home ? [home] : [])]);
+                const at = new Set([realpathSync(directory), root]);
                 expect(fake.deleteSession.mock.calls).toEqual(
                     [...at].map((dir) => [sessionID, dir]),
                 );
@@ -9925,22 +9927,27 @@ describe("eidnara hook", () => {
         }
     });
 
+    const runTurn = (hook: ReturnType<typeof requireHook>, sessionID: string) =>
+        hook["experimental.chat.messages.transform"](
+            {},
+            { messages: installOneRawMessage(sessionID) },
+        );
+
     it("says once at the start of a session, new or resumed, that its folder shares the checkout's memory, and nothing at a root", async () => {
         useTempDataHome("hook-folder-notice-");
         const tree = checkoutTree();
-        const start = (directory: string, sessionID: string, more = {}, deps = {}) => {
+        const start = (directory: string, sessionID: string, more = {}) => {
             const client = createClientMock(undefined, directory);
             client.session.get = mock(async () => ({
                 data: hostSession(sessionID, directory, more),
             })) as never;
-            const hook = requireHook(createEidnaraHook(createDeps({ client, ...deps })));
+            const hook = requireHook(createEidnaraHook(createDeps({ client })));
             const said = async () => {
                 await Bun.sleep(0);
                 const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
                 return calls.map(([{ body }]) => body.message);
             };
-            const prompt = () => hook["chat.message"]({ sessionID });
-            return { client, hook, prompt, said };
+            return { hook, prompt: () => runTurn(hook, sessionID), said };
         };
         const shared = sharedFolderSentence(tree.first);
         try {
@@ -9977,13 +9984,13 @@ describe("eidnara hook", () => {
             const send = ({ payload }: { payload: Record<string, unknown> }) =>
                 received.push(payload.message);
             const disconnect = registerNotificationSink({
-                sessionId: "ses-shown",
+                sessionId: "ses-folder-shown",
                 protocol: 2,
                 send,
             });
             try {
-                const opened = start(tree.below, "ses-shown");
-                opened.hook.drainForOpening("ses-shown");
+                const opened = start(tree.below, "ses-folder-shown");
+                await opened.prompt();
                 expect(await opened.said()).toEqual([]);
                 expect(received).toEqual([shared]);
             } finally {
@@ -10004,7 +10011,7 @@ describe("eidnara hook", () => {
             const hook = requireHook(createEidnaraHook(createDeps({ client, ...deps })));
             const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
             const prompt = async () => {
-                await hook["chat.message"]({ sessionID });
+                await runTurn(hook, sessionID);
                 await Bun.sleep(0);
                 return calls.map(([{ body }]) => body.message);
             };
@@ -10058,6 +10065,42 @@ describe("eidnara hook", () => {
         }
     });
 
+    it("chooses no root for a session by the sentence of its folder, also where its first read fails", async () => {
+        useTempDataHome("hook-folder-notice-no-pin-");
+        const tree = checkoutTree();
+        const fake = createFakeModuleClient();
+        const client = createClientMock(undefined, tree.below);
+        const base = createDeps({
+            client,
+            directory: tree.linked,
+            rustModeModuleClient: fake.client,
+        });
+        const config = { ...base.config, memory: { ...base.config.memory, enabled: false } };
+        const hook = requireHook(createEidnaraHook({ ...base, config } as EidnaraDeps));
+        const { get } = client.session;
+        const failing = mock(async () => {
+            throw new Error("starting");
+        });
+        try {
+            client.session.get = failing as never;
+            hook.drainForOpening("ses-opened");
+            await hook["chat.message"]({ sessionID: "ses-opened" });
+            await Bun.sleep(0);
+            client.session.get = get;
+            await runTurn(hook, "ses-opened");
+            await Bun.sleep(0);
+            const roots = new Set(fake.calls.map(({ projectRoot }) => projectRoot));
+            expect(roots).toEqual(new Set([tree.first]));
+            const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
+            const said = calls.map(([{ body }]) => body.message);
+            expect(said.filter((text) => text === sharedFolderSentence(tree.first))).toHaveLength(
+                1,
+            );
+        } finally {
+            tree.remove();
+        }
+    });
+
     it("keeps a session's root and its deletion where the folder becomes a repository, or the folder above it does, or the worktree goes", async () => {
         useTempDataHome("hook-root-moves-");
         const tree = checkoutTree();
@@ -10073,6 +10116,13 @@ describe("eidnara hook", () => {
             await read();
             change();
             await read();
+            client.session.get = mock(async () => ({
+                data: hostSession("ses-child-of-moved", directory, { parentID: sessionID }),
+            })) as never;
+            await hook.rustToolBackends?.note?.({
+                sessionId: "ses-child-of-moved",
+                action: "read",
+            });
             const roots = fake.calls.map(({ projectRoot }) => projectRoot);
             expect(await hook.resolveSessionDirectory(sessionID)).toBe(roots[0] ?? "");
             const info = hostSession(sessionID, directory);
@@ -10083,17 +10133,17 @@ describe("eidnara hook", () => {
         try {
             const init = (at: string) => () => mkdirSync(join(at, ".git"));
             expect(await deletionsOf(tree.below, init(tree.below))).toEqual([
-                [tree.first, tree.first],
+                [tree.first, tree.first, tree.first],
                 [tree.below, tree.first],
             ]);
             const unlink = () => rmSync(join(tree.linked, ".git"));
             expect(await deletionsOf(tree.belowLinked, unlink)).toEqual([
-                [tree.linked, tree.linked],
+                [tree.linked, tree.linked, tree.linked],
                 [tree.belowLinked, tree.linked],
             ]);
             expect(await deletionsOf(tree.plain, init(tree.base))).toEqual([
-                [tree.plain, tree.plain],
-                [tree.plain, tree.base],
+                [tree.plain, tree.plain, tree.plain],
+                [tree.plain],
             ]);
         } finally {
             tree.remove();
@@ -10115,7 +10165,11 @@ describe("eidnara hook", () => {
             void hook["chat.message"]({ sessionID: "ses-closes" }, { message, parts });
             await hook.closeMemoryCapture();
             const captured = fake.calls.filter(({ method }) => method === "memory.capture");
-            expect(captured.map(({ projectRoot }) => projectRoot)).toEqual([tree.first]);
+            const offered = captured.map(({ projectRoot, body }) => [
+                projectRoot,
+                (body as { messages: CaptureMessage[] }).messages.map(({ id, text }) => [id, text]),
+            ]);
+            expect(offered).toEqual([[tree.first, [["m-last", "Always run clippy."]]]]);
         } finally {
             tree.remove();
         }
@@ -12132,7 +12186,7 @@ describe("eidnara hook", () => {
     it.each(
         CAPTURE_OFF_FILES,
     )("the_status_under_a_projects_no_says_what_can_still_be_read: /eidnara-status, $name", async (files) => {
-        const root = useTempDataHome("hook-status-capture-off-");
+        const root = realpathSync(useTempDataHome("hook-status-capture-off-"));
         const configHome = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = join(root, "config");
         try {

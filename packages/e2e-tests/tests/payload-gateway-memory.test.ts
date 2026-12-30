@@ -18,6 +18,7 @@ import {
     mkdirSync,
     openSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
@@ -414,7 +415,7 @@ describe.skipIf(!PAYLOAD_DIR)(
         it(
             "deletes what a folder kept under its own path once the folder is a repository of its own, and not before",
             async () => {
-                const checkout = join(oc.env.workdir, "..", "shop");
+                const checkout = join(realpathSync(join(oc.env.workdir, "..")), "shop");
                 const folder = join(checkout, "api");
                 mkdirSync(folder, { recursive: true });
                 // An earlier release kept a folder's memory under the folder's own path. A folder is such a project until
@@ -430,16 +431,24 @@ describe.skipIf(!PAYLOAD_DIR)(
                 const id = createdId(
                     await call("eidnara_memory", { action: "create", content, category }),
                 );
-                const stands = async () => {
-                    const search = { query: "harbour", sources: ["memory"] };
-                    return rowFor(await call("eidnara_search", search), id)?.body === content;
+                const search = { query: "harbour", sources: ["memory"] };
+                const isFound = async () => {
+                    const found = await call("eidnara_search", search);
+                    expect(rowFor(found, id)?.body).toBe(content);
+                };
+                const isMissedIn = async (root: string) => {
+                    const missed = await call("eidnara_search", search);
+                    expect(missed).toContain(
+                        `No results found for "harbour" in the memories of ${root}.`,
+                    );
+                    expect(missed).not.toContain(id);
                 };
                 const deleteMemory = (directory: string) => {
                     const launcher = join(PAYLOAD_DIR as string, "payload/bin/eidnara-host");
                     const named = ["--workspace", "unread", "--directory", directory];
                     const args = ["workspace", "delete-memory", ...named, "--operator", "e2e"];
                     const env = { XDG_DATA_HOME: oc.env.dataDir };
-                    return spawnSync(launcher, args, { encoding: "utf8", env });
+                    return spawnSync(launcher, args, { encoding: "utf8", env, timeout: 30_000 });
                 };
                 // A delete whose copies for search still stand is `pending`, and the same command goes on with it.
                 const waitUntilDeleted = async (directory: string) => {
@@ -448,22 +457,28 @@ describe.skipIf(!PAYLOAD_DIR)(
                         "a delete that is done",
                         async () => {
                             last = deleteMemory(directory);
+                            if (last.status !== 0)
+                                expect(last.stdout).toContain('"state":"pending"');
                             return last.status === 0 || undefined;
                         },
                         60_000,
                         () => JSON.stringify(last),
                     );
                 };
-                expect(await stands()).toBe(true);
+                await isFound();
                 git(checkout, ["init", "-q"]);
-                expect(await stands()).toBe(false);
-                expect(deleteMemory(folder)).toMatchObject({ status: 1, stdout: "" });
+                await isMissedIn(checkout);
+                expect(deleteMemory(folder)).toMatchObject({
+                    status: 1,
+                    stdout: "",
+                    stderr: expect.stringContaining(`${folder} is inside ${checkout}`),
+                });
                 await waitUntilDeleted(checkout);
 
                 git(folder, ["init", "-q"]);
-                expect(await stands()).toBe(true);
+                await isFound();
                 await waitUntilDeleted(folder);
-                expect(await stands()).toBe(false);
+                await isMissedIn(folder);
             },
             SUITE_TIMEOUT_MS,
         );

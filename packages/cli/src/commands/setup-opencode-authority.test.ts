@@ -1041,9 +1041,10 @@ describe("runSetup derives the fold authority from the proposed document", () =>
     }
 
     it.each([
-        [".", "."],
-        ["sub", "."],
-    ])("a project edit made while a prompt is open stops setup before any write, started in %s, edited in %s", async (start, edited) => {
+        [".", ".", 1],
+        ["sub", ".", 1],
+        ["sub", "sub", 0],
+    ])("a project edit made while a prompt is open stops setup before any write, started in %s, edited in %s, unless nothing reads the file", async (start, edited, exit) => {
         writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
         const project = startIn(start);
         const prompts = new ScriptedPrompts([false, false, true], ["remove"], (message) => {
@@ -1055,11 +1056,13 @@ describe("runSetup derives the fold authority from the proposed document", () =>
                 );
             }
         });
-        expect(await runSetup(false, { io: prompts })).toBe(1);
+        expect(await runSetup(false, { io: prompts })).toBe(exit);
 
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false });
-        expect(existsSync(eidnaraConfig)).toBe(false);
-        expect(prompts.transcript()).toContain("the project Eidnara config does not load");
+        expect(existsSync(eidnaraConfig)).toBe(exit === 0);
+        const isStopped = exit === 1;
+        if (isStopped) expect(readJson(opencodeConfig).compaction).toEqual({ auto: false });
+        const said = prompts.transcript().includes("the project Eidnara config does not load");
+        expect(said).toBe(isStopped);
     });
 
     it("a checkout that is made nearer while a prompt is open is the one that setup's last look goes by", async () => {

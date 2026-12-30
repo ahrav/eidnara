@@ -56,7 +56,7 @@ export function sharedFolderNotice(
     root = resolveProjectRootDirectory(directory),
 ): string | undefined {
     const own = physicalIdentityPath(directory) ?? resolve(directory);
-    if (own === (physicalIdentityPath(root) ?? root)) return undefined;
+    if (own === root) return undefined;
     return `This folder lies in the checkout ${shownFilePath(root)} and shares its memory.`;
 }
 

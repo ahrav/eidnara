@@ -6,7 +6,7 @@
  */
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startOpenCode } from "../src/corpus-sessions/harnesses";
 import { waitFor } from "../src/harness-primitives";
@@ -41,36 +41,44 @@ function storedRows(h: Harness, sessionId: string): number {
 }
 
 /** What the daemon keeps of the session: rows of its history, and live captures of its messages in any project. */
-async function kept(h: Harness, sessionId: string): Promise<{ rows: number; captures: number }> {
+async function kept(h: Harness, sessionId: string) {
     await h.host.settledSourceCapture();
     const captures = (await h.host.liveSourceDescriptors()).filter(({ identity }) =>
         Object.values(identity).includes(sessionId),
     );
-    return { rows: storedRows(h, sessionId), captures: captures.length };
+    const projects = [...new Set(captures.map(({ identity }) => String(identity.project_id)))];
+    return { rows: storedRows(h, sessionId), captures: captures.length, projects };
 }
 
-async function deletedWhole(continues: boolean): Promise<void> {
+async function deletedWhole(how: "not resumed" | "resumed" | "worktree removed"): Promise<void> {
     const h = await startOpenCode(true);
     try {
         const folder = join(h.env.workdir, "docs", "plans");
         mkdirSync(folder, { recursive: true });
+        const worktree = join(h.env.workdir, "docs");
+        const isWorktree = how === "worktree removed";
+        if (isWorktree) writeFileSync(join(worktree, ".git"), "gitdir: elsewhere");
         const sessionId = await h.createSession(folder);
         await h.sendPrompt(sessionId, "Name every temporary file with the prefix zq17.");
         const before = await kept(h, sessionId);
         expect(before.rows).toBeGreaterThan(0);
-        expect(before.captures).toBeGreaterThan(0);
+        expect(before.projects).toHaveLength(1);
 
-        mkdirSync(join(h.env.workdir, ".git"));
+        if (isWorktree) rmSync(worktree, { recursive: true });
+        else mkdirSync(join(h.env.workdir, ".git"));
         await h.restart();
-        if (continues) {
+        if (how === "resumed") {
             await h.sendPrompt(sessionId, "Go on under the checkout's root.");
-            expect((await kept(h, sessionId)).captures).toBeGreaterThan(before.captures);
+            const { projects } = await kept(h, sessionId);
+            expect(projects).toHaveLength(2);
+            expect(projects).toContain(before.projects[0] ?? "");
         }
         const session = h.client.session as unknown as {
             delete(request: { path: { id: string } }): Promise<{ error?: unknown }>;
         };
         const { error } = await session.delete({ path: { id: sessionId } });
         expect(error).toBeUndefined();
+        if (isWorktree) await h.sendPrompt(await h.createSession(), "Begin another session.");
         let left = await kept(h, sessionId);
         await waitFor(
             "nothing of the session left",
@@ -86,12 +94,19 @@ async function deletedWhole(continues: boolean): Promise<void> {
     }
 }
 
-describe.skipIf(!prereqs.ok)("an OpenCode session that began under its folder's own key", () => {
-    it("leaves no stored history and no captured message once it is deleted", async () => {
-        await deletedWhole(false);
-    }, 600_000);
+describe.skipIf(!prereqs.ok)(
+    "an OpenCode session whose root is another one at its deletion",
+    () => {
+        it("leaves no stored history and no captured message once it is deleted", async () => {
+            await deletedWhole("not resumed");
+        }, 600_000);
 
-    it("leaves none either where it went on under the checkout's root", async () => {
-        await deletedWhole(true);
-    }, 600_000);
-});
+        it("leaves none either where it went on under the checkout's root", async () => {
+            await deletedWhole("resumed");
+        }, 600_000);
+
+        it("leaves none of a session below a worktree that was removed since", async () => {
+            await deletedWhole("worktree removed");
+        }, 600_000);
+    },
+);

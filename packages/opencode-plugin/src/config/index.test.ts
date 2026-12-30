@@ -1401,8 +1401,8 @@ describe("tier readers name the refused file and key path", () => {
                 '"toast_duration_ms": invalid value (string, 4 chars), using default 5000.',
             );
 
-            const notRead = (dir: string, read = "eidnara.jsonc") =>
-                `[config] ${join(root, dir, ".eidnara", "eidnara.jsonc")} is not read: an OpenCode session takes a project's settings from ${join(root, ".eidnara", read)}. Put the setting there.`;
+            const notRead = (dir: string) =>
+                `[config] ${join(root, dir, ".eidnara", "eidnara.jsonc")} is not read: an OpenCode session takes a project's settings from ${join(root, ".eidnara", "eidnara.jsonc")}. Put the setting there.`;
             const { config } = loadSessionConfigDetailed(join(root, "sub"));
             expect(config.memory.enabled).toBe(true);
             expect(config.configWarnings).toEqual([notRead("sub"), ofTheRoot]);

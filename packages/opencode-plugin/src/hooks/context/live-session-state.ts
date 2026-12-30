@@ -31,8 +31,8 @@ export interface LiveSessionState {
     /** The root that each daemon call of the session names; see `knownSessionRoot`. */
     projectRootBySession: Map<string, string>;
     /**
-     * The directory that a record of OpenCode's named for the session, from a read or an event. The directory above
-     * can be a fallback that a failed read pinned, and names no instance then.
+     * The directory that a record of OpenCode's named for the session, from a read or an event. `sessionDirectoryBySession`
+     * can hold a fallback that a failed read pinned, and names no instance then.
      */
     namedDirectoryBySession: Map<string, string>;
     /** `retryAfterMs` prevents one hook turn from spending both bounded metadata reads. */

@@ -95,12 +95,7 @@ describe("deletions the daemon has not confirmed", () => {
         );
         const notes = noteFiles().map((file) => JSON.parse(readFileSync(file, "utf8")));
         expect(notes).toEqual([
-            {
-                sessionId: "cut-off",
-                projectRoot: project,
-                directory: project,
-                notedAt: expect.any(Number),
-            },
+            { sessionId: "cut-off", projectRoot: project, notedAt: expect.any(Number) },
         ]);
     });
 
@@ -194,57 +189,78 @@ describe("deletions the daemon has not confirmed", () => {
         }
     });
 
-    it("deletes a session of a folder at the checkout's root and where an earlier release kept it", async () => {
-        const folder = join(project, "folder");
-        for (const made of [join(project, ".git"), folder]) mkdirSync(made);
-        // As in the daemon, a root refuses a session that is kept under another one and not under it.
-        const kept = new Map([
-            ["earlier", new Set([folder])],
-            ["now", new Set([project])],
-            ["open-across", new Set([project, folder])],
-            ["ahead-of-git-init", new Set([project])],
-            ["ahead-of-git-init-between", new Set([project])],
-            ["of-a-worktree-since-removed", new Set([join(project, "worktree")])],
-            ["of-a-folder-behind-a-link", new Set([project])],
-        ]);
+    /** A daemon that keeps each session under the roots of `kept`. As the real one, it refuses a root where another one
+     * alone keeps the session, and refuses none where no root does. */
+    function keeper(kept: Record<string, string[]>) {
+        const asked: string[] = [];
         const deleteSession = mock(async (sessionId: string, root: string) => {
-            const roots = kept.get(sessionId) ?? new Set();
-            if (roots.size > 0 && !roots.has(root))
+            const roots = kept[sessionId] ?? [];
+            asked.push(root);
+            if (roots.length > 0 && !roots.includes(root))
                 throw new HostCallError("terminal", "another root", "session_unresolved");
-            roots.delete(root);
+            kept[sessionId] = roots.filter((at) => at !== root);
         });
-        const client = { deleteSession, closeSession: mock(() => undefined) };
-        await expect(deleteDaemonSession(off(), "earlier", project, folder)).rejects.toThrow("off");
-        expect(isDeletionOpen(project)).toBe(true);
-        const [file = ""] = noteFiles();
-        const written = readFileSync(file, "utf8");
-        await resendDeletions(client);
-        expect(kept.get("earlier")).toEqual(new Set());
-        const { directory: _, ...note } = JSON.parse(written);
-        for (const noted of [note, { ...note, projectRoot: folder }]) {
-            kept.set("earlier", new Set([noted.projectRoot]));
-            writeFileSync(file, JSON.stringify(noted));
-            await resendDeletions(client);
-            expect(kept.get("earlier")).toEqual(new Set());
+        return { deleteSession, closeSession: mock(() => undefined), asked };
+    }
+
+    it("asks the folders above where a session's root was a checkout or is gone, the nearest first, and none once it is deleted", async () => {
+        const outside = realpathSync(mkdtempSync(join(tmpdir(), "session-deletions-link-")));
+        const [checkout, inner, folder] = ["co", "co/inner", "co/inner/folder"].map((path) =>
+            join(project, path),
+        ) as [string, string, string];
+        for (const at of [join(checkout, ".git"), join(inner, ".git"), folder])
+            mkdirSync(at, { recursive: true });
+        symlinkSync(folder, join(outside, "link"));
+        const worktree = join(outside, "worktree");
+        try {
+            for (const [root, keeps, asked] of [
+                [folder, folder, [folder]],
+                [folder, inner, [folder, folder, inner]],
+                [folder, checkout, [folder, folder, inner, inner, checkout]],
+                [
+                    join(worktree, "api"),
+                    worktree,
+                    [join(worktree, "api"), join(worktree, "api"), worktree],
+                ],
+                [
+                    join(outside, "link", "gone"),
+                    inner,
+                    [join(outside, "link", "gone"), join(outside, "link", "gone"), inner],
+                ],
+            ] as const) {
+                const client = keeper({ moved: [keeps] });
+                await deleteDaemonSession(client, "moved", root).catch(() => undefined);
+                for (let turn = 0; turn < 3; turn++) await resendDeletions(client);
+                expect(client.asked).toEqual([...asked]);
+                expect(noteFiles()).toEqual([]);
+            }
+        } finally {
+            rmSync(outside, { recursive: true });
         }
-        kept.set("earlier", new Set([folder]));
-        for (const sessionId of ["earlier", "now", "open-across"])
-            await deleteDaemonSession(client, sessionId, project, folder);
-        mkdirSync(join(folder, ".git"));
-        await deleteDaemonSession(client, "ahead-of-git-init", folder);
-        const inner = join(folder, "inner");
-        await deleteDaemonSession(client, "ahead-of-git-init-between", folder, inner);
-        const removed = join(project, "worktree", "folder");
-        await deleteDaemonSession(client, "of-a-worktree-since-removed", project, removed);
-        const outside = mkdtempSync(join(tmpdir(), "session-deletions-link-"));
-        symlinkSync(join(project, "data"), join(outside, "link"));
-        const gone = join(outside, "link", "gone");
-        await deleteDaemonSession(client, "of-a-folder-behind-a-link", gone);
-        rmSync(outside, { recursive: true });
-        await expect(deleteDaemonSession(off(), "open", folder)).rejects.toThrow("off");
-        expect([project, folder].map(isDeletionOpen)).toEqual([true, true]);
+    });
+
+    it("keeps a note for each root of a session, and asks a root that refused again once another one has deleted it", async () => {
+        const [folder, root] = [join(project, "folder"), project];
+        const both = async (client: Parameters<typeof deleteDaemonSession>[0]) => {
+            const first = deleteDaemonSession(client, "both", folder);
+            const second = deleteDaemonSession(client, "both", root, first);
+            const noted = noteFiles().length;
+            await Promise.allSettled([first, second]);
+            return noted;
+        };
+        const client = keeper({ both: [root] });
+        expect(await both(client)).toBe(2);
+        expect(client.asked).toEqual([folder, root]);
+        expect(noteFiles()).toHaveLength(1);
         await resendDeletions(client);
-        expect([...kept.values()].flatMap((roots) => [...roots])).toEqual([]);
+        expect(client.asked).toEqual([folder, root, folder]);
+        expect(noteFiles()).toEqual([]);
+
+        await both(off());
+        expect([folder, root].map(isDeletionOpen)).toEqual([true, true]);
+        const later = keeper({ both: [folder, root] });
+        await resendDeletions(later);
+        expect(later.asked.sort()).toEqual([root, folder].sort());
         expect(noteFiles()).toEqual([]);
     });
 

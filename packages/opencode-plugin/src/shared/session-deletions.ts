@@ -4,18 +4,15 @@
  * file under Eidnara's data directory ahead of its request, and sent again at the end of later turns,
  * as a session opens, and ahead of a checkpoint that memory capture makes again, of any project, until
  * the daemon has answered that the session is gone. One that the daemon itself refuses is given up: at once where the
- * session is another project's, and else behind thirty days. A note holds the session's id, its
- * directory and the root of its routes, and none of its text.
+ * session is another project's, and else behind thirty days. A note holds the session's id and one root where the daemon
+ * can keep it, and none of its text. A session whose directory is not its root has a note for each: an earlier release kept
+ * it under the directory.
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
-import {
-    physicalIdentityPath,
-    readGitEntry,
-    resolveProjectRootDirectory,
-} from "../features/context/project-identity";
+import { physicalIdentityPath, readGitEntry } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getEidnaraStorageDir } from "./data-path";
@@ -40,26 +37,22 @@ const ROUND_MS = 2_000;
 
 interface Deletion {
     sessionId: string;
-    /** The root that the session's routes named. */
     projectRoot: string;
-    /** The session's directory, which can lie below that root. A note of an earlier release names it as the root. */
-    directory: string;
     notedAt: number;
 }
 
+/** The one spelling of a root that no link takes part in, or `root` as given where nothing stands there. */
+export const physicalSpelling = (root: string) => physicalIdentityPath(root) ?? root;
+
 /**
- * Where the daemon can keep the session. Its directory comes first, where an earlier release kept it: a deletion at the root
- * of its routes takes what proves the session there. A root that has moved since is known only to the process that ran the
- * session. So folders above the directory are asked last: each checkout, since a `.git` can have come below it, and each
- * folder that is gone, as a removed worktree is. That process alone still asks a root that stands and has lost its `.git`,
- * or one behind a link whose target is gone.
+ * The nearest folder above `root` that can have been the root in its place: a checkout, since a `.git` can have come below
+ * it, or a folder that is gone, as a removed worktree is. A folder that stands and has lost its `.git` is not told from
+ * any other.
  */
-function rootsOf({ projectRoot, directory }: Deletion): Set<string> {
-    const own = physicalIdentityPath(directory) ?? directory;
-    const roots = new Set([own, physicalIdentityPath(projectRoot) ?? projectRoot]);
-    for (let at = own; at !== dirname(at); at = physicalIdentityPath(dirname(at)) ?? dirname(at))
-        if (readGitEntry(at) || !existsSync(at)) roots.add(at);
-    return roots;
+function formerRoot(root: string): string | undefined {
+    const at = physicalSpelling(dirname(root));
+    if (at === root) return undefined;
+    return readGitEntry(at) || !existsSync(at) ? at : formerRoot(at);
 }
 
 type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession">;
@@ -106,8 +99,7 @@ function readNote(file: string): Deletion | undefined {
             typeof note.notedAt === "number"
         ) {
             const { sessionId, projectRoot, notedAt } = note;
-            const directory = String(note.directory ?? projectRoot);
-            return { sessionId, projectRoot, directory, notedAt };
+            return { sessionId, projectRoot, notedAt };
         }
     } catch {
         // The line below says so.
@@ -120,39 +112,19 @@ function readNote(file: string): Deletion | undefined {
 /** Whether a deletion of a session of the project is noted and not confirmed. A note that cannot be read now can be of
  * any project. */
 export function isDeletionOpen(projectRoot: string): boolean {
-    const own = resolveProjectRootDirectory(projectRoot);
+    const own = physicalSpelling(projectRoot);
     return noteFiles().some((file) => {
         const note = readNote(file);
-        return note ? rootsOf(note).has(own) : existsSync(file);
+        return note ? physicalSpelling(note.projectRoot) === own : existsSync(file);
     });
 }
 
-/**
- * Deletes the session at each of its roots. The daemon refuses it where only another root keeps it, so one that refuses
- * holds nothing of it, and only a refusal by all is one.
- */
-async function deleteAtEachRoot(client: DeletingClient, deletion: Deletion): Promise<void> {
-    const roots = rootsOf(deletion);
-    let refusals = 0;
-    for (const root of roots) {
-        try {
-            await client.deleteSession?.(deletion.sessionId, root);
-        } catch (error) {
-            refusals += 1;
-            if (!isAnotherProjects(error) || refusals === roots.size) throw error;
-        }
-    }
-}
-
-const isAnotherProjects = (error: unknown): boolean =>
-    isHostCallError(error) && error.code === ANOTHER_PROJECTS;
-
 /** Sends a deletion and drops its note once the daemon has answered that the session is gone. */
 async function send(client: DeletingClient, file: string, deletion: Deletion): Promise<void> {
-    const { sessionId } = deletion;
+    const { sessionId, projectRoot } = deletion;
     underWay.add(sessionId);
     try {
-        await deleteAtEachRoot(client, deletion);
+        await client.deleteSession?.(sessionId, projectRoot);
         rmSync(file, { force: true });
     } finally {
         underWay.delete(sessionId);
@@ -162,24 +134,26 @@ async function send(client: DeletingClient, file: string, deletion: Deletion): P
 
 /**
  * Deletes a session in the daemon. The note is on disk before this returns its promise, so a process
- * that ends ahead of the daemon's answer leaves it for the next one.
+ * that ends ahead of the daemon's answer leaves it for the next one. The request waits for that of `earlier`, a deletion
+ * of the same session at another root: behind an answer the session's routes are closed, those of a second request too.
  */
 export async function deleteDaemonSession(
     client: DeletingClient,
     sessionId: string,
     projectRoot: string,
-    directory = projectRoot,
+    earlier?: Promise<void>,
 ): Promise<void> {
     if (!client.deleteSession) return;
-    const name = createHash("sha256").update(sessionId).digest("hex");
+    const name = createHash("sha256").update(`${sessionId}\n${projectRoot}`).digest("hex");
     const file = join(notesDirectory(), `${name}.json`);
-    const deletion: Deletion = { sessionId, projectRoot, directory, notedAt: Date.now() };
+    const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now() };
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
     } catch (error) {
         sessionLog.warn(sessionId, "its deletion is not noted, so it is sent once:", error);
     }
+    if (earlier) await earlier.catch(() => undefined);
     await send(client, file, deletion);
 }
 
@@ -196,7 +170,14 @@ async function sendNoted(client: DeletingClient): Promise<void> {
         try {
             await send(client, file, deletion);
         } catch (error) {
-            if (isAnotherProjects(error)) {
+            if (isHostCallError(error) && error.code === ANOTHER_PROJECTS) {
+                // A process that did not run the session knows only the root that it finds now.
+                const former = formerRoot(deletion.projectRoot);
+                if (former) {
+                    await deleteDaemonSession(client, deletion.sessionId, former).catch(() => {});
+                    rmSync(file, { force: true });
+                    continue;
+                }
                 sessionLog.warn(deletion.sessionId, "its deletion is given up: another project's");
                 rmSync(file, { force: true });
                 continue;

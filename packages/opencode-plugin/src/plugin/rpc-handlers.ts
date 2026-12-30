@@ -892,7 +892,7 @@ export function registerRpcHandlers(
         async (sessionId: string, dir: string, looks: boolean): Promise<DaemonAnswers> => {
             // The status surface reports what an explicit search would see, lag included,
             // so the sidebar shows `stale` when the projector is behind.
-            const projectRoot = knownSessionRoot(liveSessionState, sessionId, dir);
+            const projectRoot = knownSessionRoot(sessionDirectoryDeps, sessionId, dir);
             const readMemory = async (): Promise<KernelMemorySnapshot> => {
                 if (memoryOff) return { state: disabled(), rows: [], knownAsOf: null };
                 return memorySnapshotCache.getOrLoad(

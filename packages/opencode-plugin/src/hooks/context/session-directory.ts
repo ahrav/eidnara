@@ -1,5 +1,6 @@
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
+import { physicalSpelling } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
     type LiveSessionState,
@@ -28,7 +29,7 @@ export interface SessionDirectoryDeps {
     sessionDirectoryBySession?: Map<string, string>;
     /** Caches the root of that directory, which every daemon call of the session names; see `knownSessionRoot`. */
     projectRootBySession?: Map<string, string>;
-    /** Whether a home directory that is a checkout is a project. Where it is none, a folder there goes by itself. */
+    /** Whether a home directory that is a checkout is a project. */
     withHome?: boolean;
     /** The directory that a record of OpenCode's named; see `recordSession`. */
     namedDirectoryBySession?: Map<string, string>;
@@ -57,14 +58,21 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
 /**
  * The root under which the daemon keeps the session: that of the checkout which holds its directory, as Pi binds it. The
  * daemon keys session state by `(session, project_root)`, so the first root of a pinned directory stays the session's,
- * also where a `.git` comes to stand in the directory or a worktree is removed under it.
+ * also where a `.git` comes to stand in the directory or a worktree is removed under it. A session that is not pinned has
+ * the root that its directory gives now.
  */
 export function knownSessionRoot(
     deps: SessionDirectoryDeps,
     sessionId: string,
     directory = knownSessionDirectory(deps, sessionId),
 ): string {
-    return deps.projectRootBySession?.get(sessionId) ?? resolveProjectRootDirectory(directory);
+    return deps.projectRootBySession?.get(sessionId) ?? rootOf(deps, directory);
+}
+
+/** The root of a directory, by which it goes itself in a home directory that is no project. */
+function rootOf({ withHome }: SessionDirectoryDeps, directory: string): string {
+    if (goesByHome(directory) && !withHome) return physicalSpelling(directory);
+    return resolveProjectRootDirectory(directory);
 }
 
 /**
@@ -169,7 +177,8 @@ function pin(deps: SessionDirectoryDeps, sessionId: string, directory: string): 
     const installed = cache.get(sessionId);
     if (installed !== undefined) return installed;
     cache.set(sessionId, directory);
-    const top = resolveProjectRootDirectory(directory);
-    deps.projectRootBySession?.set(sessionId, goesByHome(top) && !deps.withHome ? directory : top);
+    const parent = String(deps.sessionOrigins?.get(sessionId));
+    const root = cache.get(parent) === directory && deps.projectRootBySession?.get(parent);
+    deps.projectRootBySession?.set(sessionId, root || rootOf(deps, directory));
     return directory;
 }
