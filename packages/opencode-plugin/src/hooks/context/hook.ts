@@ -553,7 +553,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const foreignWarnedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const warnForeignSession = (sessionId: string): void => {
         if (foreignWarned.has(sessionId)) return;
-        const here = () => foreignSessionNotice("start a new session");
+        const here = foreignSessionNotice;
         const elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE;
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };

@@ -31,7 +31,7 @@ import {
     unavailable,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
-import { waitingMessagesText } from "./memory-capture";
+import { noticeBeside, waitingMessagesText } from "./memory-capture";
 import {
     commandLine,
     formatMemoryMarkOutcome,
@@ -535,7 +535,9 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ].join("\n");
     }
     if (stored.length === 0) {
-        const waiting = waitingMessagesText(await input.readStatus?.().catch(() => undefined));
+        const status = await input.readStatus?.().catch(() => undefined);
+        const waiting = waitingMessagesText(status);
+        const notice = noticeBeside(status, input.memoryNotice);
         if (input.signal?.aborted) return undefined;
         const first =
             waiting === undefined
@@ -545,7 +547,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.`,
             // A read of a route whose memory is off gives no row of any kind. A count comes with a capture that is not off.
             ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
-            ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
+            ...(notice === undefined ? [] : [notice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
             ...reader,
         ].join("\n");

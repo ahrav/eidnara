@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { resolveProjectIdentity } from "@eidnara/opencode/features/context/project-identity";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { setHarness } from "@eidnara/opencode/shared/harness";
 import {
     ANTI_MEMORY_CATEGORY,
     renderAntiMemoryContent,
@@ -19,6 +20,9 @@ import {
 import { gitEntryReads } from "@eidnara/opencode/testing/git-entry-reads";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { buildPiStatusDetail, type StatusDialogDeps, showStatusDialog } from "./status-dialog";
+
+// As the extension does when Pi loads it.
+setHarness("pi");
 
 const DAEMON_STATUS: RustSessionStatus = {
     usage: { current_total_input_tokens: 42_000, context_limit_tokens: 100_000 },

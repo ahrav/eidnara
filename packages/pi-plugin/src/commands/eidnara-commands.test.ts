@@ -6,6 +6,7 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-transport";
 import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { setHarness } from "@eidnara/opencode/shared/harness";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
@@ -16,6 +17,9 @@ import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
 import { type CtxStatusEntryData, shownEntryText } from "./pi-command-utils";
+
+// As the extension does when Pi loads it.
+setHarness("pi");
 
 /** The harness cwd is not a git checkout, so the route root is its canonical spelling. */
 const CWD = "/tmp/pi";

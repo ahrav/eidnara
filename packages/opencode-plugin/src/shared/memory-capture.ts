@@ -17,6 +17,7 @@ import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
 import { caughtField } from "./guarded-read";
+import { getHarness } from "./harness";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
@@ -353,8 +354,7 @@ export function captureNoStands(
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
  * that where `capture` is `"on"`, `"refused"` or `"unanswered"`, and `notice` does not stand. A caller leaves `offers` out where it
- * says nothing of that, as for a subagent's session. Where `capture` is `"refused"`, the notice of a summarizer that the
- * user turned off does not stand: it says that what is said still waits, and nothing said in the session now is queued.
+ * says nothing of that, as for a subagent's session. What {@link noticeBeside} takes out does not stand either.
  */
 export function memoryStatusText(
     status: unknown,
@@ -368,9 +368,18 @@ export function memoryStatusText(
         return `${waitingStatusText({ capture: "off" }, undefined)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
-    const isUntrue = capture === "refused" && notice?.startsWith(SUMMARIZER_DISABLED_NOTICE);
-    const texts = [waitingStatusText(status, isUntrue ? undefined : notice, projectOff), loss];
+    const texts = [waitingStatusText(status, noticeBeside(status, notice), projectOff), loss];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
+}
+
+/**
+ * `notice`, the word on a model that does not read what waits, as it stands beside `status`. That of a summarizer that the
+ * user turned off says that what is said still waits, which is untrue where the session is refused. The others are true of
+ * what waits for other sessions.
+ */
+export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
+    const isRefused = record(status)?.capture === "refused";
+    return isRefused && notice?.startsWith(SUMMARIZER_DISABLED_NOTICE) ? undefined : notice;
 }
 
 function waitingStatusText(
@@ -398,7 +407,8 @@ function waitingStatusText(
 }
 
 /** What the harness offers to a user whose session is refused for memory. */
-type RefusedSessionRemedy = "fork this session" | "start a new session";
+const refusedSessionRemedy = () =>
+    getHarness() === "pi" ? "fork this session" : "start a new session";
 
 /** For whom Eidnara took what was said in a refused session: the daemon does not say which of these it is. */
 const TAKEN_FOR_ANOTHER =
@@ -410,17 +420,13 @@ const TAKEN_FOR_ANOTHER =
  * subagent, nor while a no of its load stands. `undefined` where one of the two says nothing, and where capture is off,
  * which {@link memoryStatusText} tells.
  */
-export function captureStatusText(
-    status: unknown,
-    offers: boolean,
-    remedy: RefusedSessionRemedy,
-): string | undefined {
+export function captureStatusText(status: unknown, offers: boolean): string | undefined {
     if (!offers) return undefined;
     const capture = record(status)?.capture;
     if (capture === "on")
         return "Capture is on: Eidnara takes in what you say in this session for memory.";
     if (capture === "refused")
-        return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${remedy}.`;
+        return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${refusedSessionRemedy()}.`;
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     return undefined;
@@ -1768,15 +1774,16 @@ function refusedWhole(state: string | undefined, response: unknown): boolean {
 }
 
 /** Whether `error` refuses a session whose earlier sources the store keeps for another project or under another name.
- * Every later checkpoint of that session meets the same answer while the store keeps them. */
+ * A later checkpoint of that session meets the same answer while the store keeps them, unless capture passes over each of
+ * its messages. */
 export function refusesForeignSession(error: unknown): boolean {
     return error instanceof Error && caughtField(error, "code") === "project_mismatch";
 }
 
-/** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files
- * that the user named, and with source capture on the messages and the failed commands, are still kept for the folder. */
-export function foreignSessionNotice(remedy: RefusedSessionRemedy): string {
-    return `Eidnara took what was said in this session earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${remedy}.`;
+/** What the user is told of such a session. The queue alone refuses it. The files that the user named are still kept for
+ * the folder, and so are the messages and the failed commands with source capture on, where the route names nobody. */
+export function foreignSessionNotice(): string {
+    return `Eidnara took what was said in this session earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${refusedSessionRemedy()}.`;
 }
 
 /** What a terminal is told that does not show the session. */

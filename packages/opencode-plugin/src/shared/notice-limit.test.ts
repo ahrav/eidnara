@@ -215,7 +215,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                 ["mem_0"],
                 new Map([["mem_0", "a ".repeat(40)]]),
             ),
-            foreign: capture.foreignSessionNotice("start a new session"),
+            foreign: capture.foreignSessionNotice(),
             "came on": capture.captureCameOnNotice(undefined),
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
             "no history": noHistoryNotice("a prompt of mine ".repeat(40)),

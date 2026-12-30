@@ -948,7 +948,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const memory = [
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers === true, "start a new session"),
+                    captureStatusText(rustStatus, offers === true),
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

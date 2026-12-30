@@ -138,11 +138,11 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (ctx.hasUI && ctx.mode !== "rpc" && daemonStatus && !deps.compactionOff) {
                     // The daemon looks at the user's file as the dialog opens, and not each second that it is open. What that
                     // look found stands until a later answer says another word, or until another connection takes the place of
-                    // that one, whose daemon has not looked. An "off" is not kept: a later answer without one means that
-                    // another look has found a yes. Neither is a "refused", which each answer says while it holds.
+                    // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
+                    // as it holds.
                     const { capture } = daemonStatus;
                     const connection = deps.moduleClient.generation?.();
-                    let found = capture === "off" || capture === "refused" ? {} : { capture };
+                    let found = capture === "on" || capture === "unanswered" ? { capture } : {};
                     const isShown = await showStatusDialog(pi, ctx, dialogDeps, {
                         initial: daemonStatus,
                         read: async () => {
@@ -219,11 +219,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 const memory = [
                     dialogDeps.storedMemoryOff,
                     dialogDeps.standingNotice,
-                    captureStatusText(
-                        daemonStatus,
-                        dialogDeps.offersCapture === true,
-                        "fork this session",
-                    ),
+                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
                     memoryStatusText(
                         daemonStatus,
                         dialogDeps.memoryNotice,

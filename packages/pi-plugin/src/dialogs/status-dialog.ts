@@ -679,11 +679,7 @@ export function buildPiStatusDetail(
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
-    const captureText = captureStatusText(
-        daemonStatus,
-        deps.offersCapture === true,
-        "fork this session",
-    );
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);

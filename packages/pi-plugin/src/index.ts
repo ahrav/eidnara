@@ -2071,7 +2071,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         foreignSessions.set(scope.sessionId, refused);
         if (!ctx.hasUI || told) return;
         try {
-            ctx.ui.notify(foreignSessionNotice("fork this session"), "warning");
+            ctx.ui.notify(foreignSessionNotice(), "warning");
             refused.told = true;
         } catch {
             // A UI that cannot show it now is asked again at the next checkpoint.

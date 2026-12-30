@@ -1107,11 +1107,7 @@ export function registerRpcHandlers(
             memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, offers),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
-        const capture = captureStatusText(
-            inputs.moduleStatus,
-            offers === true,
-            "start a new session",
-        );
+        const capture = captureStatusText(inputs.moduleStatus, offers === true);
         if (capture !== undefined) detail.captureStatus = capture;
         detail.personLine = personLine(inputs.person);
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.

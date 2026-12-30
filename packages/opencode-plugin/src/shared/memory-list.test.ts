@@ -20,7 +20,7 @@ import {
     FakeKernelTransport,
     fakeProjectScopeId,
 } from "./kernel-client-testing/fake-kernel";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
+import { MEMORY_EXTRACTION_WAITS_NOTICE, memoryExtractionNotice } from "./memory-capture";
 import {
     BLOCK_CATEGORIES,
     countMemories,
@@ -1577,6 +1577,21 @@ describe("renderMemoryList", () => {
             expect(await h.list(args, undefined, { readStatus })).not.toContain("wait");
         expect(await harness(false).list("", undefined, { readStatus })).not.toContain("wait");
         expect(readStatus).not.toHaveBeenCalled();
+    });
+
+    test("tells a refused session with no memory no word that what is said still waits", async () => {
+        // Fails where the list keeps the notice that the status of the session leaves out.
+        const chain = { history_summarizer: { model: "provider/model", disable: true } };
+        const turnedOff = memoryExtractionNotice(chain, { status: "admitted" });
+        const listed = async (capture: string | undefined, notice = turnedOff) =>
+            await harness().list("", notice, { readStatus: async () => ({ capture }) });
+        for (const capture of [undefined, "on"])
+            expect(await listed(capture)).toContain("What you say still waits");
+        const refused = await listed("refused");
+        expect(refused).toContain("has no memory to list.");
+        expect(refused).not.toContain("still waits");
+        const unset = MEMORY_EXTRACTION_WAITS_NOTICE;
+        expect(await listed("refused", unset)).toContain(unset);
     });
 
     test("answers nothing where the session ends while the status is read", async () => {

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
+import { _resetHarnessForTesting, setHarness } from "./harness";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -35,6 +36,7 @@ import {
     piCaptureMessages,
     piUserOffer,
     projectCaptureOffText,
+    SETTINGS_REFUSED_NOTICE,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
 } from "./memory-capture";
@@ -839,24 +841,28 @@ describe("what a status says of memory", () => {
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
-        const remedy = "start a new session";
-        expect(captureStatusText({ capture: "on" }, true, remedy)).toStartWith("Capture is on: ");
-        expect(captureStatusText({ capture: "unanswered" }, true, remedy)).toContain(
-            "gave no answer",
-        );
+        expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
+        expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
         for (const capture of ["off", undefined, true, "a later word"])
-            expect(captureStatusText({ capture }, true, remedy)).toBeUndefined();
+            expect(captureStatusText({ capture }, true)).toBeUndefined();
         for (const capture of ["on", "unanswered", "refused"])
-            expect(captureStatusText({ capture }, false, remedy)).toBeUndefined();
+            expect(captureStatusText({ capture }, false)).toBeUndefined();
     });
 
-    it("tells of a refused session in one wording for each cause, with what its harness offers", () => {
-        // Fails where a changed name is called another folder.
-        for (const remedy of ["start a new session", "fork this session"] as const) {
-            expect(captureStatusText({ capture: "refused" }, true, remedy)).toBe(
+    describe("in each harness", () => {
+        afterEach(_resetHarnessForTesting);
+
+        it.each([
+            ["opencode", "start a new session"],
+            ["pi", "fork this session"],
+        ] as const)("tells of a refused session in one wording for each cause, with what %s offers", (harness, remedy) => {
+            // Fails where a changed name is called another folder, and where a user is offered what the other harness has.
+            _resetHarnessForTesting();
+            setHarness(harness);
+            expect(captureStatusText({ capture: "refused" }, true)).toBe(
                 `Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, ${remedy}.`,
             );
-        }
+        });
     });
 
     it("says of a refused session no word that what is said still waits, and keeps every other word on a model", () => {
@@ -871,9 +877,10 @@ describe("what a status says of memory", () => {
             const refused = { ...waits, capture: "refused" };
             expect(memoryStatusText(on, turnedOff)).toContain("What you say still waits");
             expect(memoryStatusText(refused, turnedOff)).toBe(memoryStatusText(on, undefined));
-            const unset = MEMORY_EXTRACTION_WAITS_NOTICE;
-            expect(memoryStatusText(refused, unset)).toBe(memoryStatusText(on, unset));
-            expect(memoryStatusText(refused, unset)).toContain(unset);
+            expect(memoryStatusText(refused, turnedOff) ?? "").not.toContain("still waits");
+            const unlisted = "OpenCode does not list the model that reads them.";
+            for (const kept of [MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE, unlisted])
+                expect(memoryStatusText(refused, kept)).toContain(kept);
         }
     });
 
