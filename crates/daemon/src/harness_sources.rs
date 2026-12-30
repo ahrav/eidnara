@@ -476,7 +476,7 @@ pub fn opencode_units(
     session: &SessionIdentity,
     message: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    opencode_units_within(session, message, i64::MIN, &mut |_| false, &mut |_| true)
+    opencode_units_within(session, message, i64::MIN, &mut |_, _| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
@@ -489,7 +489,7 @@ pub fn opencode_units_within(
     session: &SessionIdentity,
     message: &Value,
     not_before: i64,
-    leaves_out: &mut dyn FnMut(&str) -> bool,
+    leaves_out: &mut dyn FnMut(&str, Option<&str>) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::OpenCode {
@@ -580,10 +580,11 @@ pub fn opencode_units_within(
                     continue;
                 }
                 // What the user typed into the call stands in its result, so it is left out with that.
+                let call = part.get("callID").and_then(Value::as_str);
                 if part
                     .get("tool")
                     .and_then(Value::as_str)
-                    .is_some_and(&mut *leaves_out)
+                    .is_some_and(|name| leaves_out(name, call))
                 {
                     continue;
                 }
@@ -632,7 +633,7 @@ pub fn pi_units(
     session: &SessionIdentity,
     entry: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    pi_units_within(session, entry, &mut |_| false, &mut |_| true)
+    pi_units_within(session, entry, &mut |_, _| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
@@ -644,7 +645,7 @@ pub fn pi_units(
 pub fn pi_units_within(
     session: &SessionIdentity,
     entry: &Value,
-    leaves_out: &mut dyn FnMut(&str) -> bool,
+    leaves_out: &mut dyn FnMut(&str, Option<&str>) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::Pi {
@@ -682,7 +683,8 @@ pub fn pi_units_within(
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
         let tool_name = message_value.get("toolName").and_then(Value::as_str);
-        if tool_name.is_some_and(leaves_out) {
+        let call = message.tool_call_id.and_then(Value::as_str);
+        if tool_name.is_some_and(|name| leaves_out(name, call)) {
             return Ok(Some(kept.units));
         }
         let tool = ToolBlock {

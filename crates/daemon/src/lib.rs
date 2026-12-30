@@ -9386,7 +9386,7 @@ impl HandlerCore {
                 "wrapup unavailable until this route has observed a full session transform",
             );
         }
-        let projection = match transform::window_projection(&parsed).project(transient_tools) {
+        let mut projection = match transform::window_projection(&parsed).project(transient_tools) {
             Ok(projection) => projection,
             Err(error) => {
                 return Self::retryable_wrapup_response(
@@ -9395,6 +9395,15 @@ impl HandlerCore {
                 );
             }
         };
+        // The prototype of outside seat h298: what a pass has withheld stays withheld.
+        if let Err(error) =
+            transform::hold_withheld(&store, &parsed.session_id, &mut projection, false)
+        {
+            return Self::retryable_wrapup_response(
+                RetryableWrapupReason::SnapshotUnavailable,
+                format!("wrapup boundary assembly failed: {error}"),
+            );
+        }
         let boundary_messages =
             wrapup_boundary_messages(&parsed, &projection, &self.boundary_tokens);
         self.boundary_tokens

@@ -1428,12 +1428,14 @@ impl CaptureJob {
         let oldest = crate::now_ms().saturating_sub(MAX_ANSWER_OR_COMMENT_AGE_MS);
         for record in &self.window {
             let admit = &mut |bytes| copies.admit(bytes);
-            let leaves_out = &mut |tool_name: &str| {
-                let is_transient = self.transient_tools.matches(tool_name);
+            let session = &self.slot.session;
+            let leaves_out = &mut |tool_name: &str, call_id: Option<&str>| {
+                // The second half is the prototype of outside seat h298: what a pass has withheld stays withheld.
+                let is_transient = self.transient_tools.matches(tool_name)
+                    || crate::transient::was_withheld_before(&session.session_id, call_id);
                 left_out += usize::from(is_transient);
                 is_transient
             };
-            let session = &self.slot.session;
             let adapted = match session.harness {
                 Harness::OpenCode => {
                     opencode_units_within(session, record, oldest, leaves_out, admit)

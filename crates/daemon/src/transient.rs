@@ -206,3 +206,25 @@ pub(crate) fn unread_line(path: impl std::fmt::Display, cause: &str) -> String {
         "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
     )
 }
+
+/// A prototype of outside seat h298, for one rule: what a pass has withheld stays withheld. The call ids of the results
+/// that the last pass of each session held as transient by the word that an earlier pass stored for them, and not by
+/// the route's list. Source capture reads the native window by the tools' names, so it asks here by the call's id.
+static WITHHELD_BEFORE: LazyLock<Mutex<std::collections::HashMap<String, BTreeSet<String>>>> =
+    LazyLock::new(Default::default);
+
+/// Takes down the calls whose results `session_id`'s pass held by an earlier pass's word.
+pub(crate) fn note_withheld_before(session_id: &str, calls: Vec<String>) {
+    let mut held = (WITHHELD_BEFORE.lock()).unwrap_or_else(PoisonError::into_inner);
+    if calls.is_empty() {
+        held.remove(session_id);
+    } else {
+        held.insert(session_id.to_owned(), calls.into_iter().collect());
+    }
+}
+
+/// Whether the session's last pass held the result of `call_id` by an earlier pass's word.
+pub(crate) fn was_withheld_before(session_id: &str, call_id: Option<&str>) -> bool {
+    let held = (WITHHELD_BEFORE.lock()).unwrap_or_else(PoisonError::into_inner);
+    call_id.is_some_and(|call| (held.get(session_id)).is_some_and(|calls| calls.contains(call)))
+}

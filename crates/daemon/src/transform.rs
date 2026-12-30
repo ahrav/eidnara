@@ -3837,7 +3837,8 @@ fn apply_additive_only(
     let total_started_at = Instant::now();
     let projection_started_at = Instant::now();
     let ingress = normalize_synthetic_todo_ingress(req);
-    let projection = ingress.projection.project(ctx.transient_tools)?;
+    let mut projection = ingress.projection.project(ctx.transient_tools)?;
+    hold_withheld(store, &req.session_id, &mut projection, false)?;
     let live = projection
         .blocks
         .iter()
@@ -4557,7 +4558,7 @@ fn apply_once(
     let rebased_ingress = rebased_req.as_ref().map(normalize_synthetic_todo_ingress);
     let req = rebased_ingress.as_ref().unwrap_or(ingress_req);
 
-    let projection = if rebased_req.is_some() {
+    let mut projection = if rebased_req.is_some() {
         let rebase_projection_started_at = Instant::now();
         let projection = req.projection.project(ctx.transient_tools)?;
         timings.projection += elapsed_ms(rebase_projection_started_at);
@@ -4565,6 +4566,8 @@ fn apply_once(
     } else {
         initial_projection
     };
+    hold_withheld(store, &req.session_id, &mut projection, true)?;
+    let projection = projection;
     timings.projection_blocks = projection.blocks.len();
     check_window_form(req, &projection)?;
     let live: Vec<&FlatBlock> = projection
@@ -7199,6 +7202,56 @@ fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<Bl
         }
     }
     (relisted != stored).then_some(relisted)
+}
+
+/// A prototype of outside seat h298, for one rule: what a pass has withheld stays withheld. A tool result whose `stored`
+/// identity holds the fixed word is a transient result of this pass too, whatever the route's list says of its tool
+/// now. Answers the call ids of the results that it marks.
+fn keep_withheld(
+    projection: &mut FlatProjection,
+    stored: &BTreeMap<String, Vec<BlockIdentity>>,
+) -> Vec<String> {
+    let mut calls = Vec::new();
+    for block in &mut projection.blocks {
+        if block.transient || block.synthetic || block.kind_tag != "tool_result" {
+            continue;
+        }
+        let was_withheld = (stored.get(&block.mid))
+            .and_then(|identities| identities.get(block.block_index))
+            .is_some_and(|identity| {
+                identity.kind_tag == "tool_result" && identity.byte_fingerprint == TRANSIENT_DIGEST
+            });
+        if !was_withheld {
+            continue;
+        }
+        block.transient = true;
+        let own = (projection.identity_by_mid.get_mut(&block.mid))
+            .and_then(|identities| identities.get_mut(block.block_index));
+        if let Some(identity) = own {
+            TRANSIENT_DIGEST.clone_into(&mut identity.byte_fingerprint);
+        }
+        calls.extend(block.tool_call_id.clone());
+    }
+    calls
+}
+
+/// [`keep_withheld`] over the identities that the store holds of the projection's messages. With `notes`, source
+/// capture is told the calls ([`crate::transient::was_withheld_before`]).
+pub(crate) fn hold_withheld(
+    store: &MemoryStore,
+    session_id: &str,
+    projection: &mut FlatProjection,
+    notes: bool,
+) -> Result<(), MemoryStoreError> {
+    let mids: Vec<&str> = (projection.identity_by_mid.keys())
+        .map(String::as_str)
+        .collect();
+    let stored = store.load_block_identities(session_id, &mids)?;
+    let calls = keep_withheld(projection, &stored);
+    if notes {
+        crate::transient::note_withheld_before(session_id, calls);
+    }
+    Ok(())
 }
 
 fn trailing_blank_identity_replays_stored(
@@ -25377,15 +25430,12 @@ pub(crate) mod tests {
             let core = s.load("ses").unwrap().core;
             let strip = frozen_trailing_blank_decision(&core, "a1");
             assert_eq!(strip, Some(FrozenTrailingBlankDecision::Strip), "{step}");
-            // The identity follows the list and takes no blank in, so a run that read the message under the other list
-            // finds another one at its commit.
+            // The identity takes no blank in. It followed the list, so that a run which read the message under the other
+            // list found another one at its commit; under the prototype of outside seat h298 it keeps the word of the
+            // pass that withheld the result, whatever the list says since, and the result stays what the run was shown.
             let identity = &s.all_block_identities_for_test("ses")["a1"];
             let is_word = identity[2].byte_fingerprint == TRANSIENT_DIGEST;
-            assert_eq!(
-                (identity.len(), is_word),
-                (3, tools.matches("vault")),
-                "{step}"
-            );
+            assert_eq!((identity.len(), is_word), (3, true), "{step}");
         }
     }
 
