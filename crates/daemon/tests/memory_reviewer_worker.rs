@@ -2269,3 +2269,72 @@ async fn the_log_says_once_a_pass_that_the_recorded_review_waits() {
     host_runtime::stderr_line(END.to_string());
     let _ = std::io::Read::read(&mut std::io::stdin(), &mut [0]);
 }
+
+/// What the test `test` of this file writes into the log, run alone in a process of its own that has `mark` in its
+/// environment.
+fn log_of_a_child(test: &str, mark: Option<(&str, &str)>) -> String {
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .envs(mark)
+        .output()
+        .unwrap();
+    let logged = String::from_utf8_lossy(&child.stderr).into_owned();
+    assert!(child.status.success(), "{logged}");
+    logged
+}
+
+/// The log names the archive for each job that its own root's archive holds: one that it ends between two requests and
+/// one that it holds at the claim. It says nothing of the open routes, which state the provider's own address throughout.
+/// The child is the case of the checkout and its worktree: the checkout's archive holds its two jobs, and the worktree's
+/// archive the worktree's one. Rejects a worker that says of a run which the archive ended that the recorded review waits
+/// for the open routes, and one that leaves a job at the claim with no line.
+#[test]
+fn the_log_names_the_archive_that_holds_a_job_and_no_open_route() {
+    let child = stringify!(an_archive_of_one_root_holds_its_own_jobs_and_no_job_of_another_root);
+    let logged = log_of_a_child(child, None);
+    let is_held = |line: &&str| {
+        line.contains("daemon: memory_reviewer job git:proj/")
+            && line.ends_with(" waits: its root is archived")
+    };
+    assert_eq!(logged.lines().filter(is_held).count(), 3, "{logged}");
+    assert!(!logged.contains("the recorded review waits"), "{logged}");
+    assert!(!logged.contains("archive not read"), "{logged}");
+}
+
+/// Where the question about the archive of a job's root fails, the log has the store's failure for that job, and no line
+/// about an archive or about the open routes. The column that the question reads goes away under the run's first request,
+/// so the question ahead of the second one fails: that request is not sent, and the run gives its claim back. Rejects a
+/// worker that takes a question which failed for an archive, or for a say of the open routes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_log_has_the_stores_failure_where_the_archive_is_not_read() {
+    const CHILD: &str = "EIDNARA_TEST_ARCHIVE_NOT_READ_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let this = stringify!(the_log_has_the_stores_failure_where_the_archive_is_not_read);
+        let logged = log_of_a_child(this, Some((CHILD, "1")));
+        let of_a_job = |line: &&str| line.contains("daemon: memory_reviewer job git:proj/");
+        let lines: Vec<&str> = logged.lines().filter(of_a_job).collect();
+        let failure = format!(" waits: archive not read: {}", kernel::KernelError::Io);
+        assert!(lines.len() == 1 && lines[0].ends_with(&failure), "{logged}");
+        assert!(!logged.contains("the recorded review waits"), "{logged}");
+        return;
+    }
+    let mut rig = Rig::open().await;
+    rig.ready_memory_job(now_ms(), "bun builds the workspace");
+    rig.write_activation();
+    let worker = rig.worker();
+    let kernel = rig._dirs[1].path().join("kernel.sqlite");
+    let unreadable = move |_| {
+        let log = rusqlite::Connection::open(&kernel).unwrap();
+        log.execute_batch("ALTER TABLE commit_log RENAME COLUMN producer TO maker")
+            .unwrap();
+        Box::pin(async {}) as _
+    };
+    let answers = vec![
+        stepping_as("claude-test", "{}"),
+        abstaining_as("claude-test"),
+    ];
+    let server = rig.peer.serve_script_with(answers, unreadable);
+    assert_eq!(worker.pass(&CancellationToken::new()).await, 0);
+    assert_eq!(server.await.unwrap().len(), 1, "no second request");
+    assert_eq!(rig.claims("terminal_kind IS NULL"), 0, "the slot is free");
+}

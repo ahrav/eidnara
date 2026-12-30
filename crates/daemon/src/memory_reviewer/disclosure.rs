@@ -121,9 +121,12 @@ pub enum DisclosureRefusal {
     SystemNotHostAuthored,
     #[error("cancelled")]
     Cancelled,
-    /// [`Disclosure::admits`] said no, or the job's own root is archived; nothing was sent and nothing was charged.
+    /// [`Disclosure::admits`] said no; nothing was sent and nothing was charged.
     #[error("withdrawn")]
     Withdrawn,
+    /// The job's own root is archived, or its archive could not be read, and the log says which; nothing was sent and nothing was charged.
+    #[error("archive")]
+    Archive,
     #[error("prompt_not_utf8")]
     PromptNotUtf8,
     /// The assembled prompt failed the render check: a secret or redaction marker was formed where two buffers meet, though each buffer passed alone.
@@ -210,6 +213,15 @@ pub(crate) async fn admitted(admits: &Arc<Admits>, project: &str) -> bool {
         );
         false
     })
+}
+
+/// Says in the log what holds the job `job` of `project` where its own root was asked for its archive: the archive, which is `Busy`, or the store's failure.
+pub(crate) fn say_archive_holds(project: &str, job: &str, why: kernel::KernelError) {
+    if why == kernel::KernelError::Busy {
+        reportln!("daemon: memory_reviewer job {project}/{job} waits: its root is archived");
+    } else {
+        reportln!("daemon: memory_reviewer job {project}/{job} waits: archive not read: {why}");
+    }
 }
 
 /// Everything one attempt needs, borrowed for the call: the stores, the broker whose disclosures it sends, the sender, the approval, the live claim, and the ledger clock. The job, its generation, and the Kernel incarnation the ledger binds the attempt to are the broker's execution hold binding, so the marker cannot be charged under a job other than the one whose evidence it sends; the credential the marker names is the sender's own.
@@ -350,9 +362,12 @@ impl Disclosure<'_> {
             connected = self.sender.connect(deadline) => connected,
         };
         // Asked also where the connection failed, which spends a round of the run. The project can have other roots than the job's, so the job's own is asked for its archive.
-        let digest = &self.broker.binding().hold.project_digest;
-        let is_open = crate::kernel_routes::archive::refuse(self.store, digest).is_ok();
-        if !is_open || !admitted(admits, self.project).await {
+        let hold = &self.broker.binding().hold;
+        if let Err(why) = crate::kernel_routes::archive::refuse(self.store, &hold.project_digest) {
+            say_archive_holds(self.project, &hold.subject, why);
+            return Err(DisclosureRefusal::Archive);
+        }
+        if !admitted(admits, self.project).await {
             return Err(DisclosureRefusal::Withdrawn);
         }
         let connected = connected.map_err(|error| DisclosureRefusal::Send {

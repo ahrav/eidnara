@@ -1299,6 +1299,8 @@ impl Worker {
                     }
                     Err(InvestigationError::Cancelled) => return settled,
                     Err(InvestigationError::Withdrawn) => say_waits(),
+                    // The run said which of the two holds it, and the open routes are no cause of it.
+                    Err(InvestigationError::Archive) => {}
                     Err(error) => {
                         reportln!("daemon: memory_reviewer run ended without settlement: {error}");
                     }
@@ -1360,7 +1362,7 @@ impl Worker {
             )
             .await;
         // The project's switched reviews take the same slot, and a later pass runs this job again.
-        if matches!(settled, Err(InvestigationError::Withdrawn)) {
+        if let Err(InvestigationError::Withdrawn | InvestigationError::Archive) = settled {
             let (store, claim) = (&self.store, &prepared.claim.claim_id);
             let (project, instance) = (&route.project, &self.host.worker_instance);
             tokio::task::block_in_place(|| {
@@ -1390,7 +1392,8 @@ impl Worker {
             return Ok(None);
         };
         // The pass listed its roots once, and an open route of another root keeps the project admitted behind an archive of this one.
-        if archive::refuse(kernel, &root.project_digest).is_err() {
+        if let Err(why) = archive::refuse(kernel, &root.project_digest) {
+            super::disclosure::say_archive_holds(project, &job.causal_identity, why);
             return Ok(None);
         }
         let store_error =
