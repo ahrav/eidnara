@@ -92,6 +92,32 @@ function withStore(
     }
 }
 
+/** Whether two descriptors, or a descriptor and a path under `/proc/self/fd`, are of one file. */
+function isSameFile(one: fs.Stats | undefined, other: fs.Stats): boolean {
+    return one?.dev === other.dev && one.ino === other.ino;
+}
+
+/** How many descriptors of the file behind `fd` this process holds. */
+function holdersOf(fd: number): number {
+    const held = fstatSync(fd);
+    return readdirSync("/proc/self/fd").filter((name) =>
+        isSameFile(fs.statSync(`/proc/self/fd/${name}`, { throwIfNoEntry: false }), held),
+    ).length;
+}
+
+/** Removes `linked` at the given open of the launcher's name, as its stager would. Counts the opens of that name. */
+function removeAtOpen(published: string, linked: string, nth: number) {
+    const originalOpen = fs.openSync;
+    const seen = { opens: 0 };
+    const spy = spyOn(fs, "openSync").mockImplementation((file, ...rest) => {
+        if (path.basename(String(file)) === path.basename(published) && ++seen.opens === nth) {
+            rmSync(linked);
+        }
+        return originalOpen(file, ...rest);
+    });
+    return { seen, spy };
+}
+
 /* */
 function reasonOf(body: () => unknown): string | null {
     try {
@@ -594,39 +620,122 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
             const first = stage();
             const second = stage();
             expect(fstatSync(second).ino).toBe(fstatSync(first).ino);
+            expect(lstatSync(published).ino).toBe(fstatSync(first).ino);
             expect(lstatSync(published).nlink).toBe(1);
             expect(readdirSync(store)).toEqual([path.basename(published)]);
             // The check of the taken name leaves no descriptor open beside the two that were returned.
-            const { dev, ino } = fstatSync(first);
-            const open = readdirSync("/proc/self/fd").filter((fd) => {
-                const stat = fs.statSync(`/proc/self/fd/${fd}`, { throwIfNoEntry: false });
-                return stat?.dev === dev && stat.ino === ino;
-            });
-            expect(open).toHaveLength(2);
+            expect(holdersOf(first)).toBe(2);
         });
     });
 
-    // Rejects a publish by link that checks a taken name only once.
-    test("a neighbour that checks in the moment of two links is served", () => {
+    // Rejects a publish by link that checks a taken name fewer or more than three times.
+    test.each([
+        [2, 3, true],
+        [3, 4, true],
+        [4, 4, false],
+    ])("a neighbour that checks in the moment of two links is served (gone at open %i)", (nth, opens, isKept) => {
         withStore(({ store, published, stage }) => {
             const first = stage();
             const linked = path.join(store, ".staging-4194305-1-1");
             linkSync(published, linked);
-            const originalOpen = fs.openSync;
-            let opens = 0;
-            const open = spyOn(fs, "openSync").mockImplementation((file, ...rest) => {
-                if (path.basename(String(file)) === path.basename(published) && ++opens === 2) {
-                    rmSync(linked);
-                }
-                return originalOpen(file, ...rest);
-            });
+            const { seen, spy } = removeAtOpen(published, linked, nth);
+            let second: number;
             try {
-                expect(fstatSync(stage()).ino).toBe(fstatSync(first).ino);
+                second = stage();
             } finally {
-                open.mockRestore();
+                spy.mockRestore();
             }
-            // One try meets both links, the next one passes, and the check behind the publish opens the file again.
-            expect(opens).toBe(3);
+            expect(fstatSync(second).ino === fstatSync(first).ino).toBe(isKept);
+            expect(lstatSync(published).ino).toBe(fstatSync(second).ino);
+            // The tries that meet both links, the one that passes if any, and the check behind the publish.
+            expect(seen.opens).toBe(opens);
+            expect(readdirSync(store)).toEqual([path.basename(published)]);
+        });
+    });
+
+    // Rejects a close error that counts as a failed check: here it falls on the last try.
+    test("a whole launcher stays where its descriptor closes with an error", () => {
+        withStore(({ store, published, stage }) => {
+            const first = stage();
+            const held = fstatSync(first);
+            const linked = path.join(store, ".staging-4194305-1-1");
+            linkSync(published, linked);
+            const originalClose = fs.closeSync;
+            const { seen, spy } = removeAtOpen(published, linked, 3);
+            const close = spyOn(fs, "closeSync").mockImplementation((fd) => {
+                const isLauncher = isSameFile(fstatSync(fd), held);
+                originalClose(fd);
+                if (isLauncher) throw Object.assign(new Error("EIO: made up"), { code: "EIO" });
+            });
+            let second: number;
+            try {
+                second = stage();
+            } finally {
+                close.mockRestore();
+                spy.mockRestore();
+            }
+            expect(fstatSync(second).ino).toBe(held.ino);
+            expect(lstatSync(published).ino).toBe(held.ino);
+            expect(seen.opens).toBe(4);
+        });
+    });
+
+    // Rejects a stager that keeps a launcher which stopped being whole behind the look at its open file: the check behind
+    // the publish would then refuse this start.
+    test.each([
+        ["loses the right to be run", (published: string) => chmodSync(published, 0o400), []],
+        [
+            "gains a second link that stays",
+            (published: string) => linkSync(published, `${published}-second`),
+            ["-second"],
+        ],
+    ])("a launcher that %s during the check is replaced", (_, change, left) => {
+        withStore(({ store, published, stage }) => {
+            const first = stage();
+            const originalStat = fs.lstatSync;
+            let changes = 0;
+            const stat = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
+                if (path.basename(String(file)) === path.basename(published) && changes++ === 0) {
+                    change(published);
+                }
+                return originalStat(file, options);
+            });
+            let second: number;
+            try {
+                second = stage();
+            } finally {
+                stat.mockRestore();
+            }
+            expect(changes).toBeGreaterThan(0);
+            expect(holdersOf(first)).toBe(1);
+            expect(fstatSync(second).ino).not.toBe(fstatSync(first).ino);
+            expect(lstatSync(published).ino).toBe(fstatSync(second).ino);
+            expect(fstatSync(second).mode & 0o777).toBe(0o500);
+            const name = path.basename(published);
+            expect(readdirSync(store).sort()).toEqual([name, ...left.map((end) => name + end)]);
+        });
+    });
+
+    // Rejects a stager that leaves both names where a link was made and still answered an error: a rename of two names
+    // of one file does nothing.
+    test.each([
+        "EEXIST",
+        "EIO",
+    ])("a link that was made and answers %s is served by its own file", (code) => {
+        withStore(({ store, published, stage }) => {
+            const originalLink = fs.linkSync;
+            const link = spyOn(fs, "linkSync").mockImplementation((from, to) => {
+                originalLink(from, to);
+                throw Object.assign(new Error(`${code}: made up`), { code });
+            });
+            let staged: number;
+            try {
+                staged = stage();
+            } finally {
+                link.mockRestore();
+            }
+            expect(lstatSync(published).ino).toBe(fstatSync(staged).ino);
+            expect(lstatSync(published).nlink).toBe(1);
             expect(readdirSync(store)).toEqual([path.basename(published)]);
         });
     });
@@ -654,56 +763,80 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
                 stat.mockRestore();
             }
             expect(removed).toHaveLength(1);
+            expect(lstatSync(published).ino).toBe(fstatSync(first).ino);
             expect(readdirSync(store)).toEqual([path.basename(published)]);
         });
     });
 
-    // Rejects a removal that drops the disk's error or its code: the launcher would keep two links, or a full disk would
-    // read as a damaged package.
-    test("a full disk that keeps the staged name is told as a full disk", () => {
-        withStore(({ stage }) => {
-            const unlink = spyOn(fs, "unlinkSync").mockImplementation(() => {
-                throw Object.assign(new Error("no room"), { code: "ENOSPC" });
+    // Rejects a removal that drops the disk's error, its code or its place, or that is not tried again on the way out: the
+    // launcher would keep two links, or a full disk would read as a damaged package.
+    test.each([
+        ["ENOSPC", "insufficient_storage", false],
+        ["EIO", "native_payload_invalid", true],
+    ])("a staged name that cannot be removed is told with the disk's own answer (%s)", (code, reason, isPlaced) => {
+        withStore(({ store, published, stage }) => {
+            const originalUnlink = fs.unlinkSync;
+            let removals = 0;
+            const unlink = spyOn(fs, "unlinkSync").mockImplementation((file) => {
+                if (removals++ > 0) return originalUnlink(file);
+                throw Object.assign(new Error(`${code}: made up, unlink`), { code });
             });
+            let refusal: unknown;
             try {
-                expect(reasonOf(stage)).toBe("insufficient_storage");
+                stage();
+            } catch (error) {
+                refusal = error;
             } finally {
                 unlink.mockRestore();
             }
+            const staging = isPlaced ? { directory: store, fault: `${code}: made up` } : undefined;
+            expect(refusal).toBeInstanceOf(BootstrapError);
+            expect(refusal).toMatchObject({ reason, staging });
+            expect(readdirSync(store)).toEqual([path.basename(published)]);
+            expect(lstatSync(published).nlink).toBe(1);
         });
     });
 
-    // Rejects a stager that trusts whatever holds the name, and one that clears the name ahead of its own copy: a
-    // neighbour's check would then find no launcher.
+    // Rejects a stager that trusts whatever holds the name, one that mends the file in place, and one that clears the
+    // name ahead of its own copy: a neighbour's check would then find no launcher.
     test("anything else at the name is replaced, and a damaged launcher is still refused", () => {
         withStore(({ store, published, bytes, stage }) => {
-            writeFileSync(published, "other bytes\n", { mode: 0o500 });
-            const first = stage();
-            expect(readFileSync(published)).toEqual(bytes);
-            expect(lstatSync(published).ino).toBe(fstatSync(first).ino);
-            expect(readdirSync(store)).toEqual([path.basename(published)]);
-
-            // A stager that died between its link and its removal: no process can have this pid.
-            const dead = path.join(store, ".staging-4194305-1-1");
-            linkSync(published, dead);
-            const removals = [spyOn(fs, "unlinkSync"), spyOn(fs, "rmSync")];
-            let second: number;
+            const inodeAt = (file: fs.PathLike) =>
+                lstatSync(file, { throwIfNoEntry: false })?.ino ?? null;
+            const originalRename = fs.renameSync;
+            const renames: Array<{ copy: number | null; over: number | null }> = [];
+            const rename = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+                renames.push({ copy: inodeAt(from), over: inodeAt(to) });
+                originalRename(from, to);
+            });
             try {
-                second = stage();
-                const removed = removals.flatMap(({ mock }) =>
-                    mock.calls.map(([file]) => path.basename(String(file))),
-                );
-                expect(removed).not.toContain(path.basename(published));
-            } finally {
-                for (const removal of removals) removal.mockRestore();
-            }
-            expect(fstatSync(second).ino).not.toBe(fstatSync(first).ino);
-            expect(lstatSync(published).ino).toBe(fstatSync(second).ino);
-            expect(lstatSync(dead).ino).toBe(fstatSync(first).ino);
+                writeFileSync(published, "other bytes\n", { mode: 0o500 });
+                const damaged = lstatSync(published).ino;
+                const first = stage();
+                expect(readFileSync(published)).toEqual(bytes);
+                expect(lstatSync(published).ino).toBe(fstatSync(first).ino);
+                expect(readdirSync(store)).toEqual([path.basename(published)]);
 
-            // The dead stager's name has one link now, so the next staging reclaims it.
-            expect(fstatSync(stage()).ino).toBe(fstatSync(second).ino);
-            expect(readdirSync(store)).toEqual([path.basename(published)]);
+                // A stager that died between its link and its removal: no process can have this pid.
+                const dead = path.join(store, ".staging-4194305-1-1");
+                linkSync(published, dead);
+                const second = stage();
+                expect(fstatSync(second).ino).not.toBe(fstatSync(first).ino);
+                expect(lstatSync(published).ino).toBe(fstatSync(second).ino);
+                expect(lstatSync(dead).ino).toBe(fstatSync(first).ino);
+                // The damaged file held the name until the copy took it.
+                expect(renames).toEqual([
+                    { copy: fstatSync(first).ino, over: damaged },
+                    { copy: fstatSync(second).ino, over: fstatSync(first).ino },
+                ]);
+
+                // The dead stager's name has one link now, so the next staging reclaims it.
+                expect(fstatSync(stage()).ino).toBe(fstatSync(second).ino);
+                expect(lstatSync(published).ino).toBe(fstatSync(second).ino);
+                expect(readdirSync(store)).toEqual([path.basename(published)]);
+            } finally {
+                rename.mockRestore();
+            }
         });
     });
 
@@ -719,6 +852,11 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
                 const staged = stage();
                 expect(copies).toEqual([fstatSync(staged).ino]);
                 expect(lstatSync(published).ino).toBe(fstatSync(staged).ino);
+                // Over a whole launcher as well: the name is looked at only where the link answers `EEXIST`.
+                const next = stage();
+                expect(copies).toEqual([fstatSync(staged).ino, fstatSync(next).ino]);
+                expect(copies[1]).not.toBe(copies[0]);
+                expect(lstatSync(published).ino).toBe(fstatSync(next).ino);
             } finally {
                 link.mockRestore();
             }

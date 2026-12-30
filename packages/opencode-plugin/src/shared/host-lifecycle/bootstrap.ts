@@ -706,34 +706,24 @@ function revalidateBootstrapFile(
 
 /**
  * Gives the staged copy the launcher's name. Where a whole launcher already has it, as one that a neighbour published
- * a moment ago, that file stays and the copy goes: a rename over it puts another file under the name while the
- * neighbour checks it, and of processes that start at once each fails the other's check. Anything else at the name is
- * replaced, and so is the name where the link fails for another reason, as on a file system without links.
+ * a moment ago, that file stays: a rename over it puts another file under the name while the neighbour checks it, and
+ * of processes that start at once each fails the other's check. Anything else at the name is replaced, and so is the
+ * name where the link fails for another reason, as on a file system without links. The caller removes the staged name.
  */
 function publishStaged(
     directory: number,
     staged: string,
-    published: string,
     expectedSha256: string,
     uid: number,
 ): void {
-    let isPublished = true;
+    const published = path.join(descriptorPath(directory), expectedSha256);
     try {
         linkSync(staged, published);
     } catch (error) {
-        isPublished =
-            (error as NodeJS.ErrnoException).code === "EEXIST" &&
-            holdsWholeLauncher(directory, published, expectedSha256, uid);
-    }
-    if (!isPublished) {
-        renameSync(staged, published);
-        return;
-    }
-    try {
-        unlinkSync(staged);
-    } catch (error) {
-        // A stager in another process namespace takes this one for dead, and can have reclaimed the copy meanwhile.
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        const isTaken = (error as NodeJS.ErrnoException).code === "EEXIST";
+        if (!isTaken || !holdsWholeLauncher(directory, published, expectedSha256, uid)) {
+            renameSync(staged, published);
+        }
     }
 }
 
@@ -746,10 +736,14 @@ function holdsWholeLauncher(
 ): boolean {
     for (let attempt = 1; attempt <= BOOTSTRAP_REVALIDATION_ATTEMPTS; attempt++) {
         try {
-            closeSync(revalidateBootstrapFile(directory, published, expectedSha256, uid).fd);
-            return true;
+            const found = revalidateBootstrapFile(directory, published, expectedSha256, uid);
+            // The disk can have refused the file while it was hashed, behind the look at its mode.
+            const isRefused = launcherRefusal(found) !== undefined;
+            closeLauncher(found.fd);
+            if (!isRefused) return true;
         } catch {
-            // The stager that published it holds a second link until it removes its staged name.
+            // This try found no whole launcher. The stager that published one holds a second link until it removes its
+            // staged name, so the next try can.
         }
     }
     return false;
@@ -1039,9 +1033,10 @@ export function releaseRetainedBootstrap(retained: RetainedBootstrap): void {
  * thread, and {@link syncRetainedBootstrap} has the file synced behind it. The name
  * is not synced at all: every process hashes the launcher before it first runs it,
  * so a copy that a power cut tore or lost is staged again. Each destination
- * operation is relative to the open owner-only directory, including cleanup. Temps left by stagers whose process is gone are
- * reclaimed, then capacity is preflighted with the checked reserve before the
- * temp is created; post-preflight failures remove only the owned temp.
+ * operation is relative to the open owner-only directory, including cleanup.
+ * Single-link temps left by stagers whose process is gone are reclaimed, then
+ * capacity is preflighted with the checked reserve before the temp is created;
+ * post-preflight failures remove only the owned temp.
  */
 export function stageBootstrap(options: {
     sourcePath: string;
@@ -1130,8 +1125,15 @@ export function stageBootstrap(options: {
         }
         // Something else at the launcher's name keeps it out as well, and `namei` of that name shows the directory too.
         at = path.join(destDir, expectedSha256);
-        publishStaged(destFd, tmp, path.join(destination, expectedSha256), expectedSha256, uid);
+        publishStaged(destFd, tmp, expectedSha256, uid);
         at = destDir;
+        try {
+            unlinkSync(tmp);
+        } catch (error) {
+            // A rename took the name along, or a stager in another process namespace took this one for dead and
+            // reclaimed the copy.
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
         tempPath = null;
         // Do not report success if the name no longer refers to the directory that was written.
         const named = openBootstrapDirectory(destDir, "verify", dataRoot);
