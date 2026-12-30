@@ -53,7 +53,8 @@ sessions, and a long session keeps working inside its context window where the h
   and so does one in a message of more than 16 KiB: type it as a message of its own. Behind a compaction by the harness
   itself (`/compact` in OpenCode, or where Pi compacts by itself) a rule comes back with Eidnara's next summary, and
   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
-  conversation and not out of memory, so its rule can come back too. Mark it as stale to end that.
+  conversation and not out of memory, so its rule can come back too. Mark it as stale to end that. If it
+  was a correction, the rule that it replaced does not come back with that: state that rule again.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
@@ -85,7 +86,7 @@ sessions, and a long session keeps working inside its context window where the h
   rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
   it is kept for search, and the list says that it was typed before the rule that stands.
   A rule stays in memory where you undo the message in which you typed it, or go
-  back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
+  back ahead of that message in Pi's tree: mark it stale, and state the earlier rule again if it was a correction. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
   kept out as well, and that session says so once; a memory stored for search alone is only hidden, and the same words
   are normally kept out when the agent reports them again; to have them as a rule, state them yourself. Where the memory
@@ -276,7 +277,12 @@ sessions, and a long session keeps working inside its context window where the h
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
-  `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy made while the daemon runs can be damaged although
+  `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy that you put back holds its own
+  day. What you erased, deleted, corrected or marked since stands in it as before, and what you stated since is gone,
+  unless you go on within 48 hours in the session in which you stated it: then it can be read for memory anew.
+  Erase a memory again, and delete a project's memory again, behind it. The stored rows of a session that you deleted
+  since are back too. For a Pi session run `/eidnara-forget` again; no command deletes those of an OpenCode session a
+  second time. So delete a copy that is older than an erase or a deletion which has to last. A copy made while the daemon runs can be damaged although
   the tool that made it reports no error, since its files are then of different moments; the daemon refuses such a copy
   or serves what is in it, which can lack what was stored or hold what was deleted. Keep `eidnara` in the data home,
   which is `~/.local/share` where `XDG_DATA_HOME` is not set, and `search-families` and `search-lifecycle` beside it
@@ -1439,7 +1445,10 @@ It holds nothing that Eidnara stored, and it holds what npm fetched for your oth
 ### Deleting what is stored of one Pi session
 
 Pi removes its own file of a session that you delete and tells no extension of it. So what Eidnara stored of that
-session stays: its summaries, its messages and the text that the model was shown. To delete that too, close each other
+session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session has the messages
+that still wait read for memory. If nothing of them is to be kept, drop them first: type
+`/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what waits from every session of
+this project in Pi under the same `principal`, or none. To delete what is stored too, close each other
 Pi that still has the session open, and open another session of the same project. Type `/resume` there, choose the
 session, press Ctrl+D and confirm, which deletes it in Pi. Then run `/eidnara-forget`. Where the command `trash` is
 installed, Pi moves its file to the trash: remove that one file there too if you want Pi's copy gone.
@@ -1449,8 +1458,9 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   The name of Pi's file begins with the time, in UTC, when the session began. To be sure, type `/session` in the session
   before you delete it: it shows the file.
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
-  session's id, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be read
-  for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the session's
+  session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. A message of yours that still waits to be read
+  for memory goes as well, and no memory comes of it. One that was read already, as when you opened Pi, can be a memory by
+  then, and that memory stays. Where source capture or memory review is turned on, the session's
   stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
   disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
   passes behind the next rebuild of the search index. It stays for longer where another record has or cites the same text,
@@ -1480,7 +1490,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
-There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+No command brings it back; an older copy of the store does, if you put it back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
@@ -1512,7 +1522,7 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the store's log was written back behind this run, that the log's file is empty, and that no search file
+says that the log of the store that holds your memories was written back behind this run, that this log's file is empty, and that no search file
 stands that may have been built before the erase, and that no copy made for search stands, unless something else in
 the store holds the same words. With `"state":"pending"` it exits 1:
 
@@ -1541,8 +1551,10 @@ is a refusal of this run, and settles nothing of an earlier run whose outcome wa
 erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
 that the command does not take.
 
-An erase does not reach the stored history and prompt text of the sessions that were shown the memory, or a page that
-an earlier build freed in the store's file. A source message that the memory cites, which is stored only where source
+An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that
+an earlier build freed in the store's file, or a gap that a moved row left there. Nor does it reach a message of yours
+that still waits to be read for memory: `workspace delete-memory` takes those of a project. The log of the store that
+holds your sessions can keep the words until the daemon stops or a session is deleted. A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
 neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
@@ -1550,7 +1562,9 @@ neither holds it, the erase ends it, and once the erase prints `done` it can no 
 start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
 words in it, until you close OpenCode or leave that session. A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session
-removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. Deleting all, as
+removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. No command names the
+sessions that were shown a memory: look among the sessions of the project that ran between its capture and its erase.
+Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
@@ -1565,7 +1579,7 @@ the request may have been applied, and for a create, a revision or a merge names
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
 in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
-the statements and the waiting messages that are kept under a name, whatever the name. There is no way back. Run it as
+the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
