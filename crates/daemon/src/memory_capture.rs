@@ -8499,7 +8499,13 @@ fn write_captured_memories(
             .then_some((statement, Contest { memory, ..contest }))
     }) {
         let target = &statement.object_id;
-        let id = match checked_capture_target(envelope, project, output, target, false)? {
+        // A statement that is no longer served as approved, as one that the
+        // user rejected since the claim, keeps its row.
+        let revision = match approved(envelope, target)? {
+            true => checked_capture_target(envelope, project, output, target, false)?,
+            false => None,
+        };
+        let id = match revision {
             Some(revision) => rewrite_statement(
                 envelope,
                 (plan.project, &plan.job.job_id),

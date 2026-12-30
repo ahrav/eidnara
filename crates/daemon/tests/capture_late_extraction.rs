@@ -2660,7 +2660,9 @@ async fn a_message_that_waits_on_an_observed_route_counts_as_waiting() {
 /// Its answer holds no memory. Where the statement reading names nothing in the message, or gives the paragraph above
 /// the rule to another speaker, the daemon adds the repeat
 /// and it is recorded. Where the reading gives the rule's words to another speaker, the daemon adds none: the rule's
-/// row stays as it is. A daemon that adds the repeat without a look at what was read records it in each case, and
+/// row stays as it is. So it is where the message holds the rule's words twice and the reading gives a longer
+/// quotation over one of the two places to another speaker. A daemon that adds the repeat without a look at what was
+/// read records it in each case, and
 /// one that adds none where a reading is on, or where it gave any words of the message to another, records too few.
 #[tokio::test]
 async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_users() {
@@ -2677,11 +2679,15 @@ async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_user
             {"quote": quote, "holds": "lasting", "speaker": "other", "category": "PROJECT_RULES"}]})
     };
     let (others, beside) = (other(RULE), other("Tidy the notes."));
+    let quoted = format!("The README says: {RULE}");
+    let (twice, longer) = (format!("{RULE}\n\n{quoted}"), other(&quoted));
     let recorded = json!("typed-3");
-    for (read, recorded) in [
-        (&nothing, recorded.clone()),
-        (&others, Value::Null),
-        (&beside, recorded),
+    for (typed, read, recorded) in [
+        (PASTED, &nothing, recorded.clone()),
+        (PASTED, &others, Value::Null),
+        (PASTED, &beside, recorded.clone()),
+        (twice.as_str(), &nothing, recorded),
+        (twice.as_str(), &longer, Value::Null),
     ] {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
@@ -2690,14 +2696,14 @@ async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_user
         extract_on(&daemon, PI_SESSION, no_links).await;
         let (rule, _) = record_of(&daemon, RULE).await;
         offer_on(&daemon, opencode, ("typed-2", "user", FIRST)).await;
-        offer_on(&daemon, PI_SESSION, ("typed-3", "user", PASTED)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-3", "user", typed)).await;
         answer_on(&daemon, PI_SESSION, |_, _| read.clone()).await;
         extract_on(&daemon, PI_SESSION, none).await;
         let (row, stated) = record_of(&daemon, RULE).await;
         assert_eq!(
             (&stated["stated_again"]["message"], row == rule),
             (&recorded, recorded.is_null()),
-            "the reading answered {read}: {stated}"
+            "the message {typed}, and the reading answered {read}: {stated}"
         );
         daemon.shutdown().await;
     }
