@@ -656,6 +656,15 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     assert_eq!(checkpointed, 1);
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!(status.pending, 4);
+    // Its row holds that time, as a row of the capture request does.
+    let jobs = store.pending_memory_captures(&capture_key(&project), "pi", now_ms());
+    let jobs = jobs.unwrap();
+    let behind = jobs
+        .iter()
+        .find(|job| job.text == "Use port 2468.")
+        .unwrap();
+    let typed_at_ms = (edited + 21).min(behind.created_at_ms);
+    assert_eq!(behind.said_at_ms, Some(typed_at_ms));
 }
 
 /// The directory of the configuration goes up from `up`, which goes away. The file is edited while it is away, and `up`

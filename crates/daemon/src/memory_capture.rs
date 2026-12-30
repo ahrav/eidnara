@@ -3399,17 +3399,13 @@ impl CaptureWork {
             .map_err(|_| "store_failed")?;
         for (message, job) in messages.iter().zip(jobs) {
             // Every rule whose row is gone asks the same of a source, which one read of the project's rows answers.
-            let mut set_back = None;
-            let mut was_set_back = || {
-                if set_back.is_none() {
-                    let is_shown = self.store.memory_capture_clock_was_set_back(job);
-                    set_back = Some(is_shown.map_err(|_| "store_failed")?);
-                }
-                Ok(set_back == Some(true))
-            };
+            let set_back = std::cell::LazyCell::new(|| {
+                let is_shown = self.store.memory_capture_clock_was_set_back(job);
+                is_shown.map_err(|_| "store_failed")
+            });
             for stated in existing.iter_mut().filter_map(|row| row.stated_in.as_mut()) {
                 let row = arrived.get(&stated.message);
-                if stated.is_later_than(job, row, &mut was_set_back)? {
+                if stated.is_later_than(job, row, || *set_back)? {
                     stated.ahead.push(message.id.clone());
                 }
             }
@@ -3512,11 +3508,11 @@ impl CaptureWork {
             statement_scan: self.statement_scan,
         };
         // A repeat of a stored statement is recorded only while a message that was queued ahead of it still waits
-        // for its extraction or its commit, since no other message can be read late. It is judged against the
-        // messages queued behind the last message that waits: a statement that one of those states stands behind
-        // each message that can still be read late, the repeat's own message among them. The queue is asked for the
-        // messages that the repeated statements name, and for no other. A queue or a statement that cannot be read
-        // keeps the plan for another try.
+        // for its extraction or its commit, since of the messages queued so far no other can be read late. It is
+        // judged against the messages queued behind the last message that waits: a statement that one of those states
+        // stands behind each message that can still be read late, the repeat's own message among them. The queue is
+        // asked for the messages that the repeated statements name, and for no other. A queue or a statement that
+        // cannot be read keeps the plan for another try.
         let observed = [crate::OBSERVATIONAL_HARNESS];
         let behind = || {
             let mut last = None;
@@ -6182,9 +6178,11 @@ fn select_existing_memories(
                 .then(|| newest_record(decision))
                 .and_then(|record| {
                     let record = record?;
+                    // The route asks its own queue alone, which holds no row of a statement of another principal.
+                    let is_of_the_route = project.may_change(decision.scope_id.as_deref());
                     Some(StatedIn {
                         message: named_message(&record)?,
-                        said_at_ms: record.get(SAID_AT_MS).and_then(Value::as_i64),
+                        said_at_ms: said_at_of(&record).filter(|_| is_of_the_route),
                         ahead: Vec::new(),
                     })
                 }),
@@ -6496,6 +6494,10 @@ fn newest_record(decision: &kernel::DecisionRow) -> Option<Value> {
 fn named_message(record: &Value) -> Option<(String, String)> {
     let field = |name: &str| Some(record.get(name)?.as_str()?.to_owned());
     Some((field("session")?, field("message")?))
+}
+
+fn said_at_of(record: &Value) -> Option<i64> {
+    record.get(SAID_AT_MS)?.as_i64()
 }
 
 /// Whether an observation contests the statement `decision` records.
@@ -8687,13 +8689,17 @@ fn write_captured_memories(
         // is one that capture stored for the user, a message queued ahead of
         // the repeat can still be read late, and the queue holds no message
         // that the statement's record names behind the last such message.
-        let stated = earlier.get(target).and_then(newest_statement);
+        // Its time is the later of its own and the one that the record held,
+        // so a repeat that was typed ahead of the statement takes no time off it.
+        let recorded = earlier.get(target).and_then(newest_record);
+        let stated = recorded.as_ref().and_then(named_message);
         let again = (behind.zip(stated))
             .filter(|(behind, stated)| !behind.contains_key(stated))
             .map(|_| {
                 let mut repeat = json!({"session": job.session_id, "message": job.message_id});
-                if let Some(said_at_ms) = job.said_at_ms {
-                    repeat[SAID_AT_MS] = json!(said_at_ms);
+                if job.said_at_ms.is_some() {
+                    let recorded = recorded.as_ref().and_then(said_at_of);
+                    repeat[SAID_AT_MS] = json!(job.said_at_ms.max(recorded));
                 }
                 repeat
             });
@@ -16352,8 +16358,8 @@ mod tests {
     }
 
     /// The queue's other rows are read for a clock that was set back only where the row of the rule's message is gone
-    /// and the rule's time is later than that of the source. It rejects a placement that reads them for every
-    /// source.
+    /// and the rule's time is later than that of the source. It rejects a comparison that asks for them in any other
+    /// case.
     #[test]
     fn the_other_rows_are_read_only_for_a_rule_whose_row_is_gone() {
         let source = CaptureJob {
@@ -17336,7 +17342,8 @@ mod tests {
     }
 
     /// A retry after a rolled-back commit starts from the same frozen plan, so
-    /// it writes byte-identical anchor and decision rows: two fresh Kernels
+    /// it writes byte-identical anchor and decision rows, for a message with no
+    /// typed time, which the plan does not hold: two fresh Kernels
     /// fed one job and plan hold the same rows, one anchor shared by the
     /// job's decisions.
     #[test]

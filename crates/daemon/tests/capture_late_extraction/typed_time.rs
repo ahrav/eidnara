@@ -2,8 +2,8 @@
 //!
 //! The user types a rule in one harness at five past ten, and an older sentence on the same port, typed in the other
 //! harness at ten, is handed in behind it. Each test plays the model, whose answer names the stored statement under
-//! `replaces`. The daemon's clock stands past both times when a message is handed in, and moves by the test's steps
-//! alone.
+//! `replaces`. The daemon's clock stands past both times when a message is handed in, but for the times that a case sets
+//! ahead of it, and moves by the test's steps alone.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -44,19 +44,12 @@ impl Morning {
     /// Hands in one message of the user with the time its harness gives it, in milliseconds behind ten.
     async fn offer(
         &self,
-        (route, session): (RouteHandle, &str),
+        route: (RouteHandle, &str),
         (id, text): (&str, &str),
         behind_ten: Option<i64>,
     ) {
-        let mut message = json!({"id": id, "role": "user", "text": text});
-        if let Some(behind_ten) = behind_ten {
-            message["created_at_ms"] = json!(self.ten + behind_ten);
-        }
-        let request =
-            json!({"method": "memory.capture", "session_id": session, "messages": [message]});
-        let offered = self.daemon.call_on(route, request).await;
-        let jobs = offered["jobs"].as_array().map(Vec::len);
-        assert_eq!(jobs, Some(1), "{offered}");
+        let typed_at_ms = behind_ten.map(|behind_ten| self.ten + behind_ten);
+        offer_at(&self.daemon, route, (id, "user", text), typed_at_ms).await;
     }
 
     /// Hands in the rule on `route` with the time `behind_ten` and stores it.
@@ -193,12 +186,7 @@ impl Telling {
         if self.resumed {
             store.restart_memory_capture_for_test();
         }
-        extract_on(
-            daemon,
-            of_the_sentence,
-            |offered| json!({"replaces": offered_id(offered, CORRECTION)}),
-        )
-        .await;
+        extract_on(daemon, of_the_sentence, replaces_the_rule).await;
         self.assert_stands(&morning, of_the_sentence).await;
         morning.end(self.step).await;
     }
@@ -325,8 +313,23 @@ async fn without_a_time_that_decides_the_order_of_arrival_does() {
             ..REPLACED
         },
         Telling {
+            case: "no time of the sentence, which arrived first",
+            sentence: None,
+            waits: true,
+            stands: CORRECTION,
+            ..REPLACED
+        },
+        Telling {
             case: "one second",
             rule: Some(999),
+            ..REPLACED
+        },
+        Telling {
+            case: "one second, and the sentence arrived first",
+            rule: Some(0),
+            sentence: Some(999),
+            waits: true,
+            stands: CORRECTION,
             ..REPLACED
         },
         Telling {
@@ -429,29 +432,27 @@ async fn a_rule_whose_queue_row_is_gone_is_corrected_by_a_later_sentence() {
     let cases = [
         Telling {
             case: "handed in behind the rule",
-            waits: false,
             sentence: Some(42 * MINUTE_MS),
-            rule: Some(5 * MINUTE_MS),
-            stands: FIRST,
-            ..GONE
+            step: 15 * MINUTE_MS,
+            row: RuleRow::Deleted,
+            ..REPLACED
         },
         Telling {
             case: "behind a rule whose time is ahead of the daemon's clock",
-            waits: false,
-            sentence: Some(42 * MINUTE_MS),
             rule: Some(90 * MINUTE_MS),
-            stands: FIRST,
-            ..GONE
+            sentence: Some(42 * MINUTE_MS),
+            step: 15 * MINUTE_MS,
+            row: RuleRow::Deleted,
+            ..REPLACED
         },
         Telling {
             case: "behind a clock set back ahead of the sentence",
-            waits: false,
-            sentence: Some(18 * MINUTE_MS),
             rule: Some(25 * MINUTE_MS),
+            sentence: Some(18 * MINUTE_MS),
             step: -10 * MINUTE_MS,
+            row: RuleRow::Deleted,
             has_an_earlier_row: true,
-            stands: FIRST,
-            ..GONE
+            ..REPLACED
         },
     ];
     for case in cases {
@@ -482,12 +483,7 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
         morning
             .offer(PI_SESSION, ("typed-3", CORRECTION), again)
             .await;
-        extract_on(
-            daemon,
-            PI_SESSION,
-            |offered| json!({"duplicate_of": offered_id(offered, CORRECTION)}),
-        )
-        .await;
+        extract_on(daemon, PI_SESSION, repeats_the_rule).await;
         let (_, record) = record_of(daemon, CORRECTION).await;
         let mut repeat = json!({"session": SESSION, "message": "typed-3"});
         if let Some(again) = again {
@@ -502,12 +498,7 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
         morning
             .offer(opencode, ("typed-4", FIRST), Some(sentence))
             .await;
-        extract_on(
-            daemon,
-            opencode,
-            |offered| json!({"replaces": offered_id(offered, CORRECTION)}),
-        )
-        .await;
+        extract_on(daemon, opencode, replaces_the_rule).await;
         let block = next_block(daemon).await;
         assert!(
             block.contains(stands) && !block.contains(other),
@@ -515,6 +506,45 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
         );
         morning.end(0).await;
     }
+}
+
+/// The user states the rule at five past ten. A sentence of two past ten waits in the other harness while the rule's
+/// words, typed at ten, are handed in behind both and read first, so the rule's record names that message as the one
+/// that stated it again. It keeps the rule's own later time, and the sentence replaces nothing. It rejects a daemon
+/// that records the time of the repeat as it is.
+#[tokio::test]
+async fn a_repeat_typed_ahead_of_its_rule_takes_no_time_off_it() {
+    if ran_in_a_child("typed_time::a_repeat_typed_ahead_of_its_rule_takes_no_time_off_it") {
+        return;
+    }
+    let morning = Morning::start().await;
+    let (daemon, opencode) = (&morning.daemon, morning.opencode);
+    let five = 5 * MINUTE_MS;
+    morning.store_the_rule(PI_SESSION, Some(five)).await;
+    let sentence = ("typed-2", FIRST);
+    morning.offer(opencode, sentence, Some(2 * MINUTE_MS)).await;
+    let repeat = ("typed-3", CORRECTION);
+    morning.offer(PI_SESSION, repeat, Some(0)).await;
+    extract_on(daemon, PI_SESSION, repeats_the_rule).await;
+    let (_, record) = record_of(daemon, CORRECTION).await;
+    assert_eq!(
+        record["stated_again"],
+        json!({"session": SESSION, "message": "typed-3", "said_at_ms": morning.ten + five}),
+        "{record}"
+    );
+    extract_on(daemon, opencode, replaces).await;
+    assert_the_correction_stands(daemon).await;
+    morning.end(0).await;
+}
+
+/// The answer that names the stored rule as the copy of the words.
+fn repeats_the_rule(offered: &Value) -> Value {
+    json!({"duplicate_of": offered_id(offered, CORRECTION)})
+}
+
+/// The answer that names the stored rule as the one replaced.
+fn replaces_the_rule(offered: &Value) -> Value {
+    json!({"replaces": offered_id(offered, CORRECTION)})
 }
 
 /// The request to the model for a sentence and a rule that both have a time: the members that it had before a message

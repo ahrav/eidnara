@@ -4797,6 +4797,57 @@ mod tests {
         }
     }
 
+    /// A clock that was set back ahead of a source shows in a row of its project that arrived before it with a later
+    /// clock, and in no other: not in one behind it, in one of the same clock, or in one of another project. It rejects
+    /// a read that takes any later clock of the queue for a clock set back.
+    #[test]
+    fn a_clock_set_back_shows_in_an_earlier_row_of_the_project_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let fact = "Keep this project fact.";
+        let elsewhere = CaptureSource {
+            project: "/elsewhere",
+            session_id: "other",
+            ..source(fact)
+        };
+        accepted(store.enqueue_memory_capture(elsewhere, 90).unwrap());
+        for (at, now_ms) in [50, 50, 60, 55].into_iter().enumerate() {
+            let queued = store.enqueue_memory_capture(numbered_source(at + 2, fact), now_ms);
+            accepted(queued.unwrap());
+        }
+        let jobs = store
+            .pending_memory_captures("/project", "pi", 100)
+            .unwrap();
+        let is_shown = |job| store.memory_capture_clock_was_set_back(job).unwrap();
+        let shown: Vec<bool> = jobs.iter().map(is_shown).collect();
+        assert_eq!(shown, [false, false, false, true]);
+    }
+
+    /// An enqueue with a typed time commits with the times in hand, so no caller finds the row without its time, and
+    /// none takes the row out of the queue ahead of the entry. It rejects an enqueue that takes the times behind its
+    /// commit.
+    #[test]
+    fn a_typed_message_is_committed_with_the_times_in_hand() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::sync::Arc::new(MemoryStore::open_for_test(dir.path(), "capture"));
+        let (seen, in_hand) = std::sync::mpsc::channel();
+        let committing = std::sync::Arc::clone(&store);
+        let hook = move || {
+            let times = committing.memory_capture_said_at.try_lock();
+            seen.send(matches!(times, Err(TryLockError::WouldBlock)))
+                .unwrap();
+        };
+        store
+            .with_conn_for_test(|conn| {
+                conn.commit_hook_for_test(Some(hook));
+                Ok(())
+            })
+            .unwrap();
+        let (typed, beside) = (source("Use yarn."), BesideFragment::default());
+        accepted((store.enqueue_memory_capture_fragment(typed, beside, Some(5), 10)).unwrap());
+        assert_eq!(in_hand.try_iter().collect::<Vec<_>>(), [true]);
+    }
+
     /// A conflict releases the plan and waits for its retry deadline. The
     /// conflict of the ninth plan abandons the source.
     #[test]
