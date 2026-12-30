@@ -1055,3 +1055,42 @@ async fn h379_a_correction_ahead_of_a_cut_replaces_its_target_once() {
         "{stored:?}"
     );
 }
+
+/// The reader at every character's edge of an answer whose quotations hold escapes, text of several bytes a
+/// character and the marks that close a decision: it keeps exactly the decisions that closed, and it reads no place
+/// inside a character.
+#[test]
+fn h379_the_reader_keeps_by_the_edges_of_text_that_is_not_ascii() {
+    use crate::memory_capture::whole_decisions_of_cut as kept;
+    let decisions = [
+        json!({"message_id": "m-é", "memories": [{"category": "NAMING", "content": "Der Dienst heißt „Zähler“.", "quote": "Der Dienst heißt „Zähler“."}]}).to_string(),
+        json!({"message_id": "m2", "memories": [{"category": "CONFIG_VALUES", "content": "パスは \"C:\\tmp\\\" です }]}", "quote": "パスは \"C:\\tmp\\\" です }]}"}]}).to_string(),
+        // An escape of a character that is two code units of UTF-16, written as a model may write it.
+        "{\"message_id\":\"m3\",\"memories\":[{\"category\":\"NAMING\",\"content\":\"\\ud83d\\ude00 ok\",\"quote\":\"\\ud83d\\ude00 ok\"}]}".to_owned(),
+        json!({"message_id": "m4", "memories": []}).to_string(),
+    ];
+    let whole = format!("{{\"version\":1,\"decisions\":[{}]}}", decisions.join(","));
+    assert!(serde_json::from_str::<Value>(&whole).is_ok());
+    assert_eq!(kept(&whole), None);
+    // The place behind each decision.
+    let mut edges = Vec::new();
+    let mut at = HEAD;
+    for decision in &decisions {
+        at += decision.len();
+        edges.push(at);
+        at += 1;
+    }
+    let mut places = 0;
+    for (end, _) in whole.char_indices() {
+        let closed = edges.iter().filter(|&&edge| edge <= end).count();
+        let expected = (closed > 0).then(|| {
+            format!(
+                "{{\"version\":1,\"decisions\":[{}]}}",
+                decisions[..closed].join(",")
+            )
+        });
+        assert_eq!(kept(&whole[..end]), expected, "{end}");
+        places += 1;
+    }
+    assert!(places > 300, "{places}");
+}
