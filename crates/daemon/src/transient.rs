@@ -234,9 +234,13 @@ impl TransientAnswers {
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
             let (mut says, mut has_answered) = (false, false);
-            if is_withheld && bare.contains(&message.mid) {
-                blocks.insert(message.mid.clone(), BTreeSet::new());
-                (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
+            if content.is_empty() {
+                if is_withheld && bare.contains(&message.mid) || stored.iter().any(is_the_word) {
+                    blocks.insert(message.mid.clone(), BTreeSet::new());
+                }
+                if is_withheld {
+                    (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
+                }
             }
             for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
@@ -487,7 +491,7 @@ fn is_the_models(message: &IngressMessage) -> bool {
 
 /// Whether `kind` is a part of OpenCode that marks a step under the name `mark`.
 fn is_mark(kind: &BlockKind, mark: &str) -> bool {
-    matches!(kind, BlockKind::Opaque(part) if part.kind == mark)
+    matches!(kind, BlockKind::Opaque(part) if part.kind == mark && part.source["harness"] == "opencode")
 }
 
 /// Whether the stored identity of a block holds the fixed word.

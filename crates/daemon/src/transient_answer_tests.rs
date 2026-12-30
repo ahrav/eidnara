@@ -30,6 +30,7 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
                 }
                 "refused" => assistant("error", vec![text("half")]),
                 "aborted" => assistant("aborted", vec![text("half")]),
+                "nothing" => assistant("stop", vec![]),
                 "bare" => {
                     json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS, "content": "made" })
                 }
@@ -38,6 +39,7 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
                         Some((_, tool)) => {
                             json!({ "type": "toolCall", "id": format!("c-{tool}"), "name": tool, "arguments": { "command": "made" } })
                         }
+                        None if part == "step" => json!({ "type": "step-start" }),
                         None => text(part),
                     };
                     assistant("stop", shown.split(", ").map(part).collect())
@@ -159,6 +161,20 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
             "pi",
             "call vault | result vault | bare | say",
             "",
+            false,
+        ),
+        (
+            "an answer of no part at all",
+            "pi",
+            "call vault | result vault | nothing | ask | say",
+            "",
+            false,
+        ),
+        (
+            "a part of Pi's under the name of a mark of OpenCode's",
+            "pi",
+            "call vault | result vault | say, step, say | say",
+            "m2#0 m2#1 m2#2",
             false,
         ),
         (
@@ -1101,7 +1117,10 @@ async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_i
         ("the question".to_owned(), VALUE.as_bytes().to_vec()),
         ("its digest".to_owned(), digest(&output)),
     ];
-    let reply = [("the reply".to_owned(), digest(typed))];
+    let reply = [
+        ("the reply".to_owned(), typed.as_bytes().to_vec()),
+        ("its digest".to_owned(), digest(typed)),
+    ];
     let next = [("the next text".to_owned(), TODO.as_bytes().to_vec())];
     for tools in [&[VAULT][..], &[VAULT, "question"], &[]] {
         let (is_listed, takes_it) = (!tools.is_empty(), !tools.contains(&"question"));
@@ -1124,6 +1143,7 @@ async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_i
         let kept = found_below(dir.path(), &reply);
         let is_source = |place: &String| place.contains("kernel.sqlite:evidence_meta");
         assert_eq!(kept.iter().any(is_source), takes_it, "{kept:#?}");
+        assert_eq!(kept.is_empty(), !takes_it, "{kept:#?}");
         assert_eq!(
             found_below(dir.path(), &next).is_empty(),
             !takes_it,
@@ -1189,6 +1209,22 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
                 "{case}"
             );
         }
+    }
+}
+
+/// A bare text of Pi's has no block, so no block's row says that it is an answer. It is a source once unlisted alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_in_a_bare_text_stays_withheld_once_its_result_has_left_the_window() {
+    let digest = hex(&sha2::Sha256::digest("made")[1..16]).into_bytes();
+    let shown = [("r1", "result vault"), ("a2", "bare"), ("u2", "ask")];
+    let ahead = [("u1", "ask"), ("a1", "call vault")];
+    for tools in [&[VAULT][..], &[]] {
+        let (handler, _store, dir, _project) = bound(Arc::default(), "pi", tools).await;
+        for shown in [&[&ahead[..], &shown].concat(), &shown[1..]] {
+            pass(&handler, shown_as("pi", shown)).await;
+        }
+        let found = found_below(dir.path(), &[("the text".to_owned(), digest.clone())]);
+        assert_eq!(found.is_empty(), !tools.is_empty(), "{found:#?}");
     }
 }
 
