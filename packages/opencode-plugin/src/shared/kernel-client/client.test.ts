@@ -379,6 +379,7 @@ describe("KernelClient transport mapping", () => {
         const waited = () => Object.assign(new Error("late"), { code: "ETIMEDOUT" });
         const refused = () => Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
         const closed = () => Object.assign(new Error("closed"), { code: "session_closed" });
+        const ended = () => new HostCallError("not_sent", "ended", "session_closed");
         for (const [name, error, isAborted, read, write] of [
             ["sent", sent, false, passed, unavailable("outcome_unknown")],
             ["sent, aborted", sent, true, cancelled, unavailable("outcome_unknown")],
@@ -405,6 +406,8 @@ describe("KernelClient transport mapping", () => {
             ["refused", refused, false, passed, passed],
             // The transport says that its session closed in the place of the host's answer, which may have been to a sent write.
             ["closed", closed, false, passed, unavailable("outcome_unknown")],
+            // The end of the plugin's instance has the same code, and says that nothing was sent.
+            ["ended", ended, false, passed, passed],
             // An unbound route ran nothing, and the time for a second send is over.
             ["route", terminal("route_unbound"), false, passed, passed],
         ] as [string, () => Error, boolean, object, object][]) {
@@ -431,11 +434,19 @@ describe("KernelClient transport mapping", () => {
         }
     });
 
-    test("a wait that timed out with the call's own time left is daemon_absent, not a passed deadline", async () => {
-        const late = Object.assign(new Error("late"), { code: "ETIMEDOUT" });
-        const kernel = client(new FakeTransport().queue(late), true, { clock: () => 0 });
-        const result = await kernel.create(spec, { ...intent, deadlineMs: 26 });
-        expect(result.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+    test("a wait that timed out with the call's own time left, or another failure in its last moment, is daemon_absent", async () => {
+        for (const [code, deadlineMs] of [
+            ["ETIMEDOUT", 26],
+            ["ECONNREFUSED", 1],
+        ] as const) {
+            const error = Object.assign(new Error("connect"), { code });
+            const kernel = client(new FakeTransport().queue(error), true, { clock: () => 0 });
+            const { state } = await kernel.create(spec, { ...intent, deadlineMs });
+            expect<unknown>([code, state]).toEqual([
+                code,
+                { kind: "unavailable", reason: "daemon_absent" },
+            ]);
+        }
     });
 
     test("a receipt that comes as the time ends is the answer", async () => {
