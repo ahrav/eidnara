@@ -260,3 +260,65 @@ describe("the capture pump behind an answer cut at the output limit", () => {
         expect(methods).toEqual(["memory.capture.next", "memory.capture.submit"]);
     });
 });
+
+describe("the capture pump at a close that ends a call behind some of its text", () => {
+    /** One drain whose caller closes 300 ms behind its start, over a peer that holds its stream open. */
+    async function closed() {
+        const sent: Array<Record<string, unknown>> = [];
+        const caller = new AbortController();
+        let leased = false;
+        const drain = flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    const request = body as Record<string, unknown>;
+                    sent.push(request);
+                    if (request.method === "memory.capture.submit") return { state: "processed" };
+                    if (leased) return { state: "ready" };
+                    leased = true;
+                    return {
+                        state: "work",
+                        lease: "a".repeat(32),
+                        model: "anthropic/m",
+                        system: "Extract facts.",
+                        prompt: "A fact.",
+                        max_output_tokens: 8192,
+                        max_output_bytes: 131072,
+                        max_duration_ms: 60_000,
+                    };
+                },
+            },
+            { sessionId: "s", projectRoot: "/project", model: "anthropic/m" },
+            executorAt(await peer(heldOpen)),
+            caller.signal,
+        ).then(
+            (state) => `ended ${state}`,
+            (error: { code?: string }) => `threw ${error.code ?? String(error)}`,
+        );
+        setTimeout(() => caller.abort(), 300);
+        const outcome = await drain;
+        return {
+            outcome,
+            submit: sent.find((request) => request.method === "memory.capture.submit"),
+        };
+    }
+
+    it("names the call cancelled and drops its text at the tip", async () => {
+        delete process.env.EIDNARA_CAPTURE_KEEP_CUT;
+        const { outcome, submit } = await closed();
+        expect(outcome).toBe("threw cancelled");
+        expect(submit).toMatchObject({ lease: "a".repeat(32), error: "cancelled" });
+        expect(submit?.output).toBeUndefined();
+    });
+
+    it("hands the text back beside `cancelled` under the switch, and ends its drain", async () => {
+        process.env.EIDNARA_CAPTURE_KEEP_CUT = "1";
+        const { outcome, submit } = await closed();
+        expect(outcome).toBe("threw cancelled");
+        expect(submit).toMatchObject({
+            lease: "a".repeat(32),
+            model: "anthropic/m",
+            output: CUT_ANSWER,
+            cut: "cancelled",
+        });
+    });
+});
