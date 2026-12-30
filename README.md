@@ -422,7 +422,8 @@ what was captured under a name is given to sessions of that name alone; what was
 and what the agent writes with `eidnara_memory`, stays the project's and reaches both.
 
 OpenCode keeps one database for a data home, unless `OPENCODE_DB` names another by an absolute path: in a run with
-OpenCode 1.19.6, `opencode session list` and `opencode export` showed each person the other's sessions.
+OpenCode 1.19.6, `opencode session list` and `opencode export` showed each person the other's sessions, and each can
+open, continue and delete the other's there, whatever `principal` is set.
 
 To keep two people apart, give each a login, or an `XDG_DATA_HOME` of their own with no `host.connection_file` that
 names one daemon for both and no `OPENCODE_DB` that names one database for both; for Pi set another
@@ -1702,8 +1703,9 @@ name, or none, that they were captured under. A name that cannot be read turns E
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
 under none, is not captured under another while what was captured of it is kept. A session that Eidnara served under
 one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In OpenCode
-set it before you delete the session, since OpenCode sends a deletion that was refused one more time and then gives it
-up. A session of an earlier release is kept apart only from the first message on that is sent under a name.
+set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on that data
+root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where that one
+is refused too. A session of an earlier release is kept apart only from the first message on that is sent under a name.
 
 Named statements are not indexed for ranked `eidnara_search`, but its direct reads may still find them. Where ranked
 search is set up, a named statement
