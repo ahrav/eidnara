@@ -40,14 +40,14 @@ Three parties take part.
 - A **tool caller** is code the host serves, such as an agent's tool. Its Find and Read carry a handle and no
   field that names a project, a user, a harness or any other authority. The host forwards them; it never hands
   the gateway's channel to a tool caller. In version 2 its `write` carries no such field either, and the host forwards
-  one only under a binding whose Bind listed `write`.
+  one of `memory` alone, only under a binding whose Bind listed `write`.
 
 The gateway cannot tell who wrote a line. In version 1 the roles stay apart by the shape of the messages and by
 the host's own forwarding code: a tool caller's request names no authority, so it can do no more than its
 handle allows. In version 2 the shape does not suffice: a tool caller holds the handle, and a `reach` or an `end` that
 names it takes effect whoever wrote it. So a host that binds version 2 forwards no line that it has not read as a Find
-or a Read or, under a binding whose Bind listed `write`, as a `write`. A `capture` is the host's own line, as a `reach`
-and an `end` are: a host forwards none that a tool caller wrote.
+or a Read or, under a binding whose Bind listed `write`, as a `write` of `memory`. A `capture` and a `write` of
+`host_references` are the host's own lines, as a `reach` and an `end` are: a host forwards none that a tool caller wrote.
 
 Framing:
 
@@ -962,8 +962,8 @@ section on what no answer reveals names among its exceptions.
 ## Write
 
 `write` is version 2's request by which a caller adds a record to `memory`, corrects one or retires one, or
-hands in or retires a reference of `host_references`. The host sends it, or forwards it for a tool caller, on a binding
-of version 2 whose Bind listed `write` among its `operations`.
+hands in or retires a reference of `host_references`. The host sends it, or forwards one of `memory` for a tool
+caller, on a binding of version 2 whose Bind listed `write` among its `operations`.
 
 ### Write's request
 
