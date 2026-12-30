@@ -12,7 +12,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import { armSpec } from "./arms";
 import { withoutNamespaces } from "./invented-harness";
@@ -192,8 +192,7 @@ describe("the paths that an arm keeps", () => {
     afterAll(() => rmSync(root, { recursive: true, force: true }));
 
     it("name the arm's own root first, and each shared one once", () => {
-        const above = dirname(CHECKOUT);
-        const own = [join(root, "app/bin"), join(root, "app"), above, join(root, "app/bin")];
+        const own = ["app/bin", "app", "other", "app/bin"].map((path) => join(root, path));
         for (const dir of own) mkdirSync(dir, { recursive: true });
         const [first, ...shared] = sandboxKeep(spec, "/invented/arm", own);
         expect(first).toBe("/invented/arm");

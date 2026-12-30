@@ -289,7 +289,9 @@ async function run(asked: Asked, given: Given): Promise<number> {
     if (taken) fail(`two binaries of the run are named ${taken[0]}`);
     // Each is hashed behind the builds. What the build and the install of Pi make is not there yet.
     for (const [, path] of named) if (existsSync(path)) accessSync(path, constants.R_OK);
-    // What the arguments, the files and the host decide is decided by here. The install can still refuse its cache.
+    // Every check above runs ahead of the install, which can still refuse its cache, and of each build. Three things are
+    // told behind them, with nothing wrong in a record: a prebuilt scorer that cannot be read, an `--out` that cannot be
+    // made, and a release's plugin with no `dist/index.js`.
     if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
     const runner = resolve(
@@ -347,4 +349,5 @@ async function run(asked: Asked, given: Given): Promise<number> {
     return status || Number(lacks.length > 0);
 }
 
-if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
+// A client that the deadline left behind would hold the process open.
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));

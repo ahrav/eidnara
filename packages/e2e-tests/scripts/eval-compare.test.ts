@@ -4,6 +4,7 @@
  * isolation target or of the scorer starts, and no call leaves the loopback.
  */
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
     chmodSync,
@@ -22,6 +23,7 @@ import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
     inventedArguments,
+    inventedInputs,
     model,
     PROJECT,
     turn,
@@ -727,8 +729,30 @@ describe("eval:compare", () => {
             return status;
         };
         expect(await command([], { start })).toBe(0);
-        expect(started.at(-1)?.argv[1]).toBe("compare-report");
+        const steps = started.map(({ argv }) => argv[1]).join(" ");
+        expect(steps).toBe("+1.98 +1.98 compare-score compare-report");
     });
+
+    it("ends at the deadline of its request, also where the credentials never come", () => {
+        // The program that the profile names for them writes down who it is and does not end.
+        const [program, pid, config] = ["credentials", "pid", "config"].map((of) => join(root, of));
+        writeFileSync(program, `#!/bin/sh\necho $$ > ${pid}\nexec sleep 300\n`, { mode: 0o755 });
+        writeFileSync(config, `[default]\nregion = us-west-2\ncredential_process = ${program}\n`);
+        writeFileSync(given.files.inputs, JSON.stringify(inventedInputs(500)));
+        const own = Object.entries(process.env).filter(([name]) => !name.startsWith("AWS_"));
+        const env = {
+            ...Object.fromEntries(own),
+            ...{ AWS_CONFIG_FILE: config, AWS_SHARED_CREDENTIALS_FILE: "/dev/null" },
+            ...{ AWS_EC2_METADATA_DISABLED: "true", EIDNARA_E2E_EVAL_RUNNER_BIN: given.program },
+        };
+        const script = join(import.meta.dir, "eval-compare.ts");
+        const words = [script, ...given.argv, "--out", out];
+        const run = spawnSync(process.execPath, words, { env, encoding: "utf8", timeout: 60_000 });
+        process.kill(Number(readFileSync(pid, "utf8")), "SIGKILL");
+        expect(run.stderr).toBe("eval:compare: the call timed out after 500 ms\n");
+        expect(run.status).toBe(1);
+        expectUntouched();
+    }, 90_000);
 
     it("answers --help with each flag, and --plan with the run's size, and starts nothing", async () => {
         expect(await main(["--help"])).toBe(0);
@@ -819,7 +843,8 @@ describe("eval:compare", () => {
         writeFileSync(given.files.inputs, JSON.stringify(inputs));
         await refused("release is not an executable file", ofRelease);
         writeFileSync(release, "An invented release.", { mode: 0o300 });
-        await refused("permission denied", ofRelease);
+        // Root reads it all the same.
+        if (process.getuid?.() !== 0) await refused("permission denied", ofRelease);
         process.env.EIDNARA_E2E_EVAL_RUNNER_BIN = given.files.labels;
         await refused("EIDNARA_E2E_EVAL_RUNNER_BIN=", []);
         delete process.env.EIDNARA_E2E_EVAL_RUNNER_BIN;
