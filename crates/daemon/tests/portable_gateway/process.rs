@@ -329,26 +329,27 @@ async fn a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs() {
     assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
-/// A close of the input ends an unfinished line as a line feed does: behind one whole request, the first part of another
-/// with no line feed is refused as malformed with no request id, and the process exits 0.
+/// Each line ahead of the close of the input is answered, in its order and past the 1,024 that the process reads ahead of
+/// its work, and the close ends an unfinished line as a line feed does: the first part of a request with no line feed is
+/// refused as malformed with no request id. The process exits 0. No line of these reaches a daemon, so none waits long.
 #[test]
-fn the_first_part_of_a_line_ahead_of_the_close_is_answered_as_a_line() {
+fn each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line() {
     let root = private_dir();
-    let whole = find("f-1", "no-binding-yet", "term").to_string();
-    let part = &whole[..whole.len() / 2];
-    let ended = run(root.path(), &[], format!("{whole}\n{part}").as_bytes());
+    let ids: Vec<String> = (1..=1100).map(|sent| format!("r-{sent}")).collect();
+    let whole: Vec<String> = (ids.iter())
+        .map(|id| read(id, "no-binding-yet", "k", 1).to_string())
+        .collect();
+    let part = &whole[0][..whole[0].len() / 2];
+    let input = format!("{}\n{part}", whole.join("\n"));
+    let ended = run(root.path(), &[], input.as_bytes());
     let answers = String::from_utf8(ended.stdout).expect("UTF-8 output");
     let answers: Vec<Value> = (answers.lines())
         .map(|line| serde_json::from_str(line).expect("an answer line is JSON"))
         .collect();
-    let denied = json!({"source": "memory", "outcome": "denied"});
-    assert_eq!(
-        answers,
-        [
-            nothing_found("f-1", denied),
-            json!({"refusal": "malformed_request"})
-        ]
-    );
+    let denied = |id: &String| json!({"request_id": id, "outcome": "denied"});
+    let mut expected: Vec<Value> = ids.iter().map(denied).collect();
+    expected.push(json!({"refusal": "malformed_request"}));
+    assert_eq!(answers, expected);
     assert_eq!(ended.status.code(), Some(0));
 }
 
