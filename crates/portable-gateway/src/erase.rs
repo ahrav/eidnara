@@ -5,9 +5,10 @@
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
+use crate::delete::DEADLINE_MS;
 use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Cause, Failure, Wire};
-use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit, committed, rejection, worded};
+use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
 /// The domain tag of the digest an erase's operation key is taken from.
@@ -85,7 +86,8 @@ impl RecordErase {
             actor: "operator",
             cause: CAUSE,
         };
-        let answer = commit(&route, &intent, SOURCE_KIND, operation).await;
+        let deadline = Some(DEADLINE_MS);
+        let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
         route.close().await;
         let mut values = vec![&*self.workspace, &self.key, &self.operator];
         values.extend(self.principal.as_deref());

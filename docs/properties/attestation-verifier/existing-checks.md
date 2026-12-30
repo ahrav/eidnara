@@ -36,7 +36,7 @@ line 1393 in that tree (the row said 1262, inside the source-capture parity bloc
 | Cited-evidence retirement | `crates/kernel/src/slice/write.rs:598` (`retire_evidence`), `Conflict` at `:620` | cited evidence is not retired | unaudited |
 | Artifact deletion | `crates/kernel/src/cas/deletion.rs:242` (`delete_artifact`), evidence update at `:409` | invalidates every live evidence row of a digest; no citation predicate | unaudited |
 | Plugin class table | `crates/daemon/src/kernel_routes/commit.rs#derive_classes` | closed `source_kind` table; `verifier` is outside it | unaudited |
-| Plugin replacement | `crates/daemon/src/kernel_routes/commit.rs:1339` | a replacement carries the route's `source_kind` | unaudited |
+| Plugin replacement | `crates/daemon/src/kernel_routes/commit.rs:1358` | a replacement carries the route's `source_kind` | unaudited |
 | Daemon isolated open | `crates/daemon/src/git_sources.rs:131` (`isolated_options`), `:138` (`open`), `:148` (`open_with_slots`) | allocation limit after repository configuration; replacement refs ignored | unaudited |
 | Header pass before decode | `crates/daemon/src/git_sources.rs:603` and `:617` in `read_selection` (`:551`); `exceeds_allocation` at `:515` | headers judged before any decode; allocation refusals named | unaudited |
 | Kernel checkout open | `crates/kernel/src/applicability/checkout.rs:639` (`open_isolated`) | isolated, command configuration stripped; no allocation limit; replacements honored | unaudited |

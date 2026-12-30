@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use host_runtime::LifecycleTransactionLock;
 use host_runtime::generation::{
     GenerationError, GenerationManifest, GenerationStore, ManifestFile, SourceSpec, StageMeta,
+    report_left_temps,
 };
 use kernel::applicability::EvalBudget;
 use retrieval::ProjectionIdentity;
@@ -683,7 +684,7 @@ pub fn seed_stage_meta(verification: &SeedVerification) -> StageMeta {
     }
 }
 
-/// Checks that the closed seed still holds the certified bytes, writes its report into `report_dir`, and stages both into `store` under [`seed_stage_meta`]. A seed whose bytes changed since it was closed is refused: its certificate named other bytes. `_transaction` is the caller's exclusive hold on the store's `transaction.lock`, which the store requires of every mutator and which keeps a concurrent host launcher's `prune` from reclaiming the staging temp or the published seed; hold it until the digest is pinned. That lock also serializes every stager, so a `seed-report.json.*` file found in `report_dir` on entry was left by a process cut mid-staging and is removed; `report_dir` is for this store's stagers only.
+/// Checks that the closed seed still holds the certified bytes, writes its report into `report_dir`, and stages both into `store` under [`seed_stage_meta`]. A seed whose bytes changed since it was closed is refused: its certificate named other bytes. `transaction` is the caller's exclusive hold on the store's `transaction.lock`, which the store requires of every mutator and which keeps a concurrent host launcher's `prune` from reclaiming the staging temp or the published seed; hold it until the digest is pinned. That lock also serializes every stager, so a `seed-report.json.*` file found in `report_dir` on entry was left by a process cut mid-staging and is removed, as is every staging temp of `store`; a temp that cannot be removed is reported and stops no stage. `report_dir` is for this store's stagers only.
 ///
 /// # Errors
 ///
@@ -691,13 +692,15 @@ pub fn seed_stage_meta(verification: &SeedVerification) -> StageMeta {
 pub fn stage(
     seed: &ClosedSeed,
     store: &GenerationStore,
-    _transaction: &LifecycleTransactionLock,
+    transaction: &LifecycleTransactionLock,
     report_dir: &Path,
     protected: &BTreeSet<String>,
 ) -> Result<StagedSeed, SeedRefusal> {
     let io = |error: io::Error| SeedRefusal::Io(error.kind().to_string());
     verify_certificate(seed)?;
-    // Under the exclusive transaction lock no other stager is live, so every report already here is stale.
+    // Under the exclusive transaction lock no other stager is live, so every staging temp of the store and every report already here is stale. The store refuses another lock before anything goes. A temp with a database holds every erase at `pending`.
+    let left = store.remove_staging_temps(transaction);
+    report_left_temps(&left.map_err(|error| SeedRefusal::Staging(error.to_string()))?);
     for entry in fs::read_dir(report_dir).map_err(io)?.flatten() {
         if entry
             .file_name()
