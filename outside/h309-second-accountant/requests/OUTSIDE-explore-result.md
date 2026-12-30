@@ -10,7 +10,7 @@ RESULT: the report's arithmetic is right in every cell that a second program can
 
 Seat outside-h309-system (lens explore, word system), 4 hours from 02:41 UTC on 30 December, host x86_64 (`uname -m`, 96 cores), default branch read at `4b1fc29ab`, one build tree (the repository's `target/`, debug), Bun 1.3.14, the Node of line 24, OpenCode 1.19.6, Pi 1.10.0, the repository's scripted model, no provider, labels and bounds of my own. The bet was the lead's offer, taken as dealt.
 
-**The requests, each filed when it stood.** The lead answered thirteen of them "taken as you filed it" (02:52 to 04:49 UTC); the two filed last (`OUTSIDE-explore-prototypes-held-to-the-repositorys-test.md`, 05:02 UTC with a paragraph added at 05:09, and `OUTSIDE-explore-verdicts-at-the-figures.md`, 05:22 UTC) had no answer when I wrote this note.
+**The requests, each filed when it stood.** The lead answered thirteen of them "taken as you filed it" (02:52 to 04:49 UTC); the three filed last (`OUTSIDE-explore-prototypes-held-to-the-repositorys-test.md`, 05:02 UTC with a paragraph added at 05:09, `OUTSIDE-explore-verdicts-at-the-figures.md`, 05:22 UTC, and `OUTSIDE-explore-ideas-left.md`, 05:24 UTC) had no answer when I closed this note at 05:27 UTC.
 
 | request | what it holds |
 | --- | --- |
@@ -29,6 +29,7 @@ Seat outside-h309-system (lens explore, word system), 4 hours from 02:41 UTC on 
 | `OUTSIDE-explore-what-the-second-accountant-is-worth.md` | the idea measured and turned down: of 20 planted defects the crate's tests see 20, the second accountant 19 within 60 seeds and 20 within 600, one whole run 8 |
 | `OUTSIDE-explore-verdicts-at-the-figures.md` | bounds drawn at the figures: 24,000 of the scorer's verdicts equal the accountant's; each of the 20 planted defects is then seen within 60 seeds; the three counts of the invented run's gate object, made a second time (2, 3, 1) |
 | `OUTSIDE-explore-second-harness.md` | the same workflow with Pi: the same table; Pi's session files are a second witness as OpenCode's store is (448 of 448 fields equal in each) |
+| `OUTSIDE-explore-ideas-left.md` | what remains, as eight ideas, filed at the note of the campaign's clock of 05:23 UTC; and that I searched `docs/DECISIONS.md` for the comparison's words only at the end |
 
 **Where it stands.** Branch `eid-outside/eid-1/outside-h309-system` (at `a9673c4a8` when I wrote this note; the commits behind it add `gate-counts.ts` and the copies of the last requests, this note among them; no pull request), directory `outside/h309-second-accountant/`: the programs, a page on how to run each again, the requests as filed, and nine runs with their records, scores, reports, ledgers and tables (`run-r1`, `-r2`, `-r8`, `-r10` and `run-p1` whole; `run-r3`, `-r4`, `-r5`, `-r7` the memory tool's). Five commits change files of the product, as proposals: `df9bc61a3`, `3edee8809` and `4dd04c36f` (`packages/e2e-tests/src/ab-eval/compare.ts`), `08e4220e5` (`docs/evaluator.md`), and `63ffa2e75` (the one line of the test `compare-scripted` and the document's paragraph on the stages, so that the test passes with the prototypes). Each of them stands as a patch file under `~/research/outside/h309/`, beside a copy of the directory.
 
