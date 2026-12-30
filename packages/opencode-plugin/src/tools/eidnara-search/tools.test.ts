@@ -746,7 +746,7 @@ describe("eidnara_search with no query", () => {
     const LISTED =
         "No query given: memories of this project, newest first, those known to be marked stale last.";
 
-    /** Five memories, `a` the oldest and the only unlabeled one, whose texts share no word. `b` and `e` are marked stale, and `d` is a finding. */
+    /** Five memories, `a` the oldest and the only unlabeled one, whose texts share no word. `b` and `e` are marked stale, `c` is a rejection and `d` a finding. */
     function fiveMemories() {
         const harness = kernelHarness();
         for (const [letter, summary, disposition] of [
@@ -758,7 +758,8 @@ describe("eidnara_search with no query", () => {
         ] as const) {
             harness.kernel.seedDecision({
                 object_id: id(letter),
-                decision_kind: letter === "d" ? "FINDING" : "PROJECT_RULES",
+                decision_kind:
+                    { c: "REJECTED_APPROACH", d: "FINDING" }[letter as string] ?? "PROJECT_RULES",
                 summary,
                 ...(letter === "d" && { rationale: "The gauge read zero at dawn." }),
                 disposition,
@@ -854,6 +855,11 @@ describe("eidnara_search with no query", () => {
             const { text } = await executeEidnaraSearch(harness.deps, args as never, toolContext());
             expect(idsOf(text)).toBe("dcaeb");
         }
+        // The marks of a wrapped call beside a query that can be read change nothing.
+        const args = { query: "tabs", reduced: true, summary: "tabs and invoices" };
+        expect(idsOf((await executeEidnaraSearch(harness.deps, args, toolContext())).text)).toBe(
+            "c",
+        );
     });
 
     // Rejects a search with words that fills its places with the newest rows, and a call with no query that asks the route.
