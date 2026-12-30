@@ -2314,6 +2314,22 @@ describe("Pi daemon transport across runtime teardown", () => {
         expect(piTypedWords(line, [{ name, source }])).toBe(isWhole ? line : "green today");
     });
 
+    // The scan reads `Authorization`, a colon and `Bearer` or `Basic` as a label with or without white space at the colon.
+    // Of these made-up values it masks each behind a name of the rows that are `true`, and none behind a name of the
+    // others or in the words alone.
+    it.each([
+        ["Authorization:Bearer", "prompt", "qZrkLmTx", true],
+        ["authorization:basic", "prompt", "Ym9iOnB3MTIz", true],
+        ["skill:Authorization:Bearer", "skill", "qZrkLmTx", true],
+        ["auth:Bearer", "prompt", "qZrkLmTx", false],
+        ["skill:bearer", "skill", "qZrkLmTx", false],
+        ["skill:basic", "skill", "Ym9iOnB3MTIz", false],
+    ])("offers the line whole where the name %j ends in a credential's label: %s, %j, %p", (name, source, words, isWhole) => {
+        const line = `/${name} ${words}`;
+        expect(piTypedWords(line, [{ name, source }])).toBe(isWhole ? line : words);
+        expect(piTypedWords(`/${name}`, [{ name, source }])).toBeNull();
+    });
+
     it("offers the exact line of a skill whose name labels a value, and nothing where it is bare", () => {
         const commands = [{ name: "skill:paint=", source: "skill" }];
         const line = "/skill:paint=  the gate is green. ";

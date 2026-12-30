@@ -211,10 +211,11 @@ export function piUserOffer(
 
 /**
  * A command's name whose end can label the value behind it for the daemon's scan for secrets (`crates/secret-scanner`):
- * `=` or `:` at its end, a word behind one of them, as in `Authorization: Basic`, or in its last word an option, which
- * the scan begins at any `-` with no ASCII letter, digit or `_` ahead of it.
+ * `=` or `:` at its end, a word behind one of them, as in `Authorization: Basic`, in its last word an option, which
+ * the scan begins at any `-` with no ASCII letter, digit or `_` ahead of it, or the label `Authorization:Bearer` or
+ * `Authorization:Basic` in letters of either case, which two rules of the scan read with no white space at the colon.
  */
-const LABELS_A_VALUE = /(?:^|\W)-\S*$|[=:]$|[=:]\s+\S+$/;
+const LABELS_A_VALUE = /(?:^|\W)-\S*$|[=:]$|[=:]\s+\S+$|\bauthorization\s*:\s*(?:bearer|basic)$/i;
 
 /**
  * Words that the scan can read otherwise with a command's name ahead of them: they hold an option, as those of `curl` and

@@ -1647,6 +1647,27 @@ describe("capture native source adapters", () => {
             expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
         });
 
+        // The scan reads `Authorization`, a colon and `Bearer` or `Basic` as a label with or without white space at the
+        // colon. Of these made-up values it masks each behind a name of the rows that are `true`, and none behind a name
+        // of the others or in the words alone.
+        it.each([
+            ["Authorization:Bearer", "qZrkLmTx", true],
+            ["authorization:basic", "Ym9iOnB3MTIz", true],
+            ["send Authorization :BASIC", "Ym9iOnB3MTIz", true],
+            ["git/Authorization:Bearer", "qZrkLmTx", true],
+            ["Proxy-Authorization:Bearer", "qZrkLmTx", true],
+            ["auth:Bearer", "qZrkLmTx", false],
+            ["XAuthorization:Bearer", "qZrkLmTx", false],
+            ["x_Authorization:Bearer", "qZrkLmTx", false],
+            ["Authorization:Bearers", "qZrkLmTx", false],
+            ["Authorization:Digest", "qZrkLmTx", false],
+        ])("are offered with the name %j where it ends in a credential's label: %j, %p", (name, words, isWhole) => {
+            const offer = isWhole ? `/${name} ${words}` : words;
+            expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+            expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+            expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
+        });
+
         // The shapes of words for which the plugin keeps the name. Of these made-up values the daemon's scan masks each
         // behind its name, and none in the words alone, but for the two rows of `release`, which hold none.
         it.each([
