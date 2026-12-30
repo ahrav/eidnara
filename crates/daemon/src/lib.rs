@@ -535,13 +535,11 @@ impl RouteBindings {
         of_session.map(|route| Arc::clone(&route.held)).collect()
     }
 
-    /// Drops what each route holds for the queues of `project`, and answers whether there was any.
-    pub(crate) fn drop_held_of(&self, project: &str) -> bool {
-        let mut found = false;
+    /// Drops what each route holds for the queues of `project`.
+    pub(crate) fn drop_held_of(&self, project: &str) {
         for route in self.by_route.values() {
-            found |= memory_capture::lock_hold(&route.held).drop_of(project);
+            memory_capture::lock_hold(&route.held).drop_of(project);
         }
-        found
     }
 
     fn values(&self) -> impl Iterator<Item = &SessionBinding> {

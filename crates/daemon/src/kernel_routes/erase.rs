@@ -338,12 +338,11 @@ impl WaitingMessages {
             })?;
             let deadline = budget.deadline();
             let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
-            let was_held = routes.drop_held_of(project);
+            routes.drop_held_of(project);
             drop(routes);
-            was_held
-                | store
-                    .abandon_captures_of_project(project, crate::now_ms(), deadline, &stopped)
-                    .ok()?
+            store
+                .abandon_captures_of_project(project, crate::now_ms(), deadline, &stopped)
+                .ok()?
         };
         (!budget.is_exhausted()).then(|| (found, store.truncate_write_ahead_log().is_ok()))
     }

@@ -1681,7 +1681,8 @@ async fn the_holds_of_all_routes_share_one_budget() {
 }
 
 /// An erase of a project drops what each route holds for it, of whatever session and principal, and nothing of another
-/// project's. It keeps no identity of that, so the same message is captured again behind it.
+/// project's. It keeps no identity of that, so the same message is captured again behind it. Nothing was published from what
+/// is held, so an erase that finds nothing else is done, though the claim consumer has yet to pass its commit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
     let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
@@ -1705,7 +1706,12 @@ async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
         offer(route, session).await;
         assert_eq!(held(&handler, route), ["m0"]);
     }
-    erase_the_project(&handler, &project).await;
+    let home = dir.path().join("data");
+    handler.memory_reviewer_home.set(home).unwrap();
+    let kernel = handler.kernel.kernel_store().unwrap();
+    crate::claim_sources::ClaimMaterializer::register(&kernel, now_ms()).unwrap();
+    let erased = erase_the_project(&handler, &project).await;
+    assert_eq!(erased["erase"], json!({ "state": "done", "joined": [] }));
     assert_eq!(
         [8, 9, 10].map(|route| held(&handler, route).len()),
         [0, 0, 1]
@@ -1718,12 +1724,13 @@ async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
     assert_eq!(queued(&dir), ["m0"]);
 }
 
-async fn erase_the_project(handler: &Handler, project: &Path) {
+async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
     let erase = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
         "intent": { "producer": "plugin", "operation_key": "made", "request_digest": "a".repeat(64), "actor": "user", "cause": "made" },
         "tokens": [], "operations": [{ "op": "erase_project", "operator_id": "made" }], "source_kind": "user" });
     let erased = tool_body(handler.dispatch_value(test_route(7), erase).await);
     assert_eq!(erased["state"]["kind"], "available", "{erased}");
+    erased
 }
 
 /// Whether a held fragment is in the queue behind the pass that shows its message, and behind a later one that leaves the
