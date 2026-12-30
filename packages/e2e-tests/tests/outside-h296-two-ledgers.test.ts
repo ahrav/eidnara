@@ -72,11 +72,21 @@ const SAYS_STATUS = process.env.H296_STATUS === "1";
 const MIX = ["restart", "away", "stall", "two-stalls", "refuse", "undo", "compact", "kill", "fork"];
 const MIX_RATE = Number(process.env.H296_MIX_RATE ?? 0.15);
 const SEED = Number(process.env.H296_SEED ?? 1);
+/** What a summary of the fixture's summarizer takes, as a model does; at once where unset. */
+const DAEMON_ENV: Record<string, string> = process.env.H296_SUMMARIZER_MS
+    ? { EIDNARA_FIXTURE_SUMMARIZER_LATENCY_MS: process.env.H296_SUMMARIZER_MS }
+    : {};
+/** A pause behind each turn, as a person takes one. */
+const TURN_GAP_MS = Number(process.env.H296_TURN_GAP_MS ?? 0);
 const MODEL_ID = "mock-sonnet";
 
 const EIDNARA = {
     execute_threshold_percentage: 65,
     history_summarizer: { model: "fixture/deterministic" },
+    // The repository's Pi runner writes 1 and its OpenCode runner leaves the default of 20; a run can set one for both.
+    ...(process.env.H296_PROTECTED_TAGS
+        ? { protected_tags: Number(process.env.H296_PROTECTED_TAGS) }
+        : {}),
 };
 
 type Step = { bash: string } | { reduce: true } | { text: string };
@@ -184,6 +194,7 @@ async function openCodeRig(scratch: string): Promise<Rig> {
     const h = await RustTestHarness.create({
         modelContextLimit: WINDOW,
         eidnaraConfig: EIDNARA,
+        daemonEnv: DAEMON_ENV,
         openCodeConfigExtra: {
             ...(plugins.length > 0 ? { plugin: plugins } : {}),
             ...(OWN_COMPACTION ? { compaction: { auto: true } } : {}),
@@ -375,6 +386,7 @@ async function piRig(
         dataDir,
         fixtureBin: await buildDirectHostFixture(),
         startTimeoutMs: 120_000,
+        daemonEnv: DAEMON_ENV,
     });
     await awaitStore(stack, env.workdir);
     const mock = new MockProvider();
@@ -912,6 +924,8 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                     await after().catch((error) =>
                         note("after-failed", String(error).slice(0, 400)),
                     );
+                // No pause ahead of a disturbed turn, so that a restart falls right behind the last request.
+                if (TURN_GAP_MS > 0 && !AT.includes(turn + 1)) await Bun.sleep(TURN_GAP_MS);
                 if (turn % 20 === 0)
                     console.log(
                         `h296 ${HARNESS} ${CASE}: turn ${turn}, ${rows.length} requests, ${rows.filter((row) => row.differences.length > 0).length} differ`,
