@@ -1,7 +1,9 @@
 //! What Find and Read serve of a memory whose stored rationale is the capture's own record: the words that were
-//! said, and nothing else the record holds. The rows of the first six tests are written by the daemon's capture, whose
-//! model the tests play over `memory.capture.next` and `memory.capture.submit`, as a harness does; the others are
-//! seeded.
+//! said, and nothing else the record holds, and the label of work that ended. The first six tests have the daemon's
+//! capture write rows, whose model they play over `memory.capture.next` and `memory.capture.submit`, as a harness does;
+//! the rows of the others are seeded. The second, the third and the fourth test assert labels on rows that capture wrote.
+//! The rows whose labels the fifth and the sixth assert, `mem_moved`, `mem_told` and `mem_survivor`, are written by
+//! [`supersede`] through the daemon's commit route, over rows of capture.
 
 use std::collections::BTreeMap;
 use std::path::Path;
