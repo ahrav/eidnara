@@ -471,8 +471,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const latest: Pick<LiveSessionState, "unlistedReader"> = deps.liveSessionState ?? {
         unlistedReader: undefined,
     };
-    const executeCapture: typeof readForMemory = async (work, signal) => {
-        const answer = await readForMemory(work, signal);
+    const executeCapture: typeof readForMemory = async (...asked) => {
+        const answer = await readForMemory(...asked);
         latest.unlistedReader = undefined;
         return answer;
     };

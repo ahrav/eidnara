@@ -298,7 +298,7 @@ impl SessionBinding {
             .read_by(self.principal.as_deref())
     }
 
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging. Its submits add no call to the project's `extraction` row of `model_usage`.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
@@ -30075,6 +30075,12 @@ mod tests {
         )
     }
 
+    /// How many extraction calls the daemon counts for `project`, `null` for none.
+    fn extraction_calls(handler: &Handler, project: &Path) -> Value {
+        let counted = json!(handler.model_usage.status(&capture_binding(project, "pi")));
+        counted["project"][0]["calls"].clone()
+    }
+
     /// A later session in the same queue can claim a batch as soon as the prior route is gone and
     /// the persisted retry deadline is due; the live lease and the retry deadline gate it separately.
     #[tokio::test]
@@ -30231,6 +30237,7 @@ mod tests {
             let mut answer = Box::pin(capture_submit(&handler, 9, "ses", &left));
             let early = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
             assert!(early.is_err(), "{case}: the answer waits, {early:?}");
+            assert_eq!(extraction_calls(&handler, &project), Value::Null, "{case}");
             let claimed = if is_dropped {
                 drop(claim);
                 release.send(()).unwrap();
@@ -30245,6 +30252,8 @@ mod tests {
             }
             let answered = answer.await;
             assert_eq!(answered["state"], answers, "{case}: {answered}");
+            let calls = extraction_calls(&handler, &project);
+            assert_eq!(calls.is_null(), answers == "stale", "{case}");
             if answers == "stale" {
                 let taken = claimed.expect("the claim got the batch");
                 let answered = capture_submit(&handler, 8, "later", &taken).await;
@@ -30252,6 +30261,7 @@ mod tests {
             }
             let status = store.memory_capture_status(&capture_key(&project)).unwrap();
             assert_eq!((status.pending, status.completed), (0, 1), "{case}");
+            assert_eq!(extraction_calls(&handler, &project), 1, "{case}");
         }
     }
 
@@ -30325,6 +30335,7 @@ mod tests {
             .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
             .unwrap();
         let reserved = || handler.native_capture.lock().unwrap().reserved_for_test();
+        let calls = || extraction_calls(&handler, &project);
 
         handler.unbind_route(test_route(9));
         let claimed = capture_next(&handler, 8, "later").await;
@@ -30360,6 +30371,7 @@ mod tests {
         assert_eq!(reserved(), 1);
         let twice = capture_submit(&handler, 10, "ses", &work).await;
         assert_eq!(twice["state"], "pending", "the lease is the same: {twice}");
+        assert_eq!(calls(), 1);
 
         release.send(()).unwrap();
         holder.join().unwrap();
@@ -30370,6 +30382,7 @@ mod tests {
         }
         let status = store.memory_capture_status(&capture_key(&project)).unwrap();
         assert_eq!((status.pending, status.completed), (0, 1));
+        assert_eq!(calls(), 1);
     }
 
     /// A harness that lost or closed its route with a batch in flight answers on a route that it opens

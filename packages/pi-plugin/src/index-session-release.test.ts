@@ -1838,6 +1838,57 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    // Rejects an extension that wraps the executor and keeps what it reports, which still compiles.
+    it("hands the daemon what Pi says an extraction took", async () => {
+        const submitted: unknown[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, body }) => {
+                if (method === "memory.capture") return { state: "accepted" };
+                if (method === "memory.capture.submit") {
+                    submitted.push(body);
+                    return { state: "processed" };
+                }
+                if (submitted.length > 0) return { state: "ready" };
+                return {
+                    state: "work",
+                    lease: "a".repeat(32),
+                    model: "openai/gpt-6",
+                    system: "Extract facts.",
+                    prompt: "A fact.",
+                    max_output_tokens: 8192,
+                    max_output_bytes: 131072,
+                    max_duration_ms: 90000,
+                };
+            },
+        );
+        const model = { provider: "openai", id: "gpt-6", api: "openai-responses" };
+        const modelRegistry = {
+            find: () => model,
+            getApiKeyAndHeaders: async () => ({ ok: true }),
+            streamSimple: () => ({
+                async *[Symbol.asyncIterator]() {
+                    yield { type: "text_delta", delta: "{}" };
+                },
+                result: async () => ({
+                    provider: "openai",
+                    model: "gpt-6",
+                    stopReason: "stop",
+                    usage: { input: 31, output: 17, cacheRead: 5, cacheWrite: 2 },
+                }),
+            }),
+        };
+        try {
+            const { agentEnd } = await agentEndHandler();
+            await agentEnd({}, { ...captureContext({}), modelRegistry });
+            await __test.settleMemoryCapture();
+            expect(submitted).toMatchObject([
+                { output: "{}", usage: { input: 31, output: 17, cache_read: 5, cache_write: 2 } },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     describe("the notice of a failed extraction", () => {
         const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
         const kept = globalThis as Record<symbol, unknown>;

@@ -208,7 +208,7 @@ describe("Pi /eidnara-status", () => {
             };
             const { height } = await openAt(200);
             // The rows of a session under no name, counted by hand: its name takes none that was not there.
-            expect(height).toBe(30);
+            expect(height).toBe(31);
             // A narrow terminal wraps the lines, so the same dialog has more of them there.
             const narrow = await openAt(200, 40);
             expect(narrow.height).toBeGreaterThan(height);
@@ -221,7 +221,7 @@ describe("Pi /eidnara-status", () => {
                 const low = await openAt(rows - 1, columns);
                 expect(low.opened).toBe(0);
                 expect(low.text).toStartWith("## Eidnara Status\n");
-                expect(low.text).toContain("### Model calls of Eidnara's daemon since ");
+                expect(low.text).toContain("### Model calls of Eidnara since its daemon started, ");
                 // The dialog that nobody saw asks the daemon no more.
                 expect(timers.mock.calls.length).toBeGreaterThan(before);
             }
@@ -651,9 +651,9 @@ describe("Pi /eidnara-status", () => {
             const says =
                 "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n";
             expect(entry?.text?.includes(says)).toBe(model_usage !== undefined);
-            expect(entry?.text?.includes("Model calls of Eidnara's daemon")).toBe(
-                model_usage !== undefined,
-            );
+            const heading = "### Model calls of Eidnara";
+            if (model_usage === undefined) expect(entry?.text).not.toContain(heading);
+            else expect(entry?.text).toContain(`${heading} since its daemon started, `);
         }
     });
 
