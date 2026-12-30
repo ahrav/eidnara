@@ -13,7 +13,8 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, Candidate, Capability,
     Coverage, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION,
     Malformed, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Scope, SourceReport, choose_version, decode_request,
+    ReadRequest, Refusal, Scope, SourceReport, Unsupported, UnsupportedReason, choose_version,
+    decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
@@ -109,6 +110,8 @@ pub enum Fault {
     BindsLowest,
     WrongPrincipal,
     WrongWorkspace,
+    /// A bound answer names a reason under `unsupported` that the contract does not define.
+    SendsAnUnknownReason,
     ServesClosed,
     /// No fault: a handle, each key and the served versions of a refusal at the most the contract allows.
     AtBounds,
@@ -639,7 +642,12 @@ impl Provider for Stub {
             version: version + u32::from(self.is(Fault::UnofferedVersion)),
             handle,
             capabilities: listed,
-            unsupported: Vec::new(),
+            unsupported: (self.is(Fault::SendsAnUnknownReason).then_some(Unsupported {
+                operation: Operation::Capture,
+                reason: UnsupportedReason::Unrecognized,
+            }))
+            .into_iter()
+            .collect(),
             scope: BindingScope {
                 workspace: pick(
                     self.is(Fault::WrongWorkspace),

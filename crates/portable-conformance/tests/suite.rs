@@ -3313,15 +3313,21 @@ fn a_case_stopped_ahead_of_its_first_step_stays_failed_and_one_stopped_at_a_stat
     assert!(!report.passed);
 }
 
-/// Rejects a suite that forgets the version of a Bind answer which a later check of its step refused: a wrong principal, or a
-/// refusal of the case that lists version 1 alone, ahead of the answer or behind it.
+/// Rejects a suite that forgets the version of a Bind answer which a later check of its step refused: a wrong principal, a
+/// word that the contract never sends, or a refusal of the case that lists version 1 alone, ahead of the answer or behind
+/// it. A version that the Bind did not offer is none of these.
 #[test]
 fn a_version_that_a_bind_was_bound_at_is_served_whatever_its_step_finds() {
-    let mut stub = faulty(Fault::WrongPrincipal);
-    stub.served = vec![1, 2];
-    stub.refuses_request = Some(1);
     let cases = [bind_alone("[2]"), bind_alone("[2]")];
-    assert_eq!(words(&mut stub, &cases), ["fail"; 2]);
+    for fault in [Fault::WrongPrincipal, Fault::SendsAnUnknownReason] {
+        let mut stub = faulty(fault);
+        stub.served = vec![1, 2];
+        stub.refuses_request = Some(1);
+        assert_eq!(words(&mut stub, &cases), ["fail"; 2], "{fault:?}");
+    }
+    let unoffered = [bind_alone("[1]"), bind_alone("[2]")];
+    let results = words(&mut faulty(Fault::UnofferedVersion), &unoffered);
+    assert_eq!(results, [json!("fail"), json!({"version": 2})]);
     let mut contradicted = bind_alone("[7]");
     if let Step::Bind(bind) = &mut contradicted.steps[1] {
         bind.gateway = "h".into();
@@ -3350,8 +3356,8 @@ fn a_version_that_a_bind_was_bound_at_is_served_whatever_its_step_finds() {
     }
 }
 
-/// Rejects a suite that takes the higher versions which a Bind offered as unserved from a bound answer whose handle or scope
-/// breaks the contract: the case, which needs version 2 behind that Bind, then hides the breach.
+/// Rejects a suite that takes the higher versions which a Bind offered as unserved from a bound answer whose words, handle or
+/// scope break the contract: the case, which needs version 2 behind that Bind, then hides the breach.
 #[test]
 fn a_bind_answer_that_breaks_the_contract_tells_of_no_version_it_passed_by() {
     let mut needs_2 = bind_alone("[1, 2]");
@@ -3368,6 +3374,7 @@ fn a_bind_answer_that_breaks_the_contract_tells_of_no_version_it_passed_by() {
         (Fault::LongHandle, "HANDLE_BYTES"),
         (Fault::IssuesNoBinding, "where no Bind bound"),
         (Fault::ReusesHandle, "an earlier Bind of the run"),
+        (Fault::SendsAnUnknownReason, "never sends"),
     ] {
         let report = run(&mut faulty(fault), &run_of, HOST_REVISION);
         let result = &report.cases[1].result;
@@ -3439,7 +3446,8 @@ fn a_failed_case_stays_failed_where_the_build_serves_its_version_or_no_answer_to
     assert_eq!(json!(report.not_served), json!([entry]));
     assert!(report.passed, "one case passes and none fails: {report:?}");
     // Of the versions 2 and 3 that the second of these needs one of, the first tells of 2 alone.
-    let told_of_2 = [offers_both.clone(), bind_alone("[2, 3]"), bind_alone("[2]")];
+    let end_denied = version_2_case("end-denied");
+    let told_of_2 = [offers_both.clone(), bind_alone("[2, 3]"), end_denied];
     assert_eq!(
         words(&mut faulty(Fault::BindsAtVersion1), &told_of_2),
         [json!("pass"), json!("fail"), json!({"version": 2})]

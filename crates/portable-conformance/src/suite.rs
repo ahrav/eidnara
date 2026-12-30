@@ -75,7 +75,7 @@ pub struct Report {
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
     /// where it states a caution or hides a memory, `write` or `capture` on `memory` where a binding allows one and Read on
     /// `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
-    /// lack others, and `listed_but_not_served` weighs each. A case that failed is listed with a version where the run's
+    /// lack others, and `listed_but_not_served` weighs each. A case that failed at a step is listed with a version where the run's
     /// answers show that the build serves none of the versions of which the case needs one, also where it serves another
     /// that the case needs.
     pub not_served: Vec<NotServed>,
@@ -249,9 +249,9 @@ struct Run<'p> {
     /// For each case that was not served, by its number in the run, every capability its Bind answer lacked, with its
     /// version, and none where the case lacks a version.
     lacking: BTreeMap<usize, Vec<(u32, Needed)>>,
-    /// The versions that a Bind was bound at, also where a later check of its step refused the answer, or a refusal listed, and
-    /// version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it. The build serves them, whatever
-    /// another answer told.
+    /// The versions that a Bind was bound at, of those it offered and also where a later check of its step refused the answer,
+    /// or that a refusal listed, and version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it. The
+    /// build serves them, whatever another answer told.
     shown: BTreeSet<u32>,
     /// The versions above the bound one that the same Bind offered beside it, which the build then does not serve.
     passed_by: BTreeSet<u32>,
@@ -650,7 +650,8 @@ impl Run<'_> {
 
 impl Run<'_> {
     /// Keeps what the answer to a Bind that came to the choice of the version tells of those served, whatever the case
-    /// expects of it. A bound answer tells of the higher ones only where its handle and its scope are what the contract asks.
+    /// expects of it. A bound answer tells of the higher ones only where its words, its handle and its scope pass the
+    /// checks that [`Run::bind`] makes of them behind this one.
     fn hear(&mut self, sent: &BindRequest, body: &BindBody) {
         match body {
             BindBody::Bound {
@@ -660,7 +661,8 @@ impl Run<'_> {
                 ..
             } if sent.versions.contains(version) => {
                 self.shown.insert(*version);
-                let is_whole = (HANDLE_BYTES.0..=HANDLE_BYTES.1).contains(&handle.len())
+                let is_whole = encodes(body).is_ok()
+                    && (HANDLE_BYTES.0..=HANDLE_BYTES.1).contains(&handle.len())
                     && handle != NO_BINDING
                     && !self.issued_handles.contains(handle)
                     && (&scope.workspace, &scope.principal) == (&sent.workspace, &sent.principal);
@@ -709,10 +711,10 @@ impl Run<'_> {
         let answer = self.provider.bind(&bind.gateway, &sent).map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
-        encodes(&answer.body)?;
         if !malformed && !state.grants.contains_key(&bind.gateway) {
             self.hear(&sent.request, &answer.body);
         }
+        encodes(&answer.body)?;
         let request = sent.request;
         match (&bind.expect, answer.body) {
             (
