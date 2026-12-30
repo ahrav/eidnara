@@ -335,7 +335,7 @@ async fn a_quiesced_seed_reopens_without_its_wal_and_stages_exactly_its_verified
         matches!(refused, Err(SeedRefusal::Staging(_))),
         "{refused:?}"
     );
-    assert!(stale.is_file());
+    assert_eq!(fs::read(&stale).unwrap(), b"stale");
     let staged = stage(&seed, &store, &tx, dir.path(), &BTreeSet::new()).unwrap();
     assert_eq!(staged.digest, predicted);
     assert!(

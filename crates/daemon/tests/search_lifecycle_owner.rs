@@ -8401,11 +8401,16 @@ fn a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it()
     let rest: Vec<String> = lines.collect();
     assert!(child.wait().unwrap().success(), "{reports:#?} {rest:#?}");
     let line = format!(
-        " search rebuild: a leftover staging directory could not be removed and is left; an erase can answer pending \
+        "search rebuild: a leftover staging directory could not be removed and is left; an erase can answer pending \
          until it is gone ({TEMP})"
     );
-    let named = reports.iter().filter(|report| report.ends_with(&line));
-    assert_eq!(named.count(), 2, "{reports:#?}");
+    // Behind the time at the head of each line.
+    let is_the_line = |report: &&String| report.split_once(' ').is_some_and(|it| it.1 == line);
+    assert_eq!(
+        reports.iter().filter(is_the_line).count(),
+        2,
+        "{reports:#?}"
+    );
     let leftover = |report: &&String| report.contains("leftover");
     assert_eq!(reports.iter().filter(leftover).count(), 2, "{reports:#?}");
 }
@@ -8535,8 +8540,14 @@ async fn a_disable_sweeps_behind_its_look_at_the_budget_and_outside_the_receipts
             _ => {}
         };
         let ended = owner.disable(&budget, &mut note).await;
-        let expired = matches!(ended, Err(BuildError::Expired));
-        assert_eq!(expired, cancelled, "{ended:?}");
+        let expected = match cancelled {
+            true => matches!(ended, Err(BuildError::Expired)),
+            // Its own consumer trails the commit that released the replaced family's.
+            false => {
+                matches!(&ended, Err(BuildError::Kernel(error)) if *error == kernel::KernelError::ConsumerPending)
+            }
+        };
+        assert!(expected, "cancelled: {cancelled}, {ended:?}");
         assert_eq!(behind_the_receipt, (!cancelled).then_some(true));
         assert_eq!(temp.exists(), cancelled);
         owner.shutdown().await.unwrap();

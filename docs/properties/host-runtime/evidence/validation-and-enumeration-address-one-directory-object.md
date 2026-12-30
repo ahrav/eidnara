@@ -19,15 +19,15 @@ the digest pathname while the manifest-listed files were verified through the
 retained descriptor, so a replacement holding only the expected names satisfied
 the walk while the returned `ValidatedGeneration` still pinned the original
 directory and its unlisted content. The fix is `walk_generation_tree(dir, ...)`
-at `crates/host-runtime/src/generation.rs:1084`, with the reasoning recorded at
-`:330` and `:582`. In `0827dbc8` `prune` enumerated with
+at `crates/host-runtime/src/generation.rs:1238`, with the reasoning recorded at
+`:623`. In `0827dbc8` `prune` enumerated with
 `std::fs::read_dir(self.root.join(GENERATIONS_DIR_NAME))` while every
 `remove_tree` below it acted on `generations_fd`, so a replacement directory at
 that name, populated with chosen names, could drive deletions inside the pinned
-store. The fix is `read_dir_names_partitioned(&self.generations_fd)` at `:1649`,
-reasoning at `:1646-1647`. `read_dir_names_partitioned` (`store_fs.rs:278`) and
-`read_dir_entries` (`:255-267`) enumerate the open directory
-description through `Dir::read_from` (`:257`), which is what makes the listing
+store. The fix is `read_dir_names_partitioned(&self.generations_fd)` at `:1964`,
+reasoning at `:1961-1962`. `read_dir_names_partitioned` (`store_fs.rs:371`) and
+`read_dir_entries` (`:348-358`) enumerate the open directory
+description through `Dir::read_from` (`:350`), which is what makes the listing
 unredirectable.
 
 ## The sweep
@@ -45,10 +45,10 @@ under a before/after identity check (`:2196`, `:2222`).
 The class does survive, in two weaker forms.
 
 First, at the `ValidatedGeneration::descriptor_root_path()` boundary. That
-accessor (`:589`) is
-the deliberate escape hatch, documented at `:580-586` as requiring every consumer
+accessor (`generation.rs:630`) is
+the deliberate escape hatch, documented at `:621-629` as requiring every consumer
 to perform its own validation. One consumer honours the descriptor:
-`generation_launcher` (`crates/daemon/src/bin/eidnara-host.rs:964-980`) uses
+`generation_launcher` (`crates/daemon/src/bin/eidnara-host.rs:2580-2604`) uses
 `open_verified_file`. The other does not:
 `crates/daemon/src/bin/eidnara_host/serve.rs:509` and `:529` hand
 `generation.path().join(BUNDLE_DIR)` and `generation.path().join(ORT_LIBRARY)`
@@ -68,17 +68,18 @@ sites. In `prune`, a name comes from the pinned listing (`generation.rs:1964`),
 (`:2019`, then `store_fs.rs:239`): the classification descriptor and the
 removal descriptor are distinct opens. `discard_unselected` validates the
 directory of the digest (`generation.rs:1875`), then renames what stands under
-the digest's name (`:1884`). In `promote_temp`, `validate_full_start(digest)` at
-`:1570` and again at `:1609` each open the digest name fresh (`:1087`), and both
-generations are discarded. In `walk_generation_tree`, `statat` decides an entry's
-type (`generation.rs:2353`) and `open_child_dir` then opens it (`:2368`), while
-the `S_IFREG` arm (`:2372-2373`) records a name from `statat` alone even though
-the hash check opened that file separately at `:1222`.
+the digest's name (`:1884`). In `promote_temp`, `valid_occupant` at `:1577` and,
+behind the exchange, `validate_full_start` at `:1609` each open the digest name
+fresh (`:1087`), and both generations are discarded. In `walk_generation_tree`,
+`statat` decides an entry's type (`generation.rs:2353`) and `open_child_dir` then
+opens it (`:2368`), while the `S_IFREG` arm (`:2372-2373`) records a name from
+`statat` alone even though the hash check opened that file separately at
+`:1222`.
 
 These are not the fixed shape: the parent is identical in each, so nothing at the
 `generations` name can redirect them, and `open_child_dir` re-applies the
-owner-only predicate on every open (`generation.rs:2269-2276`). What they share with the class
-is exactly what the property statement names - the read, walk, or removal does not
+owner-only predicate on every open (`generation.rs:2269-2276`). What they share
+with the class is exactly what the property statement names - the read, walk, or removal does not
 go through a descriptor the operation pinned for that entry. One limit is
 structural: `remove_tree`'s final `unlinkat(parent, name, AtFlags::REMOVEDIR)`
 (`store_fs.rs:250`) has no fd-based equivalent, so a fully descriptor-relative
@@ -121,16 +122,16 @@ prevents a fourth instance appearing at the `path()` boundary.
   `renameat`, `renameat_with`, `Dir::read_from`), production code only;
   `git show a9489c35` and `git show 0827dbc8` for both diffs; all consumers of
   `ValidatedGeneration::path()` and `open_verified_file`
-  (`eidnara-host.rs:964-980`, `serve.rs:492-533`).
+  (`eidnara-host.rs:2580-2604`, `serve.rs:492-533`).
 - Findings: as above. Zero remaining instances of the directory-level shape
   inside `generation.rs`; two pathname handoffs of store objects at
-  `serve.rs:509` and `:529`; three entry-level double resolutions under an
+  `serve.rs:509` and `:529`; four entry-level double resolutions under an
   identical pinned parent.
 - Missing evidence: whether `load_bundle` and the ORT loader actually verify the
   forwarded hashes against the bytes they read. `crates/host-runtime/src/local_embeddings/`
   is outside this catalog's scope, so the `serve.rs` mitigation is asserted by
   its comment rather than verified here. Also unestablished: whether any of the
-  three entry-level resolutions is reachable by a writer that is not excluded by
+  four entry-level resolutions is reachable by a writer that is not excluded by
   `transaction.lock`.
 - Conclusion: the sweep is done for `generation.rs` and answers the question
   there - no third instance. It does not close the property, because the class

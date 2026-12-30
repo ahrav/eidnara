@@ -1885,8 +1885,8 @@ impl GenerationStore {
                 Some(validated)
             }
         };
-        report_left_temps(&self.remove_staging_temps(transaction)?);
-        self.verify_named_identity()
+        self.remove_staging_temps(transaction)
+            .map(|left| report_left_temps(&left))
     }
 
     /// Renames the entry `digest` to a fresh staging-temp name, syncs the rename, and answers that name. `prune` removes it, and `discard_unselected` leaves it to its sweep. The digest's name leaves in this one step, so a process that ends inside the removal leaves a temp and no part of a generation under a digest. The caller holds the directory's exclusive lock, which stays with the renamed directory while the caller holds it.
@@ -3374,8 +3374,9 @@ mod tests {
     /// A removal that ends behind its rename, with none to all of the generation's files gone, leaves a temp and nothing
     /// under the digest, and the same removal sent again leaves neither; so does one that is not cut. The renamed directory
     /// still refuses a reader's lock, and does so until an uncut discard has removed it. It rejects a removal under the
-    /// digest's own name, a replay that finds the digest gone and leaves the temp for the next stager, a removal without the
-    /// lock on the directory, and a prune that leaves the start check of a digest that no later pass meets.
+    /// digest's own name, a replay that finds the digest gone and leaves the temp for the next stager, a discard without the
+    /// lock on the directory, a prune that renames without it, and a prune that leaves the start check of a digest that no
+    /// later pass meets.
     #[test]
     fn a_removal_cut_behind_its_rename_ends_when_it_is_sent_again() {
         let files = ["bin/eidnara-host", "notices.txt", GENERATION_MANIFEST_NAME];
