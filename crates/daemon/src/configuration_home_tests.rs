@@ -92,11 +92,19 @@ async fn print_what_each_reader_reads() {
         review.map(|review| &review.model_ref)
     );
     let memory_by_root = worker.switched.memory_by_root.as_ref().unwrap();
-    let reads = memory_by_root(&project);
+    let bound = kernel_routes::ProjectBinding::new(&project);
+    let root = crate::memory_reviewer::worker::RootScope {
+        project_root: project.clone(),
+        project_digest: bound.digest().to_owned(),
+        scope_id: bound.scope_id(),
+        bound: true,
+    };
+    std::fs::write(project.join("a-file"), "").unwrap();
+    let reads = memory_by_root(&root);
     std::fs::create_dir(project.join(".eidnara")).unwrap();
     let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
     std::fs::write(project.join(".eidnara/eidnara.jsonc"), no).unwrap();
-    let behind_it = memory_by_root(&project);
+    let behind_it = memory_by_root(&root);
     let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses-behind");
     let bound = handler.bind(test_route(8), identity).await;
     assert!(matches!(bound, BindOutcome::Accept));

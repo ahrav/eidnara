@@ -160,6 +160,7 @@ impl Rig {
         let state = Arc::new(ProducerState::default());
         let (handler, store, dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), config.clone()).await;
+        std::fs::write(project.join("a-file"), "").unwrap();
         for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
             handler.bind_route(
                 test_route(channel),
@@ -741,6 +742,15 @@ fn new_worker(
 
 /// A worker that goes by files on disk, as the daemon's does: it lists the projects by the user's own file, under a home of the rig's, and asks each root's own configuration. That file turns the review on, with `switch` as the further keys of its block.
 fn by_the_files(rig: &Rig, switch: &str) -> Arc<Worker> {
+    by_the_files_with(rig, switch, || {})
+}
+
+/// [`by_the_files`], with `behind_a_load` run each time that a root's configuration has loaded.
+fn by_the_files_with(
+    rig: &Rig,
+    switch: &str,
+    behind_a_load: impl Fn() + Send + Sync + 'static,
+) -> Arc<Worker> {
     use crate::config::ConfigCache;
     let home = rig._dir.path().join("home");
     std::fs::create_dir_all(home.join("eidnara")).unwrap();
@@ -768,7 +778,9 @@ fn by_the_files(rig: &Rig, switch: &str) -> Arc<Worker> {
         move |held, _, _| held.user_tier(Some(home.as_os_str()), None),
     ));
     by_files.switched.memory_by_root = Some(memory_by_root(move |root: &Path| {
-        ConfigCache::effective_for_project(&cache, &*read, root)
+        let config = ConfigCache::effective_for_project(&cache, &*read, root);
+        behind_a_load();
+        config
     }));
     worker
 }
@@ -3661,6 +3673,11 @@ async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refus
         );
         (rig.handler).bind_session(test_route(channel), identity, Some(found), loaded);
     };
+    let behind_a_no = |names: &DaemonConfig| {
+        let mut names = names.clone();
+        names.memory_reviewer.enabled = false;
+        names
+    };
     let reviewed_under = |names: &DaemonConfig| {
         let projects = module_projects(&rig.store, &rig.handler.bindings, Some(names));
         let review = projects.into_iter().find_map(|project| project.review)?;
@@ -3706,7 +3723,24 @@ async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refus
         assert_eq!(reviewed_under(openai), None, "{case}, one session");
         open(THIRD, "s3", anthropic, own, "not_moved");
         assert_eq!(reviewed_under(openai), Some(THIRD), "{case}, one session");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s1", &behind_a_no(anthropic), found, stated);
+        close(SECOND);
+        assert_eq!(reviewed_under(openai), None, "{case}, behind a no");
     }
+    let differs = &RouteDifferences {
+        credentials: [("anthropic", CredentialDifference::Differs)].into(),
+        ..RouteDifferences::default()
+    };
+    clear();
+    open(FIRST, "s1", &behind_a_no(anthropic), own, "not_moved");
+    open(SECOND, "s2", anthropic, own, "not_moved");
+    open(THIRD, "s2", anthropic, differs, "not_moved");
+    for channel in [FIRST, SECOND, THIRD] {
+        close(channel);
+    }
+    assert_eq!(reviewed_under(anthropic), Some(FIRST));
 
     clear();
     open(FIRST, "s1", openai, unstated, "");
@@ -3723,6 +3757,7 @@ async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refus
     on.memory_reviewer.stage1_model = None;
     let off = &mut on.clone();
     off.memory_reviewer.enabled = false;
+    off.memory_reviewer.by_user = false;
     clear();
     open(FIRST, "s1", off, own, "");
     assert_eq!(reviewed_under(on), None);
@@ -3732,14 +3767,22 @@ async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refus
     open(SECOND, "s1", on, own, "");
     assert_eq!(reviewed_under(on), Some(SECOND));
 
-    let other = &of("openai/other");
+    let beside = &mut of("anthropic/reviews");
+    beside.model_chain = vec!["anthropic/chain".to_string()];
     clear();
-    open(FIRST, "s1", openai, own, "not_moved");
-    assert_eq!(reviewed_under(openai), Some(FIRST));
-    assert_eq!(reviewed_under(other), None);
-    close(FIRST);
-    assert_eq!(reviewed_under(openai), Some(FIRST), "kept behind its close");
-    assert_eq!(reviewed_under(other), None);
+    open(FIRST, "s1", &behind_a_no(beside), own, "");
+    assert_eq!(reviewed_under(beside), Some(FIRST), "a no takes no name");
+
+    let other = &of("openai/other");
+    for bound in [openai, &behind_a_no(openai)] {
+        clear();
+        open(FIRST, "s1", bound, own, "not_moved");
+        assert_eq!(reviewed_under(openai), Some(FIRST));
+        assert_eq!(reviewed_under(other), None);
+        close(FIRST);
+        assert_eq!(reviewed_under(openai), Some(FIRST), "kept behind its close");
+        assert_eq!(reviewed_under(other), None);
+    }
     open(SECOND, "s1", other, own, "not_moved");
     assert_eq!(reviewed_under(other), Some(SECOND));
 }
@@ -6585,7 +6628,7 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
 }
 
 /// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
-/// memories wait until it is there again.
+/// memories wait until it is there again. An empty directory in its place is the mount point of such a disk.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_memory_is_reviewed_while_the_directory_of_its_project_is_away() {
     let rig = Rig::open(ReviewApply::Propose).await;
@@ -6596,6 +6639,9 @@ async fn no_memory_is_reviewed_while_the_directory_of_its_project_is_away() {
     let away = rig.project.with_extension("away");
     std::fs::rename(&rig.project, &away).unwrap();
     assert_eq!(rig.drain().await, 0);
+    assert!(rig.attempts().is_empty());
+    std::fs::create_dir(&rig.project).unwrap();
+    assert_eq!(rig.drain().await, 0, "an empty mount point");
     assert!(rig.attempts().is_empty());
     std::fs::rename(&away, &rig.project).unwrap();
     assert_eq!(rig.drain().await, 1, "the review that waited");
@@ -6608,14 +6654,126 @@ async fn no_session_is_reviewed_while_the_directory_of_its_project_is_away() {
     let later = "Branches are cut on Tuesdays from now on.";
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
     rig.settle_capture().await;
+    let worker = by_the_files(&rig, r#""review": "session""#);
+    write_project_file(&rig.project, REVIEW_OFF);
     rig.answers(&[NO_CHANGES]);
     let away = rig.project.with_extension("away");
     std::fs::rename(&rig.project, &away).unwrap();
-    rig.drain().await;
+    worker.drain(&CancellationToken::new()).await;
     assert_eq!(detection_attempts(&rig).len(), 1);
+    std::fs::create_dir(&rig.project).unwrap();
+    worker.drain(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 1, "an empty mount point");
     std::fs::rename(&away, &rig.project).unwrap();
-    rig.drain().await;
+    worker.drain(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 1, "the no is there again");
+    write_project_file(&rig.project, "{}");
+    worker.drain(&CancellationToken::new()).await;
     assert_eq!(detection_attempts(&rig).len(), 2, "the session that waited");
+}
+
+/// The path that a session was opened by can lead to another project later. That project's file speaks for its own memories and not for those of the one that the session bound, which said no. For itself that project is asked as any other. A path that turns between the comparison and the load, in either direction, lends no yes either.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_by_the_file_of_another_project_at_its_path() {
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    let worker = by_the_files(&rig, r#""review": "memory", "apply": "propose""#);
+    write_project_file(&rig.project, REVIEW_OFF);
+    let named = |name: &str| rig.project.with_extension(name);
+    let (moved, other, link, next) = (named("moved"), named("other"), named("link"), named("next"));
+    std::fs::rename(&rig.project, &moved).unwrap();
+    write_project_file(&other, "{}");
+    std::os::unix::fs::symlink(&other, &rig.project).unwrap();
+    assert_eq!(worker.drain(&CancellationToken::new()).await, 0);
+    assert!(rig.attempts().is_empty());
+
+    let scope = |at: &Path, bound: &Path| {
+        let bound = kernel_routes::ProjectBinding::new(bound);
+        crate::memory_reviewer::worker::RootScope {
+            project_root: at.to_owned(),
+            project_digest: bound.digest().to_owned(),
+            scope_id: bound.scope_id(),
+            bound: true,
+        }
+    };
+    let asks = worker.switched.memory_by_root.as_ref().unwrap();
+    let of_the_other = asks(&scope(&rig.project, &other));
+    assert_eq!(of_the_other, ReviewReads::Memories);
+    for (first, then) in [(&moved, &other), (&other, &moved)] {
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(first, &link).unwrap();
+        std::os::unix::fs::symlink(then, &next).unwrap();
+        let (next, turned) = (next.clone(), link.clone());
+        let asks = memory_by_root(move |root: &Path| {
+            let _ = std::fs::rename(&next, &turned);
+            let text = std::fs::read_to_string(root.join(".eidnara/eidnara.jsonc")).unwrap();
+            let mut config = switch_config(ReviewApply::Propose);
+            config.memory_reviewer.enabled = text != REVIEW_OFF;
+            Arc::new(config)
+        });
+        let read = asks(&scope(&link, &moved));
+        assert_eq!(read, ReviewReads::Nothing, "{first:?} and then {then:?}");
+        assert_eq!(std::fs::read_link(&link).unwrap(), *then);
+    }
+
+    std::fs::remove_file(&rig.project).unwrap();
+    std::fs::rename(&moved, &rig.project).unwrap();
+    write_project_file(&rig.project, "{}");
+    let settled = worker.drain(&CancellationToken::new()).await;
+    assert_eq!(settled, 1, "the review that waited");
+}
+
+/// A save can have the project's file aside when the worker looks. The no holds for that instant, and a file that stays away is a project without one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projects_no_holds_while_a_save_has_its_file_aside() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    rig.answers(&[NO_CHANGES]);
+    let is_saving = Arc::new(AtomicBool::new(false));
+    let (root, saves) = (rig.project.clone(), Arc::clone(&is_saving));
+    let worker = by_the_files_with(&rig, r#""review": "session""#, move || {
+        if saves.swap(false, SeqCst) {
+            write_project_file(&root, REVIEW_OFF);
+        }
+    });
+    write_project_file(&rig.project, REVIEW_OFF);
+    worker.drain(&CancellationToken::new()).await;
+    let file = rig.project.join(".eidnara/eidnara.jsonc");
+    std::fs::remove_file(&file).unwrap();
+    is_saving.store(true, SeqCst);
+    worker.drain(&CancellationToken::new()).await;
+    assert!(file.exists(), "the save ended behind the first load");
+    assert_eq!(detection_attempts(&rig).len(), 1);
+    std::fs::remove_file(&file).unwrap();
+    worker.drain(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 2, "the file is gone");
+}
+
+/// A held `eidnara.jsonc` that had memory off stands in for its missing file for an instant and says nothing of the review. The `eidnara.json` beside it says no, or cannot be read, and nothing is sent by the held one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_no_beside_a_removed_file_that_had_memory_off_counts_at_once() {
+    for beside in [REVIEW_OFF, "{"] {
+        let rig = Rig::open_with(detection_config()).await;
+        let worker = by_the_files(&rig, r#""review": "session""#);
+        write_project_file(&rig.project, r#"{ "memory": { "enabled": false } }"#);
+        worker.pass(&CancellationToken::new()).await;
+        rig.state_rules(&[THURSDAY]).await;
+        rig.answers(&[NO_CHANGES]);
+        let dir = rig.project.join(".eidnara");
+        std::fs::write(dir.join("eidnara.json"), beside).unwrap();
+        std::fs::remove_file(dir.join("eidnara.jsonc")).unwrap();
+        worker.drain(&CancellationToken::new()).await;
+        assert!(detection_attempts(&rig).is_empty(), "{beside}");
+        std::fs::write(dir.join("eidnara.json"), "{}").unwrap();
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "{beside}");
+    }
 }
 
 /// Where the store does not say since when capture is on, the review sends nothing and does not take the session for read, so its correction counts once the store answers.
@@ -8158,6 +8316,7 @@ async fn two_projects(stated_at_ms: u64) -> (Rig, PathBuf) {
     let rig = Rig::open_with(detection_config()).await;
     let second = rig._dir.path().join("second-project");
     std::fs::create_dir_all(&second).unwrap();
+    std::fs::write(second.join("a-file"), "").unwrap();
     rig.handler.bind_route(
         test_route(FOURTH),
         SessionBinding {

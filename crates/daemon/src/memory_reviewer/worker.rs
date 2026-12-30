@@ -194,36 +194,47 @@ impl SwitchedReview {
     }
 
     /// Whether the stored memories of `root` may be reviewed now. It can wait for the user's file and for the root's.
-    fn reviews_memories_of(&self, root: &Path) -> bool {
+    fn reviews_memories_of(&self, root: &RootScope) -> bool {
         self.review_reads.word() == ReviewReads::Memories
             && (self.memory_by_root.as_ref()).is_some_and(|of| of(root) == ReviewReads::Memories)
     }
 
     /// Whether the sessions of `root` may be reviewed now, by the files that decide for it, which it can wait for. The review asks the user's own file by itself, and nobody asks here whether memory is on.
-    fn reviews_sessions_of(&self, root: &Path) -> bool {
+    fn reviews_sessions_of(&self, root: &RootScope) -> bool {
         (self.memory_by_root.as_ref()).is_some_and(|of| of(root) == ReviewReads::Sessions)
     }
 }
 
 /// The review that a root has. A root whose configuration is refused has none: a file that nobody can read can hold a no.
-pub(crate) type MemoryByRoot = Arc<dyn Fn(&Path) -> ReviewReads + Send + Sync>;
+pub(crate) type MemoryByRoot = Arc<dyn Fn(&RootScope) -> ReviewReads + Send + Sync>;
 
 /// Asks `load`, a root's configuration by the user's file, the project's and the one at the root of its checkout. A
-/// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes. A file
+/// directory that is away can hold a no that nobody reads, as on a disk that is not mounted, so it is no yes, and an
+/// empty one is as its mount point. Another project can stand at the path by now, whose files say nothing of the one that
+/// the route pinned. A save can have a file aside for an instant, so such a load is done again, as a route's open does. A file
 /// system can hold a load for good, so each root has one at a time as the user's file has one look
 /// ([`UserConsent::of_user_tier`]), and one that does not answer is no yes.
 pub(crate) fn memory_by_root(
     load: impl Fn(&Path) -> Arc<crate::config::DaemonConfig> + Send + Sync + 'static,
 ) -> MemoryByRoot {
     let load = Arc::new(load);
-    let roots = Mutex::new(BTreeMap::<PathBuf, UserConsent<ReviewReads>>::new());
-    Arc::new(move |root: &Path| {
+    let roots = Mutex::new(BTreeMap::<(PathBuf, String), UserConsent<ReviewReads>>::new());
+    Arc::new(move |root: &RootScope| {
         let is_on = {
             let mut roots = (roots.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-            let of_root = roots.entry(root.to_path_buf()).or_insert_with(|| {
-                let (load, root) = (Arc::clone(&load), root.to_path_buf());
+            let key = (root.project_root.clone(), root.project_digest.clone());
+            let of_root = roots.entry(key.clone()).or_insert_with(|| {
+                let (load, (root, pinned)) = (Arc::clone(&load), key);
                 let asks = move |_: &mut (), _: Option<&_>, _: Option<&_>| {
-                    let (config, found) = (load(&root), root.is_dir());
+                    let found = ProjectBinding::new(&root);
+                    let at = found.root();
+                    let mut config = load(at);
+                    if config.opt_out_missing {
+                        std::thread::sleep(crate::config::REMOVAL_WAIT);
+                        config = load(at);
+                    }
+                    let is_empty = std::fs::read_dir(at).is_ok_and(|mut of| of.next().is_none());
+                    let found = found.digest() == pinned && at.is_dir() && !is_empty;
                     let reads = config.review_reads();
                     let on = found && (config.memory_enabled || reads == ReviewReads::Sessions);
                     if on { reads } else { ReviewReads::Nothing }
@@ -840,7 +851,7 @@ impl Worker {
             if switch.review == crate::config::ReviewScope::Session
                 && switch.apply != ReviewApply::Propose
             {
-                let is_on = || self.switched.reviews_sessions_of(&root.project_root);
+                let is_on = || self.switched.reviews_sessions_of(&root);
                 if !tokio::task::block_in_place(is_on) {
                     continue;
                 }
@@ -894,7 +905,7 @@ impl Worker {
             }
             // Asked ahead of each review and not of each of its requests, so the one under way goes on behind a no. What is
             // stored stays as it is, and its reviews wait.
-            let is_on = || self.switched.reviews_memories_of(&root.project_root);
+            let is_on = || self.switched.reviews_memories_of(&root);
             if !tokio::task::block_in_place(is_on) {
                 continue;
             }

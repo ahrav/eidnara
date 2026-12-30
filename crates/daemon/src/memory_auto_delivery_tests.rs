@@ -22620,6 +22620,7 @@ async fn a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none() {
         contradiction_candidates_enabled: true,
         memory_reviewer: crate::config::MemoryReviewerConfig {
             enabled: true,
+            by_user: true,
             ..Default::default()
         },
         ..capture_config()

@@ -56,7 +56,7 @@ have. The worker reads it from the user tier at every pass (`ConfigCache::user_t
 with five settings (the four below and `memory_reviewer.review`), so a change to any of them takes effect at the next
 pass (for a model that the configuration of the session's bind did not name beside another one of its provider, at the next
 pass behind a call of that session, and for a root that closed, behind a new session of it; a newly named classifier decides once a session that bound after the change asks for work, as "Stage 1 by a typed
-classifier" says), also for a root that closed with the switch on (a root that closed with the switch off is listed
+classifier" says), also for a root that closed with the switch on (a root that closed with the user's own switch off is listed
 again at its next bind). Ahead of each review it also asks the root's own configuration as it stands, so a project's `false` holds for open sessions as for new ones. Where the user's file does not load within two seconds, the pass lists no root, reviews
 nothing and logs `daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s`; the next
 pass asks again, and a change takes effect at the first one that has an answer. A switch that is turned off counts in
