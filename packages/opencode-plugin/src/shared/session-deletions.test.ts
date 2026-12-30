@@ -330,10 +330,15 @@ describe("deletions the daemon has not confirmed", () => {
         expect(storeOf(defaultFile(home))).toBe("managed-default");
     });
 
-    it("goes to one store by each name that leads to its file, and to no other file's", async () => {
+    it.each([
+        ["stands", true],
+        ["is gone with its daemon", false],
+    ])("goes to one store by each name that leads to its file, where that %s", async (_state, stands) => {
         const run = join(project, "data", "eidnara", "run");
         mkdirSync(run, { recursive: true });
-        for (const file of ["connection.json", "other.json"]) writeFileSync(join(run, file), "");
+        if (stands)
+            for (const file of ["connection.json", "other.json"])
+                writeFileSync(join(run, file), "");
         for (const link of ["one", "two"]) symlinkSync(run, join(project, link));
         const [one, two] = ["one", "two"].map((link) =>
             storeOf(join(project, link, "connection.json")),

@@ -8,6 +8,7 @@ import {
     readdirSync,
     readFileSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5131,6 +5132,35 @@ describe("eidnara hook", () => {
                 await hook.event({ event: { type: "session.created", properties: { info } } });
                 await hook.event({ event: { type: "session.deleted", properties: { info } } });
                 expect(stores().sort()).toEqual(["/a.json", store]);
+            });
+
+            it("sends a deletion ahead of the drain that was noted by another name of its connection file, which is gone", async () => {
+                const { hook, fake, created, claims } = openingHook({ store: "managed-default" });
+                const home = process.env.XDG_DATA_HOME as string;
+                mkdirSync(join(home, "eidnara/run"), { recursive: true });
+                symlinkSync(home, join(home, "link"));
+                const refuse = async () => {
+                    throw new Error("storage_unavailable");
+                };
+                const store = join(home, "link/eidnara/run/connection.json");
+                const deletion = { deleteSession: refuse, store };
+                await expect(deleteDaemonSession(deletion, "ses-gone", "/project")).rejects.toThrow(
+                    "storage_unavailable",
+                );
+                fake.deleteSession.mockImplementation(refuse);
+                await created();
+                await Bun.sleep(0);
+                expect(fake.deleteSession.mock.calls).toEqual([["ses-gone", "/project"]]);
+                expect(await claims()).toHaveLength(0);
+                const ahead: string[] = [];
+                fake.deleteSession.mockImplementation(async () => {
+                    ahead.push(...fake.calls.map(({ method }) => method));
+                });
+                hook.drainForOpening(SESSION);
+                await Bun.sleep(0);
+                expect(await claims()).toHaveLength(1);
+                expect(fake.deleteSession).toHaveBeenCalledTimes(2);
+                expect(ahead).toEqual([]);
             });
 
             // A mode stops no lookup of root's.

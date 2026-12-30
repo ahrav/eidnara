@@ -10,8 +10,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, realpathSync, rmSync, statSync, utimesSync } from "node:fs";
-import { basename, join } from "node:path";
+import { mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { physicalIdentityPath } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -129,14 +129,13 @@ function readNote(file: string): Deletion | undefined {
     return undefined;
 }
 
-/** The connection file that a store is named by, with each link followed. An absent one gives none. */
+/** The connection file that a store is named by, with each link followed. A daemon removes its file as it stops, and the
+ * directory stays, so the links on the way to that tell an absent one. */
 function fileOf(store: string | undefined): string | undefined {
     const file = store === "managed-default" ? defaultConnectionFilePath(getDataDir) : store;
-    try {
-        return file ? realpathSync(file) : undefined;
-    } catch {
-        return undefined;
-    }
+    if (!file) return undefined;
+    const directory = physicalIdentityPath(dirname(file));
+    return physicalIdentityPath(file) ?? (directory && join(directory, basename(file)));
 }
 
 /** Two names are one store where they lead to one file. */
