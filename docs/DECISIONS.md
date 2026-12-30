@@ -400,8 +400,9 @@ repository.
   is kept for explicit search alone, and the list says that it was typed before the rule while that rule stands; where
   they share none, the earlier one is stored as any other. Where the queue holds no such row (its rows are pruned and
   swept), the time in the rule's record decides where it has one and no other row shows a clock set back, and the
-  ordinary replacement checks apply in every other case. A plan that waits with this record is refused by an earlier build, as
-  one with `beside` is (D81). Points (b) and (c) read as they were changed on 2026-12-22. Since the change of
+  ordinary replacement checks apply in every other case. A waiting plan that names such a rule under `typed_before`
+  is refused by an earlier build, as one with `beside` is (D81). Points (b) and (c) read as they were changed on
+  2026-12-22. Since the change of
   2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
   approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose
   holds behind a lead as well.
