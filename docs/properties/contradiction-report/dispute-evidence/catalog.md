@@ -220,7 +220,7 @@ as-of predicate holds). Not constructed: a retirement queued in the same
 writer queue as the dispute. For the cited evidence row itself this state
 cannot be built: a dispute's evidence is cited by a live row of the bound
 project, and `retire_evidence` refuses evidence a live row cites with
-`Conflict` (`crates/kernel/src/slice/write.rs:598-621`). The reachable
+`Conflict` (`crates/kernel/src/slice/write.rs#retire_evidence`). The reachable
 form is a retirement of the citer queued behind the dispute; a test needs
 a second writer blocked on the lock while the dispute holds it, and no
 test builds that interleaving. The ordering argument above is read from

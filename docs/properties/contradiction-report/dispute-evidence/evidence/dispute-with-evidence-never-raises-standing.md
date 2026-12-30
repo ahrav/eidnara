@@ -10,14 +10,14 @@ restrictive disposition.
 
 - `event_effect` maps `MarkDisputed` to `(current, Some(Disputed), Deny)`
   and `Contradict` to `(current, Some(Contradicted), Deny)`
-  (`crates/kernel/src/admission.rs:5222-5223`), so the target maturity is
+  (`crates/kernel/src/admission.rs#event_effect`), so the target maturity is
   the current one.
 - The only evaluator gate on evidence is `Enforce` without evidence
   (`admission.rs:295-297`); `prepare_with_facts` sets `has_evidence` from
   `evidence_id.is_some()` (`admission.rs:1708`), and the route's
   `evidence_ref` lives in `reason`, which no evaluator branch reads.
 - `disposition_restrictiveness` orders the dispositions
-  (`admission.rs:4703-4710`); a strict decrease without a valid approval
+  (`crates/kernel/src/admission.rs#disposition_restrictiveness`); a strict decrease without a valid approval
   is recorded denied with the prior kept (rule at `admission.rs:341-354`).
   A valid approval permits the relaxation: `denied` is
   `requires_approval && !approval_valid` (`admission.rs:350`), and

@@ -17,14 +17,13 @@ definition.
   live decisions, observations, and asserted edges whose `evidence_id` is
   the row, and of the live decisions whose events cite it, each distinct
   scope at most once, and stops at the first scope the predicate accepts
-  (`crates/kernel/src/envelope.rs:520-598`).
+  (`crates/kernel/src/envelope.rs#evidence_cited_in`).
 - The SQL is a `UNION ALL` of four selects, each filtering
   `invalidated_commit_seq IS NULL` on the citer (the decision for the
-  event branch) and `scope_id IS NOT NULL`, read in storage order
-  (`envelope.rs:548-565`). After the first refused scope the walk reruns
+  event branch) and `scope_id IS NOT NULL`, read in storage order. After the first refused scope the walk reruns
   the query with that scope excluded (`scope_id IS NOT ?2`), so its rows
   stay inside SQLite; later refused scopes are skipped as their rows
-  arrive (`envelope.rs:566-597`).
+  arrive.
 - `require_visible_evidence` passes `ScopeFilter::matches` for the bound
   project as the predicate and answers `NotFound` when no offered scope
   passes (`crates/daemon/src/kernel_routes/commit.rs:749-764`).
@@ -106,7 +105,7 @@ versus `not_found`) would reveal that E exists.
   `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
   (`kernel_routes.rs:6524`).
 - Not constructed: an asserted-edge citer. The `asserted_edges` branch of
-  the SQL (`crates/kernel/src/envelope.rs:561-563`) is read, not
+  the SQL (`crates/kernel/src/envelope.rs#evidence_cited_in`) is read, not
   exercised, and no Rust code under `crates/` writes `asserted_edges`, so
   the arm has no production writer either.
 
@@ -115,7 +114,7 @@ versus `not_found`) would reveal that E exists.
 ### Q: Is evidence cited only by unscoped rows ever citable?
 
 - Sources examined: the SQL filter `scope_id IS NOT NULL`
-  (`envelope.rs:551-563`); the route test's unscoped case.
+  (`crates/kernel/src/envelope.rs#evidence_cited_in`); the route test's unscoped case.
 - Findings: no; it answers `not_found`.
 - Missing evidence: an owner decision on whether that is intended.
 - Conclusion: needs human input.
@@ -157,7 +156,7 @@ versus `not_found`) would reveal that E exists.
 ### Q: Is the citing-row read bounded?
 
 - Sources examined: `Envelope::evidence_cited_in`
-  (`envelope.rs:520-598`); the citing tables' indexes in
+  (`crates/kernel/src/envelope.rs#evidence_cited_in`); the citing tables' indexes in
   `crates/kernel/src/schema.rs`; [`../open-questions.md`](../open-questions.md)
   Q1, which recommends a bounded scan.
 - Findings: at `511cd6d73` a sorted `UNION` read every live scoped row

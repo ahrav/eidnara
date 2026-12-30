@@ -217,8 +217,8 @@ Guarantee: A decision or observation whose row sets `evidence_id` stores the mor
 Check: `always` - for every live decision with `evidence_id = e`, `rank(decision.sensitivity_class) >= rank(evidence_meta[e].sensitivity_class)`
 Fault/timing angle: none
 Required faults and enabling state: evidence stored `Sensitive` cited by a decision asserted `Normal`
-Confidence: high - [evidence](evidence/p2-citing-decision-carries-at-least-its-evidence-class.md). Read `crates/kernel/src/slice/write.rs#fold_cited_evidence_class`
-Existing check: `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/kernel/tests/kernel_review_acceptance.rs:1006` (unaudited)
+Confidence: high - [evidence](evidence/p2-citing-decision-carries-at-least-its-evidence-class.md). Read `crates/kernel/src/slice/write.rs#cited_class`
+Existing check: `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/kernel/tests/kernel_review_acceptance.rs#an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` (unaudited)
 Impact: a decision classified below its evidence leaks the evidence's class through reads; for capture, the same fold would hide every row-cited memory from auto-inject (specification K4, OQ2-10)
 Open questions: None.
 
@@ -368,7 +368,7 @@ Guarantee: An `anchors` row and its `object_registry` row are visible together o
 Check: `always` - for every live `anchors` row there is an `object_registry` row of kind `anchor` with the same `object_id` and `created_commit_seq`, and every `decisions.anchor_id` names a row with `created_commit_seq <= decision.created_commit_seq`
 Fault/timing angle: a refusal inside the same envelope after the anchor insert
 Required faults and enabling state: `insert_decision` fails after `insert_anchor` succeeded inside one closure; a duplicate `anchor_id` within one envelope and across two commits
-Confidence: high - [evidence](evidence/p2-new-anchor-and-registry-share-one-envelope.md). Read `insert_anchor_inner` at `crates/kernel/src/anchor_write.rs:410` and `Envelope::guarded` at `crates/kernel/src/envelope.rs:366`
+Confidence: high - [evidence](evidence/p2-new-anchor-and-registry-share-one-envelope.md). Read `insert_anchor_inner` at `crates/kernel/src/anchor_write.rs:410` and `Envelope::guarded` at `crates/kernel/src/envelope.rs#guarded`
 Existing check: `crates/kernel/tests/kernel_anchor_write.rs:434`, `:732`, `:404`; `crates/daemon/tests/claim_sources.rs:1512` (unaudited)
 Impact: an orphan anchor is unreachable and inflates the registry; a decision inserted before its anchor is refused `NotFound` and fails the job
 Open questions: None.

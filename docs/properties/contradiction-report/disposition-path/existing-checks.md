@@ -48,8 +48,8 @@ Fixtures: `commit-available-disposition-quarantine.json`,
 | 5756 | `non_active_dispositions_withdraw_effective_support` | an `Enforce` on a Rejected prior raises `historical` to Enforced and keeps `effective` at Candidate | maturity | unaudited |
 | 4760 | `an_authority_event_requires_approval_even_at_an_unchanged_rung` | authority events need approval | (context) | unaudited |
 
-Compile-time guard: `admission.rs:4852-4859` asserts the maturity rank
-order. `commit.rs:1329` (`every_disposition_event_names_a_disposition_
+Compile-time guard: a `const` block below the policy's tables in
+`crates/kernel/src/admission.rs` asserts the maturity rank order. `commit.rs:1329` (`every_disposition_event_names_a_disposition_
 transition`) asserts each `DispositionEvent` maps to a kind with
 `requested_disposition().is_some()` and that `"approve"` does not parse.
 `commit.rs:1349` asserts the receipt payload round trip and tolerates a

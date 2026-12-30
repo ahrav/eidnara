@@ -124,13 +124,12 @@ fn evidence_request(key: &str, domain_id: &str, sensitivity: Sensitivity) -> Art
 /// Ingests `payload` as `holder`'s, declared at `sensitivity`.
 fn ingest_evidence_of(
     store: &KernelStore,
-    operation_key: &str,
     key: &str,
     payload: &str,
     holder: &ProjectScope,
     sensitivity: Sensitivity,
 ) {
-    let mut intent = intent(operation_key);
+    let mut intent = intent(&format!("{}:artifact_ingest:{key}", holder.digest()));
     intent.request_digest = format!("{:x}", Sha256::digest(payload));
     let request = ArtifactIngestRequest {
         payload: payload.as_bytes().to_vec(),
@@ -138,6 +137,14 @@ fn ingest_evidence_of(
         ..evidence_request(key, "domain", sensitivity)
     };
     store.ingest_artifact_held_by(request, holder).unwrap();
+}
+
+fn admit_as(store: &KernelStore, key: &str, request: AdmissionRequest) {
+    let admitted = store.commit(intent(key), |envelope| {
+        envelope.record_admission(request)?;
+        Ok(String::new())
+    });
+    admitted.unwrap();
 }
 
 fn seed_record_domain(store: &KernelStore) {
@@ -6546,8 +6553,7 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
         // Two commits under the project's own key: the row says that the second wrote it, and the registry the first.
         let normal = Sensitivity::Normal;
         for (key, payload) in [("damaged", "evidence backing"), ("other", "other evidence")] {
-            let operation = format!("{}:artifact_ingest:{key}", ours.digest());
-            ingest_evidence_of(&store, &operation, key, payload, &ours, normal);
+            ingest_evidence_of(&store, key, payload, &ours, normal);
         }
         let lay = "UPDATE evidence_meta SET created_commit_seq=(SELECT created_commit_seq FROM evidence_meta
                    WHERE evidence_id='other-evidence') WHERE evidence_id='damaged-evidence'";
@@ -6597,33 +6603,21 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
                 stage_in_run(&store, &sibling, &sibling, &format!("source-{id}"));
                 let mut observed = request(&sibling);
                 observed.event.trigger_object_id = Some(format!("observation-{id}"));
-                store
-                    .commit(intent(&sibling), |envelope| {
-                        envelope.record_admission(observed)?;
-                        Ok(String::new())
-                    })
-                    .unwrap();
+                admit_as(&store, &sibling, observed);
             }
         }
         let ahead_of_the_event = store.tip().unwrap();
         if road == "own trigger, left behind" {
-            store
-                .commit(intent("stale"), |envelope| {
-                    envelope.record_admission(subject_request("ours", EventKind::MarkStale))?;
-                    Ok(String::new())
-                })
-                .unwrap();
+            admit_as(
+                &store,
+                "stale",
+                subject_request("ours", EventKind::MarkStale),
+            );
         }
         let served = || ["theirs", "ours"].map(|id| served_ids(&store).contains(id));
         assert_eq!(served(), [true, true], "{road}, ahead of the class");
-        ingest_evidence_of(
-            &store,
-            &format!("{}:artifact_ingest:ours", ours.digest()),
-            "ours",
-            "evidence backing",
-            &ours,
-            Sensitivity::Secret,
-        );
+        let secret = Sensitivity::Secret;
+        ingest_evidence_of(&store, "ours", "evidence backing", &ours, secret);
         assert_eq!(served(), [true, !hidden], "{road}");
         // At the snapshot ahead of the event the trigger was the latest admission's.
         let earlier = served_ids_at(&store, ahead_of_the_event);
@@ -6652,12 +6646,11 @@ fn a_projects_class_restricts_what_its_record_rests_on_today() {
         };
         assert_eq!(projected, expected, "{road}, projected");
         if road == "own trigger" {
-            store
-                .commit(intent("replace"), |envelope| {
-                    envelope.record_admission(subject_request("ours", EventKind::MarkStale))?;
-                    Ok(String::new())
-                })
-                .unwrap();
+            admit_as(
+                &store,
+                "replace",
+                subject_request("ours", EventKind::MarkStale),
+            );
             let (_, committed) = store
                 .preview(far_deadline(), |preview| {
                     let served = preview.served_rows_for(&["ours"], None)?;
@@ -6705,9 +6698,8 @@ fn an_admission_records_the_class_that_its_project_gave_the_observed_bytes() {
         seed_record_domain(&store);
         ingest_evidence(&store, "backing", "domain", Sensitivity::Normal);
         let holder = if declared_by_its_own { &ours } else { &theirs };
-        let key = format!("{}:artifact_ingest:strict", holder.digest());
         let secret = Sensitivity::Secret;
-        ingest_evidence_of(&store, &key, "strict", "evidence backing", holder, secret);
+        ingest_evidence_of(&store, "strict", "evidence backing", holder, secret);
         store
             .commit(intent("record"), |envelope| {
                 insert_record(envelope, "ours", project_term(&ours), None)?;
@@ -6724,12 +6716,7 @@ fn an_admission_records_the_class_that_its_project_gave_the_observed_bytes() {
             ("admit", admitted),
             ("stale", subject_request("ours", EventKind::MarkStale)),
         ] {
-            store
-                .commit(intent(key), |envelope| {
-                    envelope.record_admission(event)?;
-                    Ok(String::new())
-                })
-                .unwrap();
+            admit_as(&store, key, event);
             assert_eq!(
                 served_ids(&store).contains("ours"),
                 !declared_by_its_own,
@@ -6779,25 +6766,21 @@ fn a_new_row_is_stored_at_the_class_that_its_project_gave_the_cited_bytes() {
             Ok(String::new())
         });
         ahead.unwrap();
-        let key = format!("{}:artifact_ingest:strict", holder.digest());
         let secret = Sensitivity::Secret;
-        ingest_evidence_of(&store, &key, "strict", "evidence backing", &holder, secret);
-        let behind = store.commit(intent("behind"), |envelope| {
+        ingest_evidence_of(&store, "strict", "evidence backing", &holder, secret);
+        let committed = store.commit(intent("behind"), |envelope| {
             envelope.insert_decision(decision_of("next", "ours", 1, cited()))?;
             envelope.insert_observation(observation("next-seen", "next-seen", 1))?;
             envelope.correct_decision("ours", decision_of("corrected", "ours", 2, cited()))?;
             envelope.correct_observation("seen", observation("corrected-seen", "seen", 2))?;
             Ok(String::new())
         });
-        behind.unwrap();
-        for (object_id, class) in [
-            ("ours", "normal"),
-            ("seen", "normal"),
-            ("next", stored),
-            ("next-seen", stored),
-            ("corrected", stored),
-            ("corrected-seen", stored),
-        ] {
+        committed.unwrap();
+        let behind = ["next", "next-seen", "corrected", "corrected-seen"].map(|id| (id, stored));
+        for (object_id, class) in [("ours", "normal"), ("seen", "normal")]
+            .into_iter()
+            .chain(behind)
+        {
             let sql = format!(
                 "SELECT sensitivity_class FROM object_registry WHERE object_id='{object_id}'"
             );

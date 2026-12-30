@@ -118,7 +118,7 @@ The shared-runner tests this PR adds (`memory-mark-command.test.ts:1337`,
 - No test constructs a retirement queued on the writer while a dispute
   holds it. For the cited evidence row this state is not constructible:
   `retire_evidence` refuses evidence a live row cites
-  (`crates/kernel/src/slice/write.rs:598-621`). The reachable form is a
+  (`crates/kernel/src/slice/write.rs#retire_evidence`). The reachable form is a
   citer retirement queued behind the dispute; `kernel_routes.rs:6424`
   constructs its sequential form only.
 - No test cites evidence through an asserted-edge citer, and no Rust code
@@ -136,7 +136,7 @@ The shared-runner tests this PR adds (`memory-mark-command.test.ts:1337`,
   decode-idempotence, a detection in the raw value, and a detection in
   the composed reason; their shape is otherwise unchecked before the
   Kernel read, which answers `not_found` for anything not stored.
-- `Envelope::evidence_cited_in` (`crates/kernel/src/envelope.rs:520-598`)
+- `Envelope::evidence_cited_in` (`crates/kernel/src/envelope.rs#evidence_cited_in`)
   stops at the first accepted citer, but a refused dispute still visits
   every live citer of the id inside the writer transaction, one table
   seek per citer. Bounding it by distinct citing scopes needs an index

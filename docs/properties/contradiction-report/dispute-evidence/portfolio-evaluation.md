@@ -30,7 +30,6 @@ About 45 `file:line` citations were checked. Most are exact, or are off
 by a doc-comment line. Examples: `commit.rs:208-236`,
 `:726-728`, `:732-733`, `:749-764`, `:1137-1151`,
 `:1185-1193`; `dispute.rs:49-79`, `:103-143`, `:149-157`, `:216-220`;
-`envelope.rs:548-615` (the read, renamed `evidence_cited_in` since);
 `scope.rs:710-716`;
 `lib.rs:14529`; all eight route test
 lines from `kernel_routes.rs:5725` to `:6201`; and all seven TypeScript
@@ -117,7 +116,7 @@ consistently.
 
 - **Self-citation.** `insert_decision` and `insert_observation` accept a
   caller `evidence_id` (`commit.rs:276`, `:316`). The Kernel checks only
-  that the row is live (`require_parents`, `slice/write.rs:1114-1126`).
+  that the row is live (`require_parents`, `crates/kernel/src/slice/write.rs#require_parents`).
   The tests' `project_evidence` helper uses exactly this path to make
   evidence citable (`kernel_routes.rs:5686-5700`).
   - `apply` runs operations in order inside one transaction
@@ -163,7 +162,7 @@ consistently.
 
 ## Gaps queued
 
-- **G1.** Read `commit.rs:926-1069` and `slice/write.rs:1114-1126`.
+- **G1.** Read `commit.rs:926-1069` and `crates/kernel/src/slice/write.rs#require_parents`.
   Write one route test: in one envelope, `insert_decision` citing
   evidence that only project B cites, then a dispute citing it. Record
   the result. An owner then decides whether visibility means "already
