@@ -788,6 +788,9 @@ export class OpencodeArm extends Arm {
                 // server on 1.19.6 then reads the compiled one.
                 OPENCODE_DISABLE_MODELS_FETCH: "1",
                 OPENCODE_MODELS_PATH: "/dev/null",
+                // OpenCode asks npm's registry at its first start in an arm and installs packages that no arm loads:
+                // an arm that waits for them lives by what the registry serves in that minute.
+                npm_config_offline: "true",
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),

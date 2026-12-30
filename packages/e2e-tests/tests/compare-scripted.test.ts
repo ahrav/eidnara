@@ -375,17 +375,36 @@ function processesIn(dir: string): string[] {
         });
 }
 
+/** What `npm_config_offline` was at the start of each running process that works in an arm's project below `dir`. */
+function offlineIn(dir: string): (string | undefined)[] {
+    return readdirSync("/proc").flatMap((entry) => {
+        try {
+            const works = readlinkSync(`/proc/${entry}/cwd`);
+            if (!works.startsWith(join(dir, "arms")) || !works.endsWith("/work")) return [];
+            const members = readFileSync(`/proc/${entry}/environ`, "utf8").split("\0");
+            return [members.find((of) => of.startsWith("npm_config_offline="))?.split("=")[1]];
+        } catch {
+            // It is no process, it ended between the two reads, or it is another user's.
+            return [];
+        }
+    });
+}
+
 describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", () => {
     let root = "";
     const proxied = new Map<string, string | undefined>();
     let main: Run;
     let off: Run;
     let short: Run;
+    /** For each run by its name, what `offlineIn` read while its arms asked the model. */
+    const offline: Record<string, Set<string | undefined>> = {};
 
     /** Lives a comparison in a directory of its own and scores its records with `labels`. */
     async function run(name: string, given: Partial<Comparison>, labels: string): Promise<Run> {
         const dir = join(root, name);
         const asked: Asked[] = [];
+        const started = new Set<string | undefined>();
+        offline[name] = started;
         let alive = 0;
         const { upstream = scriptedModel(TRUTH), ...others } = given;
         const reports = await compare({
@@ -411,6 +430,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                         .map((behind) => /^[\w./-]*/.exec(behind)?.[0] ?? ""),
                 };
                 asked.push(call);
+                for (const value of offlineIn(dir)) started.add(value);
                 if (alive === 0) alive = processesIn(dir).length;
                 const { stream } = (await upstream(command, sent)) as {
                     stream: AsyncIterable<any>;
@@ -907,6 +927,12 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(routeOf(join(records, fileOf("none", "fresh")))).toBeUndefined();
         expect(main.record("eidnara", "fresh").head.run?.search_route).toBe("fixture_scan");
     }, 240_000);
+
+    it("starts OpenCode with npm offline, and Pi with no word of its own on that", () => {
+        for (const name of ["main", "off", "short"])
+            expect([...(offline[name] ?? [])]).toEqual(["true"]);
+        expect([...(offline.index ?? [])]).toEqual([process.env.npm_config_offline]);
+    });
 
     it("leaves none of the processes that it started", () => {
         for (const { alive, left } of [main, off, short]) {
