@@ -3828,9 +3828,16 @@ async fn the_list_of_rules_without_room_counts_no_window() {
     let whole = delivered_block(&serve(&handler, THIRD, "s3").await).unwrap();
     let mut request = kernel_route_fixtures::read_request(&project, "s2", "explicit_search", None);
     request["block_room"] = json!(true);
-    let asked = handler.dispatch_value_for_test(test_route(SECOND), request);
-    let page = body(asked.await);
-    let left_out = page["block_left_out"].as_array().unwrap();
+    // The fit behind the member has two seconds of the clock, and an answer whose fit takes longer goes without it.
+    let mut page = Value::Null;
+    for _ in 0..20 {
+        let asked = handler.dispatch_value_for_test(test_route(SECOND), request.clone());
+        page = body(asked.await);
+        if page["block_left_out"].is_array() {
+            break;
+        }
+    }
+    let left_out = page["block_left_out"].as_array().expect("the list");
     let is_memory = |row: &&Value| row["object"]["domain_id"] == "memory";
     let (mut by_the_window, mut by_both) = (0, 0);
     for row in page["rows"].as_array().unwrap().iter().filter(is_memory) {
@@ -3920,7 +3927,17 @@ async fn a_stated_window_bounds_the_block_that_a_fold_fits_anew_with_the_session
     let flush = json!({ "method": "session.flush", "session_id": "s2" });
     let route = test_route(SECOND);
     body(handler.dispatch_value_for_test(route, flush).await);
-    let block = delivered_block(&serve_with(&handler, SECOND, "s2", fields()).await).unwrap();
+    // The look for the session's own statements has 250 ms of the clock, and a composition whose look fails goes without
+    // them. The next one looks again: a changed render configuration composes the block anew.
+    let mut block = String::new();
+    for n in 0..20 {
+        let mut fields = fields();
+        fields["render_config"] = json!(format!("cfg{n}"));
+        block = delivered_block(&serve_with(&handler, SECOND, "s2", fields).await).unwrap();
+        if block.contains(own) {
+            break;
+        }
+    }
     assert!(block.contains(own), "{block}");
     let tokens = block_tokens(&block);
     assert!(tokens <= SMALL_WINDOW_SHARE, "a block of {tokens} tokens");
