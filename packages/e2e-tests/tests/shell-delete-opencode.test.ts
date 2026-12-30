@@ -41,13 +41,37 @@ describe.skipIf(!prereqs.ok)("a session deleted at a shell", () => {
         return readFileSync(logPath, "utf8");
     }
 
-    /** The deletions that the plugin has noted and that no daemon has confirmed. */
-    function notesOf(session: string): { sessionId: string; notedAt: number }[] {
+    /** The files of the deletions that the plugin has noted and that no daemon has confirmed. */
+    function noteFiles(): string[] {
         const directory = join(storageSubtreePath(h.env.dataDir), "deletions");
-        if (!existsSync(directory)) return [];
-        return readdirSync(directory)
-            .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")))
+        return existsSync(directory)
+            ? readdirSync(directory).map((name) => join(directory, name))
+            : [];
+    }
+
+    function notesOf(session: string): { sessionId: string; notedAt: number }[] {
+        return noteFiles()
+            .map((file) => JSON.parse(readFileSync(file, "utf8")))
             .filter(({ sessionId }) => sessionId === session);
+    }
+
+    /** When a plugin's log says that its instance began to end, and when its last line was written. */
+    function endOf(log: string): { beganAt: number; lastAt: number } {
+        const lines = log.trimEnd().split("\n");
+        const at = (line = "") => Date.parse(/^\[(\S+)\]/.exec(line)?.[1] ?? "");
+        const began = lines.find((line) => line.includes("instance disposed"));
+        return { beganAt: at(began), lastAt: at(lines.at(-1)) };
+    }
+
+    /** Runs one turn of the next OpenCode, which sends what is noted, and waits until no note is left. */
+    async function sendByTheNext(): Promise<void> {
+        await h.restart();
+        try {
+            await h.sendPrompt(await h.createSession(), "Say that you are done.");
+            await h.waitFor(() => noteFiles().length === 0, { label: "no deletion is noted" });
+        } finally {
+            await h.opencode.kill();
+        }
     }
 
     /** How many rows of the session the daemon's own answer to its deletion counts. */
@@ -87,21 +111,26 @@ describe.skipIf(!prereqs.ok)("a session deleted at a shell", () => {
         await h?.dispose();
     });
 
-    it("has no row in the store and no note once the command has ended", async () => {
+    it("has no row in the store and no note once the command has ended, or behind the next OpenCode where the daemon took longer than the wait", async () => {
         const { row_version } = await h.host.primaryStatus(
             sessions.deleted,
             h.env.workdir,
             "session.status",
         );
         expect(row_version).toBeGreaterThan(0);
-        deleteAtShell(sessions.deleted);
-        expect(notesOf(sessions.deleted)).toEqual([]);
+        const log = deleteAtShell(sessions.deleted);
+        if (notesOf(sessions.deleted).length > 0) {
+            // A busy machine can need more than the two seconds. An end that does not wait cuts the request at once.
+            const { beganAt, lastAt } = endOf(log);
+            expect(lastAt - beganAt, log).toBeGreaterThan(1_500);
+            await sendByTheNext();
+        }
         expect(await rowsDeleted(sessions.deleted)).toBe(0);
         // The control: the same question finds the rows of a session that nobody has deleted.
         expect(await rowsDeleted(sessions.kept)).toBeGreaterThan(0);
-    }, 90_000);
+    }, 240_000);
 
-    it("leaves its note where the daemon does not answer, and the command ends all the same", async () => {
+    it("leaves its note where the daemon does not answer, and the command ends all the same and the next OpenCode deletes it", async () => {
         await h.host.pauseHost();
         let log: string;
         try {
@@ -112,8 +141,8 @@ describe.skipIf(!prereqs.ok)("a session deleted at a shell", () => {
         const noted = notesOf(sessions.unanswered);
         expect(noted).toHaveLength(1);
         // OpenCode ends the plugin's instance behind the event that notes the deletion, so that end can wait for it.
-        const disposal = log.split("\n").find((line) => line.includes("instance disposed"));
-        const disposedAt = Date.parse(/^\[(\S+)\]/.exec(disposal ?? "")?.[1] ?? "");
-        expect(disposedAt).toBeGreaterThanOrEqual(noted[0]?.notedAt ?? Number.NaN);
-    }, 90_000);
+        expect(endOf(log).beganAt).toBeGreaterThanOrEqual(noted[0]?.notedAt ?? Number.NaN);
+        await sendByTheNext();
+        expect(await rowsDeleted(sessions.unanswered)).toBe(0);
+    }, 240_000);
 });

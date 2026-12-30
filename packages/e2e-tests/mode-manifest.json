@@ -511,7 +511,7 @@
         {
             "path": "tests/shell-delete-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "a session deleted at a shell (#2478): behind `opencode session delete` of the installed OpenCode with the built plugin and the real daemon, with no other OpenCode running, the daemon counts no row of the session and no note of the deletion stands; where the daemon does not answer, the command ends all the same and the note stays",
+            "rationale": "a session deleted at a shell (#2478): behind `opencode session delete` of the installed OpenCode with the built plugin and the real daemon, with no other OpenCode running, the daemon counts no row of the session and no note of the deletion stands; where the daemon does not answer within the wait, the command ends all the same, the note stays, and the next OpenCode deletes the session",
             "contract_refs": [
                 "U5-PORT"
             ]
