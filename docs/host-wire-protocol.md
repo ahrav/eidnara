@@ -833,7 +833,7 @@ attempt. The effect counters `attestation_committed`, `attestation_replayed`, `s
 `waiting_messages`, with `count` and `oldest_at_ms`: how many pending
 sources without a frozen plan stand in the capture queue of the session's
 route (Section 7.9), and when the oldest was first queued. A part of a long
-message counts as one. The next session of that queue sends them, under the
+message counts as one. A later session of that queue can send them, under the
 credentials that it has. `in_other_sessions` is how many of them waited when the daemon was
 started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
