@@ -26,7 +26,7 @@ generation object carries that field and refuses any other
 (`crates/host-runtime/src/model_execution/protocol.rs:248-250`).
 
 Delivery. `run_pi` writes `PI_MODEL_EXECUTION_EXTENSION_BYTES` to a 0600 file in the
-per-run 0700 directory through `PrivateDir::write_private_async`
+per-run 0700 directory through `PrivateDir::write_private_at`
 (`crates/host-runtime/src/model_execution/pi.rs:486-490`;
 `crates/host-runtime/src/model_execution/subprocess.rs#write_private_at`, where `create_new` refuses an existing path or symlink), so
 no installed hook can be swapped under the daemon. The argv disables

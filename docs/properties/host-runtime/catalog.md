@@ -10269,7 +10269,7 @@ Reachability: test-only - the daemon's host binary opens the store outside tests
 (`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:876`, `:969`) and computes `manifest_digest` for a
 supplied closure (`crates/daemon/src/bin/eidnara_host/serve.rs:607`); the store computes it when it
 materializes a candidate (`crates/host-runtime/src/harness_closure.rs:665`), and
-`tests/harness_closure.rs:410-413` calls it directly. The label is retained under this catalog's
+`crates/host-runtime/tests/harness_closure.rs#canonical_manifest_digest_is_pinned` calls it directly. The label is retained under this catalog's
 definition of `default-production` (Provenance and scope) until the composed-component and
 daemon-path records are reclassified together.
 Status: active

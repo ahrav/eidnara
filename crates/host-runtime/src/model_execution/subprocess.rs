@@ -2184,7 +2184,7 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "context size has been exceeded",
     ];
     // Bedrock names: ThrottlingException, ServiceUnavailableException, InternalServerException, ModelErrorException, ModelTimeoutException, ModelNotReadyException.
-    const TRANSIENT: [&str; 28] = [
+    const TRANSIENT: [&str; 29] = [
         "rate limit",
         "rate_limit",
         "overloaded",
@@ -2202,6 +2202,8 @@ pub(crate) fn classify_failure_text(text: &str) -> ErrorClass {
         "modelerrorexception",
         "modelnotreadyexception",
         "modelstreamerrorexception",
+        // Gemini's word for an answer that it could not form.
+        "malformed_response",
         // Pi's words for the exception above.
         "model stream error",
         // An answer that has begun ends with an error that has no status. These are the words that the providers have for one of their own.
@@ -2328,10 +2330,14 @@ fn contains_status_code(haystack: &str, code: &str) -> bool {
 /// Stack traces, size limits, and log timestamps print `500`, `502`, and `504` as plain numbers, so a bounded match alone would retry deterministic failures.
 /// A server-error code counts only in parentheses or directly after the word `status`, `statuscode`, `http`, or `code`; spaces, `:`, `=`, quotes, and an HTTP version such as `/1.1` may separate the word from the code.
 /// `error` is not a status word: `validation error: 500 characters maximum` is a size limit.
+/// The clients that Pi has for Anthropic and OpenAI write `502 status code (no body)` for an answer without a body.
 fn contains_server_error_code(haystack: &str, code: &str) -> bool {
     status_code_matches(haystack, code).any(|index| {
         let before = &haystack[..index];
-        if before.ends_with('(') && haystack[index + code.len()..].starts_with(')') {
+        let after = &haystack[index + code.len()..];
+        if (before.ends_with('(') && after.starts_with(')'))
+            || after.starts_with(" status code (no body)")
+        {
             return true;
         }
         let word = before
@@ -6707,6 +6713,11 @@ mod tests {
                 Permanent,
             ),
             ("request req-5001 failed validation", Permanent),
+            ("500 status code (no body)", Transient),
+            ("502 status code (no body)", Transient),
+            ("504 status code (no body)", Transient),
+            ("400 status code (no body)", Permanent),
+            ("404 status code (no body)", Permanent),
             ("model id x500abc is not supported", Permanent),
             ("unsupported parameter at offset 15002", Permanent),
         ];

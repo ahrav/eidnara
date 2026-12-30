@@ -60,7 +60,7 @@ pub const PI_MODEL_EXECUTION_EXTENSION_FILE: &str = "pi-model_execution-extensio
 /// outside the closure digest and the run's cleanup. `WS_NO_BUFFER_UTIL=1` turns off the bundled `ws` lookup of the
 /// optional native `bufferutil`, which the closure omits, so `ws` masks frames in JavaScript. `ws` looks up
 /// `utf-8-validate` only on a runtime without `buffer.isUtf8`, which the pinned Node 24.24.0 has.
-/// `AWS_MAX_ATTEMPTS=1` keeps the AWS client that Pi calls Bedrock with from sending a refused request again, as `PI_CHILD_SETTINGS` keeps Pi.
+/// `AWS_MAX_ATTEMPTS=1` keeps the AWS client that Pi calls Bedrock with from sending a refused request again, as `PI_CHILD_SETTINGS` keeps Pi. With one attempt the client also no longer corrects a host's wrong clock and signs again; `names_refused_signing_time` knows that refusal.
 pub const PI_CHILD_RUNTIME_ENV: [(&str, &str); 4] = [
     ("AWS_MAX_ATTEMPTS", "1"),
     ("JITI_FS_CACHE", "false"),
@@ -480,19 +480,19 @@ async fn run_pi(
     };
     // The settings file turns off Pi's own retry; see `PI_CHILD_SETTINGS`. `run_pi` writes the compiled-in hook bytes to a 0600 file in the per-run 0700 directory so no installed hook path can be swapped under the daemon.
     let hook_write = {
-        let mut write = std::pin::pin!(async {
-            dir.write_private_async("settings.json".to_owned(), PI_CHILD_SETTINGS.to_vec())
-                .await?;
-            dir.write_private_async(
-                PI_MODEL_EXECUTION_EXTENSION_FILE.to_owned(),
-                PI_MODEL_EXECUTION_EXTENSION_BYTES.to_vec(),
+        let run_dir = dir.path().to_owned();
+        let mut write = std::pin::pin!(subprocess::off_runtime(move || {
+            PrivateDir::write_private_at(&run_dir, "settings.json", PI_CHILD_SETTINGS)?;
+            PrivateDir::write_private_at(
+                &run_dir,
+                PI_MODEL_EXECUTION_EXTENSION_FILE,
+                PI_MODEL_EXECUTION_EXTENSION_BYTES,
             )
-            .await
-        });
+        }));
         match subprocess::race_setup(&cancel, setup_deadline, &mut write).await {
-            Ok(written) => Ok(written),
+            Ok(written) => Ok(written.flatten()),
             Err(abort) => {
-                // Both writes get one grace period to land inside the directory before that directory is removed.
+                // The one job of both writes gets a grace period to end inside the directory before that directory is removed.
                 let _ = tokio::time::timeout(limits.termination_grace, &mut write).await;
                 Err(abort)
             }
@@ -1016,7 +1016,7 @@ fn names_content_filter(provider_text: &str, raw_stop_reason: Option<&str>) -> b
                 .any(is_content_filters_word))
 }
 
-/// Whether Pi's error text says the provider completed the response under a stop Pi maps to no answer, which the same request meets again. Pi writes four such texts. `The model refused to complete the request` is an Anthropic refusal that gives no explanation; one that gives an explanation carries it as the error text, and [`names_content_filter`] knows it by its `rawStopReason`. `Provider stopped with: <reason>` names the stop a provider gave a completed response, such as `content_filtered`, `guardrail_intervened`, or `sensitive`; the reason `error` is Pi's text for a server failure, which a second request can pass. `Provider finish_reason: content_filter` is the one finish reason of that family that is a content stop; Pi writes the same prefix for `network_error` and for reasons it has no name for. A Pi from before that naming reports every such stop of a completed response as `An unknown error occurred`.
+/// Whether Pi's error text says the provider completed the response under a stop Pi maps to no answer, which the same request meets again. Pi writes four such texts. `The model refused to complete the request` is an Anthropic refusal that gives no explanation; one that gives an explanation carries it as the error text, and [`names_content_filter`] knows it by its `rawStopReason`. `Provider stopped with: <reason>` names the stop a provider gave a completed response, such as `content_filtered`, `guardrail_intervened`, or `sensitive`; the reason `error` is Pi's text for a server failure, which a second request can pass, and so is Gemini's `MALFORMED_RESPONSE`. `Provider finish_reason: content_filter` is the one finish reason of that family that is a content stop; Pi writes the same prefix for `network_error` and for reasons it has no name for. A Pi from before that naming reports every such stop of a completed response as `An unknown error occurred`.
 fn names_provider_stop(provider_text: &str) -> bool {
     let text = provider_text.trim();
     text == "An unknown error occurred"
@@ -1024,7 +1024,21 @@ fn names_provider_stop(provider_text: &str) -> bool {
         || text == "Provider finish_reason: content_filter"
         || text
             .strip_prefix("Provider stopped with: ")
-            .is_some_and(|reason| !reason.starts_with("error"))
+            .is_some_and(|reason| !reason.starts_with("error") && reason != "MALFORMED_RESPONSE")
+}
+
+/// What a run ends with where Bedrock refused the time that its request was signed at.
+const PI_HOST_CLOCK_MESSAGE: &str = "pi's request was refused for the time at which it was signed; the clock of this computer is wrong";
+
+/// Whether Pi's error text is Bedrock's refusal of a request's signing time: the first words are for a clock that is behind, the second for one that is ahead.
+fn names_refused_signing_time(provider_text: &str) -> bool {
+    [
+        "Signature expired: ",
+        "Signature not yet current: ",
+        "RequestTimeTooSkewed",
+    ]
+    .iter()
+    .any(|words| provider_text.contains(words))
 }
 
 /// A completed answer selects the first nonempty string from `responseModel`, then `model`. If the selected id fits within [`protocol::MAX_ANSWERING_MODEL_BYTES`], the answer emits `AnsweringModel` before `AssistantText`. Otherwise, the answer emits only `AssistantText`.
@@ -1096,10 +1110,15 @@ fn assistant_message_terminal(
                 .get("rawStopReason")
                 .and_then(serde_json::Value::as_str);
             let is_filtered = names_content_filter(provider_text, raw_stop_reason);
+            let clock_is_wrong = names_refused_signing_time(provider_text);
             // A provider stop takes a fixed message of its own, whatever its text names.
-            if reason == "error" && (is_filtered || names_provider_stop(provider_text)) {
+            if reason == "error"
+                && (is_filtered || clock_is_wrong || names_provider_stop(provider_text))
+            {
                 let detail = if is_filtered {
                     backend::PI_CONTENT_FILTER_MESSAGE
+                } else if clock_is_wrong {
+                    PI_HOST_CLOCK_MESSAGE
                 } else {
                     backend::PI_PROVIDER_STOP_MESSAGE
                 };
@@ -1719,6 +1738,30 @@ mod tests {
             assert!(!backend::is_provider_stop(&error.message), "{other}");
             assert!(backend::is_provider_answer(&error.message), "{other}");
         }
+        // Pi's own names for a failure that the same request can pass.
+        let malformed = terminal("Provider stopped with: MALFORMED_RESPONSE");
+        assert_eq!(malformed.class, ErrorClass::Transient);
+        assert_eq!(malformed.message, backend::PI_PROVIDER_ERROR_MESSAGE);
+        assert!(!backend::is_provider_stop(&malformed.message));
+        // Bedrock's words for a request that a wrong clock signed, with and without the status that would name the credential.
+        for refused in [
+            "InvalidSignatureException: Signature expired: 20260101T000000Z is now earlier than 20260101T000500Z",
+            "InvalidSignatureException: 403: Signature not yet current: 20260101T001000Z is still later than 20260101T000500Z",
+            "RequestTimeTooSkewed: made-up text",
+        ] {
+            let error = terminal(refused);
+            assert_eq!(error.class, ErrorClass::Permanent, "{refused}");
+            assert!(
+                error.message.contains("clock of this computer"),
+                "{refused}"
+            );
+            assert!(!backend::is_provider_answer(&error.message), "{refused}");
+        }
+        // The same exception for a wrong key says nothing of the clock.
+        let wrong_key = terminal(
+            "InvalidSignatureException: The request signature we calculated does not match",
+        );
+        assert_eq!(wrong_key.message, backend::PI_PROVIDER_ERROR_MESSAGE);
         for lost in [
             "Connection error.",
             "fetch failed",
