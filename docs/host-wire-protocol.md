@@ -839,7 +839,7 @@ a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
 own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
 `waiting_messages` is absent where none waits.
-On a route that names a principal (Section 7.2), `waiting_under_no_name` has the members `count` and `oldest_at_ms` for the queue of the route's project and harness that names no principal: no route of the principal's queue sends these, and what comes of them is kept for the project, which every principal is served. It is absent where none waits there and on a route that names none.
+On a route that names a principal (Section 7.2), `waiting_under_no_name` gives only `count` and `oldest_at_ms` as defined for `waiting_messages`, but for the queue of the same project and harness whose routes name none; only those routes can lease its sources (Section 7.9), and any memories capture stores from them are kept for the project. The member is reported even with capture off on this route, but is absent on a route that names no principal, when no such source waits, or when the daemon cannot read the count.
 `given_up` and the members beside it say what the queues of all projects,
 harnesses and principals lost in the last days, by the rules of Section 7.9.
 
