@@ -366,6 +366,8 @@ interface Run {
 }
 
 const fileOf = (means: Means, age: Age) => `${HARNESS.name}-${age}-${means}.jsonl`;
+/** The directory of the one harness's arm under `arms/`. */
+const placeOf = (means: Means, age: Age) => armPlace(0, `${HARNESS.name}-${age}-${means}`);
 
 const sources = detectHarnessRuntimeSources();
 const active = rustPrereqs.ok && sources.ok;
@@ -494,8 +496,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             files: readdirSync(records).sort(),
             alive,
             left,
-            project: (means, age) =>
-                projects.get(armPlace(0, `${HARNESS.name}-${age}-${means}`)) ?? [],
+            project: (means, age) => projects.get(placeOf(means, age)) ?? [],
             record(means, age) {
                 const [head, ...rows] = readJsonl(join(records, fileOf(means, age)));
                 return { head: head as RecordHead, rows: rows as RecordRow[] };
@@ -637,8 +638,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             const [fresh, aged] = AGES.map((age) => scores("none", age).tokens.tokens_in);
             expect(fresh).toBe(aged);
             // A harness prints its working directory, so the words were looked for in each arm's place, which
-            // `work.json` names beside the arm.
-            for (const { place } of reports) expect(paths).toContain(`/arms/${place}/work`);
+            // `work.json` names beside the arm and no other.
+            for (const { age, means, place } of reports) {
+                expect(place).toBe(placeOf(means, age));
+                expect(paths).toContain(`/arms/${place}/work`);
+            }
         }
     });
 
@@ -934,8 +938,8 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(events).toEqual(["behind", "caught up", "pause", "behind", "caught up"]);
         // By each wait the daemon's capture had taken more than by the one ahead of it.
         const [fresh, aged] = AGES.map((age) => {
-            const place = armPlace(0, `${HARNESS.name}-${age}-eidnara`);
-            return waited.filter(({ root: of }) => of === join(root, "index/arms", place, "work"));
+            const work = join(root, "index/arms", placeOf("eidnara", age), "work");
+            return waited.filter(({ root: of }) => of === work);
         });
         expect([fresh?.length, aged?.length]).toEqual([4, 3]);
         for (const of of [fresh, aged]) {

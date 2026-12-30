@@ -20,6 +20,7 @@ import { CommandArm } from "../src/ab-eval/command-arm";
 import {
     type ArmReport,
     armOf,
+    armPlace,
     type Comparison,
     compare,
     type Means,
@@ -124,9 +125,14 @@ describe("a harness from outside the tree", () => {
         expect(readdirSync(join(root, "main/records")).sort()).toEqual(
             [...names, "manifest.json"].sort(),
         );
-        // The work file names a directory of its own for each arm, and `arms/` holds no other.
+        // The work file names a directory of its own for each arm, and `arms/` holds no other. Each is the place
+        // of its own arm, with its harness's place in the run ahead.
         const places = worked().map(({ place }) => place);
         expect(places.sort()).toEqual(readdirSync(join(root, "main/arms")).sort());
+        for (const { harness, age, means, place } of worked()) {
+            const index = ["outside", "second"].indexOf(harness);
+            expect(place).toBe(armPlace(index, `${harness}-${age}-${means}`));
+        }
         const manifest = JSON.parse(readFileSync(join(root, "main/records/manifest.json"), "utf8"));
         expect(manifest.harnesses).toEqual([
             { name: "outside", version: "0.0.1" },
