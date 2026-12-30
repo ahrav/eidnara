@@ -1660,7 +1660,8 @@ fn apply(
             // Asked inside the commit, since the user can reject a memory between the read and the write.
             let work = states_work(target, finding);
             let said = finding.reviewed_text();
-            if texts.may_be_rejected(envelope, store, project, &said, work)? {
+            let scan = memory_capture::STATEMENT_SCAN;
+            if texts.may_be_rejected(envelope, store, project, &said, work, scan)? {
                 left = Some(Applied::Rejected);
                 return Err(KernelError::Conflict);
             }

@@ -7065,7 +7065,7 @@ impl ReviewedTexts {
     /// Whether the user rejected a memory of the words of `sentence`, one of the texts read, as the predecessor of
     /// `envelope`'s commit holds it. The user's own words match in the delivery class that `current_work` names, and
     /// words of others in either class. A lookup that did not reach its end proves no absence, so
-    /// it counts as a rejection.
+    /// it counts as a rejection. `statement_scan` is how long one scan of the lookup may run.
     pub(crate) fn may_be_rejected(
         &self,
         envelope: &kernel::Envelope<'_>,
@@ -7073,10 +7073,11 @@ impl ReviewedTexts {
         project: &ProjectBinding,
         sentence: &str,
         current_work: bool,
+        statement_scan: Duration,
     ) -> Result<bool, kernel::KernelError> {
         let time = PublicationTime {
             deadline: Instant::now() + COMMIT_WAIT,
-            statement_scan: STATEMENT_SCAN,
+            statement_scan,
         };
         let keys = looked_up(self.texts.iter().map(String::as_str));
         let reread = self
@@ -17650,8 +17651,9 @@ mod tests {
             dispose(&kernel, &project, &id, "reject", reject);
             let (_, rejected) = kernel
                 .preview(Instant::now() + COMMIT_WAIT, |preview| {
-                    let asked =
-                        |said: &str| texts.may_be_rejected(preview, &kernel, &project, said, false);
+                    let asked = |said: &str| {
+                        texts.may_be_rejected(preview, &kernel, &project, said, false, UNHURRIED)
+                    };
                     Ok([asked(&twin)?, asked(never)?])
                 })
                 .unwrap();
@@ -19614,7 +19616,7 @@ mod tests {
             let texts = texts.unwrap();
             let deadline = Instant::now() + COMMIT_WAIT;
             let answer = kernel.preview(deadline, |preview| {
-                texts.may_be_rejected(preview, &kernel, &project, &text, false)
+                texts.may_be_rejected(preview, &kernel, &project, &text, false, UNHURRIED)
             });
             answer.unwrap().1
         };
@@ -19652,7 +19654,7 @@ mod tests {
         let texts = ReviewedTexts::read(kernel, project, std::iter::once(text.as_str())).unwrap();
         let deadline = Instant::now() + COMMIT_WAIT;
         let answer = kernel.preview(deadline, |preview| {
-            texts.may_be_rejected(preview, kernel, project, &text, current_work)
+            texts.may_be_rejected(preview, kernel, project, &text, current_work, UNHURRIED)
         });
         answer.unwrap().1
     }
