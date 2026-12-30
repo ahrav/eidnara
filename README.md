@@ -1499,8 +1499,8 @@ memory of another workspace and nothing that was typed and is no memory, and out
 their keys it names no person; a memory that is kept for one person, or that was written under a person's name,
 carries a digest of that name, by which someone who guesses the name can confirm it. The command leaves out, and
 counts in its line, each memory that a read hides, that is marked as stale or disputed, by you, by an agent or by
-Eidnara, or that an earlier version's rules admitted, whose text was erased, that was merged into another, that comes
-from a proposal of Eidnara's review which was accepted, or that records a command that failed. A sentence of yours
+Eidnara, or that an earlier version's rules admitted, whose text was erased, that was merged into another, that an
+accepted proposal of Eidnara's review made or revised, or that records a command that failed. A sentence of yours
 that the review recorded is your memory and stands in the file. Keep the file as you keep the data root: it holds the
 memories' text as this build gives it out. An erase or a delete does not reach this file.
 
