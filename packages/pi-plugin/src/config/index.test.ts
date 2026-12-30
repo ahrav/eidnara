@@ -1158,6 +1158,42 @@ describe("loadPiConfig", () => {
         );
     });
 
+    // Rejects a later load that goes by the user's file of now alone, one that needs a user's file to say no for, and one that
+    // names the file of now in the place of the start's.
+    it("turns every memory switch off behind a start that did not read the user's file, whatever stands there now", () => {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-project-");
+        withHome(home);
+        const file = writeUserConfig(home, '{ "memory": {');
+        const { unreadUserFile: unreadAtStart } = loadPiConfig({ cwd });
+        expect(unreadAtStart).toBe(file);
+        const user = { tier: "user", shownPath: file, unread: true };
+        const off = '{ "memory": { "enabled": false } }';
+        const project = { tier: "project", shownPath: writeProjectConfig(cwd, off) };
+        const loads = () => loadPiConfig({ cwd, unreadAtStart });
+        writeUserConfig(home, '{ "memory": { "auto_search": { "enabled": true } } }');
+        const repaired = loads();
+        rmSync(file);
+        writeConfig(file.slice(0, -1), "{}");
+        const beside = loads();
+        rmSync(file.slice(0, -1));
+        for (const { config, unreadUserFile } of [repaired, beside, loads()]) {
+            expect(config.memory).toEqual(MEMORY_OFF);
+            expect(config.memoryOffSources).toEqual([user, project] as never);
+            expect(unreadUserFile).toBe(file);
+        }
+        // A start that found no file, one that read a no in it, and one that did not read the project's file alone name none.
+        const start = () => loadPiConfig({ cwd }).unreadUserFile;
+        expect(start()).toBeUndefined();
+        writeUserConfig(home, off);
+        expect(start()).toBeUndefined();
+        writeProjectConfig(cwd, "{");
+        expect(start()).toBeUndefined();
+        // A home that no path leads to is one whose file is not read.
+        process.env.XDG_CONFIG_HOME = `${home}/gone/../.config`;
+        expect(start()).toBe("$XDG_CONFIG_HOME/eidnara/eidnara.jsonc");
+    });
+
     describe("project memory switches", () => {
         type Switches = { enabled: boolean; auto_promote: boolean };
         const switches = (enabled: boolean, auto_promote: boolean): Switches => ({

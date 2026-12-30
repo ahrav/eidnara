@@ -31,6 +31,7 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import * as kernelTransport from "@eidnara/opencode/hooks/context/kernel-transport";
+import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
@@ -621,6 +622,98 @@ describe("Pi daemon transport across runtime teardown", () => {
             await shutdown({ reason: "quit" }, ctx);
         } finally {
             call.mockRestore();
+        }
+    });
+
+    // Rejects memory on under no name at a root that the run sees once the file can be read, a classifier that is asked there, a cure that sets the name read
+    // last, and memory off at every later root.
+    it("a run whose start could not read the user's file has memory off at a later root too, until the extension runs anew", async () => {
+        const captured: string[] = [];
+        let classifies = false;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, projectRoot }) => {
+                if (method === "memory.capture") captured.push(projectRoot);
+                classifies ||= method === "memory.review.classify.next";
+                return { state: "disabled" };
+            },
+        );
+        const names = spyOn(moduleTransport, "configurePrincipal");
+        const read = regularFile.readRegularFileBytesSync;
+        let isUnreadable = true;
+        const reads = spyOn(regularFile, "readRegularFileBytesSync").mockImplementation(
+            (path, ...rest) => {
+                if (isUnreadable && path === userFile())
+                    throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+                return read(path, ...rest);
+            },
+        );
+        const userFile = () => join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        try {
+            /** What a run says and does at a root that it first sees once the user's file can be read. */
+            const laterRoot = async () => {
+                const { registrations, shutdown } = await registeredHandlers({
+                    principal: "alice",
+                    memory_reviewer: { enabled: true, classifier: "a/b", review: "memory" },
+                });
+                isUnreadable = false;
+                const cwd = projectDirectory();
+                const setStatus = mock((_key: string, _text: string | undefined) => undefined);
+                const modelRegistry = {
+                    getModelOfType: () => ({}),
+                    hasConfiguredAuth: () => true,
+                    classify: async () => ({}),
+                };
+                const ctx = {
+                    ...captureContext({ setStatus }),
+                    cwd,
+                    hasUI: false,
+                    modelRegistry,
+                };
+                const texts: string[] = [];
+                Object.assign(registrations.pi, {
+                    appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+                });
+                classifies = false;
+                await (registrations.handlers.get("session_start") as SessionHandler)(
+                    { reason: "startup" },
+                    ctx,
+                );
+                for (const handler of registrations.allHandlers.get("agent_end") ?? [])
+                    await (handler as SessionHandler)({} as never, ctx);
+                await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+                const footer = setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY);
+                const seen = {
+                    footer: footer.at(-1)?.[1],
+                    status: texts[0]?.match(/Memory is off \(.*?\)/)?.[0],
+                    captured: captured.splice(0).map((root) => root === cwd),
+                    classifies,
+                    names: names.mock.calls.splice(0).map(([person]) => person?.name),
+                };
+                await shutdown({ reason: "reload" }, ctx);
+                return seen;
+            };
+            const off = (file: string) =>
+                `Memory is off (Eidnara cannot read your own file ${file}; \`eidnara doctor\` says why)`;
+            const behindUnread = await laterRoot();
+            expect(behindUnread).toEqual({
+                footer: `${off(userFile())}, and nothing you say in this session is stored as a memory while it is off.`,
+                status: off("eidnara.jsonc"),
+                captured: [],
+                classifies: false,
+                names: [undefined],
+            });
+            expect(await laterRoot()).toEqual({
+                footer: MEMORY_EXTRACTION_WAITS_STATUS,
+                status: undefined,
+                captured: [true],
+                classifies: true,
+                names: ["alice"],
+            });
+        } finally {
+            reads.mockRestore();
+            names.mockRestore();
+            call.mockRestore();
+            moduleTransport.configurePrincipal(undefined);
         }
     });
 

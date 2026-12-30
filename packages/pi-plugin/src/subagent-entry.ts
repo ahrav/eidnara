@@ -66,6 +66,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
             const {
                 config: cfg,
                 person,
+                unreadUserFile: unreadAtStart,
                 registrationPromptSurface,
             } = loadPiConfig({
                 cwd: resolveProjectRootDirectory(process.cwd()),
@@ -75,7 +76,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(
                     // The resolver loads configuration from `projectRoot`; a `/cd` into another project dials with that project's `memory.enabled` and connection file, not the startup ones.
-                    (projectRoot) => loadPiConfig({ cwd: projectRoot }).config,
+                    (projectRoot) => loadPiConfig({ cwd: projectRoot, unreadAtStart }).config,
                 ),
                 rustToolBackends: {},
                 resolveProjectIdentity: (ctx) =>

@@ -13,6 +13,12 @@ const PI = join(import.meta.dir, "../..");
  */
 const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }> = [
     {
+        why: "Pi's loader alone is told of the file that the start of its run did not read. A process of OpenCode keeps the name that an instance before had read.",
+        pi: [
+            "loadPiConfig > turns every memory switch off behind a start that did not read the user's file, whatever stands there now",
+        ],
+    },
+    {
         why: "The label of what the parse of both files together says: `[merged config]` in Pi, also where one file loads; in OpenCode `[config]`, or that file's label where one loads. Pi says besides that an invalid field is `in the user config`.",
         pi: [
             "loadPiConfig > prunes an invalid history_summarizer leaf and keeps the summarizer chain",

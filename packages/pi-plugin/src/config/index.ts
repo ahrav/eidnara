@@ -71,6 +71,8 @@ export type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 
 export interface LoadPiConfigOptions {
     cwd?: string;
+    /** {@link LoadPiConfigResult.unreadUserFile} of the start of the run, whose routes name nobody for it: memory stays off. */
+    unreadAtStart?: string;
 }
 
 export interface LoadPiConfigResult {
@@ -81,6 +83,8 @@ export interface LoadPiConfigResult {
     isHomeDeclined: boolean;
     /** The person that the user's file names. */
     person: NamedPerson | undefined;
+    /** The user's file, where memory is off since it was not read. */
+    unreadUserFile?: string;
     warnings: string[];
     loadedFromPaths: string[];
     admission: ConfigAdmission;
@@ -469,6 +473,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         registrationPromptSurface,
         isHomeDeclined,
         person,
+        unreadUserFile,
         warnings,
         loadedFromPaths,
         admission,
@@ -478,6 +483,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         registrationPromptSurface,
         isHomeDeclined,
         person,
+        unreadUserFile,
         warnings,
         loadedFromPaths,
         admission,
@@ -553,6 +559,13 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const optOutTiers = mergeFiles.map((file) =>
         memoryOptOutTier(file.scope, file, file.loadOutcome),
     );
+    const { unreadAtStart: unreadPath } = opts;
+    if (unreadPath !== undefined) {
+        // The user's tier stands first where there is one.
+        const own = optOutTiers[0]?.tier === "user" ? optOutTiers.shift() : undefined;
+        optOutTiers.unshift({ raw: {}, ...own, tier: "user", unread: true, unreadPath });
+    }
+    const userTier = optOutTiers.find(({ tier }) => tier === "user");
     const userLoaded = mergeFiles.find((f) => f.scope === "user");
     const userRaw = userLoaded?.config;
     if (userLoaded) {
@@ -647,6 +660,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         person: userLoaded ? namedPerson(parsed.config.principal, userLoaded.path) : undefined,
+        unreadUserFile: userTier?.unread ? (userTier.unreadPath ?? userTier.path) : undefined,
         warnings,
         // No user's file was looked for under a fault.
         loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),
