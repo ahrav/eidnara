@@ -39,6 +39,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
 import type { Arm } from "../src/ab-eval/arms";
 import {
     type Age,
@@ -213,8 +214,9 @@ const TRUTH: ScriptedTruth = {
 const NO_ROOM_TOLD = "the daemon gave no answer on the room of a new session's block in 20 asks";
 
 const SEARCH = "eidnara_search";
+const ASKED_FOR = `${PORT.subject} zq17`;
 async function* searching() {
-    const call = toolUseEvents("tooluse_invented", SEARCH, { query: BATCH });
+    const call = toolUseEvents("tooluse_invented", SEARCH, { query: ASKED_FOR });
     for (const [type, member] of call) yield { [type]: member };
     yield { metadata: { usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } };
 }
@@ -670,9 +672,16 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             for (const { model_input } of lived)
                 expect(textOf(model_input)).toContain(`${block}</project-memory>`);
             const searched = textOf(lived[3]?.selection);
-            expect(searched.startsWith(`${block}\n`)).toBe(true);
-            expect(textOf(lived[3]?.model_input)).toContain(`for "${BATCH}"`);
-            expect(searched).not.toContain(BATCH);
+            const [ahead, found = ""] = [
+                searched.slice(0, block.length),
+                searched.slice(block.length),
+            ];
+            expect(ahead).toBe(block);
+            expect(found).toContain(`User stated: ${SAID.port}`);
+            for (const word of ["zq17", "score=", "[memory]"]) {
+                expect(textOf(lived[3]?.model_input)).toContain(word);
+                expect(found).not.toContain(word);
+            }
             for (const [i, { retrieval, selection }] of lived.entries()) {
                 expect(textOf(selection)).toBe(i === 3 ? searched : block);
                 expect(textOf(retrieval)).toBe(textOf(selection));
@@ -978,7 +987,7 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
         "stand at retrieval where a search's answer repeats the value from the query alone",
         async () => {
             const query = "tabs or spaces";
-            const text = `§3§ No results found for "${query}" in the summaries of this session.`;
+            const text = `§3§ ${packSearchResults(query, [], "/invented").text}`;
             const toolUse = { toolUseId: "t", name: SEARCH, input: { query } };
             const messages: Message[] = [
                 FIRST,
@@ -1000,17 +1009,63 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
     );
 
     it(
+        "read a memory by its id as it is stored, and nothing of what the answer says beside it",
+        async () => {
+            const get = (content: string): Message[] => {
+                const memories = [
+                    { objectId: "mem_invented", category: "PROJECT_RULES", content, labeled: true },
+                ];
+                const answer = JSON.stringify({ action: "get", knownAsOf: 1, memories });
+                const text = `§7§ ${answer}\n\n<system-reminder>\nReduce it.\n</system-reminder>`;
+                const toolUse = {
+                    toolUseId: "t",
+                    name: "eidnara_memory",
+                    input: { action: "get" },
+                };
+                return [
+                    FIRST,
+                    typed(PROMPT),
+                    { role: "assistant", content: [{ toolUse }] },
+                    {
+                        role: "user",
+                        content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }],
+                    },
+                ];
+            };
+            for (const [required, content, lost] of [
+                [LIMIT.now, `The limit is\n${LIMIT.now}`, { final_action: 1 }],
+                ["true", "Another memory.", { retrieval: 1 }],
+            ] as const) {
+                const rows = [row("kept-for-search", "labeled", required)];
+                const lived = { rows, leftOut: [], messages: get(content) };
+                expect(await lostBy("eidnara", lived, [required])).toEqual(lost);
+            }
+        },
+        BUILDING_MS,
+    );
+
+    it(
         "stand at one stage for either means where a read of memory gave the value",
         async () => {
-            const found = `[1] The value is ${LIMIT.now}.`;
-            const call = (name: string, input: object = {}): Message[] => [
+            const found = `The value is ${LIMIT.now}.`;
+            const result = {
+                source: "memory" as const,
+                content: found,
+                score: 0.9,
+                objectId: "mem_invented",
+                category: "PROJECT_RULES",
+                matchType: "exact" as const,
+            };
+            const search = `§3§ ${packSearchResults("value", [result], "/invented").text}`;
+            const get = `§3§ ${JSON.stringify({ memories: [{ content: found }] })}`;
+            const call = (name: string, text: string, input: object = {}): Message[] => [
                 { role: "assistant", content: [{ toolUse: { toolUseId: "t", name, input } }] },
                 {
                     role: "user",
-                    content: [{ toolResult: { toolUseId: "t", content: [{ text: found }] } }],
+                    content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }],
                 },
             ];
-            const hint = `<eidnara-search-hint>\n${found}\n</eidnara-search-hint>`;
+            const hint = `<eidnara-search-hint>\nYour memory may contain 1 related fragment:\n- ${found}\n</eidnara-search-hint>`;
             const rows = [row("kept-for-search", "labeled", LIMIT.now)];
             const turn = { id: "0:0", session: 0, turn: 0, user: found, tools: [], answer: "" };
             const eidnara = { rows, leftOut: [] };
@@ -1019,8 +1074,8 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
                 [
                     "eidnara",
                     eidnara,
-                    [typed(PROMPT), ...call(SEARCH)],
-                    [typed("Go on."), ...call(SEARCH), typed(PROMPT)],
+                    [typed(PROMPT), ...call(SEARCH, search)],
+                    [typed("Go on."), ...call(SEARCH, search), typed(PROMPT)],
                 ],
                 [
                     "eidnara",
@@ -1032,14 +1087,18 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
                 [
                     "eidnara",
                     eidnara,
-                    [typed(PROMPT), ...call("eidnara_memory", { action: "get" })],
-                    [typed("Go on."), ...call("eidnara_memory", { action: "get" }), typed(PROMPT)],
+                    [typed(PROMPT), ...call("eidnara_memory", get, { action: "get" })],
+                    [
+                        typed("Go on."),
+                        ...call("eidnara_memory", get, { action: "get" }),
+                        typed(PROMPT),
+                    ],
                 ],
                 [
                     "keyed",
                     { log: [turn] },
-                    [typed(PROMPT), ...call("keyed_search")],
-                    [typed("Go on."), ...call("keyed_search"), typed(PROMPT)],
+                    [typed(PROMPT), ...call("keyed_search", found)],
+                    [typed("Go on."), ...call("keyed_search", found), typed(PROMPT)],
                 ],
             ] as [Means, Partial<Lived>, Message[], Message[]][]) {
                 const answered = { ...given, returned: ["0:0"], messages: [FIRST, ...inTask] };

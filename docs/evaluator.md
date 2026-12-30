@@ -4769,11 +4769,12 @@ each memory that the daemon names in `block_left_out` (`kernel.read` with
 and behind these what `eidnara_search`, `eidnara_memory` with the action `get`,
 and the search hints gave in the task, as its last request shows it. `selection`
 holds the block and each such result that the request shows, one of an earlier
-task among them. The line in which a search's answer repeats the model's own
-query is no result and stands in neither. So a value that one of these gave and
-the last request shows counts at the same stage as for the means `keyed`. Where
-that request does not show the result, or the search failed or its output was
-cut ahead of the value, the miss counts at `retrieval`, though the log of the
+task among them. Of an answer they hold the texts of the memories and the
+summaries, and neither the query that it repeats nor the names, the categories
+and the marks beside a text. So a value that one of these gave and the last
+request shows counts at the same stage as for the means `keyed`. Where that
+request does not show the result, or the search failed or its output was cut
+ahead of the value, the miss counts at `retrieval`, though the log of the
 `keyed` server can place the same event at `selection`, or as `indeterminate`
 where every search failed. Neither text says what it is, since a score looks for
 a label's value in all of it. The daemon fits a new session's block for the

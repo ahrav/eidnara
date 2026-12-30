@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
+import { renderSummaries } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import type { Arm } from "./ab-eval/arms";
 import { memoryStages, retrievalStage } from "./ab-eval/compare";
 import type { CapturedBedrockRequest } from "./bedrock-peer/server";
@@ -237,19 +239,56 @@ describe("storedAndLeftOut", () => {
             role: "user",
             content: texts.map((text) => ({ text })),
         });
-        const hint = (text: string) => `<eidnara-search-hint>\n${text}\n</eidnara-search-hint>`;
-        const call = (toolUseId: string, name: string, text: string, action?: string) => [
+        const hint = (text: string) =>
+            `<eidnara-search-hint>\nYour memory may contain 2 related fragments:\n- ${text}\n- More.\nOtherwise ignore.\n</eidnara-search-hint>`;
+        const call = (toolUseId: string, name: string, answer: string, action?: string) => [
             { role: "assistant", content: [{ toolUse: { toolUseId, name, input: { action } } }] },
-            { role: "user", content: [{ toolResult: { toolUseId, content: [{ text }] } }] },
+            {
+                role: "user",
+                content: [
+                    {
+                        toolResult: {
+                            toolUseId,
+                            content: [{ text: `§1${toolUseId}§ ${answer}${REMINDER}` }],
+                        },
+                    },
+                ],
+            },
+        ];
+        const REMINDER =
+            "\n\n<system-reminder>\nYou have ~9k tokens of tool output.\noldest reclaimable: §1§ tool.\n</system-reminder>";
+        const found = (query: string, ...contents: string[]) =>
+            packSearchResults(
+                query,
+                contents.map((content) => ({
+                    source: "memory" as const,
+                    content,
+                    score: 0.9,
+                    objectId: "mem_invented",
+                    category: "PROJECT_RULES",
+                    matchType: "exact" as const,
+                })),
+                "/invented",
+                "Memory: a note of the search's own.",
+            ).text;
+        const summaries = renderSummaries(
+            ["[messages 1-2] A title\nA summary.", "Another summary."],
+            900,
+            1,
+        );
+        const view = { objectId: "mem_invented", category: "PROJECT_RULES", labeled: true };
+        const memories = [
+            {
+                ...view,
+                content: "A read by id.\nIts second line.",
+                rationale: '{"stands_alone":true}',
+            },
+            { ...view, content: "Another read by id." },
         ];
         const messages = [
             typed(`${BLOCK}</project-memory>`),
             typed(`Go on.\n\n${hint("An earlier hint.")}`),
-            ...call(
-                "1",
-                "eidnara_search",
-                'Found 2 results for "a query":\n\nAn "earlier":\nresult.',
-            ),
+            ...call("1", "eidnara_search", found("a query", 'An "earlier":\nresult.', "Another.")),
             // The harness sends the prompt of a turn that was stopped ahead of its answer in one message with the next.
             typed(
                 `A stopped prompt.\n\n${hint("A stopped turn's hint.")}`,
@@ -258,21 +297,21 @@ describe("storedAndLeftOut", () => {
             ...call(
                 "2",
                 "eidnara_search",
-                'A note.\n\nFound 1 result for "an\ninvented query":\n\nA result.',
+                `${found('an "invented":\nquery', "A result.")}\n\n${summaries}`,
             ),
             ...call("3", "bash", "No search."),
-            ...call("4", "eidnara_memory", '{"memories":[{"content":"A read by id."}]}', "get"),
-            ...call("5", "eidnara_memory", "Created a memory.", "create"),
-            ...call(
-                "6",
-                "eidnara_search",
-                'No results found for "a query" in the memories of /invented.',
-            ),
+            ...call("4", "eidnara_memory", JSON.stringify({ action: "get", memories }), "get"),
+            ...call("5", "eidnara_memory", JSON.stringify({ memories }), "create"),
+            ...call("6", "eidnara_memory", "Error: 'objectIds' is required.", "get"),
+            ...call("7", "eidnara_search", found("a query")),
+            ...call("8", "eidnara_search", summaries),
         ];
         const ofTask = [
-            "A note.\n\n\n\nA result.",
-            '{"memories":[{"content":"A read by id."}]}',
-            "",
+            "A result.",
+            "A title\nA summary.",
+            "A read by id.\nIts second line.",
+            "Another read by id.",
+            "A title\nA summary.",
         ];
         const arm = armOf({ ...PAGE, block_left_out: ["b"] }, { messages });
         expect(await memoryStages(arm, "0:0", 0, "An invented prompt.")).toEqual({
@@ -283,19 +322,92 @@ describe("storedAndLeftOut", () => {
                     BLOCK,
                     "Another one.",
                     ...ofTask,
-                    hint("A hint on: An invented prompt."),
+                    "- A hint on: An invented prompt.\n- More.",
                 ].join("\n"),
             },
             selection: {
                 text: [
                     BLOCK,
-                    '\n\nAn "earlier":\nresult.',
+                    'An "earlier":\nresult.',
+                    "Another.",
                     ...ofTask,
-                    hint("An earlier hint."),
-                    hint("A stopped turn's hint."),
-                    hint("A hint on: An invented prompt."),
+                    "- An earlier hint.\n- More.",
+                    "- A stopped turn's hint.\n- More.",
+                    "- A hint on: An invented prompt.\n- More.",
                 ].join("\n"),
             },
+        });
+    });
+
+    it("takes of a search's answer the memories' own words, and not what the search says of them", async () => {
+        const memory = {
+            source: "memory" as const,
+            score: 0.9,
+            objectId: "mem_a",
+            category: "PROJECT_RULES",
+            matchType: "exact" as const,
+        };
+        const answer = packSearchResults(
+            "a query",
+            [
+                {
+                    ...memory,
+                    content: "A contested one.\nEnded by March.\n(3 results per page)",
+                    contestedBy: { memory: "memreview-decision-b", excerpt: '"What contests it."' },
+                },
+                { ...memory, content: "A moot one.", changedBy: { effect: "moot" } },
+                {
+                    ...memory,
+                    content: "A replaced one.",
+                    changedBy: { effect: "replaced", memory: "memreview-decision-c" },
+                },
+                { ...memory, content: "Work.", work: { state: "ended", endedBy: "mem_d" } },
+                { ...memory, content: "A finding.", evidence: "What shows it." },
+                {
+                    source: "anti_memory",
+                    score: 0.5,
+                    objectId: "mem_e",
+                    contentDigest: "d",
+                    normalizedHash: "d",
+                    trigger: "a trigger",
+                    rejectedStrategy: "A rejected one",
+                    rejectionReason: "a reason",
+                    saferAlternative: null,
+                    rationale: "Why.",
+                    matchType: "lexical",
+                },
+                { ...memory, content: "word ".repeat(500) },
+                { ...memory, content: "word ".repeat(500) },
+            ],
+            "/invented",
+            undefined,
+            500,
+        );
+        expect(answer).toMatchObject({ omittedCount: 2 });
+        const text = `${answer.text}\n\nThe summaries of this session could not be searched.`;
+        const messages = [
+            { role: "user", content: [{ text: "An invented prompt." }] },
+            {
+                role: "assistant",
+                content: [{ toolUse: { toolUseId: "t", name: "eidnara_search", input: {} } }],
+            },
+            { role: "user", content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }] },
+        ];
+        const arm = armOf({ ...PAGE, block_left_out: [] }, { messages });
+        const { retrieval } = await memoryStages(arm, "0:0", 0, "An invented prompt.");
+        expect(retrieval).toEqual({
+            text: [
+                "",
+                "A contested one.\nEnded by March.\n(3 results per page)",
+                '"What contests it."',
+                "A moot one.",
+                "A replaced one.",
+                "Work.",
+                "A finding.",
+                "What shows it.",
+                "⚠ Previously rejected: A rejected one. Reason: a reason. Verify before proceeding: confirm the rejection no longer applies to a trigger. (see mem_e)",
+                "Why.",
+            ].join("\n"),
         });
     });
 

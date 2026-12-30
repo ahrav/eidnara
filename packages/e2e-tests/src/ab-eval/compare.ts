@@ -25,6 +25,7 @@ import {
     type ToolExchange,
     turnExchanges,
     type Upstream,
+    unwrapped,
 } from "./gateway";
 import { type HarnessFile, MEANS, parseHarness } from "./harness-file";
 import { type KeyedRow, rowText } from "./keyed-log";
@@ -352,29 +353,56 @@ export function retrievalStage(
     return { text: [block, ...leftOut.map((id) => texts.get(id)), ...found].join("\n") };
 }
 
-/** The block that a search hint puts behind what the user typed. */
+/** The block that a search hint puts behind what the user typed. A line of it that begins with a dash is a stored text. */
 const HINT = /<eidnara-search-hint>\n[\s\S]*?\n<\/eidnara-search-hint>/g;
 
-/** The line of a search's answer that repeats the model's own query, which is no result. */
-const ECHO =
-    /^(?:§\d+§ )?(?:Found \d+ results?|No results found) for "[\s\S]*?"(?::$| in the (?:memories|summaries) of .*$)/m;
+/**
+ * What stands in a search's answer around a text of a memory or a summary, by the forms in which the product writes it: the
+ * head of a result or of the summaries, what a record says of a memory, what is left out, and that the summaries failed.
+ */
+const FRAME = new RegExp(
+    [
+        /^\[\d+\] \[(?:memory|anti-memory warning)\] score=.*$/,
+        /^\(\d+ results? omitted to fit the output budget .*\)$/,
+        /^(?:Ended|Changed \((?:replaced|moot)\)) by mem[\w-]+$|^Changed \((?:replaced|moot)\)$/,
+        /^Contested by mem[\w-]+(?::|$)|^(?:Evidence|Rationale): |^\[messages [\d-]+\] /,
+        /^A model wrote these summaries\. .*$|^\(\d+ summar(?:y|ies) of this session .*\)$/,
+        /^The summaries of this session could not be searched\.$/,
+    ]
+        .map(({ source }) => source)
+        .join("|"),
+    "m",
+);
+
+/** The texts of the memories in the answer to a read by id, or none where it is no whole answer. */
+function textsOf(answer: string): string[] {
+    try {
+        return JSON.parse(answer).memories.map(({ content }: { content: string }) => content);
+    } catch {
+        return [];
+    }
+}
 
 /**
  * What the product's reads of memory gave the model behind `prompt`, or in all of `messages` where none is given: the
- * answers of its search and of its read by id, and then the search hints. The prompt of a turn that was stopped can
- * stand ahead of `prompt` in one message with it.
+ * texts that its search and its read by id answered, and then those of the search hints. What an answer says beside
+ * them, as the query that it repeats, is no memory's. The prompt of a turn that was stopped can stand ahead of `prompt`
+ * in one message with it.
  */
 function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = ""): string[] {
-    const reads = turnExchanges(messages, promptAt(messages, prompt)).filter(
-        ({ name, input }) =>
-            name === "eidnara_search" ||
-            (name === "eidnara_memory" && (input as { action?: unknown } | null)?.action === "get"),
-    );
+    const calls = turnExchanges(messages, promptAt(messages, prompt));
+    const read = calls.flatMap(({ name, input, output }) => {
+        const answer = unwrapped(output);
+        if (name === "eidnara_search") return answer.split(FRAME).slice(1);
+        const isGet = (input as { action?: unknown } | null)?.action === "get";
+        return name === "eidnara_memory" && isGet ? textsOf(answer) : [];
+    });
     const typed = messages.filter(({ role }) => role === "user");
     const text = converseRequest({ messages: typed }).messages;
     const unhinted = text.replace(HINT, (hint) => " ".repeat(hint.length));
     const hints = text.slice(prompt ? unhinted.lastIndexOf(prompt) : 0).match(HINT) ?? [];
-    return [...reads.map(({ output }) => resultText({ text: output }).replace(ECHO, "")), ...hints];
+    const hinted = hints.flatMap((hint) => hint.match(/^- .*$/gm) ?? []);
+    return [...read, ...hinted].map((text) => text.trim()).filter(Boolean);
 }
 
 /**
