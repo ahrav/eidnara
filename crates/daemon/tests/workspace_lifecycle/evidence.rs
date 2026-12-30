@@ -1540,4 +1540,147 @@ mod twins_h343 {
         }
         println!("h343: {histories} histories from seed {first}, {steps} steps each: {tally:?}");
     }
+
+    /// What the family holds of one session's messages: each text with the count of its live occurrences.
+    type Shelf = BTreeMap<String, i64>;
+
+    /// Runs the claim consumer, then lets the loop run until the family stands at the Kernel's tip and holds of each
+    /// session what the model holds.
+    async fn settled(daemon: &KernelDaemon, shelves: &BTreeMap<&'static str, Shelf>) {
+        materialize(&daemon.store());
+        let want = shelves.clone();
+        let level = move |root: &Path| {
+            let mut sessions = want.iter();
+            sessions.all(|(session, shelf)| live_of(root, session) == *shelf)
+        };
+        step_to(daemon, level).await;
+    }
+
+    /// The same beside a search projection, where the words stand in a family's payloads: three sessions hold the
+    /// message, ours and a second of our workspace and the twin of another workspace, under one message id. Our
+    /// workspace takes its ends in a generated order (the delete of its session, the expiry of its captures, the same
+    /// words captured again, a rebuild of the family), and behind each the family holds of every session what the model
+    /// holds: the twin's one message at every step. At the end the family is rebuilt, by an order or by a start of the
+    /// next daemon on the files, and the text that ours alone held stands in no cell and in no file of the projection.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn generated_orders_beside_a_projection_keep_the_twins_messages() {
+        let (first, histories) = (number("H343_FIRST", 0), number("H343_HISTORIES", 3));
+        let steps = number("H343_STEPS", 8);
+        let mut tally = BTreeMap::<&str, u64>::new();
+        for seed in first..first + histories {
+            let mut dice = Dice(seed.wrapping_mul(2).wrapping_add(1));
+            let (ended, same) = (prose("ended", 12), prose("same", 12));
+            let elsewhere = tempfile::tempdir().unwrap();
+            let scene = Scene::with(&ended, async |daemon, at| {
+                let (store, project) = (daemon.store(), daemon.project());
+                capture(&store, project, "msg-ended", &ended, at);
+                capture(&store, project, "msg-same", &same, at);
+                capture_in(STANDING, &store, project, ("msg-same", &same), at);
+                let twin = ("msg-same", same.as_str());
+                capture_in("ses-theirs", &store, elsewhere.path(), twin, at + DAY_MS)
+            });
+            let (scene, theirs) = scene.await;
+            let Scene {
+                mut daemon,
+                observed_at,
+                ..
+            } = scene;
+            let expiry = observed_at + HARNESS_CAPTURE_RETENTION_MS;
+            let ours = [(prose(KEPT, 12), 1), (ended.clone(), 1), (same.clone(), 1)];
+            let mut shelves: BTreeMap<&'static str, Shelf> = BTreeMap::new();
+            shelves.insert(SESSION, ours.into());
+            shelves.insert(STANDING, [(same.clone(), 1)].into());
+            shelves.insert("ses-theirs", [(same.clone(), 1)].into());
+            settled(&daemon, &shelves).await;
+            for step in 0..steps {
+                let act = match dice.roll(10) {
+                    0 | 1 => "delete the session",
+                    2 | 3 => "expire",
+                    4..=6 => "capture again",
+                    7 => "rebuild",
+                    8 => "maintain",
+                    _ => "materialize",
+                };
+                println!("seed {seed} step {step}: {act}");
+                *tally.entry(act).or_default() += 1;
+                let store = daemon.store();
+                match act {
+                    "delete the session" => {
+                        delete_session(&daemon).await;
+                        shelves.insert(SESSION, Shelf::new());
+                    }
+                    "expire" => {
+                        // A planted fault for the oracle's own test: the sweep's clock passes the twin's deadline too.
+                        let planted =
+                            std::env::var("H343_PLANT").is_ok_and(|plant| plant == "expire-all");
+                        let clock = if planted { expiry + 2 * DAY_MS } else { expiry };
+                        store.expire_harness_captures(clock).unwrap();
+                        shelves.insert(SESSION, Shelf::new());
+                        shelves.insert(STANDING, Shelf::new());
+                    }
+                    "capture again" => {
+                        let session = [SESSION, STANDING][dice.roll(2)];
+                        let id = format!("msg-{step}");
+                        let message = (id.as_str(), same.as_str());
+                        capture_in(session, &store, daemon.project(), message, observed_at);
+                        *shelves
+                            .get_mut(session)
+                            .unwrap()
+                            .entry(same.clone())
+                            .or_default() += 1;
+                    }
+                    "rebuild" => {
+                        materialize(&store);
+                        rebuild(&daemon).await;
+                    }
+                    "maintain" => maintain(&daemon),
+                    _ => materialize(&store),
+                }
+                drop(store);
+                settled(&daemon, &shelves).await;
+                assert_eq!(
+                    daemon.store().read_artifact(&theirs).expect("the twin"),
+                    same.as_bytes()
+                );
+                assert!(
+                    searched(daemon.data_home(), "same0003") >= 1,
+                    "the twin's words are found"
+                );
+            }
+            println!("seed {seed}: the end");
+            let ended_went = !shelves[SESSION].contains_key(&ended);
+            if seed % 2 == 0 {
+                materialize(&daemon.store());
+                rebuild(&daemon).await;
+            } else {
+                let replaced = families(daemon.data_home());
+                let home = daemon.shutdown_keeping_data().await;
+                daemon = restarted(home, replaced).await;
+            }
+            settled(&daemon, &shelves).await;
+            let root = daemon.data_home();
+            if ended_went {
+                assert_eq!(
+                    cells(root, families(root), &ended),
+                    [],
+                    "seed {seed}: the ended text in the family"
+                );
+            }
+            assert_eq!(live_of(root, "ses-theirs"), [(same.clone(), 1)].into());
+            let home = daemon.shutdown_keeping_data().await;
+            let copy = copied(home.path());
+            if ended_went && seed % 2 == 1 {
+                assert_eq!(projection_files(copy.path(), &ended), Vec::<String>::new());
+            }
+            assert_eq!(
+                opened(copy.path())
+                    .read_artifact(&theirs)
+                    .expect("the twin"),
+                same.as_bytes()
+            );
+        }
+        println!(
+            "h343 projection: {histories} histories from seed {first}, {steps} steps each: {tally:?}"
+        );
+    }
 }
