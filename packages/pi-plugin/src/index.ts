@@ -76,7 +76,11 @@ import {
 } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
-import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
+import {
+    createRouteNotices,
+    foldsNothing,
+    unservedByAnswer,
+} from "@eidnara/opencode/shared/credential-notice";
 import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
@@ -92,6 +96,7 @@ import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    captureOffCause,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     foreignSessionNotice,
@@ -764,11 +769,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         environment,
     };
     let unserved: (() => UnservedAddresses) | undefined;
+    let isUnfolded = false;
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
         (answer, daemonId, moved) => {
             unserved = unservedByAnswer(config, answer, moved, named);
+            // Without the addresses the daemon calls no model for the session.
+            isUnfolded = moved === undefined || foldsNothing(config, answer);
             const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             // A daemon serves this process, so what waits and says that it gets none is over.
@@ -785,6 +793,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         foldAuthority: pluginFoldAuthority(projectDir, loaded, () => {}),
         unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
+        foldsNothing: () => isUnfolded,
     };
 
     type ResolvedPiProjectDeps = {
@@ -895,6 +904,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
+        // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
+        captureOff: (projectRoot) => {
+            const deps = projectDepsByDir.get(projectRoot);
+            return deps && captureOffCause(deps.config);
+        },
+        namesPerson: loaded.person !== undefined,
     });
     info(
         reduceOff
@@ -2146,10 +2161,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
             return latest.ctx.hasUI;
         };
+        /** Shows `notice` where the session that `asked` is the one on the screen. */
+        const tellAsked = (asked: MemoryCaptureScope, notice: string): void => {
+            // A session can go on in another folder under its id, and the contexts of a
+            // session left behind keep answering.
+            const ctx = contextInUse;
+            if (!ctx?.hasUI) return;
+            const shown = captureScope(ctx);
+            if (shown?.sessionId === asked.sessionId && shown.projectRoot === asked.projectRoot)
+                ctx.ui.notify(notice, "warning");
+        };
         const drain = createMemoryCaptureDrain(
             captureClient,
-            async (work, signal) => {
-                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal);
+            async (...asked) => {
+                const answer = await piMemoryCaptureExecutor(latest.ctx)(...asked);
                 obstacle = undefined;
                 return answer;
             },
@@ -2170,16 +2195,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 },
                 onRepeats: (asked, memories, isUnattended, starts) => {
                     info(rejectedRepeatNotice(memories));
-                    // A session can go on in another folder under its id, and the contexts of a
-                    // session left behind keep answering.
-                    const ctx = contextInUse;
-                    if (isUnattended || !ctx?.hasUI) return;
-                    const shown = captureScope(ctx);
-                    if (
-                        shown?.sessionId === asked.sessionId &&
-                        shown.projectRoot === asked.projectRoot
-                    )
-                        ctx.ui.notify(rejectedRepeatNotice(memories, starts), "warning");
+                    if (!isUnattended) tellAsked(asked, rejectedRepeatNotice(memories, starts));
+                },
+                onCorrection: (asked, { notice }, isUnattended) => {
+                    info(notice);
+                    if (!isUnattended) tellAsked(asked, notice);
                 },
                 onFailed: ({ sessionId }, error, isLossTold) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);

@@ -10,6 +10,7 @@ import {
     buildBinaries,
     COVERED,
     CROSS_ROOT,
+    compactionEnd,
     MESSAGES,
     noteCall,
     openCodeTranscript,
@@ -440,6 +441,7 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                     sessionManager.getEntries().some(({ type }) => type === "compaction");
                 for (const end = Date.now() + 10_000; settings && !evicted(); await Bun.sleep(10))
                     if (Date.now() > end) throw new Error("Pi evicted nothing");
+                await compactionEnd(run.harness.session);
                 expect(await send("one more ahead of the edit")).toMatchObject(all);
                 const tip = sessionManager.getLeafId() as string;
                 await run.harness.session.navigateTree(edited);

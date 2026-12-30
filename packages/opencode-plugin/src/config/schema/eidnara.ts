@@ -167,6 +167,9 @@ export const ContextResearcherConfigSchema = AgentOverrideConfigSchema.extend({
     thinking_level: PiThinkingLevelSchema.describe(
         "Pi only: explicit thinking level passed as --thinking <level> to Pi context_researcher subagent invocations. A reasoning model can need one (e.g. github-copilot/gpt-5.4), because Pi's default thinking-level resolution can pick a value the provider rejects. Valid: off | minimal | low | medium | high | xhigh | max",
     ),
+    maxTokens: AgentOverrideConfigSchema.shape.maxTokens.describe(
+        "Pi's context_researcher does not read it, and OpenCode is handed it as an agent setting.",
+    ),
 }).optional();
 export type ContextResearcherConfig = NonNullable<z.infer<typeof ContextResearcherConfigSchema>>;
 
@@ -985,7 +988,7 @@ export const EidnaraConfigSchema = z
             })
             .describe("Cross-session memory configuration"),
         context_researcher: ContextResearcherConfigSchema.describe(
-            "Optional context_researcher agent configuration for session-start memory retrieval",
+            "The researcher that `/eidnara-aug` runs",
         ),
     })
     .transform((data): EidnaraConfig => {

@@ -524,7 +524,7 @@ links them; it does not revise them. U10 hands the revisions to that catalog.
 | sc-project-docs-canonical-hash-over-fixed-list | revised under R12, R13, R14: the configured list, default the two fixed names; beneath-root resolution replaces `NOFOLLOW` | il-doc-read-nofollow-final-component-flat-list |
 | sc-readmission-blocked-after-purge-tombstone | daemon half revised under R16: per-unit terminal refusal before the transaction | il-readmission-block-ends-batch-unnamed-at-head |
 | sc-repodoc-one-live-revision-above-historical-head | true per lineage; R10 adds a cross-lineage rule | il-repository-id-equals-project-id-at-head |
-| sc-repodoc-only-verified-missing-retires | revised under R10: a second retirement cause | il-repository-id-equals-project-id-at-head, il-doc-read-nofollow-final-component-flat-list |
+| sc-repodoc-only-verified-missing-retires | revised under R10: a second retirement cause; #2363 adds a third retirement cause, a path that left the list | il-repository-id-equals-project-id-at-head, il-doc-read-nofollow-final-component-flat-list |
 | sc-unit-cap-refuses-whole-never-prefix | unchanged (R17) | the `unit_too_large` condition in [`loss-conditions.md`](loss-conditions.md) |
 | sc-adapter-identity-native-or-refused | unchanged | il-adapter-refusal-is-per-message, il-unknown-part-kind-skipped-uncounted |
 | sc-terminal-disposition-never-retried | unchanged; governs U6's new terminal cause | il-readmission-block-ends-batch-unnamed-at-head |

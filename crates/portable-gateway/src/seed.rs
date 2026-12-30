@@ -271,7 +271,7 @@ async fn seed_on(
         actor: writer_of(statement),
         cause: CAUSE,
     };
-    let answer = commit(&route, &intent, write.source_kind, write.operation).await;
+    let answer = commit_within(&route, &intent, write.source_kind, write.operation, None).await;
     route.close().await;
     outcome_of(answer, &write.written.object_id).map(|()| write.written)
 }
@@ -412,18 +412,8 @@ pub(crate) struct Intent<'a> {
     pub cause: &'a str,
 }
 
-/// [`commit_within`] with no deadline of its own, so that the daemon's stands.
-pub(crate) async fn commit(
-    route: &Route,
-    intent: &Intent<'_>,
-    source_kind: &str,
-    operation: Value,
-) -> Result<Value, Failure> {
-    commit_within(route, intent, source_kind, operation, None).await
-}
-
 /// Sends `operation`, alone and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
-/// given.
+/// given; the daemon's own stands otherwise.
 pub(crate) async fn commit_within(
     route: &Route,
     intent: &Intent<'_>,

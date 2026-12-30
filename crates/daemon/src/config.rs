@@ -331,6 +331,8 @@ pub struct DaemonConfig {
     pub inject_docs: bool,
     /// The user-tier `project_docs.files` list: the documents the prompt block reads and source capture retains, in order.
     pub project_doc_files: Vec<crate::project_docs::DocumentPath>,
+    /// Whether the user's file holds a `project_docs.files` that was refused, so that `project_doc_files` is the default in its place and names no wish of the user's.
+    pub project_doc_files_refused: bool,
     /// The overlay option controls temporal gap overlays when the active wire surface supports overlays.
     pub temporal_awareness: bool,
     /// Contains trusted user-tier guidance text resolved during route binding.
@@ -387,6 +389,7 @@ impl Default for DaemonConfig {
             user_profile_budget_tokens: DEFAULT_USER_PROFILE_BUDGET_TOKENS,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths(),
+            project_doc_files_refused: false,
             temporal_awareness: true,
             prompt_surface_guidance_override: None,
             smart_drops: false,
@@ -1099,6 +1102,7 @@ impl MergedConfig {
             user_profile_budget_tokens: _,
             inject_docs: _,
             project_doc_files,
+            project_doc_files_refused: _,
             temporal_awareness: _,
             prompt_surface_guidance_override,
             smart_drops: _,
@@ -3313,23 +3317,30 @@ fn apply_key(
             }
         }
         ConfigKey::ProjectDocsFiles => {
+            let block = tier.get("project_docs");
+            let mut refused = block.is_some_and(|block| !block.is_object());
             if let Some(value) = tier.pointer(pointer) {
                 // The warning names the pointer and an index only: a configured path is the user's own text and stays out of logs.
                 let entries: Option<Vec<&str>> = value
                     .as_array()
                     .and_then(|items| items.iter().map(Value::as_str).collect());
+                refused = true;
                 match entries {
                     None => warnings.push(format!(
                         "ignoring {pointer}: not an array of strings; the default documents are read"
                     )),
                     Some(entries) => match crate::project_docs::admit_document_paths(&entries) {
-                        Ok(files) => cfg.project_doc_files = files,
+                        Ok(files) => {
+                            cfg.project_doc_files = files;
+                            refused = false;
+                        }
                         Err(index) => warnings.push(format!(
                             "ignoring {pointer}: entry {index} is not an admissible document path; the default documents are read"
                         )),
                     },
                 }
             }
+            cfg.project_doc_files_refused = refused;
         }
         ConfigKey::TemporalAwareness => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
@@ -5378,6 +5389,7 @@ mod tests {
             let user = serde_json::json!({ "project_docs": { "files": files } });
             let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
             assert_eq!(cfg.project_doc_files, default, "{files}");
+            assert!(cfg.project_doc_files_refused, "{files}");
             assert_eq!(warnings.len(), 1, "{files}: {warnings:?}");
             assert!(warnings[0].contains("/project_docs/files"), "{warnings:?}");
             if let Some(index) = index {
@@ -5395,6 +5407,12 @@ mod tests {
                 assert!(!warnings[0].contains(entry), "{warnings:?} leaks {entry:?}");
             }
         }
+        for block in [serde_json::json!(["A.md"]), serde_json::json!("A.md")] {
+            let user = serde_json::json!({ "project_docs": block });
+            let (cfg, _) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg.project_doc_files, default, "{block}");
+            assert!(cfg.project_doc_files_refused, "{block}");
+        }
     }
 
     /// The user tier sets the list, in order; the project tier is ignored with the user-tier-only
@@ -5404,6 +5422,7 @@ mod tests {
         let user = serde_json::json!({ "project_docs": { "files": ["docs/ARCHITECTURE.md", "README.md"] } });
         let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
         assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(!cfg.project_doc_files_refused);
         assert_eq!(
             cfg.project_doc_files
                 .iter()

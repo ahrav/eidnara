@@ -114,6 +114,11 @@ async fn an_encoded_terminal_can_be_adopted_after_settlement_once() {
             RunObservation::Observed(Some(reported)),
         ),
         (
+            BackendTerminal::Failed(error.clone()),
+            "error",
+            RunObservation::Observed(None),
+        ),
+        (
             BackendTerminal::SourceFailed(error),
             "error",
             RunObservation::Unsent,
@@ -122,9 +127,11 @@ async fn an_encoded_terminal_can_be_adopted_after_settlement_once() {
         let backend = ScriptedBackend::with_behavior(move |_, events, _| {
             let outcome = outcome.clone();
             Box::pin(async move {
-                if let RunObservation::Observed(Some(reported)) = observation {
+                if let RunObservation::Observed(reported) = observation {
                     assert!(events.mark_dispatched());
-                    events.emit(BackendEvent::ReportedUsage(reported));
+                    if let Some(reported) = reported {
+                        events.emit(BackendEvent::ReportedUsage(reported));
+                    }
                 }
                 outcome
             })

@@ -16,7 +16,7 @@ import type { EidnaraMemoryAction } from "@eidnara/opencode/tools/eidnara-memory
 import type { SummarySearch } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import { untilAPause } from "@eidnara/opencode/tools/light-descriptions";
 import type { PiRustToolBackends } from "../rust-tool-backends";
-import { createEidnaraMemoryTool } from "./eidnara-memory";
+import { createEidnaraMemoryTool, type EidnaraMemoryToolDeps } from "./eidnara-memory";
 import { createEidnaraNoteTool } from "./eidnara-note";
 import { createEidnaraReduceTool } from "./eidnara-reduce";
 import { createEidnaraSearchTool } from "./eidnara-search";
@@ -57,6 +57,10 @@ export interface RegisterToolsOptions {
     promptSurface?: PromptSurfaceConfig;
     /** The actions of eidnara_memory; the default ones where it is left out. */
     memoryActions?: readonly EidnaraMemoryAction[];
+    /** Why capture is off for a project, asked at a call of eidnara_memory that is refused. */
+    captureOff?: EidnaraMemoryToolDeps["captureOff"];
+    /** Whether the user's file names a person, which eidnara_memory's description and schema show. */
+    namesPerson?: boolean;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
 }
 
@@ -107,6 +111,8 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     kernelClient: opts.kernelClient,
                     resolveProjectPath,
                     allowedActions: opts.memoryActions,
+                    captureOff: opts.captureOff,
+                    namesPerson: opts.namesPerson,
                 }),
             ),
         );
