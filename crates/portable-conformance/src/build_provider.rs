@@ -1539,38 +1539,26 @@ mod tests {
     /// source, also where another part holds its words.
     #[test]
     fn a_quotation_stands_under_the_part_that_it_names() {
-        let part = |id: &str, by, text: &str| Part {
-            id: id.to_owned(),
-            by,
-            text: text.to_owned(),
-        };
-        let (user, assistant) = (Author::User, Author::Assistant);
-        let offered = [
-            part("typed", user, "delta"),
-            part("said", assistant, "delta"),
-            part("counted", Author::Tool, "delta"),
-            part("twice", user, "alpha"),
-            part("twice", user, "gamma"),
-            part("either", user, "beta"),
-            part("either", assistant, "beta"),
-        ];
+        let offered = json!([
+            {"id": "typed", "by": "user", "text": "delta"},
+            {"id": "said", "by": "assistant", "text": "delta"},
+            {"id": "counted", "by": "tool", "text": "delta"},
+            {"id": "twice", "by": "user", "text": "alpha"},
+            {"id": "twice", "by": "user", "text": "gamma"},
+            {"id": "either", "by": "user", "text": "beta"},
+            {"id": "either", "by": "assistant", "text": "beta"},
+        ]);
+        let offered: Vec<Part> = serde_json::from_value(offered).unwrap();
         let written = |of: &[usize], id: &str, quote: &str| {
-            let of = of.iter().zip(1..).map(|(at, n)| {
-                json!({"id": format!("source_{n}"), "role": offered[*at].by, "text": offered[*at].text})
-            });
-            let work = LeasedWork {
-                work_id: "w".to_owned(),
-                system: String::new(),
-                prompt: json!({"messages": of.collect::<Vec<_>>()}).to_string(),
-                max_output_tokens: 1,
-                lease_ms: 1,
-            };
-            let quotation = Quotation {
-                id: id.to_owned(),
-                quote: quote.to_owned(),
-                speaker: crate::Speaker::User,
-            };
-            let output = extraction(&work, &offered, &[quotation]).ok()?;
+            let parts = of.iter().map(|at| &offered[*at]);
+            let source = |it: &Part| json!({"id": "s", "role": it.by, "text": it.text});
+            let sources: Vec<Value> = parts.map(source).collect();
+            let prompt = json!({"messages": sources}).to_string();
+            let work = json!({"work_id": "w", "system": "", "prompt": prompt, "max_output_tokens": 1, "lease_ms": 1});
+            let answer = json!([{"id": id, "quote": quote, "speaker": "user"}]);
+            let work = serde_json::from_value(work).unwrap();
+            let answer: Vec<Quotation> = serde_json::from_value(answer).unwrap();
+            let output = extraction(&work, &offered, &answer).ok()?;
             let output: Value = serde_json::from_str(&output).unwrap();
             let decisions = output["decisions"].as_array().unwrap().iter();
             let counts = decisions.map(|of| of["memories"].as_array().unwrap().len());

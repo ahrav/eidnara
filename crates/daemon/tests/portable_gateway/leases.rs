@@ -275,7 +275,8 @@ async fn a_capture_through_the_contract_starts_no_model_run_of_the_daemons() {
 /// `capture`, on version 1, before Bind, on a binding of an alias, where Bind listed no `infer` and where the user's file
 /// turns capture off. A source of the same three names waits as the `offer` and the `work` are sent and is leased as the
 /// `result` is, so a `denied` that queued, leased or settled one would show. The `work`, the `result` and the `offer` that a
-/// binding is served there are the control.
+/// binding is served there are the control. The same `result` is `denied` to them behind the one that was `taken`, and the
+/// statement stands once.
 #[tokio::test]
 async fn no_denied_capture_moves_the_queue_or_the_store() {
     let daemon = Daemon::start().await;
@@ -324,10 +325,13 @@ async fn no_denied_capture_moves_the_queue_or_the_store() {
     let leased = host.work().await;
     assert_ne!(rows(&root), waiting);
     let output = extraction_of(&leased, &[KITE]);
-    denied(&hosts, &[result_of(&leased.work_id, &output)]).await;
+    let result = [result_of(&leased.work_id, &output)];
+    denied(&hosts, &result).await;
     let tip = daemon.tip().await;
     assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
     assert_ne!(daemon.tip().await, tip);
+    denied(&hosts, &result).await;
+    assert_eq!(host.summaries("delta").await, [stated(KITE)]);
     assert_eq!(host.word(further).await, "accepted");
     assert_eq!(rows(&root).len(), 2);
 }

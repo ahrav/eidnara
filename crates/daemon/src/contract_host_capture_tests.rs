@@ -371,6 +371,38 @@ async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result()
     }
 }
 
+/// Alone here: a `result` comes under a lease that stands, and the look at the user's file gets no answer in time. It is
+/// answered as behind a no, nothing is stored, and the lease has ended: once the file answers, the same result is stale.
+#[tokio::test]
+async fn a_result_whose_look_gets_no_answer_stores_nothing_and_ends_its_lease() {
+    use crate::memory_capture::{UserConsent, switch::CaptureWord};
+    let (mut handler, store, _dir, project) = handler_on_a_kernel().await;
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let file_answers = Arc::new(AtomicBool::new(true));
+    let (answers, of_the_file) = (Arc::clone(&file_answers), core.capture_consent.clone());
+    core.capture_consent = UserConsent::of(move || match answers.load(Ordering::SeqCst) {
+        true => of_the_file.word(),
+        false => CaptureWord::Unanswered,
+    });
+    let host = Host::bind(
+        &handler,
+        7,
+        binding_of(&project, OBSERVATIONAL_HARNESS, "ses"),
+    );
+    host.offer("m1", "user", STATED).await;
+    let work = host.work().await;
+    let output = extraction(&work, said_by_the_user(STATED));
+    file_answers.store(false, Ordering::SeqCst);
+    assert_eq!(
+        host.answer(&work, &output).await,
+        json!({"state": "disabled"})
+    );
+    file_answers.store(true, Ordering::SeqCst);
+    assert_eq!(host.answer(&work, &output).await, json!({"state": "stale"}));
+    assert_eq!(summaries(&handler, &project), [""; 0]);
+    assert_eq!(held_texts(&store), [STATED]);
+}
+
 /// Alone here: a host's extraction that carries what a reading named. The user turns the reading off, or the change reading
 /// alone, while the extraction is made ready. It goes to nobody and counts as no attempt, and the next one stores nothing of
 /// what was turned off. With the switches as they were the statement is stored, and the change replaces it. A plugin's
