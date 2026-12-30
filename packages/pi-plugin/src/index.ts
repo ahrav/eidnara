@@ -82,6 +82,7 @@ import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/ow
 import {
     createStartRefusalAnnouncer,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
     START_NOTICE_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -1288,6 +1289,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
     const refusedNoticed = new Set<string>();
+    const unresolvedNoticed = new Set<string>();
     /** What the status says of a session for as long as its requests are refused for what stands in it. */
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
@@ -1424,6 +1426,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
+            const unresolved = declined?.sessionUnresolved;
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
@@ -1434,6 +1437,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
+                [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
             ] as const) {
@@ -2764,6 +2768,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
         stateNoticed.delete(sessionId);
+        unresolvedNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
