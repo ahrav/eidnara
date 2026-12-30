@@ -3514,9 +3514,9 @@ impl CaptureWork {
         // asked for the messages that the repeated statements name, and for no other. A queue or a statement that
         // cannot be read keeps the plan for another try.
         //
-        // By the typed times one more message can be read late: one that the user typed between the stored statement
-        // and the repeat, wherever it stands in the queue. Beside such a one the queue is not asked for the
-        // statement's message, which so counts as one that no row holds, and the repeat is recorded.
+        // By the typed times one more message can be read late, where one waits ahead: one that the user typed between
+        // the stated time of the statement and the repeat, which counts from its arrival where it has no time. Beside
+        // such a one the queue is not asked for the statement's message, and the repeat is recorded.
         let observed = [crate::OBSERVATIONAL_HARNESS];
         let behind = || {
             let mut last = None;
@@ -3537,13 +3537,14 @@ impl CaptureWork {
             let waiting = self.store.waiting_memory_capture_times(&job.project).ok()?;
             let is_between = |record: &Value| {
                 said_at_of(record).is_some_and(|stated| {
-                    (waiting.iter()).any(|&said| stated < said && Some(said) < job.said_at_ms)
+                    (waiting.iter()).any(|&said| stated < said && said < said_by(job))
                 })
             };
-            let named: Vec<_> = (rows.ok()?.iter().filter_map(newest_record))
-                .filter(|record| !is_between(record))
-                .filter_map(|record| named_message(&record))
-                .collect();
+            let records: Vec<_> = rows.ok()?.iter().filter_map(newest_record).collect();
+            let kept = records.iter().filter(|record| is_between(record));
+            let kept: HashSet<_> = kept.filter_map(named_message).collect();
+            let mut named: Vec<_> = records.iter().filter_map(named_message).collect();
+            named.retain(|message| !kept.contains(message));
             let behind = (self.store).memory_captures_queued_behind(&job.project, last, &named);
             behind.ok().map(Some)
         };
@@ -8700,7 +8701,7 @@ fn write_captured_memories(
         }
         // A repeat is recorded as the statement's newest where the statement
         // is one that capture stored for the user, a message queued ahead of
-        // the repeat can still be read late, and the queue holds no message
+        // the repeat can still be read late, and the caller found no message
         // that the statement's record names behind the last such message.
         // It gets a time where both it and the record hold one: the later of
         // the two, so a repeat that was typed ahead of the statement takes no

@@ -512,10 +512,12 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
 /// outlives it, as by the order of arrival. In the first case the repeat was typed at ten, ahead of the rule, whose
 /// record keeps the rule's own later time. In the second the harness gave the rule no time, and the record takes none
 /// from the repeat. In the third the sentence was handed in ahead of both and was typed between them, so the record
-/// names the repeat, though the rule's row stands behind the sentence already.
+/// names the repeat, though the rule's row stands behind the sentence already. In the fourth the repeat has no time, as
+/// an edit of the rule's own message has none, and the record so holds none. A further repeat of six past ten leaves
+/// each record as it is.
 ///
-/// It rejects a daemon that records the time of the repeat as it is, and one that records a repeat by the order of
-/// arrival alone.
+/// It rejects a daemon that records the time of the repeat as it is, one that records a repeat by the order of
+/// arrival alone or by its typed time alone, and one that writes the rule anew at each repeat while a message waits.
 #[tokio::test]
 async fn a_rule_stated_again_outlives_a_sentence_that_waited_meanwhile() {
     if ran_in_a_child("typed_time::a_rule_stated_again_outlives_a_sentence_that_waited_meanwhile") {
@@ -523,9 +525,16 @@ async fn a_rule_stated_again_outlives_a_sentence_that_waited_meanwhile() {
     }
     let minutes = |minutes: i64| minutes * MINUTE_MS;
     for (case, rule, repeat, is_ahead, recorded) in [
-        ("a repeat typed ahead", Some(5), 0, false, Some(5)),
-        ("a rule with no time", None, 0, false, None),
-        ("a sentence between the two", Some(1), 5, true, Some(5)),
+        ("a repeat typed ahead", Some(5), Some(0), false, Some(5)),
+        ("a rule with no time", None, Some(0), false, None),
+        (
+            "a sentence between the two",
+            Some(1),
+            Some(5),
+            true,
+            Some(5),
+        ),
+        ("a repeat with no time", Some(1), None, true, None),
     ] {
         let morning = Morning::start().await;
         let (daemon, opencode) = (&morning.daemon, morning.opencode);
@@ -537,17 +546,20 @@ async fn a_rule_stated_again_outlives_a_sentence_that_waited_meanwhile() {
         if !is_ahead {
             hand_in().await;
         }
-        let repeat = ("typed-3", Some(minutes(repeat)));
-        morning
-            .offer(PI_SESSION, (repeat.0, CORRECTION), repeat.1)
-            .await;
-        extract_on(daemon, PI_SESSION, repeats_the_rule).await;
-        let (_, record) = record_of(daemon, CORRECTION).await;
         let mut stated_again = json!({"session": SESSION, "message": "typed-3"});
         if let Some(recorded) = recorded {
             stated_again["said_at_ms"] = json!(morning.ten + minutes(recorded));
         }
-        assert_eq!(record["stated_again"], stated_again, "{case}: {record}");
+        for (id, typed) in [("typed-3", repeat), ("typed-4", Some(6))] {
+            let repeat = (id, CORRECTION);
+            morning.offer(PI_SESSION, repeat, typed.map(minutes)).await;
+            extract_on(daemon, PI_SESSION, repeats_the_rule).await;
+            let (_, record) = record_of(daemon, CORRECTION).await;
+            assert_eq!(
+                record["stated_again"], stated_again,
+                "{case}, {id}: {record}"
+            );
+        }
         extract_on(daemon, opencode, replaces_the_rule).await;
         assert_the_correction_stands(daemon).await;
         morning.end(0).await;
