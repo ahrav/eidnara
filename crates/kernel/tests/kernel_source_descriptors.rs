@@ -3656,3 +3656,47 @@ fn a_sessions_captures_without_a_live_descriptor_are_listed_and_ended_evidence_i
     let left = (Vec::new(), vec!["evidence-object-current".to_string()]);
     assert_eq!(read(session), left);
 }
+
+/// The Kernel retires objects of the kind `evidence` alone, and an ingest stores a row under any kind. It rejects a
+/// standing that calls such a row retirable, which fails the whole commit that then retires it.
+#[test]
+fn evidence_whose_object_is_of_another_kind_is_not_retirable() {
+    let fixture = Fixture::open();
+    let (_, digest) = fixture.retain("plain", "text of an evidence object");
+    let filed = fixture
+        .store
+        .ingest_exact_artifact(ArtifactIngestRequest {
+            intent: intent("artifact-filed"),
+            payload: b"text of a document".to_vec(),
+            evidence_id: "evidence-filed".to_string(),
+            object_id: "document-filed".to_string(),
+            object_kind: "document".to_string(),
+            domain_id: DOMAIN.to_string(),
+            source_kind: "tool_output".to_string(),
+            source_id: "native/filed".to_string(),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_string(),
+            retain_until: Some(i64::MAX),
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: None,
+        })
+        .unwrap();
+    let standing = |object: &str| {
+        let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = fixture
+            .store
+            .preview(wait, |preview| preview.evidence_standing(object));
+        read.unwrap()
+            .1
+            .map(|standing| (standing.artifact_digest, standing.retirable))
+    };
+    assert_eq!(standing("evidence-object-plain"), Some((digest, true)));
+    assert_eq!(standing("document-filed"), Some((filed.digest, false)));
+    let refused = fixture.store.commit(intent("retire-filed"), |envelope| {
+        envelope.retire_evidence("document-filed")?;
+        Ok(String::new())
+    });
+    assert_eq!(refused.unwrap_err(), KernelError::NotFound);
+}

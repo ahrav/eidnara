@@ -639,8 +639,8 @@ impl Envelope<'_> {
         self.tx
             .query_row_cached(
                 &format!(
-                    "SELECT e.artifact_digest,e.invalidated_commit_seq IS NULL AND NOT {EVIDENCE_CITED_SQL}
-                     FROM evidence_meta e WHERE e.object_id=?1"
+                    "SELECT e.artifact_digest,g.object_kind='evidence' AND e.invalidated_commit_seq IS NULL AND NOT {EVIDENCE_CITED_SQL}
+                     FROM evidence_meta e JOIN object_registry g ON g.object_id=e.object_id WHERE e.object_id=?1"
                 ),
                 [object_id],
                 |row| {
@@ -749,8 +749,8 @@ impl Envelope<'_> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidenceStanding {
     pub artifact_digest: String,
-    /// Whether [`Envelope::retire_evidence`] would retire it: it is live, and no live observation, decision, decision
-    /// event or asserted edge cites it.
+    /// Whether [`Envelope::retire_evidence`] would retire it: it is live, its object is of the kind `evidence`, and no
+    /// live observation, decision, decision event or asserted edge cites it.
     pub retirable: bool,
 }
 
