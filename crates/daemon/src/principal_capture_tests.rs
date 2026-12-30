@@ -3,7 +3,9 @@
 
 use super::*;
 use kernel::DecisionAttribution;
-use memory_store::memory_capture::{CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource};
+use memory_store::memory_capture::{
+    BesideFragment, CAPTURE_UNASKED_MAX_AGE_MS, CaptureEnqueue, CaptureSource,
+};
 
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 const HOUR_MS: i64 = 3_600_000;
@@ -47,6 +49,29 @@ impl Rig {
             rig.open(route);
         }
         rig
+    }
+
+    /// The rig behind a restart of the daemon: a second handler over the same stores, with no route open.
+    async fn restarted(self) -> Self {
+        (self.handler.kernel).mark_unavailable(kernel_routes::UnavailableKind::Store);
+        let factory = TestProducerFactory {
+            state: Arc::default(),
+        };
+        let handler = Handler::with_producer_factory_config_resolver(
+            Arc::new(factory),
+            capture_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        handler.install_store_for_test(Arc::clone(&self.store));
+        handler.kernel.set_expected(true);
+        let root = self._dir.path().join("kernel");
+        let cancel = handler.cancel.clone();
+        (handler.kernel)
+            .open(root, StoreOpenPolicy::default(), cancel)
+            .await;
+        assert_eq!(handler.kernel.state(), kernel_routes::KernelState::Ready);
+        self.store.restart_memory_capture_for_test();
+        Self { handler, ..self }
     }
 
     fn open(&self, route: Route) {
@@ -1507,7 +1532,7 @@ async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
 async fn a_named_sessions_status_tells_what_waits_under_no_name() {
     // Fails where a status tells of the route's own queue alone, counts no answer of the agent, or carries
     // `in_other_sessions` beside the count.
-    let mut rig = Rig::new().await;
+    let rig = Rig::new().await;
     rig.offered_at(NOBODY, "m1", 8);
     let status = rig.session_status(ALICE).await;
     let told = json!({"count": 1, "oldest_at_ms": 8});
@@ -1525,16 +1550,7 @@ async fn a_named_sessions_status_tells_what_waits_under_no_name() {
     let status = rig.session_status(ALICE).await;
     assert_eq!(status["waiting_under_no_name"], told, "{status}");
 
-    let factory = TestProducerFactory {
-        state: Arc::default(),
-    };
-    rig.handler = Handler::with_producer_factory_config_resolver(
-        Arc::new(factory),
-        capture_config(),
-        Arc::new(MissingSessionResolver),
-    );
-    rig.handler.install_store_for_test(Arc::clone(&rig.store));
-    rig.store.restart_memory_capture_for_test();
+    let rig = rig.restarted().await;
     for route in [ALICE_LATER, BOB] {
         let keeps_to_session = DaemonConfig {
             capture_keeps_to_session: true,
@@ -1583,6 +1599,10 @@ async fn a_status_tells_nothing_of_another_persons_queue() {
     let told = json!({"count": 1, "oldest_at_ms": 8});
     assert_eq!(status["waiting_under_no_name"], told, "{status}");
     assert_eq!(status.get("waiting_messages"), None, "{status}");
+    let status = rig.session_status(ALICE_LATER).await;
+    let hers = json!({"count": 1, "oldest_at_ms": 5});
+    assert_eq!(status["waiting_messages"], hers, "{status}");
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
     let status = rig.session_status(NOBODY_LATER).await;
     assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
     assert_eq!(status["waiting_messages"], told, "{status}");
@@ -1602,6 +1622,100 @@ async fn what_a_named_sessions_status_tells_is_leased_by_a_route_of_no_name_alon
         assert_eq!(status["waiting_under_no_name"], told, "{route:?}: {status}");
     }
     assert_eq!(rig.next(NOBODY_LATER).await["state"], "work");
+}
+
+/// The status counts each part of a long message that waits under no name, and none of the older sources there that wait
+/// for no model any more.
+#[tokio::test]
+async fn a_named_status_counts_the_parts_that_wait_beside_older_sources_that_do_not() {
+    // Fails where the count takes a frozen, a completed or an abandoned source, or takes a message for one source.
+    let rig = Rig::new().await;
+    let project = rig.reader(NOBODY).reader_key();
+    let freeze = |id: &str, at_ms: i64| {
+        rig.offered_at(NOBODY, id, at_ms);
+        let jobs = rig.store.pending_memory_captures(&project, "pi", now_ms());
+        let mut jobs = jobs.unwrap().into_iter();
+        let job = jobs.find(|job| job.message_id == id).unwrap();
+        let plan = statement_plan(RULE);
+        let kept = rig.store.prepare_memory_capture(job.row(), &plan);
+        assert!(kept.unwrap().is_some(), "{id}");
+        job
+    };
+    let begun_ms = now_ms() - HOUR_MS;
+    freeze("frozen", begun_ms);
+    let completed = freeze("completed", begun_ms + 1);
+    let done = rig.store.complete_memory_capture(completed.row(), 1);
+    assert!(done.unwrap());
+    rig.offered_at(NOBODY, "abandoned", begun_ms + 2);
+    let dropped = rig.drops(NOBODY, (false, false), None).await;
+    assert_eq!(dropped["count"], 1, "{dropped}");
+    let counted = rig.store.memory_capture_status(&project).unwrap();
+    let held = (counted.prepared, counted.completed);
+    assert_eq!(held, (1, 1));
+    let error: Option<String> = rig.stored(NOBODY, "abandoned", "last_error");
+    assert!(error.is_some());
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+
+    let long = format!("{RULE} {PNPM}");
+    for (part, range) in [(0, 0..RULE.len()), (1, RULE.len()..long.len())] {
+        let source = CaptureSource {
+            project: &project,
+            harness: "pi",
+            session_id: NOBODY.1,
+            message_id: &format!("long:{part}"),
+            role: "user",
+            text: &long[range.clone()],
+        };
+        let beside = BesideFragment::of(&long, range);
+        let at_ms = begun_ms + 10 + part;
+        let taken = (rig.store).enqueue_memory_capture_fragment(source, beside, at_ms);
+        assert!(matches!(taken.unwrap(), CaptureEnqueue::Accepted { .. }));
+    }
+    let told = json!({"count": 2, "oldest_at_ms": begun_ms + 10});
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+}
+
+/// A session that comes back with a name behind a restart is told of what it queued itself while it had none, and is not
+/// given it.
+#[tokio::test]
+async fn a_session_that_takes_a_name_is_told_of_its_own_source_of_no_name_and_not_given_it() {
+    // Fails where the session's own sources follow it into the queue of its name.
+    let rig = Rig::new().await;
+    let at_ms = now_ms();
+    rig.offered_at(NOBODY, "m1", at_ms);
+    let rig = rig.restarted().await;
+    let named = (NOBODY.0, NOBODY.1, Some("alice"));
+    rig.open(named);
+    let told = json!({"count": 1, "oldest_at_ms": at_ms});
+    let status = rig.session_status(named).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    assert_eq!(rig.next(named).await["state"], "ready");
+    rig.open(NOBODY_LATER);
+    assert_eq!(rig.next(NOBODY_LATER).await["state"], "work");
+}
+
+/// A status whose count cannot be read is given without the member.
+#[tokio::test]
+async fn a_status_that_cannot_count_what_waits_under_no_name_says_nothing_of_it() {
+    // Fails where a count that fails ends the status, or is told as a count of zero.
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"]["count"], 1, "{status}");
+    // The index goes behind the status's read of the session, so that read is a good one.
+    let store = Arc::clone(&rig.store);
+    let drop_index = move || {
+        let dropped = store.execute_tag_sql_for_test("DROP INDEX idx_memory_capture_pending");
+        dropped.unwrap();
+    };
+    *rig.handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(drop_index));
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["ok"], true, "{status}");
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+    let project = rig.reader(NOBODY).reader_key();
+    assert!(rig.store.unprepared_in_queue(&project, "pi").is_err());
 }
 
 /// The seven days of a queue hold behind an hour of its own routes' asks, and not behind those of any other queue's.
