@@ -33,6 +33,8 @@ interface Case {
     inputs?: number[];
     /** The number of a stored assistant message that calls a tool; the message behind it is the result. */
     toolAt?: number;
+    /** How many turns the case has; six where unset. */
+    turns?: number;
     /** Settings of the user's file for this case. */
     config?: Json;
     child?: string;
@@ -176,7 +178,8 @@ async function runCase(test: Case): Promise<Json[]> {
         if (!isOpenCode) writeSession(file, session, project, test.pressure ?? 172_000, test.toolAt);
         writeFileSync(join(project, "out-1.txt"), `${MARK} ${SENTENCE.repeat(60)}\n`.repeat(4));
         let startTurn = 1;
-        for (let phase = 1; phase <= 4 && startTurn <= TURNS; phase += 1) {
+        const turns = test.turns ?? TURNS;
+        for (let phase = 1; phase <= 4 && startTurn <= turns; phase += 1) {
             const spec: Spec = {
                 rpc: `http://127.0.0.1:${server.port}/`,
                 events,
@@ -185,7 +188,7 @@ async function runCase(test: Case): Promise<Json[]> {
                 file: current,
                 configHome,
                 startTurn,
-                endTurn: TURNS,
+                endTurn: turns,
                 ...(test.cut && !readEvents(events).some((event) => event.ev === "fault") ? { cut: test.cut } : {}),
                 ...(test.fork ? { fork: test.fork } : {}),
                 ...(forkedFrom ? { forkedFrom } : {}),
@@ -198,6 +201,7 @@ async function runCase(test: Case): Promise<Json[]> {
                 pressure: test.pressure ?? 172_000,
                 ...(isOpenCode ? { connection: stack.connectionFile } : {}),
                 ...(test.inputs ? { inputs: test.inputs } : {}),
+                ...(test.config ? { config: test.config as Spec["config"] } : {}),
             };
             const child = Bun.spawn(["bun", `outside-h332/${test.child ?? "child-pi.ts"}`], {
                 env: { ...process.env, H332_SPEC: JSON.stringify(spec) },
@@ -312,7 +316,7 @@ const family = (prefix: string, base: Omit<Case, "name">, cuts: Cut[]): Case[] =
 /** OpenCode has no eviction: the plugin leaves OpenCode's own store as it is. */
 const withoutEviction = (cuts: Cut[]) => cuts.filter(({ point }) => !point.startsWith("E"));
 const oc = (base: Omit<Case, "name">): Omit<Case, "name"> => ({ ...base, child: "child-oc.ts" });
-const OC_DROP = oc({ scenario: "drop", quietFrom: 1, pressure: 20_000, actTurn: 2, inputs: [20_000, 60_000, 20_000, 20_000, 20_000, 20_000] });
+const OC_DROP = oc({ scenario: "drop", quietFrom: 1, pressure: 20_000, actTurn: 2, inputs: [20_000, 60_000, 20_000, 20_000, 20_000, 20_000], config: { protected_tags: 1, execute_threshold_percentage: 25 } });
 const CASES_OPENCODE: Case[] = [
     ...family("oc-fold", oc({ scenario: "fold", quietFrom: 2 }), withoutEviction(foldCuts)),
     ...family("oc-fold-on", oc({ scenario: "fold", quietFrom: 99 }), withoutEviction(foldCuts)),
@@ -333,6 +337,19 @@ const PENDING: Omit<Case, "name"> = {
     actTurn: 2,
     inputs: [20_000, 20_000, 60_000, 20_000, 20_000, 20_000],
     config: { protected_tags: 1, execute_threshold_percentage: 25 },
+};
+/**
+ * The same with the user's file as setup writes it: twenty tags are protected and a pass writes the request anew from
+ * 65 percent of the window on. Fourteen turns; the answer of turn 12 says 70 percent, so the pass of turn 13 is the
+ * first that can take the drop, with more than twenty tags behind its target.
+ */
+const DEFAULTS: Omit<Case, "name"> = {
+    scenario: "drop",
+    quietFrom: 1,
+    pressure: 20_000,
+    actTurn: 2,
+    turns: 14,
+    inputs: [...Array.from({ length: 11 }, () => 20_000), 140_000, 20_000, 20_000],
 };
 const pendingCuts: Cut[] = [cut(4, "T", "L"), cut(4, "T", "R-notsent"), cut(4, "T+", "Kh"), cut(4, "T+", "Kd")];
 /** The cuts of the first call of a session that Pi forked into a new file at turn 4, behind a fold and its eviction. */
@@ -368,6 +385,9 @@ const CASES: Case[] = [
     ...family("pi-dropfork", { ...PI_DROP, fork: { turn: 4 } }, [cut(4, "T", "L"), cut(4, "T+", "Kh"), cut(4, "T+", "Kd")]),
     ...CASES_OPENCODE,
     ...family("pi-dropback-queued", { ...PENDING, back: { turn: 3, to: "act" } }, pendingCuts),
+    ...family("pi-dropback-queued-defaults", { ...DEFAULTS, back: { turn: 3, to: "act" } }, []),
+    ...family("oc-dropback-queued-defaults", oc({ ...DEFAULTS, back: { turn: 3, to: "act" } }), []),
+    ...family("pi-drop-defaults", DEFAULTS, []),
     ...family("oc-dropback-queued", oc({ ...PENDING, back: { turn: 3, to: "act" } }), pendingCuts),
 ];
 

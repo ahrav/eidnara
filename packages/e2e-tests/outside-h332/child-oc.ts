@@ -190,7 +190,10 @@ const transform = adapter.createRustModeTransform(
         sessionDirectoryBySession: new Map(),
         isSubagentSession: () => false,
         systemPromptHashFor: () => "",
-        ...(spec.scenario === "drop" ? { protectedTags: 1, executeThresholdPercentage: 25 } : {}),
+        ...(spec.config?.protected_tags === undefined ? {} : { protectedTags: spec.config.protected_tags }),
+        ...(spec.config?.execute_threshold_percentage === undefined
+            ? {}
+            : { executeThresholdPercentage: spec.config.execute_threshold_percentage }),
     },
     { moduleClient, projectRoot: spec.project },
 );

@@ -38,6 +38,8 @@ export interface Spec {
     fork?: { turn: number };
     /** The file that this process's session was forked from. */
     forkedFrom?: string;
+    /** The settings of the user's file that the case sets; the OpenCode child hands the two of a drop to the plugin itself. */
+    config?: { protected_tags?: number; execute_threshold_percentage?: number };
     /** What the answers say of the window while a summary is wanted. */
     pressure: number;
     /** What the answer of each turn says of the window, from the first turn on; by `quietFrom` where unset. */
