@@ -15,13 +15,13 @@ use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
-    MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest,
-    Request, WriteAnswer, WriteRequest,
+    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer,
+    ReadRequest, Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::case::{CaptureCallForm, MAX_DIRECTORY_NAME_BYTES};
+use crate::case::{MAX_DIRECTORY_NAME_BYTES, Quotation};
 
 /// The [`Opened::root`] limit reserves space in a Bind's directory for `/` and a directory name.
 pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_BYTES;
@@ -46,10 +46,12 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// Every source of a provider under test returns a seeded memory under the key its put returned, and a provider
 /// whose sources keep keys of their own maps them to that key in its adapter. Behind the candidates the request
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
-/// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid or retired,
+/// candidates returns, the run fails a result under a key no put returned, but for a statement that a `result` left where
+/// the Find counts those ([`FindExpect::user_stated`](crate::FindExpect::user_stated)): the run reads each result of such a
+/// Find and holds it to the Find's label and names. It holds a memory the case hid or retired,
 /// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
 /// that key. A memory that one principal wrote for itself is one the binding does not reach, but on a binding of version 2
-/// for that principal. The run requires of each result under version 2 a provenance of the memory's scope, author and
+/// for that principal. The run requires of each other result under version 2 a provenance of the memory's scope, author and
 /// applicability, and none under version 1 or on a candidate; a Read's provenance holds the same three under version 2,
 /// and the scope `workspace` with neither name under version 1. It takes any other result of `memory` only at a revision whose text lies within those bounds: the memory's
 /// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
@@ -132,7 +134,14 @@ pub trait Provider {
     }
 
     /// Sends a `capture`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
-    /// `reach`.
+    /// `reach`. Each `work_id` that a `work` is answered is one that no earlier `work` of the run was answered, over every
+    /// case, and never the suite's own, `conformance-no-lease`. The run seeks the text of each part that the case offered in a
+    /// piece's `system` and `prompt`, as the case writes it, but the parts of an `offer` that is answered `malformed_request`,
+    /// which it does not keep. A piece may hold that text where a part that was handed in under
+    /// the same workspace, principal and host session as its binding's holds it, on whichever gateway, or a quotation of a
+    /// `result` that was taken in its binding's memory. Else a piece that holds it fails: another workspace, principal or host
+    /// session handed it in, or its `offer` was denied. A piece whose `result` quotes parts holds one of the quotations, as
+    /// [`infer`](Self::infer) says. The run does not weigh what else a piece holds.
     fn capture(
         &mut self,
         _gateway: &str,
@@ -140,6 +149,17 @@ pub trait Provider {
     ) -> Result<CaptureAnswer, ProviderError> {
         let provider = std::any::type_name::<Self>();
         Err(ProviderError(format!("{provider} carries no `capture`")))
+    }
+
+    /// Stands in for the host's model: writes the output that a model would answer to the leased piece where it says what
+    /// `answer` states, in the form that this provider's `system` asks for: at most 131,072 bytes, and the same bytes for the
+    /// same piece and answer, since a case may send a `result` twice. An empty `answer` is an output that the provider can read
+    /// and that leaves no statement. Of any other, the run holds that one quotation at least stands in the piece's `system` or
+    /// `prompt` as the case writes it, unescaped. The suite hands the output back in a `result`. The call reaches no gateway
+    /// and no model. The default is the error of a provider that leases no work.
+    fn infer(&mut self, _: &LeasedWork, _: &[Quotation]) -> Result<String, ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} stands in for no model")))
     }
 
     /// Sends a Find on the gateway.
@@ -308,7 +328,8 @@ pub enum StoreState {
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
     /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement and part
-    /// handed in as it stood, what tells a `write` sent again, and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
+    /// handed in as it stood, what tells a `write` sent again, and each source that was behind still behind. Every lease ends
+    /// with it, and the parts of its piece wait again. No binding outlives it: the loader refuses the step where a
     /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
     /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
     /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
@@ -335,16 +356,17 @@ pub struct Sent<T> {
     pub extra: Map<String, Value>,
 }
 
-/// A `capture` as the suite sends it. Its form is the case's own and no request of the contract, so that a part can lack
-/// an author, state two in a list or hold a word the contract does not define: a provider decodes [`SentCapture::line`].
+/// A `capture` as the suite sends it. Its form is JSON and no request of the contract, so that a part can lack an author,
+/// state two in a list or hold a word the contract does not define: a provider decodes [`SentCapture::line`].
 /// A part goes through a map, so no case sends one that holds `by` twice; the contract crate's own tests refuse that line.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SentCapture {
     pub request_id: String,
     pub handle: String,
     pub deadline_ms: u32,
+    /// The form's one member, as it stands on the line.
     #[serde(flatten)]
-    pub form: CaptureCallForm,
+    pub form: Map<String, Value>,
 }
 
 impl SentCapture {

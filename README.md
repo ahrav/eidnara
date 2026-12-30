@@ -84,8 +84,9 @@ sessions, and a long session keeps working inside its context window where the h
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
-  kept out as well, and that session says so once; a memory stored for search alone is only hidden. Where the memory has
-  no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
+  kept out as well, and that session says so once; a memory stored for search alone is only hidden, and the same words
+  are normally kept out when the agent reports them again; to have them as a rule, state them yourself. Where the memory
+  has no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
   you confirm. Otherwise, to take it back, run the command that the reply to it or that notice names, then state the
   rule again: it is normally stored as a new memory with its own id. Where the daemon could not check this, the question
   carries no such line, and the command can still be refused. Another copy of the same words
@@ -153,7 +154,8 @@ sessions, and a long session keeps working inside its context window where the h
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
   same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. It refuses a text
   that opens with `User stated: `, `Relayed text: `, `Assistant reported: ` or `From a user message: `, the words that memory capture puts ahead of
-  what was said in a session. The tool cannot
+  what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
+  tool brings it back, and the text stays stored until you erase it. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
   rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
@@ -1398,8 +1400,10 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the session's
-  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text can lie on the
-  disk for some 30 days more, and for longer where another record has or cites the same text.
+  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
+  disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
+  passes behind the next rebuild of the search index. It stays for longer where another record has or cites the same text,
+  and for as long as a memory review or a backup under way holds it.
 - What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text
   of the agent's notes, and your backups. With source capture turned on, the records of commands that failed stay too,
   as memories of the project, and can quote what a command printed. The session's id stays with these memories, with
@@ -1429,7 +1433,9 @@ There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the instal
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
 is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
-without the prefix, decoded, as one quoted argument. For a memory of a project that a harness works in, add
+without the prefix, decoded, as one quoted argument. The list shows no memory that the agent archived with
+`eidnara_memory`: its id is the `objectId` that the agent gave to that call. For a memory of a project that a harness
+works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
 project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
 its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
@@ -1516,8 +1522,9 @@ says. A second worktree and a folder that was moved are projects of their own, a
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
-so check the id: a mistyped one prints `done` too. A workspace or an operator whose name is spelled like an option of
-the two commands cannot be given here either.
+so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
+holds: an id under which nothing is stored reads zero there and prints `done` here. A workspace or an operator whose name
+is spelled like an option of `erase-record` or `delete-memory` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
@@ -1707,8 +1714,12 @@ server anew first, also one that `opencode attach` clients use, since the plugin
 In Pi a new session is enough.
 
 To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capture": false }` into the project's
-`.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
-said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
+`.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. An
+OpenCode server that opened the session's folder with the line there, and with no other no to capture, reads the file at
+each message, so there a line that is written again keeps what you say next in an open session out too. What is said
+under it can be read later once the line is out and a session of that time goes on, in Pi once the session is opened
+again, and in OpenCode with a server that is started anew where it had opened the session under the line: the last 48
+hours of it.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in OpenCode these two go, of a
 project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its
