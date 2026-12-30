@@ -2049,6 +2049,10 @@ struct FacadeScope {
     /// The daemon-bound filesystem path enforces route vocabulary.
     route_project_root: String,
     conversation_key: String,
+    /// What the command ledger keeps a mutation's receipt under: the conversation, and behind it the term of the
+    /// route's principal where it names one, as [`kernel_routes::ProjectBinding::reader_key`] keeps the Kernel's receipts.
+    /// A call id of one reader is then answered by no receipt of another's.
+    receipt_scope: String,
 }
 
 fn default_importance() -> i32 {
@@ -14137,10 +14141,15 @@ impl HandlerCore {
             },
             None => route_project_root.clone(),
         };
+        let receipt_scope = match binding.reader().principal_term() {
+            Some(term) => format!("{conversation_key}\u{1f}{term}"),
+            None => conversation_key.clone(),
+        };
         Ok(FacadeScope {
             memory_project_path,
             route_project_root,
             conversation_key,
+            receipt_scope,
         })
     }
 
@@ -15025,6 +15034,7 @@ impl HandlerCore {
         };
         let project = facade_scope.memory_project_path.as_str();
         let session = facade_scope.conversation_key.as_str();
+        let receipt_scope = facade_scope.receipt_scope.as_str();
         let filter = string_arg(args, "filter");
         let now = now_ms();
         if is_mutation
@@ -15065,7 +15075,7 @@ impl HandlerCore {
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
-                        session,
+                        receipt_scope,
                         action,
                         command_id.as_deref(),
                         "Error: Conditional-note evaluation is unavailable for this Rust-authority project; the note was not written.",
@@ -15081,7 +15091,7 @@ impl HandlerCore {
                             facade_scope.route_project_root.as_str(),
                             project,
                             "notes",
-                            session,
+                            receipt_scope,
                             prompt_surface::EIDNARA_NOTE_TOOL,
                             action,
                             command_id.as_deref(),
@@ -15129,7 +15139,7 @@ impl HandlerCore {
                             facade_scope.route_project_root.as_str(),
                             project,
                             "notes",
-                            session,
+                            receipt_scope,
                             prompt_surface::EIDNARA_NOTE_TOOL,
                             action,
                             command_id.as_deref(),
@@ -15278,7 +15288,7 @@ impl HandlerCore {
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
-                        session,
+                        receipt_scope,
                         action,
                         command_id.as_deref(),
                         "Error: Conditional-note evaluation is unavailable for this Rust-authority project; the note was not updated.",
@@ -15289,7 +15299,7 @@ impl HandlerCore {
                         facade_scope.route_project_root.as_str(),
                         project,
                         "notes",
-                        session,
+                        receipt_scope,
                         prompt_surface::EIDNARA_NOTE_TOOL,
                         action,
                         command_id.as_deref(),
@@ -15340,7 +15350,7 @@ impl HandlerCore {
                         facade_scope.route_project_root.as_str(),
                         project,
                         "notes",
-                        session,
+                        receipt_scope,
                         prompt_surface::EIDNARA_NOTE_TOOL,
                         action,
                         command_id.as_deref(),

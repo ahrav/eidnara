@@ -1804,3 +1804,41 @@ async fn a_later_pass_under_no_name_writes_the_failed_command_of_a_named_one() {
         assert_eq!(rig.page(BOB).await.len(), held, "{route:?}");
     }
 }
+
+/// Two people can hold one session id, as where a session's file is copied or a host counts its sessions and its
+/// calls from one. A call id that one of them used is then no repeat on the other's route, nor on a route that names
+/// nobody: each write is stored, and each is answered with its own note.
+#[tokio::test]
+async fn a_call_id_that_one_person_used_is_no_repeat_on_another_persons_route() {
+    // Fails where the command ledger keeps a receipt under the session alone: the second note is then answered
+    // "Saved session note #1." from the first one's receipt and is stored nowhere.
+    let rig = Rig::new().await;
+    let routes: [Route; 3] = [
+        (51, "shared-1", Some("alice")),
+        (52, "shared-1", Some("bob")),
+        (53, "shared-1", None),
+    ];
+    for route in routes {
+        rig.open(route);
+    }
+    let write = async |(channel, _, principal): Route| {
+        let content = format!("a note of {principal:?}");
+        let arguments = json!({"action": "write", "content": content, "command_id": "call-1"});
+        let request = json!({"name": "eidnara_note", "arguments": arguments});
+        let route = test_route(channel);
+        let answer = body(rig.handler.dispatch_value_for_test(route, request).await);
+        answer["content"][0]["text"].as_str().unwrap().to_owned()
+    };
+    for (route, number) in routes.into_iter().zip(1..) {
+        assert_eq!(write(route).await, format!("Saved session note #{number}."));
+    }
+    // The same call again is a repeat on the route that made it.
+    for (route, number) in routes.into_iter().zip(1..) {
+        assert_eq!(write(route).await, format!("Saved session note #{number}."));
+    }
+    let count = "SELECT COUNT(*) FROM notes WHERE session_id = 'shared-1'";
+    let stored: i64 = (rig.store)
+        .with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get(0)))
+        .unwrap();
+    assert_eq!(stored, 3);
+}
