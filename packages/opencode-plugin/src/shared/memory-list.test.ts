@@ -1749,6 +1749,26 @@ describe("the footer", () => {
         }
     });
 
+    test("sends the agent to the search for a rule without room, save below a checkout's root", async () => {
+        const tree = checkoutTree();
+        const legend = (search: string) =>
+            `"no room in block": it can enter the block and finds no room there, so your next session here starts without it${search}. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.`;
+        try {
+            for (const [root, line] of [
+                [tree.first, legend(" and the agent has to search for it")],
+                [tree.below, legend("")],
+            ] as const) {
+                const h = harness(true, root);
+                h.capture(1, "User stated: Use tabs.", false);
+                h.kernel.blockLeftOut = [id(1)];
+                for (const args of ["list", "list --all"])
+                    expect((await h.list(args)).split("\n")).toContain(line);
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
     test("names the default of the block's budget that the settings have", async () => {
         const h = harness();
         h.capture(1, "User stated: Use tabs.", false);

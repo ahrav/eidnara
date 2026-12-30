@@ -445,6 +445,8 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const found = stored.filter((row) => holdsWords(row, request.words));
     const leftOut = read.block_left_out;
     const withoutRoom = new Set(leftOut);
+    // Below a checkout's root the agent's search goes by the checkout, and reads none of these.
+    const isSearched = memoryRoots(client.projectRoot).checkout === undefined;
     const findsNoRoom = (row: ReadRow) => placeOf(row, withoutRoom) === "no room in block";
     // What explains the room of the rows that are shown.
     const roomLines = (rows: readonly ReadRow[], isTold = leftOut !== undefined) => [
@@ -453,7 +455,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             : []),
         ...(isTold && rows.some(findsNoRoom)
             ? [
-                  '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.',
+                  `"no room in block": it can enter the block and finds no room there, so your next session here starts without it${isSearched ? " and the agent has to search for it" : ""}. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.`,
               ]
             : []),
     ];
@@ -514,8 +516,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     if (input.signal?.aborted) return undefined;
     const keptForSearch = keptForSearchByTool(client, shown, stale);
 
-    const { checkout } = memoryRoots(client.projectRoot);
-    const searched = checkout === undefined ? ", and `eidnara_search` returns them" : "";
+    const searched = isSearched ? ", and `eidnara_search` returns them" : "";
     const command = `/${MEMORY_MARK_COMMAND}`;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
     const total = `${stored.length}${read.truncated ? "+" : ""}`;
