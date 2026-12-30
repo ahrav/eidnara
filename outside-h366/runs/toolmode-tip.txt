@@ -1,0 +1,13 @@
+build tip; launch {"request_id":"launch","versions":[1,2],"workspace":"proj","principal":"aun","host_session":"tools-1","sources":["memory","org"],"operations":["find","read"]}
+initialize: {"jsonrpc":"2.0","id":0,"result":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+memory_find over memory and org: {"request_id":"call-1","results":[{"key":"mem_50f0809411b0ec63e841fce42fb28acb","label":"inferred","provenance":{"applies_to":"aun","author":"aun","scope":"principal"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"outcome":"denied","source":"org"}]}
+exit 0; standard error: {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2702,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"c
+build tip; launch {"request_id":"launch","versions":[1,2],"workspace":"proj","principal":"aun","host_session":"tools-1","sources":["memory","org"],"operations":["find","read","reach"]}
+initialize: {"jsonrpc":"2.0","id":0,"result":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+memory_find over memory and org: {"request_id":"call-1","results":[{"key":"mem_50f0809411b0ec63e841fce42fb28acb","label":"inferred","provenance":{"applies_to":"aun","author":"aun","scope":"principal"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"outcome":"denied","source":"org"}]}
+exit 0; standard error: {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2666,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"c
+exit=0
