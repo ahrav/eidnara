@@ -2233,7 +2233,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const sessionId = ctx.sessionManager.getSessionId();
             const deps = resolveCurrentProjectDeps(ctx);
-            const reviewer = deps.config.memory.enabled ? activeReviewer(deps.config) : undefined;
+            // At a later root the daemon reads the file that this run's start could not, and would hand out work there.
+            const isHeldOff = loaded.unreadUserFile && !deps.config.memory.enabled;
+            const reviewer = isHeldOff ? undefined : activeReviewer(deps.config);
             const perMemory = reviewer?.review === "memory" || reviewer?.apply === "propose";
             const named = perMemory ? reviewer?.classifier : undefined;
             const classifier = named?.trim();
