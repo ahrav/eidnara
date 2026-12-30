@@ -20,6 +20,7 @@ import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { KEEPS_FAILING_NOTICE } from "@eidnara/opencode/shared/summarizer-failure";
@@ -724,7 +725,7 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    it("shows one notice in each session whose stored state the daemon does not know, and none for another failure", async () => {
+    it("shows one notice in each session whose stored state the daemon does not know or that it refuses on this root, and none for another failure", async () => {
         writeUserConfig(CHAIN);
         let code = "transform_failed";
         const { call } = daemon(() => {
@@ -732,14 +733,18 @@ describe("Pi context handler in compaction-off mode", () => {
         });
         const elsewhere: string[] = [];
         const other = { hasUI: true, ui: { notify: (notice: string) => elsewhere.push(notice) } };
+        const unresolved = `${SESSION_UNRESOLVED_NOTICE} refused`;
+        const rows = [
+            [1, "transform_failed", []],
+            [3, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
+            [2, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
+            [3, "session_unresolved", [unresolved]],
+            [2, "session_unresolved", [unresolved]],
+        ] as const;
         const told = (notices: string[]): string[] =>
-            notices.filter((notice) => notice.includes("session_state_unsupported"));
+            notices.filter((notice) => rows.some(([, named]) => notice.includes(named)));
         try {
-            for (const [passes, pass, expected] of [
-                [1, "transform_failed", []],
-                [3, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
-                [2, "session_state_unsupported", [SESSION_STATE_UNSUPPORTED_NOTICE]],
-            ] as const) {
+            for (const [passes, pass, expected] of rows) {
                 code = pass;
                 const notices: string[] = [];
                 harness = await createTestAgentSession({
@@ -753,6 +758,54 @@ describe("Pi context handler in compaction-off mode", () => {
             }
             showPendingStartNotices(other as never);
             expect(told(elsewhere)).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a notice that an answer of the daemon makes due again, and one that stays with a session that was let go.
+    it("tells a session that it is refused on this root once, also behind a pass that is applied, and once more behind a switch that was called off", async () => {
+        writeUserConfig(CHAIN);
+        let code: string | undefined;
+        const { call } = daemon((body) => {
+            if (!code) return additive(body);
+            throw new HostCallError("terminal", "start anew.", code);
+        });
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            const notice = `${SESSION_UNRESOLVED_NOTICE} start anew.`;
+            for (const [before, expected] of [
+                ["applied", []],
+                ["refused", [notice]],
+                ["applied", [notice]],
+                ["refused", [notice]],
+                ["let go", [notice, notice]],
+            ] as const) {
+                code = before === "applied" ? undefined : "session_unresolved";
+                if (before === "let go")
+                    await harness.session.extensionRunner?.emit({
+                        type: "session_before_switch",
+                        reason: "new",
+                    });
+                await harness.session.prompt("go on");
+                expect(notices.filter((said) => said.includes("session_unresolved"))).toEqual([
+                    ...expected,
+                ]);
+                // The daemon's block is in the request of an applied pass alone.
+                const sent = served(harness.requests.at(-1)).join();
+                expect(sent.includes(M0)).toBe(before === "applied");
+            }
+            // The notice for another refusal of the same session is due all the same.
+            code = "session_state_unsupported";
+            await harness.session.prompt("go on");
+            expect(
+                notices.filter((said) => said === SESSION_STATE_UNSUPPORTED_NOTICE),
+            ).toHaveLength(1);
         } finally {
             call.mockRestore();
         }

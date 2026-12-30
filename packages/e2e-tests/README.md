@@ -207,10 +207,10 @@ manifest and a record for each harness, age and means in the form of `docs/evalu
 `eval_runner compare-score` reads. Each record's head says under `run` what its arm lived: whether the sandbox stood,
 the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
 each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
-Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent. A task's
-turn is stopped at its deadline and recorded as censored. Of the other budgets that a record states the driver enforces
-the context window alone, and it makes no run of record: it adds no command, and a comparison of record is run by the
-command of a later ticket.
+Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent and the
+product's calls behind it, with their tokens. A task's turn is stopped at its deadline and recorded as censored. Of the
+other budgets that a record states the driver enforces the context window alone. The test removes what the driver leaves.
+A comparison of record is run by `eval:compare`, below.
 
 ## Prerequisites and skipping
 
@@ -264,7 +264,9 @@ into a fresh directory beside its prefix, is checked there, and is renamed to
 the prefix when the cache has none. A later run uses the prefix while it is
 private and every file the closure pins from it matches its pin; any other
 prefix stops the run with the path to delete. A different binary skips these
-files, and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
+files, but for the tests of `compare-scripted` that score laid-out stages and
+need the Rust-mode prerequisites alone, and `EIDNARA_E2E_REQUIRE_PI=1` turns that
+skip into a failure.
 
 ## Commands
 
@@ -511,7 +513,8 @@ and tokens per caller, the scripted turns, and memory.
   of a query, newest first. A tool server beside the harness reads the log,
   `arms/<arm>/keyed/turns.jsonl`, and the calls it answered stand in
   `results/<arm>/keyed-calls.jsonl`. The log holds the turns alone: what `lookup`
-  and `search` themselves returned is not logged again. Eidnara arms run the release `direct_host_fixture` with the pinned
+  and `search` themselves returned is not logged again. Eidnara arms answer a search by the fixture's scan of the stored rows; `eval:compare` starts them on the
+  production search route where it is given a payload's manifest. They run the release `direct_host_fixture` with the pinned
   harness closures: `target/release/examples/direct_host_fixture`, or the
   `--fixture-bin` path, built with `cargo build -p daemon --example
   direct_host_fixture --features direct-host-fixture --locked --release`, and
@@ -564,3 +567,36 @@ Tiers: `xs` (2 x 24 turns), `c` (1 x 170), `s` (3 x 110), `m` (12 x 260),
 included, for every seed; a later session opens with the cross-session probes
 that are due, and one final session holds only probes. `--plan` prints the sessions, the turns an arm and the probes of a tier
 and seed and starts nothing. Run reports stay outside the repository.
+
+## A comparison of record
+
+`bun run eval:compare` makes one run of the comparison of memory means: for each harness file and each age of a workflow's
+project it lives the harness alone, with a keyed lookup and with Eidnara, and leaves one directory. The directory holds
+`records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set,
+`fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
+are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
+
+It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
+which it hands to the scoring step by path and does not open, and an output directory that is missing or empty. The form of
+the file of inputs is `GivenInputs` in `src/ab-eval/compare.ts`. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
+turns and the probes and starts nothing. No command writes a workflow file or its labels file: `splitPair`
+(`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a
+pair.
+
+With `--kind` the run is a run of record. The command then refuses to start without the sandbox, without a payload manifest
+for the production search route, on a checkout that is not clean, with a harness file that the checkout does not track, with
+a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read, or
+an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
+route. Without `--kind` it runs the same cells as a trial and writes no gate object.
+Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
+
+The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
+isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
+run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
+where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in
+a fixed input; the scoring step refuses such records, and the command ends there with that step's line and status.
+
+Keep a run's report outside the repository.
+
+Given an earlier release's fixture and Pi plugin, the command also runs the older-store test and leaves its result in the
+run's directory.

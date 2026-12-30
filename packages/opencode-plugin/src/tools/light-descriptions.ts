@@ -11,7 +11,7 @@ export const untilAPause = (description: string): string =>
         .replace(/It stays fully visible to you until context space .*? if not\./, UNTIL_A_PAUSE)
         .replace(", so content stays visible until space is needed.", `. ${UNTIL_A_PAUSE}`);
 
-export const EIDNARA_NOTE_LIGHT_DESCRIPTION = `For eidnara_note users, write saves, read lists, update changes, and dismiss retires future session notes. No evaluator ships with this plugin: Rust refuses writes and updates that set or change surface_condition unless an external host registered a live evaluator. A scheduled-wake integration may accept a conditioned write as a plain note with scheduling guidance; conditioned updates remain refused.`;
+export const EIDNARA_NOTE_LIGHT_DESCRIPTION = `For eidnara_note users, write saves, read lists, update changes, and dismiss retires future session notes. In \`<new-notes>\` the characters \`&\`, \`<\` and \`>\` are shown as \`&amp;\`, \`&lt;\` and \`&gt;\`; write them plainly in an \`update\`. No evaluator ships with this plugin: Rust refuses writes and updates that set or change surface_condition unless an external host registered a live evaluator. A scheduled-wake integration may accept a conditioned write as a plain note with scheduling guidance; conditioned updates remain refused.`;
 
 export const EIDNARA_MEMORY_LIGHT_DESCRIPTION = `For eidnara_memory users, create one durable project claim with category and content; revise, archive, or merge claims by opaque object id, or get up to twenty object ids. No token is passed; revise and merge return the survivor's id. list remains memory_classifier-only, so primary agents must NEVER assume bulk-list access.`;
 

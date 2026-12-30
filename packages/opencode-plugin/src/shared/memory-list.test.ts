@@ -13,6 +13,7 @@ import {
     CONTEST_EXCERPT_CHARS,
     contestMemoryId,
 } from "../tools/eidnara-search/kernel-memory-search";
+import { Deadline } from "./host-client";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import {
@@ -39,7 +40,7 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
 /** The plugin reads memory as on here, so the daemon's own reading is a possibility and no file is named. */
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 
 /** The search's quoting cuts a text, so one text of quotation marks and backslashes is its own quoted form. */
 function quotedAsItself(): string {
@@ -61,8 +62,9 @@ type ListInput = Parameters<typeof renderMemoryList>[0];
 function harness(enabled = true, projectRoot = PROJECT) {
     const kernel = new FakeKernel();
     const transport = new FakeKernelTransport(kernel);
-    // Its clock stands still, so each budget is whole.
-    const clock = () => 0;
+    // Its clock stands still, so each budget is whole, until a test moves it.
+    const time = { ms: 0 };
+    const clock = () => time.ms;
     const scope = { sessionId: "ses-list", projectRoot };
     const client = new KernelClient({ transport, enabled, clock, ...scope });
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
@@ -93,7 +95,7 @@ function harness(enabled = true, projectRoot = PROJECT) {
     };
     const list = async (...asked: Parameters<typeof answer>) =>
         (await answer(...asked))?.text ?? "cancelled";
-    return { kernel, transport, client, capture, byTool, answer, list };
+    return { kernel, transport, client, time, capture, byTool, answer, list };
 }
 
 describe("countMemories", () => {
@@ -561,6 +563,139 @@ describe("renderMemoryList", () => {
             // The read of the rows and the lookup of the stale marks, each time: the replacing memory is not asked for.
             const once = ["kernel.read", "kernel.chain"];
             expect(h.transport.methods()).toEqual([...once, ...once]);
+        }
+    });
+
+    test("says that a statement read late was typed before the rule that stands, and names that rule", async () => {
+        const h = harness();
+        const late = (named: string) => ({ lifetime: "request", typed_before: named });
+        const row = (n: number, rule?: number) => {
+            const said = `- ${id(n)}\n  not in block: User stated: Use port 4321.`;
+            if (rule === undefined) return said;
+            return `${said}\n  kept for search: typed before the rule ${id(rule)} that stands`;
+        };
+        h.capture(1, "User stated: Use port 5000.", false);
+        h.capture(2, "User stated: Use port 4321.", true, late(id(1)));
+        // The rule stands on the page that was read, so behind the page's own two calls it is not asked for again.
+        h.transport.calls.length = 0;
+        expect(`${await h.list()}\n`).toContain(`\n${row(2, 1)}\n`);
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        // Kept for search for another reason, and one whose rule no read serves.
+        h.capture(3, "User stated: Use port 4321.", true, { lifetime: "request" });
+        h.capture(4, "User stated: Use port 4321.", true, late(id(99)));
+        // The two reads that ask for a rule which no page holds have at most two seconds each.
+        h.transport.calls.length = 0;
+        await listedMemory(h.client, id(4));
+        expect(h.transport.calls.map((call) => call.timeoutMs).slice(2)).toEqual([2_000, 2_000]);
+        // A member that is no text or no plain id names no rule and asks nothing, and so does one of a row that can
+        // enter the block.
+        for (const [labeled, named] of [
+            [false, id(1)],
+            [true, "mem one"],
+            [true, 1],
+        ] as const) {
+            h.capture(6, "User stated: Use port 4321.", labeled, { typed_before: named });
+            h.transport.calls.length = 0;
+            expect(await listedMemory(h.client, id(6))).not.toContain("typed before");
+            // The read of the row, and the lookup of the marks of a labeled one.
+            const asked = labeled ? ["kernel.read", "kernel.chain"] : ["kernel.read"];
+            expect(h.transport.methods()).toEqual(asked);
+        }
+        const lists = async (rows: string[]) => {
+            const pages = `${await h.list("list 1")}\n${await h.list("list 2")}`;
+            for (const listed of rows) {
+                const [shown] = ids(listed);
+                expect(`${pages}\n`).toContain(`\n${listed}\n`);
+                expect(await listedMemory(h.client, shown as string)).toBe(listed);
+            }
+            expect(pages.match(/typed before/g)?.length ?? 0).toBe(
+                rows.filter((listed) => listed.includes("typed before")).length,
+            );
+        };
+        await lists([row(2, 1), row(3), row(4)]);
+
+        // The rule under a new id, as a contest or a further correction gives it.
+        h.kernel.seedCorrection(id(1), {
+            object_id: id(5),
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Use port 5000.",
+            labeled: false,
+            rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
+        });
+        await lists([row(2, 5), row(3), row(4)]);
+        // The chain still leads to it, and no read serves it.
+        await h.client.commit({
+            actor: "user",
+            cause: "mark",
+            operationKey: "mark-5",
+            operations: [{ op: "disposition", object_id: id(5), event: "explicit_reject" }],
+        });
+        await lists([row(2), row(3), row(4)]);
+    });
+
+    test("asks for the rules of one page within two seconds together", async () => {
+        const h = harness();
+        for (const n of [1, 2, 3])
+            h.capture(n, "User stated: Use port 4321.", true, { typed_before: id(90 + n) });
+        const call = h.transport.call.bind(h.transport);
+        h.transport.call = async (request) => {
+            h.time.ms += 700;
+            return call(request);
+        };
+        expect(ids(await h.list())).toEqual([3, 2, 1].map(id));
+        // Behind the page's own two calls, three find time and the rest are not sent.
+        const times = h.transport.calls.map((sent) => sent.timeoutMs);
+        expect(times.slice(2)).toEqual([2_000, 1_300, 600]);
+    });
+
+    test("names no rule behind a statement read late where that rule does not stand", async () => {
+        const said = "kept for search: typed before the rule";
+        const end = { memory: id(9), session: "s2" };
+        for (const [what, rule, disposition, named] of [
+            ["kept for search itself", { lifetime: "request" }, "active", true],
+            ["in the block", {}, "active", true],
+            ["stale", {}, "stale", false],
+            ["disputed", {}, "disputed", false],
+            ["replaced", { changed_by: WHOLE_CHANGE }, "active", false],
+            ["ended", { lifetime: "current_work", ended_by: end }, "active", false],
+            ["typed before another", { typed_before: id(9) }, "active", false],
+            ["no record of capture's", { source: "another" }, "active", false],
+        ] as const) {
+            const h = harness();
+            const isLabeled = what !== "in the block";
+            h.capture(1, "User stated: Use port 5000.", isLabeled, rule).disposition = disposition;
+            const late = h.capture(2, "User stated: Use port 4321.", true, { typed_before: id(1) });
+            const lists = async () => [await h.list(), await listedMemory(h.client, id(2))];
+            const line = `\n  ${said} ${id(1)} that stands`;
+            for (const text of await lists()) {
+                if (named) expect(text, what).toContain(line);
+                else expect(text, what).not.toContain(said);
+            }
+            if (!named) continue;
+            // Without the marks nothing says that a labeled rule, or the late statement itself, is not marked stale.
+            const call = h.transport.call.bind(h.transport);
+            h.transport.call = async (request) =>
+                request.method === "kernel.chain"
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : call(request);
+            for (const text of await lists()) expect(text).not.toContain(said);
+            h.transport.call = call;
+            // The question for the rule's own marks goes out behind the page's, and for a labeled rule alone. Without
+            // its answer nothing says that the rule is not marked stale, so it is not said to stand.
+            h.transport.call = async (request) => {
+                const { ids } = request.body as { ids?: string[] };
+                return request.method === "kernel.chain" && ids?.join() === id(1)
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : call(request);
+            };
+            for (const text of await lists()) {
+                if (isLabeled) expect(text, what).not.toContain(said);
+                else expect(text, what).toContain(line);
+            }
+            h.transport.call = call;
+            // A statement that the user marked stale says that alone.
+            late.disposition = "stale";
+            for (const text of await lists()) expect(text).not.toContain(said);
         }
     });
 
@@ -1484,6 +1619,136 @@ describe("renderMemoryList", () => {
         expect(row).toStartWith("  block: User stated: First line. Second\\u001b[31m line. word");
         expect(row).toEndWith("…");
         expect(row.length).toBeLessThanOrEqual("  block: ".length + 91);
+    });
+
+    /** What the list prints behind the state of a memory whose stored text is `text`. */
+    async function shownOf(text: string): Promise<string> {
+        const h = harness();
+        h.capture(1, text, false);
+        const row = (await h.list()).split("\n").find((line) => line.startsWith("  block: "));
+        return row?.slice("  block: ".length) ?? "no row";
+    }
+    const FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+    const WORD = "\u091C\u094D\u200D\u091E\u093E\u0928";
+
+    // Rejects a list that escapes each joiner and variation selector, as a path's display does.
+    test("prints joined emoji and letters as written", async () => {
+        for (const text of [
+            `Ship only after ${FAMILY} signs.`,
+            `Keep the name ${WORD}`,
+            // The zero-width non-joiner of a Persian word.
+            "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+            // The joiner's nearest visible code point stands ahead of a variation selector.
+            "Mark it \u2764\uFE0F\u200D\u{1F525} when done.",
+            // A Han character with the selector of its written form, which lies above U+FFFF.
+            "Spell it \u845B\u{E0100} here.",
+            // The joiner passes over a selector above U+FFFF as well.
+            "Mark \u845B\u{E0100}\u200D\u{1F525} it.",
+        ]) {
+            expect(await shownOf(text)).toBe(text);
+        }
+    });
+
+    /** Runs `judge` with every deadline on a clock that stands still, so a stalled runner cannot run out the time of the check of a contest. */
+    async function onStillClock(judge: () => Promise<void>): Promise<void> {
+        const start = Deadline.start.bind(Deadline);
+        const still = spyOn(Deadline, "start").mockImplementation((ms) => start(ms, () => 0));
+        try {
+            await judge();
+        } finally {
+            still.mockRestore();
+        }
+    }
+
+    // Rejects a line under a row that escapes the joiners which the row prints, and one that lets a bidi control through.
+    test("prints joined emoji as written where one memory of the list quotes another", async () => {
+        await onStillClock(async () => {
+            const h = harness();
+            h.capture(1, `Assistant reported: Ship ${FAMILY} \u202Eon Friday.`, true);
+            h.capture(2, `User stated: Ship ${FAMILY} on Monday.`, false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            expect(await h.list()).toContain(
+                `  block, contested: User stated: Ship ${FAMILY} on Monday.\n  contested by ${id(1)}: "Assistant reported: Ship ${FAMILY} \\u202eon Friday."\n`,
+            );
+        });
+    });
+
+    // Rejects a joiner kept for the quotation mark or the cut's ellipsis behind it, and one escaped ahead of the writer's own ellipsis.
+    test("judges a joiner at the end of the words that a contested row quotes by those words alone", async () => {
+        await onStillClock(async () => {
+            // The 240th character of the third report is the first joiner of the emoji.
+            const letters = "a".repeat(218);
+            for (const [report, own, quoted] of [
+                ["Ship it.\u200D", "Ship it.\\u200d", "Ship it.\\u200d"],
+                [
+                    "\u0645\u06CC\u200C\u2026",
+                    "\u0645\u06CC\u200C\u2026",
+                    "\u0645\u06CC\u200C\u2026",
+                ],
+                [`${letters}${FAMILY}`, `${letters.slice(0, 70)}…`, `${letters}\u{1F468}\\u200d…`],
+            ] as const) {
+                const h = harness();
+                h.capture(1, `Assistant reported: ${report}`, true);
+                h.capture(2, "User stated: Ship on Monday.", false, {
+                    contested_by: { memory: id(1), stated_seq: 1 },
+                });
+                const page = await h.list();
+                expect(page).toContain(`  not in block: Assistant reported: ${own}\n`);
+                expect(page).toContain(
+                    `  contested by ${id(1)}: "Assistant reported: ${quoted}"\n`,
+                );
+            }
+        });
+    });
+
+    // Rejects a cut between code points, and one inside an escape.
+    test("cuts a long text between clusters, and never behind a kept joiner", async () => {
+        const letters = (count: number) => "a".repeat(count);
+        expect(await shownOf(`${letters(85)}${FAMILY}`)).toBe(`${letters(85)}…`);
+        expect(await shownOf(`${letters(79)}${FAMILY}x`)).toBe(`${letters(79)}${FAMILY}…`);
+        // The skin tone stands wholly behind the 90th unit, and its hand is left out with it.
+        expect(await shownOf(`${letters(88)}\u{1F44D}\u{1F3FD}`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(87)}${WORD}`)).toBe(`${letters(87)}…`);
+        // The cluster of the first Persian letter ends in the non-joiner, at 90 units.
+        expect(await shownOf(`${letters(88)}\u06CC\u200C\u062E`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(88)}\u202Eb`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(84)}\u202Eb`)).toBe(`${letters(84)}\\u202e…`);
+        // A first cluster that is longer than the row is left out whole.
+        expect(await shownOf(`a${"\u0301".repeat(90)} b`)).toBe("…");
+        // The tags of a flag are escaped, so it takes 56 units. It fits behind 76 letters as written, and behind 86 its base alone fits.
+        const flag = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+        const tags = "\\u{e0067}\\u{e0062}\\u{e0065}\\u{e006e}\\u{e0067}\\u{e007f}";
+        expect(await shownOf(flag)).toBe(`\u{1F3F4}${tags}`);
+        for (const count of [76, 86]) {
+            expect(await shownOf(`${letters(count)}${flag}`)).toBe(`${letters(count)}…`);
+        }
+    });
+
+    // Rejects a list that lets the whole class through, or every joiner and selector.
+    test("escapes a bidi control, and a joiner or variation selector that joins nothing", async () => {
+        for (const [text, shown] of [
+            ["a\u202Eb", "a\\u202eb"],
+            ["a\u2066b", "a\\u2066b"],
+            ["a\u200Fb", "a\\u200fb"],
+            ["a\u200Bb", "a\\u200bb"],
+            ["a \u200D b", "a \\u200d b"],
+            ["a\u200C b", "a\\u200c b"],
+            ["a \u200Cb", "a \\u200cb"],
+            ["\u200Dab", "\\u200dab"],
+            ["ab\u200D", "ab\\u200d"],
+            ["a\u200D\u200Db", "a\\u200d\\u200db"],
+            // The joiner joins past the selector, and the selector stands behind no visible code point.
+            ["a\u200D\uFE0Fb", "a\u200D\\ufe0fb"],
+            ["a \uFE0Fb", "a \\ufe0fb"],
+            ["a\uFE0F\uFE0Fb", "a\uFE0F\\ufe0fb"],
+        ] as const) {
+            expect(await shownOf(text)).toBe(shown);
+        }
+        const arabic = "ادمج الفرع بعد مراجعة واحدة.";
+        const h = harness();
+        h.capture(1, arabic, false);
+        expect(await h.list()).toContain(`\n- ${id(1)}\n  block: ${arabic}\n`);
     });
 
     test("tells the user of an empty project what to do next, and counts no named file", async () => {

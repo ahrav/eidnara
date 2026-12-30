@@ -95,6 +95,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     opts.rustToolBackends.summaries,
                     opts.foldsIn ?? (() => true),
                 ),
+                hasGet: () => hostKeepsTool(pi, "eidnara_memory"),
             }),
         ),
     );

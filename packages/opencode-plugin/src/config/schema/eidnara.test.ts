@@ -11,6 +11,8 @@ import {
     type EidnaraConfig,
     EidnaraConfigSchema,
     REMOVED_CONFIG_KEYS,
+    shownFilePath,
+    shownPlainText,
     UnknownConfigKeyError,
 } from "./eidnara";
 
@@ -555,6 +557,12 @@ describe("EidnaraConfigSchema", () => {
             expect(error.keys).toEqual(["mem ory\\u00a0x\\ufe0f\\u3000\\u3164é漢"]);
             expect(error.message).toContain(" in /srv/my cfg/\\u00a0\\ufe0f/eidnara.jsonc.");
             expect(error.message).not.toMatch(RAW_DISPLAY_UNSAFE);
+        });
+
+        // The list alone shows a joiner as written: in a path or a notice it can hide a name.
+        it("escapes a joiner between two letters in a file path and in a notice", () => {
+            expect(shownFilePath("/srv/a\u200Db")).toBe("/srv/a\\u200db");
+            expect(shownPlainText("a\u200Db", 90)).toBe("a\\u200db");
         });
 
         it("names five key paths and counts the rest when thousands of keys are unknown", () => {

@@ -1416,6 +1416,15 @@ derived state promoted (`derived: None`, `transform.rs:3296`), while
 `newest_live_block_id` and `last_usage` follow ingress. `always` because
 every native writer must hold it. Falsifier: identity adoption runs through
 shared ingress; seeding repopulates forbidden state.
+Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
+session has the `block_identities` rows of its transient answers and of the
+results of their to-do and `question` calls, and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
+has the word `transient` for what is withheld, by which a later pass knows the
+answer once the harness's compaction has taken its result. A reset of the folds
+keeps the rows that hold the word, in a session of either authority, and deletes the others.
+`crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
+reads the rows. Without a listed tool the guarantee stands as written, and so
+what the evidence record, FA-E01 and FA-N12 say of the additive path.
 Fault/timing angle: The authority reset into native, state sync with seeds,
 lineage descent, and the additive passes that follow.
 Required faults and enabling state: A large prior folding state followed by
@@ -2639,9 +2648,14 @@ Open questions:
 - A statement's recorded minute is outside the proof. The read dates the
   user's statements only while it lists a file, so in a held m0 the minute
   may be missing, or stand as it did, until the next HARD; its value moves
-  only with a restore. Each trailing minute of a statement is outside the
-  proof, so a restore that changes only a minute that ends the statement's
-  own text keeps m0.
+  only with a restore. Each minute at the very end of the text the digest
+  takes for a statement, its text with its mark behind it, is outside the
+  proof, so a restore that changes only such a minute keeps m0; for a
+  statement with a contest or a replacement mark the statement's own minute
+  stands ahead of the mark there and stays inside, so a restore that changes
+  only that minute changes the line's digest
+  (`crates/daemon/src/canonical_memory.rs#a_digest_takes_a_statement_and_its_mark_as_one_text`)
+  and rebuilds m0.
 - A held `NAMED_FILES` line keeps the session count, last-use day and
   last-change clause m0 was composed with until the next HARD. A file past
   the 32 paths the read checks, or whose records fall outside the read's

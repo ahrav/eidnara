@@ -1716,9 +1716,9 @@ fn transaction_produced_facade_text_is_redacted_and_bounded() {
         .execute(
             "INSERT INTO facade_mutation_ledger
                  (identity_scope, tool, action, command_id, response_json, created_at_ms)
-             VALUES ('legacy-scope', 'password=legacy-tool', 'password=legacy-action',
-                     'legacy-command', X'7B7D', 1)",
-            [],
+             VALUES (?1, 'password=legacy-tool',
+                     'password=legacy-action', 'legacy-command', X'7B7D', 1)",
+            ["legacy-scope\0project"],
         )
         .unwrap();
     drop(connection);
@@ -1768,7 +1768,7 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
         .unwrap();
     assert_eq!(preparing.state, "PREPARING");
 
-    let facade_insert = |command: &str| {
+    let facade_insert = |command: &str, content: &str| {
         store.with_facade_command(
             ROUTE,
             PROJECT,
@@ -1778,27 +1778,50 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
             "insert",
             Some(command),
             |txn| {
-                txn.insert_note(NoteInput {
+                txn.insert_note_once(NoteInput {
                     project_path: PROJECT,
                     route_project_root: None,
                     session_id: "session",
-                    content: "facade note",
+                    content,
                     surface_condition: None,
                     anchor_block_id: None,
                     now_ms: 1,
                 })
-                .map(|note| note.id.to_string().into_bytes())
+                .map(|(note_id, _)| note_id.to_string().into_bytes())
             },
         )
     };
     let read = || store.read_notes(PROJECT, "session", 10, 0).unwrap();
+    let ledger_rows = || -> i64 {
+        Connection::open(temp.path().join("memory.sqlite"))
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM facade_mutation_ledger", [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    };
 
+    store
+        .insert_note(NoteInput {
+            project_path: PROJECT,
+            route_project_root: None,
+            session_id: "session",
+            content: "words that stand",
+            surface_condition: None,
+            anchor_block_id: None,
+            now_ms: 1,
+        })
+        .unwrap();
     let audit_before = scan_audit_counts(temp.path());
     let notes_before = read();
-    let error = facade_insert("insert-while-preparing").unwrap_err();
-    assert!(error.to_string().contains("authority_draining"), "{error}");
+    for content in ["a note", "words that stand"] {
+        let error = facade_insert("insert-while-preparing", content).unwrap_err();
+        assert!(error.to_string().contains("authority_draining"), "{error}");
+    }
     assert_eq!(read(), notes_before);
     assert_eq!(scan_audit_counts(temp.path()), audit_before);
+
+    assert_eq!(ledger_rows(), 0);
 
     let module = store
         .authority_finish_prepare(
@@ -1812,13 +1835,14 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
         )
         .unwrap();
     assert_eq!(module.state, "MODULE");
-    let FacadeMutationOutcome::Applied(response) = facade_insert("insert-while-module").unwrap()
+    let FacadeMutationOutcome::Applied(response) =
+        facade_insert("insert-while-module", "a note").unwrap()
     else {
         panic!("a fresh command id must apply");
     };
     let note_id: i64 = std::str::from_utf8(&response).unwrap().parse().unwrap();
     let notes_before = read();
-    assert_eq!(notes_before.len(), 1);
+    assert_eq!(notes_before.len(), 2);
     assert_eq!(notes_before[0].id, note_id);
 
     let draining = store
@@ -1827,8 +1851,15 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
     assert_eq!(draining.state, "DRAINING");
     let audit_before = scan_audit_counts(temp.path());
     let status_version = notes_before[0].status_version;
-    let cases: [(&str, Result<FacadeMutationOutcome, MemoryStoreError>); 3] = [
-        ("insert", facade_insert("insert-while-draining")),
+    let cases: [(&str, Result<FacadeMutationOutcome, MemoryStoreError>); 4] = [
+        (
+            "insert",
+            facade_insert("insert-while-draining", "another note"),
+        ),
+        (
+            "insert of words that stand",
+            facade_insert("insert-again-while-draining", "a note"),
+        ),
         (
             "update",
             store.with_facade_command(
@@ -1879,6 +1910,7 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
         );
     }
     assert_eq!(read(), notes_before);
+    assert_eq!(ledger_rows(), 1, "the command that ran under MODULE");
     assert_eq!(scan_audit_counts(temp.path()), audit_before);
 }
 
@@ -2186,8 +2218,8 @@ fn refused_note_fields_append_no_audit_after_earlier_fields_prepared() {
             "insert",
             Some(&format!("insert-{case}")),
             |txn| {
-                txn.insert_note(note("clean content", condition, anchor))
-                    .map(|note| note.id.to_string().into_bytes())
+                txn.insert_note_once(note("clean content", condition, anchor))
+                    .map(|(note_id, _)| note_id.to_string().into_bytes())
             },
         );
         assert!(

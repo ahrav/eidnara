@@ -362,6 +362,31 @@ describe("registerRpcHandlers", () => {
         expect(await noticeOf("ses-other")).toBe(MEMORY_EXTRACTION_WAITS_NOTICE);
     });
 
+    test("status-detail counts the typed lines that were passed over, also where the daemon gives no status", async () => {
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.unreadCommandLines.set("ses-one", new Map([["msg-1", "ship"]]));
+        const two = new Map([
+            ["msg-1", "ship"],
+            ["msg-2", "ship"],
+        ]);
+        liveSessionState.unreadCommandLines.set("ses-two", two);
+        const ONE = "1 typed line was passed over: its command is no longer listed.";
+        const TWO = "2 typed lines were passed over: their commands are no longer listed.";
+        for (const [status, member, behind] of [
+            [DAEMON_STATUS, "memoryNotice", ` ${MEMORY_EXTRACTION_WAITS_NOTICE}`],
+            [new Error("no answer"), "stillHolds", ""],
+        ] as const) {
+            const { handlers } = register({}, status, liveSessionState);
+            const said = async (sessionId: string) =>
+                ((await handlers.get("status-detail")?.({ sessionId })) as Record<string, unknown>)[
+                    member
+                ];
+            expect(await said("ses-one")).toBe(`${ONE}${behind}`);
+            expect(await said("ses-two")).toBe(`${TWO}${behind}`);
+            expect(await said("ses-none")).toBe(behind.trim() || undefined);
+        }
+    });
+
     // The daemon that cannot read the file either says that capture is off, and a user has to hear why.
     test("status-detail says that memory is off since a settings file cannot be read, and not for a switch that somebody wrote", async () => {
         const capture = "Automatic capture is off";

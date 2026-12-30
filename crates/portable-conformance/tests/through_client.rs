@@ -900,12 +900,14 @@ fn report(cases: &[(&str, CaseResult)]) -> Report {
         .collect();
     Report {
         contract_version: 1,
+        bound_versions: [1].into(),
         build: "b".to_owned(),
         host_revision: HOST_REVISION.to_owned(),
         cases,
         not_served: Vec::new(),
         listed_but_not_served: Vec::new(),
         passed: true,
+        passed_over: Vec::new(),
     }
 }
 
