@@ -1,0 +1,25 @@
+{
+  "name": "a retire sent again answers the pair it retired, on its gateway, behind a restart and under another host session, another form, key or revision under its write_id is refused and changes nothing, and a Read answers the key missing",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that stays", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "a memory that a write retires", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "gone"}}}, "name": "sent", "expect": {"written": {"memory": "gone"}}}},
+    {"write": {"gateway": "g", "again": "sent", "expect": {"written": {"memory": "gone"}}}},
+    {"close": {"gateway": "g"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "again": "sent", "expect": {"written": {"memory": "gone"}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "bob", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "h", "again": "sent", "expect": {"written": {"memory": "gone"}}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "excludes": ["gone"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"write": {"gateway": "h", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "gone"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "h", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "kept"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"write": {"gateway": "h", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"ahead": "gone"}}}, "expect": {"refused": "write_id_reused"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}

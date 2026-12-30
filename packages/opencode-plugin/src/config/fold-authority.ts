@@ -210,8 +210,9 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
 /**
  * The text of a tier file as the plugins use it, and why the daemon refuses the whole file, if it does: it takes UTF-8
  * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
- * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority alone. The other settings stay in force
- * here, so a switch that the file turns off is off in the plugin.
+ * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority and, where the user's `principal` holds a U+FFFD, the
+ * whole load (`lostPrincipal`). Else the other settings stay in force here, so a switch that the file turns off is off in
+ * the plugin.
  */
 export function readTierFile(
     path: string,
@@ -250,7 +251,7 @@ function repeatedKeyWarnings(rawText: string): string[] {
 
 /** Throws where the text is no JSONC, as its parse behind this does. */
 export function screenProjectTier(rawText: string): ReturnType<typeof screenUserTier> {
-    return { text: rawText, rejections: [], warnings: repeatedKeyWarnings(rawText) };
+    return { text: rawText, unread: false, rejections: [], warnings: repeatedKeyWarnings(rawText) };
 }
 
 /** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
@@ -275,6 +276,8 @@ export function checkNesting(tierText: string, tokenBraces = 0): void {
 
 export function screenUserTier(rawText: string): {
     text: string;
+    /** Whether `rawText` is no JSONC as it is written. The daemon replaces no token, so it reads nothing of such a file. */
+    unread: boolean;
     rejections: string[];
     warnings: string[];
 } {
@@ -284,6 +287,7 @@ export function screenUserTier(rawText: string): {
     } catch {
         return {
             text: rawText,
+            unread: true,
             rejections: ["the user tier is not valid JSONC before variable substitution"],
             warnings: [],
         };
@@ -294,7 +298,7 @@ export function screenUserTier(rawText: string): {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
         if (warning !== undefined) warnings.push(warning);
     }
-    return { text, rejections: writtenTierRejections(written), warnings };
+    return { text, unread: false, rejections: writtenTierRejections(written), warnings };
 }
 
 export function rejectedAuthorityKeys(paths: readonly (readonly PropertyKey[])[]): string[] {

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::KernelStore;
 use super::envelope::{Envelope, Sensitivity};
 use super::redaction::{identity, redact};
-use super::slice::{EVIDENCE_CITED_SQL, ObservationPayload, ObservationSpec};
+use super::slice::{EVIDENCE_CITED_SQL, EvidenceStanding, ObservationPayload, ObservationSpec};
 use super::source_hold::{Descriptors, descriptor_rows_sql};
 use super::source_identity::{
     self, EncodedOccurrence, Occurrence, OccurrenceClass, OccurrenceRefusal, encode,
@@ -345,6 +345,32 @@ pub(crate) fn stored_detail(payload: &[u8]) -> Result<SourceDescriptorDetail, Ke
         return Err(KernelError::CorruptCanonicalRow);
     }
     Ok(detail)
+}
+
+/// The stored `payload` with `address` in the place of the artifact's digest, in both members that hold it.
+///
+/// # Errors
+///
+/// `Conflict` for a descriptor of a part of the bytes or with a tool's outcome, whose own digest and length would stay;
+/// `CorruptCanonicalRow` for one that names another artifact than `digest`.
+pub(crate) fn readdressed(
+    payload: &[u8],
+    digest: &str,
+    address: &str,
+) -> Result<Vec<u8>, KernelError> {
+    let mut detail = stored_detail(payload)?;
+    if detail.span.is_some() || detail.outcome.is_some() {
+        return Err(KernelError::Conflict);
+    }
+    if detail.artifact_digest != digest || detail.payload_id != digest {
+        return Err(KernelError::CorruptCanonicalRow);
+    }
+    address.clone_into(&mut detail.artifact_digest);
+    address.clone_into(&mut detail.payload_id);
+    let mut stored: ObservationPayload =
+        serde_json::from_slice(payload).map_err(|_| KernelError::CorruptCanonicalRow)?;
+    stored.detail = Some(serde_json::to_string(&detail).map_err(|_| KernelError::InvalidInput)?);
+    serde_json::to_vec(&stored).map_err(|_| KernelError::InvalidInput)
 }
 
 impl SourceDescriptorDetail {
@@ -1415,6 +1441,41 @@ impl Envelope<'_> {
             }
         }
         Ok(found)
+    }
+
+    /// The harness captures that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its object id, which is not its evidence id, the ended ones too. One is `retirable` here where it is live. A row of the class whose object is of another kind than `evidence`, as a caller's ingest can store one, is left out, since [`Self::retire_evidence`] refuses it.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn uncited_captures_of_decision(
+        &self,
+        object_id: &str,
+    ) -> Result<Vec<(String, EvidenceStanding)>, KernelError> {
+        let sql = format!(
+            "SELECT e.object_id,e.artifact_digest,e.invalidated_commit_seq IS NULL
+             FROM evidence_meta e
+             JOIN object_registry g ON g.object_id=e.object_id AND g.object_kind='evidence'
+             WHERE e.evidence_id IN (SELECT n.evidence_id FROM decisions n WHERE n.object_id=?1
+                                     UNION ALL
+                                     SELECT c.evidence_id FROM decision_events c
+                                     JOIN decisions r ON r.decision_id=c.decision_id
+                                     WHERE r.object_id=?1)
+               AND e.retention_class=?2 AND NOT {EVIDENCE_CITED_SQL}"
+        );
+        let standing = |row: &rusqlite::Row<'_>| {
+            let standing = EvidenceStanding {
+                artifact_digest: row.get(1)?,
+                live: row.get(2)?,
+                retirable: row.get(2)?,
+            };
+            Ok((row.get(0)?, standing))
+        };
+        let of = [object_id, crate::HARNESS_CAPTURE_RETENTION_CLASS];
+        self.tx
+            .prepare_cached(&sql)
+            .and_then(|mut statement| statement.query_map(of, standing)?.collect())
+            .map_err(map_sqlite)
     }
 }
 

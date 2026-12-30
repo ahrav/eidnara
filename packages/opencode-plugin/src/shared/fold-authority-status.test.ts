@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
     mkdirSync,
     mkdtempSync,
@@ -280,6 +280,37 @@ describe("foldAuthorityStatus", () => {
                 ).warnings;
             expect(warnings("real")).toEqual([]);
             expect(warnings(".")[0]).toStartWith(ROOT_MISMATCH_WARNING);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    // A plugin follows the links ahead of a `..`, and the daemon names its file by the home as it is spelled. Rejects a
+    // comparison of the spellings, and one that takes every root below one link for the same.
+    it("takes one directory under two spellings for one root, and two directories for two", () => {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-fold-linked-"));
+        try {
+            mkdirSync(join(dir, "store", "cfg", "eidnara"), { recursive: true });
+            mkdirSync(join(dir, "store", "other", "eidnara"), { recursive: true });
+            symlinkSync("store", join(dir, "one"));
+            symlinkSync("store", join(dir, "two"));
+            const daemon = summary("eidnara", `${dir}/one/cfg/eidnara/eidnara.jsonc`);
+            const warnings = (home: string) =>
+                foldAuthorityStatus(
+                    plugin({ userConfigPath: join(dir, home, "eidnara/eidnara.jsonc") }),
+                    daemon,
+                ).warnings;
+            expect(warnings("two/cfg")).toEqual([]);
+            expect(warnings("two/other")[0]).toStartWith(ROOT_MISMATCH_WARNING);
+            const looks = spyOn(realpathSync, "native");
+            try {
+                expect(warnings("one/cfg")).toEqual([]);
+                expect(looks).not.toHaveBeenCalled();
+                expect(warnings("two/cfg")).toEqual([]);
+                expect(looks).toHaveBeenCalled();
+            } finally {
+                looks.mockRestore();
+            }
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
