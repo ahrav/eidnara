@@ -1424,6 +1424,19 @@ fn apply(
                 let target = caller_target(envelope, filter, object_id)?;
                 refuse_rewriting_user_authority(envelope, object_id)?;
                 refuse_changing_the_projects_row(&plan.project, &target, RowChange::Rewrite)?;
+                if h308_mark_on() && target.object.domain_id == "memory" {
+                    // The prototype's guard of a retirement: a row that applies to one person is ended from that
+                    // person's routes alone. A retirement carries no spec, so a named route's retirement of a row of
+                    // the project stays as the default branch has it.
+                    let held = envelope.decisions_for_objects(std::slice::from_ref(object_id))?;
+                    let applies_to = held
+                        .into_iter()
+                        .next()
+                        .and_then(|row| row.attribution.applies_to);
+                    if applies_to.is_some() && applies_to.as_deref() != plan.project.principal() {
+                        return Err(KernelError::AdmissionPolicy);
+                    }
+                }
                 envelope.retire_decision(object_id)?;
                 result.touched.push(object_id.clone());
             }
