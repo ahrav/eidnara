@@ -298,7 +298,7 @@ impl SessionBinding {
             .read_by(self.principal.as_deref())
     }
 
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging. Its submits add no call to the project's `extraction` row of `model_usage`.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
@@ -322,7 +322,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness all but the marks that section 7.12 of the wire document excepts; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
 pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
 #[derive(Default)]
@@ -416,7 +416,12 @@ impl RouteBindings {
         }
     }
 
-    fn is_archived(&self, digest: &str) -> bool {
+    /// When the project `digest` was restored last.
+    pub(crate) fn restored_at_ms(&self, digest: &str) -> Option<i64> {
+        (self.archives.get(digest))?.restored_at_ms()
+    }
+
+    pub(crate) fn is_archived(&self, digest: &str) -> bool {
         (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
     }
 
@@ -4885,6 +4890,7 @@ impl HandlerCore {
                                 switched: memory_reviewer::worker::SwitchedReview::through(
                                     review_producers,
                                     capture_consent,
+                                    Arc::clone(&bindings),
                                     review_reads,
                                     memory_by_root,
                                     Some(claims_published),
@@ -8764,12 +8770,12 @@ impl HandlerCore {
 
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
-    /// 1. Ahead of whatever the Kernel commits here, the memory store ends, in one write, each message under the session's id that waits to become a memory, one with a prepared answer too, and clears its text and that answer. Once that write has committed, a delete that ends partway, as where the daemon is killed, leaves none of them to be handed out again, and their rows publish nothing. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
-    /// 2. The memory store deletes the session's rows. Of the note tool's commands of the session in the notes project it keeps the ids and takes the stored answers: a command of those that is sent again is not run again, and is told that the session was deleted. Two answers stand ahead of that one: an update of a note that is gone is told so, and while a route over which the session sent a transform is open, each note command of the session answers `session_unresolved` until the session sends another transform. The capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
+    /// 1. Ahead of whatever the Kernel commits here, the memory store ends, in one write, each message of capture's queue that step 2 takes and that waits to become a memory, one with a prepared answer too, and clears its text and that answer. Once that write has committed, a delete that ends partway, as where the daemon is killed, leaves none of them to be handed out again, and their rows publish nothing. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
+    /// 2. The memory store deletes the session's rows. Of the note tool's commands of the session in the notes project it keeps the ids and takes the stored answers: a command of those that is sent again is not run again, and is told that the session was deleted. Two answers stand ahead of that one: an update of a note that is gone is told so, and while a route over which the session sent a transform is open, each note command of the session answers `session_unresolved` until the session sends another transform. The capture memo and generation ticket drop the session's pending work. Of capture's queue the store takes every row of the session where the lineage check proves the session on the route's root, no other deletion of the id has ended since, and the store still holds lineage of it, and else those of the route's own project and person, with those of the project that name nobody ([`memory_store::MemoryStore::delete_session_of`]). The gate keeps the session's id with the projects that its deletions were for, or as deleted for every project behind more than four, and a `memory.capture` request of it from one of them stores nothing until the daemon restarts or the deletions of 4,096 other sessions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
-    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message under the session's id, as step 2 does.
-    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
+    /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message that step 2 takes.
+    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. The count leaves out what went from capture's queue of another person or another project. A repeat runs them again. The store's file can still hold a note's text, in the change feed and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing. A retry continues from what is still live.
     /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing, and stay so. A retry meets the same fault until the Kernel is repaired.
@@ -8806,9 +8812,11 @@ impl HandlerCore {
         store: Option<Arc<MemoryStore>>,
     ) -> PreparedOutcome {
         let asked = Some(self.first_marks());
-        if let Err(outcome) = self.ask_lineage(&session_id, &binding).await {
-            return outcome;
-        }
+        let asked_behind = self.source_capture.epoch();
+        let is_proven = match self.ask_lineage(&session_id, &binding).await {
+            Ok(is_proven) => is_proven,
+            Err(outcome) => return outcome,
+        };
         let store = match store {
             Some(store) => store,
             None => return store_unavailable_error(),
@@ -8820,6 +8828,7 @@ impl HandlerCore {
         }
         let core = Arc::clone(self);
         let project_root = binding.project_root.to_string_lossy().into_owned();
+        let queues = memory_capture::capture_queues(&binding);
         // The whole deletion, durable rows and in-memory state, is one piece of
         // blocking work: a request future dropped mid-delete must not leave
         // caches serving the deleted conversation.
@@ -8837,6 +8846,8 @@ impl HandlerCore {
                     .capture_commit_gate
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
+                // Another deletion of the session can have taken the lineage since the rule was asked, and another project's session of the id begun behind it. The proof is then of a session that is gone.
+                let is_proven = is_proven && !capture_gate.deleted_since(&session_id, asked_behind);
                 // A failure recorder task reads its memo entry under the same gate. The fence holds the gate, retires the session's entry before the delete changes either store, and on every way out of this block retires it again and then releases the gate, so a task handed off before the delete or while it holds the gate has nothing to write, also when the delete ends partway.
                 let mut fence = memory_capture::DeleteFence::raise(
                     capture_gate,
@@ -8845,13 +8856,19 @@ impl HandlerCore {
                 );
                 // Named-file records check the deletion count under the gate. Advancing it before either store changes fences earlier observations even if deletion fails.
                 core.named_files.delete_session(&session_id);
-                // One write for both runs of the Kernel's step, made at the first call: the session's waiting messages end ahead of whatever that step commits first.
-                let mut is_first = true;
+                // One write for both runs of the Kernel's step, made at the first call: the waiting messages that the deletion takes end ahead of whatever that step commits first. It names the projects of those, which the store's delete then finds waiting no longer.
+                let mut ended_for = None;
                 let mut ahead = || {
-                    if is_first {
-                        let written = store.abandon_captures_of_session(&session_id, now_ms());
-                        written.map_err(|error| DeleteStepError::Store(error.to_string()))?;
-                        is_first = false;
+                    if ended_for.is_none() {
+                        let written = store.abandon_captures_of_session(
+                            &session_id,
+                            &queues,
+                            is_proven,
+                            now_ms(),
+                        );
+                        ended_for = Some(
+                            written.map_err(|error| DeleteStepError::Store(error.to_string()))?,
+                        );
                     }
                     Ok(())
                 };
@@ -8873,19 +8890,20 @@ impl HandlerCore {
                         message: "stopped between the Kernel and memory-store commits".to_string(),
                     });
                 }
-                let deleted = store
-                    .delete_session(&session_id, &note_project_path)
+                let mut deleted = store
+                    .delete_session_of(&session_id, &note_project_path, &queues, is_proven)
                     .map_err(|error| PreparedOutcome::Error {
                         code: "store_write_failed".to_string(),
                         message: error.to_string(),
                     })?;
-                // The gate keeps the id, so a `memory.capture` request that waits behind this delete, or comes after it, stores nothing.
+                deleted.projects.extend(ended_for.unwrap_or_default());
+                // The gate keeps the id with the projects that the deletion was for, so a `memory.capture` request of one of them that waits behind this delete, or comes after it, stores nothing.
                 // The number is the one that the epoch has behind the advance below, so a pass that begins until then is fenced.
-                fence.session_deleted(core.source_capture.epoch() + 1);
+                fence.session_deleted(core.source_capture.epoch() + 1, deleted.projects);
                 // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it, but for the release of a pin or a lease and this delete's purge.
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
-                // its source gone from the queue and is dropped.
+                // its source gone from the queue and is dropped. This goes by the id alone, so it also releases those of a row that stays, as another project's: that message can be read once more, and a repeat of a statement its user rejected is not told.
                 {
                     let mut capture = core
                         .native_capture
@@ -8904,7 +8922,7 @@ impl HandlerCore {
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
                 // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below.
                 core.source_capture.count_deletion();
-                deleted
+                deleted.rows
             };
             // Here, ahead of the purges below, as the hand-overs stood while the gate held them: a panic in that work loses no hand-over, where a retry would name no artifact of evidence that has ended.
             drop(ended);
@@ -11263,7 +11281,7 @@ impl HandlerCore {
             );
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
-            .then(|| Arc::new(project_docs::DocumentReads::default()));
+            .then(|| project_docs::DocumentReads::new(binding.config.project_doc_files_refused));
         let capture = consents.then(|| source_capture::Offer {
             profile: serializer_profile,
             session_id: parsed.session_id.clone(),
@@ -17220,6 +17238,7 @@ impl HandlerCore {
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,
+                "kernel.project.export" => self.handle_kernel_project_export(entry, request).await,
                 "kernel.commit" => {
                     self.handle_kernel_commit(channel, request, entry.runner)
                         .await
@@ -30288,6 +30307,12 @@ mod tests {
         )
     }
 
+    /// How many extraction calls the daemon counts for `project`, `null` for none.
+    fn extraction_calls(handler: &Handler, project: &Path) -> Value {
+        let counted = json!(handler.model_usage.status(&capture_binding(project, "pi")));
+        counted["project"][0]["calls"].clone()
+    }
+
     /// A later session in the same queue can claim a batch as soon as the prior route is gone and
     /// the persisted retry deadline is due; the live lease and the retry deadline gate it separately.
     #[tokio::test]
@@ -30444,6 +30469,7 @@ mod tests {
             let mut answer = Box::pin(capture_submit(&handler, 9, "ses", &left));
             let early = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
             assert!(early.is_err(), "{case}: the answer waits, {early:?}");
+            assert_eq!(extraction_calls(&handler, &project), Value::Null, "{case}");
             let claimed = if is_dropped {
                 drop(claim);
                 release.send(()).unwrap();
@@ -30458,6 +30484,8 @@ mod tests {
             }
             let answered = answer.await;
             assert_eq!(answered["state"], answers, "{case}: {answered}");
+            let calls = extraction_calls(&handler, &project);
+            assert_eq!(calls.is_null(), answers == "stale", "{case}");
             if answers == "stale" {
                 let taken = claimed.expect("the claim got the batch");
                 let answered = capture_submit(&handler, 8, "later", &taken).await;
@@ -30465,6 +30493,7 @@ mod tests {
             }
             let status = store.memory_capture_status(&capture_key(&project)).unwrap();
             assert_eq!((status.pending, status.completed), (0, 1), "{case}");
+            assert_eq!(extraction_calls(&handler, &project), 1, "{case}");
         }
     }
 
@@ -30538,6 +30567,7 @@ mod tests {
             .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
             .unwrap();
         let reserved = || handler.native_capture.lock().unwrap().reserved_for_test();
+        let calls = || extraction_calls(&handler, &project);
 
         handler.unbind_route(test_route(9));
         let claimed = capture_next(&handler, 8, "later").await;
@@ -30573,6 +30603,7 @@ mod tests {
         assert_eq!(reserved(), 1);
         let twice = capture_submit(&handler, 10, "ses", &work).await;
         assert_eq!(twice["state"], "pending", "the lease is the same: {twice}");
+        assert_eq!(calls(), 1);
 
         release.send(()).unwrap();
         holder.join().unwrap();
@@ -30583,6 +30614,7 @@ mod tests {
         }
         let status = store.memory_capture_status(&capture_key(&project)).unwrap();
         assert_eq!((status.pending, status.completed), (0, 1));
+        assert_eq!(calls(), 1);
     }
 
     /// A harness that lost or closed its route with a batch in flight answers on a route that it opens
@@ -31161,6 +31193,247 @@ mod tests {
         assert_eq!(pending(), 1);
     }
 
+    /// A deletion that one project's route sent for a session with no lineage keeps out that project's later messages, those
+    /// a user typed and those a pass holds, and none of another project's session of the same id. An entry that keeps the
+    /// id alone fails at the second project, and so does a checkpoint that asks by it.
+    #[tokio::test]
+    async fn a_deletion_keeps_out_the_later_captures_of_its_own_project_alone() {
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        let bindings = [&project, &other].map(|root| capture_binding(root, "pi"));
+        for (route, binding) in (7..).zip(&bindings) {
+            handler.bind_route(test_route(route), binding.clone());
+        }
+        let delete = json!({"method": "session.delete", "session_id": "ses"});
+        let says = async |route: u16| {
+            let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
+            let status = handler.dispatch_value_for_test(test_route(route), status);
+            tool_body(status.await).get("capture").cloned()
+        };
+        for route in [7, 8] {
+            assert_eq!(says(route).await, Some(json!("on")), "route {route}");
+        }
+        let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+        assert_eq!(tool_body(deleted), json!({"ok": true, "deleted_rows": 0}));
+
+        let reply = [capture_ingress(
+            "m1",
+            "assistant",
+            "Use port 4321 for staging.",
+            1,
+        )];
+        let pass = capture_transform_request(&reply);
+        let typed = json!({"method": "memory.capture", "session_id": "ses", "messages": [
+            {"id": "u1", "role": "user", "text": "Use port 4322 for the canary."}]});
+        for (route, binding, stored) in [(7, &bindings[0], 0), (8, &bindings[1], 1)] {
+            let answer = tool_body(
+                handler
+                    .handle_memory_capture(test_route(route), &typed)
+                    .await,
+            );
+            assert_eq!(answer["state"], "accepted", "{answer}");
+            assert_eq!(
+                answer["jobs"].as_array().map(Vec::len),
+                Some(stored),
+                "route {route}"
+            );
+            let queued = handler
+                .checkpoint_transform_sources(Arc::clone(&store), binding, &pass, 1)
+                .await;
+            assert_eq!(queued, stored, "route {route}");
+            let key = binding.reader().reader_key();
+            let pending = store.memory_capture_status(&key).unwrap().pending;
+            assert_eq!(pending as usize, 2 * stored, "route {route}");
+        }
+        // The status asks by the id alone, so the second project's names no capture either, though its messages wait.
+        for route in [7, 8] {
+            assert_eq!(says(route).await, None, "route {route}");
+        }
+        handler.capture_yeses.store(0, Ordering::SeqCst);
+        assert_eq!(says(8).await, Some(json!("off")));
+    }
+
+    /// A second deletion of the session waits for the gate, let in by a lineage that the first one takes. Another project
+    /// begins a session of the id behind the first, with a pass and a message. The second takes neither that message nor
+    /// that project's later ones. The session's other rows go by the id, as in a deletion that nothing let in. Fails for a
+    /// deletion that goes by the lineage rule's answer alone, and for one that holds it only against whether the store has
+    /// some lineage of the id.
+    #[test]
+    fn a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        let [own_key, other_key] = [&project, &other].map(|root| capture_key(root));
+        for (route, root) in [(7, &project), (8, &other)] {
+            handler.bind_route(test_route(route), capture_binding(root, "pi"));
+        }
+        let passed_on = |root: &Path| {
+            let commit = store.commit("ses", None, &CoreState::empty(), &ModuleMeta::default());
+            commit.unwrap();
+            let root = canonical_root(root);
+            let row = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{}',1);",
+                root.display()
+            );
+            store.execute_tag_sql_for_test(&row).unwrap();
+        };
+        passed_on(&project);
+
+        let core = &handler.core;
+        let gate = core.capture_commit_gate.lock().unwrap();
+        let idle = Arc::strong_count(core);
+        let second = {
+            let core = Arc::clone(core);
+            runtime.spawn(async move {
+                let delete = json!({"method": "session.delete", "session_id": "ses"});
+                core.handle_session_delete_value(test_route(7), &delete)
+                    .await
+            })
+        };
+        // The request holds the core, its task does, and so does the deletion's work once the lineage rule has answered.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Arc::strong_count(core) < idle + 3 {
+            assert!(Instant::now() < deadline, "the rule never answered");
+            runtime.block_on(tokio::task::yield_now());
+        }
+        let mut first = memory_capture::DeleteFence::raise(gate, &core.failure_memo, "ses");
+        let own = [own_key];
+        let deleted = store.delete_session_of("ses", "notes", &own, true).unwrap();
+        first.session_deleted(core.source_capture.epoch() + 1, deleted.projects);
+        core.source_capture.count_deletion();
+        passed_on(&other);
+        let source = memory_store::memory_capture::CaptureSource {
+            project: &other_key,
+            harness: "pi",
+            session_id: "ses",
+            message_id: "u1",
+            role: "user",
+            text: "Use port 4321 for staging.",
+        };
+        store.enqueue_memory_capture(source, now_ms()).unwrap();
+        drop(first);
+
+        let answer = tool_body(runtime.block_on(second).unwrap());
+        assert_eq!(answer["ok"], true, "{answer}");
+        let pending = || store.memory_capture_status(&other_key).unwrap().pending;
+        assert_eq!(pending(), 1);
+        let later = json!({"method": "memory.capture", "session_id": "ses", "messages": [
+            {"id": "u2", "role": "user", "text": "Use port 4322 for the canary."}]});
+        let later = runtime.block_on(handler.handle_memory_capture(test_route(8), &later));
+        assert_eq!(tool_body(later)["jobs"].as_array().map(Vec::len), Some(1));
+        assert_eq!(pending(), 2);
+    }
+
+    /// What a pass of one project handed to the store is no reason to pass over an equal message of another project's
+    /// session of the same id. Fails for a memo that names a message by its session and its text alone.
+    #[tokio::test]
+    async fn a_message_that_one_project_handed_in_is_taken_from_another_with_the_same_words() {
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        let reply = [capture_ingress("m1", "assistant", "Use port 4321.", 1)];
+        let pass = capture_transform_request(&reply);
+        let checkpoint = async |root: &Path| {
+            let binding = capture_binding(root, "pi");
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &binding, &pass, 1)
+                .await
+        };
+        let pending = |root: &Path| {
+            let status = store.memory_capture_status(&capture_key(root));
+            status.unwrap().pending
+        };
+        assert_eq!((checkpoint(&project).await, pending(&project)), (1, 1));
+        let row = format!(
+            "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{}',1);",
+            canonical_root(&other).display()
+        );
+        store.execute_tag_sql_for_test(&row).unwrap();
+        assert_eq!((checkpoint(&other).await, pending(&other)), (1, 1));
+        for root in [&project, &other] {
+            assert_eq!((checkpoint(root).await, pending(root)), (0, 1), "{root:?}");
+        }
+    }
+
+    /// A root that was gone at its bind and is a spelling through a link stands for the directory's own project. A
+    /// deletion of a session with no lineage takes what a person queued under that name, and one that the directory's own
+    /// route sent keeps out what such a root's route hands in later, and what its passes hold. Fails for a route that asks
+    /// by its spelling alone, and for one that asks by the directory's name and leaves its person out.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_spelling_of_a_directory_that_is_gone_deletes_and_is_kept_out_by_its_own_name() {
+        let (handler, store, dir, _) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let (real, link) = (dir.path().join("real"), dir.path().join("link"));
+        let app = real.join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let spelled = link.join("app");
+        let bound = |root: &Path, session: &str| SessionBinding {
+            session: session.to_owned(),
+            principal: Some("alice".to_owned()),
+            ..capture_binding(root, "pi")
+        };
+        let bind = |route: u16, root: &Path, session: &str| {
+            handler.bind_route(test_route(route), bound(root, session));
+        };
+        let capture = async |route: u16, session: &str, id: &str| {
+            let request = json!({"method": "memory.capture", "session_id": session, "messages": [
+                {"id": id, "role": "user", "text": "Use port 4321 for staging."}]});
+            let answer = tool_body(
+                handler
+                    .handle_memory_capture(test_route(route), &request)
+                    .await,
+            );
+            answer["jobs"].as_array().map(Vec::len)
+        };
+        let delete = async |route: u16, session: &str| {
+            let request = json!({"method": "session.delete", "session_id": session});
+            tool_body(
+                handler
+                    .dispatch_value_for_test(test_route(route), request)
+                    .await,
+            )
+        };
+        let key = bound(&app, "taken").reader().reader_key();
+        bind(7, &app, "taken");
+        bind(8, &app, "kept-out");
+        assert_eq!(capture(7, "taken", "u1").await, Some(1));
+        assert_eq!(delete(8, "kept-out").await["ok"], true);
+        std::fs::remove_dir(&app).unwrap();
+        bind(9, &spelled, "taken");
+        bind(10, &spelled, "kept-out");
+        assert_ne!(bound(&spelled, "taken").reader().reader_key(), key);
+
+        assert_eq!(
+            delete(9, "taken").await,
+            json!({"ok": true, "deleted_rows": 1})
+        );
+        assert_eq!(store.memory_capture_status(&key).unwrap().pending, 0);
+        assert_eq!(capture(7, "taken", "u2").await, Some(0));
+        assert_eq!(capture(10, "kept-out", "u2").await, Some(0));
+        let reply = [capture_ingress("m1", "assistant", "Use port 4322.", 1)];
+        let mut pass = capture_transform_request(&reply);
+        // Both sessions queue under the spelling's own key.
+        for (session, stored) in [("kept-out", 0), ("another", 1)] {
+            let binding = bound(&spelled, session);
+            pass.session_id = session.to_owned();
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &binding, &pass, 1)
+                .await;
+            let queue = store.memory_capture_status(&binding.reader().reader_key());
+            assert_eq!(queue.unwrap().pending, stored, "{session}");
+        }
+    }
+
     /// A deletion whose checkpoint a foreign reader holds off is not answered `ok`: the session's rows are gone
     /// and the gate refuses its captures, while the log still holds its text. The next deletion, with the
     /// reader gone, deletes nothing twice and leaves none of the text in the store's three files. Ahead of both
@@ -31281,6 +31554,15 @@ mod tests {
             "the gate knows the session as deleted"
         );
         assert_eq!(pending(), 0);
+
+        // The failed deletion was for its own project: another one's session of the id is captured.
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        handler.bind_route(test_route(9), capture_binding(&other, "opencode"));
+        let offer = json!({"method": "memory.capture", "session_id": "ses", "messages": [
+            {"id": "canary", "role": "user", "text": "Use port 4322 for the canary."}]});
+        let taken = tool_body(handler.handle_memory_capture(test_route(9), &offer).await);
+        assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
 
         reader.execute_batch("ROLLBACK").unwrap();
         assert_eq!(
@@ -32872,54 +33154,74 @@ mod tests {
             },
         );
         let project_key = &capture_key(&project);
-        let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":"Use port 4321 for staging."}]});
+        const TEXT: &str = "Use port 4321 for staging.";
+        let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":TEXT}]});
         assert_eq!(
             tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
             "accepted"
         );
-        let next = json!({"method":"memory.capture.next","session_id":"ses"});
-        let work = tool_body(
-            handler
-                .handle_native_capture_next(test_route(7), &next)
-                .await,
-        );
-        assert_eq!(work["state"], "work");
-        assert_eq!(work["model"], "custom-native/password=hunter-two");
-        let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"CONFIG_VALUES","content":"Port 4321.","quote":"Use port 4321 for staging.","speaker":"user"}]}]}).to_string();
-        let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":output});
-        assert_eq!(
-            tool_body(
-                handler
-                    .handle_native_capture_submit(test_route(7), &submission)
-                    .await
-            )["state"],
-            "processed"
-        );
-        assert_eq!(
-            store.memory_capture_status(project_key).unwrap(),
-            memory_store::memory_capture::CaptureQueueStatus {
-                pending: 1,
-                prepared: 0,
-                completed: 0,
-                failed: 1
-            }
-        );
-        assert!(
+        for refusals in 1..=memory_store::memory_capture::MAX_CAPTURE_FAILURES {
             store
-                .pending_memory_captures(project_key, "pi", now_ms())
-                .unwrap()
-                .is_empty(),
-            "a refused plan must back off instead of retrying at the head of the queue"
-        );
-        let later = store
-            .pending_memory_captures(project_key, "pi", now_ms() + 1_000_000)
-            .unwrap();
-        assert_eq!(later.len(), 1);
-        assert_eq!(later[0].attempts, 1);
-        assert_eq!(
-            later[0].failures, 1,
-            "a deterministic refusal consumes the model-failure allowance"
-        );
+                .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+                .unwrap();
+            let work = capture_next(&handler, 7, "ses").await;
+            assert_eq!(work["state"], "work");
+            assert_eq!(work["model"], "custom-native/password=hunter-two");
+            let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"CONFIG_VALUES","content":"Port 4321.","quote":TEXT,"speaker":"user"}]}]}).to_string();
+            let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":output});
+            let before = now_ms();
+            assert_eq!(
+                tool_body(
+                    handler
+                        .handle_native_capture_submit(test_route(7), &submission)
+                        .await
+                )["state"],
+                "processed"
+            );
+            let after = now_ms();
+            assert_eq!(
+                store.memory_capture_status(project_key).unwrap(),
+                memory_store::memory_capture::CaptureQueueStatus {
+                    pending: 1,
+                    prepared: 0,
+                    completed: 0,
+                    failed: 1
+                }
+            );
+            let ripe = |at: i64| {
+                let jobs = store.pending_memory_captures(project_key, "pi", at);
+                (jobs.unwrap().into_iter())
+                    .map(|job| (job.attempts, job.failures, job.text))
+                    .collect::<Vec<_>>()
+            };
+            assert!(
+                ripe(before).is_empty(),
+                "a refused plan must back off instead of retrying at the head of the queue"
+            );
+            let (retry_at, error): (i64, String) = store
+                .with_conn_for_test(|conn| {
+                    let sql = "SELECT retry_at_ms,last_error FROM memory_capture_jobs";
+                    conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+                })
+                .unwrap();
+            assert_eq!(error, "extraction_failed");
+            let wait = 1_000 << (refusals - 1);
+            assert!(
+                (before + wait..=after + wait).contains(&retry_at),
+                "the wait doubles with each dispatch"
+            );
+            let pause = memory_store::memory_capture::CAPTURE_FAILURE_PAUSE_MS;
+            assert_eq!(
+                ripe(after + pause),
+                [(refusals, refusals, TEXT.to_owned())],
+                "a deterministic refusal consumes the model-failure allowance"
+            );
+            assert_eq!(
+                ripe(before + pause - 1).is_empty(),
+                refusals == memory_store::memory_capture::MAX_CAPTURE_FAILURES,
+                "the third refusal alone pauses the source"
+            );
+        }
     }
 
     /// One queued message whose model has failed all but once of the times that give it up, and its job.
@@ -33496,6 +33798,7 @@ mod tests {
             user_profile_budget_tokens: 4_000.0,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths(),
+            project_doc_files_refused: false,
             temporal_awareness: true,
             prompt_surface_guidance_override: None,
             smart_drops: false,
@@ -61340,10 +61643,20 @@ mod tests {
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
         handler.bind_route(test_route(7), capture_binding(&project, "pi"));
         let framing = "The release job for PR 812 fails:";
-        let text = format!(
-            "{framing}\n```\nERROR: required secret is empty: NPM_TOKEN=\nError: Process completed with exit code 1.\n```"
-        );
-        let request = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"native-user-1","role":"user","text":text}]});
+        let tagging = "The tag job for PR 813 fails:";
+        let empty = "ERROR: required secret is empty: NPM_TOKEN=";
+        // The appended lines of the first message stand side by side, where the
+        // scan reads the last as the value of the assignment ahead of it. The
+        // source holds a line between them. The assignment that the second
+        // message appends has nothing behind it, so its plan keeps the line.
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let text = format!("{framing}\n```\n{empty}\n> npm publish\n{value} ERROR\n```");
+        let tagged =
+            format!("{tagging}\n```\n{empty}\nError: Process completed with exit code 1.\n```");
+        let request = json!({"method":"memory.capture","session_id":"ses","messages":[
+            {"id":"native-user-1","role":"user","text":text},
+            {"id":"native-user-2","role":"user","text":tagged}
+        ]});
         assert_eq!(
             tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
             "accepted"
@@ -61355,9 +61668,14 @@ mod tests {
                 .await,
         );
         assert_eq!(work["state"], "work");
-        let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[
-            {"category":"CONSTRAINTS","content":"PR 812's release job fails.","quote":framing,"speaker":"user"}
-        ]}]});
+        let output = json!({"version":1,"decisions":[
+            {"message_id":"source_1","memories":[
+                {"category":"CONSTRAINTS","content":"PR 812's release job fails.","quote":framing,"speaker":"user"}
+            ]},
+            {"message_id":"source_2","memories":[
+                {"category":"CONSTRAINTS","content":"PR 813's tag job fails.","quote":tagging,"speaker":"user"}
+            ]}
+        ]});
         let submission = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],"model":work["model"],"output":output.to_string()});
         assert_eq!(
             tool_body(
@@ -61368,7 +61686,7 @@ mod tests {
             "processed"
         );
         let status = store.memory_capture_status(&capture_key(&project)).unwrap();
-        assert_eq!((status.completed, status.failed), (1, 0));
+        assert_eq!((status.completed, status.failed), (2, 0));
         let memories = kernel_routes::read::read_visible(
             &handler.kernel.kernel_store().unwrap(),
             &kernel_routes::ProjectBinding::new(&project),
@@ -61377,10 +61695,15 @@ mod tests {
             kernel_routes::read::RowSelection::DomainDecisions("memory"),
         )
         .unwrap();
-        assert_eq!(
-            memories.decisions.values().next().unwrap().payload.summary,
-            format!("User stated: {framing}")
-        );
+        let mut stored: Vec<&str> = (memories.decisions.values())
+            .map(|decision| decision.payload.summary.as_str())
+            .collect();
+        stored.sort_unstable();
+        let expected = [
+            format!("User stated: {framing}"),
+            format!("User stated: {tagging}\n{empty}"),
+        ];
+        assert!(stored == expected, "a plan kept a value, or lost a line");
     }
 
     #[test]

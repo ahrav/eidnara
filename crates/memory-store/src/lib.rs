@@ -545,6 +545,16 @@ const _: () = assert!(PASS_SCHEDULER_INTERESTING_HISTORY_MAX_BYTES <= MAX_DURABL
 pub const PASS_SCHEDULER_TELEMETRY_MAX_BYTES: usize =
     PASS_SCHEDULER_HISTORY_MAX_BYTES + PASS_SCHEDULER_INTERESTING_HISTORY_MAX_BYTES;
 
+/// What a deletion of a session took from the store.
+pub struct DeletedSession {
+    /// The rows it deleted, and of the capture queue's those of the route's own queues and of the same project that name
+    /// nobody: what it took of another person or project is not told.
+    pub rows: usize,
+    /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
+    /// is proven each on which it had lineage and each whose pending sources it took.
+    pub projects: BTreeSet<String>,
+}
+
 /// What opening the store did to `transform_session_roots`, the lineage that authenticates a transform session's project root after a restart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -7831,7 +7841,7 @@ pub const ROW_MEMO_RETAINED_BYTES_BOUND: usize = 4 * 1024 * 1024;
 ///
 /// Every write to a row sets `row_version` to the successor of the committed value, so while
 /// the row exists a matching version names the same `core_state` and `meta` bytes: the memo
-/// answers exactly what a fresh read of that version would. [`MemoryStore::delete_session`]
+/// answers exactly what a fresh read of that version would. [`MemoryStore::delete_session_of`]
 /// clears the memo inside its write transaction, because a recreated row starts again at
 /// version 1. Only read-only callbacks fill it, while they hold the connection, and they see
 /// committed rows only, so no rolled-back or deleted version enters it.
@@ -10000,18 +10010,23 @@ impl MemoryStore {
     /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer, until
     /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
     /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
-    /// where the newest is more than 30 days old or later than the clock. All of it is one transaction, and the count is
-    /// of the rows that went.
+    /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row where the
+    /// store holds lineage of the session and `is_proven`, the host's word that some is on the project of the route that
+    /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. All of
+    /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
+    /// person or project queued ([`DeletedSession::rows`]).
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
-    pub fn delete_session(
+    pub fn delete_session_of(
         &self,
         session_id: &str,
         project_path: &str,
-    ) -> Result<usize, MemoryStoreError> {
+        queues: &[String],
+        is_proven: bool,
+    ) -> Result<DeletedSession, MemoryStoreError> {
         let _unread = self.hold_unread_captures();
-        let (deleted, pending_sources) = self.with_note_conn_fenced(project_path, |tx| {
+        let (deleted, taken) = self.with_note_conn_fenced(project_path, |tx| {
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
             *self.lock_row_memo() = RowMemo::default();
@@ -10035,8 +10050,9 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            let pending_sources =
-                crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
+            let taken =
+                memory_capture::captures_of_deletion(tx, session_id, queues, is_proven)?;
+            memory_capture::delete_taken(tx, &taken)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -10057,8 +10073,9 @@ impl MemoryStore {
                     })
                     .collect::<Result<Vec<_>, _>>()?
             };
-            let mut deleted = 0usize;
-            for table in tables {
+            let mut deleted = taken.own;
+            // What stands in the capture queue still is another route's, and stays.
+            for table in tables.iter().filter(|table| *table != "memory_capture_jobs") {
                 let quoted = format!("\"{}\"", table.replace('"', "\"\""));
                 // Not prepare_cached: the SQL text is one-shot per table.
                 let has_session_id: bool = tx.query_row(
@@ -10096,11 +10113,33 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
-            Ok((deleted, pending_sources))
+            Ok((deleted, taken))
         })?;
+        let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();
         self.memory_capture_since_open
-            .ended_with_session(pending_sources);
-        Ok(deleted)
+            .ended_with_session(pending as u64);
+        Ok(DeletedSession {
+            rows: deleted,
+            projects: taken.projects,
+        })
+    }
+
+    /// [`Self::delete_session_of`] for a route of each queue that holds the session, where it is proven, and the count of
+    /// its rows.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn delete_session(
+        &self,
+        session_id: &str,
+        project_path: &str,
+    ) -> Result<usize, MemoryStoreError> {
+        let queues = self.with_conn_for_test(|conn| {
+            conn.prepare("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id = ?1")?
+                .query_map(params![session_id], |row| row.get(0))?
+                .collect::<Result<Vec<String>, _>>()
+        })?;
+        Ok(self
+            .delete_session_of(session_id, project_path, &queues, true)?
+            .rows)
     }
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which

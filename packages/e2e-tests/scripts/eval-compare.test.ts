@@ -21,7 +21,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
-import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
+import { type ArmReport, armPlace, type Comparison, type RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
     inventedArguments,
@@ -138,6 +138,9 @@ describe("eval:compare", () => {
         rmSync(root, { recursive: true, force: true });
     });
 
+    /** The directory of an arm of the one harness, by the arm's name behind the harness's. */
+    const armDir = (arm: string) => join(out, "arms", armPlace(0, `outside-${arm}`));
+
     /** Nothing was asked, built, started or made. */
     const expectUntouched = () => {
         expect({ asked, built, scorers, started, out: existsSync(out) }).toEqual({
@@ -154,7 +157,7 @@ describe("eval:compare", () => {
         const bound = ["--host-revision", "invented-host-7", "--contract-version", "2"];
         expect(await command(bound)).toBe(0);
         // The program of the first arm kept what stood there as it was asked for its version, ahead of all else.
-        const atFirstArm = readFileSync(join(out, "arms/0-fresh-none/home/manifest.json"), "utf8");
+        const atFirstArm = readFileSync(join(armDir("fresh-none"), "home/manifest.json"), "utf8");
         const manifest = JSON.parse(atFirstArm);
         const digests = Object.fromEntries(
             manifest.binaries.map(({ name, digest }: { name: string; digest: object }) => [
@@ -320,7 +323,9 @@ describe("eval:compare", () => {
         expectUntouched();
     });
 
-    // A home of `/` is the one mask of all, so no place stands outside the masks and these refusals have no case.
+    // A home of `/` is the one mask of all, so no place under `/dev/shm` stands outside the masks and the refusals of
+    // such a place have no case. The refusals of a place in a kept directory have one there too, and the skip leaves
+    // them out with the others.
     const outsideHome = it.skipIf(homedir() === "/");
 
     outsideHome(
@@ -401,13 +406,13 @@ describe("eval:compare", () => {
         const keptOf = (isInRun: boolean) =>
             launches.map((kept) => kept.filter((of) => of.startsWith(`${root}/runs`) === isInRun));
         // The version, then the two turns and the task; a keyed arm registers its tool server too.
-        const arm = (place: string, count: number) =>
-            Array.from({ length: count }, () => [join(out, "arms", place)]);
+        const arm = (name: string, count: number) =>
+            Array.from({ length: count }, () => [armDir(name)]);
         expect(keptOf(true)).toEqual([
-            ...arm("0-fresh-none", 4),
-            ...arm("0-fresh-keyed", 5),
-            ...arm("0-aged-none", 4),
-            ...arm("0-aged-keyed", 5),
+            ...arm("fresh-none", 4),
+            ...arm("fresh-keyed", 5),
+            ...arm("aged-none", 4),
+            ...arm("aged-keyed", 5),
         ]);
         for (const kept of launches) {
             expect(kept).toContain(join(root, "bin"));
@@ -422,8 +427,9 @@ describe("eval:compare", () => {
         // The script stands in the run's root, which it masks with the user's home and /tmp.
         expect(existsSync(join(out, "sandbox.sh"))).toBe(true);
         // The stand-in for `sudo` set another home, and the harness was given the one of its file.
-        const env = JSON.parse(readFileSync(join(out, "arms/0-fresh-none/home/env.json"), "utf8"));
-        expect(env.HOME).toBe(join(out, "arms/0-fresh-none/home"));
+        const home = join(armDir("fresh-none"), "home");
+        const env = JSON.parse(readFileSync(join(home, "env.json"), "utf8"));
+        expect(env.HOME).toBe(home);
         expect(env.PATH).toBe(`${join(root, "bin")}:${process.env.PATH}`);
         expect(Object.keys(env).filter((name) => /^(AB|SUDO)_/.test(name))).toEqual([]);
         expect(manifest.kind).toBe("development");
@@ -441,6 +447,7 @@ describe("eval:compare", () => {
         harness: "outside",
         age: "aged",
         means,
+        place: "0-invented",
         unanswered: 0,
         failures: [],
         stored: null,

@@ -13,6 +13,7 @@ import {
     CONTEST_EXCERPT_CHARS,
     contestMemoryId,
 } from "../tools/eidnara-search/kernel-memory-search";
+import { Deadline } from "./host-client";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import {
@@ -32,6 +33,7 @@ import {
     renderMemoryList,
 } from "./memory-list";
 import { parseMemoryMarkArgs } from "./memory-mark-command";
+import { renderMemoryShow } from "./memory-show";
 
 const PROJECT = "/repo/project";
 
@@ -66,6 +68,7 @@ function harness(enabled = true, projectRoot = PROJECT) {
     const clock = () => time.ms;
     const scope = { sessionId: "ses-list", projectRoot };
     const client = new KernelClient({ transport, enabled, clock, ...scope });
+    kernel.memoryOff = !enabled;
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
     const capture = (n: number, summary: string, labeled: boolean, rationale: object = {}) =>
         kernel.seedDecision({
@@ -871,6 +874,12 @@ describe("renderMemoryList", () => {
             h.capture(1, "User stated: Always run clippy.", false);
             const named = await h.list("", undefined, { projectRoot: tree.plain });
             expect(named).toContain(`\n${today}\n`);
+            // Where memory is off none of it can be given to the agent, and a second worktree is a project of its own still.
+            const off = harness(false, tree.linked);
+            off.capture(1, "User stated: Always run clippy.", false);
+            const page = await off.list();
+            expect(page).toContain(`\n${OWN_PROJECT_SENTENCE}\n`);
+            expect(page).not.toContain("This checkout was made");
         } finally {
             tree.remove();
         }
@@ -1620,6 +1629,136 @@ describe("renderMemoryList", () => {
         expect(row.length).toBeLessThanOrEqual("  block: ".length + 91);
     });
 
+    /** What the list prints behind the state of a memory whose stored text is `text`. */
+    async function shownOf(text: string): Promise<string> {
+        const h = harness();
+        h.capture(1, text, false);
+        const row = (await h.list()).split("\n").find((line) => line.startsWith("  block: "));
+        return row?.slice("  block: ".length) ?? "no row";
+    }
+    const FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+    const WORD = "\u091C\u094D\u200D\u091E\u093E\u0928";
+
+    // Rejects a list that escapes each joiner and variation selector, as a path's display does.
+    test("prints joined emoji and letters as written", async () => {
+        for (const text of [
+            `Ship only after ${FAMILY} signs.`,
+            `Keep the name ${WORD}`,
+            // The zero-width non-joiner of a Persian word.
+            "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+            // The joiner's nearest visible code point stands ahead of a variation selector.
+            "Mark it \u2764\uFE0F\u200D\u{1F525} when done.",
+            // A Han character with the selector of its written form, which lies above U+FFFF.
+            "Spell it \u845B\u{E0100} here.",
+            // The joiner passes over a selector above U+FFFF as well.
+            "Mark \u845B\u{E0100}\u200D\u{1F525} it.",
+        ]) {
+            expect(await shownOf(text)).toBe(text);
+        }
+    });
+
+    /** Runs `judge` with every deadline on a clock that stands still, so a stalled runner cannot run out the time of the check of a contest. */
+    async function onStillClock(judge: () => Promise<void>): Promise<void> {
+        const start = Deadline.start.bind(Deadline);
+        const still = spyOn(Deadline, "start").mockImplementation((ms) => start(ms, () => 0));
+        try {
+            await judge();
+        } finally {
+            still.mockRestore();
+        }
+    }
+
+    // Rejects a line under a row that escapes the joiners which the row prints, and one that lets a bidi control through.
+    test("prints joined emoji as written where one memory of the list quotes another", async () => {
+        await onStillClock(async () => {
+            const h = harness();
+            h.capture(1, `Assistant reported: Ship ${FAMILY} \u202Eon Friday.`, true);
+            h.capture(2, `User stated: Ship ${FAMILY} on Monday.`, false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            expect(await h.list()).toContain(
+                `  block, contested: User stated: Ship ${FAMILY} on Monday.\n  contested by ${id(1)}: "Assistant reported: Ship ${FAMILY} \\u202eon Friday."\n`,
+            );
+        });
+    });
+
+    // Rejects a joiner kept for the quotation mark or the cut's ellipsis behind it, and one escaped ahead of the writer's own ellipsis.
+    test("judges a joiner at the end of the words that a contested row quotes by those words alone", async () => {
+        await onStillClock(async () => {
+            // The 240th character of the third report is the first joiner of the emoji.
+            const letters = "a".repeat(218);
+            for (const [report, own, quoted] of [
+                ["Ship it.\u200D", "Ship it.\\u200d", "Ship it.\\u200d"],
+                [
+                    "\u0645\u06CC\u200C\u2026",
+                    "\u0645\u06CC\u200C\u2026",
+                    "\u0645\u06CC\u200C\u2026",
+                ],
+                [`${letters}${FAMILY}`, `${letters.slice(0, 70)}…`, `${letters}\u{1F468}\\u200d…`],
+            ] as const) {
+                const h = harness();
+                h.capture(1, `Assistant reported: ${report}`, true);
+                h.capture(2, "User stated: Ship on Monday.", false, {
+                    contested_by: { memory: id(1), stated_seq: 1 },
+                });
+                const page = await h.list();
+                expect(page).toContain(`  not in block: Assistant reported: ${own}\n`);
+                expect(page).toContain(
+                    `  contested by ${id(1)}: "Assistant reported: ${quoted}"\n`,
+                );
+            }
+        });
+    });
+
+    // Rejects a cut between code points, and one inside an escape.
+    test("cuts a long text between clusters, and never behind a kept joiner", async () => {
+        const letters = (count: number) => "a".repeat(count);
+        expect(await shownOf(`${letters(85)}${FAMILY}`)).toBe(`${letters(85)}…`);
+        expect(await shownOf(`${letters(79)}${FAMILY}x`)).toBe(`${letters(79)}${FAMILY}…`);
+        // The skin tone stands wholly behind the 90th unit, and its hand is left out with it.
+        expect(await shownOf(`${letters(88)}\u{1F44D}\u{1F3FD}`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(87)}${WORD}`)).toBe(`${letters(87)}…`);
+        // The cluster of the first Persian letter ends in the non-joiner, at 90 units.
+        expect(await shownOf(`${letters(88)}\u06CC\u200C\u062E`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(88)}\u202Eb`)).toBe(`${letters(88)}…`);
+        expect(await shownOf(`${letters(84)}\u202Eb`)).toBe(`${letters(84)}\\u202e…`);
+        // A first cluster that is longer than the row is left out whole.
+        expect(await shownOf(`a${"\u0301".repeat(90)} b`)).toBe("…");
+        // The tags of a flag are escaped, so it takes 56 units. It fits behind 76 letters as written, and behind 86 its base alone fits.
+        const flag = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+        const tags = "\\u{e0067}\\u{e0062}\\u{e0065}\\u{e006e}\\u{e0067}\\u{e007f}";
+        expect(await shownOf(flag)).toBe(`\u{1F3F4}${tags}`);
+        for (const count of [76, 86]) {
+            expect(await shownOf(`${letters(count)}${flag}`)).toBe(`${letters(count)}…`);
+        }
+    });
+
+    // Rejects a list that lets the whole class through, or every joiner and selector.
+    test("escapes a bidi control, and a joiner or variation selector that joins nothing", async () => {
+        for (const [text, shown] of [
+            ["a\u202Eb", "a\\u202eb"],
+            ["a\u2066b", "a\\u2066b"],
+            ["a\u200Fb", "a\\u200fb"],
+            ["a\u200Bb", "a\\u200bb"],
+            ["a \u200D b", "a \\u200d b"],
+            ["a\u200C b", "a\\u200c b"],
+            ["a \u200Cb", "a \\u200cb"],
+            ["\u200Dab", "\\u200dab"],
+            ["ab\u200D", "ab\\u200d"],
+            ["a\u200D\u200Db", "a\\u200d\\u200db"],
+            // The joiner joins past the selector, and the selector stands behind no visible code point.
+            ["a\u200D\uFE0Fb", "a\u200D\\ufe0fb"],
+            ["a \uFE0Fb", "a \\ufe0fb"],
+            ["a\uFE0F\uFE0Fb", "a\uFE0F\\ufe0fb"],
+        ] as const) {
+            expect(await shownOf(text)).toBe(shown);
+        }
+        const arabic = "ادمج الفرع بعد مراجعة واحدة.";
+        const h = harness();
+        h.capture(1, arabic, false);
+        expect(await h.list()).toContain(`\n- ${id(1)}\n  block: ${arabic}\n`);
+    });
+
     test("tells the user of an empty project what to do next, and counts no named file", async () => {
         const h = harness();
         const empty =
@@ -1783,22 +1922,131 @@ describe("renderMemoryList", () => {
         );
     });
 
-    test("answers with the state when memory is off or the daemon is away", async () => {
-        const off = harness(false);
-        off.capture(1, "User stated: Always run clippy.", false);
+    test("answers with the state when the daemon is away, also where memory is off", async () => {
         const title = "Eidnara Memory: Unavailable";
-        expect(await off.answer()).toEqual({
-            title,
-            text: "Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)",
-        });
-        const away = harness();
-        away.transport.fileExists = false;
-        expect(await away.answer()).toEqual({
-            title,
-            text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
-        });
+        for (const away of [harness(), harness(false)]) {
+            away.transport.fileExists = false;
+            expect(await away.answer()).toEqual({
+                title,
+                text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
+            });
+        }
         // An empty list was read, so its heading says nothing of a failure.
         expect((await harness().answer())?.title).toBe("Eidnara Memory");
+    });
+
+    describe("where the plugin reads memory as off", () => {
+        const FIRST = "Memory is off for this project: memory.enabled = false.";
+        const reads = ({ transport }: ReturnType<typeof harness>) =>
+            transport.calls.map(({ method, body }) => {
+                const { user_list, object_ids } = body as Record<string, unknown>;
+                return { method, user_list, object_ids };
+            });
+        const LIST_READ = { method: "kernel.read", user_list: true, object_ids: undefined };
+
+        test("lists the rows under a line that counts those of the page and says that no session is given them", async () => {
+            const [off, on] = [harness(false), harness()];
+            for (const h of [off, on]) {
+                for (const n of [1, 2, 3, 4]) h.capture(n, `User stated: Rule ${n}.`, false);
+                h.kernel.blockLeftOut = undefined;
+            }
+            const readStatus = mock(async () => ({}));
+            const page = await off.answer("", undefined, { readStatus });
+            expect(page?.title).toBe("Eidnara Memory");
+            const [first, place, ...rest] = (page?.text ?? "").split("\n");
+            expect(first).toBe(`${FIRST} The 3 memories listed here are given to no session.`);
+            expect(place).toBe("4 memories of /repo/project, page 1 of 2.");
+            expect(rest).toContain(`- ${id(4)}`);
+            expect((await off.list("list 2")).split("\n")[0]).toBe(
+                `${FIRST} The 1 memory listed here is given to no session.`,
+            );
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
+            expect(readStatus).not.toHaveBeenCalled();
+            expect(await off.answer("", undefined, { autoInject: false })).toEqual(page);
+
+            // What the page says of the block with memory on is not so here, and every other line stands.
+            const untold =
+                '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
+            const others = (await on.list()).split("\n");
+            expect(others).toContain(untold);
+            expect(others).toContain(CANNOT_TELL);
+            expect([place, ...rest]).toEqual(
+                others.filter((line) => line !== untold && line !== CANNOT_TELL),
+            );
+            expect(on.transport.calls[0]?.body).not.toHaveProperty("user_list");
+        });
+
+        test("says the first sentence alone over an empty list, which asks for no status", async () => {
+            const off = harness(false);
+            const readStatus = mock(async () => ({
+                waiting_messages: { count: 3, oldest_at_ms: 7 },
+            }));
+            const empty = (await off.list("", undefined, { readStatus })).split("\n");
+            const standing = (await harness().list()).split("\n");
+            expect(standing).toContain(DAEMON_MAY_READ_OFF);
+            expect(empty).toEqual([
+                FIRST,
+                ...standing.filter((line) => line !== DAEMON_MAY_READ_OFF),
+            ]);
+            off.capture(1, "User stated: Always run clippy.", false);
+            expect(await off.list("list tabs")).toStartWith(`${FIRST}\nNo memory of /repo/project`);
+            expect(readStatus).not.toHaveBeenCalled();
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
+        });
+
+        test("in a session that names a person, says whose each row is and whom a mark on the project's reaches", async () => {
+            const off = harness(false);
+            off.transport.person = ALICE;
+            for (const n of [1, 2]) off.capture(n, `User stated: Rule ${n}.`, false);
+            off.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
+            const page = await off.list();
+            expect(page).toStartWith(
+                `${FIRST} The 2 memories listed here are given to no session.\n`,
+            );
+            expect(page).toContain(", yours: User stated: Rule 2.");
+            expect(page).toContain(", the project's: User stated: Rule 1.");
+            expect(await projectMemoryReach(off.client, id(1))).toBe(ALICE_REACH);
+            expect(await projectMemoryReach(off.client, id(2))).toBeUndefined();
+            const asked = [1, 2].map((n) => ({ ...LIST_READ, object_ids: [id(n)] }));
+            expect(reads(off)).toEqual([LIST_READ, ...asked]);
+        });
+
+        test("reads what contests a listed statement in the user's name, and asks for no marks", async () => {
+            const off = harness(false);
+            off.capture(1, "Assistant reported: The limit is 500.", true);
+            off.capture(2, "User stated: The limit is 300.", false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            off.kernel.readRowCap = 1;
+            const line = "  block, may be contested: User stated: The limit is 300.";
+            expect((await off.list()).split("\n")).toContain(line);
+            const contesting = { ...LIST_READ, object_ids: [id(1)] };
+            expect(reads(off)).toEqual([LIST_READ, contesting]);
+            expect(await listedMemory(off.client, id(2))).toBe(`- ${id(2)}\n${line}`);
+            expect(reads(off).slice(2)).toEqual([
+                { ...LIST_READ, object_ids: [id(2)] },
+                contesting,
+            ]);
+
+            // A labeled row can be a stale one, and no answer on the marks comes here.
+            off.kernel.readRowCap = null;
+            expect((await off.list()).split("\n")).toContain(
+                "Which of these are marked stale could not be read.",
+            );
+
+            off.kernel.readRowCap = 1;
+            off.transport.calls.length = 0;
+            let daemon = 0;
+            Object.assign(off.transport, { connectionIdentity: () => String(daemon) });
+            const call = off.transport.call.bind(off.transport);
+            off.transport.call = async (request) => {
+                const reply = await call(request);
+                if ((request.body as Record<string, unknown>).object_ids) daemon += 1;
+                return reply;
+            };
+            expect(await off.list()).toContain("(unavailable:snapshot_diverged)");
+            expect(reads(off)).toEqual([LIST_READ, contesting, LIST_READ, contesting]);
+        });
     });
 
     test("lists the stored rows while the search index lags", async () => {
@@ -1990,4 +2238,31 @@ describe("a rule marked stale", () => {
         expect(page).not.toContain(LEGEND);
         expect(await listedMemory(h.client, id(1))).toBe(`- ${id(1)}\n  not in block: ${RULE}`);
     });
+});
+
+// Rejects a list that leaves out what the memory tool wrote for one person, to which the README sends her, and one that
+// says that a search finds it: a ranked search shows it to nobody.
+test("the list shows a note that the agent wrote for one person as hers, and says that a ranked search does not", async () => {
+    const h = harness();
+    h.transport.person = ALICE;
+    h.byTool(1, "Made up: use tabs.");
+    h.byTool(2, "Made up: cut releases on Tuesdays.");
+    h.kernel.scopeIds.set(id(1), aliceScopeId(PROJECT));
+    const hers = "written with the memory tool; the list and get show it, a ranked search does not";
+    const everybodys = "written with the memory tool; a search finds it";
+    const page = await h.list();
+    expect(page).toContain(
+        [
+            "",
+            `- ${id(2)}`,
+            `  not in block (${everybodys}), the project's: Made up: cut releases on Tuesdays.`,
+            `- ${id(1)}`,
+            `  not in block (${hers}), yours: Made up: use tabs.`,
+            "",
+        ].join("\n"),
+    );
+    expect(page).toContain("\nA memory written with the memory tool is not in the block. To have");
+    const shown = async (n: number) => (await renderMemoryShow(h.client, PROJECT, id(n))).text;
+    expect(await shown(1)).toContain(`It cannot enter the block: ${hers}.`);
+    expect(await shown(2)).toContain(`It cannot enter the block: ${everybodys}.`);
 });
