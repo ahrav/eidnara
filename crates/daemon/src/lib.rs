@@ -42736,6 +42736,43 @@ mod tests {
         }
     }
 
+    /// A pass that arms a pending rewrite commits its alarm alone, and it is an accepted pass of the person all the same.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_arms_a_pending_rewrite_marks_the_session() {
+        let (handler, store, _dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+        let window = request(vec![ck("x1", 1, "behind the revert")]);
+        let window = transform::tests::switched(serde_json::from_value(window).unwrap());
+        let armed = accepted_pass(&handler, HERS, json!(window)).await;
+        assert_eq!(
+            (&armed["action"], &armed["committed"]),
+            (&json!("PASSTHROUGH"), &json!(true))
+        );
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+        let handler = restarted_with_persons(&store, &root);
+        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+    }
+
+    /// A person's pass that commits nothing writes to the lineage rows where her mark is missing, and no pass behind it
+    /// does.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_commits_nothing_writes_a_mark_once() {
+        let without_memory = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _root) = session_made_by(NOBODYS, without_memory).await;
+        for writes in [true, false, false] {
+            store.start_statement_work_ledger();
+            let passed = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(passed["committed"], json!(false));
+            let wrote = store
+                .take_statement_work()
+                .into_iter()
+                .any(|work| work.sql.starts_with("INSERT INTO transform_session_roots"));
+            assert_eq!(wrote, writes);
+        }
+    }
+
     /// A person's mark goes to the root that the route's bind resolved, which is the one the guard asks about, also where
     /// the link that the route was opened through leads elsewhere by the time of the pass.
     #[cfg(unix)]
