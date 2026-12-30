@@ -166,7 +166,6 @@ fn faults(root: &Path) -> Vec<String> {
 
 /// What the manifest's `build` gets wrong of the pinned build that was started, a line for each fault with the right
 /// value: `served_versions` is the build's own answer and `program` the SHA-256 of its unpacked `eidnara-host`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn faults_against_the_build(build: &Value, served_versions: &[u32], program: &str) -> Vec<String> {
     let right = [
         ("contract_versions", json!(served_versions)),
@@ -176,6 +175,19 @@ fn faults_against_the_build(build: &Value, served_versions: &[u32], program: &st
         .filter(|(member, right)| build[*member] != *right)
         .map(|(member, right)| format!("build.{member} is not {right}"))
         .collect()
+}
+
+/// The fault lines name what another build answered and is, and not a constant of the crate or the pinned build's own
+/// values, and a member that the manifest lacks is a fault too.
+#[test]
+fn a_manifest_without_the_builds_versions_and_program_has_both_faults() {
+    assert_eq!(
+        faults_against_the_build(&json!({}), &[1, 2], "another"),
+        [
+            "build.contract_versions is not [1,2]",
+            r#"build.program_sha256 is not "another""#
+        ]
+    );
 }
 
 #[test]
@@ -493,6 +505,15 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     // On a gateway of its own, since a bound one answers `already_bound`. The build refuses the version ahead of its
     // connection to the daemon, whose places are all taken here.
     let unserved = bind(bound + 2, 99);
+    for count in 1..=bound + 2 {
+        let closed = provider.close(&format!("g{count}"));
+        closed.expect("the gateway closes");
+    }
+    // The pinned build can hold a closed connection's place a moment longer, and refuses a stop meanwhile.
+    let stopped = provider.stop().or_else(|_| provider.stop());
+    stopped.expect("the daemon stops");
+
+    // Behind the stop, so that a panic here leaves no daemon running. The provider keeps the unpacked build until its drop.
     let BindBody::Refused {
         refusal: Refusal::UnsupportedVersion,
         versions: Some(served_versions),
@@ -503,14 +524,6 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
     let launcher = plain(&manifest["build"]["launcher"]).expect("the launcher's path");
     let program = data.join("portable-conformance/build").join(launcher);
     let program = sha256(&program).expect("the unpacked program's digest");
-    for count in 1..=bound + 2 {
-        let closed = provider.close(&format!("g{count}"));
-        closed.expect("the gateway closes");
-    }
-    // The pinned build can hold a closed connection's place a moment longer, and refuses a stop meanwhile.
-    let stopped = provider.stop().or_else(|_| provider.stop());
-    stopped.expect("the daemon stops");
-
     let build_faults = |build: &Value| faults_against_the_build(build, &served_versions, &program);
     assert_eq!(build_faults(&manifest["build"]), Vec::<String>::new());
     for (member, value) in [
@@ -524,14 +537,6 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         let fault = format!("build.{member} is not {right}");
         assert_eq!(build_faults(&planted), [fault], "{planted}");
     }
-    // The answer and the program of another build, against a manifest that lacks both members.
-    assert_eq!(
-        faults_against_the_build(&json!({}), &[1, 2], "another"),
-        [
-            "build.contract_versions is not [1,2]",
-            r#"build.program_sha256 is not "another""#
-        ]
-    );
 
     // What follows holds the text alone and runs nothing.
     assert!(served.contains("Two cases wait longer, up to 30 seconds:"));
