@@ -4763,6 +4763,34 @@ the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
 nothing.
 
+For the means `eidnara` a writer states in `retrieval` what the task could be
+given: the text of the block in the task's request, behind it the stored text of
+each memory that the daemon names in `block_left_out` (`kernel.read` with
+`block_room`, `docs/host-wire-protocol.md`), asked once that work is finished,
+and behind these what `eidnara_search`, `eidnara_memory` with the action `get`,
+and the search hints gave in the task, as its last request shows it. `selection`
+holds the block and each such result that the request shows, one of an earlier
+task among them. Of an answer they hold the texts of the memories and the
+summaries, and neither the query that it repeats nor the names, the categories
+and the marks beside a text. So a value that one of these gave and the last
+request shows counts at the same stage as for the means `keyed`. Where that
+request does not show the result, or the search failed or its output was cut
+ahead of the value, the miss counts at `retrieval`, though the log of the
+`keyed` server can place the same event at `selection`, or as `indeterminate`
+where every search failed. Neither text says what it is, since a score looks for
+a label's value in all of it. The daemon fits a new session's block for the
+answer and keeps no record of what a pass's read left out, so `retrieval` is no
+record of the task's own pass, and a memory that was stored or changed in
+between is judged as it stands then. A memory that has room in that fit, is
+missing from the request's block, for whatever cause, and was given by none of
+these stands in neither text and counts at `retrieval`. Where the answer holds
+no `block_left_out`, the writer asks up to 20 times in all and then states
+`unseen` with that reason and the count of its asks, and never an empty text.
+Where the task's request was not seen, `retrieval` holds the reason of
+`selection`. The driver's asks for `retrieval` count in the daemon's
+`processor_ms`: up to 20 behind a task of `eidnara`, and 20 behind each task of
+`eidnara_off`, whose answers never hold `block_left_out`.
+
 A null `answer`, `censored`, or token figure is written out, and an optional
 member that has no value is left out: a line whose members and values are not
 those that it writes back is refused. A writer puts the members in the order given here, and those of
