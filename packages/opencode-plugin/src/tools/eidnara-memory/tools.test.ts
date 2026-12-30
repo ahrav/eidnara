@@ -1867,9 +1867,9 @@ describe("eidnara_memory candidates", () => {
         const configHome = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = "/xdg";
         try {
-            // Rejects a sentence that names the first key as a way to candidates: with it alone the daemon answers `disabled`.
+            // Rejects a sentence that names the first key as a way to candidates: with it alone the daemon answers `disabled` for a project that the review has not taken up.
             expect(await h.execute({ action: "candidates", objectId: "m" })).toBe(
-                "Contradiction candidates are off for this project. The daemon serves them only while memory is on and the memory review has taken up the project: memory_reviewer.enabled is true in the user's own configuration file, most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names, a model is named for it, and the review has made a pass since a session opened. contradiction_candidates.enabled alone does not bring them. Only the user turns the review on: tell the user so and go on without candidates.",
+                "Contradiction candidates are off for this project. The daemon serves them only while memory is on and the memory review has taken up the project: memory_reviewer.enabled is true in the user's own configuration file, most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names, a model is named for it, and the review has made a pass since a session opened. contradiction_candidates.enabled alone does not bring them to a project that the review has not taken up. Only the user turns the review on: tell the user so and go on without candidates.",
             );
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
