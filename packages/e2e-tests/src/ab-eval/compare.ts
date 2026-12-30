@@ -4,7 +4,7 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
@@ -398,12 +398,27 @@ function modelCall({ role, caller, status, ms, reported }: Heard): ModelCall {
     };
 }
 
-function upkeepOf(arm: Arm, modelCalls: readonly ModelCall[]): RecordRow["upkeep"] {
+function upkeepOf(arm: Arm, modelCalls: readonly ModelCall[], task: string): RecordRow["upkeep"] {
     if (arm.spec.memory === "none") return "none";
     if (arm.spec.memory === "keyed") return { log: { bytes: arm.keyedLog().length } };
     const processor = procStats(arm.hostPid());
     if (processor === null) throw new Error("the daemon's processor time cannot be read");
     const store = arm.storeBytes();
+    // A prototype of the seat outside-h309-system: the reading itself is kept, as the line of `/proc` and the size of
+    // each file, so that a reader of the record can make `store` and `processor_ms` again once the arm has stopped.
+    const files = Object.fromEntries(
+        ["store.db", "kernel/kernel.sqlite"].flatMap((name) =>
+            ["", "-wal", "-shm"].map((suffix) => {
+                const path = join(arm.hostDataDir, "eidnara/context", `${name}${suffix}`);
+                return [
+                    `${name}${suffix}`,
+                    statSync(path, { throwIfNoEntry: false })?.size ?? null,
+                ];
+            }),
+        ),
+    );
+    const reading = { task, proc_stat: readFileSync(`/proc/${arm.hostPid()}/stat`, "utf8"), files };
+    appendFileSync(join(arm.ctx.resultsDir, "readings.jsonl"), `${JSON.stringify(reading)}\n`);
     return {
         index: {
             store,
@@ -468,7 +483,7 @@ async function taskRow(
                     ? { text: answer }
                     : { unseen: timedOut ? "stopped at the deadline" : error },
         },
-        upkeep: upkeepOf(arm, modelCalls),
+        upkeep: upkeepOf(arm, modelCalls, task.id),
     };
     return { row, stored };
 }
@@ -651,7 +666,13 @@ async function runArm(
             outputTokens: inputs.model.output_tokens,
         },
         enforceWindow: true,
-        onCall: (call, reported) => calls.push({ ...call, reported }),
+        // A prototype of the seat outside-h309-system: each call's record is kept as the gateways hand it over, so that
+        // the product's calls of a row have a file behind them, as the on/off evaluation's have.
+        onCall: (call, reported) => {
+            calls.push({ ...call, reported });
+            const kept = join(context.resultsDir, "calls.jsonl");
+            appendFileSync(kept, `${JSON.stringify({ ...call, reported })}\n`);
+        },
         fixtureBin: comparison.fixtureBin,
         upstream: (command, sent) => {
             models.add(command.input.modelId);
