@@ -41,7 +41,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memoryResultFromRow } from "@eidnara/opencode/tools/eidnara-search/kernel-memory-search";
 import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
-import type { Arm } from "../src/ab-eval/arms";
+import { type Arm, armSpec, makeArm } from "../src/ab-eval/arms";
 import {
     type Age,
     type ArmReport,
@@ -387,21 +387,6 @@ function processesIn(dir: string): string[] {
         });
 }
 
-/** What `npm_config_offline` was at the start of each running process that works in an arm's project below `dir`. */
-function offlineIn(dir: string): (string | undefined)[] {
-    return readdirSync("/proc").flatMap((entry) => {
-        try {
-            const works = readlinkSync(`/proc/${entry}/cwd`);
-            if (!works.startsWith(join(dir, "arms")) || !works.endsWith("/work")) return [];
-            const members = readFileSync(`/proc/${entry}/environ`, "utf8").split("\0");
-            return [members.find((of) => of.startsWith("npm_config_offline="))?.split("=")[1]];
-        } catch {
-            // It is no process, it ended between the two reads, or it is another user's.
-            return [];
-        }
-    });
-}
-
 /** Scores the records of the run in `dir` with `labels`, by the tree's own step. */
 async function scoresOf(dir: string, labels: string): Promise<any[]> {
     const [labelled, out] = [join(dir, "labels.json"), join(dir, "scores.json")];
@@ -425,15 +410,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     let main: Run;
     let off: Run;
     let short: Run;
-    /** For each run by its name, what `offlineIn` read while its arms asked the model. */
-    const offline: Record<string, Set<string | undefined>> = {};
 
     /** Lives a comparison in a directory of its own and scores its records with `labels`. */
     async function run(name: string, given: Partial<Comparison>, labels: string): Promise<Run> {
         const dir = join(root, name);
         const asked: Asked[] = [];
-        const started = new Set<string | undefined>();
-        offline[name] = started;
         let alive = 0;
         const { upstream = scriptedModel(TRUTH), ...others } = given;
         const reports = await compare({
@@ -459,7 +440,6 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                         .map((behind) => /^[\w./-]*/.exec(behind)?.[0] ?? ""),
                 };
                 asked.push(call);
-                for (const value of offlineIn(dir)) started.add(value);
                 if (alive === 0) alive = processesIn(dir).length;
                 const { stream } = (await upstream(command, sent)) as {
                     stream: AsyncIterable<any>;
@@ -971,12 +951,6 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(main.record("eidnara", "fresh").head.run?.search_route).toBe("fixture_scan");
     }, 240_000);
 
-    it("starts OpenCode with npm offline, and Pi with no word of its own on that", () => {
-        for (const name of ["main", "off", "short"])
-            expect([...(offline[name] ?? [])]).toEqual(["true"]);
-        expect([...(offline.index ?? [])]).toEqual([process.env.npm_config_offline]);
-    });
-
     it("leaves none of the processes that it started", () => {
         for (const { alive, left } of [main, off, short]) {
             // The test can see them: while an arm asked the model, it found processes of the run.
@@ -1376,6 +1350,34 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
         },
         BUILDING_MS,
     );
+});
+
+describe.skipIf(!active)("the harness of an arm", () => {
+    /** What `npm_config_offline` is in the environment of the harness that the arm `name` starts for a session. */
+    async function offlineOf(name: string): Promise<string | undefined> {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "offline-")));
+        const workdir = join(root, "work");
+        mkdirSync(workdir);
+        const refusing = () => Promise.reject(new Error("an arm with no prompt forwards no call"));
+        const others = { sandboxDir: "", enforceWindow: false, onCall: () => undefined };
+        const places = { root, resultsDir: root, workdir, fixtureBin: "/nonexistent/fixture" };
+        const arm = makeArm(armSpec(name), { ...places, ...others, upstream: refusing });
+        try {
+            await arm.start();
+            await arm.openSession(0);
+            // The arm's own record of the process that it started, which no child of the harness is.
+            const members = readFileSync(`/proc/${arm.harnessPid()}/environ`, "utf8").split("\0");
+            return members.find((of) => of.startsWith("npm_config_offline="))?.split("=")[1];
+        } finally {
+            await arm.stop();
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    it("starts OpenCode with npm offline, and Pi with no word of its own on that", async () => {
+        expect(await offlineOf("oc-off")).toBe("true");
+        expect(await offlineOf("pi-off")).toBe(process.env.npm_config_offline);
+    }, 120_000);
 });
 
 describe.skipIf(active || !REQUIRED)("a scripted comparison in OpenCode: prerequisites", () => {
