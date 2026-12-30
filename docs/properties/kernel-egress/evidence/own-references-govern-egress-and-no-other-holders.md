@@ -21,13 +21,14 @@ A holder is the value of the `project` term under which a reference was ingested
   and writes the whole digest. For a row that the same batch wrote it takes the
   holder that the writer named, since the store reads none until the row's
   descriptor stands.
-- `crates/kernel/src/cas/ingest.rs#fold_described_evidence` folds a row of an
-  earlier commit once a descriptor names its holder: a release up to
-  `2026.12.28.4` could be cut short between the two.
+- `crates/kernel/src/cas/ingest.rs#fold_described_evidence` folds each row that a
+  commit's descriptors name, once all of them stand. A release up to
+  `2026.12.28.4` could be cut short between a row and its descriptor.
 - `crates/kernel/src/admission.rs#fold_given` has the serving view ask the
   class of the record's own project beside that of a cited row which is not the
   project's. An earlier build let a record cite another project's evidence, and
-  evidence with no readable holder is cited still.
+  evidence with no readable holder is cited still. Such a citation is governed by
+  the cited row's own class as well, whoever tightens it.
 - `crates/kernel/src/evidence_holder.rs#holder_in` reads the holder from the
   operation key of the row's commit, and for the source publisher from the scope
   of the row's descriptor. The value is the project's alone: a principal's term
@@ -36,7 +37,9 @@ A holder is the value of the `project` term under which a reference was ingested
   found a secret in what is stored. `fold_classes` then owes `secret` to every
   row of the digest, beside the provider permission each has.
 - `crates/kernel/src/cas/read.rs#egress_facts_tx` folds the live rows that the
-  asking project counts, so its answer is the class that the fold left on them.
+  asking project counts. A row of its own has the class of its ended ones. Where
+  the answer rests on a row with no readable holder, the project's ended rows are
+  read too, since no ingest of the project wrote onto that one.
 - `crates/kernel/src/cas/forget.rs#forget_artifact_address` overwrites the
   digest of retired evidence behind an erase of the record it was published from.
   Such a row names the bytes no more and is no reference to them.
