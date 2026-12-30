@@ -488,7 +488,7 @@ impl RouteBindings {
     ) -> Option<SessionBinding> {
         let seq = self.next_bind_seq;
         self.next_bind_seq += 1;
-        let held = self.holds_of(&binding.session, Some(&binding.config.transient_tools));
+        let held = self.holds_of(&binding.session, &binding.config.transient_tools);
         let held = (held.first()).map(|held| memory_capture::lock_hold(held).beside());
         let replaced = self.remove(&channel);
         self.by_route.insert(
@@ -549,16 +549,16 @@ impl RouteBindings {
         self.by_route.get(channel).map(|route| &route.binding)
     }
 
-    /// The holds of each route of `session`, or of those that list `tools`: what a pass shows goes by the list of its route.
+    /// The holds of each route of `session` that lists `tools`: what a pass shows goes by the list of its route.
     pub(crate) fn holds_of(
         &self,
         session: &str,
-        tools: Option<&TransientTools>,
+        tools: &TransientTools,
     ) -> Vec<memory_capture::RouteHold> {
         let routes = self.by_route.values();
         let of_session = routes.filter(|route| {
             let own = &route.binding.config.transient_tools;
-            route.binding.session == session && tools.is_none_or(|tools| own == tools)
+            route.binding.session == session && own == tools
         });
         of_session.map(|route| Arc::clone(&route.held)).collect()
     }
@@ -5793,8 +5793,11 @@ impl HandlerCore {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove_session(session, deleted_for);
             let bindings = self.bindings.lock().expect("bindings mutex");
-            for hold in bindings.holds_of(session, None) {
-                *memory_capture::lock_hold(&hold) = memory_capture::Hold::default();
+            for route in bindings.by_route.values() {
+                let project = route.binding.kernel_project.digest();
+                if route.binding.session == session && deleted_for.contains(project) {
+                    *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
+                }
             }
         }
         self.prompt_surface_epochs

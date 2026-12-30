@@ -2137,6 +2137,41 @@ async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds(
     assert_eq!(held(&handler, 8), [""; 0]);
 }
 
+/// A deletion that one project's route sent for a session with no lineage takes what that project's routes hold of it and
+/// no more: a fragment that a route of another project held under the same id ahead of it still waits, and the pass that
+/// shows its message durable queues it, with no hold left on the checkpoints' memo. Fails for a deletion that empties each
+/// hold of the id, and for a road into the queue that pins another entry of the memo than it lets go of.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_on_one_project_leaves_what_another_ones_route_holds() {
+    let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, 8, &other, "opencode", &[VAULT]);
+    for route in [7, 8] {
+        offer_on(&handler, route, json!([assistant("m0", "say")])).await;
+        assert_eq!(held(&handler, route), ["m0"]);
+    }
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(held(&handler, 7), [""; 0]);
+    assert_eq!(held(&handler, 8), ["m0"]);
+
+    handler.unbind_route(test_route(7));
+    let shown = shown_as(
+        "opencode",
+        &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
+    );
+    source_capture_tests::pass_on(&handler, test_route(8), shown).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["m0"]);
+    let pins = handler.capture_memo.lock().unwrap().pins_for_test();
+    assert!(
+        !pins.is_empty() && pins.iter().all(|pins| *pins == 0),
+        "{pins:?}"
+    );
+}
+
 /// The hold's bounds, in fragments and in bytes with what stands beside a fragment: the one that arrives past them is
 /// dropped, and what was there stays. What stands behind the session's window, which no pass shows any more, gives way.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
