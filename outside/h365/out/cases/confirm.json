@@ -1,0 +1,261 @@
+{
+ "cell": "confirm",
+ "session": "h365-confirm",
+ "exchanges": [
+  {
+   "n": 1,
+   "label": "by the document 1",
+   "at": "2026-12-30T20:09:10.897Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-confirm",
+    "boundary": null,
+    "base_revision": "h365-h365-confirm-1-6fcee4fe15dff239",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m201",
+    "rows": 201
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-confirm-1-6fcee4fe15dff239",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 193,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "first_render",
+    "output_revision": "434a-18f620f8016db445-1",
+    "reconcile_pending": false,
+    "row_version": 1,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,201)"
+    ]
+   },
+   "applied": {
+    "rows": 203,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:bf6bfb799e6ea663001e2d9e",
+      "role": "user",
+      "head": "<session-history></session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m1",
+     "last": "m201",
+     "count": 201,
+     "twice": 0
+    },
+    "told": [],
+    "missing": [],
+    "sha256": "00cdda677d1c252263148017a3eb55863503f0abf9d0560e51e2f7fe812fb9bd"
+   }
+  },
+  {
+   "n": 2,
+   "label": "by the document 2",
+   "at": "2026-12-30T20:09:11.183Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-confirm",
+    "boundary": null,
+    "base_revision": "h365-h365-confirm-2-4c349c6b764a025a",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "previous_output_revision": "434a-18f620f8016db445-1",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m203",
+    "rows": 203
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-confirm-2-4c349c6b764a025a",
+    "boundary": {
+     "mid": "m32",
+     "sequence": 1
+    },
+    "boundary_id": "m32#0",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 195,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "434a-18f620f8016db445-2",
+    "reconcile_pending": false,
+    "row_version": 7,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 2,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,32,171)"
+    ]
+   },
+   "applied": {
+    "rows": 173,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:fbf46e81d66324fbfe254946",
+      "role": "user",
+      "head": "<session-history>\n## 1-32 · Fixture filler 1 to 32\nFixture-authored filler for messages 1 to 32.\n</session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m33",
+     "last": "m203",
+     "count": 171,
+     "twice": 0
+    },
+    "told": [
+     "1-32"
+    ],
+    "missing": [],
+    "sha256": "4b92e8326b28c22313a23f6f822cb96ac7434c38e36c69ff0a18d57eadf81803"
+   }
+  }
+ ],
+ "looks": [
+  {
+   "at": "2026-12-30T20:09:11.174Z",
+   "label": "behind: by the document 1",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    }
+   ],
+   "run_alive": false,
+   "anchors": []
+  },
+  {
+   "at": "2026-12-30T20:09:11.362Z",
+   "label": "behind: by the document 2",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2026-12-30T20:09:11.402Z",
+   "label": "behind the asks",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  }
+ ],
+ "notes": [
+  "by the document: 1 answers named a new boundary; the consumer declares {\"mid\":\"m32\",\"sequence\":1}",
+  "{\"name\":\"retrieval.prepare, the context's members beside action and edit_bytes\",\"sent\":{\"method\":\"retrieval.prepare\",\"context_revision\":\"434a-18f620f8016db445-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"action\":\"replace\",\"edit_bytes\":100},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
+  "{\"name\":\"retrieval.prepare, the context under a member context\",\"sent\":{\"method\":\"retrieval.prepare\",\"context\":{\"context_revision\":\"434a-18f620f8016db445-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]},\"action\":\"replace\",\"edit_bytes\":100},\"error\":{\"name\":\"HostCallError\",\"code\":\"invalid_params\",\"message\":\"invalid retrieval.prepare: missing field `context_revision`\",\"kind\":\"terminal\"}}",
+  "{\"name\":\"retrieval.prepare, action append\",\"sent\":{\"method\":\"retrieval.prepare\",\"context_revision\":\"434a-18f620f8016db445-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"action\":\"append\",\"edit_bytes\":10},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
+  "{\"name\":\"retrieval.apply\",\"sent\":{\"method\":\"retrieval.apply\",\"preparation_id\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"accounting_profile\":{\"identity\":\"x\",\"revision\":\"1\"},\"context_revision\":\"434a-18f620f8016db445-2\",\"representation\":\"pi\",\"spans\":[{\"occurrence_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"buffer_len\":10,\"span\":null}],\"selection\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
+  "{\"name\":\"retrieval.confirm of the applied output\",\"sent\":{\"method\":\"retrieval.confirm\",\"preparation_id\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"forwarded_identity\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"applied_identity\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"outcome\":\"applied_replacement\"},\"answer\":{\"kind\":\"terminal\",\"terminal\":\"disabled\"}}",
+  "{\"name\":\"transform.ack naming the applied output's revision\",\"sent\":{\"method\":\"transform.ack\",\"output_revision\":\"434a-18f620f8016db445-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"bad_request\",\"message\":\"transform delivery acknowledgement requires transform_pass_id\",\"kind\":\"terminal\"}}",
+  "{\"name\":\"transform.ack with nothing beside the session\",\"sent\":{\"method\":\"transform.ack\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"bad_request\",\"message\":\"transform delivery acknowledgement requires transform_pass_id\",\"kind\":\"terminal\"}}",
+  "{\"name\":\"transform.ack, the output's revision as transform_pass_id\",\"sent\":{\"method\":\"transform.ack\",\"transform_pass_id\":\"434a-18f620f8016db445-2\"},\"answer\":{\"ok\":true,\"updated\":0}}",
+  "{\"name\":\"transform.nack, the output's revision as transform_pass_id\",\"sent\":{\"method\":\"transform.nack\",\"transform_pass_id\":\"434a-18f620f8016db445-2\"},\"answer\":{\"ok\":true,\"updated\":0}}",
+  "{\"name\":\"transform.nack naming the output's revision\",\"sent\":{\"method\":\"transform.nack\",\"output_revision\":\"434a-18f620f8016db445-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"bad_request\",\"message\":\"transform delivery acknowledgement requires transform_pass_id\",\"kind\":\"terminal\"}}",
+  "{\"name\":\"transform.confirm (a method the document does not name)\",\"sent\":{\"method\":\"transform.confirm\",\"output_revision\":\"434a-18f620f8016db445-2\"},\"error\":{\"name\":\"HostCallError\",\"code\":\"unrecognized_request_shape\",\"message\":\"no `method` or `kind` field matched a known request; got top-level keys: [method, output_revision, project_root, session_id]\",\"kind\":\"terminal\"}}"
+ ]
+}

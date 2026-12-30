@@ -1,0 +1,608 @@
+{
+ "cell": "c02",
+ "session": "h365-c02",
+ "exchanges": [
+  {
+   "n": 1,
+   "label": "turn 1, answer not applied",
+   "at": "2026-12-30T20:06:16.957Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-c02",
+    "boundary": null,
+    "base_revision": "h365-h365-c02-1-6fcee4fe15dff239",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m201",
+    "rows": 201
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-c02-1-6fcee4fe15dff239",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 193,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "first_render",
+    "output_revision": "3f92-18f620cf82d78635-1",
+    "reconcile_pending": false,
+    "row_version": 1,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,201)"
+    ]
+   }
+  },
+  {
+   "n": 2,
+   "label": "turn 2, answer not applied",
+   "at": "2026-12-30T20:06:17.240Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-c02",
+    "boundary": null,
+    "base_revision": "h365-h365-c02-2-4c349c6b764a025a",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m203",
+    "rows": 203
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-c02-2-4c349c6b764a025a",
+    "boundary": {
+     "mid": "m32",
+     "sequence": 1
+    },
+    "boundary_id": "m32#0",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 195,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "3f92-18f620cf82d78635-2",
+    "reconcile_pending": false,
+    "row_version": 7,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 2,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,32,171)"
+    ]
+   }
+  },
+  {
+   "n": 3,
+   "label": "turn 3, answer not applied",
+   "at": "2026-12-30T20:06:17.426Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-c02",
+    "boundary": null,
+    "base_revision": "h365-h365-c02-3-941091ef2013c1b9",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m205",
+    "rows": 205
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-c02-3-941091ef2013c1b9",
+    "boundary": {
+     "mid": "m64",
+     "sequence": 2
+    },
+    "boundary_id": "m64#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 197,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "3f92-18f620cf82d78635-3",
+    "reconcile_pending": false,
+    "row_version": 13,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 3,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,64,141)"
+    ]
+   }
+  },
+  {
+   "n": 4,
+   "label": "turn 4, answer not applied",
+   "at": "2026-12-30T20:06:17.604Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-c02",
+    "boundary": null,
+    "base_revision": "h365-h365-c02-4-4a40109a72628021",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m207",
+    "rows": 207
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-c02-4-4a40109a72628021",
+    "boundary": {
+     "mid": "m96",
+     "sequence": 3
+    },
+    "boundary_id": "m96#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 199,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "3f92-18f620cf82d78635-4",
+    "reconcile_pending": false,
+    "row_version": 19,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 4,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,96,111)"
+    ]
+   }
+  },
+  {
+   "n": 5,
+   "label": "turn 5, answer not applied",
+   "at": "2026-12-30T20:06:17.775Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-c02",
+    "boundary": null,
+    "base_revision": "h365-h365-c02-5-379210903809589c",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m209",
+    "rows": 209
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-c02-5-379210903809589c",
+    "boundary": {
+     "mid": "m128",
+     "sequence": 4
+    },
+    "boundary_id": "m128#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 201,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "3f92-18f620cf82d78635-5",
+    "reconcile_pending": false,
+    "row_version": 25,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 5,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,128,81)"
+    ]
+   }
+  },
+  {
+   "n": 6,
+   "label": "turn 6, answer not applied",
+   "at": "2026-12-30T20:06:17.940Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-c02",
+    "boundary": null,
+    "base_revision": "h365-h365-c02-6-2960123c161e9bf1",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m211",
+    "rows": 211
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-c02-6-2960123c161e9bf1",
+    "boundary": {
+     "mid": "m160",
+     "sequence": 5
+    },
+    "boundary_id": "m160#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 203,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "3f92-18f620cf82d78635-6",
+    "reconcile_pending": false,
+    "row_version": 31,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 6,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,160,51)"
+    ]
+   }
+  }
+ ],
+ "looks": [
+  {
+   "at": "2026-12-30T20:06:17.232Z",
+   "label": "behind: turn 1, answer not applied",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    }
+   ],
+   "run_alive": false,
+   "anchors": []
+  },
+  {
+   "at": "2026-12-30T20:06:17.417Z",
+   "label": "behind: turn 2, answer not applied",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2026-12-30T20:06:17.596Z",
+   "label": "behind: turn 3, answer not applied",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2026-12-30T20:06:17.767Z",
+   "label": "behind: turn 4, answer not applied",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    },
+    {
+     "start": "m97#0",
+     "end": "m128#0",
+     "seq": 4
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m96",
+     "sequence": 3
+    },
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2026-12-30T20:06:17.933Z",
+   "label": "behind: turn 5, answer not applied",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    },
+    {
+     "start": "m97#0",
+     "end": "m128#0",
+     "seq": 4
+    },
+    {
+     "start": "m129#0",
+     "end": "m160#0",
+     "seq": 5
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m128",
+     "sequence": 4
+    },
+    {
+     "mid": "m96",
+     "sequence": 3
+    },
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2026-12-30T20:06:18.093Z",
+   "label": "behind: turn 6, answer not applied",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    },
+    {
+     "start": "m97#0",
+     "end": "m128#0",
+     "seq": 4
+    },
+    {
+     "start": "m129#0",
+     "end": "m160#0",
+     "seq": 5
+    },
+    {
+     "start": "m161#0",
+     "end": "m192#0",
+     "seq": 6
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m160",
+     "sequence": 5
+    },
+    {
+     "mid": "m128",
+     "sequence": 4
+    },
+    {
+     "mid": "m96",
+     "sequence": 3
+    },
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  }
+ ],
+ "notes": []
+}

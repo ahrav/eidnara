@@ -1,0 +1,102 @@
+{
+ "cell": "marks",
+ "session": "h365-marks",
+ "exchanges": [
+  {
+   "n": 1,
+   "label": "eighteen rows with marks",
+   "at": "2026-12-30T20:14:55.097Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-marks",
+    "boundary": null,
+    "base_revision": "h365-h365-marks-1-307b920d8296acaa",
+    "serializer_profile": "pi",
+    "render_config": "h365"
+   },
+   "window": {
+    "from": "m1",
+    "to": "m18",
+    "rows": 18
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-marks-1-307b920d8296acaa",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": false,
+     "keeps_failing": false,
+     "no_fire": "trigger_false",
+     "progress": {
+      "eligible_chunk_tokens": 0,
+      "protected_start_ordinal": 1,
+      "protected_tail_n_tokens": 39000,
+      "tail_size_bar": 19500
+     },
+     "reason": null,
+     "state": "idle"
+    },
+    "materialize_reason": "first_render",
+    "output_revision": "4667-18f62148264f37a0-1",
+    "reconcile_pending": false,
+    "row_version": 1,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,18)"
+    ]
+   },
+   "applied": {
+    "rows": 20,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:bf6bfb799e6ea663001e2d9e",
+      "role": "user",
+      "head": "<session-history></session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m1",
+     "last": "m18",
+     "count": 18,
+     "twice": 0
+    },
+    "told": [],
+    "missing": [],
+    "sha256": "2349cefd7c4b48c0b7a36ec1ce0c09706318767be5c54ce3bf5884850b04c7da"
+   }
+  }
+ ],
+ "looks": [],
+ "notes": [
+  "{\"counters_before\":{\"active\":0,\"adapter_refused\":0,\"admitted\":0,\"completed\":0,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":0,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":0,\"publish_ms_max\":0,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":0,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":0,\"units_published\":0,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}}",
+  "{\"answer_status\":\"ok\"}",
+  "{\"counters_after\":{\"active\":0,\"adapter_refused\":4,\"admitted\":1,\"completed\":1,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":2,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":30,\"publish_ms_max\":30,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":0,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":0,\"units_published\":13,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m9\",\"block_index\":\"0\"},\"sourceClass\":\"explicit_user\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m6\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m8\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m18\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m2\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m1\",\"block_index\":\"0\"},\"sourceClass\":\"explicit_user\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m12\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m4\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m3\",\"block_index\":\"0\"},\"sourceClass\":\"untrusted_repo_text\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m15\",\"block_index\":\"0\"},\"sourceClass\":\"untrusted_repo_text\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m14\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
+  "{\"descriptor\":{\"class\":\"messages\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"message_id\":\"m16\",\"block_index\":\"0\"},\"sourceClass\":\"model_inference\"}}",
+  "{\"descriptor\":{\"class\":\"raw_tool_spans\",\"identity\":{\"project_id\":\"8af8407fc8d7fdb8c8ad48b227184a865b5f408439d4d15c7d69a573b24c2234\",\"harness\":\"pi\",\"session_id\":\"h365-marks\",\"parent_message_id\":\"m10\",\"tool_call_id\":\"call-1\",\"result_revision\":\"1767225611000\",\"block_index\":\"0\"},\"sourceClass\":\"trusted_tool_result\"}}"
+ ]
+}

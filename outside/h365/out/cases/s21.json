@@ -1,0 +1,206 @@
+{
+ "cell": "s21",
+ "session": "h365-s21",
+ "exchanges": [
+  {
+   "n": 1,
+   "label": "1,000 short messages in one window, no suffix_follows",
+   "at": "2026-12-30T20:11:22.787Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-s21",
+    "boundary": null,
+    "base_revision": "h365-h365-s21-1-3aafb85151890bea",
+    "serializer_profile": "pi",
+    "render_config": "h365"
+   },
+   "window": {
+    "from": "m1",
+    "to": "m1000",
+    "rows": 1000
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-s21-1-3aafb85151890bea",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 0,
+      "protected_start_ordinal": 1,
+      "protected_tail_n_tokens": 39000,
+      "tail_size_bar": 19500
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "window_cap",
+     "state": "idle"
+    },
+    "materialize_reason": "first_render",
+    "output_revision": "449b-18f62116b7bb2674-1",
+    "reconcile_pending": false,
+    "row_version": 1,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,1000)"
+    ]
+   },
+   "applied": {
+    "rows": 1002,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:bf6bfb799e6ea663001e2d9e",
+      "role": "user",
+      "head": "<session-history></session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m1",
+     "last": "m1000",
+     "count": 1000,
+     "twice": 0
+    },
+    "told": [],
+    "missing": [],
+    "sha256": "9cbdab97d1eb083e3e63c98ffb678261ef094cbfeb7dba886aebd9fedbb383a4"
+   }
+  },
+  {
+   "n": 2,
+   "label": "the same once more",
+   "at": "2026-12-30T20:11:23.296Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-s21",
+    "boundary": null,
+    "base_revision": "h365-h365-s21-2-3aafb85151890bea",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "previous_output_revision": "449b-18f62116b7bb2674-1"
+   },
+   "window": {
+    "from": "m1",
+    "to": "m1000",
+    "rows": 1000
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-s21-2-3aafb85151890bea",
+    "boundary": {
+     "mid": "m600",
+     "sequence": 1
+    },
+    "boundary_id": "m600#0",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": false,
+     "keeps_failing": false,
+     "no_fire": "trigger_false",
+     "progress": {
+      "eligible_chunk_tokens": 0,
+      "protected_start_ordinal": 601,
+      "protected_tail_n_tokens": 39000,
+      "tail_size_bar": 19500
+     },
+     "reason": null,
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "449b-18f62116b7bb2674-2",
+    "reconcile_pending": false,
+    "row_version": 7,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 2,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,600,400)"
+    ]
+   },
+   "applied": {
+    "rows": 402,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:4a148d83a33ce4f54f1729b4",
+      "role": "user",
+      "head": "<session-history>\n## 1-600 · Fixture filler 1 to 600\nFixture-authored filler for messages 1 to 600.\n</session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m601",
+     "last": "m1000",
+     "count": 400,
+     "twice": 0
+    },
+    "told": [
+     "1-600"
+    ],
+    "missing": [],
+    "sha256": "6d4bcd591f205401a649ddbcbfd9b7babf4d48e3ebb0fb70fd3bad13ec33a161"
+   }
+  }
+ ],
+ "looks": [
+  {
+   "at": "2026-12-30T20:11:23.288Z",
+   "label": "behind: 1,000 in one window",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m600#0",
+     "seq": 1
+    }
+   ],
+   "run_alive": false,
+   "anchors": []
+  },
+  {
+   "at": "2026-12-30T20:11:23.416Z",
+   "label": "behind: the same once more",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m600#0",
+     "seq": 1
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m600",
+     "sequence": 1
+    }
+   ]
+  }
+ ],
+ "notes": []
+}

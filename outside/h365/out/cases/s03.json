@@ -1,0 +1,263 @@
+{
+ "cell": "s03",
+ "session": "h365-s03",
+ "exchanges": [
+  {
+   "n": 1,
+   "label": "by the document 1",
+   "at": "2026-12-30T20:11:21.282Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-s03",
+    "boundary": null,
+    "base_revision": "h365-h365-s03-1-6fcee4fe15dff239",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m201",
+    "rows": 201
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-s03-1-6fcee4fe15dff239",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 193,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "first_render",
+    "output_revision": "4449-18f621165e1977ee-1",
+    "reconcile_pending": false,
+    "row_version": 1,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,201)"
+    ]
+   },
+   "applied": {
+    "rows": 203,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:bf6bfb799e6ea663001e2d9e",
+      "role": "user",
+      "head": "<session-history></session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m1",
+     "last": "m201",
+     "count": 201,
+     "twice": 0
+    },
+    "told": [],
+    "missing": [],
+    "sha256": "00cdda677d1c252263148017a3eb55863503f0abf9d0560e51e2f7fe812fb9bd"
+   }
+  },
+  {
+   "n": 2,
+   "label": "by the document 2",
+   "at": "2026-12-30T20:11:21.565Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-s03",
+    "boundary": null,
+    "base_revision": "h365-h365-s03-2-4c349c6b764a025a",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "previous_output_revision": "4449-18f621165e1977ee-1",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m203",
+    "rows": 203
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-s03-2-4c349c6b764a025a",
+    "boundary": {
+     "mid": "m32",
+     "sequence": 1
+    },
+    "boundary_id": "m32#0",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 195,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "4449-18f621165e1977ee-2",
+    "reconcile_pending": false,
+    "row_version": 7,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 2,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,32,171)"
+    ]
+   },
+   "applied": {
+    "rows": 173,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:fbf46e81d66324fbfe254946",
+      "role": "user",
+      "head": "<session-history>\n## 1-32 · Fixture filler 1 to 32\nFixture-authored filler for messages 1 to 32.\n</session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m33",
+     "last": "m203",
+     "count": 171,
+     "twice": 0
+    },
+    "told": [
+     "1-32"
+    ],
+    "missing": [],
+    "sha256": "4b92e8326b28c22313a23f6f822cb96ac7434c38e36c69ff0a18d57eadf81803"
+   }
+  }
+ ],
+ "looks": [
+  {
+   "at": "2026-12-30T20:11:21.558Z",
+   "label": "behind: by the document 1",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    }
+   ],
+   "run_alive": false,
+   "anchors": []
+  },
+  {
+   "at": "2026-12-30T20:11:21.744Z",
+   "label": "behind: by the document 2",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2026-12-30T20:11:21.956Z",
+   "label": "behind the four",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  }
+ ],
+ "notes": [
+  "by the document: 1 answers named a new boundary; the consumer declares {\"mid\":\"m32\",\"sequence\":1}",
+  "{\"k\":1,\"status\":\"ok\",\"action\":\"SOFT\",\"committed\":true,\"boundary\":{\"mid\":\"m64\",\"sequence\":2},\"row_version\":13,\"output_revision\":\"4449-18f621165e1977ee-3\",\"operations\":[\"insert(2)\",\"keep(input,33,141)\"]}",
+  "{\"k\":2,\"status\":\"session_busy\",\"action\":\"SESSION_BUSY\",\"committed\":false,\"row_version\":0,\"operations\":null}",
+  "{\"k\":3,\"status\":\"ok\",\"action\":\"SOFT+\",\"committed\":false,\"boundary\":{\"mid\":\"m64\",\"sequence\":2},\"row_version\":14,\"output_revision\":\"4449-18f621165e1977ee-4\",\"operations\":[\"insert(2)\",\"keep(input,33,141)\"]}",
+  "{\"k\":4,\"status\":\"session_busy\",\"action\":\"SESSION_BUSY\",\"committed\":false,\"row_version\":0,\"operations\":null}"
+ ]
+}

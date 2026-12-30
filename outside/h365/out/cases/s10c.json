@@ -1,0 +1,261 @@
+{
+ "cell": "s10c",
+ "session": "h365-s10c",
+ "exchanges": [
+  {
+   "n": 1,
+   "label": "300 short messages and 0 more, no usage told",
+   "at": "2026-12-30T20:12:50.491Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-s10c",
+    "boundary": null,
+    "base_revision": "h365-h365-s10c-1-77606b99283bf5ff",
+    "serializer_profile": "pi",
+    "render_config": "h365"
+   },
+   "window": {
+    "from": "m1",
+    "to": "m300",
+    "rows": 300
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-s10c-1-77606b99283bf5ff",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": false,
+     "keeps_failing": false,
+     "no_fire": "trigger_false",
+     "progress": {
+      "eligible_chunk_tokens": 0,
+      "protected_start_ordinal": 1,
+      "protected_tail_n_tokens": 39000,
+      "tail_size_bar": 19500
+     },
+     "reason": null,
+     "state": "idle"
+    },
+    "materialize_reason": "first_render",
+    "output_revision": "456b-18f6212b236add9d-1",
+    "reconcile_pending": false,
+    "row_version": 1,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,300)"
+    ]
+   },
+   "applied": {
+    "rows": 302,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:bf6bfb799e6ea663001e2d9e",
+      "role": "user",
+      "head": "<session-history></session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m1",
+     "last": "m300",
+     "count": 300,
+     "twice": 0
+    },
+    "told": [],
+    "missing": [],
+    "sha256": "9dc7291925711096267b6ea6c228928046db7b8a084522c97c441c0aa5939f8c"
+   }
+  },
+  {
+   "n": 2,
+   "label": "300 short messages and 2 more, no usage told",
+   "at": "2026-12-30T20:12:50.630Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-s10c",
+    "boundary": null,
+    "base_revision": "h365-h365-s10c-2-6a495d1795757407",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "previous_output_revision": "456b-18f6212b236add9d-1"
+   },
+   "window": {
+    "from": "m1",
+    "to": "m302",
+    "rows": 302
+   },
+   "answer": {
+    "action": "SOFT+",
+    "base_revision": "h365-h365-s10c-2-6a495d1795757407",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "SOFT+",
+    "history_summarizer": {
+     "fired": false,
+     "keeps_failing": false,
+     "no_fire": "trigger_false",
+     "progress": {
+      "eligible_chunk_tokens": 0,
+      "protected_start_ordinal": 1,
+      "protected_tail_n_tokens": 39000,
+      "tail_size_bar": 19500
+     },
+     "reason": null,
+     "state": "idle"
+    },
+    "output_revision": "456b-18f6212b236add9d-2",
+    "reconcile_pending": false,
+    "row_version": 3,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,302)"
+    ]
+   },
+   "applied": {
+    "rows": 304,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:bf6bfb799e6ea663001e2d9e",
+      "role": "user",
+      "head": "<session-history></session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m1",
+     "last": "m302",
+     "count": 302,
+     "twice": 0
+    },
+    "told": [],
+    "missing": [],
+    "sha256": "ccb57f65e3eff103d8b2de331ee6b2f64e67562a30c4911ee5751629d00af80e"
+   }
+  },
+  {
+   "n": 3,
+   "label": "300 short messages and 4 more, no usage told",
+   "at": "2026-12-30T20:12:50.678Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-s10c",
+    "boundary": null,
+    "base_revision": "h365-h365-s10c-3-02ad24e0714e90b0",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "previous_output_revision": "456b-18f6212b236add9d-2"
+   },
+   "window": {
+    "from": "m1",
+    "to": "m304",
+    "rows": 304
+   },
+   "answer": {
+    "action": "SOFT+",
+    "base_revision": "h365-h365-s10c-3-02ad24e0714e90b0",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "SOFT+",
+    "history_summarizer": {
+     "fired": false,
+     "keeps_failing": false,
+     "no_fire": "trigger_false",
+     "progress": {
+      "eligible_chunk_tokens": 0,
+      "protected_start_ordinal": 1,
+      "protected_tail_n_tokens": 39000,
+      "tail_size_bar": 19500
+     },
+     "reason": null,
+     "state": "idle"
+    },
+    "output_revision": "456b-18f6212b236add9d-3",
+    "reconcile_pending": false,
+    "row_version": 4,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,304)"
+    ]
+   },
+   "applied": {
+    "rows": 306,
+    "inserted": [
+     {
+      "at": 0,
+      "id": "eidnara:synthetic:bf6bfb799e6ea663001e2d9e",
+      "role": "user",
+      "head": "<session-history></session-history>"
+     },
+     {
+      "at": 1,
+      "id": "eidnara:synthetic:263dca5afe80f3d95ecccac9",
+      "role": "user",
+      "head": "(no new content since last materialization)"
+     }
+    ],
+    "kept": {
+     "first": "m1",
+     "last": "m304",
+     "count": 304,
+     "twice": 0
+    },
+    "told": [],
+    "missing": [],
+    "sha256": "24317356b6b751ac310a34343424fe0be9fed93e0ba09c8174d9d073f508ed7c"
+   }
+  }
+ ],
+ "looks": [
+  {
+   "at": "2026-12-30T20:12:50.623Z",
+   "label": "behind: pass 1",
+   "segments": [],
+   "run_alive": false,
+   "anchors": []
+  },
+  {
+   "at": "2026-12-30T20:12:50.673Z",
+   "label": "behind: pass 2",
+   "segments": [],
+   "run_alive": false,
+   "anchors": []
+  },
+  {
+   "at": "2026-12-30T20:12:50.721Z",
+   "label": "behind: pass 3",
+   "segments": [],
+   "run_alive": false,
+   "anchors": []
+  }
+ ],
+ "notes": []
+}
