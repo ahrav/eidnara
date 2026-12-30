@@ -52,3 +52,9 @@ daemon ran on the same data root, started by hand with its own payload. `rig/pla
 `FROM=block`, `rig/cc-register.sh` and `rig/oc-register.sh` too, and an arm of `rig/handshake-time.ts` takes `,block`
 behind its bound. Records: `out/instructions-b-100000.txt`, `out/pi-block-final.txt`, `out/plain-b-*.txt`,
 `out/time-1003-b.jsonl`, `out/time-3-b.jsonl`, `out/checks-b.log`.
+
+## The stopped daemon, and the bound
+
+`rig/stalled.ts` stops the seat's own daemon behind a server's launch and times `initialize` (`out/stalled.jsonl`:
+5,002 ms under the calls' default deadline). The third prototype commit gives the selection 500 ms of its own
+(`out/stalled-bounded.jsonl`: 503 and 501 ms).

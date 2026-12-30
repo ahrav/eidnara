@@ -1,0 +1,3 @@
+{"opening":"0","from":"own","deadline_ms":"5000 (the default)","initialize_answered":true,"initialize_ms":1.1,"instructions_chars":0,"log_opening":null}
+{"opening":"4096","from":"own","deadline_ms":"5000 (the default)","initialize_answered":true,"initialize_ms":502.7,"instructions_chars":305,"log_opening":{"chars":305,"selected":null,"shown":0}}
+{"opening":"4096","from":"block","deadline_ms":"5000 (the default)","initialize_answered":true,"initialize_ms":501,"instructions_chars":305,"log_opening":null}
