@@ -1234,7 +1234,9 @@ entry's stored text. The OpenCode plugin offers for a user message whose record 
 the user typed behind the command's name, in place of the command's body, and no text of the message's own where no word
 stands behind the name; a message whose record names a command that it does not know offers nothing. A `subtask` part
 itself offers no message text. The OpenCode plugin knows a command that its server's list has named to this instance or
-that this instance has run. Where `opencode acp` serves an editor, OpenCode joins the text parts of a message that
+that this instance has run. In the place of the words behind a name, both plugins offer the whole line where the name
+ends in an option word, `=` or `:`, which the scan for secrets reads as the label of the value behind it, for a subtask
+command (below) as well. Where `opencode acp` serves an editor, OpenCode joins the text parts of a message that
 begins with a slash into the command's line and writes each run of white space as one space, so an attached file or
 selection stands in the arguments. The plugin's line ends there ahead of the first `[` that opens an absolute path, or a
 URI with no white space and a lower-case scheme of at least two characters, and that is closed within 4,200 characters
