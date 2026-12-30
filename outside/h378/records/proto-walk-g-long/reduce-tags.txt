@@ -1,0 +1,2 @@
+tags named to eidnara_reduce, in the order: comment on a line, typed answer, line of the refused permission
+10,13,16

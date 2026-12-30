@@ -18,7 +18,7 @@ import {
     spawnOpencode,
 } from "/data/tsw/checkout/packages/e2e-tests/src/opencode-runner/spawn";
 
-export const INSTALL_DIR = "/data/tsw/tmp/h378.Y28aEd/install";
+export const INSTALL_DIR = process.env.H378_INSTALL ?? "/data/tsw/tmp/h378.Y28aEd/install";
 export { CREDENTIALS, MODEL, MODEL_REF };
 
 /** The install that `npm install` made by the README's steps, used where it stands. */
