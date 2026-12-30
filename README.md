@@ -338,8 +338,8 @@ A rule that stands in the rule file and in memory can reach the model from both,
 keep it in one place. After you change the file, `/eidnara-memory-mark list WORDS` finds memories that hold those words,
 and `/eidnara-memory-mark mark_stale <object_id>` takes one out of the block. Several plain sentences in one message can
 be stored as several rules. Where a rule of yours and a file of the project disagree, the agent is told to name the
-disagreement to you before it acts on either. A memory that you rejected stays out when the agent reads the same line in
-a file again.
+disagreement to you before it acts on either. A memory that you rejected is normally kept out when the agent reads the
+same line in a file again and reports it in the same words; a report in other words is stored as a new one.
 
 ## Supported harnesses and platform
 
