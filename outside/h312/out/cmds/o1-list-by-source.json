@@ -1,0 +1,26 @@
+[
+ {
+  "at": "2026-12-30T04:35:10.897Z",
+  "typed": "/eidnara-memory-mark list ses_d3b0bc2dcffe2r3VpMJ9RVJegW",
+  "said": "Eidnara Memory\n\nNo memory of /data/tsw/tmp/h312.uuFAAx/o1/work/shop has \"ses_d3b0bc2dcffe2r3vpmj9rvjegw\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ {
+  "at": "2026-12-30T04:35:12.128Z",
+  "typed": "/eidnara-memory-mark list msg_2c4f447e50017rrHSYwibNd3xy",
+  "said": "Eidnara Memory\n\nNo memory of /data/tsw/tmp/h312.uuFAAx/o1/work/shop has \"msg_2c4f447e50017rrhsywibnd3xy\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ },
+ {
+  "at": "2026-12-30T04:35:13.335Z",
+  "typed": "/eidnara-memory-mark help",
+  "said": "Eidnara Memory: Help\n\nUsage: /eidnara-memory-mark list [<page>|<words>], or /eidnara-memory-mark <mark_stale|mark_disputed|explicit_reject|contradict|quarantine> <object_id> [--evidence <id>] [--path <path>@<oid>] [--yes], or /eidnara-memory-mark show <object_id>\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr /eidnara-memory-mark drop-waiting [all] [--yes]: it drops the messages of this project, or of all, that no model has read for memory yet.\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nmark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\ncontradict: evidence shows that it is wrong. No list and no search shows it.\nquarantine: it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nFor a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.\nmark_disputed and contradict cite evidence with --evidence, --path, or both; the other events take neither.\n--evidence names a live evidence id of this project; --path names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.\nRefusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the daemon has memory off for this project), class_over_declared, operation_key_reused.\nThe preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.\nFrom a shell in the project's directory: opencode run --command eidnara-memory-mark -- <mark> <object_id> --yes",
+  "toldBeside": [
+   "[toast info] Eidnara Memory: Help: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+  ]
+ }
+]

@@ -17,3 +17,4 @@
 | 15 | tree | M | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |
 | 16 | forget | W | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |
 | 17 | forget | X | gone everywhere | gone everywhere | gone everywhere; the earlier rule stands and is served (it was never replaced) |
+| 19 | forget | Z | stands and is served | stands and is served | stands and is served; the earlier rule stays replaced by the correction that the person withdrew |

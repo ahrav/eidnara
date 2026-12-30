@@ -1,0 +1,4 @@
+Cell 19 (forget, Z), person p1: as cell 16, with more refusals behind the messages before the provider answered again: the session
+stayed open 25 s under the refusal (3 refused readings, one a message), then three more Pi sessions of the project were opened and
+closed under the refusal (2 refused readings each: 9 in all). Then the provider answered again and the README's way was typed.
+The opening of that Pi (04:38:00) read the three messages at 04:38:01.869 to 04:38:02.002.

@@ -17,7 +17,7 @@ await sleep(1500);
 writeFileSync(refuse, "1");
 steps.push({ step: "from here on the provider refuses a reading for memory (403)", at: now() });
 for (const k of ["p", "d", "c"] as Kind[]) steps.push({ step: "typed", at: now(), typed: rule(k, c), answered: (await s.prompt(rule(k, c)).catch((e) => `NO ANSWER: ${String(e).slice(0, 200)}`)).slice(0, 80) });
-await sleep(2000);
+await sleep(c.moment === "Z" ? 25000 : 2000);
 steps.push({ step: "the readings were refused and the messages wait", at: now(), refused: peerRecords(person, c.label).filter((r) => r.caller === "memory_capture-refused").length });
 await s.rpc("set_session_name", { name: `cell${c.nn}` });
 const told = s.told.filter((t) => !/^\[setStatus\]/.test(t));

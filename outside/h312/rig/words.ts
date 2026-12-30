@@ -22,7 +22,7 @@ export function cellsOf(person: string): Cell[] {
         }
     // Behind the table's cells: W, the reading for memory was refused by the provider and the message waits unread at the withdrawal;
     // T, OpenCode's own terminal typed into (the other OpenCode cells ask its server what the terminal's keys ask).
-    const extra: Array<[string, string]> = t === "p" ? [["tree", "W"], ["delete", "W"], ["tree", "M"], ["forget", "W"], ["forget", "X"], ["forget", "Y"]] : [["undo", "W"], ["delete", "W"], ["tuiundo", "B"], ["revert", "M"], ["tuidelete", "B"]];
+    const extra: Array<[string, string]> = t === "p" ? [["tree", "W"], ["delete", "W"], ["tree", "M"], ["forget", "W"], ["forget", "X"], ["forget", "Y"], ["forget", "Z"]] : [["undo", "W"], ["delete", "W"], ["tuiundo", "B"], ["revert", "M"], ["tuidelete", "B"]];
     for (const [m, moment] of extra) {
         n += 1;
         const nn = String(n).padStart(2, "0");
