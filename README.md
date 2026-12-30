@@ -697,7 +697,7 @@ What a fresh install does:
   `principal` that you have set, or under none where you have set none. What it drops is the
   queue's copy: where Eidnara manages a session's context window, the same words also stay in that session's stored
   history. When you come
-  back to a project and a model is set, what still waits there is read as a session opens or behind your next message:
+  back to a project and a model is set, what still waits there can be read as a session opens or behind your next message:
   the seven days hold again an hour after that. While you are away, a run that a timer starts, as with `pi -p`, says
   in its output or in the log of the plugin what was dropped in your other projects, and a terminal that you open
   later says it too, unless the daemon was started anew before that one asked. `/eidnara-status` still says it then,
@@ -728,7 +728,7 @@ What a fresh install does:
   project's memory, or until the daemon drops it, which it can do once a message has waited 30 days, or seven within a
   day of the last session that captured there.
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
-  counts as several there. In `pi -p` it prints nothing. A later session of the same project, harness and `principal`, if any, sends what waits, under the key or the
+  counts as several there. In `pi -p` it prints nothing. A later session of the same project, harness and `principal`, if any, can send what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
   address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
