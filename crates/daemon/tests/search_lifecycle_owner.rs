@@ -2,8 +2,9 @@
 
 mod support;
 
+use std::io::BufRead as _;
 use std::num::{NonZeroU64, NonZeroUsize};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt as _};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -8219,6 +8220,167 @@ async fn an_unselected_rebuild_behind_the_tip_releases_its_target_and_completes(
         None
     );
     owner.shutdown().await.unwrap();
+}
+
+/// The directory of the store's generations, the replaced seeds and the staging temps among them.
+const SEEDS: &str = "eidnara/lifecycle/generations";
+const TEMP: &str = "tmp-0123456789abcdef";
+
+fn seeds(home: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(home.join(SEEDS)).unwrap();
+    let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    let mut names: Vec<String> = names.collect();
+    names.sort();
+    names
+}
+
+fn selected_seed(home: &Path) -> String {
+    match control(home) {
+        ControlState::Current(intent) => intent.staged_seed_digest.unwrap(),
+        state => panic!("not Current: {state:?}"),
+    }
+}
+
+/// Runs one slice, which has to bring the recorded attempt to `progress`. A slice that hands a supervisor back is run
+/// again once that is joined.
+async fn advance(owner: &SearchLifecycleOwner, progress: RecoveryProgress) {
+    loop {
+        match owner.run_slice(&slice_budget()) {
+            SliceOutcome::RotateMaintenance(handle) => {
+                owner.stop_maintenance(&handle).await.unwrap();
+            }
+            SliceOutcome::Advanced(reached) if reached == progress => return,
+            outcome => panic!("no {progress:?}: {outcome:?}"),
+        }
+    }
+}
+
+/// A rebuild, and an authorized recovery behind a disable, that were killed twice: a stager's temp stands ahead of the
+/// attempt, and goes with its stage. Then the process ends inside the removal of the replaced seed, with the replaced
+/// family's database gone: the seed stands under a temp's name without its report, and the record is an intent. The next
+/// start's first slice brings the record to Current, no temp is left, and the family answers for each published row. It
+/// rejects a stage that leaves a temp, and a replay that finds the digest gone and leaves the temp, which holds every
+/// later erase at `pending`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_rebuild_cut_at_the_removal_of_the_replaced_seed_goes_on_at_the_next_start() {
+    for recovered in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let owner = Arc::new(current_owner(home, &corpus));
+        let mut published = indexed_objects(&owner);
+        published.push(corpus.publish("later", "later text"));
+        published.sort();
+        let replaced = selected_seed(home);
+        let temp = home.join(SEEDS).join(TEMP);
+        std::fs::create_dir(&temp).unwrap();
+        std::fs::write(temp.join("search.sqlite"), b"").unwrap();
+        let recorded = if recovered {
+            // The family passes the last commit, so that the disable releases its consumer.
+            let caught_up = owner.run_slice(&slice_budget());
+            assert!(
+                matches!(caught_up, SliceOutcome::CaughtUp(_)),
+                "{caught_up:?}"
+            );
+            if let Some(handle) = owner.maintenance() {
+                owner.stop_maintenance(&handle).await.unwrap();
+            }
+            owner.disable(&slice_budget(), &mut |_| {}).await.unwrap();
+            owner.request_authorized_recovery("operator:recovery-ticket", now(), &slice_budget())
+        } else {
+            owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget())
+        };
+        recorded.unwrap().expect("the attempt is recorded");
+        advance(&owner, RecoveryProgress::Selected).await;
+        assert!(!temp.exists(), "recovered: {recovered}");
+        owner.shutdown().await.unwrap();
+        drop((owner, corpus));
+        std::fs::rename(home.join(SEEDS).join(&replaced), &temp).unwrap();
+        std::fs::remove_file(temp.join("seed-report.json")).unwrap();
+        let family = home.join("search-families").join(&replaced);
+        std::fs::remove_file(family.join("search/search.sqlite")).unwrap();
+
+        let corpus = Corpus::open(home);
+        let restarted = SearchLifecycleOwner::for_home(home, Arc::clone(&corpus.kernel), lane());
+        advance(&restarted, RecoveryProgress::Current).await;
+        let selected = selected_seed(home);
+        assert_ne!(selected, replaced);
+        assert_eq!(seeds(home), [selected], "recovered: {recovered}");
+        assert_eq!(indexed_objects(&restarted), published);
+        restarted.shutdown().await.unwrap();
+    }
+}
+
+/// The last line of the child's standard error.
+const REBUILT: &str = "the child's rebuild is current";
+
+/// Rebuilds a Current family beside a staging temp that cannot be removed, and reports the end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "a role of a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it"]
+async fn child_rebuilds_beside_a_temp_that_cannot_be_removed() {
+    assert!(
+        !rustix::process::geteuid().is_root(),
+        "the mode below stops no removal of root's"
+    );
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let owner = current_owner(home, &corpus);
+    let replaced = selected_seed(home);
+    let inner = home.join(SEEDS).join(TEMP).join("in");
+    std::fs::create_dir_all(&inner).unwrap();
+    std::fs::write(inner.join("file"), b"").unwrap();
+    let mode = |mode| std::fs::Permissions::from_mode(mode);
+    std::fs::set_permissions(&inner, mode(0o500)).unwrap();
+
+    let recorded = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+    recorded
+        .unwrap()
+        .expect("a Current record takes the rebuild");
+    advance(&owner, RecoveryProgress::Selected).await;
+    advance(&owner, RecoveryProgress::Current).await;
+    let selected = selected_seed(home);
+    assert_ne!(selected, replaced);
+    assert_eq!(seeds(home), [selected, TEMP.to_owned()]);
+    owner.shutdown().await.unwrap();
+    std::fs::set_permissions(&inner, mode(0o700)).unwrap();
+    host_runtime::reportln!("{REBUILT}");
+    // The lines are written on a thread of their own, which ends with the process.
+    let _ = std::io::stdin().read_line(&mut String::new());
+}
+
+/// A temp that cannot be removed stops no rebuild, and each of the rebuild's two sweeps, the stage's and the one behind
+/// the replaced seed, reports it in one line that names the temp and no path. A sweep that left nothing, as those of the
+/// first build, reports nothing. It rejects a `?` on the removal of a temp, a sweep whose failure nobody is told, and a
+/// report of no failure.
+#[test]
+fn a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it() {
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "child_rebuilds_beside_a_temp_that_cannot_be_removed",
+        ])
+        .args(["--ignored", "--nocapture"])
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = child.stdin.take().unwrap();
+    let lines = std::io::BufReader::new(child.stderr.take().unwrap()).lines();
+    let mut lines = lines.map(Result::unwrap);
+    let reports: Vec<String> = (lines.by_ref())
+        .take_while(|line| !line.ends_with(REBUILT))
+        .collect();
+    drop(input);
+    let rest: Vec<String> = lines.collect();
+    assert!(child.wait().unwrap().success(), "{reports:#?} {rest:#?}");
+    let leftover = |line: &&String| line.contains("leftover staging directory");
+    let named: Vec<&String> = reports.iter().filter(leftover).collect();
+    assert_eq!(named.len(), 2, "{reports:#?}");
+    let names_the_temp = |line: &&String| line.contains(TEMP) && !line.contains('/');
+    assert!(named.iter().all(names_the_temp), "{named:#?}");
 }
 
 /// An expired rebuild persisted across a daemon restart is renewed by the restarted daemon's slice loop, which drives it to Current with its consumer at the kernel tip.
