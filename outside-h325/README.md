@@ -61,3 +61,8 @@ names) are the lines on which a build answered otherwise.
 `joint/tip-38b35e57a/` holds one further set of runs: the same host, written from the release's document, under the
 suite and the scripted provider of the default branch as it stood at 38b35e57a. `suite/tip.patch` is what the harness
 needed for that suite's public interface (the form of a `SentCapture`, a member of `Statement::Workspace`, the paths).
+
+Beside each report `<label>.json` the harness writes `<label>.joint.json`, the seat's own joint record: the host's
+revision, the build as the run names it and as the suite names it, the contract version of each Bind that was bound
+with its count (taken by `suite/tests/support/recording.rs`, a provider that stands next to the real one), the
+version the suite's report states, the case set with a digest of its files, the road and the counts.

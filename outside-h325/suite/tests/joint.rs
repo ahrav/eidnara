@@ -5,6 +5,8 @@ use portable_conformance::{
     BuildProvider, Provider, Report, ScriptedProvider, ThroughProgram, Variation, fixtures_dir,
     fixtures_version_2_dir, run_dir,
 };
+#[path = "support/recording.rs"]
+mod recording;
 #[path = "support/through_host.rs"]
 mod through_host;
 
@@ -16,8 +18,26 @@ fn var(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
 }
 
-/// Runs `dir` on `provider`, through the program where one is named, and hands the provider back for its stop.
+/// What the last run's provider saw of its Binds, for the joint record.
+static SEEN: std::sync::Mutex<Option<(std::collections::BTreeMap<u32, u64>, u64)>> = std::sync::Mutex::new(None);
+
+/// Runs `dir` on `provider` by the road the environment names, with a recorder next to the provider, and hands the
+/// provider back for its stop.
 fn one_run<P: Provider + Send + 'static>(
+    provider: P,
+    dir: &Path,
+    revision: &str,
+    pipes: &Path,
+) -> (Result<Report, String>, P) {
+    let (recording, seen) = recording::Recording::new(provider);
+    let (report, recording) = routed(recording, dir, revision, pipes);
+    let seen = seen.lock().unwrap();
+    *SEEN.lock().unwrap() = Some((seen.bound.clone(), seen.refused));
+    (report, recording.inner)
+}
+
+/// Runs `dir` on `provider`, through the program where one is named, and hands the provider back.
+fn routed<P: Provider + Send + 'static>(
     provider: P,
     dir: &Path,
     revision: &str,
@@ -123,6 +143,26 @@ fn joint_run() {
         Err(refused) => format!("{{\"refused\":{}}}", serde_json::to_string(refused).unwrap()),
     };
     std::fs::write(&out, text + "\n").unwrap();
+    // The joint record of the seat: what O4.4 has a joint result name, taken where the suite's report does not hold it.
+    if let (Ok(report), Some((bound, refused))) = (&report, SEEN.lock().unwrap().clone()) {
+        let said = |name: &str| std::env::var(name).unwrap_or_default();
+        let count = |word: &str| report.cases.iter().filter(|case| serde_json::to_value(case).unwrap()["result"] == word).count();
+        let joint = serde_json::json!({
+            "host_revision": report.host_revision,
+            "eidnara_build": { "named_by_the_run": said("H325_BUILD_ID"), "named_by_the_suite": report.build },
+            "contract_versions_bound": bound.iter().map(|(version, binds)| serde_json::json!({"version": version, "binds": binds})).collect::<Vec<_>>(),
+            "binds_refused": refused,
+            "contract_version_in_the_suites_report": report.contract_version,
+            "case_set": { "directory": said("H325_CASE_SET"), "files": report.cases.len(), "sha256_of_the_files_in_name_order": said("H325_CASE_SET_SHA"), "suite": said("H325_SUITE") },
+            "road": said("H325_ROAD"),
+            "provider": said("H325_PROVIDER"),
+            "variations": said("H325_VARIED"),
+            "passed": report.passed,
+            "pass": count("pass"), "fail": count("fail"), "not_served": count("not_served"),
+            "report": std::path::Path::new(&out).file_name().unwrap().to_string_lossy(),
+        });
+        std::fs::write(out.replace(".json", ".joint.json"), serde_json::to_string_pretty(&joint).unwrap() + "\n").unwrap();
+    }
 }
 
 /// The variations that `H325_VARIED` names, words apart, `all` for every one: how a far end writes each answer line.
