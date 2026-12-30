@@ -773,3 +773,30 @@ fn the_tip_and_the_look_at_the_events_are_of_one_snapshot() {
     });
     assert!(moved > 0 && stood > 0, "{moved} moved, {stood} stood");
 }
+
+/// A classification change that overlaps the look at the events leaves the answer without a generation, so that no list
+/// is taken on it. It rejects a generation that is read with the tip alone.
+#[test]
+fn a_classification_change_inside_the_look_leaves_no_generation() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(KernelStore::open(root.path()).unwrap());
+    let before = store.classification_generation().unwrap();
+    // SQLite asks the authorizer as it prepares the statement of the events, so the change is made ahead of that read.
+    for reader in &store.readers {
+        let changing = Arc::downgrade(&store);
+        let change = move |context: AuthContext<'_>| {
+            if let AuthAction::Read { table_name, .. } = context.action
+                && table_name == "change_event"
+            {
+                let changing = changing.upgrade().unwrap();
+                let generation = &changing.classification_generation;
+                generation.store(before + 2, std::sync::atomic::Ordering::SeqCst);
+            }
+            Authorization::Allow
+        };
+        reader.lock().unwrap().authorizer(Some(change)).unwrap();
+    }
+    let (now, changed) = store.changed_since(0).unwrap();
+    assert_eq!((now.classification_generation, changed), (None, false));
+    assert_eq!(store.classification_generation(), Some(before + 2));
+}

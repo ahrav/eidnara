@@ -393,6 +393,23 @@ mod tests {
         assert_eq!(read.ids(at), listed(&["rule"], true));
     }
 
+    /// A classification change between the taking of a kept list and the look at the store ends the list, also where the
+    /// tip has moved by an empty commit and no event stands behind the list. It rejects a generation that is read ahead of
+    /// the list.
+    #[test]
+    fn a_classification_change_behind_the_lookup_ends_the_list() {
+        let read = Read::of("rule");
+        assert_eq!(read.ids(read.at()), listed(&["rule"], false));
+        read.commit("empty", |_| ());
+        let at = read.at();
+        let store = Arc::clone(&read.store);
+        cut_read_for_test("kept", move || {
+            drop(store.hold_classification_change_for_test());
+        });
+        assert_eq!(read.ids(at), listed(&["rule"], false));
+        assert_eq!(read.ids(at), listed(&["rule"], true));
+    }
+
     /// A restore between the capture and the read: the rows are the new history's, and none are kept under the old one.
     #[test]
     fn a_read_behind_a_restore_keeps_no_list_under_the_old_history() {
