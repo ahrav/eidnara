@@ -27,6 +27,11 @@
 - invented-third, invented-workflow, fresh: not run, a means with no record (eidnara_off)
 - invented-third, invented-workflow, aged: run (eidnara_off)
 
+This step writes no report where two records of a cell differ in `time`, `permissions`, `evidence`, `model`, the budget or the words of a task. So the means of a cell were given equal inputs and the same tasks; the tools differ by means, as `permissions` states them. It does not measure what an arm did with them, and it does not hold a record against the manifest's digests above.
+
+- invented-harness, fresh against aged: equal in time, permissions, evidence, model, budget, the words of the tasks
+- invented-second, fresh against aged: equal in time, permissions, evidence, model, budget, the words of the tasks
+
 ## What each arm lived
 
 An installation by the README alone answers every search from the stored rows, since it holds no admission record.

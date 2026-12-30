@@ -169,7 +169,7 @@ fn the_report_says_what_the_run_was_and_what_ran() {
         asked("invented-third", "fresh") + &lack("eidnara_off"),
         asked("invented-third", "aged") + "run (eidnara_off)",
     ];
-    assert_eq!(under(&text, "## What ran"), expected);
+    assert_eq!(under(&text, "## What ran")[..6], expected);
 
     let bare = text_of(|run| {
         let manifest = &mut run.manifest;
@@ -212,6 +212,63 @@ fn the_report_says_what_the_run_was_and_what_ran() {
         report_comparison(&run),
         Err(ReportRefused::Manifest { member })
     );
+}
+
+/// Rejects a page that says of a harness with one age that its two ages are equal, one that calls two
+/// ages equal in an input in which their heads differ or takes the manifest's inputs for a head's,
+/// one line for each of two entries of a cell, and a digest of a head in print.
+#[test]
+fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
+    let ages = |text: &str| {
+        let lines = under(text, "## What ran").into_iter();
+        let ages = lines.filter(|line| line.contains("fresh against aged"));
+        ages.map(str::to_string).collect::<Vec<_>>()
+    };
+    let line = |harness: &str, said: &str| format!("- {harness}, fresh against aged: {said}");
+    let all = "equal in time, permissions, evidence, model, budget, the words of the tasks";
+    // The third harness has a record at one age alone.
+    let whole = ["invented-harness", "invented-second"].map(|harness| line(harness, all));
+    assert_eq!(ages(&text_of(|_| {})), whole);
+
+    // The first harness's two records of the aged project state another evidence and another
+    // window, and each record another time than the manifest.
+    let differs = |run: &mut ReportedRun| {
+        run.manifest.fixed.time.digest = "e5".repeat(32);
+        for record in &mut run.records[..2] {
+            record.head.fixed.evidence.digest = "f6".repeat(32);
+            record.head.fixed.budget.context_window_tokens += 1;
+        }
+    };
+    let said =
+        "equal in time, permissions, model, the words of the tasks; not equal in evidence, budget";
+    let text = text_of(differs);
+    assert_eq!(
+        ages(&text),
+        [line("invented-harness", said), whole[1].clone()]
+    );
+    assert!(!text.contains("f6f6"), "{text}");
+
+    // Two entries ask for the one cell, and the second harness's two ages are equal in nothing.
+    let text = text_of(|run| {
+        let mut cell = run.manifest.asked[1].clone();
+        cell.means.remove(0);
+        run.manifest.asked[1].means.pop();
+        run.manifest.asked.push(cell);
+        let record = &mut run.records[4];
+        record.rows[0].prompt_digest = "07".repeat(32);
+        let fixed = &mut record.head.fixed;
+        for input in [
+            &mut fixed.time,
+            &mut fixed.permissions,
+            &mut fixed.evidence,
+            &mut fixed.model,
+        ] {
+            input.digest = "f6".repeat(32);
+        }
+        fixed.budget.task_budgets.max_tool_calls += 1;
+    });
+    let second = line("invented-second", &format!("not {all}"));
+    assert_eq!(ages(&text), [whole[0].clone(), second]);
 }
 
 /// Rejects a head that is silent on what its arm lived, an empty store read as memory that did not
@@ -653,7 +710,7 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     rescore(&mut run);
     let of_other = report_comparison(&run).unwrap();
     let ran = "- invented-harness, invented-later, fresh: run (eidnara)";
-    assert_eq!(under(&of_other.text, "## What ran"), [ran]);
+    assert_eq!(under(&of_other.text, "## What ran")[0], ran);
     let named = "- workflow of this report: invented-later";
     assert_eq!(under(&of_other.text, "## What the run was")[0], named);
     // Its figures are those of the other record: 90 ms and 1,000 more, and the other store.

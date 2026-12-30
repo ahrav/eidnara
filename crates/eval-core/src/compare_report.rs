@@ -2,7 +2,7 @@
 //! manifest, its records with their scores, the isolation target's case records and a copy of the
 //! fault registry. The readers take a file's text, and the generator takes what they read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ use crate::compare::{
     ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonScores,
     FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, MeansScores, MemoryMeans, ProjectAge,
     StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, calls_of,
-    latency_cost, names_once, parse_row, records_agree, refuse_if, refused, tokens_cost,
+    latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused, tokens_cost,
     upkeep_cost, upkeep_tokens_cost,
 };
 
@@ -194,11 +194,11 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
         let count = reports.filter(|report| ***report == registered).count();
         (name, count)
     });
-    let mut text = what_the_run_was(manifest, workflow) + &what_ran(&cells);
-    text += "\n## What each arm lived\n\nAn installation by the README alone answers every search from \
-             the stored rows, since it holds no admission record.\n";
     let arms = cells.iter().flat_map(|cell| &cell.arms);
     let records: Vec<&ComparisonRecord> = arms.map(|arm| arm.0).collect();
+    let mut text = what_the_run_was(manifest, workflow) + &what_ran(&cells, &records);
+    text += "\n## What each arm lived\n\nAn installation by the README alone answers every search from \
+             the stored rows, since it holds no admission record.\n";
     for record in &records {
         text += &what_an_arm_lived(record, &records);
     }
@@ -448,7 +448,7 @@ fn what_the_run_was(manifest: &ComparisonManifest, workflow: &str) -> String {
     String::from("# Report of a comparison run\n\n## What the run was\n\n") + &lines.concat()
 }
 
-fn what_ran(cells: &[Cell]) -> String {
+fn what_ran(cells: &[Cell], records: &[&ComparisonRecord]) -> String {
     let mut text = String::from("\n## What ran\n\n");
     for cell in cells {
         let asked = cell.asked;
@@ -460,7 +460,46 @@ fn what_ran(cells: &[Cell]) -> String {
         let (age, means) = (flat(asked.age), list(means.iter().map(flat)));
         text += &format!("- {harness}, {workflow}, {age}: {said} ({means})\n");
     }
-    text
+    text += &format!("\n{EQUAL_INPUTS}\n");
+    let harnesses: BTreeSet<&str> = records.iter().map(|at| &*at.head.harness).collect();
+    let ages = harnesses.into_iter().filter_map(|harness| {
+        let said = the_two_ages(harness, records)?;
+        Some(format!(
+            "- {}, fresh against aged: {said}\n",
+            plain(harness)
+        ))
+    });
+    let ages = String::from_iter(ages);
+    if ages.is_empty() {
+        text
+    } else {
+        text + "\n" + &ages
+    }
+}
+
+/// In which inputs the records of `harness` at the two ages are equal, and in which they are not.
+/// Any record speaks for its age, since [`asked_cells`] gave no cell whose records disagree.
+fn the_two_ages(harness: &str, records: &[&ComparisonRecord]) -> Option<String> {
+    let of = |age| {
+        let mut records = records.iter();
+        records.find(|at| at.head.harness == harness && at.head.age == age)
+    };
+    let (fresh, aged) = (of(ProjectAge::Fresh)?, of(ProjectAge::Aged)?);
+    let (a, b) = (&fresh.head.fixed, &aged.head.fixed);
+    let inputs = [
+        ("time", a.time.digest == b.time.digest),
+        ("permissions", a.permissions.digest == b.permissions.digest),
+        ("evidence", a.evidence.digest == b.evidence.digest),
+        ("model", a.model.digest == b.model.digest),
+        ("budget", a.budget == b.budget),
+        ("the words of the tasks", prompts(fresh) == prompts(aged)),
+    ];
+    let said = [("equal in", true), ("not equal in", false)].map(|(said, equal)| {
+        let named = inputs.iter().filter(|input| input.1 == equal);
+        let named: Vec<&str> = named.map(|input| input.0).collect();
+        (!named.is_empty()).then(|| format!("{said} {}", named.join(", ")))
+    });
+    Some(Vec::from_iter(said.into_iter().flatten()).join("; "))
 }
 
 /// What the arm of `record` lived. `records` are those of the report, among them the one of the
@@ -632,6 +671,11 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
 }
 
 const NO_BOUND: &str = "No bound was given: no figure here is held against one.";
+
+const EQUAL_INPUTS: &str = "This step writes no report where two records of a cell differ in `time`, `permissions`, \
+`evidence`, `model`, the budget or the words of a task. So the means of a cell were given equal inputs and the same \
+tasks; the tools differ by means, as `permissions` states them. It does not measure what an arm did with them, and it \
+does not hold a record against the manifest's digests above.";
 
 const NOT_THE_README: &str = "- The figures of this arm are on the production route and are no \
                               figures of an installation by the README alone.\n";

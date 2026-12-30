@@ -4987,7 +4987,12 @@ prints "not stated" for one that the manifest lacks. A manifest that states a ho
 revision and no contract version is refused by that member's name. A cell of the
 scores' workflow that is asked for with no means is refused by `means`. It reports
 the one workflow of the scores, so a run of several workflows takes one call for
-each. It lists each cell asked for as run, or as not run with the reason; says of
+each. It lists each cell asked for as run, or as not run with the reason. It says
+that the means of a cell were given equal inputs and the same tasks, since it
+refuses two records of a cell that `cell_agreement` refuses: the heads state those
+inputs, and the step neither measures what an arm did with them nor holds a head
+against the manifest. For each harness with a record at both ages it names the
+inputs in which the two ages are equal and those in which they are not. It says of
 each arm what its head's `run` holds; prints each share (`correctness`,
 `missed_evidence`, `stale_answers`) as numerator over denominator and each other
 score as the count, the sum or the reading that the scores hold; and prints the
