@@ -1347,7 +1347,8 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
 
 /// With no route of its queue, a source that no model has read expires, though another queue's enqueue brings the prune.
 /// One with a frozen plan stays, and no other queue's claim publishes it. A claim of its own queue does, once a route
-/// of it opens, and the deletion of its session removes one that stands, on a route that names nobody.
+/// of it opens, and the deletion of its session on a route of that queue removes one that stands. The session had no pass,
+/// so a deletion on a route of another person, or of nobody, would leave it.
 #[tokio::test]
 async fn a_queue_that_no_route_opens_keeps_its_frozen_plans_until_one_does_or_their_session_goes() {
     for comes_back in [true, false] {
@@ -1420,12 +1421,11 @@ async fn leave_a_frozen_plan(comes_back: bool) {
         }
         return;
     }
-    let deleting = (43, ALICE.1, None);
-    rig.open(deleting);
+    rig.open(ALICE);
     let request = json!({"method": "session.delete", "session_id": ALICE.1});
     let core = &rig.handler.core;
     let deleted = core
-        .handle_session_delete_value(test_route(deleting.0), &request)
+        .handle_session_delete_value(test_route(ALICE.0), &request)
         .await;
     assert_eq!(body(deleted)["ok"], true);
     assert_eq!(counts(), (0, 0, 0, 0));
