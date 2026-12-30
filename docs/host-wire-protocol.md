@@ -2330,7 +2330,7 @@ changes nothing in it, and any other text is `invalid_params`. A drop that sends
 that was queued behind the count; a drop without it takes all that waits. A
 `preview` that sends it is `invalid_params`. A
 source is dropped as one that expires (`memory.capture`, above): its text is
-released, its identity is retained for 30 days or until its session is deleted, and an extraction that is out
+released, its identity is retained for 30 days or until a deletion of its session takes it, and an extraction that is out
 stores nothing for it. That identity holds the id of its session, so what a fork
 offers of the same message is a new source. The store of sources is not touched and keeps the
 message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
