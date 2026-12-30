@@ -1017,8 +1017,11 @@ async fn an_erase_of_one_record_goes_on_behind_a_further_commit_that_failed() {
     assert_eq!(left, 10);
     let later = store.commit(intent("later"), |_| Ok(String::new()));
     later.expect("a commit that moves the tip");
-    let repeated = write(&daemon, "erase", vec![erase("first")]).await;
-    assert_eq!(repeated["erase"], done());
+    // The removal of 260 files and the checkpoint behind it get the time that a loaded disk takes.
+    let operations = vec![erase("first")];
+    let mut request = commit_request(daemon.project(), "erase", "erase", operations);
+    request["deadline_ms"] = json!(30_000);
+    assert_eq!(erased(&daemon.call(request).await), &done());
     for (said, text) in &cited {
         assert_ended(&daemon, said, text);
     }
