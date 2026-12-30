@@ -1,7 +1,9 @@
 //! The user's switch of capture, as one answer for every session.
 //!
 //! What is said while capture is off is not read later either, whichever session it was said in, and a harness offers
-//! again what a session said before. So the daemon keeps one mark for the user ([`memory_store::CaptureMark`]): when
+//! again what a session said before. A part of the portable contract's gateway bears the time at which it was handed in, so
+//! there the host has to hold back what was said under a no.
+//! So the daemon keeps one mark for the user ([`memory_store::CaptureMark`]): when
 //! capture was last seen off, and behind that, when it came on again. Each session, and each fork of one, is read from
 //! that time on. A yes also reads nothing that bears a time at or before the last change of the file, whether or not a look
 //! met a no ahead of it. That time stands in the look's answer alone, since a time in the mark leaves every message that
