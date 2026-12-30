@@ -873,7 +873,7 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
             matches!(result, CaseResult::Fail { step: Some(1), reason } if reason.contains("candidates for a source it serves no Find on")),
             "{result:?}"
         );
-        // The last check ahead of the acceptance refused the answer, so its version is none that the run bound.
+        // The answer is refused, so its version is none that the run bound.
         assert_eq!(report.bound_versions, BTreeSet::new());
     }
 }

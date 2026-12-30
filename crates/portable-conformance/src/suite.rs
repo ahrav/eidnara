@@ -48,8 +48,8 @@ pub(crate) const REQUEST_IDS: &str = "conformance-";
 pub struct Report {
     /// The version of the contract that the release states, whatever versions the run bound.
     pub contract_version: u32,
-    /// The versions of the Bind answers that the run accepted, each once, in rising order, also of a case that then failed
-    /// or was not served. Empty where the run accepted none.
+    /// The versions of the Bind answers that the run accepted, each once, in rising order, also of a case that failed at a
+    /// later step. A case that is not served adds the version of its Bind. Empty where the run accepted none.
     pub bound_versions: BTreeSet<u32>,
     /// The build identity the provider supplied.
     pub build: String,
@@ -191,8 +191,8 @@ struct Run<'p> {
     /// Every version an accepted Bind answer of the run bound, also one that listed nothing and so added nothing to
     /// `listed`.
     bound: BTreeSet<u32>,
-    /// Every capability an accepted Bind answer of the run listed, with the version it bound: a build lists the same for
-    /// every binding of one version.
+    /// Every capability a Bind answer of the run listed, also one that a later check of its step refused, with the version it
+    /// bound: a build lists the same for every binding of one version.
     listed: HashSet<(u32, Needed)>,
     /// For each case that was not served, in the run's order, every capability its Bind answer lacked, with its version.
     lacking: Vec<Vec<(u32, Needed)>>,
@@ -732,7 +732,6 @@ impl Run<'_> {
                 state.handles.insert(bind.gateway.clone(), handle);
                 let grant = Grant::new(bind, Some(bound));
                 state.grants.insert(bind.gateway.clone(), grant);
-                self.bound.insert(bound);
                 self.listed
                     .extend(offered.iter().map(|needed| (bound, needed.clone())));
                 let listing = (offered.clone(), taking);
@@ -751,6 +750,7 @@ impl Run<'_> {
                 let lacking: Vec<Needed> = needs.filter(|n| !offered.contains(n)).collect();
                 let first = lacking.first().cloned();
                 if first.is_some() {
+                    self.bound.insert(bound);
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
                     return Ok(first);
@@ -769,6 +769,7 @@ impl Run<'_> {
                         ));
                     }
                 }
+                self.bound.insert(bound);
                 Ok(None)
             }
             (BindExpect::Refused(expected), BindBody::Refused { refusal, versions })

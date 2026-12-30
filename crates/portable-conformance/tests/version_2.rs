@@ -924,15 +924,22 @@ fn a_class_is_weighed_of_a_listed_source_and_behind_what_the_case_needs() {
     assert_eq!(result(&mut unnamed, &case), CaseResult::Pass);
 }
 
-/// The one case binds 2 and then 1, and fails between the two or behind both: a report lists each version that it bound
-/// ahead of the failure, and no version that it did not bind.
+/// The first case binds 2 and then 1, and fails between the two or behind both; the second fails at the first Bind that it
+/// expects bound, by the last check of the answer. A report lists each version that it bound ahead of the failure, and no
+/// version that it did not bind.
 #[test]
 fn a_report_lists_each_version_that_a_failing_case_bound() {
-    for (fault, step, bound) in [
-        (Fault::NamesNoAuthor, 5, &[2][..]),
-        (Fault::NamesAnAuthorOnVersion1, 9, &[1, 2]),
+    for (fault, file, step, bound) in [
+        (Fault::NamesNoAuthor, "author-of-a-note", 5, &[2][..]),
+        (
+            Fault::NamesAnAuthorOnVersion1,
+            "author-of-a-note",
+            9,
+            &[1, 2],
+        ),
+        (Fault::NamesNoClassForMemory, "class-of-each-source", 3, &[]),
     ] {
-        let case = serde_json::from_value(text_of("author-of-a-note")).expect("the case decodes");
+        let case = serde_json::from_value(text_of(file)).expect("the case decodes");
         let report = run(&mut Faulty::new(Some(fault)), &[case], "t");
         let result = &report.cases[0].result;
         assert!(
@@ -2063,7 +2070,7 @@ fn a_build_whose_versions_take_candidates_for_other_sources_fails_its_second_bin
     let candidate = json!({"source": "memory", "key": "k", "revision": 1, "fields": ["delta"]});
     let find = json!({"find": {"gateway": "z", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
         "candidates": [candidate], "expect": {"refused": "malformed_request"}}});
-    let result = |provider: &mut dyn Provider, binds: &[Value]| {
+    let report = |provider: &mut dyn Provider, binds: &[Value]| {
         let steps = [
             &[json!({"workspace": {"name": "a"}})][..],
             binds,
@@ -2072,7 +2079,7 @@ fn a_build_whose_versions_take_candidates_for_other_sources_fails_its_second_bin
         .concat();
         let case =
             serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes");
-        run(provider, &[case], "t").cases.remove(0).result
+        run(provider, &[case], "t")
     };
     let (one, two) = (bind("g", 1), bind("h", 2));
     let (on_1, on_2) = (
@@ -2081,20 +2088,23 @@ fn a_build_whose_versions_take_candidates_for_other_sources_fails_its_second_bin
     );
     let taken = "with candidates that the build takes is refused";
     let differ = "which sources take candidates is the same for every binding of a build";
+    // The last member is the one version that the run bound: a second Bind that fails adds none.
     let rows = [
-        (on_1, vec![one.clone()], taken),
-        (on_2, vec![two.clone()], taken),
-        (on_1, vec![one.clone(), two.clone()], differ),
-        (on_1, vec![two, one], differ),
+        (on_1, vec![one.clone()], taken, 1),
+        (on_2, vec![two.clone()], taken, 2),
+        (on_1, vec![one.clone(), two.clone()], differ, 1),
+        (on_1, vec![two, one], differ, 2),
     ];
-    for (fault, binds, words) in rows {
-        let failed = result(&mut Faulty::new(Some(fault)), &binds);
+    for (fault, binds, words, bound) in rows {
+        let failing = report(&mut Faulty::new(Some(fault)), &binds);
+        let failed = &failing.cases[0].result;
         assert!(
-            matches!(&failed, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+            matches!(failed, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
             "{binds:?}: {failed:?}"
         );
-        let passed = result(&mut ScriptedProvider::both_versions(), &binds);
-        assert_eq!(passed, CaseResult::Pass, "{binds:?}");
+        assert_eq!(failing.bound_versions, BTreeSet::from([bound]), "{binds:?}");
+        let passed = report(&mut ScriptedProvider::both_versions(), &binds);
+        assert_eq!(passed.cases[0].result, CaseResult::Pass, "{binds:?}");
     }
 }
 
