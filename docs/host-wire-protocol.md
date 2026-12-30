@@ -2387,7 +2387,9 @@ where a route binds, as a file that is there and gives no JSON object. A file th
 is one that holds one of the four as anything but a literal `true`, also where the daemon rejects it for another key,
 and one that holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not
 name, which can be a misspelled no, and one that does not answer within two seconds. The operation then answers
-`disabled`, and a transform stores nothing for capture. Where the no comes from a file that gives no JSON object, or
+`disabled`, and a transform stores nothing for capture. On an observational route (Section 8.2) a file that does not
+answer in time is told apart from a no: `memory.capture`, `next` and `submit` answer `unavailable`, and the lease that a
+`submit` names stands as it stood. Where the no comes from a file that gives no JSON object, or
 from such a key
 alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
 nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
