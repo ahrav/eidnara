@@ -2054,6 +2054,30 @@ fn bind_ws() -> BindRequest {
     }
 }
 
+/// Told to read as a client, the provider passes over the member that the contract's decoding drops, as a client of an
+/// earlier release does at a later build of its version, and the same line reads as the refusal it holds. Rejects a
+/// reading that still fails the call, and one that loses the refusal or its request id with the member.
+#[test]
+fn an_answer_with_a_dropped_member_reads_as_its_refusal_once_the_provider_reads_as_a_client() {
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "extra")]);
+    provider.read_as_a_client();
+    provider.open(None).expect("the launcher starts");
+    let answer = provider.bind("g", &sent(bind_ws())).expect("the Bind");
+    assert_eq!(answer.request_id.as_deref(), Some("b"));
+    assert!(
+        matches!(
+            answer.body,
+            BindBody::Refused {
+                refusal: Refusal::AlreadyBound,
+                ..
+            }
+        ),
+        "{answer:?}"
+    );
+    recorded.exited();
+}
+
 /// A gateway's answer must encode back to its line, so a member the contract's decoding drops fails the call, and
 /// that call alone: the gateway, which then ends with status 0, leaves the case's set, so the next open does not
 /// meet it; and a gateway that never answers fails a Find at its deadline and the client's grace, not later.
