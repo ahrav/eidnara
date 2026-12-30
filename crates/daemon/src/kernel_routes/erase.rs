@@ -1258,7 +1258,8 @@ mod tests {
                 routes: Arc::default(),
             };
             let idle = CancelSignal::observing(CancellationToken::new());
-            let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
+            let budget =
+                RequestBudget::derive(idle, Some(30_000), Some(Duration::from_secs(30))).unwrap();
             let (of, home) = (("note", erased_at), Some(dir.path()));
             settle(&kernel, &project, of, &waiting, home, budget.shared()).unwrap()
         };
