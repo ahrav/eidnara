@@ -703,7 +703,10 @@ repository.
   text that does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a project's link,
   which the daemon does not follow, and a link without a target, at the file or at a directory above it. The daemon asks
   nothing of what a project's link leads to, which can be a disk that does not answer, and an `eidnara.json` beside it
-  that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory stays on.
+  that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory stays on,
+  but for the user's file under a configuration home whose path holds U+FFFD or whose path goes up with `..` from a
+  directory that is not there: the daemon and the plugins read none there, which counts as a file that gives no object
+  (#2077).
   Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a
   harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`,
   `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a
@@ -741,7 +744,9 @@ repository.
   the clock. The first yes behind it settles from when on capture reads: from the last change of the file or of a link
   on the way to it, 20 ms later than its stamp, since a file system stamps by a clock that stands behind, and a second
   more where it keeps whole seconds alone. Where that stamp is no later than the last no, another file came into the
-  place at a time that nobody knows, and the look's own time counts. So it does where `eidnara.jsonc` held the no and an
+  place at a time that nobody knows, and the look's own time counts. So it does where the path of the configuration home
+  goes up with `..`: the return of the directory from which it goes up leaves no
+  stamp. So it does where `eidnara.jsonc` held the no and an
   `eidnara.json` says yes by now: nobody reads the second beside the first, so it can bear any time, and nothing tells
   when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
   said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends
@@ -1391,14 +1396,19 @@ repository.
   forgets this count when it ends. The daemon takes no count back on `cancelled`, since a claim and a cancel in turn
   would then never rest. A Pi that ends without a word costs the same, and sooner than behind the 180 seconds. A claim
   also publishes what an earlier answer left unpublished, and a request that does not wait for it goes out without that,
-  so such a statement can come one turn later. OpenCode asks as before.
+  so such a statement can come one turn later. OpenCode asks as a session opens too since ticket #2134, once for each:
+  as it creates the session, as a terminal names one that is opened again, or at the first prompt of an `opencode run`
+  of its own that goes on with one. OpenCode asks once, so a batch that still rests then, a second behind its first
+  return and twice as long behind each further one, waits for the next opening or the end of a turn.
 - Evidence: the tests `a_lease_whose_route_is_gone_is_free_for_the_next_claim_of_its_queue`,
   `a_claim_that_gets_no_work_leaves_the_lease_of_a_harness_that_is_gone`,
   `an_answer_that_meets_a_claim_is_stored_once_that_claim_got_nothing`,
   `a_lease_stays_where_another_route_ends_and_while_its_answer_is_stored` and
   `an_answer_is_taken_behind_the_close_of_the_route_that_claimed_its_batch` in `crates/daemon/src/lib.rs`, and "behind
   a session's opening tries the queue at both opening deadlines under a summarizer model" and "sends the first prompt's
-  pass while the daemon holds the opening's claim" in `packages/pi-plugin/src/index-session-release.test.ts`.
+  pass while the daemon holds the opening's claim" in `packages/pi-plugin/src/index-session-release.test.ts`,
+  and those under `an_opening_schedules_a_drain_that_no_request_awaits` in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
 
 ### D72. `/eidnara-recomp` is off until the request that has to hold the session decides about it
 
@@ -2209,6 +2219,30 @@ repository.
 - Evidence: `packages/e2e-tests/tests/stored-credential-opencode.test.ts` and
   `packages/opencode-plugin/src/shared/provider-address.test.ts`.
 
+### D129. Behind a refusal of the start that stays, OpenCode's agent gets no rule of the project from before
+
+- State: in force with pull request #2295, for ticket #2132. It narrows the known limit of D83 on what a subagent was
+  last served.
+- Choice: where the daemon's start is refused, or its memory store does not open, for a reason that stays until somebody
+  acts, the form that OpenCode's plugin sends again goes out without the `<project-memory>` block and with its
+  summaries. A failure that passes keeps the block, so no session loses its rules for a short outage. Pi sends its own
+  messages in both cases, as before.
+- Reason: in a session left open across an update the start is refused for as long as the session lives. An outside run
+  had a retired rule followed in 5 of 5 turns there, and Pi sent no block in 3 of 3.
+- The first message that the daemon puts ahead holds a history, with the memory right behind it. So the form goes out
+  only where what is left of that message ends with the history's closing tag, or is a placeholder as a whole. Where a
+  mask of a secret has taken the end of the history or a tag of the memory along, and in a subagent of a session that
+  Eidnara folds, whose first message holds the memory alone, the harness's own messages go out.
+- Known limits: each failed request decides this for itself. One that fails for another reason in between, or that is
+  declined on its own size before the daemon is asked, has the block again. A daemon that `host.connection_file` names
+  is not started by the harness, so a closed store of it is no refused start, and the block stays. It stays as well
+  where a start is refused for a credential over 16 KiB, since no word of `answersLater` stands for that. A folding
+  subagent that meets the refusal midway sends its old tool output again and can pass the model's limit. The first
+  request behind the refusal has another first message than the one before it, so the provider's cache of the
+  conversation is written once more then, and once more when the daemon serves again.
+- Evidence: `a_refusal_that_stays_serves_the_last_form_without_the_memory_block` in
+  `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
+
 ### D98. The store keeps no second copy of what was said
 
 - State: in force from 2026-12-27.
@@ -2336,7 +2370,7 @@ exception and no precedent.
   ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
   refused one, does not show the loss.
 - Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
-  files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
+  files through the mode, 36 of the 49, 8 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
 
@@ -2434,7 +2468,8 @@ exception and no precedent.
   message of a project that the user left for a week was lost by their work in another one, though a model was there and
   had never been asked. A timer that runs `pi -p` each hour did the same while nobody was at the machine.
 - The hour: a harness hands in the user's message first and asks for work behind it. Without the hour the first message
-  in a project that the user comes back to drops what the same turn would have read.
+  in a project that the user comes back to drops what the same turn would have read. Since D70 and ticket #2134 the
+  opening of a session asks first, so the hour can begin ahead of that message.
 - The 30 days are those for which the store keeps the identity of a message that was read or dropped. A text that nobody
   asks for lies in the user's own store for longer by it. README says both numbers and names the command that drops it.
 - Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. No notice comes

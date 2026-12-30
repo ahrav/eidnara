@@ -8,8 +8,8 @@
 
 import type { BindIdentity } from "@eidnara/opencode/shared/host-client";
 import type { ScriptedCapture } from "./bedrock-peer/answers";
-import { waitFor } from "./bedrock-peer/scenario";
 import type { BedrockPeer, CapturedBedrockRequest } from "./bedrock-peer/server";
+import { waitFor } from "./harness-primitives";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
 
 export interface Rule {
@@ -115,6 +115,13 @@ export interface AskedMemory extends StoredMemory {
     readonly asks: number;
 }
 
+/** A read left rows out. `held` counts the texts of memory on the page that came. */
+export class CutPageError extends Error {
+    constructor(readonly held: number) {
+        super("memory was not read whole: the page was cut");
+    }
+}
+
 /** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
@@ -158,7 +165,6 @@ async function readMemory(
     if (!Array.isArray(read.rows)) {
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
-    if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
     const leftOut = read.block_left_out as string[] | undefined;
     if (
         leftOut !== undefined &&
@@ -178,6 +184,7 @@ async function readMemory(
         statements.set(summary, visibility);
         texts.set(object.object_id, summary);
     }
+    if (read.truncated === true) throw new CutPageError(statements.size);
     return { statements, texts, leftOut };
 }
 

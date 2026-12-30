@@ -2,6 +2,7 @@ import { expect, it } from "bun:test";
 import { join } from "node:path";
 
 import {
+    misreadNames,
     misreadNesting,
     misreadTargets,
     regularTargetReads,
@@ -24,6 +25,11 @@ it("a_file_target_that_is_a_pipe_or_a_directory_reads_as_empty_with_a_reason", (
 it("a_file_target_up_to_the_bound_is_read_whole", () => {
     for (const contents of ["a prompt", "x".repeat(1_048_576)])
         expect(regularTargetReads(loader, contents)).toEqual({ isWhole: true, warnings: [] });
+}, 60_000);
+
+// Rejects a loader that normalizes a name, one that refuses a form of it, and one that trims what a variable holds.
+it("a_name_in_utf_8_is_read_as_it_is_typed", () => {
+    expect(misreadNames(loader)).toEqual([]);
 }, 60_000);
 
 // Rejects a bound of 128, a pass in the user's screen alone, and a pass behind the parse, which ends in the stack's error.

@@ -10,8 +10,9 @@ import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
-import { type Arm, type ArmContext, type ArmSpec, armRoot, makeArm } from "./arms";
+import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
 import { CommandArm } from "./command-arm";
+import { within } from "./deadline";
 import {
     type CallRecord,
     type ConverseBody,
@@ -256,7 +257,7 @@ interface LivingArm {
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
-function daemonOf(arm: Arm) {
+export function daemonOf(arm: Arm) {
     if (!arm.host) throw new Error(`the arm ${arm.spec.name} has no daemon`);
     const session = arm.sessionId() ?? "";
     const identity = { project_root: arm.ctx.workdir, harness: arm.spec.harness, session };
@@ -484,7 +485,7 @@ async function taskRow(
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
     }
     const { stored, ...stages } = await memoryStages(arm, at.id, before, task.prompt);
-    const isAnswered = error === undefined && answer !== "";
+    const isAnswered = hasAnswer({ answer, error });
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
     const modelCalls = calls.filter((call) => call.turn === at.id).map(modelCall);
@@ -734,19 +735,34 @@ async function runArm(
     };
 }
 
-/** Ends the run where the model does not answer a first call to its end, by the rule of the gateway. */
-async function checkModel({ inputs, upstream }: Comparison): Promise<void> {
+/** Throws where the model does not answer a first call to its end within `deadlineMs`, by the rule of the gateway. */
+export async function checkModel(
+    identifier: string,
+    deadlineMs: number,
+    upstream: Upstream,
+): Promise<void> {
+    const call = new AbortController();
+    // The deadline ends the wait by itself: the client does not hear the signal while it asks for credentials.
+    const { done } = await within(askModel(identifier, call.signal, upstream), deadlineMs);
+    call.abort();
+    if (!done) throw new Error(`the call timed out after ${deadlineMs} ms`);
+}
+
+async function askModel(modelId: string, abortSignal: AbortSignal, upstream: Upstream) {
     const messages = [{ role: "user" as const, content: [{ text: "Answer with one word." }] }];
-    const command = new ConverseStreamCommand({ modelId: inputs.model.identifier, messages });
-    const abortSignal = AbortSignal.timeout(inputs.time.task_deadline_ms);
+    const command = new ConverseStreamCommand({ modelId, messages });
     const { stream } = (await upstream(command, { abortSignal })) as {
         stream: AsyncIterable<Record<string, unknown>>;
     };
     const seen = new Set<string>();
-    for await (const event of stream) for (const type of Object.keys(event)) seen.add(type);
+    for await (const event of stream) {
+        for (const type of Object.keys(event)) seen.add(type);
+        // The answer is whole here, however late the stream closes.
+        if (seen.has("messageStop") && seen.has("metadata")) break;
+    }
     const failed = [...seen].some((type) => type.endsWith("Exception"));
     if (failed || !seen.has("messageStop") || !seen.has("metadata")) {
-        throw new Error(`the model ${inputs.model.identifier} does not answer`);
+        throw new Error(`the model ${modelId} does not answer`);
     }
 }
 
@@ -801,8 +817,8 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
  */
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);
-    const { workflow, harnesses, fixtureBin, dir } = comparison;
-    await checkModel(comparison);
+    const { workflow, harnesses, inputs, upstream, fixtureBin, dir } = comparison;
+    await checkModel(inputs.model.identifier, inputs.time.task_deadline_ms, upstream);
     claimRunDir(dir);
     const ages: Age[] = ["fresh", "aged"];
     const cells = harnesses.flatMap((harness) => ages.map((age) => ({ harness, age })));
