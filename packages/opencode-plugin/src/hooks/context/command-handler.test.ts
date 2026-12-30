@@ -839,13 +839,20 @@ describe("createEidnaraCommandHandler", () => {
             const still =
                 "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
             const summary = "fold authority eidnara; user config none; session ses: idle";
-            for (const [extra, isSummarized] of [
+            for (const [extra, isSummarized, history_summarizer] of [
                 [{}, true],
                 [{ foldsNothing: (sessionId: string) => sessionId === "ses-other" }, true],
                 [{ foldsNothing: () => true }, false],
                 [{ compactionOff: "the configuration is refused" }, false],
+                // The status itself says ahead of it that the provider refused the key.
+                [
+                    {},
+                    false,
+                    { model_failures: [{ model: "openai/gpt-6", cause: "credential_refused" }] },
+                ],
             ] as const) {
-                const status = { ...STATUS_RESPONSE, capture: "off", summary };
+                const more = history_summarizer && { history_summarizer };
+                const status = { ...STATUS_RESPONSE, capture: "off", summary, ...more };
                 const { run } = setup(() => status, extra);
                 const text = await answerOf(run("eidnara-status", "ses-status-asks-none"));
                 expect(text).toContain("**Memory:** Automatic capture is off: it takes nothing");

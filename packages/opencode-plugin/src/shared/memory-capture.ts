@@ -22,6 +22,7 @@ import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
+import { summaryOutage } from "./summarizer-failure";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
@@ -345,14 +346,16 @@ const STILL_SUMMARIZED =
 
 /**
  * Whether nothing in this `session.status` keeps the daemon from a next summary. Eidnara folds the session, and no change
- * to the harness's own compaction waits, which comes of a user's no or of no model; no stall is noted, and Pi has a model
- * of the chain. A stall is noted once a summary is due, so a no of the user's shows here later than it holds.
+ * to the harness's own compaction waits, which comes of a user's no or of no model; no stall is noted, Pi has a model of
+ * the chain, and no provider refused the key at the last try. A stall is noted once a summary is due, so a no of the user's
+ * shows here later than it holds.
  */
 function isStillSummarized(status: unknown): boolean {
     const { summary, refused_models: refused } = record(status) ?? {};
     const { applied, pending, stalled } = parseDaemonFoldAuthority(summary);
     const isStopped = stalled || record(refused)?.summarizer_stopped === true;
-    return applied === "eidnara" && pending?.target !== "native" && !isStopped;
+    const isRefused = summaryOutage(record(status)) === "key_refused";
+    return applied === "eidnara" && pending?.target !== "native" && !isStopped && !isRefused;
 }
 
 function waitingStatusText(

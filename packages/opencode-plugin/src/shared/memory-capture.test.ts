@@ -879,6 +879,15 @@ describe("what a status says of memory", () => {
             refused_models: { ...refused_models, summarizer_stopped: false },
         };
         expect(memoryStatusText(going, undefined)).toBe(`${off} ${still}`);
+        // The provider refused the key at the last try, which the same status says. One that gave no answer is asked again.
+        for (const [cause, said] of [
+            ["credential_refused", off],
+            ["unavailable", `${off} ${still}`],
+        ] as const) {
+            const history_summarizer = { model_failures: [{ model: "openai/gpt-6", cause }] };
+            const failed = { capture: "off", summary: folded, history_summarizer };
+            expect([cause, memoryStatusText(failed, undefined)]).toEqual([cause, said]);
+        }
         // The daemon summarizes no session of a subagent.
         expect(
             memoryStatusText({ capture: "off", summary: folded }, undefined, undefined, true),
