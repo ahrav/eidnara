@@ -1,0 +1,5 @@
+tip: the daemon's user file as the harness wrote it: {"history_summarizer":{"module_model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"}}
+tip: the first place typed its rule while the daemon names no model: stored []; rows of the queue that hold its text: 1
+tip: the folder made again, the daemon names a model, the second place typed its own rule: stored for the second place ["User stated: Name every hotfix branch of TWOW with the prefix second.","User stated: Name every release branch of ONEW with the prefix first."]; rows of the queue that still hold the first's text: 0
+tip: a new session in the second place, its first request: ["User stated: Name every release branch of ONEW with the prefix first.","User stated: Name every hotfix branch of TWOW with the prefix second."]
+exit=0

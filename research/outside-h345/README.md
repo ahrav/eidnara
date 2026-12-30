@@ -45,3 +45,6 @@ findings quote. The two probes of the isolation target stand in `crates/daemon/t
 
 `erase-road.ts` is the README's road to the memory of a deleted project (an empty directory at the old path, then
 `workspace show` and `delete-memory`) on the tip and with each form of the pin (`raw/erase-road-*.txt`).
+
+`waiting.ts` is a message that still waits for memory in the first place when the second takes the path
+(`raw/waiting-*.txt`).
