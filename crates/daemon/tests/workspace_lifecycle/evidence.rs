@@ -1737,4 +1737,72 @@ mod twins_h343 {
             "h343 projection: {histories} histories from seed {first}, {steps} steps each: {tally:?}"
         );
     }
+
+    /// A hold that pins one workspace's evidence of the words, taken while that workspace alone held them, keeps the
+    /// other workspace's erase of the same words at `pending` once both have erased: the files stand under the pin, no
+    /// live evidence names them, and nothing of the second workspace is in the hold. A source hold stands here for any
+    /// hold that is one workspace's, as a memory review's is. The wait ends with the hold's release. The control has
+    /// no hold, and both erases are `done` at their second call.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn a_hold_on_one_workspaces_ended_evidence_keeps_the_other_workspaces_erase_pending() {
+        use std::num::{NonZeroU64, NonZeroUsize};
+        for held in [true, false] {
+            let daemon = start_opencode().await;
+            let store = daemon.store();
+            write(&daemon, "ours", vec![insert("ours", "same")]).await;
+            materialize(&store);
+            let binding = kernel::SourceHoldBinding {
+                consumer_id: daemon::claim_sources::CLAIM_CONSUMER.to_owned(),
+                lease_epoch: store.lease_epoch(),
+                source_policy_version: "source-policy.v1".to_owned(),
+            };
+            let bounds = kernel::SourceHoldBounds {
+                admission: kernel::SourceHoldAdmission {
+                    max_references: NonZeroUsize::new(1024).unwrap(),
+                    max_encoded_bytes: NonZeroU64::new(1 << 20).unwrap(),
+                },
+                max_descriptor_rows: NonZeroUsize::new(1024).unwrap(),
+                expiry_ms: NonZeroU64::new(60 * 60 * 1000).unwrap(),
+            };
+            let hold = held.then(|| store.capture_source_hold(&binding, bounds).unwrap());
+            let elsewhere = tempfile::tempdir().unwrap();
+            let there = elsewhere.path();
+            let route = daemon.bind_root_as(9, there, "opencode").await;
+            let send = async |key: &str, operations: Vec<Value>| {
+                let request = commit_request(there, key, key, operations);
+                let answer = daemon.call_on(route, request).await;
+                assert_eq!(answer["state"]["kind"], "available", "{answer}");
+                answer["erase"].clone()
+            };
+            send("theirs", vec![insert("theirs", "same")]).await;
+            materialize(&store);
+            let (text, why) = (prose("same", 12), prose("samewhy", 12));
+            let stand = || (published(&daemon, &text), published(&daemon, &why));
+            let waits = pending("claim_artifacts");
+
+            // Ours erases first. Its own rows are in the hold, and the other workspace's live rows name the files.
+            write(&daemon, "erase-ours", vec![erase("ours")]).await;
+            materialize(&store);
+            let ours = write(&daemon, "erase-ours", vec![erase("ours")]).await;
+            assert_eq!(ours["erase"], if held { waits.clone() } else { done() });
+            assert_eq!(stand(), (true, true));
+            // Theirs erases. None of its rows is in the hold.
+            assert_eq!(send("erase-theirs", vec![erase("theirs")]).await, waits);
+            materialize(&store);
+            maintain(&daemon);
+            let theirs = send("erase-theirs", vec![erase("theirs")]).await;
+            assert_eq!(theirs, if held { waits.clone() } else { done() });
+            assert_eq!(
+                stand(),
+                (held, held),
+                "the erased words stand for the hold alone"
+            );
+            let Some(hold) = hold else { continue };
+            (store.release_source_hold(&binding, &hold.hold_id, now_ms())).unwrap();
+            assert_eq!(send("erase-theirs", vec![erase("theirs")]).await, done());
+            let ours = write(&daemon, "erase-ours", vec![erase("ours")]).await;
+            assert_eq!(ours["erase"], done());
+            assert_eq!(stand(), (false, false));
+        }
+    }
 }
