@@ -153,7 +153,8 @@ sessions, and a long session keeps working inside its context window where the h
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
   same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. It refuses a text
   that opens with `User stated: `, `Relayed text: `, `Assistant reported: ` or `From a user message: `, the words that memory capture puts ahead of
-  what was said in a session. The tool cannot
+  what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
+  tool brings it back, and the text stays stored until you erase it. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
   rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
@@ -1429,7 +1430,9 @@ There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the instal
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
 is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
-without the prefix, decoded, as one quoted argument. For a memory of a project that a harness works in, add
+without the prefix, decoded, as one quoted argument. The list shows no memory that the agent archived with
+`eidnara_memory`: its id is the `objectId` that the agent gave to that call. For a memory of a project that a harness
+works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
 project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
 its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
