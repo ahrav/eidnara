@@ -1339,9 +1339,9 @@ session file holds the summaries.
    sessions. In each case nothing that you say is taken into memory, no new summary is made and no memory is reviewed,
    until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
    (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
-   switch too. Every route opened behind it, a gateway's as a plugin's, reaches no memory, and a gateway bound before it
-   keeps the project's memory until its host ends the binding with an `end` or the gateway ends, so end it as well. The
-   pinned build of the contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled":
+   switch too. Every route opened behind it, a gateway's as a plugin's, reaches no memory. The operator's `workspace`
+   commands still do. A gateway bound before it keeps the project's memory until its host ends the binding with an `end`
+   or the gateway ends, so end it as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled":
    false }`. A host that is to have memory while the plugins are off needs a daemon of its own, started with an
    `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the memory that the
    plugins stored.
@@ -1601,6 +1601,24 @@ capture or memory review was turned on, and the record of which memories each se
 session that was deleted before, and that only the deleted memories still cited, ends with them; deleting all, as
 [Removing what Eidnara
 stored](#removing-what-eidnara-stored) says, removes these too.
+
+### Handing one workspace's memory to another data root
+
+To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
+workspace export --workspace <id> --operator <id> --to <file>`. For a project that a harness works in, give the
+archive and the export `--directory` with the project's root, which then names the project in the id's place. This
+build writes the file; the command that reads one into another data root is not in it yet. Name a place on a file
+system that has hard links, which FAT and exFAT have not, and carry the file from there. The file holds each memory
+that it carries under its key with every revision, the retired ones and the earlier texts among them. It holds no
+memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories, their
+keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is kept
+for one person, or that was written under a person's name, carries a digest of that name, by which someone who guesses
+the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is marked
+as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text was
+erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records a
+command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Keep the file
+as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
+this file.
 
 ## Configuration
 

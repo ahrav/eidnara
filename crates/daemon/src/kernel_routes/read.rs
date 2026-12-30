@@ -384,6 +384,24 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
     Some(Scan::Masked(shown))
 }
 
+/// The kind of a stored decision and its two texts as a page serves them, and the author that it stores; `None` for a
+/// payload that does not decode.
+pub(super) fn shown_texts(
+    content: &DecisionContent,
+) -> Option<(String, [String; 2], Option<String>)> {
+    let stored = StoredDecision::decode(&content.stored_payload).ok()?;
+    let texts = || Some([stored.summary.clone(), stored.rationale.clone()]);
+    let texts = match scan(&content.stored_payload, texts)? {
+        Scan::Masked(shown) => shown.each_ref().map(|text| text.to_string()),
+        Scan::Clean => [stored.summary, stored.rationale].map(Cow::into_owned),
+    };
+    Some((
+        served(&content.decision_kind).into_owned(),
+        texts,
+        stored.author,
+    ))
+}
+
 /// The bytes that a stored name behind `prefix`, its member's name, takes in a payload.
 fn name_len(prefix: &[u8], name: Option<&str>) -> usize {
     name.map_or(0, |name| prefix.len() + json_string_len(name))
