@@ -187,6 +187,7 @@ const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 /// principal's term. No other project's key begins so: each digest has 64 characters, and none of them is a `:`. The first
 /// two bounds let the index find the keys, since `;` is the character behind `:`.
 const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project>=?1 AND project<?1||';' AND (project=?1 OR substr(project,length(?1)+1,1)=':') AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+const WAITING_JOBS_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
@@ -1122,7 +1123,7 @@ impl MemoryStore {
     ///
     /// `said_at_ms` is the time that the harness gave the message. A new row holds it in memory until it leaves the
     /// queue ([`CaptureJob::said_at_ms`]), and no later than `now_ms`: no message is typed behind its arrival. A replay
-    /// changes nothing of it.
+    /// changes nothing of it, and a further row of a message that has one gets none.
     pub fn enqueue_memory_capture_fragment(
         &self,
         source: CaptureSource<'_>,
@@ -1185,6 +1186,12 @@ impl MemoryStore {
             if project_pending >= MAX_PENDING_CAPTURE_PER_PROJECT || total >= MAX_PENDING_CAPTURE_TOTAL {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
             }
+            // An edited message is offered under its own id with the time of its first words, which says nothing of the
+            // edit.
+            let is_edit: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND message_id=?3)",
+                params![source.session_id, source.project, source.message_id], |row| row.get(0),
+            )?;
             // Left to itself SQLite gives the row one past the table's highest, which
             // after a deletion of the newest row is that row's own number again.
             let highest: i64 = tx.query_row(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
@@ -1197,7 +1204,7 @@ impl MemoryStore {
             self.memory_capture_highest_rowid.store(rowid, Ordering::Relaxed);
             // Taken ahead of the commit and written behind it, as the plan counts are: no reader finds the row without
             // its time, and a write that does not commit leaves none.
-            said = said_at_ms.map(|said_at_ms| (self.said_times(), said_at_ms.min(now_ms)));
+            said = said_at_ms.filter(|_| !is_edit).map(|said_at_ms| (self.said_times(), said_at_ms.min(now_ms)));
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
         if let Some((mut times, said_at_ms)) = said {
@@ -1477,6 +1484,20 @@ impl MemoryStore {
                     })
             })
             .map_err(Into::into)
+    }
+
+    /// The typed times that the store holds for the messages of `project` that wait, in whatever harness.
+    pub fn waiting_memory_capture_times(
+        &self,
+        project: &str,
+    ) -> Result<Vec<i64>, MemoryStoreError> {
+        let times = self.inner.with_conn(|conn| {
+            conn.prepare_cached(WAITING_JOBS_SQL)?
+                .query_map([project], |row| row.get(0))?
+                .map(|job: rusqlite::Result<String>| Ok(self.said_times().get(&job?).copied()))
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })?;
+        Ok(times.into_iter().flatten().collect())
     }
 
     /// Records each dispatch, including interrupted ones, for replay and backoff until
@@ -4845,6 +4866,12 @@ mod tests {
             .unwrap();
         let (typed, beside) = (source("Use yarn."), BesideFragment::default());
         accepted((store.enqueue_memory_capture_fragment(typed, beside, Some(5), 10)).unwrap());
+        store
+            .with_conn_for_test(|conn| {
+                conn.commit_hook_for_test(None::<fn()>);
+                Ok(())
+            })
+            .unwrap();
         assert_eq!(in_hand.try_iter().collect::<Vec<_>>(), [true]);
     }
 

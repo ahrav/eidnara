@@ -508,31 +508,110 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
     }
 }
 
-/// The user states the rule at five past ten. A sentence of two past ten waits in the other harness while the rule's
-/// words, typed at ten, are handed in behind both and read first, so the rule's record names that message as the one
-/// that stated it again. It keeps the rule's own later time, and the sentence replaces nothing. It rejects a daemon
-/// that records the time of the repeat as it is.
+/// A sentence of two past ten waits in the other harness while the user's rule is stored and stated again, and the rule
+/// outlives it, as by the order of arrival. In the first case the repeat was typed at ten, ahead of the rule, whose
+/// record keeps the rule's own later time. In the second the harness gave the rule no time, and the record takes none
+/// from the repeat. In the third the sentence was handed in ahead of both and was typed between them, so the record
+/// names the repeat, though the rule's row stands behind the sentence already.
+///
+/// It rejects a daemon that records the time of the repeat as it is, and one that records a repeat by the order of
+/// arrival alone.
 #[tokio::test]
-async fn a_repeat_typed_ahead_of_its_rule_takes_no_time_off_it() {
-    if ran_in_a_child("typed_time::a_repeat_typed_ahead_of_its_rule_takes_no_time_off_it") {
+async fn a_rule_stated_again_outlives_a_sentence_that_waited_meanwhile() {
+    if ran_in_a_child("typed_time::a_rule_stated_again_outlives_a_sentence_that_waited_meanwhile") {
+        return;
+    }
+    let minutes = |minutes: i64| minutes * MINUTE_MS;
+    for (case, rule, repeat, is_ahead, recorded) in [
+        ("a repeat typed ahead", Some(5), 0, false, Some(5)),
+        ("a rule with no time", None, 0, false, None),
+        ("a sentence between the two", Some(1), 5, true, Some(5)),
+    ] {
+        let morning = Morning::start().await;
+        let (daemon, opencode) = (&morning.daemon, morning.opencode);
+        let hand_in = || morning.offer(opencode, ("typed-2", FIRST), Some(minutes(2)));
+        if is_ahead {
+            hand_in().await;
+        }
+        morning.store_the_rule(PI_SESSION, rule.map(minutes)).await;
+        if !is_ahead {
+            hand_in().await;
+        }
+        let repeat = ("typed-3", Some(minutes(repeat)));
+        morning
+            .offer(PI_SESSION, (repeat.0, CORRECTION), repeat.1)
+            .await;
+        extract_on(daemon, PI_SESSION, repeats_the_rule).await;
+        let (_, record) = record_of(daemon, CORRECTION).await;
+        let mut stated_again = json!({"session": SESSION, "message": "typed-3"});
+        if let Some(recorded) = recorded {
+            stated_again["said_at_ms"] = json!(morning.ten + minutes(recorded));
+        }
+        assert_eq!(record["stated_again"], stated_again, "{case}: {record}");
+        extract_on(daemon, opencode, replaces_the_rule).await;
+        assert_the_correction_stands(daemon).await;
+        morning.end(0).await;
+    }
+}
+
+/// The rule was typed at twenty-five past ten, and the daemon's clock is set back ten minutes ahead of its repeat, whose
+/// arrival bounds the time that the record keeps. So the sentence of twenty-two past, which the user types behind both
+/// by the clock that was set back, corrects the rule. It rejects a daemon that keeps the rule's time as it was.
+#[tokio::test]
+async fn a_rule_stated_again_is_no_later_than_the_arrival_of_the_repeat() {
+    if ran_in_a_child("typed_time::a_rule_stated_again_is_no_later_than_the_arrival_of_the_repeat")
+    {
         return;
     }
     let morning = Morning::start().await;
     let (daemon, opencode) = (&morning.daemon, morning.opencode);
-    let five = 5 * MINUTE_MS;
-    morning.store_the_rule(PI_SESSION, Some(five)).await;
-    let sentence = ("typed-2", FIRST);
-    morning.offer(opencode, sentence, Some(2 * MINUTE_MS)).await;
+    let minutes = |minutes: i64| Some(minutes * MINUTE_MS);
+    morning.store_the_rule(PI_SESSION, minutes(25)).await;
+    morning
+        .offer(opencode, ("typed-0", OTHER), minutes(0))
+        .await;
+    kernel::test_clock::step(-10 * MINUTE_MS);
     let repeat = ("typed-3", CORRECTION);
-    morning.offer(PI_SESSION, repeat, Some(0)).await;
+    morning.offer(PI_SESSION, repeat, minutes(12)).await;
     extract_on(daemon, PI_SESSION, repeats_the_rule).await;
     let (_, record) = record_of(daemon, CORRECTION).await;
-    assert_eq!(
-        record["stated_again"],
-        json!({"session": SESSION, "message": "typed-3", "said_at_ms": morning.ten + five}),
-        "{record}"
+    assert_eq!(record["stated_again"]["message"], "typed-3", "{record}");
+    kernel::test_clock::step(5 * MINUTE_MS);
+    extract_on(daemon, opencode, no_links).await;
+    morning
+        .offer(opencode, ("typed-4", FIRST), minutes(22))
+        .await;
+    extract_on(daemon, opencode, replaces_the_rule).await;
+    let block = next_block(daemon).await;
+    assert!(
+        block.contains(FIRST) && !block.contains(CORRECTION),
+        "{block}"
     );
-    extract_on(daemon, opencode, replaces).await;
+    morning.end(-5 * MINUTE_MS).await;
+}
+
+/// A message typed at ten holds other words first. A sentence of five past ten waits in the other harness, and the user
+/// edits the message into the rule, which its harness offers under the same id and with the time of the first words. The
+/// edit is the user's later word: the rule has no typed time, the order of arrival decides, and the rule stands. It
+/// rejects a daemon that takes the time of the first words for that of the edit.
+#[tokio::test]
+async fn a_message_edited_into_a_rule_goes_by_the_arrival_of_the_edit() {
+    if ran_in_a_child("typed_time::a_message_edited_into_a_rule_goes_by_the_arrival_of_the_edit") {
+        return;
+    }
+    let morning = Morning::start().await;
+    let (daemon, opencode) = (&morning.daemon, morning.opencode);
+    morning.offer(PI_SESSION, ("edited", OTHER), Some(0)).await;
+    extract_on(daemon, PI_SESSION, no_links).await;
+    let sentence = ("typed-2", FIRST);
+    morning.offer(opencode, sentence, Some(5 * MINUTE_MS)).await;
+    morning
+        .offer(PI_SESSION, ("edited", CORRECTION), Some(0))
+        .await;
+    extract_on(daemon, PI_SESSION, no_links).await;
+    let (_, record) = record_of(daemon, CORRECTION).await;
+    assert_eq!(record.get("said_at_ms"), None, "{record}");
+    extract_on(daemon, opencode, replaces_the_rule).await;
     assert_the_correction_stands(daemon).await;
     morning.end(0).await;
 }

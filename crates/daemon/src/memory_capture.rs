@@ -3513,6 +3513,10 @@ impl CaptureWork {
         // stands behind each message that can still be read late, the repeat's own message among them. The queue is
         // asked for the messages that the repeated statements name, and for no other. A queue or a statement that
         // cannot be read keeps the plan for another try.
+        //
+        // By the typed times one more message can be read late: one that the user typed between the stored statement
+        // and the repeat, wherever it stands in the queue. Beside such a one the queue is not asked for the
+        // statement's message, which so counts as one that no row holds, and the repeat is recorded.
         let observed = [crate::OBSERVATIONAL_HARNESS];
         let behind = || {
             let mut last = None;
@@ -3530,7 +3534,16 @@ impl CaptureWork {
             let copies = (output.memories.iter()).filter_map(|memory| memory.duplicate_of.clone());
             let copies: Vec<String> = copies.collect();
             let rows = kernel.decisions_for_objects_as_of(&copies, kernel.tip().ok()?);
-            let named: Vec<_> = rows.ok()?.iter().filter_map(newest_statement).collect();
+            let waiting = self.store.waiting_memory_capture_times(&job.project).ok()?;
+            let is_between = |record: &Value| {
+                said_at_of(record).is_some_and(|stated| {
+                    (waiting.iter()).any(|&said| stated < said && Some(said) < job.said_at_ms)
+                })
+            };
+            let named: Vec<_> = (rows.ok()?.iter().filter_map(newest_record))
+                .filter(|record| !is_between(record))
+                .filter_map(|record| named_message(&record))
+                .collect();
             let behind = (self.store).memory_captures_queued_behind(&job.project, last, &named);
             behind.ok().map(Some)
         };
@@ -8689,17 +8702,18 @@ fn write_captured_memories(
         // is one that capture stored for the user, a message queued ahead of
         // the repeat can still be read late, and the queue holds no message
         // that the statement's record names behind the last such message.
-        // Its time is the later of its own and the one that the record held,
-        // so a repeat that was typed ahead of the statement takes no time off it.
+        // It gets a time where both it and the record hold one: the later of
+        // the two, so a repeat that was typed ahead of the statement takes no
+        // time off it, and no later than its own arrival.
         let recorded = earlier.get(target).and_then(newest_record);
         let stated = recorded.as_ref().and_then(named_message);
         let again = (behind.zip(stated))
             .filter(|(behind, stated)| !behind.contains_key(stated))
             .map(|_| {
                 let mut repeat = json!({"session": job.session_id, "message": job.message_id});
-                if job.said_at_ms.is_some() {
-                    let recorded = recorded.as_ref().and_then(said_at_of);
-                    repeat[SAID_AT_MS] = json!(job.said_at_ms.max(recorded));
+                let recorded = recorded.as_ref().and_then(said_at_of);
+                if let Some((said, recorded)) = job.said_at_ms.zip(recorded) {
+                    repeat[SAID_AT_MS] = json!(said.max(recorded).min(job.created_at_ms));
                 }
                 repeat
             });
