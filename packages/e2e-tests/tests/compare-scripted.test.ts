@@ -672,12 +672,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             for (const { model_input } of lived)
                 expect(textOf(model_input)).toContain(`${block}</project-memory>`);
             const searched = textOf(lived[3]?.selection);
-            const [ahead, found = ""] = [
-                searched.slice(0, block.length),
-                searched.slice(block.length),
-            ];
-            expect(ahead).toBe(block);
+            expect(searched.startsWith(`${block}\n`)).toBe(true);
+            const found = searched.slice(block.length);
             expect(found).toContain(`User stated: ${SAID.port}`);
+            // The answer repeats the query in quotation marks behind `for`, which the call's own input does not.
+            expect(textOf(lived[3]?.model_input)).toContain(`for "${ASKED_FOR}"`);
             for (const word of ["zq17", "score=", "[memory]"]) {
                 expect(textOf(lived[3]?.model_input)).toContain(word);
                 expect(found).not.toContain(word);
@@ -987,23 +986,28 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
         "stand at retrieval where a search's answer repeats the value from the query alone",
         async () => {
             const query = "tabs or spaces";
-            const text = `§3§ ${packSearchResults(query, [], "/invented").text}`;
-            const toolUse = { toolUseId: "t", name: SEARCH, input: { query } };
-            const messages: Message[] = [
-                FIRST,
-                typed(PROMPT),
-                { role: "assistant", content: [{ toolUse }] },
-                {
-                    role: "user",
-                    content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }],
-                },
-            ];
-            const lived = {
-                rows: [row("kept-for-search", "labeled", "tabs")],
-                leftOut: [],
-                messages,
-            };
-            expect(await lostBy("eidnara", lived, ["tabs"])).toEqual({ retrieval: 1 });
+            // The search writes one line where it found nothing in the memories, and another for the summaries.
+            for (const none of [
+                packSearchResults(query, [], "/invented").text,
+                `No results found for "${query}" in the summaries of this session.`,
+            ]) {
+                const toolUse = { toolUseId: "t", name: SEARCH, input: { query } };
+                const content = [
+                    { toolResult: { toolUseId: "t", content: [{ text: `§3§ ${none}` }] } },
+                ];
+                const messages: Message[] = [
+                    FIRST,
+                    typed(PROMPT),
+                    { role: "assistant", content: [{ toolUse }] },
+                    { role: "user", content },
+                ];
+                const lived = {
+                    rows: [row("kept-for-search", "labeled", "tabs")],
+                    leftOut: [],
+                    messages,
+                };
+                expect(await lostBy("eidnara", lived, ["tabs"])).toEqual({ retrieval: 1 });
+            }
         },
         BUILDING_MS,
     );
