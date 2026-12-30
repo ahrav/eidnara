@@ -189,6 +189,7 @@
 mod delete;
 mod erase;
 mod find;
+mod generation;
 mod identity;
 mod read;
 mod route;

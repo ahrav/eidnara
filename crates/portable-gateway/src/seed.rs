@@ -226,15 +226,17 @@ pub async fn seed_as(
     let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
         wire.open(root, session, principal).await
     };
-    seed_on(config, bind, statement, standing, open_route).await
+    seed_on(config, bind, statement, standing, None, open_route).await
 }
 
 /// [`seed_as`] through the route `open_route` opens at the root, the session and the principal the identity gives.
+/// `generation` is the one that the statement states, if any; [`crate::generation`] says what it decides.
 async fn seed_on(
     config: &GatewayConfig,
     bind: &BindRequest,
     statement: &SeedStatement<'_>,
     standing: SeedStanding,
+    generation: Option<u64>,
     open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<Route, Unreachable> + Clone,
 ) -> Result<Written, SeedError> {
     let identity = match standing {
@@ -259,8 +261,25 @@ async fn seed_on(
             Some(Cause::AnotherBuild) => SeedError::Rejected(ANOTHER_BUILD.to_owned()),
             _ => SeedError::Refused(refusal),
         })?;
+    // A statement that states a generation is of the workspace's present one, or it writes nothing. The refusal
+    // names the present count, which is no text of a memory, so a writer that states 0 learns what to state.
+    let generation = match generation {
+        None => 0,
+        Some(stated) => match crate::generation::present(config, route.project_root()) {
+            Ok(present) if present == stated => stated,
+            other => {
+                route.close().await;
+                let word = match other {
+                    Ok(present) => format!("generation_is_{present}"),
+                    Err(_) => "generation_unreadable".to_owned(),
+                };
+                return Err(SeedError::Rejected(word));
+            }
+        },
+    };
     let write = commit_of(
         &route.project_root().to_string_lossy(),
+        generation,
         &bind.principal,
         standing,
         statement,
@@ -297,9 +316,12 @@ struct Commit<'a> {
 /// with the revision its statement gives; behind these from the author where the statement names one, and from the scope
 /// word where the author alone reads the record. They so differ between roots, since an object id is unique across the
 /// whole store, and are equal in every host session. A correct's predecessor stands below `MAX_REVISION`, which `seed`
-/// checks before the route opens.
+/// checks before the route opens. A `generation` above 0 stands in the digest behind the root, so the names of one
+/// generation of a workspace are apart from those of every other; generation 0 gives the bytes that a build without
+/// generations gives.
 fn commit_of<'a>(
     root: &str,
+    generation: u64,
     principal: &str,
     standing: SeedStanding,
     statement: &SeedStatement<'a>,
@@ -309,7 +331,14 @@ fn commit_of<'a>(
         SeedStanding::Authored => &[principal],
         SeedStanding::Own => &[principal, "principal"],
     };
-    let digest = |parts: &[&str]| tagged_digest(SEED_TAG, &[&[root], parts, named].concat());
+    let count = generation.to_string();
+    // No statement's kind is the word `generation`, so no statement of generation 0 has the parts of a later one.
+    let born: &[&str] = if generation == 0 {
+        &[]
+    } else {
+        &["generation", &count]
+    };
+    let digest = |parts: &[&str]| tagged_digest(SEED_TAG, &[&[root], born, parts, named].concat());
     let is_own = standing == SeedStanding::Own;
     match *statement {
         SeedStatement::Put { name, memory, .. } => {
@@ -762,6 +791,7 @@ mod tests {
         };
         let put = commit_of(
             root,
+            0,
             "p-1",
             SeedStanding::Unnamed,
             &SeedStatement::Put {
@@ -780,6 +810,7 @@ mod tests {
         );
         let correct = commit_of(
             root,
+            0,
             "p-1",
             SeedStanding::Unnamed,
             &SeedStatement::Correct {
@@ -798,6 +829,7 @@ mod tests {
         );
         let retire = commit_of(
             root,
+            0,
             "p-1",
             SeedStanding::Unnamed,
             &SeedStatement::Retire {
@@ -854,7 +886,7 @@ mod tests {
                 "3bccb24117d3af7e3e09086ce6e6160f07fff9e46783d4c54dfb1da14c553779",
             ),
         ] {
-            let named = commit_of(root, "p-1", standing, &statement);
+            let named = commit_of(root, 0, "p-1", standing, &statement);
             assert_eq!(named.key, key, "{standing:?}");
             assert_eq!(
                 request_digest("p-1", named.source_kind, &json!([named.operation])),
@@ -866,14 +898,42 @@ mod tests {
                 memory: SeedMemory::tool("DECISION", "kept, corrected"),
                 writer: "p-1",
             };
-            let corrected = commit_of(root, "p-1", standing, &corrected);
+            let corrected = commit_of(root, 0, "p-1", standing, &corrected);
             assert_eq!(corrected.key, correct, "{standing:?}");
             let retired = SeedStatement::Retire {
                 memory: &corrected.written,
                 writer: "p-1",
             };
-            let retired = commit_of(root, "p-1", standing, &retired);
+            let retired = commit_of(root, 0, "p-1", standing, &retired);
             assert_eq!(retired.key, retire, "{standing:?}");
+        }
+    }
+
+    /// The key of one put in generation 1 and in generation 2 of a root, as `sha256sum` gives it over the tag and the
+    /// parts, each behind its length: the root, the word `generation`, the count, `put` and the name. The object id is
+    /// taken from the key. It rejects a derivation that leaves the generation out, under which the receipt of a memory
+    /// that a delete took would answer the next generation's statement, and one that counts every generation as one.
+    #[test]
+    fn a_later_generation_has_keys_of_its_own() {
+        let root = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
+        let put = SeedStatement::Put {
+            name: "m",
+            memory: SeedMemory::tool("DECISION", "kept"),
+            writer: "agent:test",
+        };
+        for (generation, key) in [
+            (
+                1,
+                "4597337e9e3fa989a336a8621f142839c8a34e50361f2e516ac776d6f8622c51",
+            ),
+            (
+                2,
+                "bca9265aa9fb9e58914774aa81e269911b1923da9726207e99b67b3fd58ce174",
+            ),
+        ] {
+            let commit = commit_of(root, generation, "p-1", SeedStanding::Unnamed, &put);
+            assert_eq!(commit.key, key, "generation {generation}");
+            assert_eq!(commit.written.object_id, format!("mem_{}", &key[..32]));
         }
     }
 
@@ -1152,6 +1212,9 @@ pub struct SeedLine {
     author: Option<String>,
     #[serde(default)]
     own: bool,
+    /// The generation of the workspace that the statement is written for; [`crate::generation`] says what it decides.
+    #[serde(default, deserialize_with = "present")]
+    generation: Option<u64>,
 }
 
 /// Decodes an optional member only from a value of its own type, so an explicit `null` is refused where that type takes
@@ -1262,6 +1325,7 @@ const STATEMENT: Form = Form::Object(&[
     ("write", REQUIRED, WRITE),
     ("author", OPTIONAL, Form::Text),
     ("own", OPTIONAL, Form::Flag),
+    ("generation", OPTIONAL, Form::Whole),
 ]);
 
 impl Form {
@@ -1426,7 +1490,15 @@ impl SeedLine {
             let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
             Route::opened(client, root, session, principal).await
         };
-        let written = seed_on(config, &bind, &statement, standing, open_route).await;
+        let written = seed_on(
+            config,
+            &bind,
+            &statement,
+            standing,
+            self.generation,
+            open_route,
+        )
+        .await;
         match written {
             Err(SeedError::Refused(Refusal::DaemonUnreachable))
                 if !accepted.load(Ordering::Relaxed) =>

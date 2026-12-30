@@ -91,8 +91,19 @@ impl MemoryDelete {
         };
         let deadline = Some(DEADLINE_MS);
         let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
+        // The root as the route serves it, which a seeding statement of the workspace reads its generation under.
+        let served = route.project_root().to_path_buf();
         route.close().await;
-        begun(answer, &[&self.workspace, &self.operator])
+        let erase = begun(answer, &[&self.workspace, &self.operator])?;
+        // A delete that is done ends a generation of the workspace's names (`crate::generation`). The printed line
+        // stays as it was: a writer learns the present generation from the refusal of a statement that states another.
+        if erase["state"] == "done" {
+            crate::generation::begin_next(config, &served).map_err(|error| {
+                let kind = error.kind();
+                format!("the delete is applied, and the workspace's next generation was not begun: {kind}; run the same command again")
+            })?;
+        }
+        Ok(erase)
     }
 }
 
