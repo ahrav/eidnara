@@ -4621,11 +4621,9 @@ impl HandlerCore {
         let review_reads = self.review_reads.clone();
         // The worker asks each half minute, so its looks write no warning, and they keep a cache of their own: over many projects they would push out the versions that the routes hold.
         let mut held = ConfigCache::default();
-        held.is_quiet = true;
+        held.routes = Some(Arc::clone(&self.config));
         let memory_by_root = memory_reviewer::worker::memory_by_root(
-            self.loader_by(Arc::new(Mutex::new(held)), |cache, read, root| {
-                ConfigCache::load_for_project(cache, read, root).0
-            }),
+            self.loader_by(Arc::new(Mutex::new(held)), ConfigCache::look),
         );
         let review_classifiers = Arc::clone(&self.review_classifiers);
         let memory_reviewer_host = self

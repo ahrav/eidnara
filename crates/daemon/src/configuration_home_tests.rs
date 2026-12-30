@@ -200,6 +200,7 @@ async fn a_pass_over_many_projects_leaves_what_their_routes_hold() {
         return;
     }
     let (data, handler, worker) = started().await;
+    crate::memory_capture::stepped_clock::SteppedClock::new().holds_here();
     let looks = worker.switched.memory_by_root.as_ref().unwrap();
     let projects: Vec<PathBuf> = (0..10)
         .map(|at| data.path().join(format!("project-{at}")))
@@ -223,14 +224,16 @@ async fn a_pass_over_many_projects_leaves_what_their_routes_hold() {
             crate::config::ReviewReads::Sessions
         );
     }
-    let at_the_routes = handler.config.lock().unwrap();
-    let read = looks(&scope_of(&projects[1]));
-    assert_eq!(
-        read,
-        crate::config::ReviewReads::Sessions,
-        "no look waits for a route"
-    );
-    drop(at_the_routes);
+    let (answers, answer) = std::sync::mpsc::channel();
+    let read = std::thread::scope(|scope| {
+        let at_the_routes = handler.config.lock().unwrap();
+        scope.spawn(|| answers.send(looks(&scope_of(&projects[1]))));
+        let read = answer.recv_timeout(Duration::from_secs(30));
+        drop(at_the_routes);
+        read
+    });
+    let sessions = crate::config::ReviewReads::Sessions;
+    assert_eq!(read, Ok(sessions), "no look waits for a route");
     write(&projects[0], "{");
     assert_eq!(
         is_held(&projects[0]),

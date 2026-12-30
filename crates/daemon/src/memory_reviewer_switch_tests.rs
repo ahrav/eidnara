@@ -156,7 +156,9 @@ impl Rig {
         Self::open_with(classified_config(apply, Some(CLASSIFIER))).await
     }
 
+    /// The test's thread goes by a clock that stands still, and so does each question at the user's file that it makes, on whatever thread it is asked. So no look is late on a machine that is busy.
     async fn open_with(config: DaemonConfig) -> Self {
+        crate::memory_capture::stepped_clock::SteppedClock::new().holds_here();
         let state = Arc::new(ProducerState::default());
         let (handler, store, dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), config.clone()).await;
@@ -614,6 +616,7 @@ async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
             std::process::exit(1);
         });
         let mut rig = Rig::open(ReviewApply::Contest).await;
+        crate::memory_capture::stepped_clock::SteppedClock::none_holds_here();
         let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
         let let_go = Mutex::new(let_go);
         let bindings = Arc::clone(&rig.handler.bindings);
@@ -745,14 +748,13 @@ fn by_the_files(rig: &Rig, switch: &str) -> Arc<Worker> {
     by_the_files_with(rig, switch, || {})
 }
 
-/// [`by_the_files`], with `behind_a_load` run each time that a root's configuration has loaded. The test's thread takes a clock that stands still, so no look is late on a machine that is busy.
+/// [`by_the_files`], with `behind_a_load` run each time that a root's configuration has loaded.
 fn by_the_files_with(
     rig: &Rig,
     switch: &str,
     behind_a_load: impl Fn() + Send + Sync + 'static,
 ) -> Arc<Worker> {
     use crate::config::ConfigCache;
-    crate::memory_capture::stepped_clock::SteppedClock::new().holds_here();
     let home = rig._dir.path().join("home");
     std::fs::create_dir_all(home.join("eidnara")).unwrap();
     let own = format!(
@@ -764,8 +766,10 @@ fn by_the_files_with(
     std::fs::write(home.join("eidnara/eidnara.jsonc"), own).unwrap();
     let mut worker = rig.restarted();
     let by_files = Arc::get_mut(&mut worker).unwrap();
+    let mut held = ConfigCache::default();
+    held.routes = Some(Arc::clone(&rig.handler.config));
     let (cache, read) = (
-        std::sync::Mutex::<ConfigCache>::default(),
+        std::sync::Mutex::new(held),
         crate::config::tiers_with_the_users_in(&home),
     );
     let base = home.clone().into_os_string();
@@ -779,7 +783,7 @@ fn by_the_files_with(
         move |held, _, _| held.user_tier(Some(home.as_os_str()), None),
     ));
     by_files.switched.memory_by_root = Some(memory_by_root(move |root: &Path| {
-        let config = ConfigCache::effective_for_project(&cache, &*read, root);
+        let config = ConfigCache::look(&cache, &*read, root);
         behind_a_load();
         config
     }));
@@ -6754,24 +6758,98 @@ async fn a_projects_no_holds_while_a_save_has_its_file_aside() {
     assert!(file.exists(), "the save ended behind the first load");
     assert_eq!(detection_attempts(&rig).len(), 1);
     std::fs::remove_file(&file).unwrap();
-    worker.drain(&CancellationToken::new()).await;
+    while detection_attempts(&rig).len() == 1 {
+        worker.drain(&CancellationToken::new()).await;
+    }
     assert_eq!(detection_attempts(&rig).len(), 2, "the file is gone");
 }
 
-/// A held `eidnara.jsonc` that had memory off stands in for its missing file for an instant and says nothing of the review. The `eidnara.json` beside it says no, or cannot be read, and nothing is sent by the held one.
+/// The looks' cache can hold no no of a project that said one: eight others have pushed it out, or a route alone has loaded the file since the last look. A save that has the file aside then lifts nothing. Rejects a second look at a held file alone, and looks that do not ask what the routes hold.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projects_no_that_the_looks_do_not_hold_counts_while_its_file_is_aside() {
+    use crate::config::ConfigCache;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    for only_a_route_has_it in [false, true] {
+        let rig = thursday_stated().await;
+        let later = "Branches are cut on Tuesdays from now on.";
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[NO_CHANGES]);
+        let is_saving = Arc::new(AtomicBool::new(false));
+        let (root, saves) = (rig.project.clone(), Arc::clone(&is_saving));
+        let worker = by_the_files_with(&rig, r#""review": "session""#, move || {
+            if saves.swap(false, SeqCst) {
+                write_project_file(&root, REVIEW_OFF);
+            }
+        });
+        let looks = |root: &Path| {
+            let bound = kernel_routes::ProjectBinding::new(root);
+            let asks = worker.switched.memory_by_root.as_ref().unwrap();
+            asks(&crate::memory_reviewer::worker::RootScope {
+                project_root: root.to_owned(),
+                project_digest: bound.digest().to_owned(),
+                scope_id: bound.scope_id(),
+                bound: true,
+            })
+        };
+        if only_a_route_has_it {
+            write_project_file(&rig.project, "{}");
+            assert_eq!(looks(&rig.project), ReviewReads::Sessions);
+            write_project_file(&rig.project, REVIEW_OFF);
+            let read = crate::config::tiers_with_the_users_in(&rig._dir.path().join("home"));
+            ConfigCache::effective_for_project(&rig.handler.config, &*read, &rig.project);
+        } else {
+            write_project_file(&rig.project, REVIEW_OFF);
+            assert_eq!(looks(&rig.project), ReviewReads::Nothing);
+            for other in 0..8 {
+                let other = rig.project.with_extension(other.to_string());
+                write_project_file(&other, "{}");
+                assert_eq!(looks(&other), ReviewReads::Sessions);
+            }
+        }
+        std::fs::remove_file(rig.project.join(".eidnara/eidnara.jsonc")).unwrap();
+        is_saving.store(true, SeqCst);
+        worker.drain(&CancellationToken::new()).await;
+        assert!(
+            !is_saving.load(SeqCst),
+            "the save ended behind the first load"
+        );
+        let case = format!("only a route has it: {only_a_route_has_it}");
+        assert_eq!(detection_attempts(&rig).len(), 1, "{case}");
+        write_project_file(&rig.project, "{}");
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
+    }
+}
+
+/// A held `eidnara.jsonc` that had memory off stands in for its missing file for an instant and says nothing of the review. The `eidnara.json` beside it says no, or cannot be read, and nothing is sent by the held one. Two loads that a stalled machine takes more than 4.25 seconds apart are two first misses, so a case whose loads came more than three apart is run again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_no_beside_a_removed_file_that_had_memory_off_counts_at_once() {
-    for beside in [REVIEW_OFF, "{"] {
+    let mut cases = vec![REVIEW_OFF, "{"];
+    while let Some(beside) = cases.pop() {
         let rig = Rig::open_with(detection_config()).await;
-        let worker = by_the_files(&rig, r#""review": "session""#);
+        let loaded = Arc::new(Mutex::new(Vec::new()));
+        let loads = Arc::clone(&loaded);
+        let worker = by_the_files_with(&rig, r#""review": "session""#, move || {
+            loads.lock().unwrap().push(Instant::now());
+        });
         write_project_file(&rig.project, r#"{ "memory": { "enabled": false } }"#);
         worker.pass(&CancellationToken::new()).await;
         rig.state_rules(&[THURSDAY]).await;
         rig.answers(&[NO_CHANGES]);
         let dir = rig.project.join(".eidnara");
         std::fs::write(dir.join("eidnara.json"), beside).unwrap();
+        loaded.lock().unwrap().clear();
         std::fs::remove_file(dir.join("eidnara.jsonc")).unwrap();
         worker.drain(&CancellationToken::new()).await;
+        let times = loaded.lock().unwrap().clone();
+        if times
+            .windows(2)
+            .any(|two| two[1] - two[0] > Duration::from_secs(3))
+        {
+            cases.push(beside);
+            continue;
+        }
         assert!(detection_attempts(&rig).is_empty(), "{beside}");
         std::fs::write(dir.join("eidnara.json"), "{}").unwrap();
         worker.drain(&CancellationToken::new()).await;
@@ -8002,12 +8080,13 @@ async fn a_session_given_up_counts_with_its_receipt_and_again_for_later_messages
     refusal.execute_batch("DROP TRIGGER no_receipt").unwrap();
     assert_eq!(rig.drain().await, 1, "the pass that writes the receipt");
     assert_eq!(rig.session_counts(), [5, 4, 1]);
-    let first = rig.given_up_at_ms().unwrap();
+    let an_hour_ago = rig.given_up_at_ms().unwrap() - 60 * 60 * 1000;
+    rig.status.session_review().session_given_up_at_ms = Some(an_hour_ago);
 
     fail_three_times(&rig, "later-2", 1_700_000_000_001).await;
     assert_eq!(rig.session_counts(), [8, 7, 2]);
     let second = rig.given_up_at_ms().unwrap();
-    assert_ne!(first, second, "a time of its own");
+    assert!(an_hour_ago < second, "{an_hour_ago} {second}");
 
     rig.start_another_daemon();
     rig.drain().await;

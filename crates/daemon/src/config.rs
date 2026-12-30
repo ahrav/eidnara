@@ -266,7 +266,7 @@ pub struct DaemonConfig {
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
     pub memory_enabled: bool,
-    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory or the review off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on, or gave up a project's no to the review and found no file. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
+    /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory or the review off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on, or gave up a project's no to the review and found no file. A look that knows too little of the root sets it as well ([`ConfigCache::look`]). An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
     /// User-only switch for the automatic `<project-memory>` and user-profile
     /// blocks.
@@ -767,8 +767,8 @@ pub struct ConfigCache {
     merged: Option<MergedConfig>,
     /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
-    /// Set for the cache of a look that is taken again and again: the routes' loads write the line.
-    pub(crate) is_quiet: bool,
+    /// The cache of the routes' loads, in the one of the looks that are taken again and again ([`Self::look`]). Those looks leave the line on the user's file to the routes.
+    pub(crate) routes: Option<Arc<Mutex<Self>>>,
 }
 
 /// An admitted tier, and what orders it against the tier another load read. A load's number orders when loads began; they read later, with no lock held, so two loads in flight together can read in either order.
@@ -1184,7 +1184,7 @@ impl ConfigCache {
             }
             let line = admitting.user_line.clone();
             admitting.admit_user(load, user.as_ref());
-            if admitting.user_line != line && !admitting.is_quiet {
+            if admitting.user_line != line && admitting.routes.is_none() {
                 host_runtime::stderr_line(admitting.user_line.clone());
             }
             break user;
@@ -1262,6 +1262,25 @@ impl ConfigCache {
             Arc::make_mut(&mut effective).opt_out_missing = true;
         }
         (effective, warnings)
+    }
+
+    /// [`Self::load_for_project`] for a look that a yes follows, over a cache beside the routes' one. A save can have the project's file aside at this instant, so the look is asked to come again ([`DaemonConfig::opt_out_missing`]) where `cache` holds nothing of the root to know that by, at its first look or once other projects have pushed it out, and where the routes hold a no of it that `cache` may not have seen. The routes' cache is asked without a wait, and one that is busy counts as one with a no. No lock of it is held while a file is read.
+    pub(crate) fn look(cache: &Mutex<Self>, read: &TierReader, root: &Path) -> Arc<DaemonConfig> {
+        let at = memory_store::canonical_root(root);
+        let holds = |of: &Self, what: fn(&TierConfig) -> bool| {
+            let mut held = of.admitted_projects.iter();
+            held.any(|(root, held)| *root == *at && what(&held.tier))
+        };
+        let no = |tier: &TierConfig| tier.turns_memory_off() || tier.turns_review_off();
+        let looks = cache.lock().expect("config mutex");
+        let (is_known, routes) = (holds(&looks, |_| true), looks.routes.clone());
+        drop(looks);
+        let says_no = |of: Arc<Mutex<Self>>| of.try_lock().map_or(true, |of| holds(&of, no));
+        let (mut config, _) = Self::load_for_project(cache, read, root);
+        if !is_known || routes.is_some_and(says_no) {
+            Arc::make_mut(&mut config).opt_out_missing = true;
+        }
+        config
     }
 
     /// The list that stands for the user's file, where `read`, whose lookup began and ended at `looked`, misses the file it is of. Any other read leaves its own list for the loads to come, unless a later lookup has seen the file or missed it by then.
@@ -9502,6 +9521,34 @@ mod memory_switch {
             let is_a_no = value == "false";
             assert_eq!(read, [!is_a_no, is_a_no, true], "{value}");
         }
+    }
+
+    /// A look asks the routes' cache what it holds and lets it go again, so a file that does not answer a look holds up no open.
+    #[test]
+    fn a_look_holds_the_cache_of_the_routes_while_it_reads_no_file() {
+        let nested = Nested::new();
+        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        write_tier(nested.project.join(".eidnara"), Some("{}"), 1_000);
+        let routes = Arc::new(Mutex::new(ConfigCache::default()));
+        let (asked, reads) = (Arc::clone(&routes), Arc::new(Mutex::new(0)));
+        let (inner, counted) = (
+            reader_of(nested.home.join("eidnara/eidnara")),
+            Arc::clone(&reads),
+        );
+        let reader = move |root: Option<&Path>, held: &Arc<TierConfig>| {
+            assert!(asked.try_lock().is_ok(), "{root:?}");
+            *counted.lock().unwrap() += 1;
+            inner(root, held)
+        };
+        let cache = Mutex::new(ConfigCache {
+            routes: Some(routes),
+            ..Default::default()
+        });
+        ConfigCache::look(&cache, &reader, &nested.project);
+        assert!(
+            *reads.lock().unwrap() >= 2,
+            "the user's file and the project's"
+        );
     }
 
     /// A summarizer that is disabled turns the review off, so its model holds no session back. A refused file is merged without its summarizer block, and with no earlier version to go by it turns no review on either. Rejects a load that keeps the user's word there.

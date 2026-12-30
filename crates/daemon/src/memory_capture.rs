@@ -3074,7 +3074,11 @@ impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
         let looks = Arc::new((Mutex::new(looks), Condvar::new()));
         #[cfg(test)]
         stepped_clock::wakes(&looks);
+        #[cfg(test)]
+        let clock = stepped_clock::held();
         Self(Arc::new(move || {
+            #[cfg(test)]
+            let _clock = clock.as_ref().map(stepped_clock::SteppedClock::lent_here);
             let until = look_time() + USER_FILE_ANSWERS;
             let mut state = looks.0.lock().unwrap_or_else(PoisonError::into_inner);
             let mine = state.begun + 1;

@@ -1,6 +1,7 @@
 //! A clock that a test steps, for the looks at the user's file and for whoever waits for one ([`super::look_time`]).
 //!
-//! It holds on the threads that take it and on no other, so a test that runs beside reads the machine's clock. The time
+//! It holds on the threads that take it and on no other, so a test that runs beside reads the machine's clock. A question
+//! that such a thread has made goes by it on whatever thread asks. The time
 //! stands still between two steps. Each step wakes who waits for a look, so nobody waits by the machine's clock for a
 //! time that the test has let pass.
 
@@ -32,6 +33,20 @@ pub(super) fn wakes<Looks: Send + 'static>(looks: &Arc<(Mutex<Looks>, Condvar)>)
             clock.0.state().wakes.push(Arc::new(wakes));
         }
     });
+}
+
+/// The clock that this thread holds, for a question that threads of a pool ask later.
+pub(super) fn held() -> Option<SteppedClock> {
+    HELD.with_borrow(Clone::clone)
+}
+
+/// A clock that a thread goes by for a while. Its end gives the thread back the one that it held before, or none.
+pub(super) struct Lent(Option<SteppedClock>);
+
+impl Drop for Lent {
+    fn drop(&mut self) {
+        HELD.set(self.0.take());
+    }
 }
 
 #[derive(Clone)]
@@ -70,6 +85,16 @@ impl SteppedClock {
     /// From here on this thread goes by this clock.
     pub(crate) fn holds_here(&self) {
         HELD.set(Some(self.clone()));
+    }
+
+    /// From here on this thread goes by the machine's clock.
+    pub(crate) fn none_holds_here() {
+        HELD.set(None);
+    }
+
+    /// This thread goes by this clock until the answer is dropped.
+    pub(super) fn lent_here(&self) -> Lent {
+        Lent(HELD.replace(Some(self.clone())))
     }
 
     fn read(&self) -> Instant {
