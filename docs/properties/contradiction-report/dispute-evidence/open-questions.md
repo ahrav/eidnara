@@ -91,7 +91,7 @@ Plan R5: the tool sends `actor: agent:<harness>`.
 
 Evidence: before #1161 both harnesses sent the constant `agent:opencode`;
 #1161 keeps it for OpenCode
-(`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts:54`) and
+(`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_ACTOR`) and
 gives the Pi tool `agent:pi`
 (`packages/pi-plugin/src/tools/eidnara-memory.ts:60`). The daemon knows
 the bound harness (`RouteScope.harness`, `mod.rs:417`) and does not check
@@ -318,7 +318,7 @@ receipt and returns its `dispositions` (`commit.rs:1224-1240`), and
 asserts the replayed list equals the first response
 (`kernel_routes.rs:6116-6123`). The TS command therefore reports the
 stored verdict with `replayed: true`; its `outcome_unknown` branch
-(`memory-mark-command.ts:501-508`) covers a commit response that omits
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`) covers a commit response that omits
 the verdict.
 
 Resolution: the recommended shape is already the route's behavior; no
@@ -336,7 +336,7 @@ Options:
 
 - (a) Keep the table: the row lands `denied`, the evidence is on it, the
   client reports "denied" (today's `denied` outcome,
-  `memory-mark-command.ts:511`).
+  `packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).
 - (b) Refuse at the route before writing when the requested disposition
   is less restrictive than the prior, so no evidence is recorded against a
   finding that is already more than disputed.
