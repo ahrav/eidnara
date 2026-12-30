@@ -31,7 +31,7 @@ import {
 } from "./build-host-payload";
 import { isRecord } from "./host-inputs";
 
-/** The manifest of the portable contract's release; its `build` member is this script's, every other member is kept by hand. */
+/** The manifest of the portable contract's release; this script writes four members of its `build`, and all others are kept by hand. */
 export const RELEASE_MANIFEST = "release/contract-release.json";
 export const BUILD_FILE = "release/contract-build-linux-x64-gnu.tar.xz.b32";
 const RUST_TARGET = "x86_64-unknown-linux-gnu";
@@ -208,6 +208,7 @@ export function writeRelease(rootDir: string, text: string): void {
     const manifest: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
     if (!isRecord(manifest)) fail(`${RELEASE_MANIFEST} must be an object`);
     manifest.build = {
+        ...(isRecord(manifest.build) ? manifest.build : {}),
         path: BUILD_FILE,
         sha256: sha256Hex(text),
         launcher: `${TOP}/${LAUNCHER_PATH}`,
