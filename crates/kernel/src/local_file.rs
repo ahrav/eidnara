@@ -805,7 +805,7 @@ mod tests {
         assert!(store.local_file_capture("cap").unwrap().is_none());
     }
 
-    /// F12 for the harness class: a MemoryReviewer hold taken on an expired `harness_capture` row after the sweep selected it is seen by the writer recheck, so the row is kept; without the hold the same commit retires it, and so it does under a live search projection's source hold and under a live backup's pin.
+    /// F12 for the harness class: a MemoryReviewer hold taken on an expired `harness_capture` row after the sweep selected it is seen by the writer recheck, so the row is kept, up to the time at which the hold lapses; without the hold the same commit retires it, and so it does under a live search projection's source hold and under a live backup's pin.
     #[test]
     fn a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept() {
         let root = tempfile::tempdir().unwrap();
@@ -862,14 +862,14 @@ mod tests {
             [("harness".to_string(), "harness-object".to_string())],
             "only the harness row is a harness candidate"
         );
-        // A hold of `kind` lands between the reader's selection and this writer commit, which rolls back whatever it did.
-        let retired_under = |kind: &str| {
+        // A hold of `kind` that lapses at `expires_at` lands between the reader's selection and this writer commit, which rolls back whatever it did.
+        let retired_under = |kind: &str, expires_at: Option<i64>| {
             let mut outcome = None;
             let rolled_back = store.commit(intent(kind), |envelope| {
                 let pin = "INSERT INTO capture_pins(capture_pin_id,pin_kind,owner_id,commit_seq,lease_epoch,
                                writer_epoch,created_at,expires_at,released_at,purge_degraded_at,purge_barrier_id)
-                           VALUES ('pin',?1,'owner',1,1,1,0,NULL,NULL,NULL,NULL)";
-                envelope.tx.execute(pin, [kind]).unwrap();
+                           VALUES ('pin',?1,'owner',1,1,1,0,?2,NULL,NULL,NULL)";
+                envelope.tx.execute(pin, params![kind, expires_at]).unwrap();
                 let names = "INSERT INTO capture_pin_refs(capture_pin_id,evidence_id,expires_at)
                              VALUES ('pin','harness',NULL)";
                 envelope.tx.execute(names, []).unwrap();
@@ -889,15 +889,22 @@ mod tests {
             MEMORY_REVIEWER_EXECUTION_HOLD_KIND,
             MEMORY_REVIEWER_REVIEW_HOLD_KIND,
         ] {
+            for lapses in [None, Some(NOW + 1)] {
+                assert_eq!(
+                    retired_under(review, lapses),
+                    Err(KernelError::Conflict),
+                    "the recheck sees the {review} hold that lapses at {lapses:?}"
+                );
+            }
             assert_eq!(
-                retired_under(review),
-                Err(KernelError::Conflict),
-                "the recheck sees the {review} hold"
+                retired_under(review, Some(NOW)),
+                Ok("retired".to_string()),
+                "a {review} hold that lapses at the sweep's time keeps nothing"
             );
         }
         for bytes_alone in ["source_hold", "backup"] {
             assert_eq!(
-                retired_under(bytes_alone),
+                retired_under(bytes_alone, None),
                 Ok("retired".to_string()),
                 "a {bytes_alone} pin keeps no message past its deadline"
             );
