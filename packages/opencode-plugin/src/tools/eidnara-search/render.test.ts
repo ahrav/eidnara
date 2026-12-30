@@ -279,9 +279,8 @@ describe("a stored text that is longer than its field", () => {
         return formatSearchResults(query, searchKernelMemoryRows({ rows, query, limit: 10 }) ?? []);
     }
 
-    /** The memory that the memory tool returns for the id that the words in `text` name. */
-    async function namedRead(kernel: FakeKernel, text: string) {
-        const id = /\(eidnara_memory get (\S+) reads /.exec(text)?.[1] ?? "";
+    /** The memory that the memory tool returns for `id`. */
+    async function readById(kernel: FakeKernel, id: string) {
         const answer = await executeEidnaraMemory({
             client: new KernelClient({
                 transport: new FakeKernelTransport(kernel),
@@ -298,6 +297,10 @@ describe("a stored text that is longer than its field", () => {
         const { memories } = JSON.parse(answer) as { memories: Record<string, unknown>[] };
         return memories[0];
     }
+
+    /** The memory that it returns for the id that the words in `text` name. */
+    const namedRead = (kernel: FakeKernel, text: string) =>
+        readById(kernel, /\(eidnara_memory get (\S+) reads /.exec(text)?.[1] ?? "");
 
     // Rejects a cut with no sign of it, and words that name another id.
     it("a cut memory names the read that returns all of it", async () => {
@@ -350,9 +353,11 @@ describe("a stored text that is longer than its field", () => {
         const named = endFor('"legacy memory"');
         for (const [id, end] of [
             ["legacy memory", named],
-            // The header folds these two to the literal above, and cuts the third.
+            // The header folds these two to the literal above, and cuts one of more than 240 characters.
             ["legacy  memory", MARKER],
             ["legacy memory\u0085", MARKER],
+            ["i".repeat(240), endFor(`"${"i".repeat(240)}"`)],
+            ["i".repeat(241), MARKER],
             ["i".repeat(2_000), MARKER],
             ["legacy\uFEFF", MARKER],
         ] as const) {
@@ -361,6 +366,18 @@ describe("a stored text that is longer than its field", () => {
             expect(field).toBe(`  ${kept(end)}`);
             if (end === named) expect(header).toContain(' id="legacy memory" ');
         }
+    });
+
+    // Rejects a spelling in the words that does not read as the id, and one whose quotation marks belong to it.
+    it("spells an id that is not plain as a JSON string, which get takes as it reads", async () => {
+        const kernel = new FakeKernel();
+        const id = "legacy memory";
+        kernel.seedDecision({ object_id: id, decision_kind: "PROJECT_RULES", summary: LONG });
+        const text = searched(kernel, "zebrafish");
+        const spelled = /\(eidnara_memory get (.+) reads more of it\)$/.exec(text)?.[1] ?? "";
+        const read = await readById(kernel, JSON.parse(spelled) as string);
+        expect(read).toMatchObject({ objectId: id, content: LONG });
+        expect(await readById(kernel, spelled)).toBeUndefined();
     });
 
     // Rejects a mark on the stored text of a rejected approach, which stands in for its strategy.
