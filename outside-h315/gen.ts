@@ -50,6 +50,9 @@ export const SCRIPTS = ["straße", "größe", "übung", "λόγος", "οδός"
 /** The build's omitted words, for the law on them. */
 export const STOP = ["an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in", "into", "is", "it", "no", "not", "of", "on", "or", "such", "that", "the", "their", "then", "there", "these", "they", "this", "to", "was", "will", "with"] as const;
 
+/** Settings of a whole run: `heavy` gives three texts in ten 20 to 80 kilobytes, so that a page meets its bound on bytes. */
+export const knobs = { heavy: false };
+
 export interface TextOpts {
     /** Words a question may ask for. */
     asked: readonly string[];
@@ -61,8 +64,9 @@ export interface TextOpts {
 
 /** One text: some filler, and each asked word with its own chance. */
 export function text(rng: Rng, opts: TextOpts, p: number): string {
-    const long = opts.long && rng.chance(0.06);
-    const n = long ? rng.int(300, 900) : rng.int(1, 9);
+    const heavy = knobs.heavy && rng.chance(0.3);
+    const long = !heavy && opts.long && rng.chance(0.06);
+    const n = heavy ? rng.int(3000, 12000) : long ? rng.int(300, 900) : rng.int(1, 9);
     const words: string[] = [];
     for (let i = 0; i < n; i++) words.push(rng.pick(FILLER));
     for (const w of opts.asked) if (rng.chance(p)) words.splice(rng.int(0, words.length), 0, w);

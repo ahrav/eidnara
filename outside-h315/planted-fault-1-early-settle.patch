@@ -1,0 +1,13 @@
+diff --git a/crates/portable-gateway/src/find.rs b/crates/portable-gateway/src/find.rs
+index eb463c294..21d8e0ba7 100644
+--- a/crates/portable-gateway/src/find.rs
++++ b/crates/portable-gateway/src/find.rs
+@@ -628,7 +628,7 @@ fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> b
+     kept.len() >= limit
+         && kept
+             .last()
+-            .is_some_and(|last| last.matched == terms && last.recency > unranked_from)
++            .is_some_and(|last| last.recency > unranked_from)
+ }
+ 
+ /// What the calls of a gateway met of its daemon. Each mark stays once it is set.

@@ -11,7 +11,7 @@ cd /data/tsw/checkout/outside-h315 || exit 1
 pids=()
 for ((i = 0; i < shards; i++)); do
     rm -f "$out/shard-$i.jsonl"
-    bun run.ts --root "$S/$name-$i" --payload "$S/plm" --digest "$(cat "$S/digest-m.txt")" --seed "$seed" --cases "$cases" --sizes "$sizes" --shard "$i/$shards" --out "$out/shard-$i.jsonl" "$@" > "$out/shard-$i.log" 2>&1 &
+    bun run.ts --root "$S/$name-$i" --payload "$S/${PLM:-plm}" --digest "$(cat "$S/${DIGM:-digest-m.txt}")" --seed "$seed" --cases "$cases" --sizes "$sizes" --shard "$i/$shards" --out "$out/shard-$i.jsonl" "$@" > "$out/shard-$i.log" 2>&1 &
     pids+=($!)
 done
 status=0

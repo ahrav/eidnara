@@ -1,0 +1,13 @@
+diff --git a/crates/portable-contract/src/rank.rs b/crates/portable-contract/src/rank.rs
+index aa5a808da..dae0302bd 100644
+--- a/crates/portable-contract/src/rank.rs
++++ b/crates/portable-contract/src/rank.rs
+@@ -173,7 +173,7 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
+         .collect();
+     matched.sort_by_key(|&position| {
+         let entry = &entries[position];
+-        (Reverse(entry.matched), Reverse(entry.recency), entry.id)
++        (Reverse(entry.matched), entry.recency, entry.id)
+     });
+     matched.truncate(limit);
+     matched

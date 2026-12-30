@@ -1,0 +1,26 @@
+diff --git a/packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts b/packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts
+index 615471387..b20883999 100644
+--- a/packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts
++++ b/packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts
+@@ -192,11 +192,20 @@ export interface SnapshotWords {
+     readonly whole: string;
+ }
+ 
++/** The words that the gateway's Find leaves out of a question's terms (`STOP_WORDS` of `crates/portable-gateway/src/find.rs`), left out here by the same rule: only beside another word. */
++const OMITTED_WORDS: ReadonlySet<string> = new Set([
++    "an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in", "into", "is", "it", "no",
++    "not", "of", "on", "or", "such", "that", "the", "their", "then", "there", "these", "they",
++    "this", "to", "was", "will", "with",
++]);
++
+ /** Prepare one word list for every page and the final rank; count distinct terms before the cap. */
+ export function prepareSnapshotWords(query: string): SnapshotWords {
+-    const all = [
++    const every = [
+         ...new Set(splitQueryOperands(query.toLowerCase()).filter((term) => term.length >= 2)),
+     ];
++    const kept = every.filter((term) => !OMITTED_WORDS.has(term));
++    const all = kept.length > 0 ? kept : every;
+     return { terms: all.slice(0, MAX_QUERY_ATOMS), total: all.length, whole: query.trim() };
+ }
+ 

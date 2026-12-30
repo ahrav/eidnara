@@ -3,7 +3,7 @@
 //                   [--sizes 5,12,40] [--shard i/n] [--out FILE] [--repro law:road:size:seed] [--fault NAME]
 import { appendFileSync } from "node:fs";
 import { type Case, Ctx, type Law, type Road, ROADS } from "./frame";
-import { Rng } from "./gen";
+import { knobs, Rng } from "./gen";
 import { type Host, seedCount, startHost, stopHost } from "./host";
 import { LAWS_A } from "./laws1";
 import { LAWS_B } from "./laws2";
@@ -94,6 +94,7 @@ async function main(): Promise<void> {
     const sizes = (args.get("sizes") ?? "5,8,12,20,40,80").split(",").map(Number);
     const [shard, shards] = (args.get("shard") ?? "0/1").split("/").map(Number) as [number, number];
     const master = Number(args.get("seed") ?? 1);
+    knobs.heavy = args.has("heavy");
     const cases = Number(args.get("cases") ?? laws.length * roads.length);
     // A daemon's statements slow down as its store gains workspaces, so a run takes a new data root every `renew` cases.
     const renew = Number(args.get("renew") ?? 15);

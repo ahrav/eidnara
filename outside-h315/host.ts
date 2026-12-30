@@ -58,8 +58,17 @@ export function seedCount(): number {
 /** One seeding statement; sent again while the store is still starting. */
 export function seed(host: Host, ws: Ws, write: unknown, who?: { author: string; own?: boolean }): Written {
     const statement = JSON.stringify({ ...wsFields(ws), write, ...(who ? { author: who.author, ...(who.own ? { own: true } : {}) } : {}) });
+    // One argument holds at most 128 KiB, so a long statement goes in parts, which the launcher joins as given.
+    const parts: string[] = [];
+    for (let at = 0; at < statement.length; ) {
+        let end = Math.min(statement.length, at + 30000);
+        // A cut between the two halves of one character would spoil both parts.
+        if (end < statement.length && (statement.charCodeAt(end - 1) & 0xfc00) === 0xd800) end--;
+        parts.push("--seed", statement.slice(at, end));
+        at = end;
+    }
     for (let attempt = 0; attempt < 200; attempt++) {
-        const run = spawnSync(host.bin, ["gateway", "--seed", statement], { env: host.env, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+        const run = spawnSync(host.bin, ["gateway", ...parts], { env: host.env, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
         seeds++;
         if (run.status === 0) return JSON.parse(run.stdout) as Written;
         if (!/store_starting|store_busy|daemon_busy|daemon_unreachable/.test(run.stderr)) throw new Error(`seed failed (${run.status}): ${run.stderr.trim()} for ${statement.slice(0, 300)}`);
