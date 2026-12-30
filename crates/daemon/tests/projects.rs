@@ -438,6 +438,10 @@ async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
     drop(memory);
 
     assert!(listed(&daemon).await.is_some());
+    // The Memory Store alone is not open.
+    assert!(daemon.handler().take_memory_store_for_test().is_some());
+    assert!(daemon.handler().kernel_store_for_test().is_some());
+    assert_eq!(listed(&daemon).await, None);
     daemon.handler().shutdown().await.unwrap();
     assert_eq!(listed(&daemon).await, None);
 }
@@ -546,6 +550,58 @@ async fn a_read_that_fails_gives_no_list_and_a_line_in_the_log() {
     assert_eq!(listed(&daemon).await, None);
     // The end of the process is the end of this store: its schema is another one now.
     std::mem::forget(daemon);
+}
+
+/// The path counts as standing where it resolves to itself and a directory stands there, whatever stood at the bind.
+///
+/// Rejects a look at the last name alone and one that follows a link, by which a project would stand where a session
+/// reaches another one, and a comparison that passes over a slash at the end, which is of another digest.
+#[tokio::test]
+async fn a_directory_counts_where_the_stored_path_itself_names_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let daemon = KernelDaemon::start().await;
+    let base = home(&daemon);
+    let paths = ["linked", "shut/app", "late", "slashed/"].map(|name| base.join(name));
+    let [linked, shut, late, slashed] = &paths;
+    for root in [linked, shut] {
+        std::fs::create_dir_all(root).unwrap();
+    }
+    for (at, root) in paths.iter().enumerate() {
+        let session = format!("made-up-{at}");
+        open(&daemon, root, &session, "pi", None).await;
+        pass(&daemon, &session).await;
+        commit(
+            &daemon,
+            root,
+            &session,
+            &session,
+            memories(&session, at + 1),
+        )
+        .await;
+        wait(&daemon, &session, 1).await;
+    }
+    let mode = |mode| std::fs::set_permissions(base.join("shut"), PermissionsExt::from_mode(mode));
+    std::fs::remove_dir(linked).unwrap();
+    std::os::unix::fs::symlink(base.join("late"), linked).unwrap();
+    std::fs::create_dir(late).unwrap();
+    std::fs::create_dir(base.join("slashed")).unwrap();
+    mode(0o000).unwrap();
+    // Root searches a directory whatever its mode says.
+    let is_shut = std::fs::metadata(shut).is_err();
+    let list = listed(&daemon).await;
+    mode(0o700).unwrap();
+    let object = |root: &Path, stands: bool, memories: usize| {
+        let directory = if stands { "present" } else { "absent" };
+        at_path(root, directory, memories, json!({"pi": 1}))
+    };
+    let expected = vec![
+        object(linked, false, 1),
+        object(shut, !is_shut, 2),
+        object(late, true, 3),
+        object(slashed, false, 4),
+    ];
+    assert_eq!(list, Some((in_digest_order(expected), 0)));
+    daemon.shutdown().await;
 }
 
 /// What waits under a root whose directory is gone is given to no session that is opened elsewhere on the machine. The

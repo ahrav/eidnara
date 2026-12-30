@@ -1051,6 +1051,7 @@ async fn v57_projects_ask_nothing_of_a_handler_without_a_list_or_for_a_peer_with
     assert_eq!(stubs[0].project_read_count(), 1);
     let (one, told) = (Duration::from_secs(1), stubs[0].project_deadline().unwrap());
     assert!(ahead + one <= told && told <= std::time::Instant::now() + one);
+    assert_eq!(host_runtime::HostTiming::default().projects_bound, one);
     // The bind count rises with a route, so its zeros above say something.
     let route = client
         .route_open("context", "/made-up", "opencode", "s")
@@ -1118,5 +1119,76 @@ async fn v57_projects_are_unavailable_where_a_handler_that_is_no_composite_panic
         let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
         assert_eq!(answer["state"], "unavailable");
     }
+    host.shutdown().await.expect("graceful shutdown");
+}
+
+/// V57: the one second bounds the read and not the way of its answer. A list that was given ahead of the bound waits for
+/// its bytes of the egress budget past it, and is one `available` answer still.
+#[tokio::test]
+async fn v57_a_list_given_in_time_is_available_however_long_its_bytes_wait() {
+    let bound = Duration::from_millis(50);
+    let answer = StubProjects::List(ProjectList {
+        projects: vec![stored(0, 10)],
+        more: 0,
+    });
+    let inner = TestHandler::new();
+    let handler = Direct {
+        inner: inner.clone(),
+        answer,
+    };
+    let host = CompositeTestHost::start(handler, |config| {
+        config.timing.projects_bound = bound;
+        config.timing.frame_deadline = Duration::from_secs(20);
+    })
+    .await;
+    let mut holder = host.client().await;
+    let mut client = host.client().await;
+    // One handler reserves the whole egress budget and waits.
+    let (channel, epoch) = holder
+        .route_open(LINKED_MODULE_ID, "/made-up", "opencode", "holder")
+        .await
+        .expect("route");
+    let held = holder.next_corr();
+    let reserve =
+        serde_json::json!({"mode": "reserve_then_await_completion", "bytes": 64 * 1024 * 1024});
+    let reserve = support::mode_body(reserve);
+    holder
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            held,
+            &reserve,
+        )
+        .await
+        .expect("send");
+    let landed = async {
+        while inner.output_reservation_count() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let landed = tokio::time::timeout(Duration::from_secs(30), landed).await;
+    landed.expect("the reservation lands");
+
+    let corr = client.next_corr();
+    client
+        .send_frame(TY_REQUEST, FLAGS_INTERACTIVE, 0, 0, corr, PROJECTS)
+        .await
+        .expect("send");
+    let early = client.frame_within(bound * 6).await;
+    assert!(
+        matches!(&early, Err(error) if error.starts_with("timed out")),
+        "the answer waits for its bytes: {early:?}"
+    );
+    inner.release_completion();
+    let frame = client.frame_within(Duration::from_secs(30)).await;
+    let frame = frame.expect("the answer");
+    assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr));
+    let answer = frame.json();
+    assert_eq!(answer["state"], "available", "{answer}");
+    assert_eq!(answer["projects"][0]["digest"], "0".repeat(64));
+    // One answer: the next frame is of the next request.
+    projects_answer(&mut client).await;
     host.shutdown().await.expect("graceful shutdown");
 }

@@ -694,10 +694,11 @@ What a fresh install does:
   window, the words stay in that session's stored history, until the session is deleted in OpenCode, and on Pi until
   you delete the session and run `/eidnara-forget`, or the store is removed.
 
-  `eidnara projects` lists every project of your data root from a shell, with its stored memories and what waits in it,
-  and opens no session. The store names a project by a digest of its root's path, and the command prints the path where
-  the store keeps one. A project that you moved keeps its memories under the old path, and the list shows them there. The
-  count is of the memories stored, also those that you rejected.
+  From a shell, `eidnara projects` shows up to 256 projects of your data root, with their stored memory counts and what
+  waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
+  root's path, and the command prints the path where the store keeps one. Moving a project leaves its memories under the
+  old project's digest, and the command shows the old path if the store still keeps it. The count is of the memories
+  stored, also those that you rejected.
 
   Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture

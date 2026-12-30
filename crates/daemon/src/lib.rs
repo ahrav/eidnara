@@ -16340,6 +16340,12 @@ impl HandlerCore {
         self.store()
     }
 
+    /// Takes the Memory Store from the daemon, whose Kernel stays ready.
+    #[cfg(feature = "test-support")]
+    pub fn take_memory_store_for_test(&self) -> Option<Arc<MemoryStore>> {
+        self.store.lock().expect("store slot mutex").take()
+    }
+
     /// What auto-search did on the newest native-serving pass of any session,
     /// or `None` when no such pass has run or auto-search was inactive for it.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
