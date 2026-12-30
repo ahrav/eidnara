@@ -1051,12 +1051,12 @@ fn listed(page: &str) -> Vec<String> {
 }
 
 /// Where a file turns memory off, the project's or the user's, or an emptied one of the project's does, a read that
-/// carries `user_list` as `true` is answered
-/// byte for byte as on a route whose memory is on, whatever harness opened the route, and by the store's state where the
-/// store is not open. Every other read, in the forms of the memory tool and of the search tool too, gets the empty page
-/// there. A value that is no boolean is refused on both routes, and with memory on the member changes nothing. The room of
-/// a block is told by the files as they are now. Rejects a daemon that serves every read there, one that takes `false` for
-/// the word, and one that serves the rows of another project.
+/// carries `user_list` as `true` is answered byte for byte as on a route whose memory is on, whatever harness opened the
+/// route, and by the store's state where the store is not open. Every other read, in the forms of the memory tool and of
+/// the search tool too, gets the empty page there. A value that is no boolean is refused on both routes, a read under
+/// another project's root too, and with memory on the member changes nothing. The room of a block is told by the files as
+/// they are now. Rejects a daemon that serves every read there, one that takes `false` for the word, and one that serves
+/// the rows of another project.
 #[tokio::test]
 async fn the_users_list_alone_is_read_where_memory_is_off() {
     for (harness, project) in [
@@ -1096,6 +1096,13 @@ async fn the_users_list_alone_is_read_where_memory_is_off() {
                 assert_eq!(answer, EMPTY_PAGE, "{case}: {unasked}");
             }
             assert_eq!(records.bytes(OTHER, &asked).await, on, "{case}: {form}");
+        }
+        let mut misplaced = records.read(json!({"user_list": true}));
+        misplaced["project_root"] = json!(elsewhere);
+        let mismatch = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+        for route in [MAIN, OTHER] {
+            let answer = records.ask(route, misplaced.clone()).await;
+            assert_eq!(answer, mismatch, "{case}");
         }
         let ranked = records.read(json!({"gated": true}));
         let empty = EMPTY_PAGE.replace(r#""gated":false"#, r#""gated":true"#);
