@@ -129,7 +129,7 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         try {
             for (const mode of ["print", "json"])
                 expect(await start({ hasUI: false, mode })).toEqual([]);
-            const printed = outputs.flatMap(({ mock }) => mock.calls.map(([text]) => String(text)));
+            const printed = outputs.flatMap(({ mock }) => mock.calls.map((args) => args.join(" ")));
             expect(printed.filter((text) => text.includes(UNREAD))).toEqual([]);
         } finally {
             for (const output of outputs) output.mockRestore();
@@ -150,9 +150,9 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         const reloaded = await import("./index?reload" as string);
         const second = await runtimeIn(checkout, reloaded.default);
         expect(onList(await second.start())).toEqual([]);
-        // The second runtime has the handler: it is the process's mark that keeps it quiet.
+        // The second runtime has the handler: it is the process's mark that keeps it quiet. RPC has an interface too.
         __test.resetUnreadListNotice();
-        expect(onList(await second.start())).toEqual([notice]);
+        expect(onList(await second.start({ mode: "rpc" }))).toEqual([notice]);
     });
 
     // Rejects a notice or a line made from every warning of the loader, a notice of no list, and one that goes by what the
@@ -218,6 +218,11 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         const unopened = unreadList("eidnara.jsonc", "the file does not read as a JSON object");
         expect((await (await runtimeIn(checkout)).status(checkout)).member).toBe(unopened);
         rmSync(userFile, { recursive: true });
+        // Of a directory that is not UTF-8 no file is looked for.
+        const settings = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = `${settings}\uFFFD`;
+        expect((await (await runtimeIn(checkout)).status(checkout)).member).toBe(unopened);
+        process.env.XDG_CONFIG_HOME = settings;
         writeFileSync(beside, JSON.stringify(unread));
         expect((await (await runtimeIn(checkout)).status(checkout)).member).toBe(
             unreadList("eidnara.json", NO_ARRAY),
