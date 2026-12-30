@@ -1682,6 +1682,15 @@ describe("list --all", () => {
         );
     });
 
+    test("reads no memory twice that contests a listed rule and is not listed itself", async () => {
+        const h = harness();
+        contested(h);
+        const all = await h.list("list --all sheets");
+        expect(contests(all)).toEqual([rules(170, 101), []]);
+        expect(ids(all)).toHaveLength(70);
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.chain"]);
+    });
+
     test("calls no rule contested by a memory that is marked, whichever call read its mark", async () => {
         const h = harness();
         contested(h);
@@ -1767,7 +1776,7 @@ describe("the footer", () => {
         expect(await h.list("list releases")).not.toContain(LATER);
     });
 
-    test("explains the newest version of an earlier id as it explains a listed row, and says where its mark was not read", async () => {
+    test("explains a later message's word on the newest version of an earlier id, and says where its mark was not read", async () => {
         const unread = "Which of these are marked stale could not be read.";
         for (const args of [`list ${id(1)}`, `list --all ${id(1)}`]) {
             const h = harness();

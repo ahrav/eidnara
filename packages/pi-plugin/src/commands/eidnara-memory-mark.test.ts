@@ -1035,8 +1035,8 @@ describe("Pi /eidnara-memory-mark", () => {
     });
 
     /** The answers of Pi and of OpenCode over `count` rules, of which each 42nd is of amber. */
-    function inBothHarnesses(count: number) {
-        const h = harness();
+    function inBothHarnesses(count: number, autoInject?: boolean) {
+        const h = harness({ autoInject });
         for (let n = 1; n <= count; n += 1)
             h.kernel.seedDecision({
                 object_id: `mem_${n}`,
@@ -1052,6 +1052,7 @@ describe("Pi /eidnara-memory-mark", () => {
             researcherOffText: "",
             kernelClient,
             namedProjectRoot: async () => PROJECT,
+            autoInject,
         });
         const inOpenCode = (args: string) => {
             const command = { command: "eidnara-memory-mark", sessionID: "ses-1", arguments: args };
@@ -1099,6 +1100,21 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(idsOf(missing)).toEqual([]);
             expect(missing).not.toContain("Next page");
         }
+    });
+
+    it("says in both harnesses whether a session begins with the block", async () => {
+        const block = async (autoInject?: boolean) => {
+            const said = inBothHarnesses(1, autoInject).map(async ({ answer }) =>
+                (await answer("list")).split("\n").find((line) => line.startsWith('"block": ')),
+            );
+            return Promise.all(said);
+        };
+        const on =
+            '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
+        const off =
+            '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.';
+        expect(await block()).toEqual([on, on]);
+        expect(await block(false)).toEqual([off, off]);
     });
 
     it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {

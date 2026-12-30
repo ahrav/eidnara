@@ -125,7 +125,11 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         const next = /^\/eidnara-memory-mark list (0\d+)$/m.exec(first)?.[1] ?? "";
         expect(next, first).toBe("02");
         // README says it of this version alone. A later one can take a bare number behind `--`, and then its sentence goes.
-        const version = Bun.spawnSync(["opencode", "--version"]).stdout.toString().trim();
+        const version = Bun.spawnSync(["opencode", "--version"], {
+            env: openCodeChildEnv(h.env, { fixtureKey: true }),
+        })
+            .stdout.toString()
+            .trim();
         for (const words of version === "1.19.6" ? [["2"], ["--all", number]] : [])
             expect(await list(...words)).not.toContain("Eidnara Memory");
         const second = await list(next);
