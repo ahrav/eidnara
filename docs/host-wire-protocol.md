@@ -3346,8 +3346,7 @@ and writes no fact records
 the fact it duplicates as the contesting fact, so an observation the store
 already holds, such as a note the agent wrote in the same turn, contests what
 the message contradicts. A contest recorded through live work in progress
-names that fact's id, so the rule below shows it no longer than until the work in progress is ended,
-contested, or settled, each of which supersedes the fact. The contests of a commit are recorded after its other writes, and a target that the commit replaced, retired, settled, or recorded a repeat on is passed over. A contest recorded through a duplicated fact that the commit retires as
+names that fact's id, so the rule below shows it no longer than until a commit supersedes the work in progress: one that ends it, or one that contests it, settles it or records a repeat on it and that the contested fact does not follow (below). The contests of a commit are recorded after its other writes, and a target that the commit replaced, retired, settled, or recorded a repeat on is passed over. A contest recorded through a duplicated fact that the commit retires as
 a restated memory is dropped, and its target keeps its row. A governing stale
 or disputed mark on the observation's final row in the write transaction also
 prevents the contest. The target keeps its row and any existing contest; an
