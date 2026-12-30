@@ -1260,9 +1260,11 @@ session file holds the summaries.
 
 To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
 --operator <id>`. Its people are then served as with memory off, what they type is not read into memory later, and
-`eidnara-host workspace restore` with the same arguments brings back what stood. `memory.enabled` in the daemon's user
-file is no archive of one workspace: it turns memory off for every workspace of the data root. An id under which nothing
-is stored is archived as well, so read the workspace first with `eidnara-host workspace show`.
+`eidnara-host workspace restore` with the same arguments brings back what stood. A message that was typed under an archive
+and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
+be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
+workspace of the data root. An id under which nothing is stored is archived as well, so read the workspace first with
+`eidnara-host workspace show`.
 
 A project's own file is no archive either: what is typed while it says no can still be read into memory once it says
 yes again.
