@@ -1622,7 +1622,7 @@ configuration, and in a notice of OpenCode's terminal at its start, which lists 
 daemon keeps that project's memory off unless the value is `true`. The
 pinned build of the contract's release 1 follows `memory.enabled` alone and gives no such line.
 
-A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
+A no in the file at the root of a checkout, `false` for `memory.enabled`, `memory.auto_capture` or `memory_reviewer.enabled` in its
 `.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own
 directory says. The next `.git` on the way up ends it: a submodule or a clone inside the checkout goes by its own root.
 A `true` there turns nothing on below that another file turned off.

@@ -435,7 +435,8 @@ pub struct SessionKeys {
 
 impl DaemonConfig {
     /// Whether this configuration asks a model of a provider for which a session of `harness` has other credentials than
-    /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on.
+    /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on. A
+    /// project's no to the review takes none of the reviewer's out of this count ([`MemoryReviewerConfig::by_user`]).
     /// A session that claims no credential for a provider does not count as having another one. Neither does one with the
     /// first credential that a session of its harness showed where the daemon has none: the host tells every session with
     /// another one that it differs. While the chain names no model, captured text waits for the one that the user names
@@ -2845,7 +2846,7 @@ pub(crate) fn merge_tiers_with_warnings(
         for key in ConfigKey::ALL {
             apply_key(&mut cfg, user, "user", *key, &mut warnings);
         }
-        cfg.memory_reviewer.by_user = cfg.memory_reviewer.enabled;
+        cfg.memory_reviewer.by_user = cfg.memory_reviewer.enabled && !turns_summarizer_off(user);
     }
 
     if let Some(project) = project {
@@ -2883,7 +2884,6 @@ pub(crate) fn merge_tiers_with_warnings(
     if user.is_some_and(turns_summarizer_off) {
         cfg.statement_reading.enabled = false;
         cfg.memory_reviewer.enabled = false;
-        cfg.memory_reviewer.by_user = false;
     }
     // A review starts from the message blocks a memory cites and from later source text that overlaps it, so the switch carries the two consents that produce those rows.
     if cfg.memory_reviewer.enabled {
@@ -5094,6 +5094,9 @@ mod tests {
                 assert_eq!(cfg.asks_under_other_keys("pi", &elsewhere), counts);
             }
         }
+        let mut disabled = named.clone();
+        disabled["history_summarizer"] = serde_json::json!({ "disable": true });
+        assert!(!merge_tiers(Some(&disabled), None).memory_reviewer.by_user);
         for user in [None, Some(&no)] {
             let (cfg, warnings) = merge_tiers_with_warnings(user, Some(&yes));
             assert_eq!(cfg.memory_reviewer, MemoryReviewerConfig::default());
@@ -9324,6 +9327,7 @@ mod memory_switch {
             let told = (at_the_root == Some("{")).then_some(ROOT_UNREAD);
             assert_eq!(warnings, Vec::from_iter(told), "{case}");
             assert_eq!(config.memory_reviewer_model().is_some(), is_on, "{case}");
+            assert_eq!(config.memory_reviewer.by_user, user != "{}", "{case}");
             let kept = [
                 config.source_capture_enabled,
                 config.contradiction_candidates_enabled,
