@@ -25,7 +25,8 @@ line (`S=`); set it to a directory of your own.
   `l-pair.sh` (A's lifecycle commands at B's running daemon), `s-pair.sh` and `s2-pair.sh` with `probe.ts` (a data root
   from A to B and back, read by Find and Read; erase and delete), `u-pair.sh` with `h302-u-pi.ts` (an update and the way
   back through Pi), `d-pair.sh` (one named seeding statement sent by A and again by B), `f-pair.sh` with `h302-f-pi.ts` (a
-  session of 16 turns folded by B's fixture and applied by A's Pi plugin). The three `*-sum.sh` print one line a pair.
+  session of 16 turns folded by B's fixture and applied by A's Pi plugin), `cf-pair.sh` with `h302-cf-oc.ts` (the typed sentence
+  and the folded session through OpenCode). The three `*-sum.sh` print one line a pair.
 - The TypeScript files of joints P, P2 and U run from `packages/e2e-tests` of the tree of the release whose plugin they
   drive, with Bun 1.3.14 and Node 24 first on `PATH`, after `bun install --frozen-lockfile --ignore-scripts`,
   `bun run build` and a release build of `shm-native` copied to `packages/shm-native/shm_native.node`.

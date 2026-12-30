@@ -20,6 +20,7 @@ Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 202
 | P2 | Pi, the unrefused pairs: create, get, revise, search, archive, search, note write, note read | 27 |
 | C | A's Pi plugin at the direct-host fixture of B (the daemon's test fixture with its deterministic model, started by A's own `HermeticHostStack` as `typed-capture-pi.test.ts` starts it): a typed sentence and a second turn, then the rows of `memory_capture_jobs` in B's store | 81 |
 | F | the unrefused pairs, and the plugins of `r3` and of the tip with the check of the word switched off against all nine: a Pi session of 16 turns at a window of 20,000 tokens, folded by B's fixture with its deterministic summarizer; behind each turn the count of messages, the first message's size and which turns' marks the request still holds | 45 |
+| C and F in OpenCode, and C in Pi with the check off | the same two probes through the OpenCode plugin for the 27 unrefused pairs, and in both harnesses for the plugins of `r3` and of the tip with the check of the word off against all nine fixtures | 45 and 18 |
 | L | A's `status`, `start`, `restart`, `stop` at a data root where B's daemon runs | 81 |
 | S | A writes a root by its seeding mode (a memory, a correction, a retirement, and where A takes them a memory with an author and one kept for one principal); B starts on it, reads, writes a memory, a correction and an own memory; A starts again and reads; each read as `p-1` and `p-2`, under `[1]` and `[1,2]` | 81 walks, 1,296 bound gateways |
 | S2 | A writes three memories in two workspaces; B erases one record and deletes one workspace's memory with its own commands; A starts again, reads, sends its first statement again; the data root's files are searched for the erased words | 81 |
@@ -36,7 +37,9 @@ Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 202
 | P, both harnesses (81) | 27 | 54 | 0 | 0 | 0 |
 | P2 (27) | 27 | 0 | 0 | 0 | 0 |
 | C, the capture queue (81) | 27 | 54 | 0 | 0 | 0 |
-| F, a folded session (45) | 45 | 0 | 0 | 0 | 0 |
+| F, a folded session, Pi (45) | 45 | 0 | 0 | 0 | 0 |
+| C and F in OpenCode, shipped plugins (27) | 27 | 0 | 0 | 0 | 0 |
+| C with the check off, both harnesses (18 pairs) | 14 | 0 | 0 | 4 (no row of the user) | 0 |
 | L, `status` and `start` (81) | 27 | 0 | 54 | 0 | 0 |
 | S (81) | 53 | 0 | 0 | 28 | 0 |
 | S2 (81) | 81 | 0 | 0 | 0 | 0 |
@@ -60,7 +63,7 @@ r8:     R+  R+  R+  R+  R+  R+  R+  =   W
 tip:    R+  R+  R+  R+  R+  R+  R+  W   =
 ```
 
-27 `W` with the diagonal, 34 `R+`, 20 `R-`. Joint L has the same 54 cells refused (`incompatible_daemon`, `align_versions`), and `restart` and `stop` take effect in all 81. Joint C has the same matrix: in the 27 `W` cells the typed sentence and the answer stand in the fixture's capture queue behind the first turn (4 rows behind two turns, the same 16 columns), also from the two plugins that predate the wire word at every later fixture; in the 54 refused cells the queue holds no row. Joint F: the trace of the 16 turns is the daemon's alone, one trace at `r1`'s fixture and one at every later fixture, and each of the 45 runs equals the trace of that fixture's own build; no plugin of another age applies a fold differently.
+27 `W` with the diagonal, 34 `R+`, 20 `R-`. Joint L has the same 54 cells refused (`incompatible_daemon`, `align_versions`), and `restart` and `stop` take effect in all 81. Joint C has the same matrix: in the 27 `W` cells the typed sentence and the answer stand in the fixture's capture queue behind the first turn (4 rows behind two turns, the same 16 columns), also from the two plugins that predate the wire word at every later fixture; in the 54 refused cells the queue holds no row. Joint F: the trace of the 16 turns is the daemon's alone, one trace at `r1`'s fixture and one at every later fixture, and each of the 45 runs equals the trace of that fixture's own build; no plugin of another age applies a fold differently. In OpenCode the turn at which a fold lands varies between two runs of one pair, and every session at a fixture from `r2` on ends in one state (3 messages, the same history, 5 of the 16 marks); at `r1`'s fixture five of seven OpenCode runs were not folded at all (31 messages, all 16 marks kept), the one run of its own plugin among them, and two ended folded (3 messages, 5 marks). With the check of the word off, the plugins of `r3` and of the tip leave the fixture's own rows at the seven fixtures from `r3` on and no row of the user at the fixtures of `r1` and `r2`, in Pi and in OpenCode, twice each: the one loss that the word keeps out (`OUTSIDE-explore-refusal-knows-no-direction.md`).
 
 **Joint G, version 2 sets: the suite of the row against the build of the column**, as passed / failed / not served. The version 1 sets have no failed case in any of the 81 cells (31 passed and 6 not served for `r1`'s 37 on every build; 33 and 7 for `r2`'s 40, 35 and 7 for the 42 of `r3` to `r8`, 40 and 9 for the tip's 49, on every build from `r2` on; on `r1` two or three of the later cases more read not served, for the source `host_records` that `r1` does not list).
 
