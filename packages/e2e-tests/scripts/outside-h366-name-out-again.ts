@@ -32,7 +32,9 @@ async function main(): Promise<void> {
     const product = await startBedrockProduct();
     const { live } = product.peers;
     live.says = (caller, { lastUser }) =>
-        caller === "memory_capture" ? captureAnswer(lastUser, scriptedCaptures([R0, P1])) : undefined;
+        caller === "memory_capture"
+            ? captureAnswer(lastUser, scriptedCaptures([R0, P1]))
+            : undefined;
     const hostRoot = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "h366n-"))));
     const dataDir = join(hostRoot, "data");
     mkdirSync(dataDir);
@@ -45,7 +47,13 @@ async function main(): Promise<void> {
         const env: PiIsolatedEnv = { ...createPiIsolatedEnv(), workdir: project };
         noteFixtureRoot(env.baseDir);
         writeFileSync(join(env.agentDir, "extensions", "reloader.ts"), RELOADER);
-        return { env, talk: piTalk(product.peers, env, host, { ...command, ...(principal ? { principal } : {}) }) };
+        return {
+            env,
+            talk: piTalk(product.peers, env, host, {
+                ...command,
+                ...(principal ? { principal } : {}),
+            }),
+        };
     };
     const she = person();
     const file = join(she.env.configDir, "eidnara", "eidnara.jsonc");
@@ -69,16 +77,24 @@ async function main(): Promise<void> {
         const id = await she.talk.open();
         out(`session ${id}, project ${project}`);
         verbatim("typed R0: what Pi told her", await typed(she.talk, R0.typed));
-        verbatim("wait on the store for vark18", await awaitMark(host, as("probe-none"), as(id), "vark18", 120_000));
+        verbatim(
+            "wait on the store for vark18",
+            await awaitMark(host, as("probe-none"), as(id), "vark18", 120_000),
+        );
         verbatim("/eidnara-status", await shown(she.talk, "/eidnara-status"));
         verbatim("the store", await store(host, project, "pi", NAMES));
 
-        section("2: she sets the name alice, reloads inside the session, and types the preference P1");
+        section(
+            "2: she sets the name alice, reloads inside the session, and types the preference P1",
+        );
         name("alice");
         verbatim("/test-reload", await shown(she.talk, "/test-reload", 3_000, 15_000));
         verbatim("/eidnara-status", await shown(she.talk, "/eidnara-status"));
         verbatim("typed P1: what Pi told her", await typed(she.talk, P1.typed));
-        verbatim("wait on the store for nilm47, read as alice", await awaitMark(host, as("probe-alice", "alice"), as(id, "alice"), "nilm47", 30_000));
+        verbatim(
+            "wait on the store for nilm47, read as alice",
+            await awaitMark(host, as("probe-alice", "alice"), as(id, "alice"), "nilm47", 30_000),
+        );
         verbatim("the session's queue, read as no name", JSON.stringify(await queue(host, as(id))));
         verbatim("/eidnara-status, behind P1", await shown(she.talk, "/eidnara-status"));
         verbatim("the store", await store(host, project, "pi", NAMES));
@@ -87,27 +103,49 @@ async function main(): Promise<void> {
         name();
         verbatim("/test-reload", await shown(she.talk, "/test-reload", 3_000, 15_000));
         verbatim("/eidnara-status", await shown(she.talk, "/eidnara-status"));
-        verbatim("before she types: wait on the store for nilm47, read as no name", await awaitMark(host, as("probe-none"), as(id), "nilm47", 15_000));
+        verbatim(
+            "before she types: wait on the store for nilm47, read as no name",
+            await awaitMark(host, as("probe-none"), as(id), "nilm47", 15_000),
+        );
         const question = "What is left to do here? (3, the name out again)";
         verbatim("a question: what Pi told her", await typed(she.talk, question));
-        verbatim("wait on the store for nilm47, read as no name", await awaitMark(host, as("probe-none"), as(id), "nilm47", 120_000));
-        verbatim("the session's queue, read as alice", JSON.stringify(await queue(host, as(id, "alice"))));
+        verbatim(
+            "wait on the store for nilm47, read as no name",
+            await awaitMark(host, as("probe-none"), as(id), "nilm47", 120_000),
+        );
+        verbatim(
+            "the session's queue, read as alice",
+            JSON.stringify(await queue(host, as(id, "alice"))),
+        );
         verbatim("/eidnara-status, behind the question", await shown(she.talk, "/eidnara-status"));
         verbatim("the store", await store(host, project, "pi", NAMES));
         verbatim("the block of her own next request", block(she.talk, question));
 
-        section("4: another person, bex, and a person under no name, each in a new session of the project");
+        section(
+            "4: another person, bex, and a person under no name, each in a new session of the project",
+        );
         for (const principal of ["bex", undefined]) {
             const other = person(principal);
             others.push(other);
             await other.talk.open();
             const asked = `What is left to do here? (4, ${principal ?? "no name"})`;
-            verbatim(`${principal ?? "no name"} asks: what Pi told them`, await typed(other.talk, asked));
-            verbatim(`the block of the request of ${principal ?? "no name"}`, block(other.talk, asked));
+            verbatim(
+                `${principal ?? "no name"} asks: what Pi told them`,
+                await typed(other.talk, asked),
+            );
+            verbatim(
+                `the block of the request of ${principal ?? "no name"}`,
+                block(other.talk, asked),
+            );
         }
         const lines = host.hostLog().split("\n");
-        const told = lines.filter((line) => /memory capture|refus/i.test(line) && !line.includes("eidnara-pass-timing"));
-        verbatim("the host's log, its lines on capture or a refusal", [...new Set(told)].slice(-30).join("\n") || "(no such line)");
+        const told = lines.filter(
+            (line) => /memory capture|refus/i.test(line) && !line.includes("eidnara-pass-timing"),
+        );
+        verbatim(
+            "the host's log, its lines on capture or a refusal",
+            [...new Set(told)].slice(-30).join("\n") || "(no such line)",
+        );
         section("done");
     } catch (error) {
         out(`\nERROR: ${String(error instanceof Error ? error.stack : error).slice(0, 6_000)}\n`);

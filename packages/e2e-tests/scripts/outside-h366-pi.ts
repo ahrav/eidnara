@@ -13,7 +13,12 @@ export const RELOADER = `export default (pi) =>
 `;
 
 /** Everything that Pi sends for `line` but the model's stream, until nothing has come for `quietMs`. */
-export async function shown(talk: PiTalk, line: string, quietMs = 2_000, firstMs = 20_000): Promise<string> {
+export async function shown(
+    talk: PiTalk,
+    line: string,
+    quietMs = 2_000,
+    firstMs = 20_000,
+): Promise<string> {
     const got: string[] = [];
     let last = 0;
     const stop = talk.client().onEvent((event) => {
@@ -22,12 +27,16 @@ export async function shown(talk: PiTalk, line: string, quietMs = 2_000, firstMs
             const method = String(event.method);
             if (method === "setWidget" || method === "setTitle") return;
             if (method === "setStatus") {
-                got.push(`[setStatus] ${JSON.stringify({ ...event, id: undefined, type: undefined })}`);
+                got.push(
+                    `[setStatus] ${JSON.stringify({ ...event, id: undefined, type: undefined })}`,
+                );
                 return;
             }
             got.push(`[${method}] ${String(event.message ?? event.title ?? "")}`);
         } else if (kind === "message_end") {
-            const message = event.message as { role?: string; customType?: string; content?: unknown } | undefined;
+            const message = event.message as
+                | { role?: string; customType?: string; content?: unknown }
+                | undefined;
             if (message?.role === "assistant" || message?.role === "user") return;
             got.push(
                 `[entry ${String(message?.role)} ${String(message?.customType ?? "")}] ${JSON.stringify(message?.content).slice(0, 4_000)}`,

@@ -19,7 +19,12 @@ export const verbatim = (label: string, text: string): void =>
     out(`**${label}**\n\n~~~text\n${text}\n~~~\n`);
 
 interface WireRow {
-    object?: { domain_id?: unknown; object_id?: string; source_kind?: unknown; source_id?: unknown };
+    object?: {
+        domain_id?: unknown;
+        object_id?: string;
+        source_kind?: unknown;
+        source_id?: unknown;
+    };
     scope_id?: unknown;
     visibility?: unknown;
     labeled?: unknown;
@@ -35,7 +40,8 @@ export async function rows(host: HermeticHostStack, identity: BindIdentity): Pro
         surface: "explicit_search",
         gated: false,
     });
-    if (!Array.isArray(read.rows)) return [`(not read: ${JSON.stringify(read.state ?? read).slice(0, 300)})`];
+    if (!Array.isArray(read.rows))
+        return [`(not read: ${JSON.stringify(read.state ?? read).slice(0, 300)})`];
     return (read.rows as WireRow[])
         .filter(({ object }) => object?.domain_id === "memory")
         .map(({ object, scope_id, visibility, decision }) =>
@@ -67,8 +73,13 @@ export async function store(
             session: `probe-${principal ?? "none"}`,
             ...(principal ? { principal } : {}),
         };
-        const read = await rows(host, identity).catch((error) => [`(refused: ${String(error).slice(0, 200)})`]);
-        lines.push(`a route of ${principal ?? "no name"} reads ${read.length} rows:`, ...read.map((row) => `  ${row}`));
+        const read = await rows(host, identity).catch((error) => [
+            `(refused: ${String(error).slice(0, 200)})`,
+        ]);
+        lines.push(
+            `a route of ${principal ?? "no name"} reads ${read.length} rows:`,
+            ...read.map((row) => `  ${row}`),
+        );
     }
     return lines.join("\n");
 }

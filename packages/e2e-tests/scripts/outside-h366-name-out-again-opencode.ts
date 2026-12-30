@@ -40,7 +40,9 @@ async function main(): Promise<void> {
     writeFileSync(OUT, `# h366, the name out again, OpenCode, ${new Date().toISOString()}\n`);
     const product = await startBedrockProduct();
     product.peers.live.says = (caller, { lastUser }) =>
-        caller === "memory_capture" ? captureAnswer(lastUser, scriptedCaptures([R0, P1])) : undefined;
+        caller === "memory_capture"
+            ? captureAnswer(lastUser, scriptedCaptures([R0, P1]))
+            : undefined;
     const hostRoot = join(own, "d");
     const dataDir = join(hostRoot, "data");
     mkdirSync(dataDir, { recursive: true });
@@ -63,15 +65,23 @@ async function main(): Promise<void> {
         const id = await open.open();
         out(`session ${id}, project ${project}`);
         verbatim("typed R0", await open.say(id, R0.typed));
-        verbatim("wait on the store for vark18", await awaitMark(host, as("probe-none"), as(id), "vark18", 120_000));
+        verbatim(
+            "wait on the store for vark18",
+            await awaitMark(host, as("probe-none"), as(id), "vark18", 120_000),
+        );
         verbatim("the store", await store(host, project, "opencode", NAMES));
         await open.end();
         verbatim("the plugin's log", logSince());
 
-        section("2: she sets the name alice, starts the server anew, and types the preference P1 in that session");
+        section(
+            "2: she sets the name alice, starts the server anew, and types the preference P1 in that session",
+        );
         open = await serve("alice");
         verbatim("typed P1", await open.say(id, P1.typed));
-        verbatim("wait on the store for nilm47, read as alice", await awaitMark(host, as("probe-alice", "alice"), as(id, "alice"), "nilm47", 30_000));
+        verbatim(
+            "wait on the store for nilm47, read as alice",
+            await awaitMark(host, as("probe-alice", "alice"), as(id, "alice"), "nilm47", 30_000),
+        );
         verbatim("the session's queue, read as no name", JSON.stringify(await queue(host, as(id))));
         verbatim("the store", await store(host, project, "opencode", NAMES));
         await open.end();
@@ -79,25 +89,47 @@ async function main(): Promise<void> {
 
         section("3: she takes the name out again, starts the server anew, and the session goes on");
         open = await serve();
-        verbatim("before she types: wait on the store for nilm47, read as no name", await awaitMark(host, as("probe-none"), as(id), "nilm47", 15_000));
-        verbatim("a question in the session", await open.say(id, "What is left to do here? (3, the name out again)"));
-        verbatim("wait on the store for nilm47, read as no name", await awaitMark(host, as("probe-none"), as(id), "nilm47", 120_000));
-        verbatim("the session's queue, read as alice", JSON.stringify(await queue(host, as(id, "alice"))));
+        verbatim(
+            "before she types: wait on the store for nilm47, read as no name",
+            await awaitMark(host, as("probe-none"), as(id), "nilm47", 15_000),
+        );
+        verbatim(
+            "a question in the session",
+            await open.say(id, "What is left to do here? (3, the name out again)"),
+        );
+        verbatim(
+            "wait on the store for nilm47, read as no name",
+            await awaitMark(host, as("probe-none"), as(id), "nilm47", 120_000),
+        );
+        verbatim(
+            "the session's queue, read as alice",
+            JSON.stringify(await queue(host, as(id, "alice"))),
+        );
         verbatim("the store", await store(host, project, "opencode", NAMES));
         await open.end();
         verbatim("the plugin's log", logSince());
 
-        section("4: another person, bex, and a person under no name, each in a new session of the project");
+        section(
+            "4: another person, bex, and a person under no name, each in a new session of the project",
+        );
         for (const principal of ["bex", undefined]) {
             open = await serve(principal);
             const other = await open.open();
             const asked = `What is left to do here? (4, ${principal ?? "no name"})`;
-            verbatim(`${principal ?? "no name"} asks, session ${other}`, await open.say(other, asked));
+            verbatim(
+                `${principal ?? "no name"} asks, session ${other}`,
+                await open.say(other, asked),
+            );
             await open.end();
         }
         const lines = host.hostLog().split("\n");
-        const told = lines.filter((line) => /memory capture|refus/i.test(line) && !line.includes("eidnara-pass-timing"));
-        verbatim("the host's log, its lines on capture or a refusal", [...new Set(told)].slice(-30).join("\n") || "(no such line)");
+        const told = lines.filter(
+            (line) => /memory capture|refus/i.test(line) && !line.includes("eidnara-pass-timing"),
+        );
+        verbatim(
+            "the host's log, its lines on capture or a refusal",
+            [...new Set(told)].slice(-30).join("\n") || "(no such line)",
+        );
         section("done");
     } catch (error) {
         out(`\nERROR: ${String(error instanceof Error ? error.stack : error).slice(0, 6_000)}\n`);

@@ -22,7 +22,12 @@ export interface Served {
 }
 
 /** A starter of OpenCode's server over `env`, with `principal` in the user's file of Eidnara or with no name there. */
-export function servers(product: BedrockProduct, host: HermeticHostStack, env: IsolatedEnv, own: string) {
+export function servers(
+    product: BedrockProduct,
+    host: HermeticHostStack,
+    env: IsolatedEnv,
+    own: string,
+) {
     const { live, sentinel } = product.peers;
     const home = dirname(env.dataDir);
     const log = join(own, "plugin.log");
@@ -40,7 +45,9 @@ export function servers(product: BedrockProduct, host: HermeticHostStack, env: I
         const lines = existsSync(log) ? readFileSync(log, "utf8").split("\n") : [];
         const fresh = lines.slice(logged);
         logged = lines.length;
-        const kept = fresh.filter((line) => /mismatch|another folder|refus|not queued|principal|foreign/i.test(line));
+        const kept = fresh.filter((line) =>
+            /mismatch|another folder|refus|not queued|principal|foreign/i.test(line),
+        );
         return kept.map((line) => line.slice(0, 400)).join("\n") || "(no such line)";
     };
     const serve = async (principal?: string): Promise<Served> => {
@@ -61,10 +68,12 @@ export function servers(product: BedrockProduct, host: HermeticHostStack, env: I
             },
             extraEnv,
         });
-        const talk = await opencodeTalk(product.peers, opencode.env, host, opencode).catch(async (error) => {
-            await opencode.kill();
-            throw error;
-        });
+        const talk = await opencodeTalk(product.peers, opencode.env, host, opencode).catch(
+            async (error) => {
+                await opencode.kill();
+                throw error;
+            },
+        );
         const { createOpencodeClient } = await import("@opencode-ai/sdk");
         const client = createOpencodeClient({ baseUrl: opencode.url }) as unknown as {
             session: { prompt(args: unknown): Promise<{ error?: unknown }> };
@@ -73,7 +82,10 @@ export function servers(product: BedrockProduct, host: HermeticHostStack, env: I
             const { error } = await client.session.prompt({
                 path: { id },
                 signal: AbortSignal.timeout(180_000),
-                body: { model: { providerID: "amazon-bedrock", modelID: MODEL }, parts: [{ type: "text", text }] },
+                body: {
+                    model: { providerID: "amazon-bedrock", modelID: MODEL },
+                    parts: [{ type: "text", text }],
+                },
             });
             const [request] = requestsFor(live, text).slice(-1);
             const failed = error ? `prompt failed: ${JSON.stringify(error).slice(0, 600)}\n` : "";
