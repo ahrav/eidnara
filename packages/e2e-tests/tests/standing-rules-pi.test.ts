@@ -5,13 +5,13 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
-import { REQUIRED } from "../src/bedrock-peer/scenario";
+import { REQUIRED, waitFor } from "../src/bedrock-peer/scenario";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -28,14 +28,33 @@ import {
     memoryBlock,
     RULE,
     RULES,
+    type Rule,
+    requestsFor,
+    scriptedCaptures,
     shownAs,
     standingRules,
     state,
+    storedRows,
+    storedStatements,
 } from "../src/standing-rules";
 
 const sources = detectHarnessRuntimeSources();
 const piPrereqs = detectPiPrereqs();
 const active = rustPrereqs.ok && piPrereqs.ok && sources.ok;
+
+const PLAIN: Rule = {
+    typed: "Write each changelog entry in the past tense.",
+    quote: "Write each changelog entry in the past tense.",
+    stated: "Write each changelog entry in the past tense.",
+};
+/** The same sentence behind the name of the project's prompt template, whose body holds no word of it. */
+const BEHIND_A_NAME: Rule = { ...PLAIN, typed: `/changelog ${PLAIN.typed}` };
+/** Typed last: a session's messages are read in order, so once it is stored the others were read. */
+const LAST: Rule = {
+    typed: "Keep each commit to one topic.",
+    quote: "Keep each commit to one topic.",
+    stated: "Keep each commit to one topic.",
+};
 
 describe.skipIf(!active)("a rule that the user stated once, in a later Pi session", () => {
     let product: BedrockProduct | undefined;
@@ -52,6 +71,8 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
         product = await startBedrockProduct();
         dataDir = mkdtempSync(join(tmpdir(), "eidnara-standing-pi-"));
         env = createPiIsolatedEnv();
+        mkdirSync(join(env.workdir, ".pi", "prompts"), { recursive: true });
+        writeFileSync(join(env.workdir, ".pi", "prompts", "changelog.md"), "List what is new.\n");
         host = await product.startHost(dataDir, await buildDirectHostFixture());
         talk = piTalk(product.peers, env, host);
         stored = await state(talk, RULES);
@@ -95,6 +116,52 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
             expect(changedRules(request)).toEqual([line]);
         }
     });
+
+    /** The rows that hold the sentence, in the store and in the block of a new session's first request. */
+    async function heldOf(sentence: string) {
+        if (!talk) throw new Error("no harness runs");
+        const identity = talk.identity(await talk.open());
+        const question = "What comes next?";
+        await talk.prompt(question);
+        const request = requestsFor(talk.peer, question).at(-1);
+        if (!request) throw new Error(`the provider got no request\n${talk.diagnostics()}`);
+        const rows = await storedRows(talk.host, identity);
+        return {
+            stored: rows.filter(({ summary }) => summary.includes(sentence)),
+            shown: standingRules(request).filter((row) => row.includes(sentence)),
+        };
+    }
+
+    it("is one row and one line where it is typed behind a prompt template's name and then plainly, and stays out once it was rejected", async () => {
+        if (!talk) throw new Error("no harness runs");
+        const { host, peer } = talk;
+        peer.captures = scriptedCaptures([PLAIN, LAST]);
+        const identity = talk.identity(await talk.open());
+        for (const { typed } of [BEHIND_A_NAME, PLAIN, LAST]) await talk.prompt(typed);
+        await waitFor(
+            "the last rule read for memory",
+            async () => (await storedStatements(host, identity)).get(shownAs(LAST)),
+            180_000,
+            talk.diagnostics,
+        );
+        const { stored, shown } = await heldOf(PLAIN.quote);
+        expect(stored.map(({ summary, visibility }) => [summary, visibility])).toEqual([
+            [shownAs(PLAIN), "visible"],
+        ]);
+        expect(shown).toEqual([shownAs(PLAIN)]);
+
+        const id = String(stored[0]?.id);
+        await host.memoryAdmission(id, "explicit_reject");
+        await talk.open();
+        await talk.prompt(BEHIND_A_NAME.typed);
+        await waitFor(
+            "the notice of a repeat",
+            () => talk?.notices.find((notice) => notice.includes(id)),
+            60_000,
+            talk.diagnostics,
+        );
+        expect(await heldOf(PLAIN.quote)).toEqual({ stored: [], shown: [] });
+    }, 600_000);
 });
 
 describe.skipIf(active || !REQUIRED)("standing rules in Pi: prerequisites", () => {

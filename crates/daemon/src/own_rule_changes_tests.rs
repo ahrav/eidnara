@@ -366,8 +366,8 @@ async fn a_rule_under_a_new_id_is_told_apart_from_a_correction() {
     let (lines, changes, _) = told(&s.pass().await);
     assert_eq!(changes, Vec::<String>::new());
     let has = |lines: &[String], id: &str, turn: usize| {
-        let of_it = format!("{id}: {}", stored(turn));
-        lines.iter().any(|line| line.starts_with(&of_it))
+        let is_of_it = |line: &&String| line.starts_with(id) && line.ends_with(&stored(turn));
+        lines.iter().any(|line| is_of_it(&line))
     };
     assert!(has(&lines, &again, 2), "{lines:?}");
     assert_eq!(s.kept(), [again, OwnSession::id(1)]);
@@ -469,8 +469,15 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     assert_eq!(changes(&later.pass().await), named);
     s.erase(9).await;
     assert_eq!(changes(&s.pass().await), [gone.as_str()]);
+}
 
-    // It was written again more often than the walk follows, which says no more than that it was.
+/// The later sentence that a review recorded is written again more often than the walk follows, which says no more than that
+/// it was; a later review finds it moot; or it is kept for another reader.
+#[tokio::test(flavor = "current_thread")]
+async fn a_later_sentence_is_named_until_it_is_moot_or_out_of_reach() {
+    let named = ["mem-own-1: replaced by mem-own-9"];
+    let quoted = format!("{}; the new rule: \"{}\"", named[0], stored(9));
+    let gone = "taken out: mem-own-1".to_owned();
     let (s, _) = OwnSession::summarized().await;
     s.approved(9, &elsewhere(), None);
     s.review(1, "replaced", 9);
@@ -555,15 +562,16 @@ async fn a_new_rule_is_quoted_while_the_store_serves_it() {
 }
 
 /// A rule that is kept for one person. When it is marked stale, her session is told so, in the words that are stored, and
-/// the same session under another name is told nothing: for its reader there is no such record.
+/// the same session under no name is told nothing: for its reader there is no such record. A route of another person's name is
+/// refused ahead of its pass.
 #[tokio::test(flavor = "current_thread")]
-async fn a_session_under_another_name_is_told_nothing() {
+async fn a_session_under_no_name_is_told_nothing_of_a_persons_rule() {
     let mut s = OwnSession::new().await;
-    let bind = |s: &mut OwnSession, name: &str| {
-        s.0.bound.principal = Some(name.to_owned());
+    let bind = |s: &mut OwnSession, name: Option<&str>| {
+        s.0.bound.principal = name.map(str::to_owned);
         s.0.handler.bind_route(test_route(7), s.0.bound.clone());
     };
-    bind(&mut s, "alice");
+    bind(&mut s, Some("alice"));
     for turn in 1..=4 {
         s.say(turn, turn == 1);
         s.pass().await;
@@ -576,7 +584,7 @@ async fn a_session_under_another_name_is_told_nothing() {
     s.mark(1, MarkStale);
     let stale = [format!("mem-own-1: marked stale: \"{}\"", stored(1))];
     assert_eq!(changes(&s.pass().await), stale);
-    bind(&mut s, "bob");
+    bind(&mut s, None);
     for _ in 0..2 {
         let other = s.pass().await;
         let [lead, _] = OwnSession::parts(&other);
@@ -586,7 +594,7 @@ async fn a_session_under_another_name_is_told_nothing() {
         );
     }
     assert_eq!(s.kept(), ["", "mem-own-1"]);
-    bind(&mut s, "alice");
+    bind(&mut s, Some("alice"));
     assert_eq!(changes(&s.pass().await), stale);
 }
 
@@ -981,17 +989,17 @@ async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
         let (lines, changes, _) = told(&next);
         let line = lines
             .iter()
-            .find(|line| line.starts_with(&format!("{again}: ")));
+            .find(|line| line.starts_with(&format!("{again}")));
         let line = line.unwrap_or_else(|| panic!("{beside}: {lines:?}"));
         let (ahead, behind) = line.split_once(&stored(1)).unwrap();
         let shows = match beside {
-            "minute" => behind.starts_with(" [20") && behind.ends_with("Z]"),
-            "person" => ahead.ends_with("(for this user alone) "),
-            "days" => behind.contains("; it replaces a value recorded "),
-            "contest" => behind.contains("; contested "),
-            _ => ahead == "mem-again: " && behind.is_empty(),
+            "minute" => ahead.starts_with("mem-again [20") && ahead.ends_with("Z]: "),
+            "person" => ahead == "mem-again: (for this user alone) ",
+            "days" => ahead.contains("; it replaces a value recorded "),
+            "contest" => ahead.contains("; contested "),
+            _ => ahead == "mem-again: ",
         };
-        assert!(shows, "{line}");
+        assert!(shows && behind.is_empty(), "{line}");
         assert_eq!(changes, Vec::<String>::new(), "{line}");
         assert_eq!(s.kept(), ["", "mem-own-1"]);
         assert_stands(&s, &next).await;

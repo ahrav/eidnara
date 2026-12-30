@@ -4,15 +4,19 @@ import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import type { Talk } from "../standing-rules";
 import { AWS_ENV, MODEL, MODEL_REF, type Peers, peerDiagnostics } from "./scenario";
 
-/** Pi over its RPC mode with the plugin that `env` links, one process for each session. */
+/**
+ * Pi over its RPC mode with the plugin that `env` links and the prompt templates of its project, one process for each
+ * session. `notices` holds what Pi told its user, in every session.
+ */
 export function piTalk(
     peers: Peers,
     env: PiIsolatedEnv,
     host: HermeticHostStack,
     /** `command` is a Pi that loads the extensions of `env` by itself. */
     { command, principal }: { command?: string; principal?: string } = {},
-): Talk & { client(): PiRpcClient; close(): Promise<void> } {
+): Talk & { client(): PiRpcClient; close(): Promise<void>; readonly notices: readonly string[] } {
     let rpc: PiRpcClient | undefined;
+    const notices: string[] = [];
     const diagnostics = (): string =>
         `${peerDiagnostics(peers)}\npi stderr:\n${rpc?.getStderr().slice(-3_000)}\nhost log:\n${host.hostLog().slice(-6_000)}`;
     const close = async (): Promise<void> => {
@@ -30,6 +34,7 @@ export function piTalk(
             sessionFile,
             // As a shell has it, which keeps the name of a directory that was entered through a link.
             extraEnv: { PWD: env.workdir },
+            promptTemplates: true,
             modelContextLimit: 30_000,
             bedrock: {
                 baseUrl: peers.live.h2Url,
@@ -50,6 +55,10 @@ export function piTalk(
                 },
             },
         });
+        rpc.onEvent((event) => {
+            if (event.type === "extension_ui_request" && event.method === "notify")
+                notices.push(String(event.message));
+        });
         await rpc.start();
         const { data } = await rpc.sendCommand<{ sessionId?: string; sessionFile?: string }>(
             "get_state",
@@ -69,6 +78,7 @@ export function piTalk(
         peer: peers.live,
         diagnostics,
         close,
+        notices,
         open: () => start(),
         async reopen(id) {
             const file = files.get(id);
