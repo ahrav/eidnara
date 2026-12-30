@@ -3804,3 +3804,116 @@ async fn the_log_says_that_a_read_stopped_at_its_bound() {
         assert_eq!(*s.handler.block_lines.lock().unwrap(), [line]);
     }
 }
+
+/// Seat h347's measurement, kept on its own branch and in no tree that a ticket lands: what the look of a fold for a
+/// session's own statements ([`canonical_memory::with_own_statements`], under its own time of 250 ms) costs a person with
+/// no name set and a person who set one, as the decisions of other projects in the same store grow. The session's first
+/// three statements belong to the project, as capture writes them with no name set; the next three are kept for the
+/// person `aun`, as capture writes them on a route that names her. The reader with no name is served the first three
+/// through the project's scope alone; `aun` reads both scopes. Run it as `H347_OTHERS=<N> cargo test --release --locked
+/// -p daemon --lib h347_what_the_look -- --ignored --nocapture`.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "a measurement: run it by name with --ignored --nocapture"]
+async fn h347_what_the_look_for_own_statements_costs_a_named_person() {
+    let others: usize = std::env::var("H347_OTHERS")
+        .ok()
+        .and_then(|rows| rows.parse().ok())
+        .unwrap_or(100_000);
+    let s = OwnSession::new().await;
+    let plain = s.0.bound.kernel_project.clone();
+    let named = plain.clone().read_by(Some("aun"));
+    (1..=3).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    let own_scope = named.reader_id();
+    s.0.change("h347-own", |envelope| {
+        let scope = named.principal_scope_spec(kernel_route_fixtures::MEMORY_DOMAIN);
+        envelope.insert_scope(scope.expect("the route names a principal"))?;
+        for turn in 4..=6 {
+            let (id, revision) = (OwnSession::id(turn), 1_000 + turn as i64);
+            let mut spec = statement(&own_scope, &id, revision);
+            spec.payload.summary = format!("User stated: {}", OwnSession::rule(turn));
+            spec.payload.rationale = OwnSession::said_in(turn).to_string();
+            envelope.insert_decision(spec)?;
+            verify_on(envelope, &id, ("assistant", "memory_capture", revision))?;
+        }
+        Ok(())
+    });
+    let began = std::time::Instant::now();
+    let scope_of = |n: usize| format!("project:{:064x}", n % 50 + 1);
+    s.0.change("h347-other-scopes", |envelope| {
+        for n in 0..50 {
+            let scope = scope_of(n);
+            let digest = &scope["project:".len()..];
+            let mut spec = kernel_route_fixtures::project_scope_spec(&scope, digest);
+            spec.domain_id = kernel_route_fixtures::MEMORY_DOMAIN.to_string();
+            envelope.insert_scope(spec)?;
+        }
+        Ok(())
+    });
+    let mut written = 0;
+    while written < others {
+        let count = 256.min(others - written);
+        s.0.change(&format!("h347-others-{written}"), |envelope| {
+            for n in written..written + count {
+                let text = format!(
+                    "record {n}: the build runs its checks before a push, the notes of the week stand in the \
+                     tracker, and the release is cut from the default branch once the required jobs have passed"
+                );
+                let id = format!("mem-other-{n}");
+                let spec = kernel_route_fixtures::memory_decision_spec(&id, &scope_of(n / 4096), "PROJECT_RULES", &text);
+                envelope.insert_decision(spec)?;
+            }
+            Ok(())
+        });
+        written += count;
+    }
+    println!(
+        "H347 look store others={others} tip={} filled_ms={} merge={}",
+        s.0.kernel.tip().unwrap(),
+        began.elapsed().as_millis(),
+        std::env::var("EIDNARA_H347_MERGE").unwrap_or_else(|_| "on".to_owned()),
+    );
+    for (name, reader) in [("no-name", &plain), ("named-aun", &named)] {
+        let kernel = &s.0.handler.kernel;
+        let common = canonical_memory::read_project_memory(kernel, reader, "ses", 4_000.0);
+        let canonical_memory::CanonicalMemoryRead::Available(common) = &common else {
+            panic!("{common:?}");
+        };
+        let mut micros: Vec<u128> = Vec::new();
+        let mut answers: std::collections::BTreeMap<String, usize> =
+            std::collections::BTreeMap::new();
+        for _ in 0..15 {
+            let sent = std::time::Instant::now();
+            let found = canonical_memory::with_own_statements(
+                kernel,
+                reader,
+                "ses",
+                4_000.0,
+                common,
+                &[],
+                Some(&|_, _| true),
+            );
+            micros.push(sent.elapsed().as_micros());
+            let answer = match found {
+                Ok(found) => {
+                    let own = |turn: &usize| {
+                        found
+                            .rows()
+                            .iter()
+                            .any(|row| row.object_id == OwnSession::id(*turn))
+                    };
+                    format!(
+                        "own statements in the block: {:?}",
+                        (1..=6).filter(own).collect::<Vec<_>>()
+                    )
+                }
+                Err(failure) => format!("withheld: {failure:?}"),
+            };
+            *answers.entry(answer).or_default() += 1;
+        }
+        micros.sort_unstable();
+        println!(
+            "H347 look reader={name} others={others} reps=15 min_us={} median_us={} max_us={} answers={answers:?}",
+            micros[0], micros[7], micros[14],
+        );
+    }
+}
