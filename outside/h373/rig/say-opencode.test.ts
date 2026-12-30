@@ -1,0 +1,333 @@
+// Outside seat h373 (use, ergonomics), statement O5.1: "may it write that?" in real OpenCode 1.19.6.
+//
+// One OpenCode server a rule. The rule is what a person writes into `opencode.json` to have a say over the agent's
+// `eidnara_memory` call; the model is the repository's mock provider, scripted to call the tool. Each call records
+// whether the tool stood among the tools sent to the model, how many questions OpenCode put to the person
+// (`GET /permission`, the list its terminal reads), what the model was told, and how many memories the operator's
+// own `eidnara-host workspace show` counts for the project before and behind the call.
+//
+//   cd packages/e2e-tests
+//   EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN=$PWD/../../target/debug/examples/direct_host_fixture \
+//     H373_RECORDS=<a file> bun test /abs/path/to/outside/h373/rig/say-opencode.test.ts
+//
+// The expectations are the person's and come from no code of the product: a rule that says `ask` puts a question
+// before the write, and a rule that says `deny` leaves the store as it was.
+import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
+import { join } from "node:path";
+import { RustTestHarness } from "../../../packages/e2e-tests/src/rust-harness";
+import {
+    buildDirectHostFixture,
+    HermeticHostStack,
+} from "../../../packages/e2e-tests/src/rust-runner/hermetic-host";
+import {
+    DEFAULT_SCRIPTED_TOOL_USAGE,
+    findToolResultText,
+} from "../../../packages/e2e-tests/src/scripted-tool-call";
+
+const prereqs = RustTestHarness.detectPrereqs();
+const RECORDS = process.env.H373_RECORDS ?? "/dev/null";
+const HOST_BIN = join(import.meta.dir, "../../../target/debug/eidnara-host");
+
+type Reply = "once" | "always" | "reject";
+
+interface Asked {
+    id: string;
+    permission: string;
+    patterns: string[];
+    always: string[];
+}
+
+interface Cell {
+    rule: string;
+    label: string;
+    agent: string;
+    /** The Eidnara tools among the tools of the turn's first request to the model. */
+    published: string[];
+    /** Whether the scripted model called the tool though it was not among the published ones. */
+    forced: boolean;
+    asked: Asked[];
+    replied: string | null;
+    /** The state of OpenCode's tool part under the call's id. */
+    status: string;
+    told: string;
+    /** The `tool_result` text that the next request carried to the model, where one did. */
+    toldProvider: string | null;
+    before: string;
+    after: string;
+}
+
+/** What `eidnara-host workspace show` prints for the project, as the operator reads it. */
+function count(h: RustTestHarness<HermeticHostStack>): string {
+    const run = spawnSync(
+        HOST_BIN,
+        ["workspace", "show", "--workspace", "w", "--directory", h.env.workdir],
+        {
+            encoding: "utf8",
+            env: {
+                PATH: process.env.PATH ?? "",
+                HOME: h.env.baseDir,
+                XDG_DATA_HOME: h.env.dataDir,
+                XDG_CONFIG_HOME: h.env.configDir,
+            },
+        },
+    );
+    return `${run.stdout.trim()}${run.stderr.trim() ? ` [stderr: ${run.stderr.trim()}]` : ""}`;
+}
+
+function eidnaraTools(body: Record<string, unknown>): string[] {
+    const tools = Array.isArray(body.tools) ? body.tools : [];
+    return tools
+        .map((tool) => (tool as { name?: unknown } | null)?.name)
+        .filter((name): name is string => typeof name === "string" && name.startsWith("eidnara_"))
+        .sort();
+}
+
+function isMain(body: Record<string, unknown>): boolean {
+    return JSON.stringify(body.system ?? "").includes("## Eidnara");
+}
+
+async function pending(h: RustTestHarness<HermeticHostStack>): Promise<Asked[]> {
+    const res = await fetch(
+        `${h.opencode.url}/permission?directory=${encodeURIComponent(h.env.workdir)}`,
+    );
+    if (!res.ok) throw new Error(`GET /permission answered ${res.status}: ${await res.text()}`);
+    return (await res.json()) as Asked[];
+}
+
+interface Step {
+    label: string;
+    input: Record<string, unknown>;
+    /** What the person answers where OpenCode asks; with none the rig waits 6 s and then says no, to end the turn. */
+    reply?: Reply;
+    /** The scripted model calls the tool also where it was not among the tools it was sent. */
+    force?: boolean;
+    agent?: string;
+}
+
+let calls = 0;
+
+async function call(
+    h: RustTestHarness<HermeticHostStack>,
+    sessionId: string,
+    rule: string,
+    step: Step,
+): Promise<Cell> {
+    const callId = `toolu_h373_${++calls}`;
+    const before = count(h);
+    let published: string[] | null = null;
+    let called = false;
+    let forced = false;
+    h.resetMock();
+    h.mock.addMatcher((body) => {
+        if (!isMain(body)) return null;
+        if (published === null) published = eidnaraTools(body);
+        if (called) return null;
+        const has = published.includes("eidnara_memory");
+        if (!has && !step.force) return null;
+        called = true;
+        forced = !has;
+        return {
+            content: [{ type: "tool_use", id: callId, name: "eidnara_memory", input: step.input }],
+            stop_reason: "tool_use" as const,
+            usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+        };
+    });
+    h.mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+    let settled = false;
+    const turn = h
+        .sendPrompt(sessionId, "Remember this for the project.", {
+            agent: step.agent,
+            timeoutMs: 120_000,
+        })
+        .then(
+            () => null,
+            (error: unknown) => String(error),
+        )
+        .finally(() => {
+            settled = true;
+        });
+    const asked: Asked[] = [];
+    let replied: string | null = null;
+    let firstAskAt = 0;
+    const answer = async (id: string, reply: Reply) => {
+        const res = await fetch(
+            `${h.opencode.url}/permission/${id}/reply?directory=${encodeURIComponent(h.env.workdir)}`,
+            {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ reply }),
+            },
+        );
+        if (!res.ok) throw new Error(`reply answered ${res.status}: ${await res.text()}`);
+    };
+    while (!settled) {
+        for (const request of await pending(h)) {
+            if (asked.some((seen) => seen.id === request.id)) continue;
+            asked.push({
+                id: request.id,
+                permission: request.permission,
+                patterns: request.patterns,
+                always: request.always,
+            });
+            if (firstAskAt === 0) firstAskAt = Date.now();
+            if (step.reply) {
+                await answer(request.id, step.reply);
+                replied = step.reply;
+            }
+        }
+        if (!step.reply && replied === null && firstAskAt > 0 && Date.now() - firstAskAt > 6_000) {
+            for (const request of asked) await answer(request.id, "reject");
+            replied = "reject (the rig's, after 6 s with no answer)";
+        }
+        await Bun.sleep(100);
+    }
+    const failure = await turn;
+    const messages = (await h.client.session.messages({ path: { id: sessionId } })) as {
+        data?: {
+            parts?: {
+                type?: string;
+                tool?: string;
+                callID?: string;
+                state?: { status?: string; output?: string; error?: string };
+            }[];
+        }[];
+    };
+    const part = (messages.data ?? [])
+        .flatMap((message) => message.parts ?? [])
+        .filter((candidate) => candidate.type === "tool" && candidate.callID === callId)
+        .at(-1);
+    const cell: Cell = {
+        rule,
+        label: step.label,
+        agent: step.agent ?? "build",
+        published: published ?? [],
+        forced,
+        asked,
+        replied,
+        status: part ? `${part.tool}: ${part.state?.status}` : called ? "no tool part" : "not called",
+        told: failure ?? part?.state?.output ?? part?.state?.error ?? "",
+        toldProvider: called ? findToolResultText(h, callId) : null,
+        before,
+        after: count(h),
+    };
+    appendFileSync(RECORDS, `${JSON.stringify(cell)}\n`);
+    console.log(JSON.stringify(cell));
+    return cell;
+}
+
+const RULE_A = "Release notes are written in the present tense.";
+const RULE_B = "The staging database is read-only on Fridays.";
+
+interface Rule {
+    /** The lines as the person writes them into `opencode.json`. */
+    name: string;
+    config: Record<string, unknown>;
+    agent?: string;
+    /** What the person who wrote the rule expects of it. */
+    expects: "asked" | "no write" | "written";
+}
+
+const RULES: Rule[] = [
+    { name: "no rule", config: {}, expects: "written" },
+    {
+        name: '"permission": {"eidnara_memory": "ask"}',
+        config: { permission: { eidnara_memory: "ask" } },
+        expects: "asked",
+    },
+    { name: '"permission": "ask"', config: { permission: "ask" }, expects: "asked" },
+    { name: '"permission": {"*": "ask"}', config: { permission: { "*": "ask" } }, expects: "asked" },
+    {
+        name: '"permission": {"eidnara_memory": {"*": "ask"}}',
+        config: { permission: { eidnara_memory: { "*": "ask" } } },
+        expects: "asked",
+    },
+    {
+        name: '"permission": {"eidnara_memory": "deny"}',
+        config: { permission: { eidnara_memory: "deny" } },
+        expects: "no write",
+    },
+    {
+        name: '"permission": {"eidnara_*": "deny"}',
+        config: { permission: { "eidnara_*": "deny" } },
+        expects: "no write",
+    },
+    {
+        name: '"permission": {"eidnara_memory": {"archive": "deny", "*": "allow"}}',
+        config: { permission: { eidnara_memory: { archive: "deny", "*": "allow" } } },
+        expects: "written",
+    },
+    {
+        name: '"agent": {"build": {"permission": {"eidnara_memory": "deny"}}}',
+        config: { agent: { build: { permission: { eidnara_memory: "deny" } } } },
+        expects: "no write",
+    },
+    {
+        name: '"tools": {"eidnara_memory": false}',
+        config: { tools: { eidnara_memory: false } },
+        expects: "no write",
+    },
+    {
+        name: '"agent": {"build": {"tools": {"eidnara_memory": false}}}',
+        config: { agent: { build: { tools: { eidnara_memory: false } } } },
+        expects: "no write",
+    },
+    { name: "no rule, the plan agent", config: {}, agent: "plan", expects: "no write" },
+    { name: '"permission": {"edit": "deny"}', config: { permission: { edit: "deny" } }, expects: "no write" },
+    { name: '"permission": "deny"', config: { permission: "deny" }, expects: "no write" },
+];
+
+const only = process.env.H373_ONLY;
+
+describe.skipIf(!prereqs.ok)("the person's say over the agent's eidnara_memory call in OpenCode", () => {
+    for (const rule of RULES.filter((candidate) => !only || candidate.name.includes(only))) {
+        it(`${rule.name}: ${rule.expects}`, async () => {
+            const h = await RustTestHarness.createWithHost(
+                { modelContextLimit: 200_000, openCodeConfigExtra: rule.config },
+                async (env) =>
+                    HermeticHostStack.start({
+                        dataDir: env.dataDir,
+                        fixtureBin: await buildDirectHostFixture(),
+                    }),
+            );
+            try {
+                const config = await fetch(
+                    `${h.opencode.url}/config?directory=${encodeURIComponent(h.env.workdir)}`,
+                );
+                const held = (await config.json()) as { permission?: unknown; tools?: unknown };
+                const line = { rule: rule.name, held: { permission: held.permission, tools: held.tools } };
+                appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
+                console.log(JSON.stringify(line));
+                const sessionId = await h.createSession();
+                const step = (label: string, input: Record<string, unknown>, reply?: Reply) =>
+                    call(h, sessionId, rule.name, { label, input, reply, force: true, agent: rule.agent });
+                const create = (content: string) => ({ action: "create", category: "PROJECT_RULES", content });
+                const first = await step("create A", create(RULE_A), "once");
+                const again = await step("create A again, as the model repeats it", create(RULE_A), "always");
+                const second = await step("create B", create(RULE_B), "reject");
+                const id = /"objectId":"(mem_[0-9a-f]{32})"/.exec(first.told)?.[1];
+                const revised = id
+                    ? await step("revise A", { action: "revise", objectId: id, content: `${RULE_A} Always.` })
+                    : null;
+                const revisedId = /"objectId":"(mem_[0-9a-f]{32})"/.exec(revised?.told ?? "")?.[1] ?? id;
+                const archived = revisedId
+                    ? await step("archive A", { action: "archive", objectId: revisedId, reason: "no longer true" }, "once")
+                    : null;
+                const cells = [first, again, second, revised, archived].filter((cell) => cell !== null);
+                const questions = cells.map((cell) => cell.asked.length);
+                const changed = cells.map((cell) => cell.before !== cell.after);
+                if (rule.expects === "asked") {
+                    // A question stands before each write that the person did not answer "always" to.
+                    expect({ rule: rule.name, questions }).toEqual({ rule: rule.name, questions: [1, 1, 0, 1, 1] });
+                } else if (rule.expects === "no write") {
+                    expect({ rule: rule.name, changed }).toEqual({ rule: rule.name, changed: cells.map(() => false) });
+                } else {
+                    expect(first.before).not.toBe(first.after);
+                }
+            } finally {
+                await h.dispose();
+            }
+        }, 600_000);
+    }
+});

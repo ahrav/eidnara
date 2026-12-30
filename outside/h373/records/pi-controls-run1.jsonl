@@ -1,0 +1,9 @@
+{"control":"no switch","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","greet","read","todowrite","write"],"notices":[]}
+{"control":"pi --tools -bash","tools":["edit","eidnara_memory","eidnara_note","eidnara_search","greet","read","todowrite","write"],"notices":[]}
+{"control":"pi --tools -greet","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","greet","read","todowrite","write"],"notices":[]}
+{"control":"pi --tools -eidnara_memory","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","greet","read","todowrite","write"],"notices":[]}
+{"control":"pi --tools -eidnara_memory,-greet","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","greet","read","todowrite","write"],"notices":[]}
+{"control":"settings.json \"defaultTools\": [\"-bash\"]","tools":["edit","eidnara_memory","eidnara_note","eidnara_search","greet","read","todowrite","write"],"notices":[]}
+{"control":"settings.json \"defaultTools\": [\"-greet\"]","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","greet","read","todowrite","write"],"notices":[]}
+{"control":"settings.json \"defaultTools\": [\"-eidnara_memory\"]","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","greet","read","todowrite","write"],"notices":[]}
+{"control":"pi --exclude-tools greet","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
