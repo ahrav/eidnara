@@ -449,8 +449,10 @@ async fn a_correction_marked_stale_leaves_neither_rule_in_the_next_block() {
     .await;
     let tuesday = [("m2", "user", TUESDAY)];
     capture(&handler, SECOND, "s2", &tuesday, |_, existing| {
+        let replaces = ids_containing(existing, &stated(THURSDAY));
+        assert_eq!(replaces.len(), 1, "{existing:?}");
         vec![Extracted {
-            replaces: ids_containing(existing, "Thursday"),
+            replaces,
             ..fact(TUESDAY)
         }]
     })
@@ -481,6 +483,7 @@ async fn a_correction_marked_stale_leaves_neither_rule_in_the_next_block() {
     let next = project_memory_block(&serve(&handler, FOURTH, "s4").await)
         .expect("the rule that is stated again has a block");
     assert!(next.contains(&stated(THURSDAY)), "{next}");
+    assert!(!next.contains(TUESDAY), "{next}");
 }
 
 /// A subagent of a session that Eidnara folds starts with what its project holds, its parent's

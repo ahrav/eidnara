@@ -806,15 +806,19 @@ async fn an_erase_leaves_a_waiting_message_that_the_delete_takes() {
     ClaimMaterializer::register(&store, NOW).unwrap();
     write(&daemon, "note", vec![insert("note", "note")]).await;
     materialize(&store);
-    let said = &*prose("note", 12);
-    capture(&daemon, "m-1", said).await;
+    let stored = payload(root, "note");
+    let said = stored["summary"].as_str().unwrap();
+    let job = capture(&daemon, "m-1", said).await;
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
 
     erased_record(&daemon, "note").await;
+    assert_eq!(payload(root, "note"), marker());
     let waiting = daemon.call(status.clone()).await;
     assert_eq!(waiting["pending"], 1, "{waiting}");
     let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
-    assert_eq!(rows_holding(&memory, said).len(), 1);
+    let text = "SELECT text FROM memory_capture_jobs WHERE job_id=?1";
+    let text: String = memory.query_row(text, [&job], |row| row.get(0)).unwrap();
+    assert_eq!(text, said);
     assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
 
     write(&daemon, "delete", vec![delete()]).await;
