@@ -50,7 +50,7 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
 /// candidates returns, the run fails a result under a key no put returned, but for a statement that a `result` left where
 /// the Find counts those ([`FindExpect::user_stated`](crate::FindExpect::user_stated)): the run reads each result of such a
-/// Find and holds it to the Find's label and names. It holds a memory the case hid or retired,
+/// Find and holds it to the Find's label and names. It holds a memory the case hid, retired, erased or deleted,
 /// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
 /// that key. A memory that one principal wrote for itself is one the binding does not reach, but on a binding of version 2
 /// for that principal. The run requires of each other result under version 2 a provenance of the memory's scope, author and
@@ -85,10 +85,11 @@ pub trait Provider {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
 
     /// Applies one setup statement. A put and a correction return the key and revision the provider gave the
-    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, a caution
-    /// and a hide return `None`, and the suite fails a case whose put or correction returns `None` or a pair out of
-    /// those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a caution or a
-    /// hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`.
+    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, an erase,
+    /// a delete, a caution and a hide return `None`, and the suite fails a case whose put or correction returns `None`
+    /// or a pair out of those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a
+    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`. An error of a statement that
+    /// writes does not say that the store stands as it did: the write can have been applied, and a delete in part.
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 
     /// Puts the store into a state a case asks for.
@@ -237,6 +238,13 @@ pub enum Statement {
     },
     /// The retirement of the memory stored under this pair.
     Retire { key: String, revision: u64 },
+    /// An operator's erase of the memory stored under this pair, which no principal keeps for itself. The provider
+    /// answers once the act is complete by the measure of its store, and an act that does not get there is an error. Each
+    /// binding then finds and reads the memory as behind a retirement, which it can also do ahead of that.
+    Erase { key: String, revision: u64 },
+    /// An operator's delete of the memory of a workspace that is no existing project: an erase of each of its memories,
+    /// those that a principal keeps for itself among them, and of no other workspace's. It is complete as an erase is.
+    Delete { workspace: String },
     /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
     /// fresh record. A memory with no stated caution carries the label the provider gives it.
     Caution {
@@ -321,6 +329,14 @@ pub struct Memory {
 /// What a put that keeps a memory for one principal is refused with where it names none.
 pub(crate) const OWN_WITHOUT_AUTHOR: &str = "a principal's own memory names its author";
 
+/// What an erase of a memory that a principal keeps for itself is refused with.
+pub(crate) const ERASES_NO_OWN: &str =
+    "the memory is one principal's own, and an erase names no principal";
+
+/// What a delete of any other workspace is refused with: every workspace that maps a project shares its memory.
+pub(crate) const DELETES_NO_PROJECT: &str =
+    "a delete names a stated workspace that is no existing project";
+
 /// The key and revision a provider gave a memory when it stored a statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stored {
@@ -336,8 +352,8 @@ pub enum StoreState {
     /// `unavailable`, a Bind or a `reach` that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
-    /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement and part
-    /// handed in as it stood, what tells a `write` sent again, and each source that was behind still behind. Every lease ends
+    /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement, erase, delete
+    /// and part handed in as it stood, what tells a `write` sent again, and each source that was behind still behind. Every lease ends
     /// with it, and the parts of its piece wait again. No binding outlives it: the loader refuses the step where a
     /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
     /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
@@ -345,8 +361,8 @@ pub enum StoreState {
     /// run does not see whether the store stopped, so a provider holds that by a test of its own.
     Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
-    /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
-    /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
+    /// copy of the records as they stood. A copied record that the binding may no longer see, retired, hidden, erased or
+    /// deleted since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
     /// gap; Find matches corrected records by their copied text and returns each match with the label the store
     /// assigns at response time. Freshness is a comparison made at each Find whose query holds a term, of keys and
     /// revisions alone: the answer says `stale` where the keys and revisions of the binding's own visible records

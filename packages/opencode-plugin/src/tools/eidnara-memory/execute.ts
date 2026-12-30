@@ -369,6 +369,14 @@ function requireVisible(
     return targets.map((id) => byId.get(id) as ReadRow);
 }
 
+/** Whether the daemon's answer to a probe is one that stands ahead of its receipts, so that no word of the targets may follow it: the refusal beside a transient result, or an outcome that is not known. */
+function tellsNothingOfTargets(probe: CommitResult): boolean {
+    return (
+        isRefusedBesideTransient(probe) ||
+        (!isAvailable(probe) && stateKey(probe.state) === "unavailable:outcome_unknown")
+    );
+}
+
 function requireTarget(args: EidnaraMemoryArgs): string {
     if (args.objectId !== undefined && typeof args.objectId !== "string") {
         throw new MemoryInputError("'objectId' must be a string");
@@ -478,6 +486,11 @@ function renderCommit(
         ...(action === "archive" ? { note: ARCHIVE_NOTE } : {}),
         objects: result.tokens.map((token) => token.object_id),
     });
+}
+
+/** Whether the daemon took no write beside a transient result, whatever the call names and whether it was applied earlier. */
+function isRefusedBesideTransient(result: CommitResult): boolean {
+    return !isAvailable(result) && stateKey(result.state) === "invalid:unsupported_retention";
 }
 
 /** The answer to a write whose first read failed; `left` is what an earlier delivery of the same call would have left, with the check to make of it. */
@@ -919,6 +932,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (isAvailable(probe) && probe.receipt.replayed) {
                 return renderCommit(action, probe, []);
             }
+            if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
             if (refusal === "invalid:admission_policy" || probe.state.kind === "unavailable") {
                 // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger. A store that is busy or not open looks for no receipt either, and a probe that got no answer read none or lost it. So none of these answers tells of the target or of an earlier delivery.
@@ -961,6 +975,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (isAvailable(probe) && probe.receipt.replayed) {
                 return renderCommit(action, probe, [], replayed.object.object_id);
             }
+            if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
         }
         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
         refuseCapturedRewrite(action, args, predecessors);
@@ -1048,6 +1063,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (isAvailable(probe) && probe.receipt.replayed) {
             return renderCommit(action, probe, [], replayed.object.object_id);
         }
+        if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     refuseCapturedRewrite(action, args, predecessors);
