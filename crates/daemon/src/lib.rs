@@ -15277,9 +15277,12 @@ impl HandlerCore {
                         !was_shown
                     })
                 };
-                let content = content.filter(|text| is_edit(text, Some(&current.content)));
-                let condition =
-                    condition.filter(|text| is_edit(text, current.surface_condition.as_deref()));
+                let content = content
+                    .filter(|text| is_edit(text, Some(&current.content)))
+                    .map(without_shown_indent);
+                let condition = condition
+                    .filter(|text| is_edit(text, current.surface_condition.as_deref()))
+                    .map(without_shown_indent);
                 // Only a new or changed condition needs a live evaluator. A
                 // content-only edit can wait for recompilation. The ready reason
                 // is no condition, so sending it as one is a change.
@@ -15308,8 +15311,8 @@ impl HandlerCore {
                                     note_id,
                                     &current.status,
                                     current.status_version,
-                                    content,
-                                    condition.map(Some),
+                                    content.as_deref(),
+                                    condition.as_deref().map(Some),
                                     condition_compile,
                                     now,
                                 )
@@ -20013,6 +20016,17 @@ fn shown_note_text(text: &str, view: NoteView) -> String {
     }
 }
 
+/// The text of an edit without the four spaces that [`shown_note_text`] sets ahead of each further line, where each of
+/// them that is not empty has them: the edit was made in the text as it was shown, and the next one would add four more.
+fn without_shown_indent(text: &str) -> String {
+    let mut further = text.split('\n').skip(1);
+    if further.all(|line| line.is_empty() || line.starts_with("    ")) {
+        text.replace("\n    ", "\n")
+    } else {
+        text.to_string()
+    }
+}
+
 /// Appends what a note waits for and, for a ready one, why it is ready. Each text is masked by itself, so that an
 /// update which sends the shown condition back is told from an edit.
 fn append_note_condition_lines(
@@ -20971,7 +20985,7 @@ fn eidnara_search_description() -> String {
 }
 
 fn eidnara_note_description() -> String {
-    "Save or inspect durable session notes for future follow-ups. No evaluator ships with the plugin: writes and updates that set or change surface_condition are refused unless an external host registered a live evaluator.".to_string()
+    "Save or inspect durable session notes for future follow-ups. In `<new-notes>` the characters `&`, `<` and `>` are shown as `&amp;`, `&lt;` and `&gt;`; write them plainly in an `update`. No evaluator ships with the plugin: writes and updates that set or change surface_condition are refused unless an external host registered a live evaluator.".to_string()
 }
 
 fn eidnara_memory_schema() -> Value {
@@ -23980,7 +23994,7 @@ mod tests {
         assert_eq!(
             by_name["eidnara_note"].description.as_deref(),
             Some(
-                "Save or inspect durable session notes for future follow-ups. No evaluator ships with the plugin: writes and updates that set or change surface_condition are refused unless an external host registered a live evaluator."
+                "Save or inspect durable session notes for future follow-ups. In `<new-notes>` the characters `&`, `<` and `>` are shown as `&amp;`, `&lt;` and `&gt;`; write them plainly in an `update`. No evaluator ships with the plugin: writes and updates that set or change surface_condition are refused unless an external host registered a live evaluator."
             )
         );
         assert_eq!(
@@ -38444,6 +38458,10 @@ mod tests {
         let first = crate::m1_compose::note_block(&block);
         assert_eq!(first, Some((0, Some(note.id))));
         assert_eq!(crate::m1_compose::notes(&block), block);
+
+        // A note of an earlier build, whose text holds the end of the block and the opening of a second one.
+        let earlier = format!("<new-notes>\n- #1: {tags}\n</new-notes>");
+        assert_eq!(crate::m1_compose::note_block(&earlier), Some((0, Some(1))));
     }
 
     /// The scan of the whole m1 gives up on a value of more than 32 KiB, which these are by their entities or their indents
@@ -38529,8 +38547,56 @@ mod tests {
                 assert_eq!(answer["isError"], json!(false), "{answer}");
             }
             let edited = note.stored();
-            assert_eq!(edited.content, text.trim());
-            assert_eq!(edited.surface_condition, Some(waits_for));
+            let without_indent = |text: &str| text.trim().replace("\n    ", "\n");
+            assert_eq!(edited.content, without_indent(&text));
+            assert_eq!(edited.surface_condition, Some(without_indent(&waits_for)));
+        }
+    }
+
+    /// An edit that is made in the shown text leaves the starts of the other lines as they were stored, however often. A text
+    /// with a further line that stands less than four in was not made so, and is stored as it is.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_edited_in_its_shown_text_keeps_the_starts_of_its_lines() {
+        let note = ReadyNote::holding(
+            "The plan:\n  - call Ada\n\n      if x:\nThen Bo.",
+            "the roof\n  is on",
+            "It is so.",
+        );
+        register_note_evaluator(&note.handler, 7, "eval-a", false).await;
+        let all = json!({"action": "read", "filter": "all"});
+        for (from, to) in [("Ada", "Eve"), ("Eve", "Ivo")] {
+            let read = call_facade(&note.handler, "eidnara_note", all.clone()).await;
+            let read = tool_text(read);
+            let (_, shown) = read.split_once("): ").unwrap();
+            let (content, behind) = shown.split_once("\n  Condition: ").unwrap();
+            let content = content.split("\n  The user has taken back").next().unwrap();
+            let condition = behind.split("\n\n").next().unwrap();
+            let condition = condition.split("\n  Ready reason: ").next().unwrap();
+            assert!(content.contains("\n      - call ") && content.contains("\n    \n"));
+            let edit = json!({
+                "content": content.replace(from, to),
+                "surface_condition": format!("{condition}."),
+            });
+            let answer = note.update(edit).await;
+            assert_eq!(answer["isError"], json!(false), "{answer}");
+        }
+        let row = note.stored();
+        assert_eq!(
+            row.content,
+            "The plan:\n  - call Ivo\n\n      if x:\nThen Bo."
+        );
+        assert_eq!(
+            row.surface_condition.as_deref(),
+            Some("the roof\n  is on..")
+        );
+
+        // The blank line of a copy can come back empty.
+        for (sent, stored) in [
+            ("Do:\n\n    call Ada", "Do:\n\ncall Ada"),
+            ("Do:\n    if x:\n  call Ada", "Do:\n    if x:\n  call Ada"),
+        ] {
+            note.update(json!({ "content": sent })).await;
+            assert_eq!(note.stored().content, stored);
         }
     }
 
@@ -38556,7 +38622,7 @@ mod tests {
         assert_eq!(answer["isError"], json!(false), "{answer}");
         assert_eq!(note.stored(), row);
         note.update(json!({ "content": left })).await;
-        assert_eq!(note.stored().content, left.trim());
+        assert_eq!(note.stored().content, left.trim().replace("\n    ", "\n"));
     }
 
     #[tokio::test(flavor = "current_thread")]
