@@ -188,12 +188,14 @@ const LOAD_TIME_TOOLS = ["eidnara_search", "eidnara_memory", "eidnara_note", "ei
 /** The tools that Pi builds in, the same from 1.8.0 to 1.12.0. Those of its built-in extensions are not among them. */
 const PI_BUILTIN_TOOLS = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
 
-/** Those of the four that Pi's registry lists and that are not active. A registry that lists no tool leaves none. */
-export function inactiveTools(pi: ExtensionAPI): string[] {
+/**
+ * Those of the four that Eidnara registered, that Pi's registry lists and that are not active. A registry that lists no
+ * tool leaves none. With compaction off `eidnara_reduce` is not registered, and one in the registry is another extension's.
+ */
+export function inactiveTools(pi: ExtensionAPI, compactionOff: boolean): string[] {
     if (!pi.getAllTools?.().length) return [];
-    return LOAD_TIME_TOOLS.filter(
-        (name) => hostKeepsTool(pi, name) && !pi.getActiveTools().includes(name),
-    );
+    const own = LOAD_TIME_TOOLS.filter((name) => !compactionOff || name !== "eidnara_reduce");
+    return own.filter((name) => hostKeepsTool(pi, name) && !pi.getActiveTools().includes(name));
 }
 
 /**
@@ -228,13 +230,12 @@ function lostTools(ctx: ExtensionContext): string[] {
 }
 
 /**
- * Turns on again the tools that the session lost at an opening without Eidnara, and answers with those that are active
- * behind it. Pi restores a session's tools ahead of its start and leaves off each one that the branch removed and has not
- * added again. The switches are those of Pi's command line, whose last `--tools` ahead of a bare `--` counts; a program
- * that opens a session by Pi's SDK can switch a tool off unseen. A `-name` keeps a tool off, also behind a step in the
- * tree, where Pi itself goes by the record alone. At a start Pi has turned on what a `+name` adds, so such a tool that is
- * off was switched off since. With compaction off `eidnara_reduce` is not registered, and one in the registry is another
- * extension's.
+ * Turns on again the tools that the session's record shows as lost, and answers with those that are active behind it. Pi
+ * restores a session's tools ahead of its start and leaves off each one that the branch removed and has not added again.
+ * The switches are those of Pi's command line, whose last `--tools` ahead of a bare `--` counts; a program that opens a
+ * session by Pi's SDK can switch a tool off unseen. A `-name` keeps a tool off, also behind a step in the tree, where Pi
+ * itself goes by the record alone. At a start Pi has turned on what a `+name` adds, so such a tool that is off was
+ * switched off since.
  */
 export function giveBackTools(
     pi: ExtensionAPI,
@@ -245,8 +246,7 @@ export function giveBackTools(
     const words = argv.slice(0, [...argv, "--"].indexOf("--"));
     const list = words.filter((_, at) => ["--tools", "-t"].includes(words[at - 1] ?? "")).at(-1);
     const switches = list?.split(",").map((entry) => entry.trim()) ?? [];
-    const inactive = inactiveTools(pi).filter((name) => {
-        if (opening.compactionOff && name === "eidnara_reduce") return false;
+    const inactive = inactiveTools(pi, opening.compactionOff).filter((name) => {
         const last = switches.filter((entry) => entry.slice(1) === name).at(-1);
         return opening.isStart ? last === undefined : !last?.startsWith("-");
     });

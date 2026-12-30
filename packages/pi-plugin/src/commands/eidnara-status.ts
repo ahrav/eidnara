@@ -216,11 +216,13 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const spent = modelUsageLines(daemonStatus, true);
                 if (spent.length > 0) lines.push("", ...spent);
-                const inactive = inactiveToolsLine(pi, ctx.sessionManager.getSessionFile?.());
+                const isOff = Boolean(deps.compactionOff);
+                const file = ctx.sessionManager.getSessionFile?.();
+                const inactive = inactiveToolsLine(pi, isOff, file);
                 if (inactive !== undefined) lines.push("", inactive);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 const text = lines.join("\n");
-                const stored = text.replace(inactive ?? "", inactiveToolsLine(pi) ?? "");
+                const stored = text.replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
                 answer(ctx, text, "info", { sessionId, daemonStatus }, stored);
             } catch (error) {
                 answer(ctx, `## Eidnara Status: Failed\n\n${describeError(error).brief}`, "error");

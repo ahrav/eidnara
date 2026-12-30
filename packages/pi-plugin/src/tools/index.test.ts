@@ -730,16 +730,29 @@ describe("a session that was opened without Eidnara", () => {
         expect(logged).toEqual([]);
     });
 
-    // Rejects a return of a tool of that name that Eidnara did not register.
+    // Rejects a return of a tool of that name that Eidnara did not register, and a status that calls it Eidnara's.
     it("leaves another extension's eidnara_reduce off with compaction off", async () => {
         await open([eidnara]);
         await open([]);
         const config = { compaction: { enabled: false } };
-        const listed = await open([eidnara, bring("eidnara_reduce")], { config });
+        const both = [eidnara, bring("eidnara_reduce")];
+        const listed = await open(both, { config });
         expect(listed).toEqual(without("eidnara_reduce").sort());
         expect(logged).toEqual([
             expect.stringContaining("tools: eidnara_search, eidnara_memory, eidnara_note ("),
         ]);
+        // One of Eidnara's own goes off too, so that the status has a tool to name.
+        const behindFirst = async (pi: Pi, session: Session) => {
+            drop("eidnara_note")(pi);
+            await session.prompt("/eidnara-status");
+        };
+        await open(both, { config, behindFirst });
+        const said = sessionAt()
+            .getEntries()
+            .flatMap((entry) => (entry.type === "custom" ? [entry.data as { text?: string }] : []))
+            .flatMap(({ text = "" }) => text.split("\n"))
+            .filter((line) => line.startsWith("Tools of "));
+        expect(said).toEqual(["Tools of Eidnara's that are off in this session: eidnara_note."]);
     });
 
     // Rejects a return at the session's start alone. Pi restores the tools of the point that a step in the tree goes to,
