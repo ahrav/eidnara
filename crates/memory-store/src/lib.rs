@@ -39424,5 +39424,7 @@ mod lineage_descent_tests {
 
 mod report;
 use report::reportln;
+mod row_admits;
 mod row_ends;
+pub use row_admits::RowJudge;
 pub use row_ends::{FamilyRows, RowEnd, RowHolds};
