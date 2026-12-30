@@ -21,4 +21,5 @@
 # The run prints one line that counts the rows by class, whatever their verdict, and on either daemon the same, also with
 # the row of a probe that did not run:
 # isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
-# PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
+# PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu); a value
+# that is neither `build` nor `fixture` fails the run.

@@ -36,7 +36,7 @@ use super::support::gateway_process::{
 
 /// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
 /// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
-/// starts one; with any other value, or unset, it gets the fixture daemon.
+/// starts one; with `fixture`, with no value, or unset, it gets the fixture daemon. Any other value fails the run.
 const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
 
 /// The variable that names a directory for the case tests' records, one file a case and daemon, which the evaluator's
@@ -1801,6 +1801,26 @@ fn the_reader_passes_over_an_empty_line_and_names_a_failed_rows_line() {
     assert!(worded.starts_with("findings.tsv, line 2: "), "{worded}");
 }
 
+/// `build` alone chooses a real build's daemon, and a misspelling of it chooses none. A reader that takes every other
+/// value for the fixture daemon passes a run that was meant for the real build.
+#[test]
+fn a_misspelled_daemon_is_a_fault_that_names_the_variable() {
+    use std::ffi::OsStr;
+    for (value, real) in [
+        (None, false),
+        (Some(""), false),
+        (Some("fixture"), false),
+        (Some("build"), true),
+    ] {
+        assert_eq!(daemon_of(value.map(OsStr::new)), Ok(real), "{value:?}");
+    }
+    for other in ["Build", "BUILD", "1", "true", "build "] {
+        let fault = daemon_of(Some(OsStr::new(other))).expect_err(other);
+        let said = format!("PORTABLE_ISOLATION_DAEMON is {other:?}: it takes `build` or `fixture`");
+        assert_eq!(fault, said);
+    }
+}
+
 /// Prints the counts line: one for each row of the registry, in the row's class.
 #[test]
 fn the_registry_counts_its_rows_by_class() {
@@ -1831,9 +1851,24 @@ fn the_registry_counts_its_rows_by_class() {
     println!("isolation-counts {}", figures.join(" "));
 }
 
-/// Whether [`DAEMON_VARIABLE`] chooses a real build.
+/// Whether [`DAEMON_VARIABLE`] chooses a real build. A value that [`daemon_of`] does not take fails here.
 pub fn real_build() -> bool {
-    std::env::var_os(DAEMON_VARIABLE).is_some_and(|kind| kind == "build")
+    let value = std::env::var_os(DAEMON_VARIABLE);
+    daemon_of(value.as_deref()).unwrap_or_else(|fault| panic!("{fault}"))
+}
+
+/// Whether a value of [`DAEMON_VARIABLE`] chooses a real build: `build` does; `fixture`, no value and an unset
+/// variable choose the fixture daemon. Any other value is a fault that names the variable, since a run under a
+/// misspelled `build` would pass on the fixture daemon and say nothing of it.
+fn daemon_of(value: Option<&std::ffi::OsStr>) -> Result<bool, String> {
+    match value.map(|value| value.to_str()) {
+        None | Some(Some("" | "fixture")) => Ok(false),
+        Some(Some("build")) => Ok(true),
+        Some(other) => Err(format!(
+            "{DAEMON_VARIABLE} is {:?}: it takes `build` or `fixture`",
+            other.unwrap_or("no UTF-8")
+        )),
+    }
 }
 
 /// The daemon the run's data roots get.
