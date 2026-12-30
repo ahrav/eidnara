@@ -488,6 +488,30 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.entries).toEqual([]);
     });
 
+    // Rejects a reach that is read for a session that Pi has replaced, whose route that read would open anew.
+    it("reads the reach of a mark behind its preview, and not once the session is replaced by then", async () => {
+        for (const leaves of [false, true]) {
+            const h = harness();
+            h.transport.person = ALICE;
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "v",
+                labeled: false,
+            });
+            const reply = h.transport.call.bind(h.transport);
+            h.transport.call = async (args) => {
+                const answer = await reply(args);
+                if (leaves) h.leaveSession();
+                return answer;
+            };
+            await h.run("mark_stale mem_verified", false);
+            const asked = ["kernel.commit", "kernel.read"];
+            expect(h.transport.methods()).toEqual(leaves ? asked.slice(0, 1) : asked);
+            expect(h.entries).toHaveLength(leaves ? 0 : 1);
+        }
+    });
+
     it("falls back to the confirm flag when no dialog is available", async () => {
         const h = harness();
         h.kernel.seedDecision({
@@ -796,6 +820,11 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(entry?.text).toContain("- auto_inject: visible -> hidden");
             expect(JSON.stringify(entry)).not.toContain("clippy");
             expect(h.transport.methods()).toEqual(["kernel.commit"]);
+            // The reach of a mark on the project's memory is told where no dialog asks and no memory is shown.
+            h.transport.person = ALICE;
+            await h.run("mark_stale mem_rule", false);
+            expect(h.entries[1]?.text).toBe(`${entry?.text}\n${ALICE_REACH}`);
+            expect(h.transport.methods().slice(1)).toEqual(["kernel.commit", "kernel.read"]);
         });
     }
 
@@ -971,14 +1000,18 @@ describe("Pi /eidnara-memory-mark", () => {
     ])("the mark preview asks and writes nothing after routes go in reply %i", async (endsAt) => {
         const h = harness();
         const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
-        for (const [object_id, contest] of [
-            [observed, {}],
-            [rule, { contested_by: { memory: observed, stated_seq: 1 } }],
+        for (const [object_id, summary, contest] of [
+            [observed, "Assistant reported: The limit is 500.", {}],
+            [
+                rule,
+                "User stated: The limit is 300.",
+                { contested_by: { memory: observed, stated_seq: 1 } },
+            ],
         ] as const)
             h.kernel.seedDecision({
                 object_id,
                 decision_kind: "PROJECT_RULES",
-                summary: "User stated: The limit is 300.",
+                summary,
                 labeled: false,
                 rationale: JSON.stringify({
                     source: "memory_capture",
@@ -1000,6 +1033,10 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
         }
         expect(h.confirmations).toHaveLength(endsAt === 0 ? 1 : 0);
+        for (const { message } of h.confirmations)
+            expect(message).toContain(
+                `\n  contested by ${observed}: "Assistant reported: The limit is 500."\n`,
+            );
         expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
     });
 
@@ -1116,7 +1153,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const h = harness({ memoryNotice: "Memory extraction waits for a summarizer model." });
         const empty = await h.run("list");
         expect(empty.text).toContain(
-            `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
+            `${PROJECT} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule`,
         );
     });
 

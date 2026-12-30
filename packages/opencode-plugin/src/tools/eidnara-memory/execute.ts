@@ -47,6 +47,7 @@ import {
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
+    EIDNARA_MEMORY_SOURCE_ID,
     FINDING_CATEGORY,
     GET_MAX_CLAIMS,
     MERGE_MAX_TARGETS,
@@ -61,8 +62,7 @@ import {
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
-/** The lineage that a `create` names. A revise and a merge keep their targets' lineage and advance `source_revision`. */
-export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
+export { EIDNARA_MEMORY_SOURCE_ID };
 export const EIDNARA_MEMORY_ACTOR = "agent:opencode";
 
 function uniqueIds(ids: readonly string[] | undefined): string[] {
@@ -410,6 +410,10 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
     };
 }
 
+/** What the answer to an applied archive says that the act did. */
+const ARCHIVE_NOTE =
+    "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
+
 /** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. */
 function refusedRewriteText(
     action: EidnaraMemoryAction,
@@ -454,6 +458,7 @@ function renderCommit(
         commitSeq: result.receipt.commit_seq,
         knownAsOf: result.known_as_of,
         ...written,
+        ...(action === "archive" ? { note: ARCHIVE_NOTE } : {}),
         objects: result.tokens.map((token) => token.object_id),
     });
 }

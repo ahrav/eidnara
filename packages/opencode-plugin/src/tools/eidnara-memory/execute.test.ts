@@ -1509,7 +1509,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    /** The requests that each call below sent at `f21e26f50`, the head that ticket #2299 starts from, and its answer. A change that sends another request takes its bytes from its own starting head. */
+    /** The requests that each call below sent at `f21e26f50`, the head that ticket #2299 starts from, and its answer; the archive's has the note that the default branch gave it since. A change that sends another request takes its bytes from its own starting head. */
     const BEFORE: [EidnaraMemoryAction, EidnaraMemoryArgs, string, string][] = [
         [
             "create",
@@ -1533,7 +1533,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             "archive",
             { objectId: "mem_a" },
             '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a"]}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"a6fc9c90fe60fd7fc76a15a699efccde81de6f3b04035e967c083ddcebe07600","actor":"agent:opencode","cause":"call-1"},"tokens":[{"object_id":"mem_a","known_as_of":2}],"operations":[{"op":"retire_decision","object_id":"mem_a"}],"source_kind":"assistant"}]]',
-            '{"action":"archive","outcome":"applied","commitSeq":3,"knownAsOf":3,"objects":["mem_a"]}',
+            '{"action":"archive","outcome":"applied","commitSeq":3,"knownAsOf":3,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_a"]}',
         ],
         [
             "get",

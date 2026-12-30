@@ -37,6 +37,7 @@ import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { type NamedPerson, personLine } from "@eidnara/opencode/shared/named-person";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
+import { DISPLAY_UNSAFE, shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import {
     type AwsCredentialsView,
     awsCredentialsHealth,
@@ -54,12 +55,15 @@ import {
 } from "@eidnara/opencode/shared/tail-hygiene-status";
 import {
     formatWindowDerivationLine,
+    noWindowLine,
     type WindowGeometryResult,
+    windowUnderFloor,
 } from "@eidnara/opencode/shared/window-geometry";
 import packageJson from "../../package.json";
 import { resolveSessionId } from "../commands/pi-command-utils";
 import { resolvePiWindowGeometry } from "../pi-context-limit";
 import { piSystemPromptStateFor } from "../system-prompt";
+import { inactiveTools } from "../tools";
 
 // `COLORS` mirrors `packages/plugin/src/tui/slots/sidebar-content.tsx` so Pi and OpenCode use the same category palette.
 const COLORS = {
@@ -133,6 +137,8 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     isSubagent: boolean;
     contextLimit: number;
     windowGeometry?: WindowGeometryResult;
+    /** What the model states where Eidnara reads no window for it. */
+    windowUnderFloor?: number;
     executeThreshold: number;
     /** `executeThresholdMode` identifies whether tokens or a percentage produced `executeThreshold`. */
     executeThresholdMode: "percentage" | "tokens";
@@ -155,6 +161,8 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     tailHygiene?: TailHygieneStatus;
     memoryNotice?: string;
     unreadFileNotice?: string | undefined;
+    /** Which of Eidnara's tools are off in the session. */
+    inactiveToolsLine: string | undefined;
     captureStatus?: string;
     memoryOff?: string;
     /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
@@ -260,6 +268,24 @@ function memoryCounts(
 /** The count of the dialog for an answer in text. */
 export function memoryCountText(...read: Parameters<typeof memoryCounts>): string {
     return formatMemoryStatus(memoryCounts(...read));
+}
+
+/**
+ * What the statuses say of Eidnara's four tools that are off in the session, and how to have one on again in the session
+ * of `file`. A path with other characters than those of a plain word stands in the shell's quotes. No command stands there
+ * without a file, or for a path that cannot be shown as it is.
+ */
+export function inactiveToolsLine(
+    pi: ExtensionAPI,
+    compactionOff: boolean,
+    file?: string,
+): string | undefined {
+    const names = inactiveTools(pi, compactionOff);
+    if (names.length === 0) return undefined;
+    const line = `Tools of Eidnara's that are off in this session: ${names.join(", ")}.`;
+    if (file === undefined || DISPLAY_UNSAFE.test(file)) return line;
+    const word = /^[\w/.-]+$/.test(file) ? file : shellQuote(file);
+    return `${line} To have one on again, open the session once with \`pi --session ${word} --tools +${names[0]}\`.`;
 }
 
 /**
@@ -414,6 +440,8 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             ),
         );
     }
+    if (s.windowUnderFloor !== undefined)
+        lines.push(...wrapTextWithAnsi(noWindowLine(s.windowUnderFloor), innerWidth));
     if (s.tailHygiene !== undefined) {
         lines.push(`Hygiene ${formatTailHygiene(s.tailHygiene)}`);
     }
@@ -472,6 +500,7 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
             lines.push(theme.fg("warning", line));
     }
+    if (s.inactiveToolsLine) lines.push(...wrapTextWithAnsi(s.inactiveToolsLine, innerWidth));
     for (const line of s.unreadFileNotice ? wrapTextWithAnsi(s.unreadFileNotice, innerWidth) : [])
         lines.push(theme.fg("warning", line));
     lines.push("");
@@ -555,10 +584,15 @@ export function buildPiStatusDetail(
     const daemonInputTokens = positiveNumber(daemonStatus?.usage?.current_total_input_tokens);
     const daemonContextLimit = positiveNumber(daemonStatus?.usage?.context_limit_tokens);
     const inputTokens = daemonInputTokens ?? (typeof usage?.tokens === "number" ? usage.tokens : 0);
-    const windowGeometry = resolvePiWindowGeometry({
-        rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
-        model: ctx.model,
-    });
+    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
+    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+    const windowGeometry =
+        statedWindow === undefined
+            ? resolvePiWindowGeometry({
+                  rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
+                  model: ctx.model,
+              })
+            : undefined;
     const contextLimit = daemonContextLimit ?? windowGeometry?.usableSoft ?? 0;
     const usagePercentage =
         contextLimit > 0 && inputTokens > 0 ? (inputTokens / contextLimit) * 100 : 0;
@@ -670,6 +704,7 @@ export function buildPiStatusDetail(
         isSubagent: false,
         contextLimit,
         windowGeometry: displayedWindowGeometry,
+        windowUnderFloor: statedWindow,
         executeThreshold: threshold.percentage,
         executeThresholdMode: threshold.mode,
         executeThresholdClamped: threshold.clamped,
@@ -693,6 +728,8 @@ export function buildPiStatusDetail(
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         unreadFileNotice: deps.unreadFileNotice,
+        // The dialog opens only while compaction is on.
+        inactiveToolsLine: inactiveToolsLine(pi, false, ctx.sessionManager.getSessionFile?.()),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         memoryOff: deps.memoryOff,
         modelUsage: modelUsageLines(daemonStatus, true),

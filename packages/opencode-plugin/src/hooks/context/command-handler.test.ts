@@ -781,15 +781,25 @@ describe("createEidnaraCommandHandler", () => {
         // Rejects a status that names whom the user file names now, and one that names nobody by saying nothing.
         it("says the name that the session's route was opened with, its file and its time, or that there is none", async () => {
             const asked: string[][] = [];
+            // A name and a path that hold a line break: each is shown on the one line, its break escaped.
+            const odd = { ...ALICE, name: "al\nice", file: "/home/al\nice/eidnara.jsonc" };
+            const persons: Partial<Record<string, typeof ALICE>> = {
+                "ses-alice": ALICE,
+                "ses-odd": odd,
+            };
             const personOf = (...session: [string, string]) => {
                 asked.push(session);
-                return session[0] === "ses-alice" ? ALICE : undefined;
+                return persons[session[0]];
             };
             configurePrincipal({ ...ALICE, name: "mallory" });
             try {
                 for (const [sessionId, line] of [
                     ["ses-alice", ALICE_LINE],
                     ["ses-nobody", "Name: none"],
+                    [
+                        "ses-odd",
+                        "Name: al\\u000aice (from /home/al\\nice/eidnara.jsonc, read at Dec 28, 2026, 8:40 PM)",
+                    ],
                 ] as const) {
                     const more = { resolveProjectRoot: () => "/repo/project" };
                     const { run } = setup(() => STATUS_RESPONSE, more, { personOf });
@@ -803,6 +813,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(asked).toEqual([
                 ["ses-alice", "/repo/project"],
                 ["ses-nobody", "/repo/project"],
+                ["ses-odd", "/repo/project"],
             ]);
         });
 
@@ -1446,6 +1457,13 @@ describe("createEidnaraCommandHandler", () => {
                 expect(said).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
                 expect(kernel.receipts.size).toBe(1);
                 expect(transport.methods()).toEqual(["kernel.commit", ...read, "kernel.commit"]);
+                // The name stands in what the person is shown, and in nothing that the daemon is sent, whose commit it stores.
+                const { intent } = transport.calls.at(-1)?.body as { intent: object };
+                expect(intent).toMatchObject({
+                    actor: "user:opencode",
+                    cause: `/eidnara-memory-mark mark_stale ${RULE}`,
+                });
+                expect(JSON.stringify(transport.calls)).not.toContain("alice");
             }
             // The session's route named nobody, and the preview opens it anew under the name of now.
             for (const [args, end] of [
@@ -2076,8 +2094,25 @@ describe("createEidnaraCommandHandler", () => {
                 memoryNotice: "Memory extraction waits for a summarizer model.",
             });
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
             );
+        });
+
+        it("names no missing model in the list of a session whose capture this instance keeps off", async () => {
+            const notice = "Memory extraction waits for a summarizer model.";
+            const { run } = setup(undefined, {
+                kernelClient: kernelResolver(new FakeKernel()),
+                namedProjectRoot: async () => "/repo/project",
+                memoryNotice: notice,
+                offersCapture: (sessionId) => sessionId === "ses-offers",
+                isSubagentSession: (sessionId) => sessionId === "ses-child",
+            });
+            // A subagent's session hands nothing in either, and its status names the model as well.
+            for (const session of ["ses-offers", "ses-held", "ses-child"]) {
+                const listed = await answerOf(run(COMMAND, session, "list"));
+                expect(listed).toContain("/repo/project has no memory to list.");
+                expect(listed.includes(notice)).toBe(session !== "ses-held");
+            }
         });
 
         it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
@@ -2259,14 +2294,18 @@ describe("createEidnaraCommandHandler", () => {
         ])("the mark preview asks and answers nothing after routes go in reply %i", async (endsAt) => {
             const kernel = new FakeKernel();
             const observed = `mem_${"b".repeat(32)}`;
-            for (const [object_id, contest] of [
-                [observed, {}],
-                [RULE, { contested_by: { memory: observed, stated_seq: 1 } }],
+            for (const [object_id, summary, contest] of [
+                [observed, "Assistant reported: The limit is 500.", {}],
+                [
+                    RULE,
+                    "User stated: The limit is 300.",
+                    { contested_by: { memory: observed, stated_seq: 1 } },
+                ],
             ] as const)
                 kernel.seedDecision({
                     object_id,
                     decision_kind: "PROJECT_RULES",
-                    summary: "User stated: The limit is 300.",
+                    summary,
                     labeled: false,
                     rationale: JSON.stringify({
                         source: "memory_capture",
@@ -2280,7 +2319,11 @@ describe("createEidnaraCommandHandler", () => {
             });
             const marking = h.run(COMMAND, "ses-mark", `mark_stale ${RULE}`);
             if (endsAt === 0) {
-                expect(await answerOf(marking)).toContain("  block, contested: User stated: ");
+                const asked = await answerOf(marking);
+                expect(asked).toContain("  block, contested: User stated: ");
+                expect(asked).toContain(
+                    `\n  contested by ${observed}: "Assistant reported: The limit is 500."\n`,
+                );
             } else {
                 await expectSentinel(marking, COMMAND);
             }
