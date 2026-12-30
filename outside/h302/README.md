@@ -30,6 +30,8 @@ line (`S=`); set it to a directory of your own.
 - The TypeScript files of joints P, P2 and U run from `packages/e2e-tests` of the tree of the release whose plugin they
   drive, with Bun 1.3.14 and Node 24 first on `PATH`, after `bun install --frozen-lockfile --ignore-scripts`,
   `bun run build` and a release build of `shm-native` copied to `packages/shm-native/shm_native.node`.
+- `apply-direction.sh` with `earlier-wire-words-as-of-r7.json`: the direction prototype of the branch (commit `a77583f3d`), applied to
+  the tree of `eidnara-2026.12.28.4` so that its plugin could be run with the list of words it would have carried.
 - Instruments, which are no proposals: `fence-off-instrument.patch` (the plugin's check of the wire word switched off,
   one line), `plant-later-member-tip.patch` and `plant-later-member-any-version-tip.patch` (a tip gateway that adds one
   member to a bound answer), `tolerant-r*.patch` (the provider's check of an answer line under an environment switch).
@@ -37,3 +39,12 @@ line (`S=`); set it to a directory of your own.
   the sessions' records, the walks), and `records-second-run.tar.gz`, the second run of joints G, R, P, L, S and U, whose
   summaries equal the first run's line for line.
 - `requests/`: the seat's requests as filed.
+
+## Prototypes on this branch, in the product's tree
+
+- `crates/portable-conformance/src/build_provider.rs`: `BuildProvider::read_as_a_client()` and `ahead()`, with the example
+  `outside_h302_grid` and one test in `crates/daemon/tests/portable_build.rs` (finding `suite-reads-strictly`).
+- `packages/opencode-plugin/src/shared`: the state `unavailable:daemon_of_another_build` for a memory call behind a named
+  daemon of another build, with one test (finding `tools-misstate-another-build`).
+- `release/earlier-wire-words.json`, `daemonAge` and a second notice, handed through both plugins (finding
+  `refusal-knows-no-direction`), with two tests.
