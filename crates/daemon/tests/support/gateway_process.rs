@@ -395,7 +395,7 @@ pub fn text(summary: &str) -> Value {
 }
 
 /// Two names that read alike and differ in bytes, with what tells them apart. The isolation target names two workspaces
-/// and two people by each pair, and takes the first two pairs through a plugin's route as well, in probes 1.15 and 1.16;
+/// and two people by each pair, and takes each pair through a plugin's route as well, in probes 1.15 to 1.18;
 /// the gateway's tests hold the session of each name to them. No two pairs share a name.
 pub const ALIKE: [(&str, &str, &str); 4] = [
     (
