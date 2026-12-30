@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectPluginConfig } from "../../config";
@@ -17,6 +17,7 @@ import {
 } from "../../features/context/project-identity";
 import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
+import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostClient, RouteHandle } from "../../shared/host-client";
 import { HostCallError } from "../../shared/host-client/errors";
@@ -56,6 +57,7 @@ import {
     answerSession,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import * as sessionDeletions from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
 import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
@@ -4022,14 +4024,22 @@ describe("eidnara hook", () => {
             answer.resolve();
             if (id === SESSION) return;
             const resent = ["asked behind 2 claims", "answered behind 2 claims"];
-            expect(sent.slice(1)).toEqual(again === "out" ? [] : resent);
+            expect(sent).toEqual(["asked behind 2 claims", ...(again === "out" ? [] : resent)]);
         });
 
-        // Rejects a resend for the drain as a whole, and one that holds the claims back while the deletion stands.
-        it("sends a deletion that is refused each time once ahead of each claim of the drain at a pause's end", async () => {
-            useTempDataHome("capture-paused-two-claims-");
+        /** Notes a deletion that the daemon does not take. */
+        const noteDeletion = (id: string, projectRoot = "/project") => {
+            const deleteSession = async () => Promise.reject(new Error("storage_unavailable"));
+            return sessionDeletions
+                .deleteDaemonSession({ deleteSession }, id, projectRoot)
+                .catch(() => undefined);
+        };
+        /** An instance whose first extraction was refused, so that its drain waits in a pause. The model answers from then on,
+         * and `deletes` answers each deletion. `order` holds the claims and the deletions as they reach the daemon. */
+        const pausedHook = async (deletes: (id: string) => Promise<void>) => {
+            useTempDataHome("capture-paused-deletions-");
             let isBack = false;
-            const executor = spyOn(nativeCapture, "openCodeMemoryCaptureExecutor").mockReturnValue(
+            spyOn(nativeCapture, "openCodeMemoryCaptureExecutor").mockReturnValue(
                 async ({ model }) => {
                     if (!isBack) throw new NativeCaptureError("provider_unavailable");
                     return { model, text: "[]" };
@@ -4046,26 +4056,74 @@ describe("eidnara hook", () => {
                 if (method !== "memory.capture.submit") return { state: "accepted" };
                 return { state: isRefused ? "pending" : "processed" };
             });
-            fake.deleteSession.mockImplementation(async () => {
-                order.push("delete");
-                throw new Error("storage_unavailable");
+            fake.deleteSession.mockImplementation(async (id) => {
+                order.push(id);
+                await deletes(id);
             });
-            const { hook } = createCaptureHook(fake, [
+            const { hook, pause } = createCaptureHook(fake, [
                 assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
             ]);
-            try {
-                await hook.event({
-                    event: { type: "session.idle", properties: { sessionID: SESSION } },
-                });
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            expect(order.splice(0)).toEqual(["claim"]);
+            isBack = true;
+            const endPause = async () => {
+                await pause.move(pause.leftMs());
                 await hook.memoryCaptureDrain.settle();
-                isBack = true;
-                const gone = { info: { id: "ses-gone", directory: "/project" } };
-                await hook.event({ event: { type: "session.deleted", properties: gone } });
-                await hook.memoryCaptureDrain.settle();
-                expect(order).toEqual(["claim", "delete", "delete", "claim", "delete", "claim"]);
-            } finally {
-                executor.mockRestore();
-            }
+            };
+            return { order, endPause };
+        };
+        const refused = async () => Promise.reject(new Error("storage_unavailable"));
+
+        // Rejects a resend for the drain as a whole, and one that holds the claims back while the deletion stands.
+        it("sends a deletion that is refused each time once ahead of each claim of the drain at a pause's end", async () => {
+            const { order, endPause } = await pausedHook(refused);
+            await noteDeletion("ses-gone");
+            await endPause();
+            expect(order).toEqual(["ses-gone", "claim", "ses-gone", "claim"]);
+        });
+
+        // Rejects a round for each open note, whatever its project.
+        it("claims at a pause's end with no resend for another project's deletion alone", async () => {
+            const { order, endPause } = await pausedHook(refused);
+            await noteDeletion("ses-elsewhere", "/elsewhere");
+            await endPause();
+            expect(order).toEqual(["claim", "claim"]);
+        });
+
+        // Rejects a note that cannot be read and counts for none.
+        it.skipIf(process.getuid?.() === 0)(
+            "sends the noted deletions of any project ahead of a claim where a note cannot be read",
+            async () => {
+                const { order, endPause } = await pausedHook(refused);
+                await noteDeletion("ses-elsewhere", "/elsewhere");
+                const note = join(getEidnaraStorageDir(), "deletions", "unread.json");
+                writeFileSync(note, "{}");
+                chmodSync(note, 0);
+                await endPause();
+                expect(order).toEqual(["ses-elsewhere", "claim", "ses-elsewhere", "claim"]);
+            },
+        );
+
+        // Rejects a claim that waits for each answer, a round begun beside the one that waits, and two requests at once. The
+        // round's own wait is two seconds, so the test gives it a shorter one.
+        it("claims though a resend is not answered, and sends the next deletion behind that answer alone", async () => {
+            const answer = Promise.withResolvers<void>();
+            const { order, endPause } = await pausedHook(() => answer.promise);
+            const { resendDeletions } = sessionDeletions;
+            spyOn(sessionDeletions, "resendDeletions").mockImplementation((client) =>
+                resendDeletions(client, 20),
+            );
+            await noteDeletion("ses-one");
+            await noteDeletion("ses-two");
+            await endPause();
+            const [first = "", ...behind] = order.splice(0);
+            expect(behind).toEqual(["claim", "claim"]);
+            answer.resolve();
+            await Bun.sleep(0);
+            expect([first, ...order].sort()).toEqual(["ses-one", "ses-two"]);
         });
 
         it("tells of failed extractions once in a process, and again where nobody could see it", async () => {

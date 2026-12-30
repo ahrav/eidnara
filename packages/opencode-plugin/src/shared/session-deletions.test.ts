@@ -141,6 +141,28 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
+    it("goes on to the note behind one whose first request is still out, and waits for no answer to that", async () => {
+        const answer = Promise.withResolvers<void>();
+        const held = daemon(() => answer.promise);
+        const first = deleteDaemonSession(held, "still-out", project);
+        const [note = ""] = noteFiles();
+        const hourAgo = new Date(Date.now() - 60 * 60_000);
+        utimesSync(note, hourAgo, hourAgo);
+        await deleteWhileOff("behind");
+        const client = daemon();
+        let isOver = false;
+        void resendDeletions(client).then(() => {
+            isOver = true;
+        });
+        await Bun.sleep(0);
+        expect(client.deleted()).toEqual(["behind"]);
+        expect(isOver).toBe(true);
+        expect(noteFiles()).toEqual([note]);
+        answer.resolve();
+        await first;
+        expect(held.deleted()).toEqual(["still-out"]);
+    });
+
     it("gives a deletion up that the daemon refuses once more behind thirty days", async () => {
         const day = 24 * 60 * 60 * 1_000;
         const answers = (code: string) =>
