@@ -386,7 +386,7 @@ async fn a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file() 
     let read = store.read_artifact(&evidence).map_err(|error| error.kind());
     assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
     maintain(&daemon);
-    assert!(object(&daemon, &text).is_file());
+    assert!(published(&daemon, &text));
 
     materialize(&store);
     maintain(&daemon);
@@ -406,7 +406,7 @@ async fn a_pass_behind_a_rebuild_takes_a_deleted_sessions_file() {
     delete_session(&scene.daemon).await;
     materialize(&scene.daemon.store());
     maintain(&scene.daemon);
-    assert!(object(&scene.daemon, &ended).is_file());
+    assert!(published(&scene.daemon, &ended));
 
     rebuild(&scene.daemon).await;
     maintain(&scene.daemon);
