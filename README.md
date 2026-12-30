@@ -354,7 +354,7 @@ Your harness has a rule file of its own for a project, such as `AGENTS.md`. It i
 repository, and it is the same for everyone who works there. Eidnara makes no memory of a line only because the file
 holds it or because you name the file.
 
-Memory is kept in your account for this checkout: it is not in the repository, and a second clone at another path has
+Memory is kept under your login on this machine for this checkout: it is not in the repository, and a second clone at another path has
 none of it. Rules that hold for everyone who works on this repository belong in a file of the repository. A colleague's
 rules that you paste inside a code fence are kept for search at most and are not given to the agent as your own
 statements, where the message has at most 16 KiB and your fence is longer than any in the paste.
