@@ -1,0 +1,3 @@
+seeded 2000 own records in 10.3 s; calls sent again: []
+proj {"memories":12000,"kept_for_one_person":2003,"state":"open"}
+exit=0
