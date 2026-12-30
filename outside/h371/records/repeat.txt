@@ -1,0 +1,15 @@
+repeat|the line whole|bytes=65|cut=true
+repeat|the line inside a sentence|bytes=88|cut=true
+repeat|the line behind a line number|bytes=72|cut=true
+repeat|the line with blanks around it|bytes=72|cut=true
+repeat|the long line whole|bytes=822|cut=true
+repeat|the first 300 bytes of the long line|bytes=300|cut=true
+repeat|the long line behind its first 300 bytes|bytes=522|cut=false
+repeat|the line without its first word|bytes=61|cut=false
+repeat|the line broken in two|bytes=65|cut=false
+repeat|the line in capitals|bytes=65|cut=false
+repeat|the line with one blank doubled|bytes=66|cut=false
+repeat|the made-up words alone, which are a part of the line|bytes=36|cut=false
+repeat|a line of 10 bytes|bytes=10|cut=false
+repeat|the line as a string of JSON in a text|bytes=67|cut=true
+repeat|a line with quotes as a string of JSON in a text|bytes=45|cut=false

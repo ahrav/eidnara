@@ -1,0 +1,15 @@
+reach|least=12|printed file, other kind|blocks=1338|withheld_with_rounds=489|bytes=26393929|bytes_of_blocks_withheld_with_rounds=10325403|bytes_of_repeated_lines=1035|withheld_in_one_round=21|blocks_cut_by_lines=0
+reach|least=12|printed file, same kind|blocks=4350|withheld_with_rounds=3952|bytes=84985199|bytes_of_blocks_withheld_with_rounds=81293040|bytes_of_repeated_lines=458689|withheld_in_one_round=1914|blocks_cut_by_lines=0
+reach|least=12|said paragraph|blocks=5688|withheld_with_rounds=70|bytes=6919680|bytes_of_blocks_withheld_with_rounds=90909|bytes_of_repeated_lines=279|withheld_in_one_round=3|blocks_cut_by_lines=0
+reach|least=16|printed file, other kind|blocks=1338|withheld_with_rounds=307|bytes=26393929|bytes_of_blocks_withheld_with_rounds=5482314|bytes_of_repeated_lines=525|withheld_in_one_round=10|blocks_cut_by_lines=0
+reach|least=16|printed file, same kind|blocks=4350|withheld_with_rounds=3494|bytes=84985199|bytes_of_blocks_withheld_with_rounds=76398328|bytes_of_repeated_lines=221685|withheld_in_one_round=1396|blocks_cut_by_lines=0
+reach|least=16|said paragraph|blocks=5688|withheld_with_rounds=12|bytes=6919680|bytes_of_blocks_withheld_with_rounds=18073|bytes_of_repeated_lines=67|withheld_in_one_round=1|blocks_cut_by_lines=0
+reach|least=24|printed file, other kind|blocks=1338|withheld_with_rounds=246|bytes=26393929|bytes_of_blocks_withheld_with_rounds=5034984|bytes_of_repeated_lines=525|withheld_in_one_round=10|blocks_cut_by_lines=10
+reach|least=24|printed file, same kind|blocks=4350|withheld_with_rounds=2589|bytes=84985199|bytes_of_blocks_withheld_with_rounds=63449611|bytes_of_repeated_lines=112044|withheld_in_one_round=919|blocks_cut_by_lines=919
+reach|least=24|said paragraph|blocks=5688|withheld_with_rounds=0|bytes=6919680|bytes_of_blocks_withheld_with_rounds=0|bytes_of_repeated_lines=0|withheld_in_one_round=0|blocks_cut_by_lines=0
+reach|least=32|printed file, other kind|blocks=1338|withheld_with_rounds=61|bytes=26393929|bytes_of_blocks_withheld_with_rounds=704327|bytes_of_repeated_lines=105|withheld_in_one_round=1|blocks_cut_by_lines=0
+reach|least=32|printed file, same kind|blocks=4350|withheld_with_rounds=1964|bytes=84985199|bytes_of_blocks_withheld_with_rounds=50353723|bytes_of_repeated_lines=80202|withheld_in_one_round=652|blocks_cut_by_lines=0
+reach|least=32|said paragraph|blocks=5688|withheld_with_rounds=0|bytes=6919680|bytes_of_blocks_withheld_with_rounds=0|bytes_of_repeated_lines=0|withheld_in_one_round=0|blocks_cut_by_lines=0
+reach|least=48|printed file, other kind|blocks=1338|withheld_with_rounds=1|bytes=26393929|bytes_of_blocks_withheld_with_rounds=84888|bytes_of_repeated_lines=105|withheld_in_one_round=1|blocks_cut_by_lines=0
+reach|least=48|printed file, same kind|blocks=4350|withheld_with_rounds=489|bytes=84985199|bytes_of_blocks_withheld_with_rounds=11916734|bytes_of_repeated_lines=20418|withheld_in_one_round=199|blocks_cut_by_lines=0
+reach|least=48|said paragraph|blocks=5688|withheld_with_rounds=0|bytes=6919680|bytes_of_blocks_withheld_with_rounds=0|bytes_of_repeated_lines=0|withheld_in_one_round=0|blocks_cut_by_lines=0
