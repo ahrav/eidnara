@@ -2850,11 +2850,11 @@ impl HandlerCore {
         };
         let queue = Arc::new(Queue {
             project: capture_project(&binding),
+            queues: capture_queues(&binding),
             harness: binding.harness.clone(),
             session,
             consent: (self.capture_consent).for_session(&binding.config.session_keys),
         });
-        let queues = capture_queues(&binding);
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
@@ -2872,7 +2872,7 @@ impl HandlerCore {
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if deleted.contains_in(&queue.session, &queues) {
+            if deleted.contains_in(&queue.session, &queue.queues) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
