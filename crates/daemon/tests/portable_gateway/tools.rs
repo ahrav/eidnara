@@ -1219,7 +1219,9 @@ fn sentence(word: &str) -> String {
             let opening = "Read again with the key and revision it names,";
             let bound = "at most three times for one Read";
             assert!(row.starts_with(opening), "{row}");
-            let (_, of_write) = row.split_once(" For a `write`: ").expect("a `write`'s act");
+            let (_, of_write) = row
+                .split_once(" For a `write` of `memory`: ")
+                .expect("a `write`'s act");
             assert!(of_write.starts_with("this send changed nothing"), "{row}");
             let rule = format!("\n- It follows `changed` {bound} ");
             assert!(CONTRACT.contains(&rule), "the client rule");
@@ -1246,7 +1248,9 @@ fn sentence(word: &str) -> String {
             without
         }
         "missing" => {
-            let (kept, of_write) = row.split_once(" For a `write`: ").expect("a `write`'s act");
+            let (kept, of_write) = row
+                .split_once(" For a `write` of `memory`: ")
+                .expect("a `write`'s act");
             assert!(of_write.starts_with("this send changed nothing"), "{row}");
             kept.to_owned()
         }
