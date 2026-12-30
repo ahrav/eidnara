@@ -1389,6 +1389,10 @@ impl Worker {
             );
             return Ok(None);
         };
+        // The pass listed its roots once, and an open route of another root keeps the project admitted behind an archive of this one.
+        if archive::refuse(kernel, &root.project_digest).is_err() {
+            return Ok(None);
+        }
         let store_error =
             |error: &dyn std::fmt::Display| InvestigationError::Store(error.to_string());
         // The pass snapshotted routes once; the root's live mapping is read again here, before the claim, so a root rebound to another project since is not read or staged under the stale one. The lease fences the project's authority, not this mapping.

@@ -121,7 +121,7 @@ pub enum DisclosureRefusal {
     SystemNotHostAuthored,
     #[error("cancelled")]
     Cancelled,
-    /// [`Disclosure::admits`] said no; nothing was sent and nothing was charged.
+    /// [`Disclosure::admits`] said no, or the job's own root is archived; nothing was sent and nothing was charged.
     #[error("withdrawn")]
     Withdrawn,
     #[error("prompt_not_utf8")]
@@ -349,8 +349,10 @@ impl Disclosure<'_> {
             () = cancel.cancelled() => return Err(DisclosureRefusal::Cancelled),
             connected = self.sender.connect(deadline) => connected,
         };
-        // Asked also where the connection failed, which spends a round of the run.
-        if !admitted(admits, self.project).await {
+        // Asked also where the connection failed, which spends a round of the run. The project can have other roots than the job's, so the job's own is asked for its archive.
+        let digest = &self.broker.binding().hold.project_digest;
+        let is_open = crate::kernel_routes::archive::refuse(self.store, digest).is_ok();
+        if !is_open || !admitted(admits, self.project).await {
             return Err(DisclosureRefusal::Withdrawn);
         }
         let connected = connected.map_err(|error| DisclosureRefusal::Send {

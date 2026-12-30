@@ -2121,6 +2121,63 @@ async fn a_route_that_opens_under_a_pass_ends_the_calls_at_the_next_request() {
     }
 }
 
+/// A checkout and its worktree are two roots of one project, each with an open route. An archive of the checkout under a
+/// run of its job ends that run's calls at the next request, and its other job stays unclaimed, while the worktree's job
+/// behind them settles. An archive of the worktree leaves its job unclaimed and holds no call of the checkout. Rejects a
+/// worker that goes by what stands open in the project and not by the job's own root.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_archive_of_one_root_holds_its_own_jobs_and_no_job_of_another_root() {
+    let worktree_digest = "b".repeat(64);
+    // The archived root, the runs that settle, the requests, the checkout's jobs that are not claimed, and whether the
+    // worktree's is.
+    for (archived, settled, sent, unclaimed, takes_worktree) in [
+        (PROJECT_DIGEST, 1, 1, 1, true),
+        (worktree_digest.as_str(), 2, 3, 0, false),
+    ] {
+        let mut rig = Rig::open().await;
+        rig.peer.idle = std::time::Duration::from_secs(30);
+        let now = now_ms();
+        let of_checkout = [
+            rig.ready_memory_job(now, "bun builds the workspace"),
+            rig.ready_memory_job(now, "cargo builds the daemon crate"),
+        ];
+        let of_worktree = rig.ready_history_summarizer_job_under(now + 1, &worktree_digest);
+        rig.write_activation();
+        // A job of a stored memory is read under the newest root, which is the first.
+        let roots = vec![
+            rig.root("project", PROJECT_DIGEST),
+            rig.root("worktree", &worktree_digest),
+        ];
+        let worker = rig.worker_with_roots(roots);
+        // As the daemon logs an operator's archive. It comes under the pass, with its first request.
+        let (kernel, digest) = (Arc::clone(&rig.kernel), archived.to_owned());
+        let archive = move |_| {
+            let intent = kernel::CommitIntent {
+                producer: "eidnara-daemon/kernel-archive".to_owned(),
+                operation_key: format!("{digest}:archive_state:archived:0"),
+                request_digest: "0".repeat(64),
+                actor: "operator-1".to_owned(),
+                cause: "test".to_owned(),
+            };
+            kernel.commit(intent, |_| Ok(String::new())).unwrap();
+            Box::pin(async {}) as _
+        };
+        let answers = vec![
+            stepping_as("claude-test", "{}"),
+            abstaining_as("claude-test"),
+            abstaining_as("claude-test"),
+        ];
+        let server = rig.peer.serve_script_with(answers, archive);
+        assert_eq!(worker.pass(&CancellationToken::new()).await, settled);
+        assert_eq!(server.await.unwrap().len(), sent, "{archived}: requests");
+        let waits = |job: &String| rig.is_unclaimed(PROJECT, job);
+        let waiting = of_checkout.iter().filter(|job| waits(job)).count();
+        assert_eq!(waiting, unclaimed, "{archived}: the checkout's jobs");
+        assert_eq!(!waits(&of_worktree), takes_worktree, "{archived}");
+        assert_eq!(rig.claims("terminal_kind IS NULL"), 0, "the slot is free");
+    }
+}
+
 /// A stop that comes while the open routes are read ahead of a job ends the pass there: nothing is claimed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stop_under_the_reading_of_the_routes_claims_nothing() {
