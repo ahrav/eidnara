@@ -136,6 +136,8 @@ transport.HostModuleTransport.prototype.call = async function faulted(
                     reconcile: answer?.reconcile_pending,
                     output: answer?.output_revision,
                     fired: (answer?.history_summarizer as Json | undefined)?.fired,
+                    // What the daemon says of its summarizer in this answer: whether a run began, and why not.
+                    summarizer: answer?.history_summarizer,
                     anchors: (answer?.anchors as unknown[] | undefined)?.length,
                     ops,
                     ok: answer?.ok,

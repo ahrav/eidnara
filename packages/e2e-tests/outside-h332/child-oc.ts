@@ -76,6 +76,8 @@ const moduleClient = {
                         rowVersion: answer?.row_version,
                         output: answer?.output_revision,
                         fired: (answer?.history_summarizer as Json | undefined)?.fired,
+                    // What the daemon says of its summarizer in this answer: whether a run began, and why not.
+                    summarizer: answer?.history_summarizer,
                         ops: (answer?.operations as Json[] | undefined)?.map((op) =>
                             op.op === "keep" ? `keep:${op.source}:${op.start}+${op.count}` : `insert:${(op.values as unknown[]).length}`,
                         ),
