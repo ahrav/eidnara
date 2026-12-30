@@ -1,15 +1,16 @@
 //! The report of a comparison run and the gate's object. The run under
 //! `testdata/compare/run-invented-report/` is invented, as is each value planted here: six cells
-//! asked for, of which four ran. The labels and the thresholds of its scores are the invented ones
+//! asked for, of which four lack no record. The labels and the thresholds of its scores are the invented ones
 //! beside it.
 
 use eval_core::{
-    CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, IsolationClass,
-    IsolationDaemon, IsolationRecord, LivedRun, LivedSearchRoute, MemoryMeans, ProbeReport,
-    ProjectAge, ReportRefused, ReportedRun, StageText, StoredMemories, ThresholdVerdict,
-    WorkTurnsBasis, parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, ComparisonRecord,
+    ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, LivedRun, LivedSearchRoute,
+    MeansScores, MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText,
+    StoredMemories, Tally, ThresholdVerdict, WorkTurnsBasis, calls_cost, latency_cost,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
     parse_comparison_scores, parse_comparison_thresholds, parse_fault_registry,
-    parse_isolation_record, report_comparison, score_comparison,
+    parse_isolation_record, report_comparison, score_comparison, tokens_cost,
 };
 use serde_json::{Value, json};
 
@@ -215,6 +216,9 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     assert_eq!(of(&[MemoryMeans::Eidnara]), (count(3), true));
     let two = [MemoryMeans::Eidnara, MemoryMeans::None];
     assert_eq!(of(&two), (count(5), false));
+    // Two means, each in cells of its own.
+    let apart = [MemoryMeans::None, MemoryMeans::EidnaraOff];
+    assert_eq!(of(&apart), (count(3), false));
     assert_eq!(of(&[]), (count(0), false));
 
     let bare = text_of(|run| {
@@ -284,6 +288,8 @@ fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
             record.head.fixed.evidence.digest = "f6".repeat(32);
             record.head.fixed.budget.context_window_tokens += 1;
         }
+        // An input that one head states beside its digest and the other does not is the same input.
+        run.records[4].head.fixed.time.value = None;
     };
     let said =
         "equal in time, permissions, model, the words of the tasks; not equal in evidence, budget";
@@ -294,24 +300,40 @@ fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
     );
     assert!(!text.contains("f6f6"), "{text}");
 
-    // Two entries ask for the one cell, and the second harness's two ages are equal in nothing.
+    // Each input alone differs in the one record of the second harness's aged project, then all do.
+    type Plant = (&'static str, fn(&mut ComparisonRecord));
+    let plants: [Plant; 6] = [
+        ("time", |at| at.head.fixed.time.digest = "f6".repeat(32)),
+        ("permissions", |at| {
+            at.head.fixed.permissions.digest = "f6".repeat(32)
+        }),
+        ("evidence", |at| {
+            at.head.fixed.evidence.digest = "f6".repeat(32)
+        }),
+        ("model", |at| at.head.fixed.model.digest = "f6".repeat(32)),
+        ("budget", |at| {
+            at.head.fixed.budget.task_budgets.max_tool_calls += 1
+        }),
+        ("the words of the tasks", |at| {
+            at.rows[0].prompt_digest = "07".repeat(32)
+        }),
+    ];
+    for (name, plant) in plants {
+        let others = plants.map(|(name, _)| name);
+        let others: Vec<&str> = others.into_iter().filter(|other| *other != name).collect();
+        let said = format!("equal in {}; not equal in {name}", others.join(", "));
+        let text = text_of(|run| plant(&mut run.records[4]));
+        assert_eq!(ages(&text)[1], line("invented-second", &said));
+    }
+    // Two entries ask for the one cell of the first harness, which still has one line.
     let text = text_of(|run| {
         let mut cell = run.manifest.asked[1].clone();
         cell.means.remove(0);
         run.manifest.asked[1].means.pop();
         run.manifest.asked.push(cell);
-        let record = &mut run.records[4];
-        record.rows[0].prompt_digest = "07".repeat(32);
-        let fixed = &mut record.head.fixed;
-        for input in [
-            &mut fixed.time,
-            &mut fixed.permissions,
-            &mut fixed.evidence,
-            &mut fixed.model,
-        ] {
-            input.digest = "f6".repeat(32);
+        for (_, plant) in plants {
+            plant(&mut run.records[4]);
         }
-        fixed.budget.task_budgets.max_tool_calls += 1;
     });
     let second = line("invented-second", &format!("not {all}"));
     assert_eq!(ages(&text), [whole[0].clone(), second]);
@@ -528,27 +550,28 @@ fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_
     let row = format!("| latency | {keyed} | {whole} |");
     assert_eq!(latency(&unstopped), row);
 
-    // One record alone, of tasks that took 1 ms, 2 ms and so on: with the nearest rank p50 of 299 is
+    // An arm of tasks that took 1 ms, 2 ms and so on: with the nearest rank p50 of 299 is
     // the 150th, p95 the 285th and p99 the 297th.
     let of_tasks = |count: u64| {
         let text = text_of(|run| {
-            let labels = include_str!("../testdata/compare/labels.json");
-            let mut labels = parse_comparison_labels(labels).unwrap();
-            labels.workflow = run.scores.workflow.clone();
-            let label = labels.tasks["task-1"].clone();
-            labels.tasks.clear();
-            run.records = vec![run.records[4].clone()];
-            let row = run.records[0].rows[0].clone();
-            run.records[0].rows.clear();
-            for elapsed_ms in 1..=count {
-                let task = format!("task-{elapsed_ms}");
-                labels.tasks.insert(task.clone(), label.clone());
-                let mut row = row.clone();
-                (row.task, row.elapsed_ms) = (task, elapsed_ms);
-                run.records[0].rows.push(row);
-            }
-            let scores = score_comparison(&run.manifest, run.records.clone(), &labels, None);
-            run.scores.scores = scores.unwrap().scores;
+            let rows = &mut run.records[4].rows;
+            let row = rows[0].clone();
+            let of = |elapsed_ms| ComparisonRow {
+                task: format!("task-{elapsed_ms}"),
+                elapsed_ms,
+                ..row.clone()
+            };
+            *rows = (1..=count).map(of).collect();
+            let of_arm = |at: &&mut MeansScores| {
+                at.scored.harness == "invented-second" && at.scored.age == ProjectAge::Aged
+            };
+            let scores = run.scores.scores.iter_mut().find(of_arm).unwrap();
+            scores.quality.correctness = Tally {
+                numerator: 0,
+                denominator: rows.len(),
+            };
+            (scores.latency, scores.calls, scores.tokens) =
+                (latency_cost(rows), calls_cost(rows), tokens_cost(rows));
         });
         latency_of(&text, "### invented-second, aged")
     };

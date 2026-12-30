@@ -13,8 +13,8 @@ use crate::compare::{
     ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonScores,
     FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, MeansScores, MemoryMeans, ProjectAge,
     StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, calls_of,
-    latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused, tokens_cost,
-    upkeep_cost, upkeep_tokens_cost,
+    equal_inputs, latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused,
+    tokens_cost, upkeep_cost, upkeep_tokens_cost,
 };
 
 /// The gate's names of the isolation target's cases, from case 1 on.
@@ -151,12 +151,6 @@ struct Cell<'a> {
     arms: Vec<Arm<'a>>,
     /// The means that left no record.
     lacking: Vec<MemoryMeans>,
-}
-
-impl Cell<'_> {
-    fn ran(&self) -> bool {
-        self.lacking.is_empty()
-    }
 }
 
 /// One case over its records, the build's ahead of the fixture daemon's.
@@ -356,7 +350,10 @@ fn gate_object(
         let short = json!({ "case": name, "records": daemons, "not_run": case.not_run() });
         causes.push(json!({ "case_short": short }));
     }
-    let short: Vec<&Cell> = cells.iter().filter(|cell| !cell.ran()).collect();
+    let short: Vec<&Cell> = cells
+        .iter()
+        .filter(|cell| !cell.lacking.is_empty())
+        .collect();
     let mut whole = Vec::new();
     for Cell { asked, .. } in cells {
         let pair = json!({ "harness": asked.harness, "workflow": asked.workflow });
@@ -454,19 +451,18 @@ fn what_ran(cells: &[Cell], records: &[&ComparisonRecord]) -> String {
     for cell in cells {
         let asked = cell.asked;
         // Two entries of the manifest can ask for the means of one cell.
-        let of_cell = cells.iter().map(|at| at.asked);
-        let of_cell = of_cell.filter(|at| (&at.harness, at.age) == (&asked.harness, asked.age));
-        let named: Vec<MemoryMeans> = of_cell.flat_map(|at| at.means.clone()).collect();
-        let others = MemoryMeans::ALL
-            .into_iter()
-            .filter(|at| !named.contains(at));
+        let asks = |at: &AskedCell, means: &MemoryMeans| {
+            (&at.harness, at.age) == (&asked.harness, asked.age) && at.means.contains(means)
+        };
+        let mut others = MemoryMeans::ALL.to_vec();
+        others.retain(|means| !cells.iter().any(|at| asks(at.asked, means)));
         let kinds = [
             (
                 "ran",
                 cell.arms.iter().map(|arm| arm.0.head.means).collect(),
             ),
             ("asked for and left no record", cell.lacking.clone()),
-            ("not asked for", others.collect::<Vec<_>>()),
+            ("not asked for", others),
         ];
         let kinds = kinds.into_iter().filter(|(_, means)| !means.is_empty());
         let kinds = kinds.map(|(kind, means)| {
@@ -488,21 +484,14 @@ fn what_ran(cells: &[Cell], records: &[&ComparisonRecord]) -> String {
     {
         text += "\nOne means ran: this page compares no means with another.\n";
     }
-    text += &format!("\n{EQUAL_INPUTS}\n");
+    text += &format!("\n{EQUAL_INPUTS}\n\n");
     let harnesses: BTreeSet<&str> = records.iter().map(|at| &*at.head.harness).collect();
-    let ages = harnesses.into_iter().filter_map(|harness| {
-        let said = the_two_ages(harness, records)?;
-        Some(format!(
-            "- {}, fresh against aged: {said}\n",
-            plain(harness)
-        ))
-    });
-    let ages = String::from_iter(ages);
-    if ages.is_empty() {
-        text
-    } else {
-        text + "\n" + &ages
+    for harness in harnesses {
+        if let Some(said) = the_two_ages(harness, records) {
+            text += &format!("- {}, fresh against aged: {said}\n", plain(harness));
+        }
     }
+    text
 }
 
 /// A means by its word in the run's files.
@@ -522,15 +511,9 @@ fn the_two_ages(harness: &str, records: &[&ComparisonRecord]) -> Option<String> 
         records.find(|at| at.head.harness == harness && at.head.age == age)
     };
     let (fresh, aged) = (of(ProjectAge::Fresh)?, of(ProjectAge::Aged)?);
-    let (a, b) = (&fresh.head.fixed, &aged.head.fixed);
-    let inputs = [
-        ("time", a.time.digest == b.time.digest),
-        ("permissions", a.permissions.digest == b.permissions.digest),
-        ("evidence", a.evidence.digest == b.evidence.digest),
-        ("model", a.model.digest == b.model.digest),
-        ("budget", a.budget == b.budget),
-        ("the words of the tasks", prompts(fresh) == prompts(aged)),
-    ];
+    let words = ("the words of the tasks", prompts(fresh) == prompts(aged));
+    let inputs = equal_inputs(&fresh.head.fixed, &aged.head.fixed);
+    let inputs = Vec::from_iter(inputs.into_iter().chain([words]));
     let said = [("equal in", true), ("not equal in", false)].map(|(said, equal)| {
         let named = inputs.iter().filter(|input| input.1 == equal);
         let named: Vec<&str> = named.map(|input| input.0).collect();
@@ -635,13 +618,12 @@ fn search_line(run: &LivedRun) -> String {
 
 fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     let mut text = format!("\n## The scores\n\n{WHAT_THE_SCORES_LEAVE_OUT}\n{HOW_TO_READ}");
-    let mut arms = cells.iter().flat_map(|cell| &cell.arms);
-    let off = |(_, scores): &Arm| scores.scored.means == MemoryMeans::EidnaraOff;
-    if arms.clone().any(off) {
+    let any = |test: fn(&Arm) -> bool| cells.iter().flat_map(|cell| &cell.arms).any(test);
+    if any(|(_, scores)| scores.scored.means == MemoryMeans::EidnaraOff) {
         text += HOW_TO_READ_OFF;
     }
     text += &format!("\n\n{WHAT_THE_SCORES_COUNT}\n\n{WHAT_NO_SCORE_COUNTS}\n");
-    if arms.any(|(_, scores)| scores.latency.censored > 0) {
+    if any(|(_, scores)| scores.latency.censored > 0) {
         text += &format!("\n{A_STOPPED_TASK}\n");
     }
     for Cell { asked, arms, .. } in cells.iter().filter(|cell| !cell.arms.is_empty()) {

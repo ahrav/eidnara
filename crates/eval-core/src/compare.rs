@@ -604,6 +604,17 @@ pub fn cell_agreement(records: &[ComparisonRecord]) -> Result<(), CellDisagreeme
     records_agree(records.iter())
 }
 
+/// Each fixed input by its name, with whether `a` and `b` hold it equal.
+pub(crate) fn equal_inputs(a: &FixedInputs, b: &FixedInputs) -> [(&'static str, bool); 5] {
+    [
+        ("time", a.time.digest == b.time.digest),
+        ("permissions", a.permissions.digest == b.permissions.digest),
+        ("evidence", a.evidence.digest == b.evidence.digest),
+        ("model", a.model.digest == b.model.digest),
+        ("budget", a.budget == b.budget),
+    ]
+}
+
 /// [`cell_agreement`] of records that do not stand in one slice.
 pub(crate) fn records_agree<'a>(
     mut records: impl Iterator<Item = &'a ComparisonRecord>,
@@ -612,18 +623,14 @@ pub(crate) fn records_agree<'a>(
         return Ok(());
     };
     for other in records {
-        let (a, b) = (&first.head.fixed, &other.head.fixed);
-        let members = [
+        let cell = [
             ("harness", first.head.harness == other.head.harness),
             ("workflow", first.head.workflow == other.head.workflow),
             ("age", first.head.age == other.head.age),
-            ("time", a.time.digest == b.time.digest),
-            ("permissions", a.permissions.digest == b.permissions.digest),
-            ("evidence", a.evidence.digest == b.evidence.digest),
-            ("model", a.model.digest == b.model.digest),
-            ("budget", a.budget == b.budget),
         ];
-        if let Some((member, _)) = members.into_iter().find(|(_, same)| !same) {
+        let inputs = equal_inputs(&first.head.fixed, &other.head.fixed);
+        let mut members = cell.into_iter().chain(inputs);
+        if let Some((member, _)) = members.find(|(_, same)| !same) {
             return Err(CellDisagreement::Head { member });
         }
         if let Some((task, _)) = prompts(first).symmetric_difference(&prompts(other)).next() {

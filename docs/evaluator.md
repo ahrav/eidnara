@@ -4995,8 +4995,8 @@ asked for that left no record, and those that the cell was not asked for, for wh
 the manifest gives no reason. Behind the list it counts the arms that left a record
 out of those asked for, and says so where all of them are of one means. It says that
 the means of a cell were given equal inputs and the same tasks, since the step
-refuses a run in which two records of a cell disagree (`cell_agreement`). It
-neither measures what an arm did with those inputs nor holds a head against the
+refuses a run in which two records of a cell of that workflow disagree
+(`cell_agreement`). It neither measures what an arm did with those inputs nor holds a head against the
 manifest. For each harness with a record at both ages it names the inputs in which
 the two are equal and those in which they are not. It says of each arm what its
 head's `run` holds and which limit (`censored`) stopped how many of its tasks; says
@@ -5022,7 +5022,7 @@ of the fixture daemon; a count is the number of probes that those records report
 registered in its class, each read from the build's record, or from the fixture's
 where the build did not run it. A probe that the fixture daemon's record names and
 the build's leaves out makes the case short. A pair of harness and workflow stands
-in `combinations` where every cell asked for of it ran. No object is written where
+in `combinations` where each means asked for in its cells left a record. No object is written where
 the manifest states no kind, the checkout was not clean or is not stated, a case is
 short, or no pair is whole; the step's line names the cause. The line holds `report`
 and, with an object, `gate`, each a `path` and a `sha256`; with none, `no_gate`
