@@ -85,7 +85,7 @@ function sourceLines(row: ReadRow): string[] {
     const speaker = text.startsWith("Assistant reported: ")
         ? "the assistant (by capture's label)"
         : (SPEAKER.get(line.speaker) ?? NOT_RECORDED);
-    // An agent can keep, write or drop the label that tells a report apart, so the quotation of a rewritten text has no speaker either.
+    // An agent can keep or drop the label that tells a report apart, and a row of an earlier build can hold one that an agent wrote, so the quotation of a rewritten text has no speaker either.
     const opening = isRewritten(text, line.quote)
         ? [
               "This text is not the one that capture stored: it was written later, and this answer cannot say by whom.",
