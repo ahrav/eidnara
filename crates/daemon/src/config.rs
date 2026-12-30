@@ -188,8 +188,10 @@ pub enum ReviewReads {
 /// The user tier's MemoryReviewer switch and its settings.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MemoryReviewerConfig {
-    /// The user's consent, which no project gives and a project's `false` takes back for its own root, to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
+    /// The user's consent, which no project gives and a project's `false` takes back for its own root and a checkout's for each root below it, to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
     pub enabled: bool,
+    /// `enabled` as the user has it, also where a project's `false` took it back. The models of the review go on to say which sessions' text is held back for another key ([`DaemonConfig::asks_under_other_keys`]): the project can be reviewed again later, under another session of it.
+    pub by_user: bool,
     /// The `provider/model` every review request names: each session review request under `review: session`, and each proposal request under `review: memory` or `apply: propose`; absent, the first model of the History Summarizer's chain.
     pub model: Option<String>,
     /// The `provider/model` of the small chat model that decides stage 1 of each review: whether later evidence may change the memory. Absent, [`default_stage1_model`] derives it from the review model.
@@ -2078,7 +2080,7 @@ impl CaptureModels {
             &reviewer.stage1_model,
             &reviewer.classifier,
         ];
-        let reviewers = reviewers.into_iter().flatten().filter(|_| reviewer.enabled);
+        let reviewers = reviewers.into_iter().flatten().filter(|_| reviewer.by_user);
         Self::Named {
             chain: config.model_chain.clone().into(),
             reading: reading.clone(),
@@ -2843,6 +2845,7 @@ pub(crate) fn merge_tiers_with_warnings(
         for key in ConfigKey::ALL {
             apply_key(&mut cfg, user, "user", *key, &mut warnings);
         }
+        cfg.memory_reviewer.by_user = cfg.memory_reviewer.enabled;
     }
 
     if let Some(project) = project {
@@ -2880,6 +2883,7 @@ pub(crate) fn merge_tiers_with_warnings(
     if user.is_some_and(turns_summarizer_off) {
         cfg.statement_reading.enabled = false;
         cfg.memory_reviewer.enabled = false;
+        cfg.memory_reviewer.by_user = false;
     }
     // A review starts from the message blocks a memory cites and from later source text that overlaps it, so the switch carries the two consents that produce those rows.
     if cfg.memory_reviewer.enabled {
@@ -5074,6 +5078,21 @@ mod tests {
             ];
             assert_eq!(kept, consents, "{case}");
             assert!(warnings.is_empty(), "{case}: {warnings:?}");
+        }
+        // A session with another key for the reviewer's provider is held back behind a project's no too: the no can go, and the review would then send its text under the daemon's key.
+        let elsewhere = RouteDifferences {
+            credentials: [("amazon-bedrock", CredentialDifference::Differs)].into(),
+            ..RouteDifferences::default()
+        };
+        for (enabled, counts) in [(true, true), (false, false)] {
+            let user = serde_json::json!({
+                "history_summarizer": { "model": "openai/summarizer" },
+                "memory_reviewer": { "enabled": enabled, "model": "amazon-bedrock/reviewer" },
+            });
+            for project in [None, Some(&no)] {
+                let (cfg, _) = merge_tiers_with_warnings(Some(&user), project);
+                assert_eq!(cfg.asks_under_other_keys("pi", &elsewhere), counts);
+            }
         }
         for user in [None, Some(&no)] {
             let (cfg, warnings) = merge_tiers_with_warnings(user, Some(&yes));
@@ -9148,7 +9167,7 @@ mod memory_switch {
     const ROOT_TURNS_CAPTURE_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.auto_capture off";
     const ROOT_UNREAD: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project gives no JSON object and may hold an opt-out; memory is off";
 
-    /// A file that turns memory or capture off at the root of a checkout does so for a route bound below it, whatever the file there says, and one that gives no object turns memory off. It turns off nothing else and nothing on.
+    /// A file that turns memory or capture off at the root of a checkout does so for a route bound below it, whatever the file there says, and one that gives no object turns memory off. Beside the review, it turns off nothing else, and it turns nothing on.
     #[test]
     fn a_no_at_the_root_of_a_checkout_holds_for_a_project_below_it() {
         const ON: &str = r#"{ "memory": { "enabled": true, "auto_capture": true } }"#;
@@ -9280,21 +9299,30 @@ mod memory_switch {
             r#""history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true }"#;
         let on = format!("{{ {ON} }}");
         let named = format!("{{ {ON}, \"source_capture\": {{ \"enabled\": true }} }}");
+        let candidates =
+            format!("{{ {ON}, \"contradiction_candidates\": {{ \"enabled\": true }} }}");
+        const NO_AS_A_STRING: &str = r#"{ "memory_reviewer": { "enabled": "false" } }"#;
         for (user, at_the_root, below, is_on, consents) in [
-            (&*on, "{}", None, true, [true, true]),
-            (&*on, YES, None, true, [true, true]),
-            (&*on, NO, None, false, [false, false]),
-            (&*on, NO, Some(YES), false, [false, false]),
-            (&*named, NO, None, false, [true, false]),
-            (&*on, "{", None, false, [true, true]),
-            ("{}", YES, None, false, [false, false]),
+            (&*on, None, None, true, [true, true]),
+            (&*on, Some("{}"), None, true, [true, true]),
+            (&*on, Some("{}"), Some(NO), false, [false, false]),
+            (&*on, Some(YES), None, true, [true, true]),
+            (&*on, Some(NO_AS_A_STRING), None, true, [true, true]),
+            (&*on, Some(NO), None, false, [false, false]),
+            (&*on, Some(NO), Some(YES), false, [false, false]),
+            (&*named, Some(NO), None, false, [true, false]),
+            (&*candidates, Some(NO), None, false, [false, true]),
+            (&*on, Some("{"), None, false, [true, true]),
+            ("{}", Some(YES), None, false, [false, false]),
         ] {
             let nested = Nested::new();
             write_tier(nested.home.join("eidnara"), Some(user), 1_000);
             write_tier(nested.project.join(".eidnara"), below, 1_000);
-            write_tier(nested.checkout.join(".eidnara"), Some(at_the_root), 1_000);
-            let (config, _) = load_of_route(&nested.home, &nested.project);
-            let case = format!("{user}, {at_the_root} above {below:?}");
+            write_tier(nested.checkout.join(".eidnara"), at_the_root, 1_000);
+            let (config, warnings) = load_of_route(&nested.home, &nested.project);
+            let case = format!("{user}, {at_the_root:?} above {below:?}");
+            let told = (at_the_root == Some("{")).then_some(ROOT_UNREAD);
+            assert_eq!(warnings, Vec::from_iter(told), "{case}");
             assert_eq!(config.memory_reviewer_model().is_some(), is_on, "{case}");
             let kept = [
                 config.source_capture_enabled,
@@ -13723,6 +13751,7 @@ mod interleaved_loads {
                 with(&|config| {
                     reviewer(config);
                     config.memory_reviewer.enabled = true;
+                    config.memory_reviewer.by_user = true;
                 }),
                 "pi",
                 "amazon-bedrock",
@@ -13736,6 +13765,7 @@ mod interleaved_loads {
                     config.model_chain.clear();
                     reviewer(config);
                     config.memory_reviewer.enabled = true;
+                    config.memory_reviewer.by_user = true;
                 }),
                 "pi",
                 "openai",
@@ -13759,6 +13789,7 @@ mod interleaved_loads {
                     config.model_chain.clear();
                     reviewer(config);
                     config.memory_reviewer.enabled = true;
+                    config.memory_reviewer.by_user = true;
                 }),
                 "pi",
                 "amazon-bedrock",

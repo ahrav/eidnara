@@ -72,6 +72,7 @@ fn classified_config(apply: ReviewApply, classifier: Option<&str>) -> DaemonConf
             classifier: classifier.map(str::to_string),
             // These tests script the per-memory review; the session-end pass has tests of its own.
             review: crate::config::ReviewScope::Memory,
+            by_user: true,
         },
         ..default_test_config()
     }
@@ -3327,6 +3328,7 @@ async fn a_default_stage_one_model_the_host_refuses_hands_the_review_to_the_revi
     const REVIEWER: &str = "test/claude-opus-9";
     let rig = Rig::open_with(DaemonConfig {
         memory_reviewer: MemoryReviewerConfig {
+            by_user: true,
             enabled: true,
             model: Some(REVIEWER.to_string()),
             stage1_model: None,
@@ -3385,6 +3387,7 @@ async fn a_default_that_answered_and_then_fails_pauses_the_projects_reviews() {
     const THIRD_RULE: &str = "Keep generated files under the build directory.";
     let rig = Rig::open_with(DaemonConfig {
         memory_reviewer: MemoryReviewerConfig {
+            by_user: true,
             enabled: true,
             model: Some("test/claude-opus-9".to_string()),
             stage1_model: None,
@@ -4491,6 +4494,7 @@ async fn a_failed_classifier_request_leaves_stage_one_with_the_derived_default()
     const REVIEWER: &str = "test/claude-opus-9";
     let rig = Rig::open_with(DaemonConfig {
         memory_reviewer: MemoryReviewerConfig {
+            by_user: true,
             enabled: true,
             model: Some(REVIEWER.to_string()),
             stage1_model: None,
@@ -8205,6 +8209,35 @@ async fn a_projects_no_counts_in_the_pass_that_is_under_way() {
     }));
     worker.pass(&CancellationToken::new()).await;
     assert_eq!(detection_attempts(&rig).len(), 1);
+}
+
+/// A root whose files do not answer, as on a file system that holds the load, has neither review. Rejects an asker for which each word but a no is a yes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_root_whose_files_give_no_answer_is_reviewed_by_neither() {
+    let unanswered = |rig: &Rig| {
+        let mut worker = rig.restarted();
+        Arc::get_mut(&mut worker).unwrap().switched.memory_by_root =
+            Some(Arc::new(|_| ReviewReads::Unanswered));
+        worker
+    };
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    rig.answers(&[NO_CHANGES]);
+    unanswered(&rig).drain(&CancellationToken::new()).await;
+    assert_eq!(detection_attempts(&rig).len(), 1);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2, "the session that waited");
+
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(unanswered(&rig).drain(&CancellationToken::new()).await, 0);
+    assert!(rig.attempts().is_empty());
+    assert_eq!(rig.drain().await, 1, "the review that waited");
 }
 
 /// The review of single memories asks ahead of each of them. A no that comes while the first is with its model leaves the second in the queue.
