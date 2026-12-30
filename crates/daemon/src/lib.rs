@@ -38534,6 +38534,50 @@ mod tests {
         }
     }
 
+    /// A value that opens in one note and closes in the next is found by the scan of the whole m1 alone, which takes the
+    /// opening of the second note along. The comparison knows what m1 was given and not what that scan leaves.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_text_that_a_mask_reaches_into_is_compared_as_it_was_written_into_m1() {
+        let ahead = ["The door has password=", "\"Open"].concat();
+        let mut note = ReadyNote::holding(&ahead, "always", "It is so.");
+        let content = "sesame\" is what R&D said.\nCall Ada.";
+        note.id = note.add(content, "always", "It is so.");
+        let [_, m1] = note.shown().await;
+        assert!(!m1.contains("sesame") && !m1.contains("- #2: "), "{m1}");
+        let (_, left) = m1.split_once("<REDACTED:password>").unwrap();
+        let (left, _) = left.split_once("\n  The user has taken back").unwrap();
+        assert!(
+            left.ends_with(" is what R&amp;D said.\n    Call Ada."),
+            "{m1}"
+        );
+        let row = note.stored();
+        let written = "sesame\" is what R&amp;D said.\n    Call Ada.";
+        let answer = note.update(json!({ "content": written })).await;
+        assert_eq!(answer["isError"], json!(false), "{answer}");
+        assert_eq!(note.stored(), row);
+        note.update(json!({ "content": left })).await;
+        assert_eq!(note.stored().content, left.trim());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_edit_beside_an_echoed_or_a_blank_condition_needs_no_evaluator() {
+        for condition in ["when <done>\n    & signed", " \n"] {
+            let note = ReadyNote::holding("Call Ada.", "when <done>\n& signed", "It is so.");
+            let edit = json!({ "content": "Call Bo.", "surface_condition": condition });
+            let answer = note.update(edit).await;
+            assert_eq!(answer["isError"], json!(false), "{answer}");
+            let row = note.stored();
+            assert_eq!(row.content, "Call Bo.");
+            let stored = row.surface_condition.as_deref();
+            assert_eq!(stored, Some("when <done>\n& signed"));
+
+            let blank = json!({ "content": " ", "surface_condition": "\n" });
+            let answer = note.update(blank).await;
+            assert_eq!(answer["isError"], json!(true), "{answer}");
+            assert_eq!(note.stored(), row);
+        }
+    }
+
     /// A session note stands in no `<new-notes>`, so its text in the form of that block is an edit like any other. In the
     /// form of the read it is none, and with other white space inside it is one.
     #[tokio::test(flavor = "current_thread")]

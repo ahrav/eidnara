@@ -69,12 +69,11 @@ export function lacksHistory(m0: string): boolean {
 /**
  * The summaries of an m1 text, the message behind m0: those that came since m0 was rendered, which the boundary covers as
  * well, and ahead of them what they correct in m0. A changed user profile and the notes, which can follow, are no summary
- * of this session and stay out. The wire document gives each block its place, and one is read at its own alone: the daemon
- * escapes what stands in the two blocks and the text of a note, but an m1 of an earlier build can still hold a note that is
- * not escaped, these tags in it. `undefined` says that summaries can be there that this text does not tell: m1 is a
- * placeholder, no summary in it could be read, or a mask has taken the end of one of the two along. A closing tag in such a
- * note is told from the block's own by what follows it, so one that quotes that as well still passes for the end of a block
- * that has lost its own.
+ * of this session and stay out. Each block is read only in the place the wire document gives it, since an m1 from an
+ * earlier build can hold a note that quotes its tags. `undefined` says that summaries can be there that this text does not
+ * tell: m1 is a placeholder, no summary in it could be read, or a mask has taken the end of one of the two along. A closing
+ * tag in such a note is told from the block's own by what follows it, so one that quotes that as well still passes for the
+ * end of a block that has lost its own.
  */
 export function summariesSince(m1: string): string | undefined {
     if (isPlaceholder(m1)) return undefined;
