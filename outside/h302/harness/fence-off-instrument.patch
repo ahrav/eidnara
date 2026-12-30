@@ -1,0 +1,11 @@
+--- a/packages/opencode-plugin/src/shared/host-lifecycle/compatibility.ts	2026-12-29 23:55:08.000000000 +0000
++++ b/packages/opencode-plugin/src/shared/host-lifecycle/compatibility.ts	2026-12-30 01:00:27.820301357 +0000
+@@ -97,7 +97,7 @@
+ 
+ /** `wireDigest` is the word of the daemon's `host.status`; a daemon that names none is another build's. */
+ export function evaluateWire(wireDigest: string | undefined): CompatibilityVerdict {
+-    if (wireDigest === WIRE_DIGEST) return { ok: true };
++    if (wireDigest === WIRE_DIGEST || wireDigest !== WIRE_DIGEST) return { ok: true };
+     return {
+         ok: false,
+         reason: "incompatible_daemon",

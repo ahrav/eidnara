@@ -1,0 +1,89 @@
+OUTSIDE explore: the grid, pair by outcome (part 1 of 2: what ran, the counts, the three matrices)
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead: the result table of the bet "every pair of releases".
+
+## What I have
+
+Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 2026, 00:18 to about 01:20 UTC for the runs. Branch `eid-outside/eid-1/outside-h302-system`, files under `outside/h302/`; the same records under `~/research/outside/h302/`.
+
+**The nine builds.** `r1` `contract-release-1` (`9e3cff10a6cf`), `r2` `eidnara-2026.12.27` (`9bf1e8da97ec`), `r3` `.27.2` (`56769b1cbe57`), `r4` `.28` (`6b9105fe6bc8`), `r5` `.28.2` (`873e59cb362d`), `r6` `.28.3` (`0e915779a4fc`), `r7` `.28.4` (`a932e6fb7f44`), `r8` `.29` (`64398ec5bae7`), `tip` the default branch at `a611e993f0d3`. Of each: a debug `eidnara-host` (`cargo build --locked -p daemon --bin eidnara-host`, 45 to 183 s a build on this host), a release `shm_native.node`, the built plugin bundles (`bun install --frozen-lockfile --ignore-scripts`, `bun run build`, Bun 1.3.14, Node 24.24.0 first on `PATH`), and its `portable-conformance` crate with one example of 40 lines. Every daemon ran on a data root of its own under my scratch directory with a development payload (`--payload-dir`, as `crates/daemon/tests/support/two_builds.rs` starts another build) and an environment that holds nothing but the data root and the two test variables of that file.
+
+**The joints and the runs.** A is the client side, B the daemon and gateway. 81 ordered pairs a joint, the 9 equal pairs as the control, one run a pair.
+
+| joint | what A is and does | runs |
+| --- | --- | --- |
+| G | A's case files through A's own `BuildProvider` against B's launcher: the version 1 set of every A, the version 2 set of the seven that hold one | 81 and 63 |
+| R | A's published reference client (`reference_client`, which offers version 1) with one Bind, Find and Read at B's gateway over one seeded memory | 81 |
+| P | A's Pi and OpenCode plugin in a scripted session over the mock provider against a running daemon of B (`host.connection_file`): a turn, a create, a search, a seeded statement, a second process with a search | 81 pairs, 162 sessions |
+| P2 | Pi, the unrefused pairs: create, get, revise, search, archive, search, note write, note read | 27 |
+| L | A's `status`, `start`, `restart`, `stop` at a data root where B's daemon runs | 81 |
+| S | A writes a root by its seeding mode (a memory, a correction, a retirement, and where A takes them a memory with an author and one kept for one principal); B starts on it, reads, writes a memory, a correction and an own memory; A starts again and reads; each read as `p-1` and `p-2`, under `[1]` and `[1,2]` | 81 walks, 1,296 bound gateways |
+| S2 | A writes three memories in two workspaces; B erases one record and deletes one workspace's memory with its own commands; A starts again, reads, sends its first statement again; the data root's files are searched for the erased words | 81 |
+| U | the update and the way back with both parts of one age at each step: plugin and daemon of A write a rule through Pi, those of B over the same root and project find it and write one, those of A again find both | 81 walks, 243 sessions |
+
+**Pairs in each class, by joint.** The five classes are the lead's. "Refused with a sentence" counts a refusal whose words name the side to change.
+
+| joint | works | refused, the sentence names a side | refused or failed, no such sentence | works and silently does less | a store that no longer opens or is damaged |
+| --- | --- | --- | --- | --- | --- |
+| G, version 1 sets (81) | 81 | 0 | 0 | 0 | 0 |
+| R, the reference client (81) | 81 | 0 | 0 | 0 | 0 |
+| G, version 2 sets of `r4` to `tip` (54) | 12 | 20 | 11 | 11 | 0 |
+| P, both harnesses (81) | 27 | 54 | 0 | 0 | 0 |
+| P2 (27) | 27 | 0 | 0 | 0 | 0 |
+| L, `status` and `start` (81) | 27 | 0 | 54 | 0 | 0 |
+| S (81) | 53 | 0 | 0 | 28 | 0 |
+| S2 (81) | 81 | 0 | 0 | 0 | 0 |
+| U (81) | 81 | 0 | 0 | 0 | 0 |
+
+No pair of the nine builds leaves a store that the other does not open, in either order: 243 starts of joint S, 243 of S2 and 243 of U read `"ok":true,"state":"running"`, and no erased or deleted text came back.
+
+**Joint P, the plugin of the row at the daemon of the column.** `=` equal pair, `W` works, `R+` refused and the plugin is the newer part, `R-` refused and the plugin is the older part. Pi and OpenCode agree in every cell.
+
+```
+        r1  r2  r3  r4  r5  r6  r7  r8  tip
+r1:     =   W   W   W   W   W   W   W   W
+r2:     W   =   W   W   W   W   W   W   W
+r3:     R+  R+  =   R-  R-  R-  R-  R-  R-
+r4:     R+  R+  R+  =   R-  R-  R-  R-  R-
+r5:     R+  R+  R+  R+  =   R-  R-  R-  R-
+r6:     R+  R+  R+  R+  R+  =   R-  R-  R-
+r7:     R+  R+  R+  R+  R+  R+  =   R-  R-
+r8:     R+  R+  R+  R+  R+  R+  R+  =   W
+tip:    R+  R+  R+  R+  R+  R+  R+  W   =
+```
+
+27 `W` with the diagonal, 34 `R+`, 20 `R-`. Joint L has the same 54 cells refused (`incompatible_daemon`, `align_versions`), and `restart` and `stop` take effect in all 81.
+
+**Joint G, version 2 sets: the suite of the row against the build of the column**, as passed / failed / not served. The version 1 sets have no failed case in any of the 81 cells (31 passed and 6 not served for `r1`'s 37 on every build; 33 and 7 for `r2`'s 40, 35 and 7 for the 42 of `r3` to `r8`, 40 and 9 for the tip's 49, on every build from `r2` on; on `r1` two or three of the later cases more read not served, for the source `host_records` that `r1` does not list).
+
+```
+        r1       r2       r3       r4        r5        r6        r7        r8        tip
+r3:     0/10/0   0/10/0   0/10/0   0/10/0    0/10/0    0/10/0    0/10/0    0/10/0    0/10/0
+r4:     0/10/0   0/10/0   0/10/0   10/0/0    10/0/0    10/0/0    0/10/0    0/10/0    0/10/0
+r5:     0/14/0   0/14/0   0/14/0   10/4/0    14/0/0    14/0/0    0/14/0    0/14/0    0/14/0
+r6:     0/14/0   0/14/0   0/14/0   10/4/0    14/0/0    14/0/0    0/14/0    0/14/0    0/14/0
+r7:     0/17/1   0/18/0   0/18/0   13/5/0    17/1/0    17/1/0    18/0/0    5/13/0    5/13/0
+r8:     0/47/2   0/48/1   0/48/1   3/32/14   4/31/14   4/31/14   5/30/14   33/0/16   33/0/16
+tip:    0/52/2   0/53/1   0/53/1   3/37/14   4/36/14   4/36/14   5/35/14   38/0/16   38/0/16
+```
+
+How the 54 cells of `r4` to `tip` fall into the classes: works 12 (the 6 equal pairs; `r4` on `r5` and `r6`, `r5` on `r6`, `r8` on `tip`; `r6` on `r5` and `tip` on `r8`). Refused with a sentence 20: every suite on `r1`, `r2`, `r3` (18 cells), whose gateways bind version 1 alone and answer the Bind `unsupported_version` with the versions they serve; the suite counts each case as failed ("expected Bound ..., it is UnsupportedVersion"), since it knows not served by capability and not by version; and `r5` and `r6` on `r4` (2 cells), where the four failed cases send an `end`, which `r4` does not define and refuses with `malformed_request`, the contract's word for a request a build does not serve. No such sentence 11: the suite is older than the build, and each failure reads "the provider failed: the gateway's answer holds what its decoding does not keep, first at ..." (the finding `OUTSIDE-explore-suite-reads-strictly.md`; all 11 are green once the line is read as a client reads it). Silently less 11: the suite is newer than a build that binds version 2 (`r7` on `r4`, `r5`, `r6`; `r8` and `tip` on `r4` to `r7`), and the build leaves out members that the later release sends; part 2 names them. `r3`'s row is outside the count: its build binds no version 2 and its provider "carries no `reach`", so its set is red on its own build too.
+
+**Joint S, the writer of the row, the second build of the column.** `W` every answer equal both ways, `L` one row differs.
+
+```
+        r1  r2  r3  r4  r5  r6  r7  r8  tip
+r1:     =   W   W   W   W   W   W   L   L
+r2:     W   =   W   W   W   W   W   L   L
+r3:     W   W   =   W   W   W   W   L   L
+r4:     W   W   W   =   W   W   W   L   L
+r5:     W   W   W   W   =   W   W   L   L
+r6:     W   W   W   W   W   =   W   L   L
+r7:     W   W   W   W   W   W   =   L   L
+r8:     L   L   L   L   L   L   L   =   W
+tip:    L   L   L   L   L   L   L   W   =
+```
+
+Part 2 (`OUTSIDE-explore-grid-table-2.md`) names each silent loss with its member or row and its smallest pair, holds the table against the README's list, and states what the runs leave unestablished.

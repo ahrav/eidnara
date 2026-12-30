@@ -1,0 +1,23 @@
+diff --git a/crates/portable-gateway/src/serve.rs b/crates/portable-gateway/src/serve.rs
+index 62b18d51b..436588fbf 100644
+--- a/crates/portable-gateway/src/serve.rs
++++ b/crates/portable-gateway/src/serve.rs
+@@ -415,7 +415,17 @@ impl Answered {
+         outcome: String,
+     ) -> io::Result<Self> {
+         Ok(Self {
+-            line: serde_json::to_vec(answer)?,
++            line: {
++                // Seat h302's plant: a build one step later than this one, which adds one member to every bound answer.
++                let mut line = serde_json::to_vec(answer)?;
++                if let Ok(serde_json::Value::Object(mut object)) = serde_json::from_slice(&line)
++                    && object.contains_key("version")
++                {
++                    object.insert("later_member_h302".into(), serde_json::json!("a member that a later build adds"));
++                    line = serde_json::to_vec(&serde_json::Value::Object(object))?;
++                }
++                line
++            },
+             request_id,
+             outcome,
+             fault: None,

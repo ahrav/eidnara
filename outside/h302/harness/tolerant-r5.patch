@@ -1,0 +1,14 @@
+diff --git a/crates/portable-conformance/src/decoded.rs b/crates/portable-conformance/src/decoded.rs
+index 75824cf07..e9fc55014 100644
+--- a/crates/portable-conformance/src/decoded.rs
++++ b/crates/portable-conformance/src/decoded.rs
+@@ -19,6 +19,9 @@ pub(crate) fn decoded<A: Answer + Serialize + StandIn>(
+     line: &[u8],
+     whose: &str,
+ ) -> Result<A, String> {
++    if std::env::var_os("H302_TOLERANT").is_some() {
++        return decode_answer(line).ok_or_else(|| format!("{whose} answer does not decode"));
++    }
+     let mut answer: A =
+         decode_answer(line).ok_or_else(|| format!("{whose} answer does not decode"))?;
+     let mut kept = serde_json::to_value(&answer);
