@@ -392,6 +392,10 @@ const WRITE_SERVED = {
     note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
 } as const;
 
+/** What the answer to an applied archive says that the act did. */
+const ARCHIVE_NOTE =
+    "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
+
 /** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. */
 function refusedRewriteText(
     action: EidnaraMemoryAction,
@@ -436,6 +440,7 @@ function renderCommit(
         commitSeq: result.receipt.commit_seq,
         knownAsOf: result.known_as_of,
         ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId, ...WRITE_SERVED }),
+        ...(action === "archive" ? { note: ARCHIVE_NOTE } : {}),
         objects: result.tokens.map((token) => token.object_id),
     });
 }
