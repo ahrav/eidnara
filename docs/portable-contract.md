@@ -540,6 +540,11 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 - `ended`: with `source`, the binding does not reach that source, whatever stood under the name before: an alias that
   was mapped, one that was not, one already ended, or a name that Bind did not list. The answer is the same for each.
   Without `source`, the binding is ended.
+  Where an `end` that the binding allows names another source name than the one the host meant to end, neither `memory`
+  nor `host_records`, it answers `ended` and leaves the intended alias unchanged. Where Bind's `operations` and the
+  build's capability for `memory` both list `find`, the host can check an alias it mapped by sending a Find on the same
+  binding for that alias alone, as Bind's `sources` listed it: it takes no result from the answer, and `denied` in that
+  alias's report confirms only that the binding does not now reach it.
 - `denied`: the handle is unknown, as it is before Bind and behind an `end` of the binding, or the binding is of
   version 1, or its Bind did not list `end`. Nothing is ended, and the answer does not say which case it was.
 
@@ -552,7 +557,8 @@ stood, and its answer may hold records of the source; a line written behind it i
 decides the answer from the binding alone and waits on no call to the daemon for it. As Bind, `end` carries no
 deadline, and the contract promises no bound on the time the line waits ahead of its take-up. A host that cannot wait
 ends the gateway's process, which ends the binding at once; closing the gateway's input does not, since the gateway
-still answers a line it had taken.
+still answers every line written ahead of the close, those it has not yet taken up among them, unless it ends early.
+A host that then waits for the gateway's exit reads the output to its end or closes it.
 
 The provider releases what the ended source held behind the answer, and the next line can wait for that release. Where
 the provider cannot release an ended source within its own bound, it may end the gateway; the client rule on the end
@@ -562,6 +568,11 @@ of the output then holds. Where the output ends ahead of the answer, as it can w
 `end` ends what one gateway holds. Another gateway that reaches the same workspace serves it until its own `end`, or
 until it ends. So a host that takes a workspace from a principal sends `end` to each gateway that reaches it for that
 principal, or ends that gateway.
+No answer lists the bindings that stand, so the host keeps its own record: for each gateway it started, the principal
+and the workspace or existing project that its Bind named, those that its `reach` mapped under each alias, and what the
+host has ended. Where that record is lost, a stop of the daemon ends the bindings of every host on that data root in
+the builds of this product: a gateway of theirs does not connect again, also where a daemon runs anew, and it ends
+when it finds the loss.
 
 A build of release 1 refuses the line with `malformed_request` and the request id the line yields, and its binding
 serves on; there the host ends the gateway instead. On a binding of version 1 the host cancels each pending Find and
@@ -1281,6 +1292,8 @@ A client keeps these rules whatever the provider does:
   ends.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.
+  Under version 2 the gateway answers every line written ahead of the close, as the section on End gives; if the gateway
+  ends early, the rules above on the end of its output still hold.
 - Under version 2 it keeps the rule on what the host holds under an ended source, as the section on End gives, and that
   rule goes ahead of the rule above on the answer lines that the gateway wrote ahead of the end of its output.
 - It answers no Read from content it holds: a Read of a pair whose content it holds is sent as any other Read is.
@@ -1874,6 +1887,10 @@ says so.
   a build of release 1, and they leave the mode of the data root and of every directory on the way to it as they found
   it and write nothing below the one that did not open. The pinned build's `start`, `stop` and `restart` set such a
   directory to mode 0700 and go on where the running user owns it and it is closed to group and others too.
+- Where the selected absolute data root is spelled with a `..` component, the host command's `start`, `stop`, `restart`
+  and `status` refuse it before checking its length, answer `unavailable` with the reason `data_dir_insecure` and the
+  remediation `secure_data_directory`, and name the variable on standard error in place of the length diagnostic in
+  [Deployment](#deployment); the gateway's Bind refusal is unchanged.
 - A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
   standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
   there, and a launch that cannot bind ends the gateway. Each call of its two tools is one Find, without
@@ -1890,6 +1907,9 @@ says so.
   the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` beside it,
   whether or not one stands there, and the user's file counts as one that the daemon cannot read whole, as
   [Bind's request](#binds-request) states of a file whose absence the daemon cannot establish.
+- In place of the release 1 integrations' offer of the typed command line, the native integrations offer the words
+  behind a name they recognize as described in section 7.9 of the host wire protocol; this is no proof of who typed a
+  captured memory.
 
 ## Deployment
 

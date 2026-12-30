@@ -1448,7 +1448,10 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// revision 1, `ok2` for `o-2` at revision 2, `o-<n>/<r>` for `o-<n>` at revision `<r>`, and any other word for the
 /// standard error line `SAY_<word>` holds. A
 /// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
-/// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
+/// id in `pid` (`extra`), by turns with a refusal word of a later build and with two such members (`later`), with a line
+/// that is no answer (`shapeless`), or binds and answers one Find, each with such a member, the Find's in its report
+/// (`grown`), or
+/// never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
 /// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), refuses the Bind of the
 /// first gateway it starts `daemon_unreachable` and binds in every later one, each of which records `closed` where its
@@ -1511,6 +1514,13 @@ case "$1" in
       [ "$GATEWAY" = deaf ] && sleep 30
       read -r line
       [ "$GATEWAY" = extra ] && echo $$ > "$XDG_DATA_HOME/pid" && echo '{"request_id":"b","refusal":"already_bound","more":1}'
+      if [ "$GATEWAY" = later ]; then
+        if rm "$XDG_DATA_HOME/worded" 2>/dev/null; then echo '{"request_id":"b","refusal":"already_bound","more":1,"another":2}'
+        else : > "$XDG_DATA_HOME/worded"; echo '{"request_id":"b","refusal":"a_word_of_a_later_build"}'
+        fi
+        read -r line
+      fi
+      [ "$GATEWAY" = shapeless ] && echo '{"request_id":"b","more":1}'
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
@@ -1529,6 +1539,7 @@ case "$1" in
         both) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"'; exit 1 ;;
         linger) echo "$bound"; read -r line; found '"outcome":"unavailable"'; sleep 5; exit 1 ;;
         shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 6.5; exit 1 ;;
+        grown) echo "${bound%?},\"more\":1}"; read -r line; found '"outcome":"complete","freshness":"current","more":1'; read -r line ;;
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
@@ -2038,7 +2049,8 @@ fn bind_ws() -> BindRequest {
 
 /// A gateway's answer must encode back to its line, so a member the contract's decoding drops fails the call, and
 /// that call alone: the gateway, which then ends with status 0, leaves the case's set, so the next open does not
-/// meet it; and a gateway that never answers fails a Find at its deadline and the client's grace, not later.
+/// meet it; and a gateway that never answers fails a Find at its deadline and the client's grace, not later. The failure
+/// names the reading that passes over such a member, which the provider was not asked for.
 #[test]
 fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
     let request = bind_ws();
@@ -2048,10 +2060,12 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
     let refused = provider.bind("g", &sent(request)).err();
     assert!(
         refused.as_ref().is_some_and(|error| error.0.contains(
-            "the gateway's answer holds what its decoding does not keep, first at `more`"
+            "the gateway's answer holds what its decoding does not keep, first at `more`; a client's reading \
+             (`BuildProvider::read_as_a_client`) passes over a member that a later build adds"
         )),
         "{refused:?}"
     );
+    assert_eq!(provider.passed_over(), Vec::<String>::new());
     recorded.exited();
     provider
         .open(None)
@@ -2118,6 +2132,126 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         "{:?}",
         began.elapsed()
     );
+}
+
+/// Asked for a client's reading, the provider takes the answer that the strict reading fails, with its request id and its
+/// refusal, and keeps each place of an added member, or of a word that reads as its fallback, once and in the order of its
+/// first sighting, over every case of the run, the first place alone of a line with two. Rejects a provider that fails the
+/// call all the same, one that keeps no place, a place for each call or those of the last case alone, one that sorts them,
+/// one that loses the refusal with the member, and one that hands out the word that the strict compare puts in the
+/// fallback's place. A binding that was read so stands: its gateway answers the Find behind it, whose place is one within
+/// a report. Rejects a provider that ends the gateway behind such an answer, and one that reads a Bind alone so.
+#[test]
+fn a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once() {
+    let bound = |provider: &mut BuildProvider, name: &str, expected: Refusal| {
+        let answer = provider.bind(name, &sent(bind_ws())).expect("the answer");
+        assert_eq!(answer.request_id.as_deref(), Some("b"));
+        assert!(
+            matches!(answer.body, BindBody::Refused { refusal, .. } if refusal == expected),
+            "{expected:?}: {answer:?}"
+        );
+    };
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "extra")]);
+    provider.read_as_a_client();
+    provider.open(None).expect("the launcher starts");
+    bound(&mut provider, "g", Refusal::AlreadyBound);
+    bound(&mut provider, "h", Refusal::AlreadyBound);
+    assert_eq!(provider.passed_over(), ["more"]);
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "later")]);
+    provider.read_as_a_client();
+    for expected in [
+        Refusal::Unrecognized,
+        Refusal::AlreadyBound,
+        Refusal::Unrecognized,
+    ] {
+        provider.open(None).expect("the case opens");
+        bound(&mut provider, "g", expected);
+    }
+    assert_eq!(provider.passed_over(), ["refusal", "more"]);
+    provider.stop().expect("the last gateway closes");
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "grown")]);
+    provider.read_as_a_client();
+    provider.open(None).expect("the launcher starts");
+    let answer = provider.bind("g", &sent(bind_ws())).expect("the Bind");
+    let BindBody::Bound { handle, .. } = answer.body else {
+        panic!("{answer:?}");
+    };
+    let find = sent(FindRequest {
+        request_id: "f".to_owned(),
+        handle,
+        query: "kilo".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 1,
+        deadline_ms: 5000,
+        candidates: None,
+    });
+    let answer = provider.find("g", &find).expect("the Find");
+    let coverage = Coverage::Complete {
+        freshness: Freshness::Current,
+    };
+    let source = "memory".to_owned();
+    let expected = FindBody::Found {
+        results: Vec::new(),
+        sources: vec![SourceReport { source, coverage }],
+    };
+    assert_eq!(answer.body, expected);
+    assert_eq!(provider.passed_over(), ["more", "sources[0].more"]);
+    provider.stop().expect("the gateway closes");
+    let calls = recorded.calls();
+    let started = calls.iter().filter(|call| *call == "gateway").count();
+    assert_eq!(started, 1, "{calls:?}");
+}
+
+/// A line that is no answer of the contract fails its call in both readings and is no place passed over, though it holds
+/// a member that the contract does not define. Rejects a reading that takes every line.
+#[test]
+fn a_line_that_does_not_decode_fails_the_call_in_both_readings() {
+    for asked in [false, true] {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("GATEWAY", "shapeless")]);
+        if asked {
+            provider.read_as_a_client();
+        }
+        provider.open(None).expect("the launcher starts");
+        let refused = provider.bind("g", &sent(bind_ws())).err();
+        let said = "the gateway's answer does not decode";
+        assert_eq!(refused, Some(ProviderError(said.to_owned())), "{asked}");
+        assert_eq!(provider.passed_over(), Vec::<String>::new(), "{asked}");
+    }
+}
+
+/// The build of this commit answers nothing that its suite does not know, so the report lists no place under either
+/// reading. Rejects a client's reading that keeps a place of a line which the strict one takes.
+#[test]
+fn the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading() {
+    let steps = serde_json::json!([
+        put("kept", "hotel", "the text"),
+        bind_g(),
+        {"find": {"gateway": "g", "query": "hotel", "sources": ["memory"], "limit": 5, "deadline_ms": 5000,
+            "expect": {"count": 1, "includes": ["kept"]}}},
+        read_g(serde_json::json!({"latest": "kept"}), serde_json::json!({"outcome": "content", "memory": "kept"}))
+    ]);
+    for asked in [false, true] {
+        let build = Build::new();
+        let mut provider = build.provider();
+        if asked {
+            provider.read_as_a_client();
+        }
+        let cases = [one_workspace_case(steps.clone())];
+        let report = run(&mut provider, &cases, HOST_REVISION);
+        provider
+            .stop()
+            .expect("the case's gateway closes and the daemon stops");
+        assert_eq!(build.state(), "stopped", "the run left its daemon running");
+        assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
+        let report = serde_json::json!(report);
+        assert_eq!(report["passed_over"], serde_json::json!([]), "{asked}");
+    }
 }
 
 /// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends

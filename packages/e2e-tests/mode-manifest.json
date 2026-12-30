@@ -495,7 +495,7 @@
         {
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
+            "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the words typed behind a template's name and not its body, before the first model call and at the run's end, and stores the product's record of those words beside the user entry in its session file",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -559,7 +559,7 @@
         {
             "path": "tests/standing-rules-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search",
+            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search; a rule typed behind a prompt template's name and then plainly is one row and one line, and once it is rejected it stays out when it is typed behind the name again",
             "contract_refs": [
                 "U5-PORT"
             ]

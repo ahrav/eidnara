@@ -166,9 +166,10 @@ sessions, and a long session keeps working inside its context window where the h
   what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
   tool brings it back, and the text stays stored until you erase it. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
-  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
-  rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
-  is off, mark the old rule stale.
+  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. A memory that
+  capture recorded and keeps for search alone the tool does not rewrite either: its refusal tells the agent what it can do
+  instead. To change a rule of yours, state the new rule in a plain sentence, which normally replaces it while memory
+  capture is on; while it is off, mark the old rule stale.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
   and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
@@ -555,8 +556,9 @@ In Pi and in OpenCode the to-do list and the agent's notes belong to one session
 list of that branch. A new session that is no fork starts without them; to go on with them, go on in the same session
 (`pi -c`, `/resume`, `opencode -c`). A note is the agent's own, written with `eidnara_note`: to see, correct or retire
 one, ask the agent, which reads, updates or dismisses it; no command of yours shows, corrects or retires one. No memory
-key stops a note. Once the turn that wrote it is summarized, the agent gets the note back by reading its notes, as it was
-written, with each secret that Eidnara's scan knows masked, also where a rule that it quotes has changed since.
+key stops a note. Once the turn that wrote it is summarized, the agent gets the note back by reading its notes, in the
+words and lines in which it was written, each further line of a note four spaces in, with each secret that Eidnara's
+scan knows masked, also where a rule that it quotes has changed since.
 
 The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
 not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon
@@ -642,8 +644,8 @@ When a gateway binds, the daemon reads whether memory is on, from the user confi
 was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
 another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
 off reaches none of the project's memory. One bound before that serves it until its host ends the binding with an
-`end` or the gateway ends: when its host closes its input or, once the daemon is stopped, at its next Find, Read or
-`write` that calls the daemon. An archive of the workspace reaches it at once. The
+`end` or the gateway ends: when it has answered the lines its host wrote ahead of closing its input or, once the daemon
+is stopped, when it finds the loss. An archive of the workspace reaches it at once. The
 [pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
 the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
 project's memory until it ends, also where the file never turned memory off, as the
@@ -940,7 +942,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
 - **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
   once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
   line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
-  that directory under the rule and run `host start` with its arguments again.
+  that directory under the rule and run `host start` with its arguments again. Where an absolute `XDG_DATA_HOME`
+  holds a `..` component, a build of this checkout's source gives that same answer at `start`, `status` and `stop`,
+  whether or not a daemon runs under the root, and the line names the variable: name the directory without the `..`.
   Where you may not open the root or a directory above it, a
   build of this checkout's source gives that same answer and names on standard error the directory that did not open; it
   changes the mode of none of them and writes nothing below that one. The pinned build of release 1 answers the state
@@ -1147,6 +1151,12 @@ The pinned build stands in the repository and not in the crates: `fixtures.ances
 cargo makes for a git dependency. Where the crates are vendored or come from elsewhere, give `from_release` the root of
 a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's file and the `launcher` and
 `payload_dir` that the manifest names; it checks no sum, so check the file against the manifest's `build.sha256` first.
+A build later than this suite may add answer members, which the suite fails as it stands. For such a build ask the
+provider for a client's reading (`BuildProvider::read_as_a_client`, which the tag `contract-release-1` does not hold);
+the report then lists, for each answer line that the suite does not read whole, the first member that its reading did
+not keep: an added member, a member that holds a word which the suite does not know, a member beside such a word that
+the reading drops with it, or a fault of the build in that line. A word that the suite does not know is read as the
+contract has a client read it, so its case may pass or fail: read the list before you rely on a pass.
 
 A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
 `contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
@@ -1180,6 +1190,14 @@ the mode that serves a `write` (`ScriptedProvider::optional_operations().with_wr
 runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, which leaves the cases that
 need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build of release 1,
 which binds version 1 alone.
+
+A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
+members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
+that the provider gave its build, for `from_release` the manifest's `build.sha256` and for a launcher of your own its
+SHA-256, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit or the release
+of the host or the client that ran the suite. In the crates of the default branch, `bound_versions` lists the versions
+of the contract that the run accepted in the answers to its Binds. No contract release has published version 2 yet,
+and its case files still change between commits: note the checkout's commit beside a result that lists 2.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
@@ -1381,10 +1399,12 @@ oh-my-opencode's own config files, which that command does not read.
 If that directory is gone already, do steps 2 and 3 all the same, and close every OpenCode and Pi. Then restart the
 machine, or stop the daemon with its own copy, by `payload/bin/eidnara-host stop`. Behind either,
 `payload/bin/eidnara-host status` says `not_running`. These two take the place of the next section's two commands. Run
-them with the `HOME` and `XDG_DATA_HOME` that the harness had. They lie in the data home, which is `~/.local/share`
-where `XDG_DATA_HOME` is not set, in the directory under `eidnara/lifecycle/generations/` that
-`eidnara/lifecycle/current-profile.json` names. The daemon that a harness started runs on from its own copy until the
-restart or the stop, and nothing starts it again.
+them with the `HOME` that the harness had, and with its `XDG_DATA_HOME` where that was an absolute path. Where it was
+not set, empty or relative, the harness went by `~/.local/share`: run them with the variable unset, as in
+`env -u XDG_DATA_HOME payload/bin/eidnara-host stop`. They lie in the data home, which is `~/.local/share`
+where `XDG_DATA_HOME` is not set, is empty or is no absolute path, in the directory under
+`eidnara/lifecycle/generations/` that `eidnara/lifecycle/current-profile.json` names. The daemon that a harness started
+runs on from its own copy until the restart or the stop, and nothing starts it again.
 
 ### Removing what Eidnara stored
 
@@ -1408,10 +1428,10 @@ notes.
   an `eidnara.log` and at most one full `eidnara.log.1`, the reports of `eidnara doctor --issue`, and what a run that was
   cut off left there.
 
-Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
-the fourth are there and not in `/tmp`. The settings are apart, in the directory of [your user file](#configuration)
-and in the `.eidnara` directory of a project. What stays are the harness's own transcripts (which on
-Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
+Where the harness had `XDG_DATA_HOME` set to an absolute path, the first three are in that directory and not in
+`~/.local/share`; where `TMPDIR` is set, the fourth are there and not in `/tmp`. The settings are apart, in the
+directory of [your user file](#configuration) and in the `.eidnara` directory of a project. What stays are the harness's own
+transcripts (which on Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
 Eidnara's files are removed. While the plugin is on, the next session begins to store again. npm's cache,
 `~/.npm/_cacache` where you set no other, keeps the five tarballs of the install too, about 550 MB, until you clear it.
@@ -1758,6 +1778,8 @@ each message, so there a line that is written again keeps what you say next in a
 under it can be read later once the line is out and a session of that time goes on, in Pi once the session is opened
 again, and in OpenCode with a server that is started anew where it had opened the session under the line: the last 48
 hours of it.
+In OpenCode, what you typed behind a command's name is read later only where the instance that reads it has listed or
+run that command; where its list answered and it has done neither, the session says so once.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in OpenCode these two go, of a
 project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its
@@ -1822,7 +1844,9 @@ session what you attached so, and what it knows as attached stays out also where
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
 a prompt, can state a rule; with `opencode run --attach` give the sentence as separate words behind a bare `--` that follows the options, since OpenCode takes an option's name in it for an option, and an argument that holds a space arrives in quotation marks, so that capture can take it for a quotation and keep it for search alone; `opencode run` on its own cannot state a rule, and neither can `pi -p`, since a script gives its prompt
-as well as a person does. What you type behind the name of a command that runs in a subagent, as in `/review main`, is
+as well as a person does. What you type behind the name of a command, a prompt template or a skill is kept as your
+sentence, without the name, or with it where the scan that masks secrets might need the name to find one. What you type
+behind the name of a command that runs in a subagent, as in `/review main`, is
 offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
 most for the daemon. What you typed and the daemon had not taken by then is read for memory only if you open that
@@ -1939,7 +1963,9 @@ in missing token counts with zeros. Check your provider's usage or billing recor
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself
 (`"share": "auto"`). Eidnara turns that off for these sessions, and extracts nothing where another plugin turns it on
-again.
+again. Where OpenCode ends during an extraction, that session can stay in OpenCode's store with the text it was reading.
+The first extraction of an OpenCode that starts ten minutes later or more, under the same temporary directory, tries to
+remove it.
 
 ## What the measurements say
 
