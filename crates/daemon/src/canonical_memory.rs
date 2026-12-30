@@ -121,7 +121,8 @@ fn file_digest(path: &str) -> u64 {
 /// ([`CanonicalMemory::text_and_mark`]), less each trailing ` [<minute>]` of a user statement. A statement's recorded
 /// minute is outside the proof: the minute is there only while the same read lists a file, and its
 /// value moves only with a restore. A statement whose own text ends in a minute therefore has one
-/// digest dated and undated, and a restore that changes only that minute keeps its digest. A
+/// digest dated and undated, and a restore that changes only that minute keeps its digest, unless the mark of a contest or
+/// of a replacement follows it: that mark then ends the text, and the minute stays in the digest. A
 /// statement behind [`PRINCIPAL_MARK`] is a statement still, and the digest covers that mark. A
 /// project's text that itself opens with the mark and then the label reads as one too: capture never
 /// writes one, and a note can copy such a line. A restore that changes only its minute leaves a held
@@ -3924,6 +3925,34 @@ mod tests {
                 let plain = marked_snapshot(&[rule(id, text)], &[], UNBOUNDED, handle);
                 assert_eq!(plain.shows(marked.inventory()), id == "mem_dated", "{id}");
             }
+        }
+    }
+
+    /// The digest takes a statement and the mark of a contest or of a replacement as one text, so the same words on either
+    /// side of the text's end have one digest. A minute that ends the text is left out of it where no such mark follows.
+    #[test]
+    fn a_digest_takes_a_statement_and_its_mark_as_one_text() {
+        let read = |id: &str, text: &str, mark: &str| {
+            let marks = [(id, mark)];
+            marked_snapshot(&[rule(id, text)], &marks, UNBOUNDED, RowHandle::ObjectId)
+        };
+        for (id, text, mark) in &MARKED[1..] {
+            let marked = read(id, text, mark);
+            let typed = read(id, &format!("{text}{mark}"), "");
+            assert_ne!(marked.rows(), typed.rows());
+            assert!(typed.shows(marked.inventory()), "{id}");
+            assert!(marked.shows(typed.inventory()), "{id}");
+        }
+        for mark in ["", MARKED[1].2, MARKED[2].2] {
+            let [first, second] = ["2026-01-03T09:30Z", "2026-01-04T09:30Z"].map(|minute| {
+                read(
+                    "mem_a",
+                    &format!("User stated: Deploy after [{minute}]"),
+                    mark,
+                )
+            });
+            let is_same = first.inventory() == second.inventory();
+            assert_eq!(is_same, mark.is_empty(), "{mark}");
         }
     }
 

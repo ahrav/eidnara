@@ -2473,6 +2473,56 @@ async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0
     }
 }
 
+/// A restore that moves the words of a replacement from the mark to the end of the statement's own text, or back, leaves
+/// the statement's digest as it is. A fresh read shows another line, and native Pi keeps the m0 that it composed.
+#[tokio::test(flavor = "current_thread")]
+async fn a_restore_that_moves_a_marks_words_into_the_text_keeps_native_pi_m0() {
+    const TEXT: &str = "User stated: The limit is 300.";
+    const MARK: &str = " (stated unknown date; it replaces a value recorded unknown date that the user had not stated)";
+    // Both commits are later than the row's own, so the mark dates neither.
+    let record = json!({ "stated_seq": 99, "replaces_observation": { "recorded_seq": 99 } });
+    let typed = format!("{TEXT}{MARK}");
+    let marked = (TEXT, record.to_string());
+    let typed = (typed.as_str(), String::new());
+    let write = |kernel: &kernel::KernelStore, scope: &str, held: &(&str, String)| {
+        let commit = kernel.commit(kernel_route_fixtures::intent("statement"), |envelope| {
+            kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+            let mut spec = statement(scope, "mem-stated", 1);
+            spec.payload.summary = held.0.to_owned();
+            spec.payload.rationale = held.1.clone();
+            envelope.insert_decision(spec)?;
+            verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+                .map(|()| String::new())
+        });
+        commit.unwrap();
+    };
+    let marked_line = format!("mem-stated{MARK}: {TEXT}");
+    let typed_line = format!("mem-stated: {TEXT}{MARK}");
+    for (before, shown, after, fresh) in [
+        (&marked, &marked_line, &typed, &typed_line),
+        (&typed, &typed_line, &marked, &marked_line),
+    ] {
+        let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+        let scope = s.bound.kernel_project.scope_id();
+        write(&s.kernel, &scope, before);
+        let (first, m0) = s.m0().await;
+        assert!(m0.lines().any(|line| line == shown), "{m0}");
+        let other = tempfile::tempdir().unwrap();
+        let restored = kernel::KernelStore::open(other.path()).unwrap();
+        ensure_project_scope(&restored, &s.bound, "restored-scope");
+        write(&restored, &scope, after);
+        let (_backups, backup) = backup_of(&restored);
+        s.kernel.restore(&backup).unwrap();
+        let lines: Vec<String> = (s.read().iter())
+            .map(memory_render::render_memory_line)
+            .collect();
+        assert_eq!(lines, [fresh.clone()]);
+        let held = s.pass().await;
+        assert_eq!(held["project_memory_epoch"], "held", "{held}");
+        assert_eq!(held["native_messages"], first["native_messages"], "{held}");
+    }
+}
+
 /// A read whose row cap is one keeps the newer of two facts and leaves out the older one, which
 /// native Pi m0 holds and which stays live and unchanged. A read under the read's own caps at the
 /// same tip shows m0's line, and m0 holds; the capped read, which reports itself truncated, takes

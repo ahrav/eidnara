@@ -19627,9 +19627,9 @@ async fn a_contesting_id_that_is_not_plain_is_shown_quoted() {
     assert!(!block.contains("by mem-agent)"), "{block}");
 }
 
-/// A known limit: a contest by an id that its writer chose to end in the name of a key is not shown. The scan for secrets
-/// reads what follows the id in the statement's record as that key's value, so no contest stands there, and the statement
-/// keeps its line as it was stated.
+/// A known limit: a contest by an id that its writer chose to end in the name of a key is not shown. The store takes no
+/// plan of a capture in which the scan for secrets finds a value, and the quotation mark behind such an id opens one, so
+/// the contest is never written and the statement keeps its line as it was stated.
 #[tokio::test]
 async fn a_contest_by_an_id_that_ends_in_a_keys_name_is_not_shown() {
     for id in [
