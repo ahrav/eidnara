@@ -96,10 +96,6 @@ fn workspace_scope() -> String {
     format!("project:{WORKSPACE}")
 }
 
-fn owner_scope() -> String {
-    format!("project:{WORKSPACE}:{OWNER_TERM}")
-}
-
 /// A store of `others` decisions spread over `scopes` other workspaces, `shared` decisions of the workspace and `own`
 /// of its owner principal, written in commits of `batch` decisions with the workspace's and the owner's spread evenly
 /// among the others'.
@@ -124,9 +120,16 @@ fn build(
                 source_revision: 1,
                 sensitivity: Sensitivity::Normal,
             })?;
-            envelope.insert_scope(scope(&workspace_scope(), WORKSPACE, None))?;
-            if own > 0 {
-                envelope.insert_scope(scope(&owner_scope(), WORKSPACE, Some(OWNER_TERM)))?;
+            // The workspace's scope stands once a shared record was written, and each owner's once it wrote one.
+            if shared > 0 {
+                envelope.insert_scope(scope(&workspace_scope(), WORKSPACE, None))?;
+            }
+            for owner in 0..if own > 0 { owners() } else { 0 } {
+                envelope.insert_scope(scope(
+                    &owner_scope_of(owner),
+                    WORKSPACE,
+                    Some(&owner_term(owner)),
+                ))?;
             }
             Ok(String::new())
         })
@@ -162,7 +165,11 @@ fn build(
         let spec = match kind {
             b'p' => {
                 written.2 += 1;
-                decision(&format!("own{n:09}"), &owner_scope(), text("needle", n))
+                decision(
+                    &format!("own{n:09}"),
+                    &owner_scope_of((written.2 - 1) % owners()),
+                    text("needle", n),
+                )
             }
             b's' => {
                 written.1 += 1;
@@ -274,7 +281,7 @@ fn what_a_walk_costs_each_reader_as_the_other_workspaces_grow() {
         (
             "principal-with-own",
             workspace().with_entity(OWNER_TERM),
-            shared + own,
+            shared + own.div_ceil(owners()),
         ),
     ];
     println!(
@@ -306,4 +313,22 @@ fn what_a_walk_costs_each_reader_as_the_other_workspaces_grow() {
             micros[micros.len() - 1]
         );
     }
+}
+
+/// The principals of the workspace that hold records of their own, `H347_OWNERS` of them: the first is the reader
+/// `principal-with-own`, and the records are dealt to them in turn.
+fn owners() -> usize {
+    env("H347_OWNERS", 1).max(1)
+}
+
+fn owner_term(owner: usize) -> String {
+    if owner == 0 {
+        OWNER_TERM.to_string()
+    } else {
+        format!("principal:{owner:064x}")
+    }
+}
+
+fn owner_scope_of(owner: usize) -> String {
+    format!("project:{WORKSPACE}:{}", owner_term(owner))
 }

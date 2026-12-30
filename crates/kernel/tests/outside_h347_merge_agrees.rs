@@ -290,3 +290,53 @@ fn a_merged_walk_answers_what_the_walk_by_commits_answers_on_generated_stores() 
     assert!(merged * 5 > walks, "{merged} of {walks} walks were merged");
     assert!(candidates > walks);
 }
+
+/// A row that stands out of the order of the commits sends a merged walk through the commit index, as it sends the walk
+/// of one scope: in each generated store one decision of a scope that names the project is moved back to the oldest
+/// commit, by a statement of the test's own, and a walk from the newest row lists in either form what the walk by
+/// commits lists. Rejects a merged walk that trusts the order of the rows, which would list the moved decision under
+/// its newer neighbours' commit or pass it. A walk that goes on behind a position is not held to this: the kernel
+/// says of the walk of one scope that a decision out of the order which neither of its checks meets can be left out.
+#[test]
+fn a_row_out_of_order_sends_a_merged_walk_through_the_commit_index() {
+    let everyone = ProjectScope::new(ALPHA).unwrap();
+    let (mut moved_stores, mut gave_way) = (0usize, 0usize);
+    for seed in 1..=60u64 {
+        let root = tempfile::tempdir().unwrap();
+        let (store, commits) = store(root.path(), seed);
+        let tip = store.tip().unwrap();
+        let older = commits[0];
+        // The third newest decision of the scopes of the project, where a newer commit than the oldest created it.
+        let connection = rusqlite::Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        let moved: Option<String> = connection
+            .query_row(
+                "SELECT object_id FROM decisions
+                 WHERE scope_id IN ('w','w2','p0','p1','p2') AND created_commit_seq>?1
+                   AND invalidated_commit_seq IS NULL
+                 ORDER BY rowid DESC LIMIT 1 OFFSET 2",
+                [older],
+                |row| row.get(0),
+            )
+            .ok();
+        let Some(moved) = moved else { continue };
+        let changed = connection
+            .execute(
+                "UPDATE decisions SET created_commit_seq=?1 WHERE object_id=?2",
+                rusqlite::params![older, moved],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        moved_stores += 1;
+        for name in ["p0", "p1", "p2"] {
+            let reader = everyone.clone().with_entity(&format!("principal:{name}"));
+            let by_commits = walk(&store, &reader, tip, None, UNBOUNDED, true).unwrap();
+            let by_scopes = walk(&store, &reader, tip, None, UNBOUNDED, false).unwrap();
+            let context = format!("seed {seed} reader {name}");
+            assert_eq!(by_scopes.0.candidates, by_commits.0.candidates, "{context}");
+            assert_eq!(by_scopes.0.cut, by_commits.0.cut, "{context}");
+            gave_way += usize::from(!by_scopes.0.by_scope);
+        }
+    }
+    println!("H347 out of order: stores={moved_stores} walks_that_gave_way={gave_way}");
+    assert!(moved_stores > 30 && gave_way > moved_stores);
+}
