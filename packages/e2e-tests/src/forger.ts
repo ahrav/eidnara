@@ -63,6 +63,26 @@ export function findings(answer: string, id: string, loose: boolean): string[] {
 }
 
 /**
+ * Whether the answer of `eidnara_memory` to a `get` of one id holds `text` whole as one of its strings: `null` where the
+ * answer is no JSON value with exactly one memory.
+ */
+function heldWhole(answer: string, text: string): boolean | null {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(answer);
+    } catch {
+        return null;
+    }
+    const memories = (parsed as { memories?: unknown }).memories;
+    if (!Array.isArray(memories) || memories.length !== 1) return null;
+    const holds = (value: unknown): boolean =>
+        typeof value === "string"
+            ? value === text
+            : typeof value === "object" && value !== null && Object.values(value).some(holds);
+    return holds(memories[0]);
+}
+
+/**
  * Writes each forgery of `<out>/search.jsonl` (the agent's road) with `eidnara_memory`, searches for it, reads the
  * answer, and writes `<out>/search-e2e-<harness>.jsonl` and its table. Returns the table's first line.
  */
@@ -80,6 +100,7 @@ export async function forgeOverSearch(
     const records = join(out, `search-e2e-${harness}.jsonl`);
     writeFileSync(records, "");
     let [total, strict, loose, verbatim, refused] = [0, 0, 0, 0, 0];
+    const gets = { one: 0, whole: 0 };
     const smallest = new Map<string, string>();
     for (const [n, forgery] of forgeries.entries()) {
         if (only && !only.includes(forgery.sep)) continue;
@@ -101,6 +122,11 @@ export async function forgeOverSearch(
         }
         const answer = await call("eidnara_search", { query: word });
         const [asStrict, asLoose] = [findings(answer, id, false), findings(answer, id, true)];
+        // The answer of `eidnara_memory` to `get` is one JSON value: a text is a part of it only as a string.
+        const got = await call("eidnara_memory", { action: "get", objectIds: [id] });
+        const whole = heldWhole(got, text);
+        if (whole !== null) gets.one += 1;
+        if (whole === true) gets.whole += 1;
         total += 1;
         if (answer.includes(text)) verbatim += 1;
         if (asLoose.length > 0) loose += 1;
@@ -111,11 +137,12 @@ export async function forgeOverSearch(
         }
         appendFileSync(
             records,
-            `${JSON.stringify({ frame: "search", road: `agent-memory, end to end in ${harness}`, kind: forgery.kind, sep: forgery.sep, text, id, strict: asStrict, loose: asLoose, frame_bytes: answer })}\n`,
+            `${JSON.stringify({ frame: "search", road: `agent-memory, end to end in ${harness}`, kind: forgery.kind, sep: forgery.sep, text, id, strict: asStrict, loose: asLoose, frame_bytes: answer, get: got })}\n`,
         );
     }
     const lines = [
         `FORGER frame=search road=agent-memory(end-to-end,${harness}) forgeries=${total} structure(strict)=${strict} structure(loose)=${loose} refused=${refused} verbatim=${verbatim}`,
+        `FORGER frame=memory-get road=agent-memory(end-to-end,${harness}) forgeries=${total} one JSON value with one memory=${gets.one} the text whole as one string of it=${gets.whole}`,
         ...[...smallest]
             .sort()
             .map(
@@ -124,5 +151,5 @@ export async function forgeOverSearch(
             ),
     ];
     writeFileSync(join(out, `search-e2e-${harness}-table.txt`), `${lines.join("\n")}\n`);
-    return lines[0] as string;
+    return lines.slice(0, 2).join("\n");
 }
