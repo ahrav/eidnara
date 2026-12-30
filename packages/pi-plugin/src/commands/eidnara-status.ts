@@ -17,7 +17,11 @@ import {
     formatTailHygiene,
     resolveTailHygieneStatus,
 } from "@eidnara/opencode/shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "@eidnara/opencode/shared/window-geometry";
+import {
+    formatWindowDerivationLine,
+    noWindowLine,
+    windowUnderFloor,
+} from "@eidnara/opencode/shared/window-geometry";
 import {
     memoryCountText,
     readStatusMemory,
@@ -166,7 +170,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     lines.push("", formatRustStatusText(value, unserved, deps.isNamedDaemon));
                     // A daemon limit that differs from `usableSoft` would put two denominators on one status, so the derivation renders only when the daemon limit is absent or agrees.
                     const daemonLimit = statusContextLimitTokens(value);
-                    if (
+                    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
+                    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
+                    else if (
                         windowGeometry &&
                         (daemonLimit ?? windowGeometry.usableSoft) === windowGeometry.usableSoft
                     ) {

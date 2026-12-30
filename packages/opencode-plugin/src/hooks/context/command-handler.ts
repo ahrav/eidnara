@@ -51,7 +51,7 @@ import {
 import { statusProjectLines } from "../../shared/memory-project";
 import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
-import type { ModelLimits } from "../../shared/models-dev-cache";
+import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
 import { personLine } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
@@ -64,7 +64,7 @@ import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
 } from "../../shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "../../shared/window-geometry";
+import { formatWindowDerivationLine, noWindowLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
@@ -868,14 +868,19 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 statusRead = rustStatus !== undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);
                 const modelSlash = liveModelKey?.indexOf("/") ?? -1;
-                const windowGeometry =
+                const liveModel =
                     liveModelKey && modelSlash > 0
-                        ? resolveContextWindowGeometry(
-                              liveModelKey.slice(0, modelSlash),
-                              liveModelKey.slice(modelSlash + 1),
-                              deps.modelLimits,
-                          )
+                        ? {
+                              providerID: liveModelKey.slice(0, modelSlash),
+                              modelID: liveModelKey.slice(modelSlash + 1),
+                          }
                         : undefined;
+                const windowGeometry = resolveContextWindowGeometry(
+                    liveModel?.providerID,
+                    liveModel?.modelID,
+                    deps.modelLimits,
+                );
+                const statedWindow = getSdkWindowUnderFloor(deps.modelLimits, liveModel);
                 const rustTailHygiene = rustStatus?.tail_hygiene;
                 const tailHygiene = resolveTailHygieneStatus(
                     rustTailHygiene && typeof rustTailHygiene === "object"
@@ -912,6 +917,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             `- ${formatWindowDerivationLine(statusInputTokens(rustStatus), windowGeometry)}`,
                         );
                     }
+                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
                     const timing = formatCompactionTimingLines(
                         summarizeCompactionTiming(sessionId, projectRoot, rustStatus),
                     );

@@ -54,7 +54,9 @@ import {
 } from "@eidnara/opencode/shared/tail-hygiene-status";
 import {
     formatWindowDerivationLine,
+    noWindowLine,
     type WindowGeometryResult,
+    windowUnderFloor,
 } from "@eidnara/opencode/shared/window-geometry";
 import packageJson from "../../package.json";
 import { resolveSessionId } from "../commands/pi-command-utils";
@@ -133,6 +135,8 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     isSubagent: boolean;
     contextLimit: number;
     windowGeometry?: WindowGeometryResult;
+    /** What the model states where Eidnara reads no window for it. */
+    windowUnderFloor?: number;
     executeThreshold: number;
     /** `executeThresholdMode` identifies whether tokens or a percentage produced `executeThreshold`. */
     executeThresholdMode: "percentage" | "tokens";
@@ -414,6 +418,8 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
             ),
         );
     }
+    if (s.windowUnderFloor !== undefined)
+        lines.push(...wrapTextWithAnsi(noWindowLine(s.windowUnderFloor), innerWidth));
     if (s.tailHygiene !== undefined) {
         lines.push(`Hygiene ${formatTailHygiene(s.tailHygiene)}`);
     }
@@ -555,10 +561,15 @@ export function buildPiStatusDetail(
     const daemonInputTokens = positiveNumber(daemonStatus?.usage?.current_total_input_tokens);
     const daemonContextLimit = positiveNumber(daemonStatus?.usage?.context_limit_tokens);
     const inputTokens = daemonInputTokens ?? (typeof usage?.tokens === "number" ? usage.tokens : 0);
-    const windowGeometry = resolvePiWindowGeometry({
-        rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
-        model: ctx.model,
-    });
+    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
+    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+    const windowGeometry =
+        statedWindow === undefined
+            ? resolvePiWindowGeometry({
+                  rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
+                  model: ctx.model,
+              })
+            : undefined;
     const contextLimit = daemonContextLimit ?? windowGeometry?.usableSoft ?? 0;
     const usagePercentage =
         contextLimit > 0 && inputTokens > 0 ? (inputTokens / contextLimit) * 100 : 0;
@@ -670,6 +681,7 @@ export function buildPiStatusDetail(
         isSubagent: false,
         contextLimit,
         windowGeometry: displayedWindowGeometry,
+        windowUnderFloor: statedWindow,
         executeThreshold: threshold.percentage,
         executeThresholdMode: threshold.mode,
         executeThresholdClamped: threshold.clamped,

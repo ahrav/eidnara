@@ -190,6 +190,8 @@ export interface StatusDetail extends SidebarSnapshot {
             geometry: "shared_upfront" | "shared_truncating" | "separate";
         };
     };
+    /** What the harness states for a model whose window is under the floor. `windowGeometry` is absent then. */
+    windowUnderFloor?: number;
     /**
      * cacheTtlMs uses -1 for cacheTtl "never".
      * JSON-RPC cannot represent Infinity, and 0 means unset.

@@ -26,6 +26,7 @@ use crate::case::{Grant, ReachEntry, of_contract};
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
+    make_directory,
 };
 use crate::suite::judged;
 
@@ -95,7 +96,8 @@ pub struct Launch {
 /// The data root a constructor takes is an existing directory with neither an `eidnara` nor a `portable-conformance`
 /// directory in it, so one made new for each run. The running user or root owns it and every directory above it, and
 /// none of them is writable by its group or others unless sticky. The write bit of the running user's own private group
-/// passes here by the rule of this source's product, and the pinned build of release 1 refuses it. With its links
+/// passes here by the rule of this source's product, and the pinned build of release 1 refuses it. No directory at or above
+/// it holds a `.git` entry where a case states a directory without one: that entry's project would be the directory's. With its links
 /// resolved the root's path is UTF-8 and holds at most 84 bytes: the build's setup socket stands below it. The provider
 /// needs the process file system at `/proc`, from which it reads the running user, and, on `PATH`, `sha256sum`, and
 /// for a build file `sh`, `base32` and `tar` with `xz`.
@@ -766,13 +768,13 @@ impl Provider for BuildProvider {
                 directory,
                 existing_project,
                 resolves,
+                has_repository,
             } => {
                 if !self.stated.insert(workspace.clone()) {
                     return Err(error("a workspace id stated twice: one provider, one run"));
                 }
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    std::fs::create_dir_all(Path::new(directory).join(".git"))
-                        .map_err(|cause| failed("a project directory", cause))?;
+                    make_directory(directory, *has_repository)?;
                 }
                 let mut stated =
                     json!({"workspace": workspace, "existing_project": existing_project});
