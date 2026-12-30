@@ -112,12 +112,12 @@ A rule's calls, in order: create A, create A again (as a model repeats it), crea
 | prototype | OpenCode's own bash | bash echo one | one | 0→0 |
 | prototype | create A | eidnara_memory create | {"action":"create","outcome":"applied","commitSeq":1,"knownA… | 0→1 |
 
-### OpenCode 1.19.6: a sentence that the person types, read by automatic capture, under a rule that denies the tool (tip's daemon; one run)
+### OpenCode 1.19.6: a rule that the person types and the sentence that corrects it, read by automatic capture, under a rule that denies the tool (tip's daemon)
 
-| the person's lines | offered to capture | capture's status behind it | questions | memories |
-|---|---|---|---|---|
-| `"tools": {"eidnara_memory": false}` | yes | {"completed":2,"failed":0,"pending":0,"prepared":0,"state":"available"} | 0 | 0→1 |
-| `"permission": "deny"` | yes | {"completed":2,"failed":0,"pending":0,"prepared":0,"state":"available"} | 0 | 0→1 |
+| the person's lines | sentences offered to capture | questions | memories: before, behind the rule, behind the correction | the list behind the rule | the list behind the correction |
+|---|---|---|---|---|---|
+| `"tools": {"eidnara_memory": false}` | 2 of 2 | 0 | 0→1→1 | - mem_42a6d81d1f930bbdbc8994a89e551e2f block: User stated: Always write the release notes in the present tense. | - mem_ece4589b1507b59b17716f489202328e block: User stated: From now on write the release notes in the past tense. |
+| `"permission": "deny"` | 2 of 2 | 0 | 0→1→1 | - mem_cc89c75d827a6d227c51d8b821fa6761 block: User stated: Always write the release notes in the present tense. | - mem_21de30dc7a067927dba51b027c55359a block: User stated: From now on write the release notes in the past tense. |
 
 ### OpenCode 1.19.6: the question as the terminal draws it (prototype, `opencode attach` at a pseudo terminal of 140 columns; one run each)
 

@@ -30,10 +30,12 @@
 6. In Pi the words `--tools -eidnara_memory` do nothing in a new session and take the tool away for good in a
    continued one; `--tools +eidnara_memory` brings it back; the README names neither. (`OUTSIDE-use-pi-switch-new-and-continued`)
 
-The table was filed as `OUTSIDE-use-result-table` and `OUTSIDE-use-result-table-2`, the result as `OUTSIDE-use-result`.
+The table was filed as `OUTSIDE-use-result-table`, `OUTSIDE-use-result-table-2` and `OUTSIDE-use-result-table-3`, the
+result as `OUTSIDE-use-result`.
 Two records with no fault found: the person's own `/eidnara-memory-mark` passes a rule that denies every tool, and typed
-again it answers "Unchanged" and writes nothing; a sentence that the person types is still read by automatic capture
-under such a rule, which has its own switch (`memory.auto_capture`).
+again it answers "Unchanged" and writes nothing; a rule that the person types is still read by automatic capture
+under such a rule, and the sentence that corrects it replaces it (one memory before, one behind); capture has its own
+switch (`memory.auto_capture`).
 
 ## To run the tables
 
@@ -65,5 +67,5 @@ the tip's plugins put `origin/main`'s copy of the two prototype files in place a
 The model was the repository's scripted mock provider: nothing here says what a real model does at a refusal. The
 questions were counted at `opencode serve`'s `GET /permission` and at Pi's RPC lines. A debug build of the daemon served. The final table is one run a build; each cell of the main tables ran at
 least twice at the tip's plugins and twice at the prototype's over the bet, with the same counts. Automatic capture was
-run for one typed sentence under two rules; a typed correction of a stored rule was not. Pi 1.10.0 and OpenCode 1.19.6
+run for one typed rule and its typed correction under two rules, twice, in OpenCode alone. Pi 1.10.0 and OpenCode 1.19.6
 alone were run. OpenCode's terminal was read at a pseudo terminal for the prototype's question alone.

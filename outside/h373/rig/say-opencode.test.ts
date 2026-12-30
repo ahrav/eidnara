@@ -905,15 +905,17 @@ describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "terminal"))("the ques
     }, 600_000);
 });
 
-// The other road into memory under the same rules: a sentence that the person types, read by automatic capture. No
-// rule of OpenCode's stands before it, since it is no tool call. A record; the README gives capture a switch of its own.
-describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "typed"))("a typed rule under a rule that denies the tool", () => {
+// The other road into memory under the same rules: a sentence that the person types, and then the sentence that
+// corrects it, both read by automatic capture. No rule of OpenCode's stands before either, since neither is a tool
+// call. A record; the README gives capture a switch of its own (`memory.auto_capture`).
+describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "typed"))("a typed rule and its typed correction under a rule that denies the tool", () => {
     const TYPED = "Always write the release notes in the present tense.";
+    const CORRECTION = "From now on write the release notes in the past tense.";
     for (const rule of [
         { name: '"tools": {"eidnara_memory": false}', config: { tools: { eidnara_memory: false } } },
         { name: '"permission": "deny"', config: { permission: "deny" } },
     ]) {
-        it(`${rule.name}: what capture stores of a typed sentence`, async () => {
+        it(`${rule.name}: what capture stores of the two typed sentences`, async () => {
             const { captureConfig } = await import("../../../packages/e2e-tests/src/statement-roads");
             const { callerOf } = await import("../../../packages/e2e-tests/src/bedrock-peer/answers");
             const { awaitStore, textOf } = await import("../../../packages/e2e-tests/src/pi-runner/rust-fixture");
@@ -931,7 +933,8 @@ describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "typed"))("a typed rul
             try {
                 await awaitStore(h.host, h.env.workdir);
                 const sessionId = await h.createSession();
-                let offered = false;
+                const offered = new Set<string>();
+                let replaced: string | undefined;
                 h.resetMock();
                 h.mock.addMatcher((body) => {
                     const messages = (body.messages ?? []) as { role?: string }[];
@@ -944,46 +947,81 @@ describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "typed"))("a typed rul
                     const prompt = request.lastUser;
                     const asked = JSON.parse(prompt.slice(prompt.indexOf("{"))) as {
                         messages: { id: string; role: string; text: string }[];
+                        existing_memories: { id: string; content: string; can_replace?: boolean }[];
                     };
                     const decisions = asked.messages.map(({ id, role, text }) => {
-                        const holds = text.includes(TYPED);
-                        if (holds) offered = true;
-                        return {
-                            message_id: id,
-                            memories: holds
-                                ? [{ category: "PROJECT_RULES", content: TYPED, quote: TYPED, speaker: role === "user" ? "user" : undefined }]
-                                : [],
-                        };
+                        const speaker = role === "user" ? "user" : undefined;
+                        if (text.includes(CORRECTION)) {
+                            offered.add(CORRECTION);
+                            const old = asked.existing_memories.find(({ content }) => content.includes("present tense"));
+                            replaced = old?.id;
+                            const memory = { category: "PROJECT_RULES", content: CORRECTION, quote: CORRECTION, speaker };
+                            return { message_id: id, memories: [old ? { ...memory, replaces: old.id } : memory] };
+                        }
+                        if (text.includes(TYPED)) {
+                            offered.add(TYPED);
+                            return {
+                                message_id: id,
+                                memories: [{ category: "PROJECT_RULES", content: TYPED, quote: TYPED, speaker }],
+                            };
+                        }
+                        return { message_id: id, memories: [] };
                     });
                     return { text: JSON.stringify({ version: 1, decisions }), usage: DEFAULT_SCRIPTED_TOOL_USAGE };
                 });
                 h.mock.setDefault({ text: "Noted.", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
-                const before = count(h);
-                await h.sendPrompt(sessionId, TYPED, { timeoutMs: 120_000 });
                 const identity = { project_root: h.env.workdir, harness: "opencode", session: sessionId };
-                let status: Record<string, unknown> = {};
-                let turnAt = Date.now() + 30_000;
-                const deadline = Date.now() + 150_000;
-                while (Date.now() < deadline) {
-                    status = (await h.host.contextRequest(identity, {
-                        method: "memory.capture.status",
-                        session_id: sessionId,
-                    })) as Record<string, unknown>;
-                    if (offered && status.pending === 0) break;
-                    if (Date.now() > turnAt) {
-                        await h.sendPrompt(sessionId, "Please go on.", { timeoutMs: 120_000 });
-                        turnAt = Date.now() + 30_000;
+                const list = async (): Promise<string> => {
+                    const session = h.client.session as typeof h.client.session & {
+                        command: (opts: {
+                            path: { id: string };
+                            body: { command: string; arguments: string; model: string };
+                        }) => Promise<{ error?: unknown }>;
+                    };
+                    const { error } = await session.command({
+                        path: { id: sessionId },
+                        body: { command: "eidnara-memory-mark", arguments: "list", model: "mock-anthropic/mock-sonnet" },
+                    });
+                    return typeof error === "string" ? error : JSON.stringify(error);
+                };
+                const type = async (text: string) => {
+                    await h.sendPrompt(sessionId, text, { timeoutMs: 120_000 });
+                    let status: Record<string, unknown> = {};
+                    let turnAt = Date.now() + 30_000;
+                    const deadline = Date.now() + 150_000;
+                    while (Date.now() < deadline) {
+                        status = (await h.host.contextRequest(identity, {
+                            method: "memory.capture.status",
+                            session_id: sessionId,
+                        })) as Record<string, unknown>;
+                        if (offered.has(text) && status.pending === 0) break;
+                        if (Date.now() > turnAt) {
+                            await h.sendPrompt(sessionId, "Please go on.", { timeoutMs: 120_000 });
+                            turnAt = Date.now() + 30_000;
+                        }
+                        await Bun.sleep(500);
                     }
-                    await Bun.sleep(500);
-                }
+                    return status;
+                };
+                const before = count(h);
+                const first = await type(TYPED);
+                const behindTheRule = count(h);
+                const listBehindTheRule = await list();
+                const second = await type(CORRECTION);
                 const line = {
                     typed: rule.name,
                     sentence: TYPED,
-                    offeredToCapture: offered,
-                    status,
+                    correction: CORRECTION,
+                    offeredToCapture: [...offered],
+                    namedAsReplaced: replaced ?? null,
+                    status: first,
+                    statusBehindTheCorrection: second,
                     asked: await pending(h),
                     before,
+                    behindTheRule,
                     after: count(h),
+                    listBehindTheRule,
+                    listBehindTheCorrection: await list(),
                 };
                 appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
                 console.log(JSON.stringify(line));

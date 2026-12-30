@@ -176,11 +176,22 @@ for (const [build, file] of [
     }
 }
 out.push("");
-out.push("### OpenCode 1.19.6: a sentence that the person types, read by automatic capture, under a rule that denies the tool (tip's daemon; one run)", "");
-out.push("| the person's lines | offered to capture | capture's status behind it | questions | memories |", "|---|---|---|---|---|");
+out.push("### OpenCode 1.19.6: a rule that the person types and the sentence that corrects it, read by automatic capture, under a rule that denies the tool (tip's daemon)", "");
+out.push(
+    "| the person's lines | sentences offered to capture | questions | memories: before, behind the rule, behind the correction | the list behind the rule | the list behind the correction |",
+    "|---|---|---|---|---|---|",
+);
+const listed = (text: string): string =>
+    cut(
+        String(text ?? "")
+            .split("\n")
+            .filter((entry) => entry.startsWith("- mem_") || entry.startsWith("  "))
+            .join(" "),
+        150,
+    );
 for (const line of read("opencode-typed-under-deny.jsonl")) {
     out.push(
-        `| \`${line.typed}\` | ${line.offeredToCapture ? "yes" : "no"} | ${cut(JSON.stringify(line.status), 90)} | ${(line.asked ?? []).length} | ${memories(line.before)}→${memories(line.after)} |`,
+        `| \`${line.typed}\` | ${(line.offeredToCapture ?? []).length} of 2 | ${(line.asked ?? []).length} | ${memories(line.before)}→${memories(line.behindTheRule)}→${memories(line.after)} | ${listed(line.listBehindTheRule)} | ${listed(line.listBehindTheCorrection)} |`,
     );
 }
 out.push("");
