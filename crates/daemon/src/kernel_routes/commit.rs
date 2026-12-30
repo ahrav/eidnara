@@ -332,6 +332,21 @@ struct DecisionRequest {
     /// since the kernel takes no successor under another scope.
     #[serde(default)]
     principal_only: bool,
+    /// Outside seat h308's prototype, read only behind `EIDNARA_H308_MARK`: the caller's word that a row of the
+    /// workspace which a named route writes is the project's, and applies to nobody alone.
+    #[serde(default)]
+    for_project: bool,
+}
+
+/// Outside seat h308's prototype: whether a memory of the workspace that an agent writes on a route that names a
+/// person keeps that person as the one it applies to, until a write says that it is the project's.
+fn h308_mark_on() -> bool {
+    std::env::var_os("EIDNARA_H308_MARK").is_some()
+}
+
+/// Whether the prototype's rule reads `spec`: a memory that every reader of the workspace is served.
+fn h308_marked(spec: &DecisionRequest) -> bool {
+    h308_mark_on() && !spec.principal_only && spec.domain_id == "memory"
 }
 
 impl DecisionRequest {
@@ -1260,7 +1275,7 @@ fn apply(
                     caller_domain(&spec.domain_id)?,
                     &mut domains_ready,
                 )?;
-                let (scope_id, attribution) = decision_scope(
+                let (scope_id, mut attribution) = decision_scope(
                     envelope,
                     &plan.project,
                     spec.principal_only,
@@ -1268,6 +1283,9 @@ fn apply(
                     &mut domains_ready,
                     refused,
                 )?;
+                if h308_marked(spec) && !spec.for_project {
+                    attribution.applies_to = attribution.author.clone();
+                }
                 let mut spec = spec.clone();
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
                 hide_citations_outside(envelope, filter, cited)?;
@@ -1285,7 +1303,7 @@ fn apply(
                     caller_domain(&spec.domain_id)?,
                     &mut domains_ready,
                 )?;
-                let (scope_id, attribution) = decision_scope(
+                let (scope_id, mut attribution) = decision_scope(
                     envelope,
                     &plan.project,
                     spec.principal_only,
@@ -1351,6 +1369,35 @@ fn apply(
                 if successor_revision <= predecessor.object.source_revision {
                     *refused = Some(CommitFailure::RevisionNotAdvanced);
                     return Err(KernelError::Conflict);
+                }
+                if h308_marked(spec) {
+                    // The mark travels with the row. A row that applies to one person is changed from that person's
+                    // routes alone; a row of the project is changed by a write that says it is the project's, or from
+                    // a route that names nobody; a fold joins two rows that apply to the same reader.
+                    let applies_to = |envelope: &Envelope<'_>, id: &String| {
+                        let held = envelope.decisions_for_objects(std::slice::from_ref(id))?;
+                        Ok::<_, KernelError>(
+                            held.into_iter()
+                                .next()
+                                .and_then(|row| row.attribution.applies_to),
+                        )
+                    };
+                    let prior = applies_to(envelope, replaced_object_id)?;
+                    let route = plan.project.principal();
+                    let allowed = match &prior {
+                        Some(name) => route == Some(name.as_str()),
+                        None => spec.for_project || route.is_none(),
+                    };
+                    if !allowed {
+                        return Err(KernelError::AdmissionPolicy);
+                    }
+                    if replacement_live && applies_to(envelope, &spec.object_id)? != prior {
+                        return Err(KernelError::InvalidInput);
+                    }
+                    attribution.applies_to = match spec.for_project {
+                        true => None,
+                        false => attribution.author.clone(),
+                    };
                 }
                 let mut spec = spec.clone();
                 let cited = [&mut spec.evidence_id, &mut spec.anchor_id];
