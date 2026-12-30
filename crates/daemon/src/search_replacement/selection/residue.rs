@@ -35,7 +35,9 @@ pub(crate) fn built_from(
     let seeds = each_entry(&generations, |generation| {
         let report = owner_only_bytes(&generation.join(SEED_REPORT_FILE)).ok();
         let seed = report.and_then(|report| serde_json::from_slice(&report).ok());
-        Ok(!database_stands(generation)? || certified(generation, seed))
+        // One that is gone by now may stand under a staging temp's name, which the list does not hold. That is asked behind the look, so that a rename between the two is met.
+        let empty = !database_stands(generation)? && fs::symlink_metadata(generation).is_ok();
+        Ok(empty || certified(generation, seed))
     })?;
     let families = each_entry(&data_home.join(FAMILIES), |home| {
         let certificate = certificate_bytes(home).ok();
@@ -55,6 +57,8 @@ fn each_entry(
         entries => entries?,
     };
     for entry in entries {
+        #[cfg(test)]
+        tests::between_the_list_and_the_look(directory);
         if !holds(&entry?.path())? {
             return Ok(false);
         }
@@ -79,4 +83,52 @@ fn database_stands(directory: &Path) -> std::io::Result<bool> {
         }
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEMP: &str = "tmp-0123456789abcdef";
+
+    thread_local! {
+        /// What a test of this thread runs once, behind the next list of a directory and ahead of the look at its first entry.
+        static BETWEEN: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
+    }
+
+    pub(super) fn between_the_list_and_the_look(directory: &Path) {
+        if let Some(run) = BETWEEN.take() {
+            run(directory);
+        }
+    }
+
+    /// A removal that renames a seed behind the list and ahead of the look: the seed's old name is gone and its database
+    /// stands under a name that the list does not hold, so the erase, which answers `pending` for `false`, is not told that
+    /// the text is gone. A second look finds the temp, and one behind the removal finds nothing. It rejects a look that
+    /// takes a vanished name for a clean one.
+    #[test]
+    fn a_generation_renamed_between_the_list_and_the_look_is_not_clean() {
+        let home = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(home.path().join("kernel")).unwrap();
+        let budget = EvalBudget::unbounded();
+        let tip = kernel
+            .capture_consumer_tip_within_budget(&budget, "search")
+            .unwrap();
+        let clean = || built_from(home.path(), &tip, tip.target.through_commit).unwrap();
+        let generations = host_runtime::lifecycle_dir_path(Some(home.path()))
+            .unwrap()
+            .join(host_runtime::generation::GENERATIONS_DIR_NAME);
+        let (seed, temp) = (generations.join("a".repeat(64)), generations.join(TEMP));
+        fs::create_dir_all(&seed).unwrap();
+        assert!(clean());
+        fs::write(seed.join(SEED_FILE), b"ended text").unwrap();
+        BETWEEN.set(Some(|directory| {
+            fs::rename(directory.join("a".repeat(64)), directory.join(TEMP)).unwrap();
+        }));
+        assert!(!clean());
+        assert!(temp.join(SEED_FILE).is_file() && !seed.exists());
+        assert!(!clean());
+        fs::remove_dir_all(&temp).unwrap();
+        assert!(clean());
+    }
 }

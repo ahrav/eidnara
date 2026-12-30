@@ -36,11 +36,11 @@ Inside `generation.rs`, no third instance of that shape exists. Every
 directory-relative operation in production code resolves against a pinned
 descriptor - `root_fd`, `generations_fd`, `temp_fd`, or a `dir`/`parent`
 argument. The only non-descriptor filesystem call in production code is
-`open_source_file` (`generation.rs:1837-1850`), which opens a pathname from `CWD`
+`open_source_file` (`generation.rs:2154-2167`), which opens a pathname from `CWD`
 with `O_NOFOLLOW`, and its subject is a staging
-*source*, not a store object; `preflight_source` (`:1827`) uses it for capacity
-sizing, and `copy_source_into` re-opens the same source by pathname at `:1875`
-under a before/after identity check (`:1876`, `:1901-1902`).
+*source*, not a store object; `preflight_source` (`:2144`) uses it for capacity
+sizing, and `copy_source_into` re-opens the same source by pathname at `:2192`
+under a before/after identity check (`:2193`, `:2219`).
 
 The class does survive, in two weaker forms.
 
@@ -61,10 +61,11 @@ content. So two store objects are addressed by re-resolved pathname, guarded by
 content hash rather than by descriptor pinning.
 
 Second, entry-level double resolution under an identical pinned parent, at three
-sites. In `prune`, a name comes from the pinned listing (`:1616`),
-`is_quarantined_schema` re-opens it (`:1662`, opening at `:1505`), and `remove_tree`
-opens it a third
-time (`:1665`, then `store_fs.rs:239`): the classification descriptor and the
+sites. In `prune`, a name comes from the pinned listing (`:1962`),
+`is_quarantined_schema` re-opens it (`:2010`, opening at `:1808`),
+`rename_to_temp` moves it to a staging temp's name (`:2015`), and `remove_tree`
+opens that name, a third open
+(`:2016`, then `store_fs.rs:239`): the classification descriptor and the
 removal
 descriptor are distinct opens. In `promote_temp`, `validate(digest)` at
 `generation.rs:1329`
