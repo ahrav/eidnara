@@ -1567,7 +1567,7 @@ mod tests {
         assert_eq!(written(&[0, 1], "typed", "of another"), Some(vec![1, 0]));
         assert_eq!(written(&[0, 1], "counted", "delta"), Some(vec![0, 0]));
         assert_eq!(written(&[3, 4], "twice", "gamma"), Some(vec![0, 1]));
-        assert_eq!(written(&[3, 4], "twice", "delta"), None);
+        assert_eq!(written(&[3, 4], "twice", "a"), None);
         assert_eq!(written(&[0], "said", "delta"), None);
     }
 
