@@ -8619,8 +8619,8 @@ fn write_captured_memories(
     // keeps its row, which that contest names. A pending contest with no
     // target records nothing.
     let observed = |row: &String| {
-        let records = |c: &PendingContest<'_>| c.observation == *row && !c.targets.is_empty();
-        pending.iter().any(records)
+        let open = |target: &String| !passed_over.contains(target);
+        (pending.iter()).any(|c| c.observation == *row && c.targets.iter().any(open))
     };
     while let Some((statement, contest)) = output.existing.iter().find_map(|listed| {
         let statement = earlier.get(&listed.id)?;

@@ -19599,6 +19599,53 @@ async fn send_again(
     jobs
 }
 
+/// A statement follows the rule where the commit records no contest through it. The release day is contested by the
+/// later statement, a correction of another rule waits, and the user sends the later statement again, word for word,
+/// with a question about the release day as a second paragraph. The answer names the later statement as the copy of
+/// the first paragraph, and gives the question as a copy of the release day that contests the later statement. The
+/// repeat is recorded and writes the later statement anew, so that row takes no contest in this commit, and none is
+/// recorded through the release day: the day follows the later statement to its new row, and the block shows its
+/// contest line. A commit that keeps the day's row for a contest that it does not record leaves the day naming a row
+/// that is gone.
+#[tokio::test]
+async fn a_statement_follows_where_the_contest_through_it_is_not_recorded() {
+    let asked = "Are release branches not cut from main every Thursday any more?";
+    let (handler, store, _dir, project, moved) = a_day_contested_by_its_move().await;
+    let both = format!("{TUESDAY}\n\n{asked}");
+    let messages = [("m2", "user", YARN), ("m3", "user", both.as_str())];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    let manager = memory_id(&handler, &project, &stated(PNPM));
+    occupy_derived_id(&handler, &project, &jobs[0], &manager, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == YARN {
+            return vec![replacing(YARN, &id(PNPM)[0])];
+        }
+        let repeat = Extracted {
+            duplicate_of: id(TUESDAY).into_iter().next(),
+            ..fact(TUESDAY)
+        };
+        let question = Extracted {
+            duplicate_of: id(THURSDAY).into_iter().next(),
+            contests: id(TUESDAY),
+            ..fact(asked)
+        };
+        vec![repeat, question]
+    })
+    .await;
+    assert!(job_outcome(&store, &jobs[1]).0, "the repeat commits");
+    let (again, _, record) = stored_row(&handler, &project, &stated(TUESDAY));
+    assert_eq!(record["stated_again"]["message"], "m3", "{record}");
+    assert_ne!(again, moved);
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], again, "{day}");
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        line_of(&block, &stated(THURSDAY)).contains("; contested "),
+        "the release day is shown with its contest: {block}"
+    );
+}
+
 /// A contested statement among the rows that a request withholds follows too. The release day is contested by the
 /// later statement, a correction of another rule waits, and the later statement is sent again in a source on its
 /// last attempt, whose request offers no memory: the daemon links the answer's plain statement to the later
