@@ -340,7 +340,7 @@ struct DecisionRequest {
 
 /// Outside seat h308's prototype: whether a memory of the workspace that an agent writes on a route that names a
 /// person keeps that person as the one it applies to, until a write says that it is the project's.
-fn h308_mark_on() -> bool {
+pub(crate) fn h308_mark_on() -> bool {
     std::env::var_os("EIDNARA_H308_MARK").is_some()
 }
 

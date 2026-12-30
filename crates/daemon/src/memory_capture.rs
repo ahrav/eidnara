@@ -5933,7 +5933,8 @@ fn select_existing_memories(
                 category: decision.decision_kind.clone(),
                 content: summary.into_owned(),
                 can_replace: is_replaceable(&row.object)
-                    && project.may_change(decision.scope_id.as_deref()),
+                    && (project.may_change(decision.scope_id.as_deref())
+                        || h308_applies_to_the_route(project, decision)),
                 automatic: row.visibility == kernel::SurfaceVisibility::Visible,
                 contested: is_capture_memory(&row.object)
                     && decision.payload.rationale.contains("contested_by")
@@ -6003,15 +6004,41 @@ fn checked_capture_target(
     }
     let served = envelope.served_rows_for(&[target], None)?;
     let row = served.get(target).ok_or(kernel::KernelError::Conflict)?;
+    let hers_to_change =
+        project.may_change(state.scope_id.as_deref()) || h308_hers(envelope, project, target)?;
     if row.visibility(kernel::Surface::ExplicitSearch) == kernel::SurfaceVisibility::Hidden
         || (replacing
             && (!is_replaceable(&state.object)
-                || !project.may_change(state.scope_id.as_deref())
+                || !hers_to_change
                 || row.object.sensitivity != kernel::Sensitivity::Normal))
     {
         return Err(kernel::KernelError::Conflict);
     }
     Ok(is_capture_memory(&state.object).then_some(previous.source_revision))
+}
+
+/// Outside seat h308's prototype, behind `EIDNARA_H308_MARK`: whether `decision`, a row that every reader of the
+/// workspace is served, says that it applies to the person whom the route names. Such a row is that person's to
+/// change by a typed word, as a row of the workspace is where the route names nobody.
+fn h308_applies_to_the_route(project: &ProjectBinding, decision: &kernel::DecisionRow) -> bool {
+    kernel_routes::commit::h308_mark_on()
+        && project.principal().is_some()
+        && decision.attribution.applies_to.as_deref() == project.principal()
+}
+
+/// [`h308_applies_to_the_route`] of the live row `object_id`, read in the envelope's transaction.
+fn h308_hers(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    object_id: &str,
+) -> Result<bool, kernel::KernelError> {
+    if !kernel_routes::commit::h308_mark_on() || project.principal().is_none() {
+        return Ok(false);
+    }
+    let held = envelope.decisions_for_objects(&[object_id.to_owned()])?;
+    Ok(held
+        .first()
+        .is_some_and(|row| h308_applies_to_the_route(project, row)))
 }
 
 /// The fields of a capture decision's rationale that later captures and the
@@ -6322,7 +6349,8 @@ fn retire_restated(
     };
     if state.object.invalidated_commit_seq.is_none()
         && is_replaceable(&state.object)
-        && plan.project.may_change(state.scope_id.as_deref())
+        && (plan.project.may_change(state.scope_id.as_deref())
+            || h308_hers(envelope, plan.project, restated)?)
         && !approved(envelope, restated)?
         && !matches!(
             envelope
@@ -7880,7 +7908,8 @@ fn write_captured_memories(
     let mut filter = kernel_routes::project::ScopeFilter::new(project);
     for target in output.memories.iter().flat_map(link_targets) {
         let (_, state) = judged_capture_target(envelope, &mut filter, output, target)?;
-        if !project.may_change(state.scope_id.as_deref()) {
+        if !project.may_change(state.scope_id.as_deref()) && !h308_hers(envelope, project, target)?
+        {
             fixed.insert(target.clone());
         }
     }
