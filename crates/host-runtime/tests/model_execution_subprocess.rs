@@ -2835,8 +2835,8 @@ fn pi_project_pi_resources_ignored() {
         setup.env().get(EIDNARA_PI_SUBAGENT_ENV).map(String::as_str),
         Some("1")
     );
-    // Every Pi child turns off jiti's transpile cache, Node's compile cache, the bundled `ws` lookup of the
-    // optional native `bufferutil` and the AWS client's further attempts; the literal pairs here are the oracle for the production constant.
+    // Every Pi child turns off jiti's transpile cache, Node's compile cache, the AWS client's further attempts and the
+    // bundled `ws` lookup of the native `bufferutil`; the literal pairs here are the oracle for the production constant.
     let switches = [
         ("AWS_MAX_ATTEMPTS", "1"),
         ("JITI_FS_CACHE", "false"),

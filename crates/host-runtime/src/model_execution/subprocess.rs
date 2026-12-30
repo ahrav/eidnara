@@ -6726,8 +6726,10 @@ mod tests {
     fn an_operating_systems_code_is_read_as_a_word() {
         use crate::model_execution::backend::{Harness, is_provider_unreached};
 
-        let unreached =
-            |text: &str| is_provider_unreached(&super::connection_lost(Harness::Pi, text));
+        let unreached = |text: &str| {
+            [Harness::OpenCode, Harness::Pi]
+                .map(|harness| is_provider_unreached(&super::connection_lost(harness, text)))
+        };
         for (text, reached_nobody) in [
             ("connect ECONNREFUSED 127.0.0.1:9", true),
             ("read ECONNRESET", false),
@@ -6740,7 +6742,7 @@ mod tests {
             (r#"{"code":"ENOTFOUND"}"#, true),
         ] {
             assert!(super::names_lost_connection(text), "{text}");
-            assert_eq!(unreached(text), reached_nobody, "{text}");
+            assert_eq!(unreached(text), [reached_nobody; 2], "{text}");
         }
         for text in [
             "ResourceNotFoundException: Could not resolve the foundation model from the provided model identifier.",
@@ -6753,7 +6755,7 @@ mod tests {
             "ECONNABORTEDLY",
         ] {
             assert!(!super::names_lost_connection(text), "{text}");
-            assert!(!unreached(text), "{text}");
+            assert_eq!(unreached(text), [false; 2], "{text}");
         }
     }
 
