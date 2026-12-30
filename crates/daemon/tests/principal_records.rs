@@ -428,8 +428,38 @@ async fn a_route_whose_principal_holds_a_secret_reads_as_any_other() {
     let hers = insert(alone(row("hers", 1, "harbor of an earlier build")));
     alice.committed("hers", vec![hers]).await;
     let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
-    let set = "UPDATE scope_term SET exact_value=?1 WHERE exact_value=?2";
-    assert_eq!(db.execute(set, [FLAGGED, ALICE]).unwrap(), 1);
+    // The scope that an earlier build wrote for the flagged principal: alice's, with that principal's term in the place
+    // of hers in its id and in its `entity` term, and her record under it.
+    let moves = [
+        (
+            "INSERT INTO object_registry SELECT replace(object_id,?2,?1),object_kind,domain_id,source_kind,
+             replace(source_id,?2,?1),source_revision,created_commit_seq,invalidated_commit_seq,superseded_by,
+             sensitivity_class FROM object_registry WHERE object_id LIKE '%' || ?2",
+            1,
+        ),
+        (
+            "INSERT INTO scopes SELECT replace(scope_id,?2,?1),replace(object_id,?2,?1),domain_id,created_commit_seq,
+             invalidated_commit_seq,superseded_by,sensitivity_class FROM scopes WHERE scope_id LIKE '%' || ?2",
+            1,
+        ),
+        (
+            "INSERT INTO scope_term SELECT replace(scope_id,?2,?1),ordinal,dimension,operator,
+             replace(exact_value,?2,?1),set_values,range_start,range_end,version_range,git_oid,git_start_oid,
+             git_end_oid,payload FROM scope_term WHERE scope_id LIKE '%' || ?2",
+            2,
+        ),
+        (
+            "UPDATE decisions SET scope_id=replace(scope_id,?2,?1) WHERE scope_id LIKE '%' || ?2",
+            1,
+        ),
+    ];
+    for (statement, rows) in moves {
+        assert_eq!(
+            db.execute(statement, [FLAGGED, ALICE]).unwrap(),
+            rows,
+            "{statement}"
+        );
+    }
     drop(db);
     for (channel, principal, served) in [(26, &*name, true), (27, "bob", false)] {
         let reader = Reader::open(&daemon, channel, daemon.project(), "late", Some(principal));

@@ -300,8 +300,14 @@ pub(crate) fn stored_terms(
 /// term does so for the principal of that term alone. The decision itself is
 /// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
 /// own eligibility judgement cannot disagree about a scope that loads.
+///
+/// A scope that the daemon wrote for one principal says whose it is twice: in its `entity` term and in its id
+/// ([`ProjectBinding::reader_id`]). The filter holds such a scope to both, so a scope with a principal's id whose
+/// stored terms have come to name every reader of the project is still read on that principal's routes alone.
 pub(crate) struct ScopeFilter {
     project: ProjectScope,
+    /// [`ProjectBinding::reader_id`] of the filter's route: the one id of a principal's form that it reads.
+    reader_id: String,
     verdicts: HashMap<String, bool>,
 }
 
@@ -309,6 +315,7 @@ impl ScopeFilter {
     pub(crate) fn new(project: &ProjectBinding) -> Self {
         Self {
             project: project.scope.clone(),
+            reader_id: project.reader_id(),
             verdicts: HashMap::new(),
         }
     }
@@ -327,8 +334,20 @@ impl ScopeFilter {
     pub(crate) fn for_digest(project_digest: &str) -> Option<Self> {
         Some(Self {
             project: ProjectScope::new(project_digest).ok()?,
+            reader_id: scope_id_of(project_digest),
             verdicts: HashMap::new(),
         })
+    }
+
+    /// Whether the id of the scope `scope_id` lets the filter's route read it. An id of a principal's form, a
+    /// project's digest and a principal's term behind it, is read on the route whose reader id it is; any other id
+    /// says nothing of its readers, and the scope's terms decide alone.
+    fn id_agrees(&self, scope_id: &str) -> bool {
+        let key = scope_id.strip_prefix(SCOPE_ID_PREFIX);
+        let behind_digest = key.and_then(|key| key.split_once(':'));
+        let is_a_principals =
+            behind_digest.is_some_and(|(_, term)| term.starts_with(PRINCIPAL_TERM));
+        !is_a_principals || scope_id == self.reader_id
     }
 
     pub(crate) fn matches(
@@ -342,7 +361,8 @@ impl ScopeFilter {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict = self.project.names_project(terms(scope_id)?.as_deref());
+        let verdict =
+            self.project.names_project(terms(scope_id)?.as_deref()) && self.id_agrees(scope_id);
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }
@@ -361,7 +381,7 @@ impl ScopeFilter {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict = self.project.names_stored(envelope, scope_id)?;
+        let verdict = self.project.names_stored(envelope, scope_id)? && self.id_agrees(scope_id);
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }
@@ -372,7 +392,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use host_runtime::RouteHandle;
-    use kernel::{KernelStore, ProjectScope};
+    use kernel::{KernelError, KernelStore, ProjectScope};
 
     use super::{ProjectBinding, ScopeFilter, stored_terms};
     use crate::kernel_route_fixtures::{
@@ -476,5 +496,57 @@ pub(crate) mod tests {
         assert_eq!(names(swept), [true, false]);
         assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
         assert_eq!(project.reader_id(), project.scope_id());
+    }
+
+    /// A scope of alice's own whose stored terms hold the project's term alone, as where the row of its `entity` term
+    /// is lost, is read on alice's routes and on no other, since its id still names her. By those terms alone the
+    /// kernel's judgement names every reader of the project, which a filter that asked the terms alone would follow.
+    #[test]
+    fn a_principals_scope_that_lost_its_entity_term_is_read_on_her_routes_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        lay_shared_and_hers(&kernel, &project, "Keep the public contract.");
+        let alice = project.clone().read_by(Some("alice"));
+        let bob = project.clone().read_by(Some("bob"));
+        let hers = alice.reader_id();
+        let without_entity = |scope_id: &str| {
+            let stored = stored_terms(&kernel)(scope_id)?;
+            let kept = stored.map(|terms| {
+                let terms = terms.into_iter();
+                let kept = terms.filter(|term| term.dimension != "entity");
+                kept.collect::<Vec<_>>()
+            });
+            Ok::<_, KernelError>(kept)
+        };
+        let readers = [&alice, &bob, &project];
+        // The control: with her scope's terms whole, the terms and the id agree.
+        let whole = readers.map(|reader| {
+            let mut filter = ScopeFilter::new(reader);
+            filter
+                .matches(Some(&hers), &mut stored_terms(&kernel))
+                .unwrap()
+        });
+        assert_eq!(whole, [true, false, false]);
+        let lost = without_entity(&hers).unwrap().unwrap();
+        assert_eq!(lost.len(), 1, "the project's term is left");
+        for reader in readers {
+            assert!(reader.scope().names_project(Some(&lost[..])));
+        }
+        let read = readers.map(|reader| {
+            let mut filter = ScopeFilter::new(reader);
+            filter
+                .matches(Some(&hers), &mut { without_entity })
+                .unwrap()
+        });
+        assert_eq!(read, [true, false, false]);
+        // The workspace's own scope is every reader's, with the terms it has.
+        let shared = readers.map(|reader| {
+            let mut filter = ScopeFilter::new(reader);
+            filter
+                .matches(Some(&project.scope_id()), &mut { without_entity })
+                .unwrap()
+        });
+        assert_eq!(shared, [true, true, true]);
     }
 }
