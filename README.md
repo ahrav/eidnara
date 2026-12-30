@@ -127,10 +127,11 @@ sessions, and a long session keeps working inside its context window where the h
   session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
   folder inside a checkout that has no `.git` of its own goes by the memory of that checkout, a repository put there
   without its `.git` among them, and both harnesses say so in such a folder. In OpenCode a folder for which Eidnara
-  already holds a memory or a message, as an earlier release left them, goes on by that, and says so: its memory stays
-  apart from the checkout's. A folder for which it holds neither has the checkout's, unless its own settings file turns
-  memory or capture off. `git init` in a folder begins a project of its own: what you stated there under the checkout
-  stays with the checkout, and what is kept for the folder itself goes with the new project. A new project at
+  already holds a memory or a message of yours, as an earlier release left them, goes on by that, and says so: its
+  memory stays apart from the checkout's. A folder for which it holds neither has the checkout's, unless its own
+  settings file turns memory or capture off, or Eidnara does not answer as the session starts. `git init` in a folder
+  begins a project of its own: what you stated there under the checkout stays with the checkout, and what is kept for
+  the folder itself goes with the new project. A new project at
   the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
   object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
   another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the
