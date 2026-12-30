@@ -11,7 +11,6 @@ import {
     chmodSync,
     copyFileSync,
     existsSync,
-    mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
@@ -268,17 +267,19 @@ describe.skipIf(!rustPrereqs.ok || !sources.ok)("a run of OpenCode through the c
             const cache = realpathSync(mkdtempSync(join(tmpdir(), "no-pi-")));
             try {
                 const { repo, files, fixture, git } = inventedArguments(root);
-                const harness = join(repo, "pi.json");
-                copyFileSync(join(import.meta.dir, "../harnesses/pi.json"), harness);
+                const [harness = "", opencode = ""] = ["pi.json", "opencode.json"].map((name) => {
+                    copyFileSync(join(import.meta.dir, "../harnesses", name), join(repo, name));
+                    return join(repo, name);
+                });
                 git("add", ".");
-                git("commit", "--quiet", "-m", "Pi's file");
+                git("commit", "--quiet", "-m", "Two harness files");
                 const inputs = inventedInputs(WINDOW_MS);
-                inputs.permissions.tools = { pi: { none: ["bash"], eidnara: ["bash"] } };
+                const tools = { none: ["bash"], eidnara: ["bash"] };
+                inputs.permissions.tools = { pi: tools, opencode: tools };
                 writeFileSync(files.inputs, JSON.stringify(inputs));
                 // Each build and npm leave a mark, and no Pi is installed in this cache.
                 const marks = join(root, "marks");
-                const bin = join(root, "own");
-                mkdirSync(bin);
+                const bin = join(root, "bin");
                 writeFileSync(join(bin, "npm"), `#!/bin/sh\necho npm >> ${marks}\nexit 1\n`);
                 chmodSync(join(bin, "npm"), 0o755);
                 symlinkSync(Bun.which("git") as string, join(bin, "git"));
@@ -298,28 +299,14 @@ process.exitCode = await main(process.argv.slice(2), {
 });`,
                 );
                 const asked = (path: string, given: Record<string, string>) => {
-                    const all = {
-                        ...{ harnesses: harness, workflow: files.workflow, inputs: files.inputs },
-                        ...{ labels: files.labels, "fixture-bin": fixture, means: "none" },
-                        out: join(root, "run"),
-                        ...given,
-                    };
-                    const words = Object.entries(all).flatMap(([name, value]) => [
-                        `--${name}`,
-                        value,
-                    ]);
-                    const { exitCode, stderr } = Bun.spawnSync(
-                        [process.execPath, command, ...words],
-                        {
-                            env: {
-                                ...process.env,
-                                PATH: path,
-                                XDG_CACHE_HOME: cache,
-                            },
-                        },
-                    );
-                    expect(exitCode).toBe(1);
-                    return stderr.toString().trim();
+                    const { workflow, inputs, labels } = files;
+                    const own = { workflow, inputs, labels, means: "none", "fixture-bin": fixture };
+                    const all = { harnesses: harness, out: join(root, "run"), ...own, ...given };
+                    const words = Object.entries(all).flatMap(([name, of]) => [`--${name}`, of]);
+                    const env = { ...process.env, PATH: path, XDG_CACHE_HOME: cache };
+                    const run = Bun.spawnSync([process.execPath, command, ...words], { env });
+                    expect(run.exitCode).toBe(1);
+                    return run.stderr.toString().trim();
                 };
                 const path = `${bin}:${process.env.PATH}`;
                 const record = { kind: "held_out", "payload-manifest": files.payload };
@@ -337,43 +324,15 @@ process.exitCode = await main(process.argv.slice(2), {
                 );
                 expect(existsSync(marks)).toBe(false);
                 expect(existsSync(join(cache, "eidnara"))).toBe(false);
-                // The marks do tell of a run that is not refused.
-                expect(asked(path, {})).toContain("npm install");
-                expect(readFileSync(marks, "utf8")).toBe("runner\nbundles\nnpm\n");
+                // An arm of OpenCode with Eidnara starts a daemon that wants Pi: a failed install ends the run ahead of all else.
+                const product = { ...record, harnesses: opencode, means: "eidnara" };
+                expect(asked(path, product)).toContain("npm install");
+                expect(readFileSync(marks, "utf8")).toBe("npm\n");
+                // The marks do tell of a run that is not refused. OpenCode's settings name the bundle with each means.
+                expect(asked(path, { harnesses: opencode })).toContain("an arm was asked for");
+                expect(readFileSync(marks, "utf8")).toBe("npm\nrunner\nbundles\n");
             } finally {
                 for (const dir of [root, cache]) rmSync(dir, { recursive: true, force: true });
-            }
-        },
-        WINDOW_MS,
-    );
-
-    it(
-        "builds the plugin's bundle for the means without Eidnara too, since OpenCode's settings name it",
-        async () => {
-            const root = realpathSync(mkdtempSync(join(tmpdir(), "product-")));
-            const heard = spyOn(console, "error").mockImplementation(() => {});
-            try {
-                const { repo, files, fixture } = inventedArguments(root);
-                const inputs = inventedInputs(WINDOW_MS);
-                inputs.permissions.tools = { opencode: { none: ["bash"], keyed: ["bash"] } };
-                writeFileSync(files.inputs, JSON.stringify(inputs));
-                const argv = ["--workflow", files.workflow, "--inputs", files.inputs]
-                    .concat("--harnesses", join(import.meta.dir, "../harnesses/opencode.json"))
-                    .concat("--means", "none,keyed", "--out", join(root, "run"))
-                    .concat("--labels", files.labels, "--fixture-bin", fixture);
-                let built = 0;
-                const status = await main(argv, {
-                    ...{ repo, upstream: model, build: () => void built++ },
-                    platform: () => ({ ok: true, target: "linux-x64-gnu" }),
-                    live: () => Promise.reject(new Error("an invented end ahead of the arms")),
-                });
-                expect(heard.mock.calls).toEqual([
-                    ["eval:compare: an invented end ahead of the arms"],
-                ]);
-                expect({ status, built }).toEqual({ status: 1, built: 1 });
-            } finally {
-                heard.mockRestore();
-                rmSync(root, { recursive: true, force: true });
             }
         },
         WINDOW_MS,

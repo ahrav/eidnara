@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
     existsSync,
@@ -181,22 +181,23 @@ describe("sandbox availability", () => {
     });
 });
 
+const CHECKOUT = resolve(import.meta.dir, "../../../..");
+const spec = { ...armSpec("oc-off"), harness: "command" as const };
+
 describe("the paths that an arm keeps", () => {
     let root = "";
     beforeAll(() => {
         root = realpathSync(mkdtempSync("/tmp/ab-keep-"));
     });
     afterAll(() => rmSync(root, { recursive: true, force: true }));
-    const spec = { ...armSpec("oc-off"), harness: "command" as const };
 
     it("name the arm's own root first, and each shared one once and ahead of one in it", () => {
-        const checkout = resolve(import.meta.dir, "../../../..");
-        const above = dirname(checkout);
+        const above = dirname(CHECKOUT);
         const own = [join(root, "app/bin"), join(root, "app"), above, join(root, "app/bin")];
         for (const dir of own) mkdirSync(dir, { recursive: true });
         const [first, ...shared] = sandboxKeep(spec, "/invented/arm", own);
         expect(first).toBe("/invented/arm");
-        expect(shared).toEqual([above, checkout, join(root, "app"), join(root, "app/bin")].sort());
+        expect(shared).toEqual([above, CHECKOUT, join(root, "app"), join(root, "app/bin")].sort());
     });
 
     it("are held by what a link among them names", () => {
@@ -208,57 +209,80 @@ describe("the paths that an arm keeps", () => {
         const home = join(root, "home");
         symlinkSync("/tmp", home);
         expect(() => sharedKeep([spec], [home])).toThrow("contains a masked path");
+        // One that leads nowhere is refused by its name.
+        symlinkSync(join(root, "gone"), join(root, "broken"));
+        expect(() => sharedKeep([spec], [join(root, "broken")])).toThrow(join(root, "broken"));
     });
 });
 
-describe("a kept path behind a link", () => {
-    let root = "";
-    beforeAll(() => {
-        root = realpathSync(mkdtempSync("/dev/shm/ab-linked-"));
-        mkdirSync(join(root, "arms/a"), { recursive: true });
-        mkdirSync(join(root, "tools"));
-        writeFileSync(join(root, "tools/tool"), "a tool");
-        symlinkSync(join(root, "tools"), join(root, "link"));
-    });
-    afterAll(() => rmSync(root, { recursive: true, force: true }));
+describe("a kept path and a link", () => {
+    let base = "";
+    afterEach(() => rmSync(base, { recursive: true, force: true }));
 
-    /** Runs `script` in the sandbox, with the link's path as its first argument. */
-    const linked = (script: string) => {
-        const [arm, link] = [join(root, "arms/a"), join(root, "link")];
-        const line = [arm, link, "--", "/bin/sh", "-c", script, "sh", link];
-        return spawnSync(ensureSandboxScript(root), line, {
-            ...{ cwd: arm, encoding: "utf8", timeout: 30_000 },
+    /** Lays out `dir`: the masks hide `run` in it, with two of the kept directories, and leave what stands beside it. */
+    const lay = (dir: string) => {
+        base = realpathSync(mkdtempSync(dir));
+        mkdirSync(join(base, "run/arms/a"), { recursive: true });
+        for (const kept of ["beside/bin", "run/tool/bin", "run/app"]) {
+            mkdirSync(join(base, kept), { recursive: true });
+            writeFileSync(join(base, kept, "tool"), "a tool ");
+        }
+        symlinkSync(join(base, "beside"), join(base, "link"));
+        symlinkSync(join(base, "run/tool"), join(base, "into"));
+        symlinkSync(join(base, "beside"), join(base, "run/app/current"));
+    };
+
+    /** Starts `script` in the sandbox with each path of `kept` as an argument. */
+    const started = (script: string, kept: string[]) => {
+        const own = kept.map((path) => join(base, path));
+        const keep = sandboxKeep(spec, join(base, "run/arms/a"), own);
+        const line = [...keep.filter((path) => path !== CHECKOUT), "--", "/bin/sh", "-c", script];
+        return spawnSync(ensureSandboxScript(join(base, "run")), [...line, "sh", ...own], {
+            ...{ cwd: join(base, "run/arms/a"), encoding: "utf8", timeout: 30_000 },
         });
     };
 
-    it("is bound back by the path that the mount table names", async () => {
-        await withoutNamespaces(root, async () => {
-            expect(linked('cat "$1/tool"').stdout).toBe("a tool");
-        });
-        const targets = readFileSync(join(root, "stand-ins/targets"), "utf8").trim().split("\n");
-        expect(targets).toEqual([join(root, "tools"), join(root, "arms/a")]);
+    /** What is kept, and where the mount table has it. */
+    const CASES = [
+        ["a link beside the masks", ["link/bin"], ["beside/bin"]],
+        ["a link into a mask", ["into/bin", "run/tool/bin"], ["run/tool/bin", "run/tool/bin"]],
+        [
+            "a link in another kept one",
+            ["run/app", "run/app/current/bin"],
+            ["run/app", "beside/bin"],
+        ],
+    ] as const;
+
+    it.each(CASES)("start the arm, each bound by its real path: %s", async (_, kept, real) => {
+        lay(join(tmpdir(), "ab-linked-"));
+        const use = async () => {
+            const { stdout, status } = started('for p; do cat "$p/tool"; done', [...kept]);
+            expect({ stdout, status }).toEqual({
+                stdout: "a tool ".repeat(kept.length),
+                status: 0,
+            });
+        };
+        await withoutNamespaces(base, use, join(base, "run"));
+        const logged = (name: string) => readFileSync(join(base, "stand-ins", name), "utf8");
+        const targets = logged("targets").trim().split("\n");
+        expect(targets).toEqual([...real, "run/arms/a"].map((path) => join(base, path)));
         // The script clears away its staging directories.
-        const staged = readFileSync(join(root, "stand-ins/binds"), "utf8").split("/1 ")[0] ?? "";
+        const [staged = ""] = logged("binds").split("/1 ");
         expect(staged).toStartWith("/dev/shm/abst.");
         expect(existsSync(staged)).toBe(false);
     });
 
-    it("is refused by its name where it leads nowhere", () => {
-        symlinkSync(join(root, "gone"), join(root, "broken"));
-        const spec = { ...armSpec("oc-off"), harness: "command" as const };
-        expect(() => sharedKeep([spec], [join(root, "broken")])).toThrow(join(root, "broken"));
-    });
-
-    it.skipIf(!sandboxAvailable())("takes no write of the arm, whose own root does", () => {
-        mkdirSync(join(root, "tools/empty"));
-        const { stdout } = linked(
-            'cat "$1/tool"; echo x > "$1/tool"; echo x > "$1/new"; echo x > mine',
-        );
-        expect(stdout).toBe("a tool");
-        expect(readFileSync(join(root, "tools/tool"), "utf8")).toBe("a tool");
-        expect(readFileSync(join(root, "arms/a/mine"), "utf8")).toBe("x\n");
-        // The script clears away its own staging directories and nothing of a kept one.
-        expect(readdirSync(join(root, "tools")).sort()).toEqual(["empty", "tool"]);
+    it.skipIf(!sandboxAvailable()).each(CASES)("take no write of the arm: %s", (_, kept, real) => {
+        // Beside the run's root nothing of this place is masked.
+        lay("/dev/shm/ab-linked-");
+        const script =
+            'for p; do cat "$p/tool"; echo x > "$p/tool"; echo x > "$p/new"; done; echo x > mine';
+        expect(started(script, [...kept]).stdout).toBe("a tool ".repeat(kept.length));
+        for (const path of real) {
+            expect(readFileSync(join(base, path, "tool"), "utf8")).toBe("a tool ");
+            expect(existsSync(join(base, path, "new"))).toBe(false);
+        }
+        expect(readFileSync(join(base, "run/arms/a/mine"), "utf8")).toBe("x\n");
     });
 });
 

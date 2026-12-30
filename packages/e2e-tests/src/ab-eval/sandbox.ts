@@ -88,7 +88,8 @@ export function isHidden(path: string, keep: readonly string[]): boolean {
  * arms, so it enters that directory again. An arm runs as the user who owns the checkout and the tools, so
  * each kept path but the arm's own root, the first argument, is read-only with every mount below it.
  * The mount table names real paths, so a path behind a link is resolved, once the masks stand, ahead of
- * its bind: a link that a mask hides is a plain directory from then on.
+ * its bind: a link that a mask hides is a plain directory from then on, and one that leads into a mask
+ * gets its directory there.
  * The harness gets the PATH and the HOME of its caller and none of the names that the launcher and `sudo`
  * add. Exec preserves ignored signal dispositions, so `env --default-signal`
  * restores SIGINT and SIGTERM defaults for the harness. With a non-root invoking UID,
@@ -116,11 +117,11 @@ for p in "$own" $keep; do n=$((n + 1)); mkdir "$st/$n"; mount --rbind "$p" "$st/
 ${mounts}
 n=1
 real=""
-for p in $keep; do n=$((n + 1)); mkdir -p "$p"; p=$(readlink -f "$p"); mount --rbind "$st/$n" "$p"; real="$real $p"; done
+for p in $keep; do n=$((n + 1)); p=$(readlink -m "$p"); mkdir -p "$p"; mount --rbind "$st/$n" "$p"; real="$real $p"; done
 while read -r _ _ _ _ at _; do
 for p in $real; do case "$at/" in "$p"/*) mount -o remount,bind,ro "$at"; break;; esac; done
 done < /proc/self/mountinfo
-mkdir -p "$own"
+mkdir -p "$(readlink -m "$own")"
 mount --rbind "$st/1" "$own"
 cd "$PWD"
 for p in "$st"/*; do umount -R "$p" || true; done
@@ -167,11 +168,11 @@ export function runsEidnara({ memory }: Pick<ArmSpec, "memory">): boolean {
 }
 
 /** A Pi arm runs Pi under Node, and an Eidnara arm's harness closures hold the Node runtime. */
-function launchesNode(spec: ArmSpec): boolean {
+export function launchesNode(spec: ArmSpec): boolean {
     return runsEidnara(spec) || spec.harness === "pi";
 }
 
-/** The directory that a kept path names; one that is not there throws. The first session with Pi installs Pi. */
+/** The directory that a kept path names; one that is not there throws. Pi can be still to install. */
 function realKept(path: string): string {
     return path === piInstallRoot() ? path : realpathSync(path);
 }
@@ -201,12 +202,10 @@ export function sharedKeep(specs: readonly ArmSpec[], own: readonly string[] = [
 
 /**
  * The launcher's arguments: the arm's own root, and behind it each shared path once. A directory comes ahead of one in
- * it by their real paths: the script binds them in this order, and the later one would else cover the other.
+ * it: the script resolves and binds them in this order, and a link in the first one can lead to the second.
  */
 export function sandboxKeep(spec: ArmSpec, armRoot: string, own?: readonly string[]): string[] {
-    const shared = [...new Set(sharedKeep([spec], own))];
-    shared.sort((a, b) => (realKept(a) < realKept(b) ? -1 : 1));
-    return [armRoot, ...shared].map(plainPath);
+    return [armRoot, ...[...new Set(sharedKeep([spec], own))].sort()].map(plainPath);
 }
 
 /** The directory of `program`, and the one of the file that a link there names. */

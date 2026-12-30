@@ -55,6 +55,7 @@ describe("eval:compare", () => {
     let started: Start[] = [];
     let asked = 0;
     let built = 0;
+    let scorers = 0;
     const heard: string[] = [];
     const spies: { mockRestore(): void }[] = [];
 
@@ -93,7 +94,10 @@ describe("eval:compare", () => {
             upstream: counted,
             start: planting,
             build: () => void built++,
-            runner: async () => runner,
+            runner: async () => {
+                scorers++;
+                return runner;
+            },
             platform: () => ({ ok: true, target: "linux-x64-gnu" }),
             isSandboxed: () => true,
             ...change,
@@ -111,6 +115,7 @@ describe("eval:compare", () => {
         started = [];
         asked = 0;
         built = 0;
+        scorers = 0;
         heard.length = 0;
         for (const name of ["log", "error"] as const)
             spies.push(
@@ -122,10 +127,12 @@ describe("eval:compare", () => {
         rmSync(root, { recursive: true, force: true });
     });
 
-    /** Nothing was asked, started or made. */
+    /** Nothing was asked, built, started or made. */
     const expectUntouched = () => {
-        expect({ asked, started, out: existsSync(out) }).toEqual({
+        expect({ asked, built, scorers, started, out: existsSync(out) }).toEqual({
             asked: 0,
+            built: 0,
+            scorers: 0,
             started: [],
             out: false,
         });
@@ -823,5 +830,13 @@ describe("eval:compare", () => {
         const tools = { outside: { none: "bash" } };
         writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
         await refused("inputs file: $.permissions.tools.outside.none is not a list", []);
+        // What the driver refuses is refused here too, ahead of the builds.
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        await refused("outside runs none of the means", ["--means", "eidnara"]);
+        const permissions = { tools: { outside: { none: ["bash"] } } };
+        writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions }));
+        await refused("the inputs state no tools of outside with keyed", ["--means", "keyed"]);
+        given.argv[1] = [given.files.harness, given.files.harness].join();
+        await refused("not one or more of distinct names", ["--means", "none"]);
     });
 });

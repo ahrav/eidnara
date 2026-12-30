@@ -129,7 +129,9 @@ function checkoutOf(repo: string): { commit: string; clean: boolean } {
     return { commit: head.stdout.trim(), clean: changes.stdout === "" };
 }
 
-/** Throws where the run that `asked` states would be none of record. */
+const refuse = (lack: string) => fail(`a run of record needs ${lack}. Nothing was started.`);
+
+/** Throws where the run that `asked` states would be none of record. No tool of a harness is looked for. */
 function checkRecord(
     asked: Asked,
     harnesses: files.HarnessFile[],
@@ -137,7 +139,6 @@ function checkRecord(
     given: Given,
 ): void {
     const { repo = REPO_ROOT, isSandboxed = sandbox.sandboxAvailable } = given;
-    const refuse = (lack: string) => fail(`a run of record needs ${lack}. Nothing was started.`);
     if (!isSandboxed())
         refuse("the sandbox (passwordless `sudo` that can create mount and PID namespaces)");
     if (!asked.payloadManifest)
@@ -159,8 +160,15 @@ function checkRecord(
     }
     if (!sandbox.isHidden(asked.out, []))
         refuse("--out below `/tmp` or the home directory, where the sandbox hides earlier runs");
-    const keep = driver.keepOf({ harnesses, means: asked.means });
-    for (const path of [asked.workflow, asked.labels, asked.thresholds])
+}
+
+/** Throws where an arm of a run of record could read what states the tasks or their answers. */
+function checkHidden(
+    { workflow, labels, thresholds, means }: Asked,
+    harnesses: files.HarnessFile[],
+) {
+    const keep = driver.keepOf({ harnesses, means });
+    for (const path of [workflow, labels, thresholds])
         if (path && !sandbox.isHidden(path, keep))
             refuse(
                 `${path} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout)`,
@@ -171,7 +179,7 @@ function checkRecord(
 function programsOf({ name, driver, command }: files.HarnessFile): [string, string][] {
     if (driver === "opencode-serve") return [[name, sandbox.opencodeBinary()]];
     if (driver === "pi-rpc") {
-        const cli = runtime.piClosureEntrypoint(runtime.ensurePiInstall());
+        const cli = runtime.piClosureEntrypoint(runtime.piInstallRoot());
         return [
             [name, cli],
             ["node", join(sandbox.nodeRoot(), "bin/node")],
@@ -247,39 +255,19 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const checkout = checkoutOf(repo);
     if (existsSync(out) && readdirSync(out).length > 0)
         fail(`${out} already holds entries from an earlier run; pass a fresh --out`);
+    if (kind) checkRecord(asked, harnesses, checkout.clean, given);
     // The manifest states the fixture as the run's build, also where no arm starts it.
     if (!isExecutableFile(fixtureBin))
         fail(`${fixtureBin} is not an executable file; \`${usage.FIXTURE_BUILD}\``);
     const specs = driver.specsOf({ harnesses, means });
-    // What refuses a run stands ahead of the first build and of the install of Pi.
     checkHost(specs, fixtureBin);
-    if (kind) checkRecord(asked, harnesses, checkout.clean, given);
-    driver.checkDir({ harnesses, means, sandbox: kind !== undefined, dir: out });
+    if (kind) checkHidden(asked, harnesses);
     if (payloadManifest) {
         const { schema } = readAs(payloadManifest, JSON.parse);
         if (schema !== PAYLOAD_MANIFEST_SCHEMA || missingPayloadFiles(dirname(payloadManifest))[0])
             fail(`${payloadManifest} is no payload manifest`);
     }
-    // Its override can be a path of the caller's directory, and each step starts in the checkout.
-    const runner = resolve(await (given.runner ?? (() => buildDaemonExample(EVAL_RUNNER)))());
-    // OpenCode's configuration names the bundle with each means, and the older-store test loads the Pi extension.
-    if (releaseFixture || specs.some(({ harness }) => harness !== "command"))
-        (given.build ?? buildBundles)();
-    const named = Object.entries({
-        direct_host_fixture: fixtureBin,
-        eval_runner: runner,
-        bun: process.execPath,
-        payload_manifest: payloadManifest,
-        release_direct_host_fixture: releaseFixture,
-    }).filter(([, path]) => path);
-    named.unshift(...harnesses.flatMap(programsOf));
-    const binaries = new Map(named);
-    const taken = named.find(([name, path]) => binaries.get(name) !== path);
-    if (taken) fail(`two binaries of the run are named ${taken[0]}`);
-    const digests = () =>
-        [...binaries].map(([name, path]) => ({ name, digest: driver.binaryDigest(path) }));
-    const stated = digests();
-    const reports = await live({
+    const comparison: driver.Comparison = {
         workflow,
         harnesses,
         means,
@@ -289,6 +277,32 @@ async function run(asked: Asked, given: Given): Promise<number> {
         dir: out,
         sandbox: kind !== undefined,
         productionSearchManifest: payloadManifest || undefined,
+    };
+    driver.taken(comparison);
+    const named = Object.entries({
+        direct_host_fixture: fixtureBin,
+        eval_runner: "the build below",
+        bun: process.execPath,
+        payload_manifest: payloadManifest,
+        release_direct_host_fixture: releaseFixture,
+    }).filter(([, path]) => path);
+    named.unshift(...harnesses.flatMap(programsOf));
+    const binaries = new Map(named);
+    const taken = named.find(([name, path]) => binaries.get(name) !== path);
+    if (taken) fail(`two binaries of the run are named ${taken[0]}`);
+    // What the arguments, the files and the host decide is decided here. The install can still refuse its cache.
+    if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
+    // Its override can be a path of the caller's directory, and each step starts in the checkout.
+    const runner = resolve(await (given.runner ?? (() => buildDaemonExample(EVAL_RUNNER)))());
+    binaries.set("eval_runner", runner);
+    // OpenCode's configuration names the bundle with each means, and the older-store test loads the Pi extension.
+    if (releaseFixture || specs.some(({ harness }) => harness !== "command"))
+        (given.build ?? buildBundles)();
+    const digests = () =>
+        [...binaries].map(([name, path]) => ({ name, digest: driver.binaryDigest(path) }));
+    const stated = digests();
+    const reports = await live({
+        ...comparison,
         stated: {
             kind,
             started_at: new Date().toISOString(),

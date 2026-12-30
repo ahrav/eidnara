@@ -23,7 +23,13 @@ import {
 } from "../src/ab-eval/gateway";
 import { procStats, stallFor, treeStats } from "../src/ab-eval/procs";
 import { claimRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
-import { checkRunRoot, runsEidnara, sandboxAvailable, sharedKeep } from "../src/ab-eval/sandbox";
+import {
+    checkRunRoot,
+    launchesNode,
+    runsEidnara,
+    sandboxAvailable,
+    sharedKeep,
+} from "../src/ab-eval/sandbox";
 import {
     AB_USAGE,
     type ArmEnd,
@@ -43,6 +49,7 @@ import {
 } from "../src/ab-eval/world";
 import {
     detectHarnessRuntimeSources,
+    ensurePiInstall,
     pinnedNodeOnPath,
     pinnedOpencodeOnPath,
 } from "../src/bedrock-peer/harness-runtime";
@@ -343,8 +350,10 @@ export async function main(argv: string[], given: Given = {}): Promise<number> {
     }
     const opts: Options = { ...asked, sandbox };
     checkHost(specs, opts.fixtureBin);
-    if (opts.sandbox) checkRunRoot(opts.out, sharedKeep(specs));
-    else console.warn("arms run unsandboxed: agents can read other arms and the answer key");
+    if (opts.sandbox) {
+        checkRunRoot(opts.out, sharedKeep(specs));
+        if (specs.some(launchesNode)) ensurePiInstall();
+    } else console.warn("arms run unsandboxed: agents can read other arms and the answer key");
     return runArms(opts, world, given);
 }
 

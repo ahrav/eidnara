@@ -289,15 +289,26 @@ exec "$@"`,
 
 /**
  * Runs `use` with stand-ins for the commands of the sandbox's script that need root, so that the script itself runs and
- * starts the harness. Returns what each launch was asked to keep, in the order of the launches.
+ * starts the harness. Returns what each launch was asked to keep, in the order of the launches. With `masked` the masks
+ * empty that directory for good, and each bind is a copy: what is kept then has to be small.
  */
 export async function withoutNamespaces(
     root: string,
     use: () => Promise<unknown>,
+    masked?: string,
 ): Promise<string[][]> {
     const dir = join(root, "stand-ins");
     mkdirSync(dir, { recursive: true });
-    for (const [name, script] of Object.entries(STAND_INS)) {
+    const standIns = { ...STAND_INS };
+    if (masked) {
+        standIns.mount += `
+case "$*" in
+*" tmpfs ${masked}") rm -rf "${masked}"/*;;
+*/dev/shm/abst.*) cp -a "$2/." "$3";;
+esac`;
+        standIns.umount = 'rm -rf "$2"/*';
+    }
+    for (const [name, script] of Object.entries(standIns)) {
         writeFileSync(join(dir, name), `#!/bin/sh\n${script}\n`);
         chmodSync(join(dir, name), 0o755);
     }
