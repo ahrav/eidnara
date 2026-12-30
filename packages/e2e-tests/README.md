@@ -210,6 +210,7 @@ each turn of history sent. Beside it stands `work.json`: for each arm the count 
 Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent and the
 product's calls behind it, with their tokens. It names each arm's directory under `arms/` as `place` too: a harness prints
 its working directory into its requests, so that directory's name states neither the arm's age nor its means.
+An OpenCode arm runs with npm offline for its whole life: its first start installs nothing, and a task's own `npm` or `npx` command reads npm's cache alone, which a Pi arm's does not. The member is npm's own setting: a command's own word on it overrides it, and where the caller's npm user and global configuration name one file it does nothing.
 A task's turn is stopped at its deadline and recorded as censored. Of the
 other budgets that a record states the driver enforces the context window alone. The test removes what the driver leaves.
 A comparison of record is run by `eval:compare`, below.
@@ -579,7 +580,9 @@ project it lives the harness alone, with a keyed lookup and with Eidnara, and le
 are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
 
 It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
-which it hands to the scoring step by path and does not open, and an output directory that is missing or empty. The form of
+which it hands to the scoring step by path and does not open, and an output directory that is missing or empty.
+The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.
+The form of
 the file of inputs is `GivenInputs` in `src/ab-eval/compare.ts`. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
 turns and the probes and starts nothing. No command writes a workflow file or its labels file: `splitPair`
 (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a

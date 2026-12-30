@@ -638,7 +638,8 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             const named = [...paths].map((path) => path.split("/").slice(0, 3).join("/"));
             const telling = named.filter((path) => /fresh|aged|none|keyed|eidnara|off/.test(path));
             expect(telling).toEqual([]);
-            // The harness alone is asked the same on both projects: a place that is longer on one costs it tokens.
+            // The harness alone is asked the same on both projects: its places are as long in bytes, which are what
+            // the scripted model counts. A provider's count of tokens can differ by a few for each arm.
             const [fresh, aged] = AGES.map((age) => scores("none", age).tokens.tokens_in);
             expect(fresh).toBe(aged);
             // A harness prints its working directory, so the words were looked for in each arm's place, which

@@ -849,7 +849,8 @@ async function runArm(
     const project = workflow.projects[age];
     const name = `${harness.name}-${age}-${means}`;
     // The path of a daemon's data root, which stands below, has a limit, and a harness prints its working directory into
-    // its requests: the place is as long for each arm of a harness and names neither its age nor its means.
+    // its requests: the place is as long in bytes for each arm of a harness and names neither its age nor its means.
+    // Its count of tokens can differ by a few for each arm.
     const place = armPlace(harnesses.indexOf(harness), name);
     const root = armRoot(join(dir, "arms"), place);
     const workdir = join(root, "work");
