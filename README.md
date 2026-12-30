@@ -54,10 +54,10 @@ sessions, and a long session keeps working inside its context window.
   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
   conversation and not out of memory, so its rule can come back too. Mark it as stale to end that.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
-  within the project ([Configuration](#configuration)). A Pi session's project is the Git worktree root of its
-  working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
-  reports for it. A preference stated in one project, such as "no red or
-  green in charts", reaches the block of that project's sessions only. A standing rule stated with a time limit, such as
+  within the project ([Configuration](#configuration)). A session's project is the Git worktree root of its
+  working directory, or that directory outside a repository, in Pi and in OpenCode. A preference stated in one project,
+  such as "no red or green in charts", reaches the block of that project's sessions only.
+  A standing rule stated with a time limit, such as
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
   the memories stored for the project, a few a page: each one's object id, whether it can enter the block, whether it
@@ -123,7 +123,8 @@ sessions, and a long session keeps working inside its context window.
   session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder. A
   folder inside a checkout that has no `.git` of its own goes by the memory of that checkout, a repository put there
   without its `.git` among them, and both harnesses say so in such a folder. `git init` in it begins a project of its
-  own: what you stated in the folder stays with the checkout. A new project at
+  own: what you state in the folder from this release on stays with the checkout, and what OpenCode captured for the
+  folder under an earlier release goes with the new project. A new project at
   the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
   object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
   another folder can be refused in this one: its messages are then not queued for new memory. That holds too for an
@@ -1240,7 +1241,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured for a folder below the checkout's root under an earlier release. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
 Have the daemon run under the `XDG_DATA_HOME` that the registration's `--env` names, started as "Before the first launch" says, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 
@@ -1479,8 +1480,9 @@ the folder that holds `.git`, or outside a repository the folder itself. The dir
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
 nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
 folder than its spelling says. No command deletes what OpenCode captured for a folder below the root under an earlier
-release, other than deleting all, as [Removing what Eidnara stored](#removing-what-eidnara-stored)
-says. A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
+release, other than [deleting all](#removing-what-eidnara-stored), unless the folder has become a repository of its
+own, where `workspace delete-memory --directory <folder>` takes it.
+A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
