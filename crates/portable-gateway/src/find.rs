@@ -997,7 +997,19 @@ async fn memories<D: Daemon>(
     let mut at_zero = Vec::new();
     let mut memories = Vec::new();
     let mut reports = Vec::with_capacity(sources.len());
+    let (limit, terms) = (query.limit(), query.terms().1.len());
     for (position, source) in sources.iter().enumerate() {
+        // Prototype of the outside seat h366, behind the order of [`ranking`]: a row of this source holds every term at
+        // most and stands behind each such row of a source that stands ahead, so where those sources hold `limit` rows
+        // that each hold every term, no row of this one is in the cut, whatever its memory holds. It is then not read:
+        // it answers as a source whose scan found no row, and nothing tells of a route or a store that was lost since.
+        let held = memories.iter().filter(|(_, memory): &&(usize, Memory)| {
+            memory.matched == terms && !memory.is_undecided
+        });
+        if held.count() >= limit {
+            reports.push(Report::Decided(coverage(None, budget.left().is_zero())));
+            continue;
+        }
         let was_open = snapshot.is_none();
         let scanned = scan(daemon, source, budget, query, scan_bound, &mut snapshot).await;
         reports.push(match scanned {

@@ -1,0 +1,7 @@
+seeded 50000 records in 448.8 s (111 a second)
+calls sent again: []
+proj {"memories":10000,"kept_for_one_person":3,"state":"open"}
+ws-task {"memories":10000,"kept_for_one_person":0,"state":"open"}
+ws-team {"memories":10000,"kept_for_one_person":0,"state":"open"}
+ws-shared {"memories":10000,"kept_for_one_person":0,"state":"open"}
+ws-org {"memories":10000,"kept_for_one_person":0,"state":"open"}

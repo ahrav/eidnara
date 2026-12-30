@@ -50,23 +50,33 @@ export interface Pair {
     revision: number;
 }
 
-export async function seed(root: string, statement: unknown): Promise<Pair> {
-    for (let i = 0; i < 200; i++) {
+/** A count of the seeding calls that were sent again, by the word that refused them; the rig prints it. */
+export const seedRetries = new Map<string, number>();
+
+/**
+ * One seeding statement. A call that the daemon was too busy or too slow for is sent again, since it wrote nothing;
+ * with `again`, a `put` whose name is taken counts as written by an earlier run and answers no pair.
+ */
+export async function seed(root: string, statement: unknown, again = false): Promise<Pair> {
+    for (let i = 0; i < 400; i++) {
         const ran = await host(root, ["gateway", "--seed", JSON.stringify(statement)]);
         if (ran.code === 0) return JSON.parse(ran.out) as Pair;
-        if (!ran.err.includes("store_starting")) throw new Error(`seed: ${ran.err}`);
+        if (again && ran.err.includes("operation_key_reused")) return { object_id: "", revision: 0 };
+        const word = ["store_starting", "daemon_unreachable", "daemon_busy"].find((retried) => ran.err.includes(retried));
+        if (!word) throw new Error(`seed: ${ran.err}`);
+        if (word !== "store_starting") seedRetries.set(word, (seedRetries.get(word) ?? 0) + 1);
         await Bun.sleep(100);
     }
-    throw new Error("seed: the store did not start");
+    throw new Error("seed: the daemon did not take the statement");
 }
 
-export async function seedMany(root: string, statements: unknown[], concurrency = 12): Promise<Pair[]> {
+export async function seedMany(root: string, statements: unknown[], concurrency = 12, again = false): Promise<Pair[]> {
     const pairs: Pair[] = new Array(statements.length);
     let next = 0;
     const worker = async () => {
         while (next < statements.length) {
             const mine = next++;
-            pairs[mine] = await seed(root, statements[mine]);
+            pairs[mine] = await seed(root, statements[mine], again);
         }
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
@@ -179,8 +189,16 @@ export class Gateway extends Lines {
         }
         return gateway;
     }
-    find(query: string, sources: string[], limit: number, deadline_ms = 5000) {
-        const body = { request_id: `f${++this.n}`, handle: this.handle, query, sources, limit, deadline_ms };
+    find(query: string, sources: string[], limit: number, deadline_ms = 5000, candidates?: unknown[]) {
+        const body: Record<string, unknown> = {
+            request_id: `f${++this.n}`,
+            handle: this.handle,
+            query,
+            sources,
+            limit,
+            deadline_ms,
+        };
+        if (candidates) body.candidates = candidates;
         return this.exchange({ find: body });
     }
     read(source: string, key: string, revision: number, deadline_ms = 5000) {
