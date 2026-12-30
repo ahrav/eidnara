@@ -1337,7 +1337,7 @@ commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the oldest of those that have had fewer than three holds behind extractions with no answer, or the oldest of all where each has had three; a source of the one kind joins no batch of the other.
+window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below), or the first queued of all where each has had three; a source that has had three is read and extracted only where each source of the window has.
 
 A `work` response contains:
 
@@ -1515,12 +1515,12 @@ none holds, the extractor's or the reading's, joins nothing. A statement
 adds nothing when a longer statement of the same reading that meets the
 statement rule holds its words at every place the message has them. The statements that join share the batch's allowance of 64
 proposals with the extractor's answer, in message order and within a
-message in the order above; the rest are dropped. The statements that join
-wait until every link and class of the extractor's memories of the source is
-final: those memories are widened to whole sentences, joined into runs,
-collapsed, settled within the source and the batch, and given their failure
-lines and, at the failure stage of two, their copies
-among the reference memories and the withheld rows (all below) without them. Then, for each statement
+message in the order above; the rest are dropped. The statements that join wait until every link and class of the extractor's memories
+of the source is final: those memories are widened to whole sentences, joined into
+runs, collapsed, settled within the source and the batch, and given their failure lines
+and, at the failure stage of two, their copies among the reference memories and
+the withheld rows (all below), but at that stage the daemon judges a repeat
+with the standing, `lead` and class that a matching read statement would give it. Then, for each statement
 in the order above, the first of three rules that applies decides. First,
 the statement adds nothing when a memory of the source delivers its words:
 the memory is eligible for approval as the user's statement (the statement
@@ -2182,12 +2182,12 @@ request. At zero, the source is extracted with the other ripe sources at
 that stage, beside the reference memories selected for the batch. At one,
 it is extracted alone, so each source of a failed batch gets its own request
 and the others are captured while one keeps failing. At two, it is extracted alone and its prompt's `existing_memories` carries only replaceable reference memories:
-in the order they were selected for the request, each is kept when fewer than 8 are kept and its content fits what the kept ones leave of 4 KiB. From the end of the kept ones, rows then leave the prompt until it fits the prompt ceiling. The withheld rows are the selected rows that this request leaves out, by either bound or by the ceiling, without those that a named person may not replace; each lookup for a copy at this stage reads the rows of the prompt first and then the withheld rows. Every
-target an answer to that request names that its prompt does not carry is released; one it carries is judged as at the earlier stages, but that a memory contests no reference memory that holds its own words. The daemon marks a frozen
+in the order they were selected for the request, each is kept when fewer than 8 are kept and its content fits what the kept ones leave of 4 KiB. From the end of the kept ones, rows then leave the prompt until it fits the prompt ceiling or no row remains. The withheld rows are, in order, the rows removed for the prompt ceiling in their kept order, then the other selected rows left out by replaceability or either bound in their selected order; on a route that names a principal, the withheld rows include only rows the route may replace. When the daemon looks for a copy among the rows selected for a request at the failure stage of two, it takes the first match among the rows of the prompt, then among the withheld rows. Every target an answer to that request names that its prompt does not carry is released; a target it carries meets the same checks on the answer's links as at the earlier stages. Before the links of
+the source are settled, a memory loses any contest of a reference memory served on `auto_inject` that holds the same statement under the text and `lead` rule above, even if the two are of different delivery classes. The daemon marks a frozen
 memory with no `replaces` or `duplicate_of` target a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
 included, are equal up to the attribution label, edge whitespace, and closing end
-marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The links of the source are settled once more behind the mark (below), so a memory marked a duplicate of a row that another memory of the source replaces or retires is dropped, or keeps only its contests of other rows. The daemon hands every other frozen memory that keeps no target to publication as a new row beside any stored row it restates or corrects; where publication finds the statement already approved for the same reader, it writes none. Cancellation
+marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. After the duplicate mark, the daemon settles the links of the source once more (below): a memory marked a duplicate of a row that another memory of the source replaces or retires loses its `duplicate_of` and is dropped unless it keeps a contest of another row. The daemon hands every other frozen memory that keeps no target to publication as a new row beside any stored row it restates or corrects; if the lookup among the same reader's statement records finds an approved match under the rules below, publication writes no new fact for that memory. Cancellation
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
@@ -3110,7 +3110,7 @@ summarizer's block carries the element its read composed, as its last element or
 none of the other facts and no work in progress holds no such element. The extractor's reference memories are ranked
 from two bounded reads at one snapshot: the newest facts on `explicit_search`, and the facts served on `auto_inject` in
 the plain newest window and in the delivery of each session whose messages the batch holds; a fact older than every
-window is not offered. A user message may correct earlier facts, and only the user's statement may replace a fact served
+window is not offered. At no failure stage is a row selected as a reference memory if the scan for secrets changes its stored object id or cannot read it. A user message may correct earlier facts, and only the user's statement may replace a fact served
 on `auto_inject`: its fact supersedes the captured fact it `replaces` (which must share its category and at least one
 content word), retires each further fact it names in `also_replaces` (each must share the replaced fact's category and
 at least half of its distinct content words, of which it must have at least one; a content word is a run of letters and
