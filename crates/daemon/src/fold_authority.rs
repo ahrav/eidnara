@@ -3,7 +3,7 @@ use memory_store::{FoldAuthorityRecord, MemoryStoreError, TruncateOutcome};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FoldAuthorityIntent {
     /// Whether Eidnara's fold engine is to serve the session, also for the agent's drops alone
-    /// ([`crate::config::DaemonConfig::serves_edits`]). It tells of no summaries.
+    /// (`DaemonConfig::serves_edits`). It tells of no summaries.
     pub eidnara_folds: bool,
     pub admitted: bool,
     pub sibling_bound: bool,

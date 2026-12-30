@@ -634,7 +634,7 @@ pub struct ProducerContext<'a> {
     pub memory_reader: Option<String>,
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
-    /// [`crate::config::DaemonConfig::edits_alone`]: a pass takes out what the agent named and makes no cut of its own. The
+    /// `DaemonConfig::edits_alone`: a pass takes out what the agent named and makes no cut of its own. The
     /// handler leaves the synthetic list of tasks out by the request.
     pub agent_drops_alone: bool,
     /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
