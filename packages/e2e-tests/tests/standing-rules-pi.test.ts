@@ -21,6 +21,7 @@ import {
     CORRECTION,
     changedRules,
     correctedSession,
+    correctionLine,
     foldHeading,
     type LaterSession,
     laterSession,
@@ -89,11 +90,9 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
             expect(foldHeading(request)).toBeDefined();
             expect(standingRules(request)).not.toContain(shownAs(CORRECTED));
             expect(standingRules(request)).toContain(shownAs(CORRECTION));
-            expect(changedRules(request)).toEqual([
-                expect.stringMatching(
-                    /^mem_\w+: replaced by mem_\w+; the new rule: "User stated: Name every log file with the prefix kx43\."$/,
-                ),
-            ]);
+            const line = correctionLine(folded, request);
+            expect(line).toMatch(/^(mem_\w+): replaced by (?!\1;)mem_\w+;/);
+            expect(changedRules(request)).toEqual([line]);
         }
     });
 });

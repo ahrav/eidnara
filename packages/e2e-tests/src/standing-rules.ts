@@ -146,6 +146,17 @@ export function changedRules(request: CapturedBedrockRequest): string[] {
     return element?.split("\n") ?? [];
 }
 
+/** The line that tells of the correction, with the ids of both rules as the block of `folded` and that of `told` have them. */
+export function correctionLine(folded: CapturedBedrockRequest, told: CapturedBedrockRequest) {
+    const id = (request: CapturedBedrockRequest, rule: Rule) =>
+        memoryBlock(request)
+            .split("\n")
+            .find((line) => line.endsWith(`: ${shownAs(rule)}`))
+            ?.split(":")[0];
+    const [old, by] = [id(folded, CORRECTED), id(told, CORRECTION)];
+    return `${old}: replaced by ${by}; the new rule: "${shownAs(CORRECTION)}"`;
+}
+
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */
 export async function state(talk: Talk, rules: readonly Rule[]): Promise<Map<string, unknown>> {
     return storedStatements(talk.host, talk.identity(await stateIn(talk, rules)));
@@ -174,7 +185,8 @@ async function readForMemory(talk: Talk, sessionId: string, count: number): Prom
                 method: "memory.capture.status",
                 session_id: sessionId,
             });
-            if (Number(status.failed) > 0)
+            // `failed` counts a waiting message with an earlier error too, so only more of them than wait show one given up.
+            if (Number(status.failed) > Number(status.pending))
                 throw new Error(`a message was not read: ${JSON.stringify(status)}`);
             return status.pending === 0 && Number(status.completed) >= count ? status : undefined;
         },
@@ -214,22 +226,27 @@ export async function correctedSession(
 ): Promise<{ readonly folded: CapturedBedrockRequest; readonly told: CapturedBedrockRequest[] }> {
     talk.peer.conversationInputTokens = 3_000;
     const sessionId = await stateIn(talk, [CORRECTED]);
+    await inMemory(talk, sessionId, CORRECTED);
     const [, folded] = await fold(talk, sessionId);
     const [correction] = scriptedCaptures([CORRECTION]) as [ScriptedCapture];
     const later = await stateIn(talk, [CORRECTION], [{ ...correction, replaces: CORRECTED.quote }]);
-    // The project has read messages before this one, so their count does not tell that this one was offered.
+    await inMemory(talk, later, CORRECTION);
+    await talk.reopen(sessionId);
+    const told = [await ask(talk, "Go on with the log files."), await ask(talk, "And the rest.")];
+    return { folded: folded as CapturedBedrockRequest, told };
+}
+
+/** Waits until `rule` is stored. The project has read messages before, so their count does not tell that this one was offered. */
+async function inMemory(talk: Talk, sessionId: string, rule: Rule): Promise<void> {
     await waitFor(
-        "the correction in memory",
+        `${rule.quote} in memory`,
         async () => {
-            const stored = await storedStatements(talk.host, talk.identity(later));
-            return stored.has(shownAs(CORRECTION)) ? stored : undefined;
+            const stored = await storedStatements(talk.host, talk.identity(sessionId));
+            return stored.has(shownAs(rule)) ? stored : undefined;
         },
         180_000,
         talk.diagnostics,
     );
-    await talk.reopen(sessionId);
-    const told = [await ask(talk, "Go on with the log files."), await ask(talk, "And the rest.")];
-    return { folded: folded as CapturedBedrockRequest, told };
 }
 
 async function ask(talk: Talk, text: string): Promise<CapturedBedrockRequest> {
