@@ -108,7 +108,7 @@ async fn open_route(
     let mut identity = route_identity(root, harness, session);
     identity.principal = person.map(str::to_owned);
     let route = client.open_route(target, identity).await;
-    route.expect("route opens")
+    route.unwrap_or_else(|error| panic!("{session}: no route opens: {error}"))
 }
 
 /// The values of a session's rows, by their table.
@@ -146,7 +146,7 @@ impl<'a> Session<'a> {
     pub async fn send(&self, body: Value) -> Result<Value, CallError> {
         let answer = try_request_json(&self.site.client, self.route, body).await;
         if let Err(error) = &answer {
-            assert!(error.code().starts_with("host."), "{error}");
+            assert!(error.code().starts_with("host."), "{}: {error}", self.id);
         }
         answer
     }
