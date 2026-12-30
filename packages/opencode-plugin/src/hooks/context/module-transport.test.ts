@@ -502,6 +502,8 @@ describe("the connection of one process", () => {
     test("names the configured principal in each route's identity, and none where none is configured", async () => {
         await overOneFile(async ({ transport, bring }) => {
             const identities: unknown[] = [];
+            // The name goes to the daemon byte for byte, its combining mark and its last blank with it.
+            const jose = { ...ALICE, name: "Jos\u{e9} Jose\u{301} " };
             const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-person-")));
             const link = `${root}-link`;
             symlinkSync(root, link);
@@ -512,7 +514,7 @@ describe("the connection of one process", () => {
                         // The name is taken out of the file, and another instance loads it while the route opens.
                         await Promise.resolve();
                         configurePrincipal(undefined);
-                        expect(opened.personOf("named", root)).toBe(ALICE);
+                        expect(opened.personOf("named", root)).toBe(jose);
                     }
                     return new RouteHandle(6 + identities.length, 1);
                 },
@@ -529,15 +531,15 @@ describe("the connection of one process", () => {
             const persons = () => ["plain", "named"].map((id) => opened.personOf(id, link));
             try {
                 await call("plain");
-                configurePrincipal(ALICE);
-                expect(persons()).toEqual([undefined, ALICE]);
+                configurePrincipal(jose);
+                expect(persons()).toEqual([undefined, jose]);
                 // A route that was opened under no name is used again once a name is configured.
                 await call("plain");
-                expect(persons()).toEqual([undefined, ALICE]);
+                expect(persons()).toEqual([undefined, jose]);
                 await call("named");
-                expect(persons()).toEqual([undefined, ALICE]);
+                expect(persons()).toEqual([undefined, jose]);
                 await call("named");
-                expect(persons()).toEqual([undefined, ALICE]);
+                expect(persons()).toEqual([undefined, jose]);
                 opened.closeSession("named");
                 expect(persons()).toEqual([undefined, undefined]);
             } finally {
@@ -548,7 +550,7 @@ describe("the connection of one process", () => {
             const plain = { project_root: root, harness: "opencode", session: "plain" };
             expect(identities).toStrictEqual([
                 plain,
-                { ...plain, session: "named", principal: "alice" },
+                { ...plain, session: "named", principal: "Jos\u{e9} Jose\u{301} " },
             ]);
         });
     });

@@ -91,7 +91,7 @@ Plan R5: the tool sends `actor: agent:<harness>`.
 
 Evidence: before #1161 both harnesses sent the constant `agent:opencode`;
 #1161 keeps it for OpenCode
-(`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts:54`) and
+(`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_ACTOR`) and
 gives the Pi tool `agent:pi`
 (`packages/pi-plugin/src/tools/eidnara-memory.ts:60`). The daemon knows
 the bound harness (`RouteScope.harness`, `mod.rs:417`) and does not check

@@ -110,12 +110,7 @@ import type { TuiToast } from "./send-session-notification";
 import { __sessionDirectoryTest } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
-import {
-    BARE_NOTICE,
-    OVER_LIMIT_NOTICE,
-    type RustModeModuleClient,
-    refusedNotice,
-} from "./transform-session-client";
+import { BARE_NOTICE, type RustModeModuleClient, refusedNotice } from "./transform-session-client";
 
 type RecordedCall = {
     sessionId: string;
@@ -7447,13 +7442,15 @@ describe("eidnara hook", () => {
             }
             const { native_messages: window } = body as { native_messages: unknown[] };
             const parts = [{ type: "text", text: "m".repeat(10_000) }];
-            return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
+            return recipeResponse(body, [{ info: { role: "user" }, parts }, ...window]);
         });
         const hook = requireHook(
             createEidnaraHook(
                 createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
             ),
         );
+        const NOTICE =
+            /Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 3,6\d\d tokens, and the model can use 1,000, so its requests go out without them\. They cannot come back while they are this large\. A smaller memory\.injection_budget_tokens, or fewer or shorter files in project_docs\.files, makes them take less of it\.$/;
         const declines = async (sessionId: string, toasts: number): Promise<void> => {
             const messages = installOneRawMessage(sessionId);
             Object.assign(messages[0]!.info!, { model });
@@ -7482,20 +7479,20 @@ describe("eidnara hook", () => {
             // What stands is held for as many sessions as a notice on the state of one, which comes once in all of them.
             for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
                 liveSessionState.standingNotices.set(`ses-other-${index}`, "stands");
-            expect(liveSessionState.standingNotices.get("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            expect(liveSessionState.standingNotices.get("ses-over-limit")).toMatch(NOTICE);
             for (let index = 0; index < MAX_TRACKED_SESSIONS - 1; index += 1)
                 liveSessionState.standingNotices.delete(`ses-other-${index}`);
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
                 body: {
                     title: "Eidnara memory",
-                    message: OVER_LIMIT_NOTICE,
+                    message: expect.stringMatching(NOTICE),
                     variant: "warning",
                     duration: 20_000,
                 },
             });
             // A status says it until a request goes out with the block, and not of a session that is gone.
             const stands = (sessionId: string) => liveSessionState.standingNotices.get(sessionId);
-            expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+            expect(stands("ses-over-limit")).toMatch(NOTICE);
             const deleted = `ses-over-limit-${MAX_LIVE_USAGE_SESSIONS - 1}`;
             expect(stands(deleted)).toBeUndefined();
             const status = await answerOf(
@@ -7505,13 +7502,16 @@ describe("eidnara hook", () => {
                     {},
                 ),
             );
-            expect(status).toContain(`**Memory:** ${OVER_LIMIT_NOTICE}`);
+            expect(status).toContain(`**Memory:** ${stands("ses-over-limit")}`);
             const served = async (): Promise<void> => {
                 limit.mockReturnValue(1_000_000);
                 const output = { messages: installOneRawMessage("ses-over-limit") };
                 Object.assign(output.messages[0]!.info!, { model });
                 await hook["experimental.chat.messages.transform"]({}, output);
-                expect(output.messages[0]?.info?.id).toBe("m0");
+                const texts = output.messages.map(
+                    ({ parts }) => (parts[0] as { text?: string }).text,
+                );
+                expect(texts).toEqual(["m".repeat(10_000), "hello"]);
                 expect(stands("ses-over-limit")).toBeUndefined();
             };
             await served();
@@ -7523,7 +7523,7 @@ describe("eidnara hook", () => {
             ]) {
                 limit.mockReturnValue(1_000);
                 await declines("ses-over-limit", told);
-                expect(stands("ses-over-limit")).toBe(OVER_LIMIT_NOTICE);
+                expect(stands("ses-over-limit")).toMatch(NOTICE);
                 failure = away;
                 await served();
                 failure = undefined;
@@ -7559,7 +7559,8 @@ describe("eidnara hook", () => {
                 admit.mockRestore();
                 expect([then, await held.leave()]).toEqual([then, [0, times]]);
                 // The status says it on, since no request has gone out with the block.
-                expect(stands(sessionId)).toBe(then === "whole" ? undefined : OVER_LIMIT_NOTICE);
+                if (then === "whole") expect(stands(sessionId)).toBeUndefined();
+                else expect(stands(sessionId)).toMatch(NOTICE);
             }
         } finally {
             limit.mockRestore();
@@ -8080,7 +8081,7 @@ describe("eidnara hook", () => {
         try {
             for (const [isServed, notice] of [
                 [false, "Eidnara's daemon is not up yet."],
-                [true, OVER_LIMIT_NOTICE],
+                [true, "do not fit this model's context window beside this session"],
             ] as const) {
                 fake.client.hasSessionRoute = () => isServed;
                 const hook = requireHook(
@@ -8775,11 +8776,12 @@ describe("eidnara hook", () => {
         });
         const NO_ANSWER =
             "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
-            'Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.';
+            'Send a short message, such as "go on", once the provider answers again. Or try /compact: where it ' +
+            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of this session.";
         const NO_ANSWER_ELSEWHERE =
             "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
-            "Type /compact in that session to have OpenCode make room now; or send a short message there, such as " +
-            '"go on", once the provider answers again.';
+            'Send a short message there, such as "go on", once the provider answers again. Or try /compact there: where it ' +
+            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of that session.";
         const TODAY = [
             "The model refused this request as too long. Your message is still in the session, so send a short one, " +
                 'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
@@ -8790,10 +8792,11 @@ describe("eidnara hook", () => {
         ] as const;
         const COMPACT = [
             "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
-                'and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".',
+                "and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short " +
+                'one behind that, such as "go on".',
             "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
-                "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
-                'as "go on".',
+                "there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a " +
+                'short one behind that, such as "go on".',
         ] as const;
         const NEW = [NO_ANSWER, NO_ANSWER_ELSEWHERE] as const;
 

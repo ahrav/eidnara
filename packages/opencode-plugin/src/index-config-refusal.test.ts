@@ -122,14 +122,14 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             const server = await freshPluginServer();
             const file = join(configHome, "eidnara", "eidnara.jsonc");
             const from = Date.now();
-            for (const user of [{ principal: "alice" }, {}]) {
+            for (const user of [{ principal: "Jos\u{e9} Jose\u{301} " }, {}]) {
                 writeConfig(file, user);
                 const hooks = await server({ directory, client: fakeClient().client });
                 await disposeInstance(hooks, directory);
             }
             const readAtMs = principalSpy.mock.calls[0]?.[0]?.readAtMs;
             expect(principalSpy.mock.calls).toEqual([
-                [{ name: "alice", file, readAtMs: expect.any(Number) }],
+                [{ name: "Jos\u{e9} Jose\u{301} ", file, readAtMs: expect.any(Number) }],
                 [undefined],
             ]);
             expect(readAtMs).toBeGreaterThanOrEqual(from);
