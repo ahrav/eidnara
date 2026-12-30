@@ -457,6 +457,59 @@ async fn a_pass_behind_a_rebuild_takes_a_deleted_sessions_file() {
     assert_eq!(kept.unwrap(), prose(KEPT, 12).as_bytes());
 }
 
+/// A home whose generations hold a staging temp with a database of an ended text, as a killed stager leaves one: the erase
+/// answers `pending`, and behind one rebuild `done`, with no temp and no file of the generations that holds the text. So it
+/// is for the text of an erased memory, of a deleted session's message and of an expired one. It rejects a rebuild that
+/// leaves the temp, and a cure that hides the temp from the erase's check. The family that stands was built ahead of the end
+/// and is a cause of `pending` too; `a_projection_file_of_unknown_origin_is_pending` shows the temp as the one cause.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_temp_that_holds_an_ended_text_goes_with_one_rebuild() {
+    for end in ["erase", "delete", "expiry"] {
+        let ended = prose("ended", 12);
+        let scene = Scene::with(&ended, async |daemon, at| {
+            let memory = match end {
+                "erase" => ended.clone(),
+                _ => prose("note", 12),
+            };
+            let note = json!({"op": "insert_decision", "spec": spec("note", 1, &memory, "")});
+            write(daemon, "note", vec![note]).await;
+            if end != "erase" {
+                capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+            }
+        });
+        let (scene, ()) = scene.await;
+        let (daemon, past_deadlines) = (scene.daemon, scene.observed_at + PAST_DEADLINES_MS);
+        let root = daemon.data_home();
+        let seed = databases(root).into_iter().find(|it| it.starts_with(SEEDS));
+        let temp = root.join(SEEDS).join("tmp-0123456789abcdef");
+        std::fs::create_dir(&temp).unwrap();
+        std::fs::copy(root.join(seed.unwrap()), temp.join("search.sqlite")).unwrap();
+        let held = || holding(&root.join(SEEDS), &[&ended]).remove(0);
+        assert_eq!(held().len(), 2, "{end}: {:?}", held());
+
+        match end {
+            "delete" => delete_session(&daemon).await,
+            "expiry" => {
+                let swept = daemon.store().expire_harness_captures(past_deadlines);
+                assert_eq!(swept.unwrap().retired, 1);
+            }
+            // The erase itself is asked below, in each case.
+            "erase" => {}
+            other => unreachable!("{other}"),
+        }
+        let first = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(first["erase"], pending("search_projection"), "{end}");
+        materialize(&daemon.store());
+        rebuild(&daemon).await;
+        materialize(&daemon.store());
+        let answer = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(answer["erase"], done(), "{end}");
+        assert!(!temp.exists(), "{end}");
+        assert_eq!(held(), Vec::<String>::new(), "{end}");
+        daemon.shutdown().await;
+    }
+}
+
 async fn delete_session(daemon: &KernelDaemon) {
     let request = json!({"method": "session.delete", "session_id": SESSION});
     let deleted = daemon.call(request).await;
