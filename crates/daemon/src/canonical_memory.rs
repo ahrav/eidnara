@@ -56,7 +56,7 @@ pub struct MemoryInventory {
     #[serde(default)]
     pub oversized: bool,
     pub lines: Vec<u64>,
-    /// The ids of those lines that stand for statements of the block's own session. Behind them and [`LINELESS`], where
+    /// The ids of those lines that stand for statements of the block's own session. Behind them and `LINELESS`, where
     /// there are any, those of statements that had a line there and have none now: they stand behind the newest ones, or
     /// the store serves them no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -2848,8 +2848,10 @@ async fn a_statement_that_a_step_back_sends_again_leaves_the_block() {
     let back = s.turn(6, false).await;
     assert_eq!(back["boundary"]["mid"], "00000004", "{back}");
     assert_eq!(shown(&back), [IN_BLOCK, IN_MESSAGE]);
-    // The rule did not change, and nothing is composed anew for it.
+    // The rule did not change, its id is not kept, and nothing is composed anew for it.
     assert!(!back.to_string().contains("CHANGED_SINCE_STATED"), "{back}");
+    let inventory: Value = serde_json::from_str(&s.0.inventory_payload()).unwrap();
+    assert_eq!(inventory["own"], json!([OwnSession::id(1)]));
     let again = s.pass().await;
     assert_ne!(again["action"], "HARD", "{again}");
     assert_eq!(again["native_messages"], back["native_messages"]);

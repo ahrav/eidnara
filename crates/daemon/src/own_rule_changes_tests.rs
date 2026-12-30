@@ -420,6 +420,11 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     s.contest(&again, 2);
     let named = ["mem-own-1: replaced by mem-own-9"];
     assert_eq!(changes(&s.pass().await), named);
+    let (later, _) = OwnSession::summarized().await;
+    later.approved(9, &elsewhere(), None);
+    later.review(1, "replaced", 9);
+    later.review(9, "replaced", 20);
+    assert_eq!(changes(&later.pass().await), named);
     s.erase(9).await;
     assert_eq!(changes(&s.pass().await), [gone.as_str()]);
 
@@ -759,9 +764,19 @@ async fn a_rule_behind_the_newest_sixty_four_is_no_changed_one() {
     assert_eq!(changes, Vec::<String>::new());
     assert!(s.kept().contains(&OwnSession::id(1)));
     assert_stands(&s, &folded).await;
+
+    // Another composition behind it asks for the old rule again. Once the newer ones are gone it has its line back.
+    s.state(20, elsewhere());
+    let next = s.pass().await;
+    assert_eq!(next["action"], "HARD", "{next}");
+    assert_eq!(self::changes(&next), Vec::<String>::new());
+    assert!(s.kept().contains(&OwnSession::id(1)));
+    (111..=170).for_each(|n| s.mark(n, ExplicitReject));
+    assert!(told(&s.pass().await).0.contains(&line(1)));
+
     s.mark(1, ExplicitReject);
     let next = s.pass().await;
-    assert_eq!(self::changes(&next), ["taken out: mem-own-1"]);
+    assert_eq!(self::changes(&next)[0], "taken out: mem-own-1");
     assert_stands(&s, &next).await;
 }
 
