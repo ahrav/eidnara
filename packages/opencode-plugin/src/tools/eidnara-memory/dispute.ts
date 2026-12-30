@@ -9,7 +9,7 @@
  */
 
 import { type KernelClient, renderToolStateText, stateKey } from "../../shared/kernel-client";
-import { earlierDeliveryText, UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
+import { UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
 import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { EIDNARA_MEMORY_DISPUTE_EVENTS, type EidnaraMemoryArgs } from "./types";
 
@@ -28,6 +28,12 @@ export interface ExecuteDisputeArgs {
 
 function isDisputeEvent(value: unknown): value is (typeof EIDNARA_MEMORY_DISPUTE_EVENTS)[number] {
     return (EIDNARA_MEMORY_DISPUTE_EVENTS as readonly unknown[]).includes(value);
+}
+
+/** What a dispute adds to an answer whose text says that nothing was written, where its preview read no receipt: the mark of an earlier delivery can stand. A read shows no `mark_disputed`, since the memories that a tool wrote are labeled without one, and it lists a contradicted memory as missing. */
+function earlierMarkText({ event }: EidnaraMemoryArgs, objectId: string): string {
+    const unseen = event === "contradict" ? "A" : "No read shows that mark, and a";
+    return ` An earlier delivery of this call may have put its mark on \`${objectId}\`. ${unseen} dispute sent as a new call is recorded a second time.`;
 }
 
 export async function executeDispute(input: ExecuteDisputeArgs): Promise<string> {
@@ -87,8 +93,9 @@ export async function executeDispute(input: ExecuteDisputeArgs): Promise<string>
             // The preview saw the receipt of this dispute, and the send for its verdict found no place, or no answer in time.
             if (outcome.open === "sent" && UNSENT_WRITE_STATES.has(key))
                 return `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (${key})`;
-            const left = `its mark is on \`${objectId}\``;
-            const note = outcome.step === "preview" ? earlierDeliveryText(outcome.state, left) : "";
+            const isUnwritten = key !== "unavailable:lane_full" && UNSENT_WRITE_STATES.has(key);
+            const mayStand = outcome.step === "preview" && isUnwritten;
+            const note = mayStand ? earlierMarkText(args, objectId) : "";
             return `Error: dispute refused at ${outcome.step}: ${renderToolStateText(outcome.state)}${note} (${key})`;
         }
         default:

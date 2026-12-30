@@ -1591,7 +1591,9 @@ describe("eidnara_memory dispute", () => {
         const controller = new AbortController();
         controller.abort();
         const text = await callWithAbort(h, controller.signal, "call-abort");
-        expect(text).toStartWith("Error: dispute refused at preview");
+        expect(text).toBe(
+            "Error: dispute refused at preview: The memory request was cancelled before it completed. (cancelled)",
+        );
         expect(h.transport.calls).toHaveLength(0);
         expect(h.kernel.receipts.size).toBe(0);
     });
@@ -1680,37 +1682,48 @@ describe("eidnara_memory dispute", () => {
 
     test("a recorded dispute delivered again whose preview got no answer does not say that no mark stands", async () => {
         const h = disputeHarness();
-        expect(JSON.parse(await h.execute(byId, "call-a"))).toMatchObject({ outcome: "applied" });
+        const contradict = { ...byId, objectId: "mem_verified", event: "contradict" };
+        const disputes = [
+            [byId, "mem_labeled", "No read shows that mark, and a dispute"],
+            [contradict, "mem_verified", "A dispute"],
+        ] as const;
+        const send = h.transport.call.bind(h.transport);
         const clock = spyOn(performance, "now");
         const late = new HostCallError("not_sent", "late", "deadline_expired");
         const silent = { code: "startup_timeout", state: "running" };
         try {
-            for (const [error, said, key] of [
-                [
-                    Object.assign(new Error("refused"), silent),
-                    "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
-                    "daemon_silent",
-                ],
-                [
-                    late,
-                    "The daemon did not answer in time; nothing was written.",
-                    "deadline_passed",
-                ],
-            ] as const) {
-                h.transport.call = async () => {
-                    // The client reads its deadline from this clock.
-                    if (error === late) clock.mockReturnValue(performance.now() + 60_000);
-                    throw error;
-                };
-                expect(await h.execute(byId, "call-a")).toBe(
-                    `Error: dispute refused at preview: ${said} If an earlier delivery of this call was stored, its mark is on \`mem_labeled\`: read it before you send the call again. (unavailable:${key})`,
-                );
+            for (const [args, objectId, dispute] of disputes) {
+                h.transport.call = send;
+                const applied = JSON.parse(await h.execute(args, `call-${objectId}`));
+                expect(applied).toMatchObject({ outcome: "applied", objectId });
+                for (const [error, said, key] of [
+                    [
+                        Object.assign(new Error("refused"), silent),
+                        "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
+                        "daemon_silent",
+                    ],
+                    [
+                        late,
+                        "The daemon did not answer in time; nothing was written.",
+                        "deadline_passed",
+                    ],
+                ] as const) {
+                    h.transport.call = async () => {
+                        // The client reads its deadline from this clock.
+                        if (error === late) clock.mockReturnValue(performance.now() + 60_000);
+                        throw error;
+                    };
+                    expect(await h.execute(args, `call-${objectId}`)).toBe(
+                        `Error: dispute refused at preview: ${said} An earlier delivery of this call may have put its mark on \`${objectId}\`. ${dispute} sent as a new call is recorded a second time. (unavailable:${key})`,
+                    );
+                }
             }
         } finally {
             clock.mockRestore();
         }
-        expect(h.kernel.receipts.size).toBe(1);
+        expect(h.kernel.receipts.size).toBe(2);
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("disputed");
+        expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("contradicted");
     });
 
     test("a first dispute whose commit was never sent names no earlier mark, since its preview saw no receipt", async () => {
