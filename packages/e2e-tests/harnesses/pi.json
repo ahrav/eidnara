@@ -14,7 +14,7 @@
         },
         "memory_writes": {
             "state": "yes",
-            "reason": "through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block"
+            "reason": "through the plugin's own tool; a later session is given such a memory by a search alone, never in the block"
         },
         "automatic_capture": {
             "state": "yes",

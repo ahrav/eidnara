@@ -157,7 +157,7 @@ fn store(daemon: &Daemon) -> rusqlite::Connection {
 }
 
 /// The commits that the store holds, whichever memory is off.
-fn commits(daemon: &Daemon) -> i64 {
+pub(super) fn commits(daemon: &Daemon) -> i64 {
     let count = "SELECT COUNT(*) FROM commit_log";
     let count = store(daemon).query_row(count, [], |row| row.get(0));
     count.unwrap()
@@ -171,6 +171,17 @@ fn actors(daemon: &Daemon) -> Vec<String> {
     let mut rows = store.prepare(of_writes).unwrap();
     let actors = rows.query_map([], |row| row.get(0)).unwrap();
     actors.map(Result::unwrap).collect()
+}
+
+/// An operator's `act` on the workspace of these tests, as `eidnara-host workspace` sends it.
+pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
+    let order = MemoryOrder {
+        act,
+        workspace: WORKSPACE.to_owned(),
+        directory: None,
+        operator: "an operator".to_owned(),
+    };
+    order.send(&daemon.config()).await.expect("the act");
 }
 
 /// Sets a column of the one row of a table that `at` names by the object id `id`.
@@ -517,36 +528,28 @@ async fn an_archive_denies_each_write_until_its_restore() {
     let daemon = Daemon::start().await;
     let ahead = Writer::bound(&daemon, "p-1", "s-1").await;
     let first = pair_of(&ahead.write("put", put("a velvet harbor")).await);
-    let act = async |act| {
-        let order = MemoryOrder {
-            act,
-            workspace: WORKSPACE.to_owned(),
-            directory: None,
-            operator: "an operator".to_owned(),
-        };
-        order.send(&daemon.config()).await.expect("the act");
-    };
-    act(MemoryAct::Archive).await;
+    order(&daemon, MemoryAct::Archive).await;
     let behind = Writer::bound(&daemon, "p-1", "s-2").await;
     let stored = commits(&daemon);
-    for form in [
-        put("a velvet harbor"),
-        correct(&first, "a velvet quay"),
-        retire(&first),
+    let later = correct(&first, "a velvet quay");
+    for (id, form) in [
+        ("put", put("a velvet harbor")),
+        ("new", put("a paper lantern")),
+        ("correct", later.clone()),
+        ("retire", retire(&first)),
     ] {
         for writer in [&ahead, &behind] {
-            let answer = writer.write("put", form.clone()).await;
+            let answer = writer.write(id, form.clone()).await;
             assert_eq!(answer, said("denied"), "{form}");
         }
     }
     assert_eq!(commits(&daemon), stored);
-    act(MemoryAct::Restore).await;
+    order(&daemon, MemoryAct::Restore).await;
     for writer in [&ahead, &behind] {
         let answer = writer.write("put", put("a velvet harbor")).await;
         assert_eq!(answer, named("written", &first));
     }
-    let second = correct(&first, "a velvet quay");
-    let answer = behind.write("correct", second).await;
+    let answer = behind.write("correct", later).await;
     assert_eq!(answer, named("written", &next(&first)));
 }
 
@@ -1029,8 +1032,8 @@ async fn the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told(
     }
 }
 
-/// A gateway whose daemon is gone answers the `write` that meets it `unavailable`, on a binding that has learned its switch,
-/// so that the commit is the call that finds the loss, and ends with status 1 and its input still open.
+/// A gateway whose daemon is gone answers the `write` that meets it `unavailable`, and ends with status 1 and its input
+/// still open.
 #[tokio::test]
 async fn a_write_that_finds_the_daemon_gone_ends_the_gateway() {
     let mut daemon = Daemon::start().await;

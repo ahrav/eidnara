@@ -175,8 +175,8 @@ impl<D: Daemon> Sending<'_, D> {
     /// Whether memory is on for the binding's route: by the configuration that the route was opened with, which the daemon
     /// does not ask of a command-line client's commit, and by no archive of the workspace, which an operator sets and ends
     /// at any time. So each write asks. A read of no object at snapshot 1 answers snapshot 0 where memory
-    /// is off, ahead of the store and its state; so an `unavailable` state, as of a store that is not open or holds no
-    /// commit, says that it is on.
+    /// is off. An `unavailable` state, as of a store that is not open or holds no commit, does not say that it is off, so the
+    /// write goes on, and the daemon refuses its commit where an archive stands.
     async fn memory_is_on(&self) -> Option<bool> {
         let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
         let rows = Rows::Objects {

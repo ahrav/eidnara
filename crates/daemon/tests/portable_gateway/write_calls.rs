@@ -10,16 +10,16 @@ use std::time::Duration;
 
 use portable_contract::{Request, RetireForm, WriteForm, WriteRequest};
 use portable_gateway::{
-    Arrival, CallFailed, Commit, Daemon as Seam, Gateway, Intent, Route, Rows, Served, Unreachable,
-    Wire, serve_arrivals,
+    Arrival, CallFailed, Commit, Daemon as Seam, Gateway, Intent, MemoryAct, Route, Rows, Served,
+    Unreachable, Wire, serve_arrivals,
 };
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::label::disposition;
 use super::write_effects::{
-    Pair, WORKSPACE, Writer, correct, named, next, pair_of, protect, put, refused, retire, said,
-    write_request, writing,
+    Pair, WORKSPACE, Writer, commits, correct, named, next, order, pair_of, protect, put, refused,
+    retire, said, write_request, writing,
 };
 use super::{
     ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, Unhurried, decoded, handle_of,
@@ -270,6 +270,32 @@ async fn a_record_hidden_ahead_of_the_commit_is_missing_and_not_protected() {
     }
 }
 
+/// An operator's archive lands whole ahead of each call that follows a write's question for the switch. The write stores
+/// nothing and is `unavailable`, and never `missing`, at which its caller would drop the key of a record that stands. The next
+/// send is `denied`, and behind the restore the same write is written.
+#[tokio::test]
+async fn an_archive_that_lands_within_a_write_leaves_it_unavailable() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let of_a_pair = [1, RETIRE].map(|form| (1..=COMMIT).map(move |at| (form, at)));
+    for (form, at) in of_a_pair.into_iter().flatten().chain([(PUT, 1)]) {
+        let name = format!("{form} {at}");
+        let first = pair_of(&other.write(&format!("of {name}"), put(&name)).await);
+        let (sent, _) = forms(&first, "a velvet harbor")[form].clone();
+        let archive = async {
+            order(&daemon, MemoryAct::Archive).await;
+            commits(&daemon)
+        };
+        let (answer, stored) = overtaken(&daemon, at, (&name, sent.clone()), archive).await;
+        assert_eq!(answer, said("unavailable"), "{name}");
+        assert_eq!(Some(commits(&daemon)), stored, "{name}");
+        let next = other.write(&name, sent.clone()).await;
+        assert_eq!(next, said("denied"), "{name}");
+        order(&daemon, MemoryAct::Restore).await;
+        pair_of(&other.write(&name, sent).await);
+    }
+}
+
 /// Two gateways send their own correction of one head at one moment, with no order between their calls: one is
 /// `written`, the other is told the winner's pair.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -462,7 +488,7 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
             assert_eq!(again, named("written", &next(&first)), "{answer}");
         }
     }
-    // A store that is not open answers so to a route whose memory is on alone.
+    // A store that is not open answers so, which does not say that memory is off: the commit decides.
     let (writer, _) = scripted(&daemon, 0, Act::Answer(closed)).await;
     pair_of(&writer.write("on", put("a kite")).await);
 }

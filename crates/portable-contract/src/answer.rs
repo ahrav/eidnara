@@ -1240,8 +1240,8 @@ pub enum WriteOutcome {
     Changed { key: String, revision: u64 },
     /// A `correct` or a `retire` wrote nothing: a Read of its pair answers `missing`.
     Missing,
-    /// The binding forbids the `write` or was created while memory was off. An earlier `write` with the same `write_id` may
-    /// have taken effect.
+    /// The binding forbids the `write` or was created while memory was off, or its workspace is archived. An earlier `write`
+    /// with the same `write_id` may have taken effect.
     Denied,
     /// The write may have taken effect or may still take effect. A caller sends the same `write` again to settle the write, in
     /// the same store and under the same workspace identity, principal and `write_id`.
