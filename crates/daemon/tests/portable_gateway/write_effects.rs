@@ -471,7 +471,8 @@ async fn behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_
 /// KTD4: a binding made while memory is off writes nothing, by the project's own file and, over a workspace that no
 /// statement maps, by the user's; it answers `denied` also for a write that took effect, which a binding made while memory
 /// is on answers as before. A binding keeps the switch that it was made under, whichever way the file changes behind it,
-/// also where its first write comes behind the change. The first writes go into a store that holds no commit.
+/// also where its first write comes behind the change, and behind an archive of the workspace and its restore. The first
+/// writes go into a store that holds no commit.
 #[tokio::test]
 async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
     for is_mapped in [true, false] {
@@ -497,17 +498,21 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         );
         assert_eq!(commits(&daemon), 0, "a denied write");
         let first = pair_of(&made_on.write("put", put("a velvet harbor")).await);
-        let tip = commits(&daemon);
-        assert!(tip > 0);
+        assert!(commits(&daemon) > 0);
         switch_memory(&daemon, &directory, &tier, ON).await;
+        if !is_mapped {
+            order(&daemon, MemoryAct::Archive).await;
+            order(&daemon, MemoryAct::Restore).await;
+        }
+        let tip = commits(&daemon);
         let unwritten = ("unwritten".to_owned(), 1);
         for form in [
             put("a velvet harbor"),
             retire(&first),
             correct(&unwritten, "a kite"),
         ] {
-            for off in [&made_off, &silent] {
-                assert_eq!(off.write("put", form.clone()).await, said("denied"));
+            for (id, off) in [("put", &made_off), ("new", &silent)] {
+                assert_eq!(off.write(id, form.clone()).await, said("denied"));
             }
         }
         let again = Writer::of(daemon.unhurried(), &request).await;
@@ -839,6 +844,25 @@ async fn a_put_with_the_statement_and_one_without_it_are_two_writes() {
         keys.push(key);
     }
     assert_ne!(keys[0], keys[1]);
+}
+
+/// Over a store that holds no commit, a Bind, a Find and a Read of version 1 create no memory, and a `correct` and a `retire`
+/// of a key that was never written create none either. The `put` behind them is the control: it creates the first.
+#[tokio::test]
+async fn a_put_alone_creates_the_memory_of_an_unmapped_workspace() {
+    let daemon = Daemon::start().await;
+    let unwritten = ("unwritten".to_owned(), 1);
+    let bind = bind_request("b-1", &[1], WORKSPACE, "p-1");
+    let reader = Writer::of(daemon.unhurried(), &bind).await;
+    assert_eq!(reader.found("velvet").await, [""; 0]);
+    assert_eq!(reader.read(&unwritten).await, said("missing"));
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    for form in [correct(&unwritten, "a velvet quay"), retire(&unwritten)] {
+        assert_ne!(writer.write("new", form).await["outcome"], "written");
+    }
+    assert_eq!(commits(&daemon), 0);
+    let (key, _) = pair_of(&writer.write("new", put("a velvet harbor")).await);
+    assert_eq!(reader.found("velvet").await, [key]);
 }
 
 /// A summary that opens as capture's readings of a user do is stored as the caller sent it, and labeled as any `put` is. A
