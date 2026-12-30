@@ -18,7 +18,7 @@ Nothing. This is an outside seat's result table for the lead.
 | `gw.ts` | `on`, `memoff`, `projoff` | 6 (2 an arm) | a seeding statement and one bound gateway of version 2: five requests |
 | `oc.ts` | `on`, `memoff` | 4 (2 an arm) | the profile line by `state_sync`, then two typed lines in a session of OpenCode 1.19.6 (`RustTestHarness`, not under strace) |
 
-132 cells; 1,878 searches; 64,554 files and 4.17 GB read; 4,362 write calls of the daemon carried a word. Beside them `probe-notes.ts`, one cell run twice, which reads the notes table and the facade's answer and searches nothing. The two cells of each arm at rest agree line by line in every answer and in every place at every search (`rig/agree.ts`; the one difference is the opaque `through` of a drop's count).
+132 cells; 1,878 searches; 64,554 files and 4.17 GB read; 4,362 write calls of the daemon carried a word. Beside them `probe-notes.ts`, one cell run twice, which reads the notes table and the facade's answer and searches nothing. Beside the final run stand the sixteen cells of one comparison (`outside/h330/tables/profile-prototype.md`): four Pi cells, two of OpenCode and two on the wire on the build of `e35d9790b`, and the same eight on the prototype that refuses the profile member. The two cells of each arm at rest agree line by line in every answer and in every place at every search (`rig/agree.ts`; the one difference is the opaque `through` of a drop's count).
 
 **The two instruments.** (1) The search: every file below the cell's directory as raw bytes and through every SQLite cell, for each word, for the SHA-256 of each text and for the word in UTF-16, hex and base64. (2) The record of write calls: the daemon (and, in `gw.ts`, the gateway) runs under `strace -f -xx -s 300000` on `write`, `pwrite64`, `writev`, `pwritev`, `pwritev2` and the renames, unlinks and syncs, and the rig reads every call whose bytes held a word. The second answers what the first cannot: whether a refused hand-in was written and taken back between two searches. It was not, at any door.
 
@@ -38,7 +38,7 @@ Nothing. This is an outside seat's result table for the lead.
 ```sh
 S=$(mktemp -d "$TMPDIR/h330.XXXXXX")
 outside/h330/rig/run-cell.sh "$S" "$S/out" wire wf0001 on none          # a wire cell at rest
-outside/h330/rig/run-cell.sh "$S" "$S/out" wire rf0001 capoff race:25   # kills behind each hand-in
+outside/h330/rig/run-cell.sh "$S" "$S/out" wire rf0012 capoff race:25   # kills behind each hand-in
 outside/h330/rig/run-cell.sh "$S" "$S/out" wire pz0007 capoff pause:8   # holds behind each hand-in
 outside/h330/rig/run-cell.sh "$S" "$S/out" wire rf0116 plan racews:20   # the frozen plan
 outside/h330/rig/run-cell.sh "$S" "$S/out" pi pf0019 profile            # the profile line
@@ -51,7 +51,7 @@ bun outside/h330/rig/table-plan.ts "$S/out"
 bun outside/h330/rig/table-pi.ts "$S/out" profile
 ```
 
-A wire cell takes about 25 s, a Pi cell about 20 s, a gateway cell about 10 s. The full tables are `outside/h330/tables/wire.md`, `race.md`, `plan.md`, `pi.md` and `gateway.md`; the reports are packed in `outside/h330/records/reports.tar.gz` and stand whole under `~/research/outside/h330/` on the seat's host.
+The cells of the final run ran on builds of `e35d9790b`; the branch's head carries the prototype that refuses the member `user_profile` of `state_sync`, so for the doors `ss` and `up` as the tables have them the fixture is built at `e35d9790b` and named to the rig by `H330_FIXTURE`. A wire cell takes about 25 s, a Pi cell about 20 s, a gateway cell about 10 s. The full tables are `outside/h330/tables/wire.md`, `race.md`, `plan.md`, `pi.md` and `gateway.md`; the reports are packed in `outside/h330/records/reports.tar.gz` and stand whole under `~/research/outside/h330/` on the seat's host.
 
 **Decisions.** I took the lead's bet as dealt. The checkout stood at `ec3143933`; I moved it to the tip of my minute (`e35d9790b`) and cut the branch there. I took the fixture daemon and the e2e classes in the place of an install, as the seats h284, h298 and h322 did, and seat h322's search as the base of mine. I added strace's record of write calls to the search because the bet asks what stood on disk before a decision, and a search between two instants cannot say that. I ran one rig at the wire and one in Pi rather than both harnesses, so that each door could be reached with a source that does not permit it in several ways (nine arms on the wire, ten in Pi). I ran no panel and opened no pull request.
 

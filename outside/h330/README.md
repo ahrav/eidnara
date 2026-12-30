@@ -61,6 +61,11 @@ bun outside/h330/rig/table-pi.ts "$S/out" profile
 
 The tag (`wf0001`) is six characters of `[a-z0-9]` and goes into every word of the cell.
 
+The cells of the final run ran on builds of `e35d9790b`. The branch's head carries the prototype that refuses the
+member `user_profile` of `state_sync`, so a fixture built at the head refuses the doors `ss` and `up`: for the figures
+of the final run build the fixture at `e35d9790b` (or with the commit of that prototype reverted) and name it to the
+rig by `H330_FIXTURE`, as the comparison of the two builds did.
+
 ## What stands here
 
 - `tables/`: `wire.md` (18 cells at rest), `race.md` (39 cells with kills and 20 with holds), `plan.md` (25 cells), `pi.md` (20 cells),
