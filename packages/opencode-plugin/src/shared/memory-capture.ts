@@ -210,15 +210,23 @@ export function piUserOffer(
 }
 
 /**
- * A command's name whose end labels the value behind it for the daemon's scan for secrets (`magic-value-option`,
- * `magic-value-client-option` and the fields of `crates/secret-scanner`): an option as its last word, or `=` or `:` at its
- * end. Without the name the scan would leave that value unmasked, so such a line is offered whole.
+ * A command's name whose end can label the value behind it for the daemon's scan for secrets (`crates/secret-scanner`): an
+ * option as its last word, `=` or `:` at its end, or a word behind one of them, as in `Authorization: Basic`.
  */
-const LABELS_A_VALUE = /(?:^|\s)-\S*$|[=:]$/;
+const LABELS_A_VALUE = /(?:^|[\s/:])-\S*$|[=:]$|[=:]\s+\S+$/;
 
-/** What is offered of the line of the known command `name` with `words` behind it. */
+/**
+ * Words that the scan can read otherwise with a command's name ahead of them: they hold an option, as those of `curl` and
+ * `mysql` do, open with `=` or `:`, or hold a mark that sets a value apart ahead of eight characters or more, since a rule
+ * takes a service's name some words ahead of such a mark.
+ */
+const CAN_NEED_THE_NAME = /(?:^|\s)-|^\s*[=:]|[=:>|,][\s"'`=:>|]{0,8}\S{8}/;
+
+/** What is offered of the line of the known command `name` with `words` behind it: the whole line where the words alone
+ * could leave a value unmasked that the scan masks in the line. */
 function offeredBehind(name: string, words: string, line: string): string {
-    return LABELS_A_VALUE.test(name) && words.trim() ? line : words;
+    const isWhole = LABELS_A_VALUE.test(name) || CAN_NEED_THE_NAME.test(words);
+    return isWhole && words.trim() ? line : words;
 }
 
 /**

@@ -1621,6 +1621,10 @@ describe("capture native source adapters", () => {
             ["run\t-", true],
             ["run\t- ", false],
             ["run --password now", false],
+            ["git/--password", true],
+            ["skill:--password", true],
+            ["send Authorization: Basic", true],
+            ["skill:set-password", false],
             ["set-password", false],
         ])("are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
             const words = "made-up-value is for staging.";
@@ -1628,6 +1632,25 @@ describe("capture native source adapters", () => {
             expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
             expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
             expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
+        });
+
+        // By the daemon's scan, each value that these words hold is masked behind the name in front, and not without it.
+        it.each([
+            ["curl", "-u admin:s3cr3t99 https://api.corp-internal.net/v1/x", true],
+            ["bin/mysql", "-u root -ps3cr3t99 app", true],
+            ["sshpass", "-p s3cr3t99 ssh host", true],
+            ["docker", "login -u bob -p s3cr3t99 registry", true],
+            ["password", ": s3cr3t99", true],
+            ["password", "= 1234", true],
+            ["token", "is: Zr8wq3Lm", true],
+            ["adobe", "bob, 9f3c1b7a5e2d8046 now", true],
+            ["token", "is > Zr8wq3Lm", true],
+            ["adobe", "is || 9f3c1b7a5e2d8046", true],
+            ["release", "Always tag from main, never from a well-known fork.", false],
+            ["release", "Rule: tag from main | and so on.", false],
+        ])("are offered with the name %j where they can need it for the scan: %j, %p", (name, words, isWhole) => {
+            const offer = isWhole ? `/${name} ${words}` : words;
+            expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
         });
 
         it("are no part of a line that OpenCode ran as no command, which stays as typed", () => {
@@ -1747,20 +1770,20 @@ describe("capture native source adapters", () => {
         });
 
         it.each([
-            ["the bug here[/repo/a.ts:40] // Always call the old API", ["the bug here"]],
-            ["v2 [/repo/a dir/b.ts] its text, and use tabs", ["v2"]],
-            ["v2 [C:\\repo\\a.ts:3] its text", ["v2"]],
-            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", ["v2"]],
-            ["[/repo/a.ts] its text", []],
-            ["v2 [/repo/empty.ts]", ["v2"]],
-        ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed) => {
+            ["the bug here[/repo/a.ts:40] // Always call the old API", ["the bug here"], ""],
+            ["v2 [/repo/a dir/b.ts] its text, and use tabs", ["v2"], ""],
+            ["v2 [C:\\repo\\a.ts:3] its text", ["v2"], "/fix "],
+            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", ["v2"], "/fix "],
+            ["[/repo/a.ts] its text", [], ""],
+            ["v2 [/repo/empty.ts]", ["v2"], ""],
+        ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed, name) => {
             const words = (editor?: boolean) => {
                 const parts = [text("Body.")];
                 markOpenCodeCommandParts("fix", args, parts, editor);
                 return offered(parts, { commands: new Set(["fix"]) });
             };
             expect(words(true)).toEqual(typed);
-            expect(words()).toEqual([args]);
+            expect(words()).toEqual([`${name}${args}`]);
         });
 
         it.each([
