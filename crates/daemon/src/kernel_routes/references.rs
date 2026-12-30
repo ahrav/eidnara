@@ -7,8 +7,8 @@ use std::collections::HashSet;
 
 use kernel::source_identity::identity_digest;
 use kernel::{
-    DecisionPayload, DecisionSpec, Envelope, KernelError, RemediationTarget, Sensitivity,
-    SourceClass, TaintClass, is_clean_identity,
+    DecisionPayload, DecisionSpec, Envelope, KernelError, ObjectRow, RemediationTarget,
+    Sensitivity, SourceClass, TaintClass, is_clean_identity,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -39,6 +39,12 @@ const MAX_FIELDS_BYTES: usize = 512;
 /// Whether `id` is an id that this module derives.
 pub(crate) fn is_reserved_id(id: &str) -> bool {
     id.starts_with(DOMAIN_ROW_PREFIX) || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
+}
+
+/// Whether `object` is a reference that this module wrote. A row of the domain with another source kind is one that a
+/// caller of an earlier build wrote there, of which claims can have been published as of any other domain's.
+pub(crate) fn is_reference(object: &ObjectRow) -> bool {
+    object.domain_id == DOMAIN_ID && object.source_kind == SOURCE_KIND
 }
 
 #[derive(Debug, Deserialize)]

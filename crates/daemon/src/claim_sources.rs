@@ -1391,7 +1391,7 @@ impl<'a> ClaimMaterializer<'a> {
         }
     }
 
-    /// The descriptors `object_id` could have published, retired under the key of `commit_seq`; `None` for an identity the encoding refuses, which was refused at publication too, so no descriptor of it exists.
+    /// The descriptors `object_id` could have published, retired under the key of `commit_seq`; `None` for an identity the encoding refuses, which was refused at publication too, and for a host's reference, of which nothing is published, so no descriptor of either exists.
     fn retirement(&self, object_id: &str, commit_seq: i64) -> Result<Option<Retirement>, Stop> {
         let states = self.object_states(std::slice::from_ref(&object_id.to_owned()))?;
         let Some(state) = states.into_iter().next().flatten() else {
@@ -1401,6 +1401,9 @@ impl<'a> ClaimMaterializer<'a> {
             }
             .into());
         };
+        if crate::kernel_routes::references::is_reference(&state.object) {
+            return Ok(None);
+        }
         Ok(descriptor_ids(&ClaimSubject::from_object(&state.object)?)
             .ok()
             .map(|ids| Retirement {

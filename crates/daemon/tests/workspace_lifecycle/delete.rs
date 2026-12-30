@@ -1824,6 +1824,41 @@ async fn a_retired_reference_makes_a_repeated_delete_wait_for_the_claim_consumer
     materialize(&store);
     let answer = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!(answer["erase"], done());
+    // The consumer passed the ends of both rows and made no commit of its own for either, since it published nothing.
+    let retired = "SELECT COUNT(*) FROM commit_log WHERE operation_key LIKE '%claim-retire:%'";
+    assert_eq!(count(daemon.data_home(), retired), 0);
+}
+
+/// A decision of another domain that carries the source kind of a host's reference, as a direct writer can lay one, is no
+/// reference: its claims are published and a delete takes them.
+///
+/// Rejects a delete that leaves a row out of the claims' step by its source kind alone.
+#[tokio::test]
+async fn a_delete_takes_the_claims_of_a_row_that_looks_like_a_reference() {
+    let daemon = KernelDaemon::start().await;
+    let store = daemon.store();
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    let text = prose("likeness", 12);
+    let laid = store.commit(intent("laid"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        ensure_domain(envelope, "memory")?;
+        envelope.insert_decision(DecisionSpec {
+            source_kind: "host_reference".to_owned(),
+            ..memory_decision_spec("likeness", &scope, "DECISION", &text)
+        })?;
+        let model = (SourceClass::ModelInference, TaintClass::AssistantInference);
+        envelope.record_admission(admission("likeness", EventKind::Other, None, model))?;
+        Ok(String::new())
+    });
+    laid.unwrap();
+    materialize(&store);
+    assert!(super::claims::published(&daemon, &text));
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    assert!(!super::claims::published(&daemon, &text));
+    assert_eq!(traces(daemon.data_home(), &[&text]), (0, 0));
 }
 
 /// A key that a `done` delete spent under the resolved root answers for no request that names the link: the refusal

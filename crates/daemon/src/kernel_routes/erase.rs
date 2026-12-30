@@ -440,7 +440,7 @@ pub(super) fn erase_project(
         retired.chain(newest).fold(commit_seq, i64::max)
     };
     // Nothing was published of a host's reference, and each hand-in left a row, which can be more than a call has time for.
-    decisions.retain(|row| row.source_kind != super::references::SOURCE_KIND);
+    decisions.retain(|row| !super::references::is_reference(row));
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
     answer(left_outside(
         store,

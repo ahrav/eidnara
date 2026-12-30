@@ -17,7 +17,7 @@ pub mod ingest;
 mod payload_terms;
 pub(crate) mod project;
 pub mod read;
-mod references;
+pub(crate) mod references;
 pub mod serving;
 mod show;
 pub(crate) mod state;
