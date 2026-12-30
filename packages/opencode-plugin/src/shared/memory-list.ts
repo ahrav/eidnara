@@ -7,6 +7,7 @@
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    captureRecordOf,
     contestMemoryId,
     isPlainContestId,
     type KernelMemorySearchResult,
@@ -16,6 +17,7 @@ import {
     typedStatementSeq,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { earlierVersionText, newestVersions } from "./earlier-version";
+import type { Deadline } from "./host-client";
 import {
     isAvailable,
     isMemoryDecisionRow,
@@ -49,7 +51,7 @@ export const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
 
 const DAEMON_MAY_READ_OFF =
-    "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+    "The daemon may read memory as off for this project. Its operator may have archived it. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 /** Why a row that the memory tool wrote for the search is not in the block. */
 export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
 /** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
@@ -215,6 +217,50 @@ function changedState({ effect, memory }: MemoryChange): string {
         : "replaced";
 }
 
+/** How long the questions for the rules behind the late statements of one page may hold back rows that are read already. */
+const LATER_RULE_DEADLINE_MS = 2_000;
+
+/**
+ * The id, as the list prints it, of the rule that stands where `row` is a statement that memory read late: one that the
+ * user typed before that rule. The record names the rule as it was then, so its newest version is asked for where that
+ * one is gone. A rule that this session's read does not serve is none, and so is one that is marked stale or disputed,
+ * was replaced or ended, has no record of capture's, or was itself typed before another.
+ */
+async function laterRuleOf(
+    client: KernelClient,
+    row: ReadRow,
+    rows: readonly ReadRow[],
+    deadline: Deadline,
+    signal: AbortSignal | undefined,
+): Promise<string | undefined> {
+    const named = row.labeled ? captureRecordOf(row)?.typed_before : undefined;
+    if (typeof named !== "string" || !isPlainContestId(named)) return undefined;
+    const served = async (id: string) =>
+        rows.find(({ object }) => object.object_id === id) ??
+        (await readMemoryRow(client, id, signal, { deadlineMs: deadline.remainingMs() })).row;
+    let rule = await served(named);
+    if (rule === undefined) {
+        const asked = { signal, deadlineMs: deadline.remainingMs() };
+        const newest = (await newestVersions(client, [named], asked)).get(named);
+        rule = newest === undefined ? undefined : await served(newest);
+    }
+    if (rule === undefined || !isServedMemoryDecisionRow(rule, Date.now())) return undefined;
+    const id = rule.object.object_id;
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, [rule], signal, deadline.remainingMs(), disputed);
+    const result = memoryResultFromRow(rule, 0, "exact");
+    const record = captureRecordOf(rule);
+    const stands =
+        stale?.has(id) === false &&
+        !disputed.has(id) &&
+        result.source === "memory" &&
+        result.changedBy === undefined &&
+        result.work?.state !== "ended" &&
+        record !== undefined &&
+        record.typed_before === undefined;
+    return stands ? markableId(id) : undefined;
+}
+
 /** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. */
 function listedRow(
     row: ReadRow,
@@ -222,6 +268,7 @@ function listedRow(
     isStale: boolean,
     keptForSearch: ReadonlySet<ReadRow>,
     withoutRoom: ReadonlySet<string> | undefined,
+    laterRule: string | undefined,
     /** Whether the session names a person, whose list says whom each row is kept for. */
     isNamed: boolean,
 ): string {
@@ -241,7 +288,11 @@ function listedRow(
     }
     const text = listedText(row).replace(/\s+/g, " ").trim();
     const shown = shownPlainText(text, MAX_SHOWN_TEXT_CHARS);
-    return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
+    const late =
+        laterRule === undefined
+            ? ""
+            : `\n  kept for search: typed before the rule ${laterRule} that stands`;
+    return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}${late}`;
 }
 
 /** What the list says of a row: `listed` and, under a contested one, a line that names the statement that contests it. */
@@ -265,7 +316,7 @@ function contestLegend(shown: readonly KernelMemorySearchResult[]): string[] {
     ];
 }
 
-/** A memory that the list's read serves, and its two lines in the list. `show` words a contest itself, so `listed` holds no line for it. */
+/** A memory that the list's read serves, and its lines in the list. `show` words a contest itself, so `listed` holds no line for it. */
 export interface ListedMemory {
     row: ReadRow;
     result: KernelMemorySearchResult;
@@ -274,7 +325,10 @@ export interface ListedMemory {
     isDisputed: boolean;
     /** Whether the question for the marks got no answer. */
     unread: boolean;
+    /** Whether {@link KEPT_FOR_SEARCH} is said of it, a row of the memory tool. A statement read late is none. */
     keptForSearch: boolean;
+    /** The id, as the list prints it, of the rule that stands where memory read this statement late. */
+    laterRule: string | undefined;
     /** Whether `listed` goes by a fit of the block at the row's own snapshot. */
     isRoomTold: boolean;
     listed: string;
@@ -289,10 +343,14 @@ export async function readMemoryRow(
      * `now` is the time that a row's expiry is held against. `asOf` is the commit to read at, and the tip where it is left
      * out. A store whose tip is behind that commit is read at its tip: `read.known_as_of` says which.
      */
-    { now = Date.now(), asOf }: { now?: number; asOf?: number } = {},
+    {
+        deadlineMs,
+        now = Date.now(),
+        asOf,
+    }: { deadlineMs?: number; now?: number; asOf?: number } = {},
 ): Promise<{ read: ReadResult; row?: ReadRow }> {
     // No read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
-    const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
+    const quiet = { cacheTokens: false, signal, deadlineMs } as const;
     const read = await client.read({
         surface: "explicit_search",
         gated: false,
@@ -328,6 +386,12 @@ export async function readListedMemory(
     const results = isStale ? [] : [result];
     const lifetime = { cacheTokens: false, signal } as const;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
+    // Without the marks the row can be one that the user marked stale, which says that alone.
+    const deadline = client.startDeadline(LATER_RULE_DEADLINE_MS);
+    const isCurrent = stale?.has(objectId) === false;
+    const laterRule = isCurrent
+        ? await laterRuleOf(client, row, read.rows, deadline, signal)
+        : undefined;
     if (client.connectionIdentity() !== connection) return { state };
     const kept = keptForSearchByTool(client, [row], stale);
     // Of another snapshot the fit can say what is not so of this row.
@@ -338,6 +402,7 @@ export async function readListedMemory(
         isStale,
         kept,
         withoutRoom,
+        laterRule,
         client.person() !== undefined,
     );
     const isRoomTold = withoutRoom !== undefined;
@@ -346,6 +411,7 @@ export async function readListedMemory(
         isDisputed: disputed.has(objectId),
         unread: stale === undefined,
         isRoomTold,
+        laterRule,
     };
     return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
@@ -609,6 +675,13 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const asOf = read.known_as_of;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (input.signal?.aborted) return undefined;
+    const laterRules = new Map<ReadRow, string | undefined>();
+    const deadline = client.startDeadline(LATER_RULE_DEADLINE_MS);
+    for (const { row } of listed) {
+        if (stale?.has(row.object.object_id) !== false) continue;
+        laterRules.set(row, await laterRuleOf(client, row, read.rows, deadline, input.signal));
+        if (input.signal?.aborted) return undefined;
+    }
     const keptForSearch = keptForSearchByTool(client, shown, stale);
 
     const kept = (owner: ReturnType<typeof keptFor>) =>
@@ -645,6 +718,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                     isStale,
                     keptForSearch,
                     withoutRoom,
+                    laterRules.get(row),
                     name !== undefined,
                 ),
                 result,

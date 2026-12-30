@@ -1,4 +1,4 @@
-import { describe, expect, setSystemTime, test } from "bun:test";
+import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
@@ -653,7 +653,7 @@ describe("eidnara_memory lifecycle and merge", () => {
         };
         const written = { category: "NAMING", content: "C." };
         const state =
-            "Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file), and then no retry can succeed.";
+            "Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore.";
         expect(await refused({ action: "create", ...written })).toBe(state);
         for (const [args, rests, id] of [
             [{ action: "archive", objectId: "mem_a" }, "mem_a rests", "mem_a"],
@@ -1597,7 +1597,9 @@ describe("eidnara_memory dispute", () => {
         const controller = new AbortController();
         controller.abort();
         const text = await callWithAbort(h, controller.signal, "call-abort");
-        expect(text).toStartWith("Error: dispute refused at preview");
+        expect(text).toBe(
+            "Error: dispute refused at preview: The memory request was cancelled before it completed. (cancelled)",
+        );
         expect(h.transport.calls).toHaveLength(0);
         expect(h.kernel.receipts.size).toBe(0);
     });
@@ -1646,13 +1648,17 @@ describe("eidnara_memory dispute", () => {
         expect(h.kernel.objects.get("mem_held")?.disposition).toBe("quarantined");
     });
 
-    test("a dispute that is recorded and meets a full lane behind its preview does not ask for a second one", async () => {
+    test("a dispute that is recorded and gets no verdict behind its preview does not ask for a second one, or say that nothing was written", async () => {
         const h = disputeHarness();
         const send = h.transport.call.bind(h.transport);
+        let refusal: Error = new LaneFullError();
+        const late = new HostCallError("not_sent", "late", "deadline_expired");
         const refuseCommits = async (call: Parameters<typeof send>[0]) => {
             const isPreview = (call.body as { preview?: boolean }).preview === true;
-            if (call.method === "kernel.commit" && !isPreview) throw new LaneFullError();
-            return send(call);
+            if (call.method !== "kernel.commit" || isPreview) return send(call);
+            // The client reads its deadline from this clock.
+            if (refusal === late) clock.mockReturnValue(performance.now() + 60_000);
+            throw refusal;
         };
         h.transport.call = refuseCommits;
         expect(await h.execute(byId, "call-a")).toBe(
@@ -1661,10 +1667,85 @@ describe("eidnara_memory dispute", () => {
         h.transport.call = send;
         expect(JSON.parse(await h.execute(byId, "call-a"))).toMatchObject({ outcome: "applied" });
         h.transport.call = refuseCommits;
-        expect(await h.execute(byId, "call-a")).toBe(
-            "Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:lane_full)",
-        );
+        const clock = spyOn(performance, "now");
+        const silent = { code: "startup_timeout", state: "running" };
+        try {
+            for (const [error, key] of [
+                [new LaneFullError(), "lane_full"],
+                [Object.assign(new Error("refused"), silent), "daemon_silent"],
+                [late, "deadline_passed"],
+            ] as const) {
+                refusal = error;
+                expect(await h.execute(byId, "call-a")).toBe(
+                    `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:${key})`,
+                );
+            }
+        } finally {
+            clock.mockRestore();
+        }
         expect(h.kernel.receipts.size).toBe(1);
+    });
+
+    test("a recorded dispute delivered again whose preview got no answer does not say that no mark stands", async () => {
+        const h = disputeHarness();
+        const contradict = { ...byId, objectId: "mem_verified", event: "contradict" };
+        const disputes = [
+            [byId, "mem_labeled", "No read names that mark, and a dispute"],
+            [contradict, "mem_verified", "A dispute"],
+        ] as const;
+        const send = h.transport.call.bind(h.transport);
+        const clock = spyOn(performance, "now");
+        const late = new HostCallError("not_sent", "late", "deadline_expired");
+        const silent = { code: "startup_timeout", state: "running" };
+        try {
+            for (const [args, objectId, dispute] of disputes) {
+                h.transport.call = send;
+                const applied = JSON.parse(await h.execute(args, `call-${objectId}`));
+                expect(applied).toMatchObject({ outcome: "applied", objectId });
+                for (const [error, said, key] of [
+                    [
+                        Object.assign(new Error("refused"), silent),
+                        "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
+                        "daemon_silent",
+                    ],
+                    [
+                        late,
+                        "The daemon did not answer in time; nothing was written.",
+                        "deadline_passed",
+                    ],
+                ] as const) {
+                    h.transport.call = async () => {
+                        // The client reads its deadline from this clock.
+                        if (error === late) clock.mockReturnValue(performance.now() + 60_000);
+                        throw error;
+                    };
+                    expect(await h.execute(args, `call-${objectId}`)).toBe(
+                        `Error: dispute refused at preview: ${said} An earlier delivery of this call may have put its mark on \`${objectId}\`. ${dispute} sent as a new call is recorded a second time. (unavailable:${key})`,
+                    );
+                }
+            }
+        } finally {
+            clock.mockRestore();
+        }
+        expect(h.kernel.receipts.size).toBe(2);
+        expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("disputed");
+        expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("contradicted");
+    });
+
+    test("a first dispute whose commit was never sent names no earlier mark, since its preview saw no receipt", async () => {
+        const h = disputeHarness();
+        const send = h.transport.call.bind(h.transport);
+        h.transport.call = async (call) => {
+            if ((call.body as { preview?: boolean }).preview === true) return send(call);
+            throw Object.assign(new Error("refused"), {
+                code: "startup_timeout",
+                state: "running",
+            });
+        };
+        expect(await h.execute(byId, "call-a")).toBe(
+            "Error: dispute refused at commit: Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more. (unavailable:daemon_silent)",
+        );
+        expect(h.kernel.receipts.size).toBe(0);
     });
 
     test("a dispute whose first delivery is still under way is not called recorded", async () => {
@@ -2515,7 +2596,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     test("a refused archive of a labeled memory of capture names both likely causes", async () => {
         const { refused } = refusing();
         expect(await refused({ action: "archive", objectId: "mem_labeled" })).toBe(
-            "Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file), and then no retry can succeed. If memory is on for this session, the likely cause is that mem_labeled rests on the user's own statement or approval, which this tool cannot lower, or is a memory kept for the whole project that this tool did not write, which this tool can change in no session that names a principal. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_labeled takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_labeled hides it from every list and search. Its text stays in the store either way.",
+            "Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file, or the operator archived it), and then no retry can succeed, or none before the operator's restore. If memory is on for this session, the likely cause is that mem_labeled rests on the user's own statement or approval, which this tool cannot lower, or is a memory kept for the whole project that this tool did not write, which this tool can change in no session that names a principal. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_labeled takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_labeled hides it from every list and search. Its text stays in the store either way.",
         );
     });
 
