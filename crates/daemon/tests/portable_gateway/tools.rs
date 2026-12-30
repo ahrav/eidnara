@@ -1752,18 +1752,27 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
     assert_eq!(server.finish().0, 0);
 }
 
+/// The sentence of a Find that the binding served for `host_records`: no call carries a candidate, so the report's
+/// `complete` is of none. Written out here from what the contract says of the source, "`complete` for such a source
+/// speaks of the candidates of this request alone".
+const NO_CANDIDATE_SENT: &str = "`host_records` holds only the records that a host sends with a Find, and no call of \
+    this tool sends one: nothing of that source was searched.";
+
 /// A launch may allow `host_records`, whose candidates no call carries. A Find of that source answers `complete` for it,
-/// as the log has it, with the sentence of `denied`: it asks no `memory`, or its launch withheld it. With a well-formed
-/// candidate, which the gateway behind the mode would rank and return, it is refused. Under a launch that allows
-/// `memory` too, a Find of both with no result has the sentence of an empty Find, which speaks of memory alone.
+/// as the log has it, and is told that nothing of the source was searched: the sentence of `denied` there would call a
+/// Find that the binding served a refused one. Where the Find asks `memory` too, the sentence stands behind the one of
+/// the `memory` report, which is the one of `denied` where the launch withheld `memory` and the one of an empty Find
+/// where it allowed it. With a well-formed candidate, which the gateway behind the mode would rank and return, the call
+/// is refused.
 #[tokio::test]
 async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
     let daemon = Daemon::start().await;
     let (hosted, both) = (json!(["host_records"]), json!(["memory", "host_records"]));
+    let behind = |first: &str| format!("{first} {NO_CANDIDATE_SENT}");
     #[rustfmt::skip]
     let launches = [
-        (&hosted, vec![(&both, ["denied", "complete"].as_slice(), sentence("denied")), (&hosted, &["complete"], sentence("denied"))]),
-        (&both, vec![(&both, &["complete", "complete"], NOTHING_MATCHED.to_owned())]),
+        (&hosted, vec![(&both, ["denied", "complete"].as_slice(), behind(&sentence("denied"))), (&hosted, &["complete"], NO_CANDIDATE_SENT.to_owned())]),
+        (&both, vec![(&both, &["complete", "complete"], behind(NOTHING_MATCHED))]),
     ];
     for (allowed, asks) in launches {
         let mut bind = bind("b-1", "ws-hosted");

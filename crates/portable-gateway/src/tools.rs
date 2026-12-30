@@ -13,8 +13,8 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use portable_contract::{
-    DEADLINE_MS, Fault, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, Operation, Refusal, WORD_BYTES,
+    DEADLINE_MS, Fault, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES,
+    MAX_QUERY_BYTES, MAX_REVISION, Operation, Refusal, WORD_BYTES,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -393,14 +393,21 @@ impl<'a> Call<'a> {
 
 /// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
 /// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks.
+/// [`label_step`], with what the label asks. A Find that reports `complete` for `host_records` is told
+/// [`NO_CANDIDATE_SENT`] as well.
 fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
+    let reports = answer["sources"].as_array();
+    let memory =
+        reports.and_then(|reports| reports.iter().find(|it| it["source"] == MEMORY_SOURCE));
     // A Find's sentence follows its `memory` report alone; the log's word is the least of every source it searched.
-    let of_memory = answer["sources"].as_array().map(|reports| {
-        let memory = reports.iter().find(|it| it["source"] == MEMORY_SOURCE);
-        memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())
+    let of_memory =
+        reports.map(|_| memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default()));
+    // A launch may allow the source that takes candidates, and no call carries one: its `complete` is of none.
+    let unsent = reports.is_some_and(|reports| {
+        (reports.iter())
+            .any(|it| it["source"] == HOST_RECORDS_SOURCE && it["outcome"] == "complete")
     });
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
@@ -411,7 +418,12 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
         OUTDATED_CONTENT.to_owned()
     } else {
         let word = of_memory.unwrap_or(&answered.outcome);
-        next_step(word, !of_results.is_empty()).to_owned()
+        let next = next_step(word, !of_results.is_empty());
+        match (unsent, memory) {
+            (false, _) => next.to_owned(),
+            (true, Some(_)) => format!("{next} {NO_CANDIDATE_SENT}"),
+            (true, None) => NO_CANDIDATE_SENT.to_owned(),
+        }
     };
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
@@ -444,6 +456,12 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
 /// content current.
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
+
+/// The sentence of a Find whose answer reports `complete` for `host_records`: the report speaks of the candidates of
+/// the request alone, and a call's request holds none. It stands behind the sentence of the `memory` report, and in its
+/// place where the Find asked no `memory`, whose sentence would call a Find that the binding served a denied one.
+const NO_CANDIDATE_SENT: &str = "`host_records` holds only the records that a host sends with a Find, and no call of \
+                                 this tool sends one: nothing of that source was searched.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
