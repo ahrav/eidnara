@@ -329,6 +329,38 @@ async fn a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs() {
     assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
+/// A serving gateway under `data_root` whose input is closed behind `input`, with its output still to be read.
+fn closed_behind(data_root: &Path, input: &[u8]) -> Child {
+    let mut child = gateway_command(data_root, &[])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut stdin = child.stdin.take().expect("standard input");
+    stdin.write_all(input).expect("the input is written");
+    child
+}
+
+/// The exit code of `child`. One that still runs at [`WAIT`] is killed, which gives it none.
+fn exit_code(mut child: Child) -> Option<i32> {
+    let deadline = Instant::now() + WAIT;
+    while child.try_wait().expect("the process's status").is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = child.kill();
+    child.wait().expect("the process's status").code()
+}
+
+/// [`exit_code`] of `child` while its output is read to the end, and the output.
+fn read_to_exit(mut child: Child) -> (Option<i32>, String) {
+    let output = child.stdout.take().expect("standard output");
+    let reader = std::thread::spawn(|| std::io::read_to_string(output));
+    let code = exit_code(child);
+    let output = reader.join().expect("the reader ends");
+    (code, output.expect("UTF-8 output"))
+}
+
 /// Each line ahead of the close of the input is answered, in its order and past the 1,024 that the process reads ahead of
 /// its work, and the close ends an unfinished line as a line feed does: the first part of a request with no line feed is
 /// refused as malformed with no request id. The process exits 0. No line of these reaches a daemon, so none waits long.
@@ -341,8 +373,7 @@ fn each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line() {
         .collect();
     let part = &whole[0][..whole[0].len() / 2];
     let input = format!("{}\n{part}", whole.join("\n"));
-    let ended = run(root.path(), &[], input.as_bytes());
-    let answers = String::from_utf8(ended.stdout).expect("UTF-8 output");
+    let (code, answers) = read_to_exit(closed_behind(root.path(), input.as_bytes()));
     let answers: Vec<Value> = (answers.lines())
         .map(|line| serde_json::from_str(line).expect("an answer line is JSON"))
         .collect();
@@ -355,7 +386,7 @@ fn each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line() {
         answers == expected,
         "{count} answers; the first that differs: {differs:?}"
     );
-    assert_eq!(ended.status.code(), Some(0));
+    assert_eq!(code, Some(0));
 }
 
 /// A host that closes the input and waits for the exit without reading the output holds the gateway: its answers to
@@ -365,40 +396,15 @@ fn each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line() {
 #[test]
 fn an_unread_output_holds_the_exit_until_it_is_read_or_closed() {
     let root = private_dir();
-    let mut unread = [(); 2].map(|()| {
-        let mut child = gateway_command(root.path(), &[])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("eidnara-host gateway starts");
-        let mut stdin = child.stdin.take().expect("standard input");
-        stdin.write_all(&[b'\n'; 4000]).expect("the empty lines");
-        child
-    });
+    let mut unread = [(); 2].map(|()| closed_behind(root.path(), &[b'\n'; 4000]));
     std::thread::sleep(Duration::from_secs(1));
     for child in &mut unread {
         let status = child.try_wait().expect("the process's status");
         assert_eq!(status, None, "the process exited with its output unread");
     }
-    // A process that still runs at the bound is killed, which gives it no exit code.
-    let exit_code = |mut child: Child| {
-        let deadline = Instant::now() + WAIT;
-        while child.try_wait().expect("the process's status").is_none() && Instant::now() < deadline
-        {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let _ = child.kill();
-        child.wait().expect("the process's status").code()
-    };
-    let [mut read, mut closed] = unread;
-    let output = read.stdout.take().expect("standard output");
-    let reader = std::thread::spawn(|| std::io::read_to_string(output));
-    assert_eq!(exit_code(read), Some(0));
-    let answers = reader
-        .join()
-        .expect("the reader ends")
-        .expect("UTF-8 output");
+    let [read, mut closed] = unread;
+    let (code, answers) = read_to_exit(read);
+    assert_eq!(code, Some(0));
     let every = "{\"refusal\":\"malformed_request\"}\n".repeat(4000);
     assert!(answers == every, "{} bytes of answers", answers.len());
     drop(closed.stdout.take());
