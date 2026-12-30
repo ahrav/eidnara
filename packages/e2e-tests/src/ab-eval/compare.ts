@@ -393,7 +393,9 @@ function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = "
     const calls = turnExchanges(messages, promptAt(messages, prompt));
     const read = calls.flatMap(({ name, input, output }) => {
         const answer = unwrapped(output);
-        if (name === "eidnara_search") return answer.split(FRAME).slice(1);
+        // The product stands each line of a stored text two spaces in, under its head or its first line.
+        const texts = answer.split(FRAME).slice(1);
+        if (name === "eidnara_search") return texts.map((text) => text.replace(/^ {2}/gm, ""));
         const isGet = (input as { action?: unknown } | null)?.action === "get";
         return name === "eidnara_memory" && isGet ? textsOf(answer) : [];
     });
