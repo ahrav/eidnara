@@ -2013,11 +2013,12 @@ fn source_digest(message: &crate::wire::IngressMessage) -> [u8; 32] {
 
 /// `id` names the fragment by its place in a source with the digest `source`. What is stored of
 /// a fragment depends on the text beside it, so a change anywhere in the source offers each of
-/// its fragments again; the store answers an unchanged one as a replay.
-fn fragment_digest(id: &str, role: &str, source: &[u8; 32]) -> FragmentDigest {
+/// its fragments again; the store answers an unchanged one as a replay. What one project passes over behind its restore
+/// another one takes, so the digest is of the queue `project` too.
+fn fragment_digest(project: &str, id: &str, role: &str, source: &[u8; 32]) -> FragmentDigest {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
-    for part in [id.as_bytes(), role.as_bytes(), source] {
+    for part in [project.as_bytes(), id.as_bytes(), role.as_bytes(), source] {
         hash.update((part.len() as u64).to_le_bytes());
         hash.update(part);
     }
@@ -2294,6 +2295,7 @@ fn capture_project(binding: &SessionBinding) -> String {
 /// memo epoch is current, so pre-delete work cannot land after the sweep.
 pub(crate) struct CaptureCheckpoint {
     consent: UserConsent<CaptureWord>,
+    last_restore: switch::LastRestore,
     store: Arc<MemoryStore>,
     commit_gate: Arc<CommitGate>,
     project: String,
@@ -2308,6 +2310,7 @@ impl CaptureCheckpoint {
     pub(crate) async fn run(self) -> usize {
         let Self {
             consent,
+            last_restore,
             store,
             commit_gate,
             project,
@@ -2338,6 +2341,9 @@ impl CaptureCheckpoint {
             {
                 return 0;
             }
+            let Some(read_from) = last_restore.floor(read_from) else {
+                return 0;
+            };
             let mut accepted = Vec::with_capacity(fragments.len());
             let mut enqueued = 0;
             for fragment in fragments {
@@ -2379,11 +2385,11 @@ impl CaptureCheckpoint {
 }
 
 impl HandlerCore {
-    /// The user's consent for what the route of `binding` takes in, with the times from which its messages are read.
-    pub(crate) fn intake_consent(&self, binding: &SessionBinding) -> UserConsent<CaptureWord> {
-        self.capture_consent
-            .for_session(&binding.config.session_keys)
-            .for_project(&self.bindings, binding.kernel_project.digest())
+    /// The last restore of the project that the route of `binding` serves.
+    pub(crate) fn last_restore(&self, binding: &SessionBinding) -> switch::LastRestore {
+        let digest = binding.kernel_project.digest().to_owned();
+        let bindings = Arc::clone(&self.bindings);
+        switch::LastRestore { bindings, digest }
     }
 
     /// Checkpoints admitted raw text before any transform can fold it away.
@@ -2464,7 +2470,7 @@ impl HandlerCore {
                     if text.trim().is_empty() {
                         return Ok(());
                     }
-                    let digest = fragment_digest(id, role, &revision);
+                    let digest = fragment_digest(&project, id, role, &revision);
                     if memo.contains(&binding.session, &digest) {
                         return Ok(());
                     }
@@ -2506,7 +2512,10 @@ impl HandlerCore {
             memo.epoch(&binding.session)
         };
         Some(CaptureCheckpoint {
-            consent: self.intake_consent(binding),
+            consent: self
+                .capture_consent
+                .for_session(&binding.config.session_keys),
+            last_restore: self.last_restore(binding),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2630,7 +2639,10 @@ impl HandlerCore {
         let project = capture_project(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
-        let consent = self.intake_consent(&binding);
+        let consent = self
+            .capture_consent
+            .for_session(&binding.config.session_keys);
+        let last_restore = self.last_restore(&binding);
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
         //
@@ -2653,6 +2665,9 @@ impl HandlerCore {
                     return respond(json!({"state":"store_failed","accepted":[]}));
                 }
                 _ => return word.refusal(),
+            };
+            let Some(read_from) = last_restore.floor(read_from) else {
+                return respond(json!({"state":"disabled"}));
             };
             let mut accepted = Vec::new();
             for (message, beside) in offered {

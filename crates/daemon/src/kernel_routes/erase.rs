@@ -321,10 +321,11 @@ impl WaitingMessages {
         })
     }
 
-    /// Abandons the waiting messages of `project` that `act` names, for a caller that holds the gate. Answers whether it
+    /// Abandons the waiting messages of `project` that `act` names, under the gate that the caller holds. Answers whether it
     /// found one; `None` where the budget ended, the write failed or no store is open.
     pub(super) fn abandon_by(
         &self,
+        _gate: &MutexGuard<'_, DeletedSessions>,
         act: OperatorAct,
         project: &str,
         budget: &SharedBudget,
@@ -345,8 +346,8 @@ impl WaitingMessages {
     fn abandon(&self, project: &str, budget: &SharedBudget) -> Option<(bool, bool)> {
         let store = self.store.as_ref()?;
         let found = {
-            let _gate = self.hold_gate(budget)?;
-            self.abandon_by(OperatorAct::Delete, project, budget)?
+            let gate = self.hold_gate(budget)?;
+            self.abandon_by(&gate, OperatorAct::Delete, project, budget)?
         };
         (!budget.is_exhausted()).then(|| (found, store.truncate_write_ahead_log().is_ok()))
     }

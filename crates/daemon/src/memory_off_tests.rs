@@ -1205,6 +1205,81 @@ pub(super) async fn restore_anew(handler: &Handler, project: &Path) -> i64 {
     bindings.restored_at_ms(&capture_key(project)).unwrap()
 }
 
+/// Holds the capture commit gate until a writer has asked the user's consent, then restores the project at the routes and
+/// lets the gate go, as a restore does. The writer stands between its look at the user's file and its write meanwhile.
+pub(super) fn restores_at_the_gate(
+    handler: &mut Handler,
+    project: &Path,
+) -> std::thread::JoinHandle<()> {
+    let (asks, asked) = std::sync::mpsc::channel();
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+    let file = core.capture_consent.clone();
+    core.capture_consent = memory_capture::UserConsent::of(move || {
+        let word = file.word();
+        let _ = asks.send(());
+        word
+    });
+    let (gate, bindings) = (
+        Arc::clone(&core.capture_commit_gate),
+        Arc::clone(&core.bindings),
+    );
+    let (kernel, digest) = (core.kernel.kernel_store().unwrap(), capture_key(project));
+    let (holds, held) = std::sync::mpsc::channel();
+    let restore = std::thread::spawn(move || {
+        let _gate = gate.lock().unwrap();
+        holds.send(()).unwrap();
+        asked.recv().unwrap();
+        kernel_routes::archive::tests::restore_at_the_routes(&kernel, &digest, &bindings);
+    });
+    held.recv().unwrap();
+    restore
+}
+
+/// The harness's request and a pass's checkpoint that wait at the capture commit gate while a restore sets its time there
+/// go by that time: what they hold was said ahead of it and is not queued. Rejects an intake that takes the floor ahead of
+/// the gate.
+#[tokio::test]
+async fn what_waits_at_the_gate_goes_by_the_restore_behind_it() {
+    for by_request in [true, false] {
+        let (mut handler, _producer, store, _dir, project) = session_over(Some(WHOLE)).await;
+        let restore = restores_at_the_gate(&mut handler, &project);
+        if by_request {
+            let message = json!({"id": "u1", "role": "user", "text": "Use port 4321.", "created_at_ms": 1_000});
+            let typed =
+                json!({"method": "memory.capture", "session_id": "ses", "messages": [message]});
+            let answer = tool_body(handler.dispatch_value(test_route(7), typed).await);
+            assert_eq!(answer, json!({"state": "accepted", "jobs": []}));
+        } else {
+            let mut reply = capture_ingress("m1", "assistant", "Use port 4321.", 1);
+            reply.ck.meta.created_at_ms = Some(1_000);
+            let request = capture_transform_request(&[reply]);
+            let pi = capture_binding(&project, "pi");
+            let queued = handler.checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1);
+            assert_eq!(queued.await, 0);
+        }
+        restore.join().unwrap();
+        assert_eq!(queued_texts(&store, &capture_key(&project)), [""; 0]);
+    }
+}
+
+/// What a pass's checkpoint passes over in a restored project is taken in another one, under the same session's id. Rejects
+/// a memory of what was taken that holds for the session alone.
+#[tokio::test]
+async fn what_a_restored_project_passes_over_another_one_takes() {
+    let (handler, _producer, store, dir, project) = session_over(Some(WHOLE)).await;
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    restore_anew(&handler, &project).await;
+    let mut reply = capture_ingress("m1", "assistant", "Use port 4321.", 1);
+    reply.ck.meta.created_at_ms = Some(1_000);
+    let request = capture_transform_request(&[reply]);
+    for (root, queued) in [(&project, 0), (&elsewhere, 1)] {
+        let pi = capture_binding(root, "pi");
+        let checkpoint = handler.checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1);
+        assert_eq!(checkpoint.await, queued, "{root:?}");
+    }
+}
+
 /// A harness's routes that were bound ahead of the archive answer each call of the table as routes whose memory is off,
 /// read no store for it and store nothing, and behind the restore the same routes answer each as in the control. Rejects
 /// a state that is joined for the kernel routes alone, and one that a Bind alone reads.
@@ -1443,7 +1518,7 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
 /// where the harness offers it again, also behind a second archive, as is what was said ahead of the archive and is offered
 /// behind the restore for the first time; what is said behind the restore is queued. A message of another workspace that
 /// is as old is queued, and so is one that a project's own no refused, once that file says yes. Rejects a state that stops
-/// the reading and not the intake, a floor at the archive's time, one that covers the last archive or all of them and not
+/// the reading and not the intake, a floor at the archive's time, one that stays at the first restore, one that covers the last archive or all of them and not
 /// what came before, one that reads a message of the restore's own time or of none, one kept for the whole data root, one that
 /// a project's own file sets too, and one that a harness is told of as of the user's own yes, or in its place.
 #[tokio::test]
@@ -1526,9 +1601,16 @@ async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
         assert_eq!(queued(), [typed(5432), replied(5432)]);
 
         close(true).await;
+        let between = now_ms();
+        assert!(Some(between) > restored_at, "two commits lie between them");
+        assert_eq!(offer(9876, Some(between)).await["state"], "disabled");
         close(false).await;
-        assert_eq!(offer(4321, Some(meanwhile)).await, passed_over);
-        assert!(!queued().contains(&typed(4321)));
+        for (port, said_at_ms) in [(4321, meanwhile), (9876, between)] {
+            assert_eq!(offer(port, Some(said_at_ms)).await, passed_over, "{port}");
+            for text in [typed(port), replied(port)] {
+                assert!(!queued().contains(&text), "{text}");
+            }
+        }
         // The user's own yes, which came at 1 and is still to be told, is told with its own time.
         let mark = memory_store::CaptureMark {
             on_since_ms: Some(1),

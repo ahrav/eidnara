@@ -127,6 +127,7 @@ fn write(handler: &Handler, record: named_files::NamedFileRecord) -> usize {
         &handler.kernel,
         &handler.capture_commit_gate,
         &handler.named_files,
+        || true,
     )
 }
 
@@ -1726,6 +1727,20 @@ async fn a_file_that_was_named_ahead_of_a_restore_is_not_recorded() {
         let stored = stored_records(&handler, &project).len();
         assert_eq!(stored, records, "named {named_behind} ms behind it");
     }
+}
+
+/// A record that waits at the capture commit gate while a restore sets its time there is of a file that was named ahead of
+/// that time, and nothing is written. Rejects a recorder that takes the floor ahead of the gate.
+#[tokio::test]
+async fn a_file_that_waits_at_the_gate_goes_by_the_restore_behind_it() {
+    let (mut handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let restore = memory_off_tests::restores_at_the_gate(&mut handler, &project);
+    let served = serve_pi(&handler, WRITER, "writer", &pi_turn(true)).await;
+    assert_eq!(served.unwrap()["status"], "ok");
+    settle(&handler).await;
+    restore.join().unwrap();
+    assert_eq!(stored_records(&handler, &project).len(), 0);
 }
 
 /// Over the routes: a Pi session's passes show the user naming a file and the agent reading

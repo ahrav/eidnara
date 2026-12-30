@@ -6588,10 +6588,19 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 1, "listed ahead of it");
     log_archive(&kernel, &digest, "open", 0);
+    let listed = (rig.worker.projects)();
+    let mut listed_ahead = Arc::into_inner(rig.restarted()).unwrap();
+    listed_ahead.projects = Arc::new(move || listed.clone());
+    let listed_ahead = Arc::new(listed_ahead);
     close(&rig);
     set_archive(&rig.handler, &rig.project, true).await;
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 1, "no session is read");
+    // A pass that listed the project ahead of the archive meets a store that is open again and routes that do not hold the
+    // restore's time yet. It sends nothing and leaves the session to a later pass.
+    log_archive(&kernel, &digest, "open", 1);
+    assert_eq!(listed_ahead.drain(&CancellationToken::new()).await, 0);
+    assert_eq!(detection_attempts(&rig).len(), 1, "nobody knows the time");
     // Of the session's two messages the one that bears a time behind the restore is read.
     set_archive(&rig.handler, &rig.project, false).await;
     rig.answers(&[&change("s1", "replaced", "m1", behind, "user", "high")]);

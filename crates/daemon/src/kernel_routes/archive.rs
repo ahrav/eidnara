@@ -155,19 +155,32 @@ pub(super) fn set(
     };
     let mut stood = false;
     let stopped = || budget.is_exhausted();
-    // No publication holds a plan of what is abandoned under the gate. It is held until the commit has ended: nothing is
-    // queued meanwhile, so an archive that comes behind the read leaves nothing to abandon, and of two restores the later
-    // one reads the project as open and abandons nothing that was queued since.
-    let gate = (!archived)
-        .then(|| waiting.hold_gate(budget).ok_or(KernelError::Deadline))
-        .transpose()?;
-    if gate.is_some()
-        && let Some(archive) = load(store, budget.deadline())?.get(digest)
-        && let Some(act) = archive.standing()
-    {
+    let stored = |until| Ok(load(store, until)?.remove(digest).unwrap_or_default());
+    let publish = |archive: Archive| {
+        let member = archive.member();
+        let mut bindings = bindings.lock().expect("bindings mutex");
+        bindings.set_archive(digest, archive);
+        member
+    };
+    // No publication holds a plan of what is abandoned under the gate. It is held until the routes have the restore's time:
+    // nothing is queued meanwhile, each writer that waits for it meets that time, and of two restores the later one reads
+    // the project as open and abandons nothing that was queued since. A restore alone ends an archive, so the one that is
+    // read here stands until the commit. An open project is left as it is, and asks for neither the gate nor that store.
+    let mut gate = None;
+    if !archived {
+        let mut archive: Archive = stored(budget.deadline())?;
+        #[cfg(test)]
+        crate::memory_capture::step_for_test(&waiting.held, "read");
+        if archive.is_archived() {
+            gate = Some(waiting.hold_gate(budget).ok_or(KernelError::Deadline)?);
+            archive = stored(budget.deadline())?;
+        }
+        let (Some(act), Some(gate)) = (archive.standing(), &gate) else {
+            return Ok(publish(archive));
+        };
         let archived_at_ms = act.recorded_at;
         let restore = OperatorAct::Restore { archived_at_ms };
-        (waiting.abandon_by(restore, digest, budget)).ok_or(KernelError::Io)?;
+        (waiting.abandon_by(gate, restore, digest, budget)).ok_or(KernelError::Io)?;
     }
     let committed =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
@@ -181,14 +194,12 @@ pub(super) fn set(
             }
             Ok(String::new())
         });
-    drop(gate);
     // A commit whose acknowledgement could not be recorded answers an error and stands, so the routes are set by the log
     // ahead of that answer. The read has a time of its own; where it fails too, a repeat sets the routes.
-    let mut archives = load(store, Instant::now() + super::erase::READ_WAIT)?;
-    let archive = archives.remove(digest).unwrap_or_default();
-    let member = archive.member();
-    let mut bindings = bindings.lock().expect("bindings mutex");
-    bindings.set_archive(digest, archive);
+    let member = publish(stored(Instant::now() + super::erase::READ_WAIT)?);
+    #[cfg(test)]
+    crate::memory_capture::step_for_test(&waiting.held, "published");
+    drop(gate);
     if !stood {
         committed?;
     }
@@ -223,11 +234,27 @@ pub(crate) mod tests {
         store.commit(intent, |_| Ok(String::new())).unwrap();
     }
 
+    /// Archives the project `digest` and restores it past the daemon, and sets the routes as the restore's handler does.
+    pub(crate) fn restore_at_the_routes(
+        store: &KernelStore,
+        digest: &str,
+        bindings: &Mutex<RouteBindings>,
+    ) {
+        for state in [ARCHIVED, OPEN] {
+            log_archive(store, digest, state, 9);
+        }
+        let mut archives = load(store, Instant::now() + super::super::erase::READ_WAIT).unwrap();
+        let archive = archives.remove(digest).unwrap();
+        bindings.lock().unwrap().set_archive(digest, archive);
+    }
+
     /// A restore that cannot abandon what was queued under the archive fails as a store that is not ready does, and the
     /// archive stands with no commit behind it: over a Memory Store that is not open, which no route reaches a Kernel store
     /// beside, over one whose write does not come in time, and while a publication holds the gate. A restore of an open
-    /// project asks nothing of that store. Rejects a restore that opens the project over messages it left, and one beside
-    /// which a publication can write what it abandoned.
+    /// project asks for neither and makes no commit, and an archive that comes behind its read stands. The one that ends
+    /// the archive holds the gate until the routes have its time. Rejects a restore that opens the project over messages it
+    /// left, one beside which a publication can write what it abandoned, one that lets a writer in between the abandonment and the time at the routes,
+    /// one that waits where there is nothing to do, and one that ends an archive whose messages it did not abandon.
     #[test]
     fn a_restore_that_cannot_abandon_what_waits_changes_no_state() {
         let dir = tempfile::tempdir().unwrap();
@@ -236,11 +263,29 @@ pub(crate) mod tests {
         let queue = Arc::new(MemoryStore::open_for_test(dir.path(), "queue"));
         let bindings = Mutex::default();
         let gate = Arc::<CommitGate>::default();
+        let store = Arc::new(store);
+        // An archive that comes behind a restore's first read, where one is asked for.
+        let comes_behind = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let held_behind = Arc::new(Mutex::new(Vec::new()));
+        let step: Arc<dyn Fn(&'static str) + Send + Sync> = {
+            let (gate, seen) = (Arc::clone(&gate), Arc::clone(&held_behind));
+            let (store, comes) = (Arc::clone(&store), Arc::clone(&comes_behind));
+            let digest = project.digest().to_owned();
+            Arc::new(move |step| {
+                if step == "published" {
+                    seen.lock().unwrap().push(gate.try_lock().is_err());
+                } else if comes.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    log_archive(&store, &digest, ARCHIVED, 0);
+                }
+            })
+        };
         let restore = |queue: Option<&Arc<MemoryStore>>, within_ms: u64| {
+            let mut held = crate::memory_capture::NativeCaptureState::default();
+            held.step_for_test = Some(Arc::clone(&step));
             let waiting = WaitingMessages {
                 store: queue.cloned(),
                 gate: Arc::clone(&gate),
-                held: Arc::default(),
+                held: Arc::new(Mutex::new(held)),
             };
             let cancel = CancelSignal::observing(CancellationToken::new());
             let longest = Some(Duration::from_secs(30));
@@ -249,8 +294,13 @@ pub(crate) mod tests {
             set(&store, &project, to, &waiting, &bindings, budget.shared())
         };
         let open = json!({"state": OPEN});
+        let (publishes, tip) = (gate.lock().unwrap(), store.tip().unwrap());
         assert_eq!(restore(None, 30_000), Ok(open.clone()));
-        log_archive(&store, project.digest(), ARCHIVED, 0);
+        assert_eq!(store.tip().unwrap(), tip);
+        drop(publishes);
+        comes_behind.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(restore(None, 30_000), Ok(open.clone()));
+        assert_eq!(refuse(&store, project.digest()), Err(KernelError::Busy));
         let tip = store.tip().unwrap();
         assert_eq!(restore(None, 30_000), Err(KernelError::Io));
         let held = queue.hold_unread_captures();
@@ -264,7 +314,10 @@ pub(crate) mod tests {
             bindings.lock().unwrap().restored_at_ms(project.digest()),
             None
         );
+        assert_eq!(*held_behind.lock().unwrap(), [false; 0]);
         assert_eq!(restore(Some(&queue), 30_000), Ok(open));
+        assert_eq!(*held_behind.lock().unwrap(), [true]);
+        assert!(gate.try_lock().is_ok());
         let bindings = bindings.lock().unwrap();
         assert!(bindings.restored_at_ms(project.digest()).is_some());
     }

@@ -43,7 +43,8 @@ pub(crate) struct NativeCaptureState {
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// Runs ahead of each `batch` of a project's erase, and behind each publication's commit, ahead of the `hold` of its repeats.
+    /// Runs ahead of each `batch` of a project's erase, behind each publication's commit, ahead of the `hold` of its repeats,
+    /// and in a restore behind its first `read` and once its time is `published` to the routes.
     #[cfg(test)]
     pub(crate) step_for_test: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
 }

@@ -186,10 +186,11 @@ fn ripe_sources_sql() -> String {
 }
 const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
-/// The pending sources, first queued at `?2` or later, of the project `?1` and of each principal in it, whose key is the project's digest, a `:` and the
-/// principal's term. No other project's key begins so: each digest has 64 characters, and none of them is a `:`. The first
-/// two bounds let the index find the keys, since `;` is the character behind `:`.
-const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project>=?1 AND project<?1||';' AND (project=?1 OR substr(project,length(?1)+1,1)=':') AND created_at_ms>=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+/// The pending sources, first queued at `?2` or later where that is a time, of the project `?1` and of each principal in it,
+/// whose key is the project's digest, a `:` and the principal's term. No other project's key begins so: each digest has 64
+/// characters, and none of them is a `:`. It reads the rows and no index, which can be damaged and hide one that waits. The
+/// finished rows go within weeks, and the act is an operator's.
+const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs NOT INDEXED WHERE (project=?1 OR substr(project,1,length(?1)+1)=?1||':') AND (?2 IS NULL OR created_at_ms>=?2) AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
@@ -1833,8 +1834,10 @@ impl MemoryStore {
         stopped: &dyn Fn() -> bool,
     ) -> Result<bool, MemoryStoreError> {
         let (first_queued_from, ended) = match act {
-            OperatorAct::Delete => (i64::MIN, CAPTURE_PROJECT_DELETED),
-            OperatorAct::Restore { archived_at_ms } => (archived_at_ms, CAPTURE_PROJECT_RESTORED),
+            OperatorAct::Delete => (None, CAPTURE_PROJECT_DELETED),
+            OperatorAct::Restore { archived_at_ms } => {
+                (Some(archived_at_ms), CAPTURE_PROJECT_RESTORED)
+            }
         };
         let _unread = loop {
             if stopped() || Instant::now() >= deadline {
@@ -2130,11 +2133,17 @@ mod tests {
 
     /// Changes rows with `sql` while the schema does not hold the pending index, which then lists them as they were.
     fn change_behind_the_pending_index(dir: &std::path::Path, sql: &str) {
+        change_behind_an_index(dir, "idx_memory_capture_pending", sql);
+    }
+
+    fn change_behind_an_index(dir: &std::path::Path, index: &str, sql: &str) {
         // Each connection reads the schema that the one before it left.
         for sql in [
-            "PRAGMA writable_schema=ON;
-             CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='idx_memory_capture_pending';
-             DELETE FROM sqlite_schema WHERE name='idx_memory_capture_pending';",
+            &*format!(
+                "PRAGMA writable_schema=ON;
+                 CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='{index}';
+                 DELETE FROM sqlite_schema WHERE name='{index}';"
+            ),
             sql,
             "PRAGMA writable_schema=ON;
              INSERT INTO sqlite_schema SELECT * FROM taken;
@@ -5395,10 +5404,81 @@ mod tests {
         let expected = [[1, 0, 1, 1], [1, 0, 0, 0], [2, 1, 0, 0]];
         assert_eq!(queues.map(status), expected);
         assert_eq!(outcomes(), before);
+        // Each of the two rows keeps its identity, under the restore's own word and without its text and plan.
+        let ended = "SELECT COUNT(*) FROM memory_capture_jobs WHERE message_id='inside' AND text='' AND
+                     prepared_json IS NULL AND abandoned_at_ms=12 AND last_error='project_restored'";
+        let ended: i64 = store
+            .with_conn_for_test(|conn| conn.query_row(ended, [], |row| row.get(0)))
+            .unwrap();
+        assert_eq!(ended, 2);
+        offer("/project", "inside", 13);
+        assert_eq!(status("/project"), expected[0]);
         let waits = store.pending_memory_captures("/project", "pi", 12).unwrap();
         let waits: Vec<_> = waits.iter().map(|job| job.message_id.as_str()).collect();
         assert_eq!(waits, ["waited"]);
         assert_eq!(store.take_given_up_captures(12, false), None);
+    }
+
+    /// The rows say what waits and since when, and no index. A row that the pending index lists under a time ahead of the
+    /// archive, one that it does not list, and one that the project's index lists as finished are found, and since the entry
+    /// does not fit its row the restore fails and changes nothing. Rejects an act that trusts either index: it ends well,
+    /// and the message keeps its text and can be handed out behind it.
+    #[test]
+    fn a_restore_ends_well_over_no_row_that_a_damaged_index_hides() {
+        let listed_earlier =
+            "UPDATE memory_capture_jobs SET created_at_ms=10 WHERE message_id='hidden'";
+        let waits_again =
+            "UPDATE memory_capture_jobs SET abandoned_at_ms=NULL,last_error=NULL,text='A fact.',
+                           created_at_ms=10 WHERE message_id='hidden'";
+        for (index, hidden) in [
+            ("idx_memory_capture_pending", listed_earlier),
+            ("idx_memory_capture_pending", waits_again),
+            ("idx_memory_capture_project", waits_again),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            for (message_id, at_ms) in [("inside", 10), ("hidden", 9)] {
+                let source = CaptureSource {
+                    message_id,
+                    ..source("An unread project fact.")
+                };
+                accepted(store.enqueue_memory_capture(source, at_ms).unwrap());
+            }
+            if hidden.contains("abandoned_at_ms") {
+                let ends = "UPDATE memory_capture_jobs SET abandoned_at_ms=9,text='',last_error='model_failed'
+                            WHERE message_id='hidden'";
+                store.execute_tag_sql_for_test(ends).unwrap();
+            }
+            drop(store);
+            change_behind_an_index(dir.path(), index, hidden);
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let deadline = Instant::now() + Duration::from_secs(60);
+            let act = OperatorAct::Restore { archived_at_ms: 10 };
+            let project = source("").project;
+            let restored = store.abandon_captures_of_project(project, act, 12, deadline, &|| false);
+            assert!(restored.is_err(), "{index}: {hidden}");
+            let waits = "SELECT COUNT(*) FROM memory_capture_jobs NOT INDEXED
+                         WHERE abandoned_at_ms IS NULL AND text<>''";
+            let waits: i64 = store
+                .with_conn_for_test(|conn| conn.query_row(waits, [], |row| row.get(0)))
+                .unwrap();
+            assert_eq!(waits, 2, "{index}: {hidden}");
+        }
+    }
+
+    /// A delete takes each source that waits, whatever its row gives for a time. Rejects one that compares the time.
+    #[test]
+    fn a_delete_asks_no_source_for_its_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        accepted(store.enqueue_memory_capture(source("A fact."), 9).unwrap());
+        let odd = "UPDATE memory_capture_jobs SET created_at_ms=-1e300";
+        store.execute_tag_sql_for_test(odd).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let (project, act) = (source("").project, OperatorAct::Delete);
+        let deleted = store.abandon_captures_of_project(project, act, 12, deadline, &|| false);
+        assert!(deleted.unwrap());
+        assert_eq!(store.memory_capture_status(project).unwrap().pending, 0);
     }
 
     /// A delete of a project takes what waits in it, of both harnesses, with a frozen plan and without, and nothing

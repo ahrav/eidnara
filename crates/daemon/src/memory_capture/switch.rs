@@ -5,7 +5,7 @@
 //! capture was last seen off, and behind that, when it came on again. Each session, and each fork of one, is read from
 //! that time on. A yes also reads nothing that bears a time at or before the last change of the file, whether or not a look
 //! met a no ahead of it. That time stands in the look's answer alone, since a time in the mark leaves every message that
-//! gives none unread.
+//! gives none unread. A project that an operator restored from an archive has a further time of its own ([`LastRestore`]).
 //!
 //! The looks at the user's file run one at a time ([`UserConsent`]), and the lock here takes in what they found in the
 //! same order. No time of the clock says which look came first. The store holds what a look changed before a yes of that
@@ -64,8 +64,9 @@ pub enum CaptureWord {
     Failed,
 }
 
-/// Which messages are read: those said later than each of the times. Two looks at one file and one mark give equal values, by which
-/// the session review tells that nothing changed since it chose its messages. So no value here is of the look itself.
+/// Which messages are read: those said later than each of the times. Two looks at one file and one mark give equal values
+/// for a project that was not restored between them, by which the session review tells that nothing changed since it chose
+/// its messages. So no value here is of the look itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadFrom {
     /// When capture came on again behind a no, by the mark. Absent where capture was never seen off.
@@ -74,8 +75,8 @@ pub struct ReadFrom {
     /// the look, also where it is ahead of the clock: a cut one lets through what was said under a no where the clock was set
     /// back behind the change.
     changed_ms: Option<i64>,
-    /// When the message's project was restored last from an archive. Absent where it never was, and in an answer that is
-    /// not of one project ([`UserConsent::for_project`]).
+    /// When the message's project was restored last from an archive. Absent where it never was, and in a look's own answer,
+    /// which is of no project ([`LastRestore::floor`]).
     restored_ms: Option<i64>,
     is_untold: bool,
 }
@@ -138,20 +139,25 @@ impl UserConsent<CaptureWord> {
         let (consent, keys) = (self.clone(), keys.clone());
         Self(Arc::new(move || consent.word().for_session(&keys)))
     }
+}
 
-    /// This consent as it holds for the project `digest`: a yes reads nothing of it that was said at or before its last
-    /// restore, which each look takes from `bindings`.
-    pub(crate) fn for_project(&self, bindings: &Arc<Mutex<RouteBindings>>, digest: &str) -> Self {
-        let (consent, bindings) = (self.clone(), Arc::clone(bindings));
-        let digest = digest.to_owned();
-        Self(Arc::new(move || {
-            let mut word = consent.word();
-            if let CaptureWord::Yes { read_from, .. } = &mut word {
-                let bindings = bindings.lock().unwrap_or_else(PoisonError::into_inner);
-                read_from.restored_ms = bindings.restored_at_ms(&digest);
-            }
-            word
-        }))
+/// When one project was restored last, as the daemon's routes hold it at each ask. The restore that ends an archive sets its
+/// time there under the capture commit gate, so a writer asks under that gate, right ahead of its write.
+#[derive(Clone)]
+pub(crate) struct LastRestore {
+    pub(crate) bindings: Arc<Mutex<RouteBindings>>,
+    pub(crate) digest: String,
+}
+
+impl LastRestore {
+    /// `read_from` as it holds for the project, and nothing while the project is archived there.
+    pub(crate) fn floor(&self, read_from: ReadFrom) -> Option<ReadFrom> {
+        let bindings = self.bindings.lock().unwrap_or_else(PoisonError::into_inner);
+        let restored_ms = bindings.restored_at_ms(&self.digest);
+        (!bindings.is_archived(&self.digest)).then_some(ReadFrom {
+            restored_ms,
+            ..read_from
+        })
     }
 }
 

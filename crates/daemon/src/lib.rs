@@ -419,7 +419,7 @@ impl RouteBindings {
         (self.archives.get(digest))?.restored_at_ms()
     }
 
-    fn is_archived(&self, digest: &str) -> bool {
+    pub(crate) fn is_archived(&self, digest: &str) -> bool {
         (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
     }
 

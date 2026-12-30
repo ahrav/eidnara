@@ -42,7 +42,7 @@ use crate::claim_sources::ClaimProgress;
 use crate::config::{ReviewApply, ReviewReads, Stage1Model};
 use crate::history_summarizer_producer::StatedAddresses;
 use crate::memory_capture::UserConsent;
-use crate::memory_capture::switch::CaptureWord;
+use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::model_usage::ModelUsage;
 use crate::panic_words::how_it_ended;
 
@@ -858,6 +858,10 @@ impl Worker {
                 // A session review waits on up to four requests and a pass reviews one project after another, so the pass outlasts one evaluation's lifetime: each review restates that a switched project is under review and evaluates the owner's record again, which is what admits fact sets meanwhile.
                 self.status.set_switched_review(true);
                 let _ = self.recorded_gate(&kernel).await;
+                let last_restore = LastRestore {
+                    bindings: Arc::clone(&self.switched.bindings),
+                    digest: root.project_digest.clone(),
+                };
                 let detected = super::change_detection::pass(
                     &kernel,
                     &self.store,
@@ -866,8 +870,8 @@ impl Worker {
                     &self.switched.detection,
                     super::change_detection::PassSettings {
                         moment,
-                        consent: &(self.switched.capture_consent)
-                            .for_project(&self.switched.bindings, &root.project_digest),
+                        consent: &self.switched.capture_consent,
+                        last_restore: &last_restore,
                         review_reads: &self.switched.review_reads,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,

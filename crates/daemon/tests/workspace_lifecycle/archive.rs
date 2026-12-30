@@ -554,7 +554,8 @@ async fn a_restore_over_a_held_message_store_leaves_the_archive_and_a_repeat_end
         "restore",
         vec![set("operator-1", false)],
     );
-    restore["deadline_ms"] = json!(500);
+    // Long enough for the request's own commit, whose receipt the repeat replays.
+    restore["deadline_ms"] = json!(3_000);
     let writer = Connection::open(daemon.data_home().join(super::delete::MEMORY_STORE)).unwrap();
     writer.execute_batch("BEGIN IMMEDIATE").unwrap();
     let refused = daemon.call_on(operator, restore.clone()).await;
@@ -566,6 +567,7 @@ async fn a_restore_over_a_held_message_store_leaves_the_archive_and_a_repeat_end
     restore["deadline_ms"] = json!(30_000);
     let restored = daemon.call_on(operator, restore).await;
     assert_eq!(restored["archive"], json!({"state": "open"}), "{restored}");
+    assert_eq!(restored["receipt"]["replayed"], true, "{restored}");
 }
 
 /// A harness's route archives an open project and cannot end the archive, which a `cli` route does. Under the archive
