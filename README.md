@@ -1195,10 +1195,11 @@ pinned build:
 [dev-dependencies]
 portable-contract = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }
 portable-conformance = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }
+serde_json = "1"
 ```
 
 ```rust
-use portable_conformance::{BuildProvider, fixtures_dir, run_dir};
+use portable_conformance::{BuildProvider, CaseResult, fixtures_dir, run_dir};
 use std::os::unix::fs::DirBuilderExt;
 
 // The data root is new for each call: the first of these names that the call itself can make, with mode 0700.
@@ -1213,8 +1214,17 @@ let report = run_dir(&mut provider, &fixtures, "the revision of your host");
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 std::fs::remove_dir_all(&data).unwrap();
 let report = report.unwrap();
-assert!(report.passed, "{:#?}", report.cases);
-assert_eq!(report.not_served.len(), 6, "{:#?}", report.not_served); // a passing report can leave more cases not served
+// The result to keep, written ahead of the checks so that a failed run leaves it too.
+std::fs::write("portable-report.json", serde_json::to_string_pretty(&report).unwrap()).unwrap();
+let ran = format!(
+    "contract version {}, build {}, host revision {}",
+    report.contract_version, report.build, report.host_revision
+);
+let failed: Vec<_> = (report.cases.iter())
+    .filter(|case| matches!(case.result, CaseResult::Fail { .. }))
+    .collect();
+assert!(report.passed, "{ran}: {failed:#?}");
+assert_eq!(report.not_served.len(), 6, "{ran}: {:#?}", report.not_served); // a passing report can leave more cases not served
 ```
 
 The pinned build stands in the repository and not in the crates: `fixtures.ancestors().nth(3)` is the checkout that
@@ -1261,13 +1271,23 @@ runs them on a build of the default branch, whose gateway binds version 2 and li
 each case that needs one as not served, and which leaves the cases that need `capture`, `select`, `summarize` or
 `edit` not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
-A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
-members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
-that the provider gave its build, for `from_release` the manifest's `build.sha256` and for a launcher of your own its
-SHA-256, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit or the release
-of the host or the client that ran the suite. In the crates of the default branch, `bound_versions` lists the versions
-of the contract that the run accepted in the answers to its Binds. No contract release has published version 2 yet,
-and its case files still change between commits: note the checkout's commit beside a result that lists 2.
+A run's report is the result to keep. The block writes it as JSON to `portable-report.json` in the directory that the
+test runs in, which under `cargo test` is the crate's root, and three of its members name what ran:
+`contract_version` is the version of the contract that the release states, `build` is the name that the provider gave
+its build, for `from_release` the manifest's `build.sha256` and for a launcher of your own its SHA-256, and
+`host_revision` is the string that `run_dir` was given, which is yours to set: the commit or the release of the host
+or the client that ran the suite. A check of the block that fails opens with those three. In the crates of the default
+branch, `bound_versions` lists the versions of the contract that the run accepted in the answers to its Binds. No
+contract release has published version 2 yet, and its case files still change between commits: note the checkout's
+commit beside a result that lists 2.
+
+The tests of a checkout of the default branch keep their own results under `target/tmp/`, each written ahead of its
+test's checks: `release-report.json` of the pinned build, `portable-build-report.json` and
+`daemon-crate-conformance-test-version-2-report.json` of a build of the checkout on the release's cases and on version
+2's, `gateway-library-report.json` and `gateway-library-version-2-report.json` of the gateway library in process, and
+`shared-cases-joint.json` of the files `shared-case-*.json` that the scripted provider and a build of the checkout
+answer alike. But for the pinned build's, the host revision of each is its test's name and the checkout's commit, with
+`with changes` behind it where the work tree holds one.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.

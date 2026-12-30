@@ -51,7 +51,8 @@ fn writer(author: Option<&String>) -> &str {
     author.map_or(SEEDER.0, String::as_str)
 }
 
-/// The host revision the run of the case files passes in, which its report names.
+/// The name of this file's lane, which the host revision of its kept report opens with, and the whole host revision of
+/// the runs that keep none.
 const HOST_REVISION: &str = "gateway-library-conformance-test";
 
 /// What the provider remembers of a workspace a case states.
@@ -864,9 +865,11 @@ fn every_case_file_runs_through_the_library() {
             .or_else(|| marked.contains(name).then(|| cautioned.clone()))
     };
     let mut library = Library::new();
-    let report = run(&mut library, &cases, HOST_REVISION);
+    let host_revision = super::kept::host_revision(HOST_REVISION);
+    let report = run(&mut library, &cases, &host_revision);
+    let kept = super::kept::keep(&report, "gateway-library-report.json");
     assert_eq!(report.contract_version, CONTRACT_VERSION);
-    assert_eq!(report.host_revision, HOST_REVISION);
+    assert_eq!(report.host_revision, host_revision);
     let loaded: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
     let ran: Vec<&str> = (report.cases.iter())
         .map(|case| case.name.as_str())
@@ -881,7 +884,11 @@ fn every_case_file_runs_through_the_library() {
             (case.result != expected).then(|| format!("{}: {:?}", case.name, case.result))
         })
         .collect();
-    assert!(mismatched.is_empty(), "{mismatched:#?}");
+    assert!(
+        mismatched.is_empty(),
+        "{report}\nits report: {}\n{mismatched:#?}",
+        kept.display()
+    );
     let not_served: Vec<NotServed> = (cases.iter())
         .filter_map(|case| {
             let capability = lacking(&case.name)?;

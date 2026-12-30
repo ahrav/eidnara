@@ -28,6 +28,8 @@ mod data_root;
 mod gateway_process;
 #[path = "portable_build/host_records.rs"]
 mod host_records;
+#[path = "portable_gateway/kept.rs"]
+mod kept;
 #[path = "portable_build/resumed.rs"]
 mod resumed;
 #[path = "portable_gateway/resumed_task.rs"]
@@ -73,7 +75,8 @@ use sha2::Digest as _;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
-/// The host revision the test passes in, which the report names.
+/// The name of this file's lane, which the host revision of a kept report opens with, and the whole host revision of the
+/// runs that keep none.
 const HOST_REVISION: &str = "daemon-crate-conformance-test";
 
 /// A data root behind a symbolic link, a development payload and the launch of this crate's binary over it, with the
@@ -224,7 +227,8 @@ fn case_names(files: &[&str]) -> Vec<String> {
 /// list; named here by their files, they are the report's whole not-served list. A case behind the outage passes on a
 /// store that is up again. The report names the contract version, the SHA-256 of the launcher the provider is given,
 /// whose text names the binary by its path and by the SHA-256 of its bytes, so that the identity moves with the binary,
-/// and the host revision passed in, and is written beside the test's target files. No daemon is left behind the run.
+/// and as its host revision this lane with the checkout's commit, and is written beside the test's target files; a
+/// result that is not the expected one fails with the report's line ahead of the cases. No daemon is left behind the run.
 #[test]
 fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -256,15 +260,14 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         .expect("the outage case");
     let build = Build::new();
     let mut provider = build.provider();
+    let host_revision = kept::host_revision(HOST_REVISION);
     let began = Instant::now();
-    let report = run_dir(&mut provider, &fixtures_dir(), HOST_REVISION).expect("the cases load");
+    let report = run_dir(&mut provider, &fixtures_dir(), &host_revision).expect("the cases load");
     let took = began.elapsed();
     provider
         .stop()
         .expect("the last case's gateways close and the daemon stops");
-    let written = Path::new(env!("CARGO_TARGET_TMPDIR")).join("portable-build-report.json");
-    let text = serde_json::to_string_pretty(&report).expect("the report encodes");
-    std::fs::write(&written, text).expect("the report is written");
+    let written = kept::keep(&report, "portable-build-report.json");
     println!(
         "the suite ran in {:.1} s; its report: {}",
         took.as_secs_f64(),
@@ -281,7 +284,7 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         report.build,
         format!("{:x}", sha2::Sha256::digest(launcher))
     );
-    assert_eq!(report.host_revision, HOST_REVISION);
+    assert_eq!(report.host_revision, host_revision);
     assert_eq!(report.cases.len(), cases.len());
     let mismatched: Vec<String> = (report.cases.iter())
         .filter(|case| {
@@ -293,7 +296,7 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         })
         .map(|case| format!("{}: {:?}", case.name, case.result))
         .collect();
-    assert!(mismatched.is_empty(), "{mismatched:#?}");
+    assert!(mismatched.is_empty(), "{report}\n{mismatched:#?}");
     let not_served: HashSet<String> = (report.not_served.iter())
         .map(|case| case.case.clone())
         .collect();

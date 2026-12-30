@@ -6,11 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    Case, ScriptedProvider, Step, StoreState, fixtures_dir, fixtures_version_2_dir, load_cases,
+    Case, Provider, ScriptedProvider, Step, StoreState, fixtures_dir, fixtures_version_2_dir,
+    load_cases,
 };
-use portable_contract::DEADLINE_MS;
+use portable_contract::{CONTRACT_VERSION, DEADLINE_MS};
+use serde_json::json;
 
-use super::{Build, sequences};
+use super::{Build, HOST_REVISION, kept, sequences};
 
 /// The shared cases of `dir` as the loader reads and checks them, each with its file, in the order of their paths. The
 /// loader takes no entry but a case file, so the listing beside it holds the same files where nothing changes the
@@ -56,10 +58,18 @@ fn carried(case: &Case) -> bool {
 /// since the scripted provider holds no request to one. Rejects two providers that each pass a file while one answers
 /// another label, in a result or in a record's provenance. The file outside a repository binds two workspaces that map
 /// no existing project, so it holds nothing of a mapped directory with no `.git` entry; the real build's provider makes one.
+/// The run's joint result is kept as `shared-cases-joint.json` beside the test's target files: the contract version that
+/// the release states, the two builds as the providers name them, this lane with the checkout's commit as the host
+/// revision, and the files compared. A difference fails with those names and the file ahead of it.
 #[test]
 fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
     let build = Build::new();
     let mut real = build.provider();
+    let builds = [
+        ScriptedProvider::both_versions().build_identity(),
+        real.build_identity(),
+    ];
+    let host_revision = kept::host_revision(HOST_REVISION);
     let mut compared = Vec::new();
     let cases = [fixtures_dir(), fixtures_version_2_dir()].map(|dir| shared_cases(&dir));
     for (seed, (file, mut case)) in (0..).zip(cases.into_iter().flatten()) {
@@ -80,7 +90,11 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
         };
         let mut scripted = ScriptedProvider::both_versions();
         if let Err(difference) = sequences::run(seed, &sequence, &mut scripted, &mut real) {
-            panic!("{}\n{difference}", case.name);
+            panic!(
+                "contract version {CONTRACT_VERSION}, builds {builds:?}, host revision {host_revision:?}\n{}: {}\n{difference}",
+                file.display(),
+                case.name
+            );
         }
         compared.push(
             file.file_name()
@@ -90,6 +104,9 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
     real.stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    let joint = json!({"contract_version": CONTRACT_VERSION, "builds": builds,
+        "host_revision": host_revision, "compared": compared});
+    kept::keep(&joint, "shared-cases-joint.json");
     let named = [
         "shared-case-2-in-a-repository-shared-record.json",
         "shared-case-2-outside-a-repository.json",

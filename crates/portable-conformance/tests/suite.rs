@@ -1043,6 +1043,9 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
     assert_eq!(report.not_served, vec![not_served.clone()]);
     assert_eq!(report.listed_but_not_served, vec![not_served]);
     assert!(!report.passed);
+    // The one case that was not served is one that the run's own Bind lists: the line says so.
+    let line = report.to_string();
+    assert!(line.ends_with(" 1 not served, 1 of them listed"), "{line}");
 }
 
 #[test]
@@ -1252,9 +1255,23 @@ fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
     assert_eq!(failed["result"], "fail");
     assert_eq!(failed["step"], 3);
     assert!(failed["reason"].is_string(), "{failed}");
+    // One line names the three and counts the sample's eight files, by hand: six pass, `unmet-count` fails and
+    // `derived-stale` is not served. Rejects a line that leaves one of the names out, or that counts the case that
+    // was not served among the passed.
+    assert_eq!(
+        report.to_string(),
+        "contract version 1 (bound 1), build \"stub-build-1\", host revision \
+         \"0123456789abcdef0123456789abcdef01234567\": 6 passed, 1 failed, 1 not served"
+    );
     // A run accepted no version where each Bind is refused, or answered at a version that it did not offer.
     for fault in [Fault::RefusesBinds, Fault::UnofferedVersion] {
-        let json = serde_json::to_value(sample_run(&mut faulty(fault))).unwrap();
+        let report = sample_run(&mut faulty(fault));
+        let line = report.to_string();
+        assert!(
+            line.starts_with("contract version 1 (bound no version), build "),
+            "{fault:?}: {line}"
+        );
+        let json = serde_json::to_value(report).unwrap();
         assert_eq!(json["bound_versions"], serde_json::json!([]), "{fault:?}");
     }
 }

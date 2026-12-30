@@ -363,12 +363,17 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     let mut provider = BuildProvider::from_release(&root, &data.0).expect("the pinned build");
     let report = run_dir(&mut provider, &fixtures, HOST_REVISION).expect("the cases load");
     provider.stop().expect("the daemon stops");
+    // The result to keep, written ahead of the checks so that a failed run leaves it too.
+    let kept = Path::new(env!("CARGO_TARGET_TMPDIR")).join("release-report.json");
+    let text = serde_json::to_string_pretty(&report).expect("the report encodes");
+    std::fs::write(&kept, text).expect("the report is written");
     let failed: Vec<_> = (report.cases.iter())
         .filter(|case| matches!(case.result, portable_conformance::CaseResult::Fail { .. }))
         .collect();
     assert!(
         report.passed,
-        "{failed:#?} {:?}",
+        "{report}\nits report: {}\n{failed:#?} {:?}",
+        kept.display(),
         report.listed_but_not_served
     );
     assert_eq!(json!(report.not_served), manifest["not_served"]);

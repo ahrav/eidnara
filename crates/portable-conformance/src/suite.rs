@@ -87,6 +87,37 @@ pub struct Report {
     pub passed_over: Vec<String>,
 }
 
+/// One line that names what ran and counts its cases: the contract version with the versions bound, the build, the host
+/// revision, then the cases that passed, failed and were not served, and those listed but not served where there are
+/// any. It is what a failed check opens with and what a log keeps of a run that passed; the cases stand in `cases`.
+impl std::fmt::Display for Report {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let bound: Vec<String> = self.bound_versions.iter().map(u32::to_string).collect();
+        let bound = if bound.is_empty() {
+            "no version".to_owned()
+        } else {
+            bound.join(", ")
+        };
+        let passed = (self.cases.iter()).filter(|case| case.result == CaseResult::Pass);
+        let failed =
+            (self.cases.iter()).filter(|case| matches!(case.result, CaseResult::Fail { .. }));
+        write!(
+            f,
+            "contract version {} (bound {bound}), build {:?}, host revision {:?}: {} passed, {} failed, {} not served",
+            self.contract_version,
+            self.build,
+            self.host_revision,
+            passed.count(),
+            failed.count(),
+            self.not_served.len(),
+        )?;
+        match self.listed_but_not_served.len() {
+            0 => Ok(()),
+            listed => write!(f, ", {listed} of them listed"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CaseReport {
     pub name: String,

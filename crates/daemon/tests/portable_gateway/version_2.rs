@@ -54,11 +54,10 @@ const UNSERVED: [(&str, Operation); 32] = [
 /// does not hold, and holds the whole report: each case once, in
 /// order, passes but the thirty-two of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`. The names are pinned
-/// here, so a case file that names another word fails it.
-pub fn passes_but_for_the_operations_it_does_not_list(
-    provider: &mut dyn Provider,
-    host_revision: &str,
-) {
+/// here, so a case file that names another word fails it. The report names `lane` with the checkout's commit as its
+/// host revision and is kept as `<lane>-version-2-report.json` beside the test's target files, ahead of the checks; a
+/// check of the cases that fails opens with the report's line and its path and lists the cases that differ alone.
+pub fn passes_but_for_the_operations_it_does_not_list(provider: &mut dyn Provider, lane: &str) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
     assert_eq!(cases.len(), 72);
@@ -71,7 +70,8 @@ pub fn passes_but_for_the_operations_it_does_not_list(
         let case = case["name"].as_str().expect("a case name").to_owned();
         NotServed { case, capability }
     });
-    let report = run(provider, &cases, host_revision);
+    let report = run(provider, &cases, &super::kept::host_revision(lane));
+    let kept = super::kept::keep(&report, &format!("{lane}-version-2-report.json"));
     let expected: Vec<CaseReport> = cases
         .into_iter()
         .map(|case| {
@@ -84,7 +84,14 @@ pub fn passes_but_for_the_operations_it_does_not_list(
             CaseReport { name, result }
         })
         .collect();
-    assert_eq!(report.cases, expected);
+    let differ: Vec<_> = (report.cases.iter().zip(&expected))
+        .filter(|(ran, expected)| ran != expected)
+        .collect();
+    assert!(
+        differ.is_empty() && report.cases.len() == expected.len(),
+        "{report}\nits report: {}\neach case as it ran and as it is expected:\n{differ:#?}",
+        kept.display()
+    );
     assert_eq!(report.not_served, unserved);
     assert!(report.passed);
     assert_eq!(Vec::from_iter(report.bound_versions), [1, 2]);
