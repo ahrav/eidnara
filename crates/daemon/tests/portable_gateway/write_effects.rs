@@ -6,7 +6,8 @@ use std::time::Instant;
 
 use portable_contract::{BindRequest, Operation, Request, WriteRequest, decode_request};
 use portable_gateway::{
-    Daemon as Seam, Gateway, RecordErase, SeedMemory, SeedStanding, SeedStatement, seed_as,
+    Daemon as Seam, Gateway, MemoryAct, MemoryOrder, RecordErase, SeedMemory, SeedStanding,
+    SeedStatement, seed_as,
 };
 use rusqlite::config::DbConfig;
 use rustix::process::Signal;
@@ -507,6 +508,46 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
             end(&daemon, writer.gateway).await;
         }
     }
+}
+
+/// An operator's archive turns the memory off for a binding that wrote ahead of it as for one made behind it: each `write` is
+/// `denied` and stores nothing, one that took effect among them. Behind the restore the same two bindings write again.
+#[tokio::test]
+async fn an_archive_denies_each_write_until_its_restore() {
+    let daemon = Daemon::start().await;
+    let ahead = Writer::bound(&daemon, "p-1", "s-1").await;
+    let first = pair_of(&ahead.write("put", put("a velvet harbor")).await);
+    let act = async |act| {
+        let order = MemoryOrder {
+            act,
+            workspace: WORKSPACE.to_owned(),
+            directory: None,
+            operator: "an operator".to_owned(),
+        };
+        order.send(&daemon.config()).await.expect("the act");
+    };
+    act(MemoryAct::Archive).await;
+    let behind = Writer::bound(&daemon, "p-1", "s-2").await;
+    let stored = commits(&daemon);
+    for form in [
+        put("a velvet harbor"),
+        correct(&first, "a velvet quay"),
+        retire(&first),
+    ] {
+        for writer in [&ahead, &behind] {
+            let answer = writer.write("put", form.clone()).await;
+            assert_eq!(answer, said("denied"), "{form}");
+        }
+    }
+    assert_eq!(commits(&daemon), stored);
+    act(MemoryAct::Restore).await;
+    for writer in [&ahead, &behind] {
+        let answer = writer.write("put", put("a velvet harbor")).await;
+        assert_eq!(answer, named("written", &first));
+    }
+    let second = correct(&first, "a velvet quay");
+    let answer = behind.write("correct", second).await;
+    assert_eq!(answer, named("written", &next(&first)));
 }
 
 /// The refusals and the look-up of an earlier write rest on no Read of the binding's: one whose Bind did not list `read`

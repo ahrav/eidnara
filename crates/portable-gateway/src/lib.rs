@@ -32,8 +32,8 @@
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
-//! two of which ask for a receipt alone, beside the calls of at most two Reads. Until one of the binding's `write`s has
-//! learned whether its memory is on, a `kernel.read` of no object goes ahead. No path calls the daemon's batch eligibility
+//! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
+//! each `write`, which tells whether its memory is on. No path calls the daemon's batch eligibility
 //! method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is the seam over the internal client.
 //!
 //! # What a binding reaches
@@ -206,8 +206,8 @@ mod write;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, OnceLock};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
@@ -387,8 +387,6 @@ pub struct Binding<D: Daemon = Wire> {
     lists_end: bool,
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
-    /// Whether memory was on in the configuration that Bind's route was opened with, once a `write` has asked.
-    memory_on: OnceLock<bool>,
     project_root: PathBuf,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
@@ -734,7 +732,6 @@ impl<D: Daemon> Gateway<D> {
             lists_reach: request.operations.iter().any(|word| word == REACH),
             lists_end: request.operations.iter().any(|word| word == END),
             lists_write: request.allows(Operation::Write),
-            memory_on: OnceLock::new(),
             memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
@@ -885,10 +882,9 @@ impl<D: Daemon> Gateway<D> {
     /// Answers a `write` received at `received`, an instant of the gateway's clock. It answers `malformed_request` for a
     /// request the contract's decoder would refuse. An unknown handle, a `write` before
     /// Bind and one that the binding does not take ([`Binding::allows`]) answer `denied`, decided from the binding's fields
-    /// with no daemon call. A `write` of a binding made while memory was off answers `denied` too, once one of the
-    /// binding's has learned it from the daemon, which the binding then holds. One whose question to the daemon fails, or
-    /// comes too late to be asked, is `unavailable` and sends no commit, and the next asks again; so do those that overlap
-    /// ahead of the first answer.
+    /// with no daemon call. A `write` of a binding made while memory was off answers `denied` too, and so does one of a
+    /// workspace that is archived, which each `write` asks the daemon ahead of its commit. One whose question fails, or
+    /// comes too late to be asked, is `unavailable` and sends no commit.
     ///
     /// Otherwise a `put` adds a record as the memory tool writes one, with the binding's principal as its author, a
     /// `correct` writes the next revision of the pair's record under its source kind, lineage and scope, and a `retire`
@@ -935,7 +931,6 @@ impl<D: Daemon> Gateway<D> {
                     source,
                     root: &binding.project_root.to_string_lossy(),
                     principal: &binding.scope.principal,
-                    memory_on: &binding.memory_on,
                 };
                 let (daemon, clock, met) = (&self.daemon, &self.clock, &self.met);
                 write::write(daemon, &writer, clock, met, request, received).await

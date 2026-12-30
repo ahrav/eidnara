@@ -7,7 +7,6 @@
 //! `written` and `write_id_reused` come ahead of what a Read of the pair says, and an earlier send of the same write can
 //! land between the two. A `put` names no pair, and its commit is its own look-up of the receipt.
 
-use std::sync::OnceLock;
 use std::time::Instant;
 
 use portable_contract::{
@@ -44,8 +43,6 @@ pub(crate) struct Writer<'a, R> {
     /// The root of that workspace.
     pub(crate) root: &'a str,
     pub(crate) principal: &'a str,
-    /// Whether the binding was made while memory was on, once a write has learned it.
-    pub(crate) memory_on: &'a OnceLock<bool>,
 }
 
 /// Answers `request` as [`Gateway::write`](crate::Gateway::write) states, within the budget that starts at `received`.
@@ -175,14 +172,12 @@ impl<D: Daemon> Sending<'_, D> {
         .await
     }
 
-    /// Whether memory was on in the configuration that the binding's route was opened with, which the daemon does not ask
-    /// of a command-line client's commit. A read of no object at snapshot 1 answers snapshot 0 where memory
+    /// Whether memory is on for the binding's route: by the configuration that the route was opened with, which the daemon
+    /// does not ask of a command-line client's commit, and by no archive of the workspace, which an operator sets and ends
+    /// at any time. So each write asks. A read of no object at snapshot 1 answers snapshot 0 where memory
     /// is off, ahead of the store and its state; so an `unavailable` state, as of a store that is not open or holds no
     /// commit, says that it is on.
     async fn memory_is_on(&self) -> Option<bool> {
-        if let Some(&known) = self.writer.memory_on.get() {
-            return Some(known);
-        }
         let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
         let rows = Rows::Objects {
             ids: &[],
@@ -193,12 +188,11 @@ impl<D: Daemon> Sending<'_, D> {
         let page: Value = decoded(self.budget, source.is_own, answer, |_| true).ok()??;
         let is_whole = page["rows"] == json!([]) && page["truncated"] == false;
         let known_as_of = page["known_as_of"].as_u64().filter(|_| is_whole);
-        let is_on = match (page["state"]["kind"].as_str(), known_as_of) {
-            (Some(AVAILABLE), Some(0)) => false,
-            (Some(AVAILABLE), Some(1)) | (Some("unavailable"), _) => true,
-            _ => return None,
-        };
-        Some(*self.writer.memory_on.get_or_init(|| is_on))
+        match (page["state"]["kind"].as_str(), known_as_of) {
+            (Some(AVAILABLE), Some(0)) => Some(false),
+            (Some(AVAILABLE), Some(1)) | (Some("unavailable"), _) => Some(true),
+            _ => None,
+        }
     }
 
     async fn put(&self, content: &MemoryContent) -> Option<WriteBody> {

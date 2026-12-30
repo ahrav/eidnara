@@ -456,16 +456,10 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
         let said = writer.write(&format!("{row}"), form.clone()).await;
         assert_eq!(said, *expected, "{at} {answer}");
         assert_eq!(daemon.tip().await, tip, "{at} {answer}");
-        // A switch that was not learned is asked for again, and one that was is not.
+        // Each write asks for the switch, whatever the one ahead of it was told.
         if at == 0 {
             let again = writer.write(&format!("again {row}"), form).await;
-            let is_off = answer == switch(0);
-            let expected = if is_off {
-                expected.clone()
-            } else {
-                named("written", &next(&first))
-            };
-            assert_eq!(again, expected, "{answer}");
+            assert_eq!(again, named("written", &next(&first)), "{answer}");
         }
     }
     // A store that is not open answers so to a route whose memory is on alone.
@@ -474,7 +468,7 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
 }
 
 /// A write whose line waited longer than its deadline and the client's grace is shed: it sends nothing and is
-/// `unavailable`, on a binding that knows its switch and on one that does not. One that waited exactly so long is worked.
+/// `unavailable`, ahead of a binding's first write and behind one. One that waited exactly so long is worked.
 #[tokio::test]
 async fn a_write_that_its_client_gave_up_makes_no_call() {
     let daemon = Daemon::start().await;
@@ -640,7 +634,9 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
         assert_eq!(answer["outcome"], "unavailable");
     }
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(sent[0]["method"], "kernel.read");
+    let (asked, sent): (Vec<Value>, Vec<Value>) =
+        (sent.into_iter()).partition(|body| body["method"] == "kernel.read");
+    assert_eq!(asked.len(), 3, "each asks for the switch");
     let commit = |digest: &str, tokens: Value, operation: Value, left: u32| {
         json!({"method": "kernel.commit", "session_id": ALPHA_SESSION, "project_root": ALPHA_ROOT,
             "intent": {"producer": "plugin", "operation_key": KEY, "request_digest": digest,
@@ -664,6 +660,6 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
         look_up(of_kite, &pairs[0], 2766),
         look_up(of_lamp, &pairs[1], 1266),
     ];
-    assert_eq!(sent[1..], expected);
+    assert_eq!(sent, expected);
     gateway.close().await;
 }
