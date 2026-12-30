@@ -377,11 +377,11 @@ impl GivenUpCaptures {
 pub(crate) type CaptureAsks = BTreeMap<(String, String), (i64, i64)>;
 
 /// The plan count of each waiting source, by its row: one for each plan the store took for it and one for each refused
-/// publication, since the store was opened. A source whose row then held the error of a conflict begins at the dispatches
-/// of that row, so one that each opening finds so is ended across openings too. A plan that was frozen ahead of the opening
-/// has no count until it is refused: its first refusal sets the count to the source's dispatch count, that refusal
-/// included. A source that is completed or that a conflict, a refusal or a failure abandons leaves it; one that
-/// leaves the queue another way stays until a sweep.
+/// publication, since the store was opened. A source with no plan whose row then held the error of a conflict begins at
+/// the dispatches of that row, if it can be read, so one that each opening finds so is ended across openings too. A
+/// plan that was frozen ahead of the opening has no count until it is refused: its first refusal sets the count to the
+/// source's dispatch count, that refusal included. A source that is completed or that a conflict, a refusal or a
+/// failure abandons leaves it; one that leaves the queue another way stays until a sweep.
 pub(crate) type PlanCounts = HashMap<i64, u32>;
 
 /// The bytes that `PlanCounts` retains at most. A sweep leaves it no more rows than can be pending, and the row that
@@ -808,7 +808,7 @@ impl MemoryStore {
             let conflicted = conn.prepare("SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND last_error='reconciliation_conflict'")?
                 .query_map([], |row| row.get(0))?
                 .collect::<rusqlite::Result<Vec<i64>>>()?;
-            // The terms under a `+` test the row itself, as those of [`OVERVIEW_SQL`] do, and one that holds a plan has none.
+            // The terms under a `+` test the row itself, as those of [`OVERVIEW_SQL`] do. One that holds a plan gets no count.
             let mut attempts = conn.prepare("SELECT attempts FROM memory_capture_jobs WHERE rowid=?1 AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL AND +last_error='reconciliation_conflict' AND +prepared_json IS NULL")?;
             // A row that cannot be read costs its own source the count, and this read ends no opening. It stands in no
             // write, which the engine would refuse to commit behind a damaged page.
@@ -4160,10 +4160,10 @@ mod tests {
         }
     }
 
-    /// The row itself says whether an opening counts its dispatches. A source whose last call was cancelled, which a damaged
-    /// index still lists behind a conflict, and one that holds a plan beside the word of a conflict open with no count: the
-    /// next conflict of each is retried and its text stays. This rejects a count that takes the index's word, or the error's
-    /// alone.
+    /// The row itself says whether an opening counts its dispatches. A source whose last call was cancelled, which a
+    /// damaged index still lists behind a conflict, and one that holds a plan beside the word of a conflict open with
+    /// no count. Once the index is rebuilt, the next conflict of each is retried and its text stays. This rejects a
+    /// count that takes the index's word, or the error's alone.
     #[test]
     fn an_opening_counts_no_row_that_a_damaged_index_or_a_frozen_plan_puts_behind_a_conflict() {
         let dir = tempfile::tempdir().unwrap();
@@ -4275,9 +4275,10 @@ mod tests {
         }
     }
 
-    /// A source behind a conflict whose dispatches cannot be read costs the store no opening and no other source its count:
-    /// one whose `attempts` is no number, and one whose text ends early in the file, ahead of its `attempts`. This rejects
-    /// one read of all the rows, which ends at the first damaged one, and a read inside the resume's write.
+    /// A source behind a conflict whose dispatches cannot be read costs the store no opening and no other source its
+    /// count: one whose `attempts` is no number, and one that holds no pause and whose text ends early in the file,
+    /// ahead of its `attempts`. This rejects one read of all the rows, which ends at the first damaged one, and a read
+    /// inside the resume's write.
     #[test]
     fn a_damaged_row_behind_a_conflict_opens_with_no_count() {
         let dir = tempfile::tempdir().unwrap();
