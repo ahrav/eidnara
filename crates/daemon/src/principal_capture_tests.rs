@@ -782,7 +782,8 @@ async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_record
 
 /// A person's correction that names an agent's note as what it replaces leaves the workspace's note byte for byte, for
 /// every reader, and stands beside it. A note that is her own record goes with her correction. Rejects a replacement
-/// that goes by the note's lineage and not by whom it is kept for, and one that leaves every note.
+/// that goes by the note's lineage and not by whom it is kept for, and one that leaves every note. Her own reject of the
+/// workspace's note then hides it from every reader.
 #[tokio::test]
 async fn a_persons_correction_takes_her_own_note_along_and_leaves_the_workspaces() {
     const NOTE: &str = "Release branches are cut from main on Thursdays.";
@@ -805,6 +806,14 @@ async fn a_persons_correction_takes_her_own_note_along_and_leaves_the_workspaces
                 (!own, serves_hers),
                 "{reader:?}, own: {own}: {page:?}"
             );
+        }
+        if !own {
+            rig.reject(ALICE, NOTE).await;
+            for reader in [ALICE_LATER, BOB, NOBODY] {
+                let page = rig.page(reader).await;
+                let served = page.iter().any(|(text, _)| text == NOTE);
+                assert!(!served, "{reader:?}: {page:?}");
+            }
         }
     }
 }
