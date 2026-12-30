@@ -248,12 +248,23 @@ impl Rig {
 
     /// Offers `window`, native records of `profile`, to source capture once the last window has settled, as a pass of `session` does.
     async fn publish_window(&self, profile: SerializerProfile, session: &str, window: Vec<Value>) {
+        self.publish_window_in(&self.project, profile, session, window)
+            .await;
+    }
+
+    async fn publish_window_in(
+        &self,
+        project: &Path,
+        profile: SerializerProfile,
+        session: &str,
+        window: Vec<Value>,
+    ) {
         self.settle_capture().await;
         self.handler
             .capture_after_response(source_capture::Offer {
                 profile,
                 session_id: session.to_owned(),
-                project: kernel_routes::ProjectBinding::new(&self.project),
+                project: kernel_routes::ProjectBinding::new(project),
                 window: window.into_iter().map(Arc::new).collect(),
                 epoch: self.handler.source_capture.epoch(),
                 documents: None,
@@ -266,24 +277,9 @@ impl Rig {
 
     /// Publishes one user message of `session` in `project` as source capture does after a pass, and waits until it is stored.
     async fn publish_in(&self, project: &Path, session: &str, id: &str, at_ms: u64, text: &str) {
-        self.settle_capture().await;
-        let row = json!({
-            "type": "message", "id": id, "parentId": null,
-            "message": { "role": "user", "content": text, "timestamp": at_ms },
-        });
-        self.handler
-            .capture_after_response(source_capture::Offer {
-                profile: SerializerProfile::Pi,
-                session_id: session.to_owned(),
-                project: kernel_routes::ProjectBinding::new(project),
-                window: vec![Arc::new(row)],
-                epoch: self.handler.source_capture.epoch(),
-                documents: None,
-                candidates: true,
-                transient_tools: Default::default(),
-            })
-            .expect("a charged window")
-            .run();
+        let row = pi_user_row(id, at_ms, text, true);
+        self.publish_window_in(project, SerializerProfile::Pi, session, vec![row])
+            .await;
         self.settle_capture().await;
     }
 
@@ -6571,7 +6567,7 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
         for off in [
             r#"{ "memory": { "enabled": false } }"#,
             r#"{ "enabled": false }"#,
-            r#"{ "memory_reviewer": { "enabled": false } }"#,
+            REVIEW_OFF,
         ] {
             write(off);
             let settled = worker.drain(&CancellationToken::new()).await;
@@ -7025,7 +7021,7 @@ async fn a_commands_body_neither_replaces_a_statement_nor_reads_as_the_users() {
     assert!(held.is_empty(), "no statement holds the body: {held:?}");
 }
 
-/// A Pi user row of session `s2`: entry `id` written at `at_ms` with text `text`, carrying the plugin's `userTyped: false` where `typed` is `false`.
+/// A Pi user row: entry `id` written at `at_ms` with text `text`, carrying the plugin's `userTyped: false` where `typed` is `false`.
 fn pi_user_row(id: &str, at_ms: u64, text: &str, typed: bool) -> Value {
     let mut row = json!({
         "type": "message", "id": id, "parentId": null,
@@ -8113,37 +8109,50 @@ async fn state_seventy_rules(rig: &Rig) {
     }
 }
 
-/// A session's review asks the project's file ahead of itself and not ahead of each of its requests. A no that comes during the first of two does not stop the second, and holds from the next review on.
+/// A session's review asks the project's file ahead of itself and not ahead of each of its requests. A no that comes during the first of two stops neither the second nor what the first one found, and holds from the next review on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
     let rig = Rig::open_with(detection_config()).await;
     state_seventy_rules(&rig).await;
-    rig.publish_later("later-1", 1_700_000_000_000, "That went well.")
+    let later = "Name the module of part 0 after its owner from now on.";
+    rig.publish_later("later-1", later_than_now(1_000), later)
         .await;
     rig.settle_capture().await;
     let worker = by_the_files(&rig, r#""review": "session""#);
-    rig.answers(&[NO_CHANGES; 4]);
-    let tier = rig.project.join(".eidnara");
-    *rig.state.on_start.lock().unwrap() = Some(Box::new(move || {
-        std::fs::create_dir_all(&tier).unwrap();
-        let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
-        std::fs::write(tier.join("eidnara.jsonc"), no).unwrap();
-    }));
+    let found = change("s1", "replaced", "m1", later, "user", "high");
+    rig.answers(&[&found, NO_CHANGES, NO_CHANGES, NO_CHANGES]);
+    let root = rig.project.clone();
+    *rig.state.on_start.lock().unwrap() =
+        Some(Box::new(move || write_project_file(&root, REVIEW_OFF)));
     worker.drain(&CancellationToken::new()).await;
     assert_eq!(detection_attempts(&rig).len(), 2);
+    let written = searched(&rig, later).await;
+    assert_eq!(
+        written.len(),
+        1,
+        "what the first request found: {written:?}"
+    );
 
-    rig.publish_later("later-2", 1_700_000_100_000, "That went well too.")
+    rig.publish_later("later-2", later_than_now(2_000), "That went well too.")
         .await;
     rig.settle_capture().await;
     worker.drain(&CancellationToken::new()).await;
     assert_eq!(detection_attempts(&rig).len(), 2, "the no is in force");
 }
 
+/// A project's file that says no to the review.
+const REVIEW_OFF: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
+
+fn write_project_file(root: &Path, text: &str) {
+    std::fs::create_dir_all(root.join(".eidnara")).unwrap();
+    std::fs::write(root.join(".eidnara/eidnara.jsonc"), text).unwrap();
+}
+
 fn eleven_minutes_ago() -> u64 {
     u64::try_from(crate::now_ms()).unwrap() - 11 * 60 * 1000
 }
 
-/// Two projects of one user: the rig's, and one in the directory that is returned. Each holds one statement, [`THURSDAY`] and [`LINTER`], from a session that went quiet eleven minutes ago.
+/// Two projects of one user: the rig's, and one in the directory that is returned. Each holds one statement, [`THURSDAY`] and [`LINTER`], each from one session that stated it at `stated_at_ms`.
 async fn two_projects(stated_at_ms: u64) -> (Rig, PathBuf) {
     const FOURTH: u16 = 34;
     let rig = Rig::open_with(detection_config()).await;
@@ -8177,14 +8186,9 @@ async fn two_projects(stated_at_ms: u64) -> (Rig, PathBuf) {
 /// The user's own file has the review on. Where both projects say no by theirs, a pass sends nothing, a further one commits nothing, and the project that goes on saying no has no row of the review in the Kernel, not even the time from which its sessions count. Where one says no, a pass sends the session of the other alone, whichever of the two it is. Once the no is out, what waited is sent, also what was said behind the no in a session that was open. The files stand on disk, and the projects are listed by the user's tier, as the daemon lists them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
-    const NO: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
     for no_in_the_second in [false, true] {
         let (rig, second) = two_projects(eleven_minutes_ago()).await;
         let worker = by_the_files(&rig, r#""review": "session""#);
-        let write = |root: &Path, text: &str| {
-            std::fs::create_dir_all(root.join(".eidnara")).unwrap();
-            std::fs::write(root.join(".eidnara/eidnara.jsonc"), text).unwrap();
-        };
         let ((out, says_no), (reviewed, other)) = if no_in_the_second {
             ((LINTER, &second), (THURSDAY, &rig.project))
         } else {
@@ -8192,8 +8196,8 @@ async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
         };
         rig.answers(&[NO_CHANGES; 8]);
 
-        write(says_no, NO);
-        write(other, NO);
+        write_project_file(says_no, REVIEW_OFF);
+        write_project_file(other, REVIEW_OFF);
         let kernel = rig.handler.kernel.kernel_store().unwrap();
         let digest = kernel_routes::ProjectBinding::new(says_no)
             .digest()
@@ -8216,7 +8220,7 @@ async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
         assert_eq!(kernel.tip().unwrap(), tip, "{out}");
         assert_eq!(of_the_review().unwrap(), 0, "{out}");
 
-        write(other, "{}");
+        write_project_file(other, "{}");
         worker.pass(&CancellationToken::new()).await;
         let sent = detection_attempts(&rig);
         assert_eq!(sent.len(), 1, "{out}");
@@ -8232,8 +8236,9 @@ async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
         }
         worker.drain(&CancellationToken::new()).await;
         assert_eq!(detection_attempts(&rig).len(), 1, "{out}");
+        assert_eq!(of_the_review().unwrap(), 0, "{out}");
 
-        write(says_no, "{}");
+        write_project_file(says_no, "{}");
         worker.drain(&CancellationToken::new()).await;
         let sent = detection_attempts(&rig).split_off(1);
         let is_sent = |text: &str| sent.iter().any(|sent| sent.prompt.contains(text));
@@ -8266,19 +8271,18 @@ async fn a_projects_no_leaves_the_memories_of_another_to_the_same_pass() {
             rig.candidate_row_arrives(before, text).await;
         }
         let worker = by_the_files(&rig, r#""review": "memory""#);
-        let (says_no, reviewed) = if no_in_the_second {
-            (&second, THURSDAY)
+        let (says_no, reviewed, out) = if no_in_the_second {
+            (&second, THURSDAY, "linter")
         } else {
-            (&rig.project, LINTER)
+            (&rig.project, LINTER, "Thursday")
         };
-        std::fs::create_dir_all(says_no.join(".eidnara")).unwrap();
-        let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
-        std::fs::write(says_no.join(".eidnara/eidnara.jsonc"), no).unwrap();
+        write_project_file(says_no, REVIEW_OFF);
         rig.decides(&[KEEP, KEEP]);
         assert_eq!(worker.pass(&CancellationToken::new()).await, 1);
         let sent = rig.attempts();
         assert_eq!(sent.len(), 1, "{reviewed}");
         assert!(sent[0].prompt.contains(reviewed), "{}", sent[0].prompt);
+        assert!(!sent[0].prompt.contains(out), "{}", sent[0].prompt);
     }
 }
 
@@ -8291,9 +8295,7 @@ async fn a_projects_no_counts_in_the_pass_that_is_under_way() {
     let roots = [rig.project.clone(), second];
     *rig.state.on_start.lock().unwrap() = Some(Box::new(move || {
         for root in roots {
-            std::fs::create_dir_all(root.join(".eidnara")).unwrap();
-            let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
-            std::fs::write(root.join(".eidnara/eidnara.jsonc"), no).unwrap();
+            write_project_file(&root, REVIEW_OFF);
         }
     }));
     worker.pass(&CancellationToken::new()).await;
@@ -8329,35 +8331,55 @@ async fn a_root_whose_files_give_no_answer_is_reviewed_by_neither() {
     assert_eq!(rig.drain().await, 1, "the review that waited");
 }
 
-/// The review of single memories asks ahead of each of them. A no that comes while the first is with its model leaves the second in the queue.
+/// The review of single memories asks ahead of each of them. A no that comes while the first of two is with its model leaves the second in the queue, and the pass goes on to the next project. The rig's project stands ahead of the other in the listing's order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_counts_ahead_of_each_memory_of_a_pass() {
-    let rig = Rig::open(ReviewApply::Contest).await;
-    rig.state_rules(&[THURSDAY, LINTER]).await;
-    for (id, at_ms, text) in [
+    const MIGRATIONS: &str = "Name every migration after its ticket number.";
+    let (rig, second) = two_projects(STATED_AT_MS).await;
+    rig.publish_in(&rig.project, "s1", "m1", STATED_AT_MS + 1, MIGRATIONS)
+        .await;
+    memory_auto_delivery_tests::capture(
+        &rig.handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", MIGRATIONS)],
+        |text, _| vec![memory_auto_delivery_tests::classed(text, "lasting")],
+    )
+    .await;
+    for (project, session, id, text) in [
         (
+            &rig.project,
+            "s2",
             "later-1",
-            1_700_000_100_000,
             "Cut the release branches from main on Thursday as before.",
         ),
         (
+            &rig.project,
+            "s2",
             "later-2",
-            1_700_000_200_000,
+            "Go on to name every migration after its ticket number.",
+        ),
+        (
+            &second,
+            "t2",
+            "later-1",
             "Keep running the linter before every commit.",
         ),
     ] {
-        rig.user_says_later(id, at_ms, text).await;
+        let before = rig.candidate_rows();
+        rig.publish_in(project, session, id, 1_700_000_000_000, text)
+            .await;
+        rig.candidate_row_arrives(before, text).await;
     }
     let worker = by_the_files(&rig, r#""review": "memory""#);
-    rig.decides(&[KEEP, KEEP]);
-    let tier = rig.project.join(".eidnara");
-    *rig.state.on_start.lock().unwrap() = Some(Box::new(move || {
-        std::fs::create_dir_all(&tier).unwrap();
-        let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
-        std::fs::write(tier.join("eidnara.jsonc"), no).unwrap();
-    }));
-    assert_eq!(worker.pass(&CancellationToken::new()).await, 1);
-    assert_eq!(rig.attempts().len(), 1);
+    rig.decides(&[KEEP; 3]);
+    let root = rig.project.clone();
+    *rig.state.on_start.lock().unwrap() =
+        Some(Box::new(move || write_project_file(&root, REVIEW_OFF)));
+    assert_eq!(worker.pass(&CancellationToken::new()).await, 2);
+    let sent = rig.attempts();
+    let of_the_second: Vec<bool> = sent.iter().map(|it| it.prompt.contains(LINTER)).collect();
+    assert_eq!(of_the_second, [false, true]);
     let project = rig.project.to_string_lossy();
     let queued = (rig.store).ready_memory_reviewer_jobs(&project, 16, crate::now_ms());
     assert_eq!(queued.unwrap().len(), 1);

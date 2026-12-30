@@ -25,8 +25,8 @@ const READ: [&str; 10] = [
     "consent.pasted_text=true",
     "consent.review_reads=Sessions",
     "verifier.enabled=true",
-    "sweep.candidates=true",
     "listing.review=Some(\"one/a\")",
+    "sweep.candidates=true, behind a project's no true",
     "listing.memory_by_root=Sessions, behind a project's no Nothing",
 ];
 
@@ -39,8 +39,8 @@ const UNREAD: [&str; 10] = [
     "consent.pasted_text=false",
     "consent.review_reads=Nothing",
     "verifier.enabled=false",
-    "sweep.candidates=false",
     "listing.review=None",
+    "sweep.candidates=false, behind a project's no false",
     "listing.memory_by_root=Nothing, behind a project's no Nothing",
 ];
 
@@ -83,7 +83,8 @@ async fn print_what_each_reader_reads() {
         "verifier.enabled={}",
         verifier_task::enabled_reader()(&project)
     );
-    println!("sweep.candidates={}", handler.candidates_enabled()());
+    let sweep = handler.candidates_enabled();
+    let sweeps = sweep();
     let listed = (worker.projects)();
     let review = listed.first().and_then(|project| project.review.as_ref());
     println!(
@@ -96,6 +97,13 @@ async fn print_what_each_reader_reads() {
     let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
     std::fs::write(project.join(".eidnara/eidnara.jsonc"), no).unwrap();
     let behind_it = memory_by_root(&project);
+    let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses-behind");
+    let bound = handler.bind(test_route(8), identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+    println!(
+        "sweep.candidates={sweeps}, behind a project's no {}",
+        sweep()
+    );
     println!("listing.memory_by_root={reads:?}, behind a project's no {behind_it:?}");
 }
 

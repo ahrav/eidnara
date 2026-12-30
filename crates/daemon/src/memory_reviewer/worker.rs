@@ -168,7 +168,7 @@ impl SwitchedReview {
             .walk_within(walk);
     }
 
-    /// Reviews switched projects through `producers` while `review_reads` names their review, and sessions while `capture_consent` holds too. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
+    /// Reviews switched projects through `producers` while `review_reads` names their review and `memory_by_root` gives it to their root, and sessions while `capture_consent` holds too. `claims_published` reports whether another owner runs the claim consumer, and `classifiers` is the exchange the host's `memory.review.classify` handlers answer.
     pub(crate) fn through(
         producers: Arc<dyn HistorySummarizerProducerFactory>,
         capture_consent: UserConsent<CaptureWord>,

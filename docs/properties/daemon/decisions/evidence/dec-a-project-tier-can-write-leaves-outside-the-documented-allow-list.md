@@ -209,10 +209,12 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
 - In the current tree,
   `the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`
   (`crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`)
-  asserts eight pairs of the two tiers: a project's `false` over a user's `true` with
-  neither, one and both consents turned on by the user's file; equal values both ways and a value that is
-  no boolean, with no warning; and a project's `true` over a user's `false` and over no
-  user tier, which reads `false` with the exact warning. The plugins delete the block.
+  asserts twelve pairs of the two tiers. Ten have no warning: a project's `false` over a user's
+  `true` with neither, one and both consents turned on by the user's file, over a user's `false`
+  and over a user's file that names no switch; a `true` over a `true`; and a value that is no
+  boolean, three of them over a user's `true` and one over a `false`. A project's `true` over a
+  user's `false` and over no user tier reads `false` with the exact warning. The plugins delete
+  the block.
 - In the current tree,
   `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` loads sequences
   of both files through one configuration cache and asserts `memory.enabled`, the

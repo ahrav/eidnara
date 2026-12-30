@@ -172,12 +172,13 @@ impl ReviewScope {
     }
 }
 
-/// Which review reads what a user said from the store of sources, by the settings of the worker.
+/// Which review reads what a user said from the store of sources: by the user's own file, or for one root by the files that decide for it (`memory_reviewer::worker::MemoryByRoot`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ReviewReads {
-    /// The user's file gave no answer in time, or holds a key that Eidnara does not know.
+    /// No answer in time, or a key in the user's file that Eidnara does not know, which the reader of that file alone looks for.
     #[default]
     Unanswered,
+    /// The switch is off, no model is named, or the configuration is refused. For a root also where a project says no or its directory is away, and where memory is off under the review of single memories.
     Nothing,
     /// Each session that ended.
     Sessions,
@@ -185,7 +186,7 @@ pub enum ReviewReads {
     Memories,
 }
 
-/// The user tier's MemoryReviewer switch and its settings.
+/// The MemoryReviewer switch, as the tiers together give it, and its settings, which are the user's.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MemoryReviewerConfig {
     /// The user's consent, which no project gives and a project's `false` takes back for its own root and a checkout's for each root below it, to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
@@ -9374,7 +9375,7 @@ mod memory_switch {
         assert!(load().memory_enabled);
     }
 
-    /// A file at the checkout's root that breaks turns memory off below it, and the review with it, until it is right again, also where the same cache read it whole before. In a route of the root itself, whose own file it is, that earlier object stands in for it.
+    /// A file at the checkout's root that breaks turns memory off below it, and the review with it, until it is right again, also where the same cache read it whole before. In a route of the root itself, whose own file it is, that earlier object stands in for it, and the review is off all the same.
     #[test]
     fn a_file_at_the_checkouts_root_that_breaks_turns_memory_off_below_it_until_it_is_right() {
         let nested = Nested::new();
@@ -9397,6 +9398,8 @@ mod memory_switch {
             assert_eq!(warnings, Vec::from_iter(told), "{text}, {mtime}");
             let (config, _) = load(&mut at_the_root, &nested.checkout);
             assert!(config.memory_enabled, "{text}, {mtime}: at the root");
+            let is_reviewed = config.memory_reviewer_model().is_some();
+            assert_eq!(is_reviewed, told.is_none(), "{text}, {mtime}: at the root");
         }
         std::fs::remove_dir_all(nested.checkout.join(".eidnara")).unwrap();
         std::fs::write(nested.checkout.join(".eidnara"), "").unwrap();

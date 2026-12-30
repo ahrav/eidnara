@@ -206,6 +206,13 @@ async fn transform_on_and_settle(handler: &Handler, channel: u16, native: Vec<Va
         .handle_transform_for_test(test_route(channel), request)
         .await;
     let capture = outcome.take_after_response();
+    let PreparedOutcome::Response(output) = outcome else {
+        panic!("the transform gave no response");
+    };
+    let mut bytes = Vec::new();
+    output.measure().unwrap().write_to(&mut bytes).unwrap();
+    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(answer["status"], "ok", "{answer}");
     let captured = capture.is_some();
     if let Some(capture) = capture {
         capture.run();
@@ -1205,7 +1212,7 @@ async fn a_rerun_from_the_retained_bytes_at_one_tip_rebuilds_the_rows_and_the_ke
     );
 }
 
-/// The review is the only grant here, so the consents of a route come from it. A route that bound ahead of the project's no keeps its candidates and its capture of source text, one that binds behind it has neither, and the sweep goes by the user's file.
+/// The review is the only grant here, so the consents of a route come from it. A route that bound ahead of the project's no keeps its candidates, its classifier work and its capture of source text, and one that binds behind it has none of them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it() {
     let (mut handler, store, dir, project) =
@@ -1215,7 +1222,7 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
     for above in [&home.join("eidnara"), &project.join(".eidnara")] {
         std::fs::create_dir_all(above).unwrap();
     }
-    let own = r#"{ "memory_reviewer": { "enabled": true, "model": "test/reviewer" } }"#;
+    let own = r#"{ "memory_reviewer": { "enabled": true, "model": "test/reviewer", "classifier": "test/classifier" } }"#;
     std::fs::write(home.join("eidnara/eidnara.jsonc"), own).unwrap();
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     core.fixed_config = None;
@@ -1243,15 +1250,32 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
         route_call_on(&handler, behind, ask).await,
         Ok(json!({ "kind": "terminal", "terminal": "disabled" }))
     );
-    transform_on_and_settle(&handler, behind, window(0, "said behind the no")).await;
+    assert!(!transform_on_and_settle(&handler, behind, window(0, "said behind the no")).await);
     assert!(live_messages(&kernel).is_empty());
-    transform_on_and_settle(&handler, ahead, window(1, "said ahead of it")).await;
+    assert!(transform_on_and_settle(&handler, ahead, window(1, "said ahead of it")).await);
     assert_eq!(live_messages(&kernel).len(), 1);
 
-    let user_tier = crate::config::ConfigCache::default().user_tier(Some(home.as_os_str()), None);
-    assert!(
-        user_tier.contradiction_candidates_enabled,
-        "the sweep's flag"
+    let next = json!({
+        "method": crate::memory_reviewer::classifier_wire::NEXT,
+        "session_id": SESSION, "classifier": "test/classifier",
+    });
+    for (channel, state) in [(ahead, "ready"), (behind, "disabled")] {
+        assert_eq!(
+            route_call_on(&handler, channel, next.clone()).await,
+            Ok(json!({ "state": state }))
+        );
+    }
+    let malformed = json!({
+        "method": crate::memory_reviewer::classifier_wire::SUBMIT,
+        "session_id": SESSION, "classifier": "test/classifier", "lease": 7, "error": "cancelled",
+    });
+    assert_eq!(
+        route_call_on(&handler, ahead, malformed.clone()).await,
+        Err("invalid_params".to_owned())
+    );
+    assert_eq!(
+        route_call_on(&handler, behind, malformed).await,
+        Ok(json!({ "state": "disabled" }))
     );
 }
 
