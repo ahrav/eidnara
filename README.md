@@ -225,8 +225,8 @@ sessions, and a long session keeps working inside its context window.
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
   the new session has the conversation that stood ahead of that prompt, and in Pi its to-do list; where a summary had
-  taken the place of its oldest messages by then, the agent of a Pi fork does not see those where Pi had written that
-  summary into the session's own file ahead of the chosen prompt, and sees them all where it had not, as in a session
+  taken the place of its oldest messages by then, the agent of a Pi fork does not see those where Pi's own record of
+  that summary stands in the conversation that the fork copies, and sees them all where it does not, as in a session
   that Pi found too short to compact. The agent's notes stay with the session they were written in, though the copied
   conversation can still show the words of one. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
