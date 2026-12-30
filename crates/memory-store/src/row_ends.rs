@@ -61,9 +61,11 @@ pub enum FamilyRows {
     KernelKind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
 }
 
-/// `MemoryStore::delete_session`, which deletes by the column `session_id`, and empties the answers of
-/// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under the
-/// project of the call alone, so a note of the session under another project stays.
+/// `MemoryStore::delete_session_of`, which deletes by the column `session_id`, and empties the answers of
+/// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under
+/// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
+/// each row of a session that is proven on the route's project while the store holds its lineage, and else the rows of that
+/// route's own queue and those of the same project that name nobody.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
 const RESET: RowEnd = Call("reset_session");
@@ -85,10 +87,12 @@ const SWEPT: RowEnd = Clock("delete_aged", "STAGING_RETENTION_MS");
 const STATE: FamilyRows = Kind("cache_state", "a session's", Words, &[DELETE, DESCENT]);
 const PASS_TRACE: FamilyRows = All("pass_trace", Words, &[DELETE]);
 const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transform")];
-/// The result of a tool that the user lists as transient has a fixed word here in the place of its digest.
+/// The result of a tool that the user lists as transient, and what the model answers to it, has a fixed word here in the
+/// place of its digest.
 const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PASS_ENDS);
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
-/// The row of a result of a tool that the user lists as transient holds none of its words.
+/// The row of a result of a tool that the user lists as transient, or of what the model answers to it, holds none of its
+/// words.
 const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);
@@ -591,7 +595,7 @@ mod tests {
     use crate::MemoryStore;
 
     /// The columns of each table that a new store holds, by the file's own schema, generated ones among them. SQLite's own
-    /// tables and the two of the storage layer are left out. `MemoryStore::delete_session` does not see a generated
+    /// tables and the two of the storage layer are left out. `MemoryStore::delete_session_of` does not see a generated
     /// column, so it would pass over a table whose `session_id` is one.
     fn schema() -> BTreeMap<String, BTreeSet<String>> {
         let dir = tempfile::tempdir().unwrap();
@@ -858,11 +862,15 @@ mod tests {
                 offer("at the hour", expired_at);
             } else if end == of_project {
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                let act = crate::memory_capture::OperatorAct::Delete;
                 store
-                    .abandon_captures_of_project("/project", 2, deadline, &|| false)
+                    .abandon_captures_of_project("/project", act, 2, deadline, &|| false)
                     .unwrap();
             } else if end == of_session {
-                store.abandon_captures_of_session("session", 2).unwrap();
+                let own = ["/project".to_owned()];
+                store
+                    .abandon_captures_of_session("session", &own, false, 2)
+                    .unwrap();
             } else {
                 store
                     .drop_unprepared_captures("/project", "pi", false, None, 2)

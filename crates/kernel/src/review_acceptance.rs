@@ -39,7 +39,7 @@ pub const SETTLEMENT_VERSION: u32 = 1;
 /// `source_kind` of a decision an accepted create inserts; its `source_id` is the proposal id.
 pub const ACCEPTED_SOURCE_KIND: &str = "memory_reviewer_proposal";
 /// Object ids an accepted create or revise writes; commit validation admits them only from the acceptance writer.
-const ACCEPTED_OBJECT_ID_PREFIX: &str = "memreview-decision-";
+pub const ACCEPTED_OBJECT_ID_PREFIX: &str = "memreview-decision-";
 /// The decision id of an accepted decision is its object id with this suffix.
 const ACCEPTED_DECISION_ID_SUFFIX: &str = "-decision";
 /// `decision_kind` of a decision an accepted create inserts.
