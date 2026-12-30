@@ -80,7 +80,7 @@ export function triedMessagesText(
     const resting = `${rest} after failed tries${first} until ${hour}`;
     const parts = "a long one counts as several.";
     const again =
-        "Only a session of a message's own project and harness tries it again, while capture is on.";
+        "Only the harness or the host that a message came from tries it again, in its project and while capture is on.";
     return {
         doctor: `${tried} ${messages} tried and still ${wait} to be read for memory; ${parts}${paused === 0 ? "" : ` ${resting}.`} ${again} The oldest message that waits has waited for ${shownSpan(queue.oldest_pending_age_ms)}. eidnara daemon status shows the whole queue; /eidnara-status in the harness says how many of a session's project wait.`,
         status:

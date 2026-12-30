@@ -25,7 +25,7 @@ export const PAUSE_END = new Date(Date.UTC(2026, 11, 27, 2, 36)).toLocaleString(
 });
 
 const AGAIN =
-    "Only a session of a message's own project and harness tries it again, while capture is on.";
+    "Only the harness or the host that a message came from tries it again, in its project and while capture is on.";
 
 /** What a status says where one message rests, and where `count` do. Written by hand, and not taken from the code. */
 export const ONE_RESTS = `Of the messages of all projects on this data root, 1 rests after failed tries until ${PAUSE_END}; a long one counts as several. ${AGAIN}`;

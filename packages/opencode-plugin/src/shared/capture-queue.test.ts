@@ -45,7 +45,7 @@ describe("parseCaptureQueue", () => {
 
 describe("triedMessagesText", () => {
     const doctor = (tried: string, rest: string) =>
-        `${tried} to be read for memory; a long one counts as several.${rest} Only a session of a message's own project and harness tries it again, while capture is on. The oldest message that waits has waited for 2 h. eidnara daemon status shows the whole queue; /eidnara-status in the harness says how many of a session's project wait.`;
+        `${tried} to be read for memory; a long one counts as several.${rest} Only the harness or the host that a message came from tries it again, in its project and while capture is on. The oldest message that waits has waited for 2 h. eidnara daemon status shows the whole queue; /eidnara-status in the harness says how many of a session's project wait.`;
     const untried = { waiting: 4, leased: 3, prepared: 2 };
     const one = "1 message on this data root was tried and still waits";
     const three = "3 messages on this data root were tried and still wait";
