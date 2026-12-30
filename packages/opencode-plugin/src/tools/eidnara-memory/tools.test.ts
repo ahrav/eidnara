@@ -1872,7 +1872,7 @@ describe("eidnara_memory candidates", () => {
                 "most likely /xdg/eidnara/eidnara.jsonc, or the file of the daemon that host.connection_file names.",
                 "Only the user turns them on, and a session opened after that has them.",
                 "A project's own file that says memory_reviewer.enabled: false takes away those that the review alone turned on.",
-                "the daemon likely does not serve this project's memories",
+                "Where neither is the cause, the daemon likely does not serve this project's memories: tell the user so and go on without candidates.",
             ])
                 expect(off).toContain(cause);
         } finally {

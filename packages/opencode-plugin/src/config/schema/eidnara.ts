@@ -714,7 +714,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "Review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. A project's false keeps that project out of review; any other project value is ignored with a warning. A session that names its person is left out.",
+                        "Review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing. A session that names its person is left out.",
                     ),
                 model: MemoryReviewerModelSchema.optional().describe(
                     "User-only: the provider/model every review request names (each session review request under review session, each proposal request under review memory or apply propose), as a literal; {env:} and {file:} references are not supported. Absent, reviews use the history summarizer's model.",
@@ -739,7 +739,9 @@ export const EidnaraConfigSchema = z
                     ),
             })
             .default({ enabled: false, apply: "contest", review: "session" })
-            .describe("User-only model review of stored memories."),
+            .describe(
+                "Model review of stored memories. Set in the user's file. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing.",
+            ),
         project_docs: z
             .strictObject({
                 files: z
