@@ -137,12 +137,13 @@ sessions, and a long session keeps working inside its context window where the h
   folder inside a checkout that has no `.git` of its own goes by the memory of that checkout, a repository put there
   without its `.git` among them, and both harnesses say so in such a folder. In OpenCode a folder for which Eidnara
   already holds a memory or a message of yours, as an earlier release left them, goes on by that, and says so: its
-  memory stays apart from the checkout's. A folder for which it holds neither has the checkout's, unless its own
-  settings file turns memory or capture off. `git init` in a folder begins a project of its own: what you stated there
-  under the checkout stays with the checkout, and what is kept for the folder itself goes with the new project. A new
-  project at the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing
-  it by its object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that
-  began in another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the
+  memory stays apart from the checkout's. A folder for which it holds neither a memory, a message nor a note of that
+  session has the checkout's, unless its own settings file turns memory or capture off. `git init` in a folder begins a
+  project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
+  itself goes with the new project. A new project at the path of an earlier one is given the earlier one's statements.
+  Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes
+  it out of the block. A session that began in another folder can be refused in this one: its messages are then not
+  queued for new memory. Eidnara says so. Fork the
   session (Pi) or start a new one (OpenCode) to save memory in this folder. A fork saves what you type in it from then
   on: what you typed in the session before the fork is not read into this folder's memory. Replies of the assistant from
   before the fork can be. If the first session's file can no longer be read, Eidnara tells the fork's own messages from
