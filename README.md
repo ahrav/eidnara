@@ -58,8 +58,9 @@ sessions, and a long session keeps working inside its context window where the h
   within the project ([Configuration](#configuration)). A session's project is the Git worktree root of its
   working directory, or that directory outside a repository, in Pi and in OpenCode. A folder below
   that root for which Eidnara already holds a memory or a message, as an earlier release of the OpenCode plugin left
-  them, stays a project of its own in OpenCode. A preference stated in one project, such as "no red or green in charts",
-  reaches the block of that project's sessions only.
+  them, stays a project of its own in OpenCode; a message that waits counts under the name it was sent under alone, so
+  one sent before you set a name does not keep the folder apart once a name is set. A preference stated in one project,
+  such as "no red or green in charts", reaches the block of that project's sessions only.
   A standing rule stated with a time limit, such as
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
