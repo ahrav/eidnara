@@ -51,3 +51,6 @@ Over the wire, to a daemon process:
 At the branch's head the authority methods take the project of their own route alone (a second prototype). The files
 `census.tsv`, `sequences.tsv`, `wire.tsv` and `wire-real-build.tsv` are of the head; those of the default branch's
 doors stand at `c6c03b095` (the wire files) and at `1c1a755e3` (the census and the sequences).
+
+`requests/` holds a copy of the seat's requests to the lead as they stood at 21:31 UTC on 30 December, with the
+lead's answers that had arrived by then.
