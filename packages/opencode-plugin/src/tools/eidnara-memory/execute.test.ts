@@ -273,7 +273,7 @@ describe("executeEidnaraMemory", () => {
         );
     });
 
-    test("a redelivered archive whose receipt check was never sent says that nothing answered it, and does not ask for a new one", async () => {
+    test("a redelivered archive whose receipt check read no receipt says that nothing answered it, and does not ask for a new one", async () => {
         const { kernel, transport } = harness();
         let now = 0;
         const client = new KernelClient({
@@ -309,6 +309,13 @@ describe("executeEidnaraMemory", () => {
             );
         }
         transport.call = send;
+        // The store answers these ahead of its receipt lookup.
+        for (const reason of ["store_busy", "store_starting", "store_unavailable"] as const) {
+            kernel.nextCommitState = { kind: "unavailable", reason };
+            expect(await archive()).toBe(
+                `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:${reason}).`,
+            );
+        }
         expect(JSON.parse(await archive())).toMatchObject({ outcome: "already applied" });
     });
 

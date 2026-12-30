@@ -35,7 +35,7 @@ import {
     parseAntiMemoryContent,
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
-import { earlierDeliveryText, UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
+import { earlierDeliveryText } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
 import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
@@ -867,15 +867,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 return renderCommit(action, probe, []);
             }
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
-            if (
-                refusal === "invalid:admission_policy" ||
-                UNSENT_WRITE_STATES.has(refusal) ||
-                refusal === "unavailable:daemon_absent" ||
-                refusal === "unavailable:daemon_unconfirmed" ||
-                refusal === "unavailable:snapshot_diverged" ||
-                refusal === "unavailable:outcome_unknown"
-            ) {
-                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that got no answer read no receipt or lost it, so none of these answers tells of the target or of an earlier delivery.
+            if (refusal === "invalid:admission_policy" || probe.state.kind === "unavailable") {
+                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger. A store that is busy or not open looks for no receipt either, and a probe that got no answer read none or lost it. So none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
             throw new MemoryInputError(
