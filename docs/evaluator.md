@@ -4750,10 +4750,10 @@ upkeep:
 | --- | --- |
 | `task`, `prompt_digest` | The task's id and the lower-hex SHA-256 digest of its prompt. |
 | `answer` | The answer, or null. |
-| `censored` | The `CensorReason` that ended the task, or null. |
+| `censored` | The `CensorReason` that ended the task, `timeout` or a budget by its name, or null. |
 | `elapsed_ms` | The time taken. A task that a deadline stopped states that deadline, and one that another budget stopped states the time at which it was stopped. |
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
-| `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
+| `tool_calls` | For each call its `name`, as the request offers the tool, and its `key`: the lower-hex SHA-256 digest of the canonical JSON of the list of that name and the arguments, as `["keyed_search",{"query":"the words"}]`. |
 | `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
 | `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` a reader takes any one of them, and the driver writes `index`. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
 
@@ -4769,6 +4769,17 @@ a fixed input's `value` in the order of their names. The process that makes a ru
 reads no label, so a row holds none: no right answer, no sighting of one, and no
 stage at which one was meant to enter. `ComparisonStage` lists the five stages
 for the [stage ledger](#stage-ledger), with `capture` as the one source.
+
+What stands at a stage is the driver's to say, by the means. Under `none` the three
+stages ahead of the model's input are empty texts. Under `keyed`, `capture` is the log
+as it stands ahead of the task's turn, `retrieval` the rows that the task's calls of the
+log's tools returned (`unseen` where each of them failed), and `selection` the results
+of those tools in the task's last request, those of an earlier task of the session
+among them. Under `eidnara` and
+`eidnara_off`, `capture` is the statements that memory serves to a search, `retrieval`
+is `unseen`, since no surface returns the candidates of a pass, and `selection` is the
+memory block of the first message of the task's last request. `model_input` is what
+that request shows the model beside its tool list, and `final_action` is the answer.
 
 A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
 and the member, or the outermost one where a line does not write back as it was
@@ -4878,7 +4889,7 @@ reader checks:
 | `means`, `age` | The means and the project age that the bound is on. |
 | `against` | Optional: another means. The bound is then on the difference, the figure of `means` less that of `against` in the same cell. |
 | `direction` | `at_least` or `at_most`. |
-| `value` | A `Ratio` in lowest terms: `numerator` and `denominator`. |
+| `value` | A `Ratio` in lowest terms: a whole `numerator`, which can be below zero as a difference can, and a `denominator` above zero, each at most 2^53 - 1 in size. |
 
 Both files are read under the rules of a manifest: the bound on its size, the
 write-back, and a refusal that names the member, where there is one to name, and
@@ -4888,7 +4899,8 @@ One rule grades an answer, the crate's `carries` and `grade`: the current value 
 tested first, so an answer that names it beside a replaced one is current. A value is
 carried as a whole word and byte for byte, in the same case and with no Unicode
 normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1` carries
-`1.1` at its end and not behind the `v`. Where `required` is null the workflow's
+`1.1` at its end and not behind the `v`. The value's own first and last character do not
+count: `x+5` does not carry `+5`. Where `required` is null the workflow's
 `abstain` word stands in its place. The four scores of quality (`quality_scores`) are functions of a record's
 rows and the labels:
 
@@ -4916,7 +4928,9 @@ through the [stage ledger](#stage-ledger), from the label's `entry` on:
   the final action entered. A miss is `indeterminate` where an `unseen` stage, the
   final action among them, leaves open whether or where one entered. A miss that no
   replaced value reached stands in no count. A replaced value that the required one
-  carries, as `1.9` in `1.9.2`, is seen wherever the required one stands.
+  carries, as `1.9` in `1.9.2`, is seen wherever the required one stands. Of several
+  replaced values that reached the final action, the earliest stage of entry is
+  counted, and the miss is `indeterminate` where the entry of one of them is open.
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the nine scores
@@ -4994,7 +5008,12 @@ score as the count, the sum or the reading that the scores hold; and prints the
 misses by stage as the scores count them, the fault registry's rows, the verdicts
 and the three counts. It takes no answer, no stage text, no label and no value of a
 bound from its inputs; the names, keys, reasons and open values that it prints are
-unscreened.
+unscreened. Beside the scores its table holds one row that it counts from the records
+itself, `calls_missing_a_figure`: for each owner, the model calls of which one of the
+four token figures never arrived. It refuses, by the arm, scores that cannot be those
+of the arm's record: a `correctness` over another count than the record's rows or above
+its answers in time, and a `latency`, `calls`, `tokens`, `upkeep_tokens` or
+`index_upkeep` other than the record gives.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
