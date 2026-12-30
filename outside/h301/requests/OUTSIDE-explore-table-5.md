@@ -35,7 +35,7 @@ So the summarizer moves Eidnara's share of the mean request and the person's by 
 
 ### 2. A memory of 300 rules in place of 30
 
-The block is bound at 4,000 tokens whatever the window (seat h201's finding). With 300 stored rules it holds 85 of them in 3,953 tokens, and Eidnara's fixed part before a word is typed is 4,402 tokens (Pi) and 5,557 (OpenCode) with capture's block alone and 6,767 and 8,450 with the four on: 42 and 53 percent of a window of 16,000, 21 and 26 percent of 32,000. The arms `C` and `all` at 16,000, 32,000 and 64,000, one run (`r300-tip`), against the same cells with 30 rules:
+The block is bound at 4,000 tokens whatever the window (seat h201's finding). With 300 stored rules it holds 85 of them in 3,953 tokens, and Eidnara's fixed part before a word is typed is 4,402 tokens (Pi) and 5,557 (OpenCode) with capture's block alone and 6,767 and 8,450 with the four on: 42 and 53 percent of a window of 16,000, 21 and 26 percent of 32,000. The arms `C` and `all` at 16,000, 32,000 and 64,000, two runs (`r300-tip`, `r300-tip-b`; the figures are the first run's, and the second is alike in the turns answered but for one turn in one cell and within 4 percent in the person's tokens), against the same cells with 30 rules:
 
 | cell | 30 rules: turns answered; person's tokens; person's share | 300 rules |
 |---|---|---|
@@ -45,7 +45,7 @@ The block is bound at 4,000 tokens whatever the window (seat h201's finding). Wi
 | Pi, 64,000, `all` | 100; 17,059; 58% | 100; 15,011; 51% |
 | OpenCode, 16,000, `C` | 100; 1,471; 12% | 0: the harness compacts and asks again without end from turn 1 |
 | OpenCode, 32,000, `C` | 100; 11,488; 53% | 100; 11,640; 53%; the block in 28 of the 100 answered turns |
-| OpenCode, 32,000, `all` | 100; 4,688; 22% | 96; 3,814; 17% |
+| OpenCode, 32,000, `all` | 100; 4,688; 22% | 96 (97 in the second run); 3,814; 17% |
 | OpenCode, 64,000, `all` | 100; 12,674; 40% | 100; 10,297; 33% |
 
 So the size of the memory moves every figure of the arms with the block, and at 16,000 it decides: with 300 rules Pi with the four on loses 40 of 100 turns, and in OpenCode capture's block alone ends a session that the harness alone carries for 100 turns. The share rule on these cells is in `OUTSIDE-explore-one-share`.
@@ -63,4 +63,4 @@ No cell of the matrix ended for a cause of the rig's.
 
 ### Limits
 
-One run for the 300 rules; the shortening summarizer is a script of the seat's and no model. The rest as in part 1.
+The shortening summarizer is a script of the seat's and no model. The rest as in part 1.

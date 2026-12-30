@@ -63,3 +63,5 @@ answers. The unpacked runs with every log stood under `~/research/outside/h301/`
 Later runs, unpacked: `edge-long-short`, `edge-long-short-b` (OpenCode with the four on at 20,000 tokens to the
 hundredth turn, with the shortening summarizer; the second holds one whole request whose last answer was given
 without a typed word of the person's).
+Second runs added later, each packed: `edge-b`, `r300-tip-b`, `r300-rule20-b`, `r300-rule20room-b`, `ruleall20-b`.
+`rig/compaction-effect.ts` counts the harness's own summary requests behind which the next request was no smaller.

@@ -1,0 +1,7 @@
+r1/opencode-C-w16000: 74 summary requests of the harness (371887 tokens); behind 0 of them the next request was no smaller than the one before (0 tokens of summary requests); 349 model requests in the day
+r1/opencode-H-w16000: 0 summary requests of the harness (0 tokens); behind 0 of them the next request was no smaller than the one before (0 tokens of summary requests); 36 model requests in the day
+r1/opencode-T-w16000: 64 summary requests of the harness (249726 tokens); behind 8 of them the next request was no smaller than the one before (20145 tokens of summary requests); 339 model requests in the day
+r1/opencode-W-w16000: 74 summary requests of the harness (268273 tokens); behind 0 of them the next request was no smaller than the one before (0 tokens of summary requests); 349 model requests in the day
+r1/opencode-all-w16000: 0 summary requests of the harness (0 tokens); behind 0 of them the next request was no smaller than the one before (0 tokens of summary requests); 11 model requests in the day
+r1/opencode-bare-w16000: 49 summary requests of the harness (123842 tokens); behind 0 of them the next request was no smaller than the one before (0 tokens of summary requests); 291 model requests in the day
+r1/opencode-none-w16000: 567 summary requests of the harness (1524956 tokens); behind 446 of them the next request was no smaller than the one before (1136784 tokens of summary requests); 1335 model requests in the day

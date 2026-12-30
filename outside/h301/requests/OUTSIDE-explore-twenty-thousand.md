@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h301 (explore, system), "the small window", default branch at `a611e993f`, host x86_64, Pi 1.10.0 and OpenCode 1.19.6 behind a scripted model; the rig and the day are in `OUTSIDE-explore-table-1`. The matrix's six windows leave a gap between 16,000 and 32,000 tokens, where both plugins' floors lie (16,000 in Pi, 20,000 in OpenCode), so the seven arms ran at 12,000, 20,000 and 24,000 as well (run `edge`, 42 cells, once; the cells quoted below twice, to the hundredth turn whatever was answered, runs `edge-long` and `edge-long-b`).
+Seat h301 (explore, system), "the small window", default branch at `a611e993f`, host x86_64, Pi 1.10.0 and OpenCode 1.19.6 behind a scripted model; the rig and the day are in `OUTSIDE-explore-table-1`. The matrix's six windows leave a gap between 16,000 and 32,000 tokens, where both plugins' floors lie (16,000 in Pi, 20,000 in OpenCode), so the seven arms ran at 12,000, 20,000 and 24,000 as well (runs `edge` and `edge-b`, 42 cells twice: 40 alike in the turns answered, two apart by one turn, the day's means within 1.3 percent; the cells quoted below also to the hundredth turn whatever was answered, runs `edge-long` and `edge-long-b`).
 
 ### What I saw
 
@@ -14,14 +14,14 @@ Turns of 100 in which the model's whole answer was given on a request that held 
 
 | window, harness | harness alone | none of the four | tool access | memory writes | capture's block | history editing | the four |
 |---|---|---|---|---|---|---|---|
-| 12,000, Pi | 100 | 100 | 100 | 88 | 100 | 100 | 2 |
+| 12,000, Pi | 100 | 100 | 100 | 87 or 88 | 100 | 100 | 2 |
 | 20,000, Pi | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | 24,000, Pi | 100 | 100 | 100 | 100 | 100 | 100 | 100 |
 | 12,000, OpenCode | 76 | 0 | 0 | 0 | 0 | 1 | 0 |
 | 20,000, OpenCode | 100 | 100 | 100 | 100 | 100 | 100 | 2 |
 | 24,000, OpenCode | 100 | 100 | 100 | 100 | 100 | 100 | 94 or 95 |
 
-With the matrix: the four together carry the day from 16,000 tokens on in Pi (98 turns; 100 from 20,000) and from 32,000 on in OpenCode. Under that, one capability at a time still answers 88 to 100 turns in Pi at 12,000 and 90 to 100 in OpenCode at 16,000 without the fold (with the fold alone OpenCode needs 20,000), and the sum does not.
+With the matrix: the four together carry the day from 16,000 tokens on in Pi (98 turns; 100 from 20,000) and from 32,000 on in OpenCode. Under that, one capability at a time still answers 87 to 100 turns in Pi at 12,000 and 90 to 100 in OpenCode at 16,000 without the fold (with the fold alone OpenCode needs 20,000), and the sum does not.
 
 **OpenCode at 20,000, the four on.** The session does not end: 221 model requests in 100 turns, 0 refused, both runs alike. But from turn 3 on (with the fixture's summarizer; the shortening one is below), the request on which the model gives its answer holds no typed word of the person's, not the earlier messages and not the one just sent:
 
@@ -53,7 +53,7 @@ The typed message went on: "...what could go wrong if we change the order of the
 
 **OpenCode at 24,000, the four on:** 94 or 95 turns answered on the typed message, 5 or 6 not (the turns in which the model also calls `eidnara_search`), 115 or 116 summaries begun in 100 turns, 1.6 typed messages whole in the mean request and 12 percent of it the person's.
 
-**Capture's block alone in OpenCode at 20,000 and 24,000:** the block is in 74 and in 7 of the 100 answered turns (`bun outside/h301/rig/blockless.ts outside/h301/runs/edge/opencode-C-w24000`: "93 of 100 answered turns without a rule in the block (turns 8-100); notices at turns 8"). At 24,000, 217 of 233 passes were declined on the byte estimate (20,184 to 45,127 "charged tokens" against 19,904, for requests that counted 14,111 to 21,169 tokens), so the person's rules reached the model in the first seven turns and never again, with one notice that says they come back once a compaction has made room. This is the matter of `OUTSIDE-explore-block-stays-out` at its worst window.
+**Capture's block alone in OpenCode at 20,000 and 24,000:** the block is in 74 and in 7 of the 100 answered turns, in both runs (`bun outside/h301/rig/blockless.ts outside/h301/runs/edge/opencode-C-w24000`: "93 of 100 answered turns without a rule in the block (turns 8-100); notices at turns 8"). At 24,000, 217 of 233 passes were declined on the byte estimate (20,184 to 45,127 "charged tokens" against 19,904, for requests that counted 14,111 to 21,169 tokens), so the person's rules reached the model in the first seven turns and never again, with one notice that says they come back once a compaction has made room. This is the matter of `OUTSIDE-explore-block-stays-out` at its worst window.
 
 **Pi at 12,000, the four on:** 2 turns answered and the session ends on cut answers (the plugin reads a window under 16,000 as none, and Pi keeps 4,096 tokens free). **OpenCode at 12,000:** OpenCode alone answers 76 turns; with the product, whatever is on, 0 or 1.
 
@@ -85,4 +85,4 @@ So at the smallest window that OpenCode's plugin reads, one share for Eidnara's 
 
 ### Limits
 
-A scripted model, one shape of day; the `edge` run once, the quoted cells twice and alike. A turn "answered on the typed message" is the seat's measure; the harness itself reports no failure in these turns. The count of such turns at 20,000 depends on how long the summaries are: 98 with the fixture's summarizer, 27 and 28 with the shortening script; a model's lies where its style puts it. The rule's table was run with the fixture's summarizer.
+A scripted model, one shape of day; every cell twice, the two runs alike but for one turn in two cells. A turn "answered on the typed message" is the seat's measure; the harness itself reports no failure in these turns. The count of such turns at 20,000 depends on how long the summaries are: 98 with the fixture's summarizer, 27 and 28 with the shortening script; a model's lies where its style puts it. The rule's table was run with the fixture's summarizer.
