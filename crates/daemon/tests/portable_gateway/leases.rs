@@ -11,7 +11,8 @@ use host_runtime::{RouteTarget, TargetKind};
 use portable_conformance::{Quotation, Speaker, extraction};
 use portable_contract::{Author, BindRequest, LeasedWork, Part};
 use portable_gateway::{
-    Gateway, GatewayConfig, Received, SeedMemory, SeedStanding, SeedStatement, seed_as,
+    Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, SeedMemory, SeedStanding,
+    SeedStatement, seed_as,
 };
 use serde_json::{Value, json};
 
@@ -601,6 +602,52 @@ async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
     assert_eq!(denied, "denied");
     assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
     assert_eq!(host.summaries("delta").await, [stated(KITE)]);
+}
+
+/// An operator archives the workspace while a lease stands. Each form of a `capture` is then `denied`, to the binding made
+/// ahead of the archive and to one made under it, and none moves the queue or the store: an `offer` queues no part, a `work`
+/// leases none and the `result` of the lease stores nothing. The tip is read through another workspace's route. Behind the
+/// restore the same `result` is `taken`, since such a `denied` left its lease standing, its statement is found once, and
+/// the binding made under the archive hands a part in: these are the control. Rejects a build whose capture goes by the
+/// memory switch as the route read it at its open, which queues, leases and stores under an archive.
+#[tokio::test]
+async fn a_capture_of_an_archived_workspace_is_denied_and_moves_nothing() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let host = Host::bind(&daemon, names).await;
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let leased = host.work().await;
+    let order = async |act| {
+        let order = MemoryOrder {
+            act,
+            workspace: "ws-alpha".to_owned(),
+            directory: None,
+            operator: "operator-1".to_owned(),
+        };
+        let (_, done) = order.send(&daemon.config()).await.expect("the order");
+        assert!(done, "{act:?}");
+    };
+    order(MemoryAct::Archive).await;
+    let under_the_archive = Host::bind(&daemon, names).await;
+    let moved = async || {
+        let read = daemon.read(Path::new(BETA_ROOT), Some(&["no-such-object"]));
+        (rows(&root), read.await["tip"].clone())
+    };
+    let lamp = offer_of(&[("a-lamp", "user", LAMP)]);
+    let result = result_of(&leased.work_id, &extraction_of(&leased, &[KITE]));
+    for (case, host) in [&host, &under_the_archive].into_iter().enumerate() {
+        for form in [&lamp, &work(), &result] {
+            let before = moved().await;
+            assert_eq!(host.word(form.clone()).await, "denied", "{case}, {form}");
+            assert_eq!(moved().await, before, "{case}, {form}");
+        }
+    }
+    order(MemoryAct::Restore).await;
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
+    assert_eq!(host.summaries("delta").await, [stated(KITE)]);
+    assert_eq!(under_the_archive.word(lamp).await, "accepted");
+    assert_eq!(queued(&root).last(), Some(&waits(LAMP)));
 }
 
 /// A part whose date is not later than the last change of the user's file is left out, though its `offer` is `accepted` and
