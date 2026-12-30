@@ -904,3 +904,92 @@ describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "terminal"))("the ques
         }
     }, 600_000);
 });
+
+// The other road into memory under the same rules: a sentence that the person types, read by automatic capture. No
+// rule of OpenCode's stands before it, since it is no tool call. A record; the README gives capture a switch of its own.
+describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "typed"))("a typed rule under a rule that denies the tool", () => {
+    const TYPED = "Always write the release notes in the present tense.";
+    for (const rule of [
+        { name: '"tools": {"eidnara_memory": false}', config: { tools: { eidnara_memory: false } } },
+        { name: '"permission": "deny"', config: { permission: "deny" } },
+    ]) {
+        it(`${rule.name}: what capture stores of a typed sentence`, async () => {
+            const { captureConfig } = await import("../../../packages/e2e-tests/src/statement-roads");
+            const { callerOf } = await import("../../../packages/e2e-tests/src/bedrock-peer/answers");
+            const { awaitStore, textOf } = await import("../../../packages/e2e-tests/src/pi-runner/rust-fixture");
+            const config = captureConfig("mock-anthropic/mock-sonnet");
+            const h = await RustTestHarness.createWithHost(
+                { modelContextLimit: 200_000, eidnaraConfig: config.plugin, openCodeConfigExtra: rule.config },
+                async (env) =>
+                    HermeticHostStack.start({
+                        dataDir: env.dataDir,
+                        fixtureBin: await buildDirectHostFixture(),
+                        startTimeoutMs: 120_000,
+                        daemonConfig: config.daemon,
+                    }),
+            );
+            try {
+                await awaitStore(h.host, h.env.workdir);
+                const sessionId = await h.createSession();
+                let offered = false;
+                h.resetMock();
+                h.mock.addMatcher((body) => {
+                    const messages = (body.messages ?? []) as { role?: string }[];
+                    const request = {
+                        system: textOf({ content: body.system }),
+                        messages: messages.map(textOf).join("\n"),
+                        lastUser: textOf(messages.filter(({ role }) => role === "user").at(-1)),
+                    };
+                    if (callerOf(request) !== "memory_capture") return null;
+                    const prompt = request.lastUser;
+                    const asked = JSON.parse(prompt.slice(prompt.indexOf("{"))) as {
+                        messages: { id: string; role: string; text: string }[];
+                    };
+                    const decisions = asked.messages.map(({ id, role, text }) => {
+                        const holds = text.includes(TYPED);
+                        if (holds) offered = true;
+                        return {
+                            message_id: id,
+                            memories: holds
+                                ? [{ category: "PROJECT_RULES", content: TYPED, quote: TYPED, speaker: role === "user" ? "user" : undefined }]
+                                : [],
+                        };
+                    });
+                    return { text: JSON.stringify({ version: 1, decisions }), usage: DEFAULT_SCRIPTED_TOOL_USAGE };
+                });
+                h.mock.setDefault({ text: "Noted.", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+                const before = count(h);
+                await h.sendPrompt(sessionId, TYPED, { timeoutMs: 120_000 });
+                const identity = { project_root: h.env.workdir, harness: "opencode", session: sessionId };
+                let status: Record<string, unknown> = {};
+                let turnAt = Date.now() + 30_000;
+                const deadline = Date.now() + 150_000;
+                while (Date.now() < deadline) {
+                    status = (await h.host.contextRequest(identity, {
+                        method: "memory.capture.status",
+                        session_id: sessionId,
+                    })) as Record<string, unknown>;
+                    if (offered && status.pending === 0) break;
+                    if (Date.now() > turnAt) {
+                        await h.sendPrompt(sessionId, "Please go on.", { timeoutMs: 120_000 });
+                        turnAt = Date.now() + 30_000;
+                    }
+                    await Bun.sleep(500);
+                }
+                const line = {
+                    typed: rule.name,
+                    sentence: TYPED,
+                    offeredToCapture: offered,
+                    status,
+                    asked: await pending(h),
+                    before,
+                    after: count(h),
+                };
+                appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
+                console.log(JSON.stringify(line));
+            } finally {
+                await h.dispose();
+            }
+        }, 600_000);
+    }
+});

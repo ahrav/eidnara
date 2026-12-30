@@ -175,5 +175,28 @@ for (const [build, file] of [
         out.push(`| ${build} | ${line.label} | ${asked || "none"} | ${cut(line.told, 60)} | ${memories(line.before)}→${memories(line.after)} |`);
     }
 }
+out.push("");
+out.push("### OpenCode 1.19.6: a sentence that the person types, read by automatic capture, under a rule that denies the tool (tip's daemon; one run)", "");
+out.push("| the person's lines | offered to capture | capture's status behind it | questions | memories |", "|---|---|---|---|---|");
+for (const line of read("opencode-typed-under-deny.jsonl")) {
+    out.push(
+        `| \`${line.typed}\` | ${line.offeredToCapture ? "yes" : "no"} | ${cut(JSON.stringify(line.status), 90)} | ${(line.asked ?? []).length} | ${memories(line.before)}→${memories(line.after)} |`,
+    );
+}
+out.push("");
+out.push("### OpenCode 1.19.6: the question as the terminal draws it (prototype, `opencode attach` at a pseudo terminal of 140 columns; one run each)", "");
+out.push("| the person's keys | the words on the screen | memories |", "|---|---|---|");
+const words = (text: string, last: number): string =>
+    String(text ?? "")
+        .split("\n")
+        .filter((line) => !/^[■⬝┃╹▀ ]*$/.test(line))
+        .slice(-last)
+        .join(" / ");
+const once = read("opencode-terminal-prototype.jsonl")[0] ?? {};
+const always = read("opencode-terminal-prototype-always.jsonl")[0] ?? {};
+out.push(`| none yet: the question stands | ${cut(words(once.atTheQuestion, 17), 400)} | ${memories(once.before)} |`);
+out.push(`| Enter (on "Allow once") | the call's line stays, the turn goes on | ${memories(once.before)}→${memories(once.after)} |`);
+out.push(`| Right, Enter (on "Allow always") | ${cut(words(always.atAlways, 6), 300)} | ${memories(always.before)} |`);
+out.push(`| Enter (on "Confirm") | the turn goes on | ${memories(always.before)}→${memories(always.after)} |`);
 writeFileSync(join(HERE, "result-table.md"), `${out.join("\n")}\n`);
 console.log(out.join("\n"));

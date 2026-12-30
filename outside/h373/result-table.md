@@ -111,3 +111,19 @@ A rule's calls, in order: create A, create A again (as a model repeats it), crea
 | tip | create A | none | {"action":"create","outcome":"applied","commitSeq":1,"knownA… | 0→1 |
 | prototype | OpenCode's own bash | bash echo one | one | 0→0 |
 | prototype | create A | eidnara_memory create | {"action":"create","outcome":"applied","commitSeq":1,"knownA… | 0→1 |
+
+### OpenCode 1.19.6: a sentence that the person types, read by automatic capture, under a rule that denies the tool (tip's daemon; one run)
+
+| the person's lines | offered to capture | capture's status behind it | questions | memories |
+|---|---|---|---|---|
+| `"tools": {"eidnara_memory": false}` | yes | {"completed":2,"failed":0,"pending":0,"prepared":0,"state":"available"} | 0 | 0→1 |
+| `"permission": "deny"` | yes | {"completed":2,"failed":0,"pending":0,"prepared":0,"state":"available"} | 0 | 0→1 |
+
+### OpenCode 1.19.6: the question as the terminal draws it (prototype, `opencode attach` at a pseudo terminal of 140 columns; one run each)
+
+| the person's keys | the words on the screen | memories |
+|---|---|---|
+| none yet: the question stands | Build / · / Mock Sonnet / △ / Permission required / ⚙ / Call tool eidnara_memory / Tool: eidnara_memory / Allow once / Allow always / Reject / ctrl+f / fullscreen / ⇆ / select / enter / confirm | 0 |
+| Enter (on "Allow once") | the call's line stays, the turn goes on | 0→1 |
+| Right, Enter (on "Allow always") | △ / Always allow / This will allow the following patterns until OpenCode is restarted / - create / Confirm / Cancel | 0 |
+| Enter (on "Confirm") | the turn goes on | 0→1 |
