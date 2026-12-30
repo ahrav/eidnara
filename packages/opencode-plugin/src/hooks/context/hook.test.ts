@@ -9827,15 +9827,17 @@ describe("eidnara hook", () => {
         symlinkSync(tree.below, link);
         const belowLinked = tree.belowLinked;
         try {
-            for (const [directory, root] of [
+            for (const [directory, root, home] of [
                 [tree.below, tree.first],
                 [link, tree.first],
                 [belowLinked, tree.linked],
                 [tree.first, tree.first],
                 [tree.linked, tree.linked],
                 [tree.plain, tree.plain],
+                [tree.below, tree.below, tree.first],
             ] as const) {
-                const sessionID = `ses-root-of-${basename(directory)}`;
+                if (home) __setProjectIdentityTestHooks({ homeDirectory: () => home });
+                const sessionID = `ses-root-of-${basename(directory)}${home ? "-at-home" : ""}`;
                 const fake = createFakeModuleClient(({ method, body }) =>
                     method === "transform"
                         ? recipeResponse(body, [], { decision: "PASSTHROUGH" })
@@ -9867,7 +9869,8 @@ describe("eidnara hook", () => {
                     sessionID,
                     args: { todos: [{ status: "pending", priority: "high", content: "Go on" }] },
                 });
-                await hook.rustToolBackends?.note?.({ sessionId: sessionID, action: "read" });
+                if (!home)
+                    await hook.rustToolBackends?.note?.({ sessionId: sessionID, action: "read" });
                 await answerOf(
                     hook["command.execute.before"](
                         { command: "eidnara-status", sessionID, arguments: "" },
@@ -9890,7 +9893,7 @@ describe("eidnara hook", () => {
                     "transform",
                     "memory.capture",
                     "todo_state.set",
-                    "eidnara_note",
+                    ...(home ? [] : ["eidnara_note"]),
                     "session.status",
                     "memory.capture.next",
                 ])
@@ -9910,13 +9913,14 @@ describe("eidnara hook", () => {
                 const info = hostSession(sessionID, directory);
                 await hook.event({ event: { type: "session.deleted", properties: { info } } });
                 await Bun.sleep(0);
-                const at = new Set([realpathSync(directory), root]);
+                const at = new Set([realpathSync(directory), root, ...(home ? [home] : [])]);
                 expect(fake.deleteSession.mock.calls).toEqual(
                     [...at].map((dir) => [sessionID, dir]),
                 );
                 expect(fake.calls).toHaveLength(calls);
             }
         } finally {
+            __setProjectIdentityTestHooks({});
             tree.remove();
         }
     });

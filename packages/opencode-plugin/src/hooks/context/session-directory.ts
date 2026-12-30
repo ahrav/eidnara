@@ -1,4 +1,4 @@
-import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
@@ -28,6 +28,8 @@ export interface SessionDirectoryDeps {
     sessionDirectoryBySession?: Map<string, string>;
     /** Caches the root of that directory, which every daemon call of the session names; see `knownSessionRoot`. */
     projectRootBySession?: Map<string, string>;
+    /** Whether a home directory that is a checkout is a project. Where it is none, a folder there goes by itself. */
+    withHome?: boolean;
     /** The directory that a record of OpenCode's named; see `recordSession`. */
     namedDirectoryBySession?: Map<string, string>;
     /** The maximum attempt count denotes a completed read; failures carry the earliest retry time. */
@@ -167,6 +169,7 @@ function pin(deps: SessionDirectoryDeps, sessionId: string, directory: string): 
     const installed = cache.get(sessionId);
     if (installed !== undefined) return installed;
     cache.set(sessionId, directory);
-    deps.projectRootBySession?.set(sessionId, resolveProjectRootDirectory(directory));
+    const top = resolveProjectRootDirectory(directory);
+    deps.projectRootBySession?.set(sessionId, goesByHome(top) && !deps.withHome ? directory : top);
     return directory;
 }

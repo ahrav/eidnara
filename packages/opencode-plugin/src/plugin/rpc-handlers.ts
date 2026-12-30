@@ -954,6 +954,7 @@ export function registerRpcHandlers(
         client: args.client ?? undefined,
         sessionDirectoryBySession: liveSessionState.sessionDirectoryBySession,
         projectRootBySession: liveSessionState.projectRootBySession,
+        withHome: config.allow_home_project,
         namedDirectoryBySession: liveSessionState.namedDirectoryBySession,
         sessionMetadataReadStateBySession: liveSessionState.sessionMetadataReadStateBySession,
         subagentSessions: liveSessionState.subagentSessions,

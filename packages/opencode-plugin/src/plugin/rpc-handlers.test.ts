@@ -8,7 +8,10 @@ import { inspectPluginConfig } from "../config";
 import type { ConfigAdmission } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
-import { resolveProjectRootDirectory } from "../features/context/project-identity";
+import {
+    __setProjectIdentityTestHooks,
+    resolveProjectRootDirectory,
+} from "../features/context/project-identity";
 import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
@@ -1887,7 +1890,24 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const begun = await poll("ses-root-moved");
             expect(begun.memoryCount).toBe(1);
             isEndOf(begun.memoryRoot, tree.below);
+            // A home directory that is a checkout is a project only where the settings allow it. Otherwise a folder there
+            // goes by itself.
+            rmSync(join(tree.below, ".git"), { recursive: true });
+            atRead = () => {};
+            __setProjectIdentityTestHooks({ homeDirectory: () => tree.first });
+            for (const [allow_home_project, count] of [
+                [false, 1],
+                [true, 2],
+            ] as const) {
+                const config = { ...CONFIG, allow_home_project };
+                const at = [undefined, undefined, tree.below] as const;
+                const home = register(config, DAEMON_STATUS, createLiveSessionState(), ...at);
+                const sessionId = `ses-home-${allow_home_project}`;
+                const shown = await home.handlers.get("sidebar-snapshot")?.({ sessionId });
+                expect((shown as unknown as SidebarSnapshot).memoryCount).toBe(count);
+            }
         } finally {
+            __setProjectIdentityTestHooks({});
             call.mockRestore();
             tree.remove();
         }

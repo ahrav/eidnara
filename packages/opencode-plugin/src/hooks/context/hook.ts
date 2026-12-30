@@ -355,6 +355,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         directory: deps.directory,
         sessionDirectoryBySession,
         projectRootBySession,
+        withHome: deps.config.allow_home_project,
         namedDirectoryBySession,
         sessionMetadataReadStateBySession,
         subagentSessions,
@@ -1562,7 +1563,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (root === undefined) return void folderNoticed.delete(sessionId);
         const message = sharedFolderNotice(sessionDirectoryBySession.get(sessionId) ?? root, root);
         if (message === undefined || subagentSessions.has(sessionId)) return;
-        if (goesByHome(root) && !deps.config.allow_home_project) return;
         const toast = { title: "Eidnara memory", message, variant: "info" } as const;
         const show = () =>
             (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
