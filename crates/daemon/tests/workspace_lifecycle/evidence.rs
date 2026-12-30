@@ -16,6 +16,7 @@ use daemon::harness_sources::{
 use daemon::kernel_route_fixtures::{
     ensure_domain, ensure_route_scope, ingest_request, intent, memory_decision_spec, sha256_hex,
 };
+use daemon::memory_reviewer::lifecycle::sweep_and_sample;
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
@@ -336,7 +337,8 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
 /// that leaves the descriptor of a cited capture, and one that leaves the evidence of an uncited capture.
 ///
 /// The object outlives the delete here: the source hold of the family that was selected at the delete pins it, and the
-/// rebuild that releases the hold asks for no object. So the collector's own run takes it, past the capture's deadline.
+/// rebuild that releases the hold asks for no object. Behind that a maintenance pass of the daemon takes it, or else the
+/// collector's own run, past the capture's deadline.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
     let ended = prose("deleted", 12);
@@ -352,7 +354,10 @@ async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
     let home = scene.daemon.shutdown_keeping_data().await;
     let past_deadlines = scene.observed_at + PAST_DEADLINES_MS;
     let collected = opened(home.path()).run_staging_maintenance(past_deadlines);
-    assert_eq!(collected.unwrap().artifact_gc.reclaimed_objects, 1);
+    collected.unwrap();
+    let digest = &evidence.digest;
+    let object = home.path().join(OBJECTS).join(&digest[..2]);
+    assert!(!object.join(&digest[2..]).exists());
     let copy = copied(home.path());
     assert_family_without(copy.path(), &ended);
     assert_family_without(copy.path(), &prose(KEPT, 12));
@@ -388,6 +393,61 @@ async fn a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection
     rebuild(&scene.daemon).await;
     assert_eq!(reclaimed(), Ok(true));
     assert!(!published(&scene.daemon, &ended));
+}
+
+/// One pass of the maintenance loop. The daemon's own loop can make another at any time, so a test asserts that a file
+/// stands only where something keeps it.
+fn maintain(daemon: &KernelDaemon) {
+    let (memory, kernel) = (daemon.memory_store().unwrap(), daemon.store());
+    let pass = sweep_and_sample(&memory, Some(&kernel), now_ms(), None, &|| false);
+    assert!(pass.unwrap().healthy);
+}
+
+/// A session deleted right behind its capture, ahead of the claim consumer's step: the file stands behind the delete
+/// and a pass, and goes with the first pass behind the consumer's step. It rejects a pass that takes a file ahead of a
+/// registered consumer, and a delete whose one hand-over is the last.
+#[tokio::test]
+async fn a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file() {
+    let options = StartOptions {
+        harness: "opencode".to_owned(),
+        ..StartOptions::default()
+    };
+    let daemon = KernelDaemon::start_with(options).await;
+    let store = daemon.store();
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    let text = prose("deleted", 12);
+    let evidence = capture(&store, daemon.project(), "msg-ended", &text, now_ms());
+    delete_session(&daemon).await;
+    let read = store.read_artifact(&evidence).map_err(|error| error.kind());
+    assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
+    maintain(&daemon);
+    assert!(published(&daemon, &text));
+
+    materialize(&store);
+    maintain(&daemon);
+    assert!(!object(&daemon, &text).exists());
+}
+
+/// Beside a current projection the file of a deleted session's capture stands behind the delete and a pass, and it is
+/// gone behind a rebuild and one more, inside the capture's 30 days. It rejects a pass that passes over a hold, and one
+/// that asks for a file once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_pass_behind_a_rebuild_takes_a_deleted_sessions_file() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at)
+    });
+    let (scene, _) = scene.await;
+    delete_session(&scene.daemon).await;
+    materialize(&scene.daemon.store());
+    maintain(&scene.daemon);
+    assert!(published(&scene.daemon, &ended));
+
+    rebuild(&scene.daemon).await;
+    maintain(&scene.daemon);
+    assert!(!object(&scene.daemon, &ended).exists());
+    let kept = scene.daemon.store().read_artifact(&scene.kept);
+    assert_eq!(kept.unwrap(), prose(KEPT, 12).as_bytes());
 }
 
 async fn delete_session(daemon: &KernelDaemon) {
