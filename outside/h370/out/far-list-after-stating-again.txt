@@ -1,0 +1,19 @@
+[notify] ## Eidnara Memory
+
+6 memories of /data/tsw/tmp/h370.YO45xI/w2/alpha, page 1 of 2.
+
+- mem_5cde0837dacf9743824e80c6fac9ea54
+  block: User stated: We always deploy from the release branch zq1a05.
+- mem_f1dfc9bf1ebc8ba9e15e22a9fcd58103
+  block: User stated: We always tag a release on a friday zq1a04.
+- mem_0ee24ce4b3afbb27f6da281e8b949ee3
+  block: User stated: We always run the linter before a commit zq1a01.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

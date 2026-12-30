@@ -1,0 +1,170 @@
+W00 [a] the world's last piece: one memory of alpha whose text is erased (the passphrase)
+    $ host workspace erase-record --workspace alpha --key mem_47c3639f5a4c33302f376cd2ed8e039d --operator op-h370
+    out: {"joined":[],"state":"done"}
+    err: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+    exit 0; show moved: a:alpha=15/2o->14/2o; neighbours a: rows equal; b: rows equal;
+H01 [a] look at the workspace before the hand-over, as the README advises
+    $ host workspace show --workspace alpha
+    out: {"memories":14,"kept_for_one_person":2,"state":"open"}
+    err: read; nothing was written
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+H02 [a] the section's command as it stands in its first sentence, before the archive
+    $ host workspace export --workspace alpha --operator op-h370 --to $C/alpha.mem
+    out: (nothing)
+    err: archive the workspace first; nothing was written
+    exit 1; show moved: nothing; neighbours a: rows equal; b: rows equal;
+H03 [a] archive the workspace, as the section's first sentence says
+    $ host workspace archive --workspace alpha --operator op-h370
+    out: {"state":"archived","at":"2026-12-30T20:21:46Z"}
+    err: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+    exit 0; show moved: a:alpha=14/2o->14/2a; neighbours a: rows equal; b: rows equal;
+H04 [a] write the archived workspace to a file
+    $ host workspace export --workspace alpha --operator op-h370 --to $C/alpha.mem
+    out: {"records":15,"revisions":18,"retired":1,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+    err: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+H05 [a] a second file for the project that a harness works in: archive it by its directory, as the section says
+    $ host workspace archive --workspace alpha --directory $P/alpha --operator op-h370
+    out: {"state":"archived","at":"2026-12-30T20:24:27Z"}
+    err: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+    exit 0; show moved: a:P/alpha=7/1o->7/1a; neighbours a: DIFFER ( N-p/alpha 70->74 DIFFER ); b: rows equal;
+H06 [a] write the archived project to a file by its directory
+    $ host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to $C/p-alpha.mem
+    out: {"records":7,"revisions":7,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+    err: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+H07 [a] the same export once more, to the same place (the first file is still there)
+    $ host workspace export --workspace alpha --operator op-h370 --to $C/alpha.mem
+    out: (nothing)
+    err: the file exists; nothing was written
+    exit 1; show moved: nothing; neighbours a: rows equal; b: rows equal;
+H08 [a] the export with a place given by its name alone, from the folder to carry
+    $ host workspace export --workspace alpha --operator op-h370 --to alpha-again.mem
+    out: {"records":15,"revisions":18,"retired":1,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+    err: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+H09 [a] (the seat's own look, no step of the section) end the archive for a moment to record what a host of alpha is served on root a
+    $ host workspace restore --workspace alpha --operator op-h370
+    out: {"state":"open"}
+    err: the workspace is open again; the memory that it holds is served as before the archive
+    exit 0; show moved: a:alpha=14/2a->14/2o; neighbours a: rows equal; b: rows equal;
+H10 [a] (the seat's own look) archive it again, as it stood behind H03
+    $ host workspace archive --workspace alpha --operator op-h370
+    out: {"state":"archived","at":"2026-12-30T20:26:17Z"}
+    err: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+    exit 0; show moved: a:alpha=14/2o->14/2a; neighbours a: rows equal; b: rows equal;
+F01 [b] on the root that receives: read the file in, with the words that the export's own line suggests
+    $ host workspace import --workspace alpha --operator op-h370 --from $F/alpha.mem
+    out: (nothing)
+    err: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --works [...]        (the options in this order) |   gateway --seed <statement-json> [--seed <rest of it>]... |       (the parts joined as given, with nothing between them) |   --version |   --help | -h (also behind gateway)
+    exit 2; show moved: nothing; neighbours a: rows equal; b: rows equal;
+F02 [b] look whether the id is free on the root that receives
+    $ host workspace show --workspace alpha; host workspace show --workspace alpha-from-a
+    out: {"memories":4,"kept_for_one_person":0,"state":"open"} | {"memories":0,"kept_for_one_person":0,"state":"open"}
+    err: read; nothing was written | read; nothing was written
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+F03 [b] the README's put-back from one's own records, with the file as the records: each live text in a seeding put under a new name, to an id that held nothing; the file names no person, so no author and no own
+    $ export -f host; $S/rig/putback.sh $F/alpha.mem alpha-from-a - texts
+    out:   rc=0 {"object_id":"mem_0fbad680168e77c5e20a851d407b5c23","revision":1} |   rc=0 {"object_id":"mem_33b52453c9b7e50b757e17ff65d83307","revision":1} |   rc=0 {"object_id":"mem_5455396da7a0875b155e57ebb23af7df"," [...] ct_id":"mem_872130a78dc6014371b211e57f4f30c8","revision":1} |   rc=0 {"object_id":"mem_42b4f67df57360f3be75ab75c762aab3","revision":1} | lines of the file read: 18; statements sent: 14; answered with exit 0: 14
+    err: (nothing)
+    exit 0; show moved: b:alpha-from-a=0/0o->14/0o; neighbours a: rows equal; b: rows equal;
+F04 [b] the same put-back to a second id, this time with the author and the own that the file gives: its two terms, copied
+    $ export -f host; $S/rig/putback.sh $F/alpha.mem alpha-from-a-2 - terms
+    out:   rc=0 {"object_id":"mem_e3aeba18aafee144a28b23b804a1da9f","revision":1} |   rc=0 {"object_id":"mem_8ba6ccf3b4e9db460361e058618ac3bb","revision":1} |   rc=0 {"object_id":"mem_b5d5ff72ffacdc839c82dc8d69de6616"," [...] ct_id":"mem_84d1d1da43d7c1a834e3fa801be97387","revision":1} |   rc=0 {"object_id":"mem_e334e4055ce076f786183f1e3e79fa13","revision":1} | lines of the file read: 18; statements sent: 14; answered with exit 0: 14
+    err: (nothing)
+    exit 0; show moved: b:alpha-from-a-2=0/0o->14/2o; neighbours a: rows equal; b: rows equal;
+F05 [b] the fullest put-back that the documents allow, to a third id: the two names asked of the people themselves, every revision in its order (a put, a correct for each later text, a retire for the retired one)
+    $ export -f host; NAMES='principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5=alice principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b=bob' $S/rig/putback.sh $F/alpha.mem alpha-from-a-3 - names
+    out:   rc=0 {"object_id":"mem_bc9a27c463d01523d1eb374e7a7f2819","revision":1} |   rc=0 {"object_id":"mem_5f2681bb045c6ff8f40bb795a13167e5","revision":1} |   rc=0 {"object_id":"mem_3d3807e5fd5c9ee9b4280ba2268dfd0f"," [...] ct_id":"mem_76a57ce56ee69915535863eb7a284921","revision":1} |   rc=0 {"object_id":"mem_217e31fe59d08b1ac1f44fecac62e9cd","revision":1} | lines of the file read: 18; statements sent: 19; answered with exit 0: 19
+    err: (nothing)
+    exit 0; show moved: b:alpha-from-a-3=0/0o->14/2o; neighbours a: rows equal; b: rows equal;
+E01 [a] the hand-over's last step on the root that gave: the workspace's memory is to be gone there (the section names no such step; the section above it has the command)
+    $ host workspace delete-memory --workspace alpha --operator op-h370
+    out: {"joined":[],"state":"done"}
+    err: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+    exit 0; show moved: a:alpha=14/2a->0/0a; neighbours a: rows equal; b: rows equal;
+E02 [a] look
+    $ host workspace show --workspace alpha
+    out: {"memories":0,"kept_for_one_person":0,"state":"archived","operator":"op-h370","at":"2026-12-30T20:26:17Z"}
+    err: read; nothing was written
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+E03 [a] a first memory under the id on the root that gave, weeks later (a new team takes the name)
+    $ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"second-life-1","memory":{"category":"FACT","summary":"zqAa90 the new crew of alpha starts on monday","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+    out: (nothing)
+    err: seeding rejected (invalid: admission_policy); nothing was written
+    exit 1; show moved: nothing; neighbours a: rows equal; b: rows equal;
+E04 [a] free the id on the root that gave
+    $ host workspace restore --workspace alpha --operator op-h370
+    out: {"state":"open"}
+    err: the workspace is open again; the memory that it holds is served as before the archive
+    exit 0; show moved: a:alpha=0/0a->0/0o; neighbours a: rows equal; b: rows equal;
+E05 [a] the same first memory once more
+    $ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"second-life-1","memory":{"category":"FACT","summary":"zqAa90 the new crew of alpha starts on monday","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+    out: {"object_id":"mem_987d5b4bc3e96e7d3e6268b59eea3f7e","revision":1}
+    err: (nothing)
+    exit 0; show moved: a:alpha=0/0o->1/0o; neighbours a: rows equal; b: rows equal;
+X01 [c] a third data root, one workspace of 8,193 small memories (one more than a page of a read): look, archive, write to a file
+    $ host workspace show --workspace big; host workspace archive --workspace big --operator op-h370; time host workspace export --workspace big --operator op-h370 --to $C/big.mem
+    out: {"memories":8193,"kept_for_one_person":0,"state":"open"} | {"state":"archived","at":"2026-12-30T20:29:04Z"}
+    err: read; nothing was written | the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it | the workspace holds more than one export can carry (8192 revisions at most); nothing was written | real	0m0.139s | user	0m0.000s | sys	0m0.007s
+    exit 1; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X02 [c] bring it under the bound the only way that the documents leave: erase one memory (retiring it would not do, since a retired one is carried), then write the file
+    $ host workspace erase-record --workspace big --key mem_a1b8e3aafcf292710ee9659f85bfaff6 --operator op-h370; time host workspace export --workspace big --operator op-h370 --to $C/big.mem
+    out: {"joined":[],"state":"done"} | {"records":8192,"revisions":8192,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+    err: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed | the file holds this workspace's memories and nothing of another; keep it as you keep the data root | real	0m0.217s | user	0m0.023s | sys	0m0.000s
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X03 [a] the export with the id mistyped (alhpa)
+    $ host workspace export --workspace alhpa --operator op-h370 --to $C/alhpa.mem
+    out: (nothing)
+    err: archive the workspace first; nothing was written
+    exit 1; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X04 [a] do what the line says: archive it first
+    $ host workspace archive --workspace alhpa --operator op-h370
+    out: {"state":"archived","at":"2026-12-30T20:29:37Z"}
+    err: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X05 [a] and write the file
+    $ host workspace export --workspace alhpa --operator op-h370 --to $C/alhpa.mem
+    out: {"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+    err: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X06 [a] the neighbour beta named beside the directory of the archived project alpha
+    $ host workspace export --workspace beta --directory $P/alpha --operator op-h370 --to $C/beta.mem
+    out: {"records":7,"revisions":7,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+    err: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X07 [a] the project by a folder below its root
+    $ host workspace export --workspace alpha --directory $P/alpha/sub --operator op-h370 --to $C/sub.mem
+    out: (nothing)
+    err: export refused: $S/p/alpha/sub is inside $S/p/alpha, and the export would write all memory of $S/p/alpha to a file; give that folder if you mean it; nothing was written
+    exit 1; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X08 [a] the file to standard output, to pipe it on
+    $ host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to /dev/stdout | head -c 300
+    out: (nothing)
+    err: export refused with file_not_written; nothing was written
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X09 [a] the file into the folder to carry, named by the folder alone
+    $ host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to $C
+    out: (nothing)
+    err: the file exists; nothing was written
+    exit 1; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X10 [a] the export without the operator (it changes nothing in the store)
+    $ host workspace export --workspace alpha --directory $P/alpha --to $C/p-alpha-2.mem
+    out: (nothing)
+    err: eidnara-host: workspace export requires --operator | usage: eidnara-host <command> |   serve |       (the daemon's own process: start runs it with its envelope on standard input; by hand, run start) |   start [ [...]        (the options in this order) |   gateway --seed <statement-json> [--seed <rest of it>]... |       (the parts joined as given, with nothing between them) |   --version |   --help | -h (also behind gateway)
+    exit 2; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X11 [a] a project whose folder is gone from this machine (the reason for the hand-over): archive it by its directory and write the file
+    $ host workspace show --workspace gamma --directory $P/gamma; host workspace archive --workspace gamma --directory $P/gamma --operator op-h370; host workspace export --workspace gamma --directory $P/gamma --operator op-h370 --to $C/p-gamma.mem
+    out: (nothing)
+    err: show refused with directory_unresolved; nothing was written | archive refused with directory_unresolved; nothing was written | export refused with directory_unresolved; nothing was written
+    exit 1; show moved: nothing; neighbours a: rows equal; b: rows equal;
+X12 [a] make an empty folder at the old path and try again (no document says so)
+    $ mkdir $P/gamma; host workspace show --workspace gamma --directory $P/gamma; host workspace archive --workspace gamma --directory $P/gamma --operator op-h370; host workspace export --workspace gamma --directory $P/gamma --operator op-h370 --to $C/p-gamma.mem
+    out: {"memories":2,"kept_for_one_person":0,"state":"open","root":"$S/p/gamma"} | {"state":"archived","at":"2026-12-30T20:37:28Z"} | {"records":2,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+    err: read; nothing was written | the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it | the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+    exit 0; show moved: nothing; neighbours a: rows equal; b: rows equal;
+K01 [a] the neighbour beta works (200 memories written, one after the other) while the archived project alpha is written to a file 60 times
+    $ $S/rig/busy.sh 200 & for i in $(seq 1 60); do host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to $C/k/p-alpha-$i.mem 2>/dev/null | cut -c1-40; done | sort | uniq -c; wait
+    out:      60 {"records":7,"revisions":7,"retired":0," | beta's puts answered with exit 0: 200 of 200
+    err: (nothing)
+    exit 0; show moved: a:beta=7/1o->207/1o; neighbours a: DIFFER ( N-beta 70->2101 DIFFER ); b: rows equal;

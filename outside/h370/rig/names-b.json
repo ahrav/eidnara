@@ -1,0 +1,6 @@
+{
+  "B-alpha": { "hex": ["31fe2b98c4f2685f91d55c8a43e05b2081d384e509005b8dbc3d75aad72033bf"], "mark": "zqBa\\d" },
+  "B-gamma": { "hex": ["5aa027e9f3bf27534123bb5710729432ff7846531aa5d1f13967ca9eeced3668"], "mark": "zqBg\\d" },
+  "B-q/alpha": { "hex": ["aeb904e0b5370cf0714299a5085fe1761f2605f1bd5ab2b78ca17b5559cf3c54"], "mark": "zqBqa\\d" },
+  "arrived": { "hex": ["0000000000000000000000000000000000000000000000000000000000000000"], "mark": "zqAa[01]\\d|zqAalpha00|zqSHARED15" }
+}

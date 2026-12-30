@@ -1,0 +1,563 @@
+## W00 (shell of root a) [20:21:21]
+means: the world's last piece: one memory of alpha whose text is erased (the passphrase)
+$ host workspace erase-record --workspace alpha --key mem_47c3639f5a4c33302f376cd2ed8e039d --operator op-h370
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+exit: 0
+show before: a:alpha=15/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: a:alpha=15/2o->14/2o
+rows of root a: rows 761->777 gone=8 came=24|gone: T-alpha:kernel.decisions=1 T-alpha:kernel.object_registry=1 T-alpha:kernel.observations=1 none:kernel.alignment_projection_state=1 none:kernel.evidence_meta=1 none:kernel.object_registry=2 none:kernel.outbox_consumers=1|came: T-alpha:kernel.change_event=2 T-alpha:kernel.commit_log=2 T-alpha:kernel.decisions=1 T-alpha:kernel.object_registry=1 T-alpha:kernel.observations=1 T-alpha:kernel.operation_receipts=2 T-alpha:kernel.outbox=2 none:kernel.alignment_projection_state=1 none:kernel.change_event=2 none:kernel.commit_log=2 none:kernel.evidence_meta=1 none:kernel.object_registry=2 none:kernel.operation_receipts=2 none:kernel.outbox=2 none:kernel.outbox_consumers=1|by workspace: T-alpha 194->202 DIFFER; N-beta 70->70 equal; N-p/alpha 70->70 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H01 (shell of root a) [20:21:45]
+means: look at the workspace before the hand-over, as the README advises
+$ host workspace show --workspace alpha
+stdout: {"memories":14,"kept_for_one_person":2,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+show before: a:alpha=14/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 775->775 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 200->200 equal; N-beta 70->70 equal; N-p/alpha 70->70 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H02 (shell of root a) [20:21:46]
+means: the section's command as it stands in its first sentence, before the archive
+$ host workspace export --workspace alpha --operator op-h370 --to $C/alpha.mem
+stdout: 
+stderr: eidnara-host workspace: archive the workspace first; nothing was written
+exit: 1
+show before: a:alpha=14/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 775->775 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 200->200 equal; N-beta 70->70 equal; N-p/alpha 70->70 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H03 (shell of root a) [20:21:47]
+means: archive the workspace, as the section's first sentence says
+$ host workspace archive --workspace alpha --operator op-h370
+stdout: {"state":"archived","at":"2026-12-30T20:21:46Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+show before: a:alpha=14/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: a:alpha=14/2o->14/2a
+rows of root a: rows 775->779 gone=0 came=4|gone: -|came: T-alpha:kernel.commit_log=2 T-alpha:kernel.operation_receipts=2|by workspace: T-alpha 200->204 DIFFER; N-beta 70->70 equal; N-p/alpha 70->70 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H04 (shell of root a) [20:21:47]
+means: write the archived workspace to a file
+$ host workspace export --workspace alpha --operator op-h370 --to $C/alpha.mem
+stdout: {"records":15,"revisions":18,"retired":1,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 779->779 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 204->204 equal; N-beta 70->70 equal; N-p/alpha 70->70 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H05 (shell of root a) [20:24:28]
+means: a second file for the project that a harness works in: archive it by its directory, as the section says
+$ host workspace archive --workspace alpha --directory $P/alpha --operator op-h370
+stdout: {"state":"archived","at":"2026-12-30T20:24:27Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1o a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: a:P/alpha=7/1o->7/1a
+rows of root a: rows 1122->1126 gone=0 came=4|gone: -|came: N-p/alpha:kernel.commit_log=2 N-p/alpha:kernel.operation_receipts=2|by workspace: T-alpha 204->204 equal; N-beta 70->70 equal; N-p/alpha 70->74 DIFFER; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H06 (shell of root a) [20:24:29]
+means: write the archived project to a file by its directory
+$ host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to $C/p-alpha.mem
+stdout: {"records":7,"revisions":7,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1126->1126 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 204->204 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H07 (shell of root a) [20:24:30]
+means: the same export once more, to the same place (the first file is still there)
+$ host workspace export --workspace alpha --operator op-h370 --to $C/alpha.mem
+stdout: 
+stderr: eidnara-host workspace: the file exists; nothing was written
+exit: 1
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1126->1126 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 204->204 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H08 (shell of root a) [20:24:31]
+means: the export with a place given by its name alone, from the folder to carry
+$ host workspace export --workspace alpha --operator op-h370 --to alpha-again.mem
+stdout: {"records":15,"revisions":18,"retired":1,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1126->1126 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 204->204 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H09 (shell of root a) [20:26:16]
+means: (the seat's own look, no step of the section) end the archive for a moment to record what a host of alpha is served on root a
+$ host workspace restore --workspace alpha --operator op-h370
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: a:alpha=14/2a->14/2o
+rows of root a: rows 1126->1130 gone=0 came=4|gone: -|came: T-alpha:kernel.commit_log=2 T-alpha:kernel.operation_receipts=2|by workspace: T-alpha 204->208 DIFFER; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## H10 (shell of root a) [20:26:17]
+means: (the seat's own look) archive it again, as it stood behind H03
+$ host workspace archive --workspace alpha --operator op-h370
+stdout: {"state":"archived","at":"2026-12-30T20:26:17Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+show before: a:alpha=14/2o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: a:alpha=14/2o->14/2a
+rows of root a: rows 1130->1132 gone=0 came=2|gone: -|came: T-alpha:kernel.commit_log=1 T-alpha:kernel.operation_receipts=1|by workspace: T-alpha 208->210 DIFFER; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## F01 (shell of root b) [20:26:47]
+means: on the root that receives: read the file in, with the words that the export's own line suggests
+$ host workspace import --workspace alpha --operator op-h370 --from $F/alpha.mem
+stdout: 
+stderr: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit: 2
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1132->1132 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 210->210 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## F02 (shell of root b) [20:26:58]
+means: look whether the id is free on the root that receives
+$ host workspace show --workspace alpha; host workspace show --workspace alpha-from-a
+stdout: {"memories":4,"kept_for_one_person":0,"state":"open"}
+{"memories":0,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: read; nothing was written
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1132->1132 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 210->210 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->182 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->0 equal|
+
+## F03 (shell of root b) [20:27:00]
+means: the README's put-back from one's own records, with the file as the records: each live text in a seeding put under a new name, to an id that held nothing; the file names no person, so no author and no own
+$ export -f host; $S/rig/putback.sh $F/alpha.mem alpha-from-a - texts
+stdout:   rc=0 {"object_id":"mem_0fbad680168e77c5e20a851d407b5c23","revision":1}
+  rc=0 {"object_id":"mem_33b52453c9b7e50b757e17ff65d83307","revision":1}
+  rc=0 {"object_id":"mem_5455396da7a0875b155e57ebb23af7df","revision":1}
+  rc=0 {"object_id":"mem_b68c468c28ee416529437638b0c99cd1","revision":1}
+  rc=0 {"object_id":"mem_1e84cb14454696be746786580d2a1209","revision":1}
+  rc=0 {"object_id":"mem_f43dea2dfdb22f6e62d1b896cdc525c7","revision":1}
+  rc=0 {"object_id":"mem_0a622c0d1859aa6223066b8ebc2952e3","revision":1}
+  rc=0 {"object_id":"mem_acff12b4b1b219391a53b743f505ffa0","revision":1}
+  rc=0 {"object_id":"mem_c86cb8e50809406fc7b95461a038d712","revision":1}
+  rc=0 {"object_id":"mem_32c5ed4590e0417bb8c0042fe04d2c5c","revision":1}
+  rc=0 {"object_id":"mem_c5b2d80b15368573989a803d5960a842","revision":1}
+  rc=0 {"object_id":"mem_5ad1d8b5d9c7da94240f6ca01776f769","revision":1}
+  rc=0 {"object_id":"mem_872130a78dc6014371b211e57f4f30c8","revision":1}
+  rc=0 {"object_id":"mem_42b4f67df57360f3be75ab75c762aab3","revision":1}
+lines of the file read: 18; statements sent: 14; answered with exit 0: 14
+stderr: 
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:P/alpha=0/0o 
+show moved: b:alpha-from-a=0/0o->14/0o
+rows of root a: rows 1132->1132 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 210->210 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 182->313 gone=1 came=132|gone: none:kernel.alignment_projection_state=1|came: arrived:kernel.decisions=14 none:kernel.admission_decisions=14 none:kernel.alignment_projection_state=1 none:kernel.change_event=29 none:kernel.commit_log=14 none:kernel.object_registry=15 none:kernel.operation_receipts=14 none:kernel.outbox=29 none:kernel.scope_term=1 none:kernel.scopes=1|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 0->14 DIFFER|
+
+## F04 (shell of root b) [20:27:21]
+means: the same put-back to a second id, this time with the author and the own that the file gives: its two terms, copied
+$ export -f host; $S/rig/putback.sh $F/alpha.mem alpha-from-a-2 - terms
+stdout:   rc=0 {"object_id":"mem_e3aeba18aafee144a28b23b804a1da9f","revision":1}
+  rc=0 {"object_id":"mem_8ba6ccf3b4e9db460361e058618ac3bb","revision":1}
+  rc=0 {"object_id":"mem_b5d5ff72ffacdc839c82dc8d69de6616","revision":1}
+  rc=0 {"object_id":"mem_9041663a0617151c7c58cfccae78290c","revision":1}
+  rc=0 {"object_id":"mem_87ab8c9c1ecd41ad2ff90bf473eb83be","revision":1}
+  rc=0 {"object_id":"mem_97a69da74d40f31fd74d9a66058f6718","revision":1}
+  rc=0 {"object_id":"mem_f39ea79c7870f9e5509bbbcd0be16475","revision":1}
+  rc=0 {"object_id":"mem_038ac622d222e519272303c480a17eb1","revision":1}
+  rc=0 {"object_id":"mem_f5d5f77d620b53c2b3837e13e025548c","revision":1}
+  rc=0 {"object_id":"mem_4caeec1752b6a1145ac5a646d648e79f","revision":1}
+  rc=0 {"object_id":"mem_04e0d017934d1f7e9b801ac2508b76c0","revision":1}
+  rc=0 {"object_id":"mem_e5797d53373ef99baeb63cb2886fd144","revision":1}
+  rc=0 {"object_id":"mem_84d1d1da43d7c1a834e3fa801be97387","revision":1}
+  rc=0 {"object_id":"mem_e334e4055ce076f786183f1e3e79fa13","revision":1}
+lines of the file read: 18; statements sent: 14; answered with exit 0: 14
+stderr: 
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=0/0o b:alpha-from-a-3=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=0/0o b:P/alpha=0/0o 
+show moved: b:alpha-from-a-2=0/0o->14/2o
+rows of root a: rows 1132->1132 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 210->210 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 509->652 gone=1 came=144|gone: none:kernel.alignment_projection_state=1|came: arrived:kernel.decisions=14 none:kernel.admission_decisions=14 none:kernel.alignment_projection_state=1 none:kernel.change_event=31 none:kernel.commit_log=14 none:kernel.object_registry=17 none:kernel.operation_receipts=14 none:kernel.outbox=31 none:kernel.scope_term=5 none:kernel.scopes=3|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 14->28 DIFFER|
+
+## F05 (shell of root b) [20:27:35]
+means: the fullest put-back that the documents allow, to a third id: the two names asked of the people themselves, every revision in its order (a put, a correct for each later text, a retire for the retired one)
+$ export -f host; NAMES='principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5=alice principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b=bob' $S/rig/putback.sh $F/alpha.mem alpha-from-a-3 - names
+stdout:   rc=0 {"object_id":"mem_bc9a27c463d01523d1eb374e7a7f2819","revision":1}
+  rc=0 {"object_id":"mem_5f2681bb045c6ff8f40bb795a13167e5","revision":1}
+  rc=0 {"object_id":"mem_3d3807e5fd5c9ee9b4280ba2268dfd0f","revision":1}
+  rc=0 {"object_id":"mem_159c2c5938c47d2a0cda47496be188b5","revision":1}
+  rc=0 {"object_id":"mem_b9213f587db2c6681ea441d830c2af57","revision":1}
+  rc=0 {"object_id":"mem_239da75c1080850b7558782275c4fd69","revision":1}
+  rc=0 {"object_id":"mem_3dd141aa45e23c41f91deb2b45696dd7","revision":1}
+  rc=0 {"object_id":"mem_c5de920d428d01baeca2eaeb5fce87d1","revision":1}
+  rc=0 {"object_id":"mem_556b310097a7e40246152eb6a082dd6c","revision":2}
+  rc=0 {"object_id":"mem_4818a0b175bcf9e5e3e3c6fb6f7aad3b","revision":1}
+  rc=0 {"object_id":"mem_b1bb54ab5f59e01ac9628235242fe18f","revision":2}
+  rc=0 {"object_id":"mem_fb048d256edb70d42a68d36ae8bde45b","revision":3}
+  rc=0 {"object_id":"mem_52843beba0dbfee6affc79d571acd7fc","revision":1}
+  rc=0 {"object_id":"mem_52843beba0dbfee6affc79d571acd7fc","revision":1}
+  rc=0 {"object_id":"mem_cc6d8cc1ae4639f4f36fe2ef915d1dc7","revision":1}
+  rc=0 {"object_id":"mem_4ea96d20e23066c2bb894041fb0c808f","revision":1}
+  rc=0 {"object_id":"mem_6a233a9c3297d1aa2c0c473e35e26cce","revision":1}
+  rc=0 {"object_id":"mem_76a57ce56ee69915535863eb7a284921","revision":1}
+  rc=0 {"object_id":"mem_217e31fe59d08b1ac1f44fecac62e9cd","revision":1}
+lines of the file read: 18; statements sent: 19; answered with exit 0: 19
+stderr: 
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=0/0o b:P/alpha=0/0o 
+show after:  a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: b:alpha-from-a-3=0/0o->14/2o
+rows of root a: rows 1132->1132 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 210->210 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 717->900 gone=1 came=184|gone: none:kernel.alignment_projection_state=1|came: arrived:kernel.decisions=18 none:kernel.admission_decisions=18 none:kernel.alignment_projection_state=1 none:kernel.change_event=40 none:kernel.commit_log=19 none:kernel.object_registry=21 none:kernel.operation_receipts=19 none:kernel.outbox=40 none:kernel.scope_term=5 none:kernel.scopes=3|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 28->46 DIFFER|
+
+## E01 (shell of root a) [20:28:32]
+means: the hand-over's last step on the root that gave: the workspace's memory is to be gone there (the section names no such step; the section above it has the command)
+$ host workspace delete-memory --workspace alpha --operator op-h370
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+show before: a:alpha=14/2a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=0/0a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: a:alpha=14/2a->0/0a
+rows of root a: rows 1132->1283 gone=98 came=249|gone: T-alpha:kernel.decisions=18 T-alpha:kernel.object_registry=14 T-alpha:kernel.observations=17 none:kernel.alignment_projection_state=1 none:kernel.evidence_meta=17 none:kernel.object_registry=30 none:kernel.outbox_consumers=1|came: T-alpha:kernel.change_event=32 T-alpha:kernel.commit_log=3 T-alpha:kernel.decisions=18 T-alpha:kernel.object_registry=14 T-alpha:kernel.observations=17 T-alpha:kernel.operation_receipts=20 T-alpha:kernel.outbox=32 none:kernel.alignment_projection_state=1 none:kernel.change_event=30 none:kernel.commit_log=2 none:kernel.evidence_meta=17 none:kernel.object_registry=30 none:kernel.operation_receipts=2 none:kernel.outbox=30 none:kernel.outbox_consumers=1|by workspace: T-alpha 210->297 DIFFER; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## E02 (shell of root a) [20:28:33]
+means: look
+$ host workspace show --workspace alpha
+stdout: {"memories":0,"kept_for_one_person":0,"state":"archived","operator":"op-h370","at":"2026-12-30T20:26:17Z"}
+stderr: eidnara-host workspace: read; nothing was written
+exit: 0
+show before: a:alpha=0/0a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=0/0a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1283->1283 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 297->297 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## E03 (shell of root a) [20:28:34]
+means: a first memory under the id on the root that gave, weeks later (a new team takes the name)
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"second-life-1","memory":{"category":"FACT","summary":"zqAa90 the new crew of alpha starts on monday","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: 
+stderr: eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written
+exit: 1
+show before: a:alpha=0/0a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=0/0a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1283->1283 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 297->297 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## E04 (shell of root a) [20:28:49]
+means: free the id on the root that gave
+$ host workspace restore --workspace alpha --operator op-h370
+stdout: {"state":"open"}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+show before: a:alpha=0/0a a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=0/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: a:alpha=0/0a->0/0o
+rows of root a: rows 1283->1285 gone=0 came=2|gone: -|came: T-alpha:kernel.commit_log=1 T-alpha:kernel.operation_receipts=1|by workspace: T-alpha 297->299 DIFFER; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## E05 (shell of root a) [20:28:50]
+means: the same first memory once more
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"second-life-1","memory":{"category":"FACT","summary":"zqAa90 the new crew of alpha starts on monday","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_987d5b4bc3e96e7d3e6268b59eea3f7e","revision":1}
+stderr: 
+exit: 0
+show before: a:alpha=0/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: a:alpha=0/0o->1/0o
+rows of root a: rows 1285->1294 gone=1 came=10|gone: none:kernel.alignment_projection_state=1|came: T-alpha:kernel.admission_decisions=1 T-alpha:kernel.change_event=2 T-alpha:kernel.commit_log=1 T-alpha:kernel.decisions=1 T-alpha:kernel.object_registry=1 T-alpha:kernel.operation_receipts=1 T-alpha:kernel.outbox=2 none:kernel.alignment_projection_state=1|by workspace: T-alpha 299->308 DIFFER; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X01 (shell of root c) [20:29:05]
+means: a third data root, one workspace of 8,193 small memories (one more than a page of a read): look, archive, write to a file
+$ host workspace show --workspace big; host workspace archive --workspace big --operator op-h370; time host workspace export --workspace big --operator op-h370 --to $C/big.mem
+stdout: {"memories":8193,"kept_for_one_person":0,"state":"open"}
+{"state":"archived","at":"2026-12-30T20:29:04Z"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+eidnara-host workspace: the workspace holds more than one export can carry (8192 revisions at most); nothing was written
+
+real	0m0.139s
+user	0m0.000s
+sys	0m0.007s
+exit: 1
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1244->1244 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 277->277 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X02 (shell of root c) [20:29:19]
+means: bring it under the bound the only way that the documents leave: erase one memory (retiring it would not do, since a retired one is carried), then write the file
+$ host workspace erase-record --workspace big --key mem_a1b8e3aafcf292710ee9659f85bfaff6 --operator op-h370; time host workspace export --workspace big --operator op-h370 --to $C/big.mem
+stdout: {"joined":[],"state":"done"}
+{"records":8192,"revisions":8192,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+
+real	0m0.217s
+user	0m0.023s
+sys	0m0.000s
+exit: 0
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1244->1244 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 277->277 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X03 (shell of root a) [20:29:36]
+means: the export with the id mistyped (alhpa)
+$ host workspace export --workspace alhpa --operator op-h370 --to $C/alhpa.mem
+stdout: 
+stderr: eidnara-host workspace: archive the workspace first; nothing was written
+exit: 1
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1241->1241 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X04 (shell of root a) [20:29:37]
+means: do what the line says: archive it first
+$ host workspace archive --workspace alhpa --operator op-h370
+stdout: {"state":"archived","at":"2026-12-30T20:29:37Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1241->1245 gone=0 came=4|gone: -|came: none:kernel.commit_log=2 none:kernel.operation_receipts=2|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X05 (shell of root a) [20:29:39]
+means: and write the file
+$ host workspace export --workspace alhpa --operator op-h370 --to $C/alhpa.mem
+stdout: {"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1245->1245 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X06 (shell of root a) [20:29:40]
+means: the neighbour beta named beside the directory of the archived project alpha
+$ host workspace export --workspace beta --directory $P/alpha --operator op-h370 --to $C/beta.mem
+stdout: {"records":7,"revisions":7,"retired":0,"kept_for_one_person":1,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1245->1245 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X07 (shell of root a) [20:29:41]
+means: the project by a folder below its root
+$ host workspace export --workspace alpha --directory $P/alpha/sub --operator op-h370 --to $C/sub.mem
+stdout: 
+stderr: eidnara-host workspace: export refused: $S/p/alpha/sub is inside $S/p/alpha, and the export would write all memory of $S/p/alpha to a file; give that folder if you mean it; nothing was written
+exit: 1
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1245->1245 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X08 (shell of root a) [20:29:42]
+means: the file to standard output, to pipe it on
+$ host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to /dev/stdout | head -c 300
+stdout: 
+stderr: eidnara-host workspace: export refused with file_not_written; nothing was written
+exit: 0
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1245->1245 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X09 (shell of root a) [20:29:44]
+means: the file into the folder to carry, named by the folder alone
+$ host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to $C
+stdout: 
+stderr: eidnara-host workspace: the file exists; nothing was written
+exit: 1
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1245->1245 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X10 (shell of root a) [20:37:17]
+means: the export without the operator (it changes nothing in the store)
+$ host workspace export --workspace alpha --directory $P/alpha --to $C/p-alpha-2.mem
+stdout: 
+stderr: eidnara-host: workspace export requires --operator
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+exit: 2
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1295->1295 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X11 (shell of root a) [20:37:18]
+means: a project whose folder is gone from this machine (the reason for the hand-over): archive it by its directory and write the file
+$ host workspace show --workspace gamma --directory $P/gamma; host workspace archive --workspace gamma --directory $P/gamma --operator op-h370; host workspace export --workspace gamma --directory $P/gamma --operator op-h370 --to $C/p-gamma.mem
+stdout: 
+stderr: eidnara-host workspace: show refused with directory_unresolved; nothing was written
+eidnara-host workspace: archive refused with directory_unresolved; nothing was written
+eidnara-host workspace: export refused with directory_unresolved; nothing was written
+exit: 1
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1295->1295 gone=0 came=0|gone: -|came: -|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## X12 (shell of root a) [20:37:29]
+means: make an empty folder at the old path and try again (no document says so)
+$ mkdir $P/gamma; host workspace show --workspace gamma --directory $P/gamma; host workspace archive --workspace gamma --directory $P/gamma --operator op-h370; host workspace export --workspace gamma --directory $P/gamma --operator op-h370 --to $C/p-gamma.mem
+stdout: {"memories":2,"kept_for_one_person":0,"state":"open","root":"$S/p/gamma"}
+{"state":"archived","at":"2026-12-30T20:37:28Z"}
+{"records":2,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: nothing
+rows of root a: rows 1284->1288 gone=0 came=4|gone: -|came: none:kernel.commit_log=2 none:kernel.operation_receipts=2|by workspace: T-alpha 276->276 equal; N-beta 70->70 equal; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+
+## K01 (shell of root a) [20:37:49]
+means: the neighbour beta works (200 memories written, one after the other) while the archived project alpha is written to a file 60 times
+$ $S/rig/busy.sh 200 & for i in $(seq 1 60); do host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to $C/k/p-alpha-$i.mem 2>/dev/null | cut -c1-40; done | sort | uniq -c; wait
+stdout:      60 {"records":7,"revisions":7,"retired":0,"
+beta's puts answered with exit 0: 200 of 200
+stderr: 
+exit: 0
+show before: a:alpha=1/0o a:beta=7/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show after:  a:alpha=1/0o a:beta=207/1o a:alpha-2=3/0o a:Alpha=2/0o a:P/alpha=7/1a a:P/beta=4/0o b:alpha=4/0o b:gamma=3/0o b:Q/alpha=2/0o b:alpha-from-a=14/0o b:alpha-from-a-2=14/2o b:alpha-from-a-3=14/2o b:P/alpha=0/0o 
+show moved: a:beta=7/1o->207/1o
+rows of root a: rows 1288->4091 gone=2 came=2805|gone: none:kernel.alignment_projection_state=1 none:kernel.outbox_consumers=1|came: N-beta:kernel.admission_decisions=200 N-beta:kernel.change_event=477 N-beta:kernel.commit_log=200 N-beta:kernel.decisions=200 N-beta:kernel.object_registry=200 N-beta:kernel.observations=77 N-beta:kernel.operation_receipts=200 N-beta:kernel.outbox=477 none:kernel.admission_decisions=77 none:kernel.alignment_projection_state=1 none:kernel.change_event=154 none:kernel.commit_log=2 none:kernel.evidence_meta=77 none:kernel.object_registry=154 none:kernel.operation_receipts=154 none:kernel.outbox=154 none:kernel.outbox_consumers=1|by workspace: T-alpha 276->276 equal; N-beta 70->2101 DIFFER; N-p/alpha 74->74 equal; N-p/beta 40->40 equal; N-alpha-2 31->31 equal; N-Alpha 22->22 equal; N-big 184->184 equal|
+rows of root b: rows 1004->1004 gone=0 came=0|gone: -|came: -|by workspace: B-alpha 40->40 equal; B-gamma 31->31 equal; B-q/alpha 22->22 equal; arrived 46->46 equal|
+

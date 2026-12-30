@@ -1,0 +1,45 @@
+G01 [e] look at the project before the hand-over (its Pi session is closed; the neighbour's is open)
+    $ host workspace show --workspace alpha --directory $W/alpha
+    out: {"memories":4,"kept_for_one_person":0,"state":"open","root":"$S/w/alpha"}
+    err: read; nothing was written
+    exit 0; show moved: nothing; neighbours e: rows equal;
+G02 [e] archive the project by its directory
+    $ host workspace archive --workspace alpha --directory $W/alpha --operator op-h370
+    out: {"state":"archived","at":"2026-12-30T20:49:18Z"}
+    err: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+    exit 0; show moved: e:w/alpha=4/0o->4/0a; neighbours e: rows equal;
+G03 [e] write it to a file
+    $ host workspace export --workspace alpha --directory $W/alpha --operator op-h370 --to $C/w-alpha.mem
+    out: {"records":3,"revisions":4,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":1,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+    err: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+    exit 0; show moved: nothing; neighbours e: rows equal;
+G04 [f] on the machine that receives, where the project stands at another path: the README's put-back with the file as the record, every member of each line as the file has it (category, texts, source kind, lineage), every revision in its order, with the project's directory
+    $ export -f host; $S/rig/putback.sh $F/w-alpha.mem alpha $W2/alpha names
+    out:   rc=0 {"object_id":"mem_a58774f6bf1b9d63d07434dc00a106de","revision":1} |   rc=0 {"object_id":"mem_ccdcde90776d0a84c59948ce815f559a","revision":1} |   rc=0 {"object_id":"mem_79f656aa3b0cf281deb3d491ba88343d","revision":1} |   rc=0 {"object_id":"mem_6d3c6d7c7bb939760b0050618110dd08","revision":2} | lines of the file read: 4; statements sent: 4; answered with exit 0: 4
+    err: (nothing)
+    exit 0; show moved: f:w2/alpha=0/0o->3/0o; neighbours e: rows equal; f: rows equal;
+G05 [e] end the project's memory on the machine that gave it
+    $ host workspace delete-memory --workspace alpha --directory $W/alpha --operator op-h370
+    out: {"joined":[],"state":"done"}
+    err: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+    exit 0; show moved: e:w/alpha=4/0a->0/0a; neighbours e: rows equal; f: rows equal;
+G06 [e] and end the archive, so that the path is free
+    $ host workspace restore --workspace alpha --directory $W/alpha --operator op-h370
+    out: {"state":"open"}
+    err: the workspace is open again; the memory that it holds is served as before the archive
+    exit 0; show moved: e:w/alpha=0/0a->0/0o; neighbours e: rows equal; f: rows equal;
+G07 [e] a second project of the same root, with its Pi session open: two of its five rules marked by the person (one rejected, one quarantined); archive and write the file
+    $ host workspace archive --workspace beta --directory $W/beta --operator op-h370; host workspace export --workspace beta --directory $W/beta --operator op-h370 --to $C/w-beta.mem
+    out: {"state":"archived","at":"2026-12-30T21:00:34Z"} | {"records":3,"revisions":3,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":2,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+    err: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it | the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+    exit 0; show moved: e:w/beta=5/0o->5/0a; neighbours e: DIFFER ( N-w/beta 182->186 DIFFER ); f: rows equal;
+G08 [e] end the archive of the second project again
+    $ host workspace restore --workspace beta --directory $W/beta --operator op-h370
+    out: {"state":"open"}
+    err: the workspace is open again; the memory that it holds is served as before the archive
+    exit 0; show moved: e:w/beta=5/0a->5/0o; neighbours e: DIFFER ( N-w/beta 184->188 DIFFER ); f: rows equal;
+G09 [e] the section's command typed as it stands, in the shell of the installed product (the README's install directory, its node_modules/.bin on the PATH)
+    $ cd $S/i; export PATH="$PWD/node_modules/.bin:$PATH"; eidnara-host workspace show --workspace alpha --directory $W/alpha; eidnara workspace show --workspace alpha --directory $W/alpha 2>&1 | head -3
+    out: Unknown command: workspace |   Eidnara CLI
+    err: bash: line 1: eidnara-host: command not found
+    exit 0; show moved: nothing; neighbours e: rows equal; f: rows equal;

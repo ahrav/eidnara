@@ -1,0 +1,4 @@
+{
+  "F-w2/delta": { "hex": ["75eca358b173e56e168639715e08145f57e334882dfc926f6f182756421340a5"], "mark": "zq3[a-z]\\d|/w2/delta" },
+  "arrived-w2/alpha": { "hex": ["fad844db6109c1e97b56c6178ffcb78e43dc4398f1d680acd89333df2ad20d0a"], "mark": "zq1[a-z]\\d|/w2/alpha" }
+}

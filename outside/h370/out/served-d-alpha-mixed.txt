@@ -1,0 +1,12 @@
+bind: version 2, scope {"workspace":"alpha","principal":"op-host"}
+find "opens": 10 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_328283d5e04a2428b3dfb75640ce7801 r1: content FACT | zqApa06 the yard of the project alpha opens at 06 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_32c8b48e195b9124b6f25b21ce791026 r1: content FACT | zqApa05 the yard of the project alpha opens at 05 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b8bf93cb7ed534571de09ed18a8269bc r1: content FACT | zqApa04 the yard of the project alpha opens at 04 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_9060be45e4db5ab77c2fa4cb54430a62 r1: content FACT | zqApa03 the yard of the project alpha opens at 03 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b01a5759f394b005a4a5e0e3816aa3da r1: content FACT | zqApa02 the yard of the project alpha opens at 02 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_79d8d62a425c71d42bde73f65aba8c38 r1: content FACT | zqApa01 the yard of the project alpha opens at 01 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_c23dd14270f31e0f0542cb37019b9407 r1: content FACT | zqDa04 the harbor of the other alpha opens at 04 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_3a329c22eaede240b56fe6a7b58b7e39 r1: content FACT | zqDa03 the harbor of the other alpha opens at 03 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_629b190a1dfab5db2dffa465dce27213 r1: content FACT | zqDa02 the harbor of the other alpha opens at 02 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_db66944db25de10a3b7908160e72891c r1: content FACT | zqDa01 the harbor of the other alpha opens at 01 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}

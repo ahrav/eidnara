@@ -1,0 +1,165 @@
+
+## the world again: alpha with 15 records (one corrected once, one twice, one retired, two kept for one person, one written under a name, one erased), a neighbour beta, a project [20:54:03]
+$ [a2] host workspace erase-record --workspace alpha --key mem_47c3639f5a4c33302f376cd2ed8e039d --operator op-h370 2>/dev/null
+stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+stderr: 
+exit: 1
+
+$ [a2] host workspace show --workspace alpha; host workspace show --workspace beta
+stdout: {"memories":14,"kept_for_one_person":2,"state":"open"}
+{"memories":6,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: read; nothing was written
+exit: 0
+
+
+## the file (findings: the file names no workspace; the section ends at the file) [20:54:08]
+$ [a2] host workspace export --workspace alpha --operator op-h370 --to $C/alpha.mem
+stdout: 
+stderr: eidnara-host workspace: archive the workspace first; nothing was written
+exit: 1
+
+$ [a2] host workspace archive --workspace alpha --operator op-h370
+stdout: {"state":"archived","at":"2026-12-30T20:54:08Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+
+$ [a2] host workspace export --workspace alpha --operator op-h370 --to $C/alpha.mem
+stdout: {"records":15,"revisions":18,"retired":1,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+
+$ [a2] host workspace export --workspace alpha --operator op-h370 --to $C/alpha-again.mem; cmp $C/alpha.mem $C/alpha-again.mem && echo "the two files: same bytes"
+stdout: {"records":15,"revisions":18,"retired":1,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+the two files: same bytes
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+
+$ [a2] host workspace archive --workspace alpha --directory $P/alpha --operator op-h370 > /dev/null 2>&1; host workspace export --workspace alpha --directory $P/alpha --operator op-h370 --to $C/p-alpha.mem; host workspace export --workspace beta --directory $P/alpha --operator op-h370 --to $C/beta.mem; cmp $C/p-alpha.mem $C/beta.mem && echo "p-alpha.mem and beta.mem: same bytes"
+stdout: {"records":6,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+{"records":6,"revisions":6,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+p-alpha.mem and beta.mem: same bytes
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+
+$ [a2] $S/rig/marks.sh $C/alpha.mem | sed 's/; 0 neighbours.*//'; $S/rig/marks.sh $C/beta.mem | sed 's/; [0-9]* neighbours.*//'
+stdout: 6128 bytes, 20 lines: 18 of alpha (root a); 1 shared sentence; 0 of beta; 0 of the project p/alpha; 0 of the project p/beta; 0 of alpha-2; 0 of Alpha; 0 of root b
+1966 bytes, 8 lines: 0 of alpha (root a); 0 shared sentence; 0 of beta; 6 of the project p/alpha; 0 of the project p/beta; 0 of alpha-2; 0 of Alpha; 0 of root b
+stderr: 
+exit: 0
+
+
+## the mistyped id (finding: the export's advice archives a mistyped id) [20:54:09]
+$ [a2] host workspace export --workspace alhpa --operator op-h370 --to $C/alhpa.mem
+stdout: 
+stderr: eidnara-host workspace: archive the workspace first; nothing was written
+exit: 1
+
+$ [a2] host workspace archive --workspace alhpa --operator op-h370
+stdout: {"state":"archived","at":"2026-12-30T20:54:09Z"}
+stderr: eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+exit: 0
+
+$ [a2] host workspace export --workspace alhpa --operator op-h370 --to $C/alhpa.mem; wc -c < $C/alhpa.mem
+stdout: {"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+136
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+
+
+## the put-back three ways on the root that receives (finding: a person's memories carry a digest and no name) [20:54:09]
+$ [b2] host workspace import --workspace alpha --operator op-h370 --from $F/alpha.mem 2>&1 | head -1
+stdout: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+stderr: 
+exit: 0
+
+$ [b2] $S/rig/putback.sh $F/alpha.mem alpha-from-a - texts | tail -1; host workspace show --workspace alpha-from-a 2>/dev/null
+stdout: lines of the file read: 18; statements sent: 14; answered with exit 0: 14
+{"memories":14,"kept_for_one_person":0,"state":"open"}
+stderr: 
+exit: 0
+
+$ [b2] $S/rig/putback.sh $F/alpha.mem alpha-from-a-2 - terms | tail -1; host workspace show --workspace alpha-from-a-2 2>/dev/null
+stdout: lines of the file read: 18; statements sent: 14; answered with exit 0: 14
+{"memories":14,"kept_for_one_person":2,"state":"open"}
+stderr: 
+exit: 0
+
+$ [b2] NAMES='principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5=alice principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b=bob' $S/rig/putback.sh $F/alpha.mem alpha-from-a-3 - names | tail -1; host workspace show --workspace alpha-from-a-3 2>/dev/null
+stdout: lines of the file read: 18; statements sent: 19; answered with exit 0: 19
+{"memories":14,"kept_for_one_person":2,"state":"open"}
+stderr: 
+exit: 0
+
+alpha-from-a as op-host: find "alpha": 13 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+alpha-from-a as alice: find "alpha": 13 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+alpha-from-a as bob: find "alpha": 13 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+alpha-from-a-2 as op-host: find "alpha": 11 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+alpha-from-a-2 as alice: find "alpha": 11 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+alpha-from-a-2 as bob: find "alpha": 11 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+alpha-from-a-3 as op-host: find "alpha": 11 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+alpha-from-a-3 as alice: find "alpha": 12 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+alpha-from-a-3 as bob: find "alpha": 12 results, [{"source":"memory","outcome":"complete","freshness":"current"}]; the 15 keys of the file:  15 missing,
+
+## the giving root's end (finding: the section ends at the file) [20:54:11]
+$ [a2] host workspace delete-memory --workspace alpha --operator op-h370
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+
+$ [a2] host workspace show --workspace alpha; host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"second-life-1","memory":{"category":"FACT","summary":"zqAa90 the new crew of alpha starts on monday","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"memories":0,"kept_for_one_person":0,"state":"archived","operator":"op-h370","at":"2026-12-30T20:54:08Z"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written
+exit: 1
+
+$ [a2] host workspace restore --workspace alpha --operator op-h370; host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"second-life-1","memory":{"category":"FACT","summary":"zqAa90 the new crew of alpha starts on monday","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"state":"open"}
+{"object_id":"mem_987d5b4bc3e96e7d3e6268b59eea3f7e","revision":1}
+stderr: eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive
+exit: 0
+
+$ [a2] bun $S/rig/ask.ts a2 beta op-host - tide | tail -2; $S/rig/marks.sh $C/alpha.mem | sed 's/; 0 neighbours.*//'
+stdout: find "tide": 1 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_ae75298d0b51df322840996be870ec5d r1: content FACT | zqSHARED15 the shared tide table hangs by the east door | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+6128 bytes, 20 lines: 18 of alpha (root a); 1 shared sentence; 0 of beta; 0 of the project p/alpha; 0 of the project p/beta; 0 of alpha-2; 0 of Alpha; 0 of root b
+stderr: 
+exit: 0
+
+
+## the project whose folder is gone (finding) [20:54:14]
+$ [a2] host workspace show --workspace gamma --directory $P/gamma; host workspace archive --workspace gamma --directory $P/gamma --operator op-h370; host workspace export --workspace gamma --directory $P/gamma --operator op-h370 --to $C/p-gamma.mem
+stdout: 
+stderr: eidnara-host workspace: show refused with directory_unresolved; nothing was written
+eidnara-host workspace: archive refused with directory_unresolved; nothing was written
+eidnara-host workspace: export refused with directory_unresolved; nothing was written
+exit: 1
+
+$ [a2] mkdir $P/gamma; host workspace show --workspace gamma --directory $P/gamma; host workspace archive --workspace gamma --directory $P/gamma --operator op-h370; host workspace export --workspace gamma --directory $P/gamma --operator op-h370 --to $C/p-gamma.mem
+stdout: {"memories":2,"kept_for_one_person":0,"state":"open","root":"$S/p2/gamma"}
+{"state":"archived","at":"2026-12-30T20:54:14Z"}
+{"records":2,"revisions":2,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+
+
+## the bound (finding: over 8,192 revisions the hand-over stops) [20:54:14]
+$ [c2] host workspace show --workspace big; host workspace archive --workspace big --operator op-h370; host workspace export --workspace big --operator op-h370 --to $C/big.mem
+stdout: {"memories":8193,"kept_for_one_person":0,"state":"open"}
+{"state":"archived","at":"2026-12-30T20:55:10Z"}
+stderr: eidnara-host workspace: read; nothing was written
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it
+eidnara-host workspace: the workspace holds more than one export can carry (8192 revisions at most); nothing was written
+exit: 1
+
+$ [c2] host workspace erase-record --workspace big --key mem_a1b8e3aafcf292710ee9659f85bfaff6 --operator op-h370 2>/dev/null; host workspace export --workspace big --operator op-h370 --to $C/big.mem; wc -c < $C/big.mem
+stdout: {"joined":[],"state":"done"}
+{"records":8192,"revisions":8192,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}
+2585496
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+
+"state":"stopped" "state":"stopped" "state":"stopped" 

@@ -1,0 +1,4 @@
+{
+  "T-w/alpha": { "hex": ["a4e9cd1836bbf529c2109f03fb76398b43764b740c966b01433bf86bcc176cfe"], "mark": "zq1[a-z]\\d|/w/alpha" },
+  "N-w/beta": { "hex": ["c2e395b5825a7727494997390f71b9ff9d13640761fc2720395ce0bba92c6a4e"], "mark": "zq2[a-z]\\d|/w/beta" }
+}

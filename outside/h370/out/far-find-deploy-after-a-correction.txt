@@ -1,0 +1,3 @@
+bind: version 2, scope {"workspace":"x","principal":"op-host"}
+find "deploy": 1 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found mem_5cde0837dacf9743824e80c6fac9ea54 r2: content PROJECT_RULES | User stated: We always deploy from the hotfix branch zq1a06. | rationale: We always deploy from the hotfix branch zq1a06. | {"source_kind":"assistant","lineage":"memory_capture","scope":"workspace"}

@@ -1,0 +1,4 @@
+bind: version 2, scope {"workspace":"x","principal":"op-host"}
+find "friday": 2 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [outdated] mem_f1dfc9bf1ebc8ba9e15e22a9fcd58103 r1: content PROJECT_RULES | User stated: We always tag a release on a friday zq1a04. | rationale: We always tag a release on a friday zq1a04. | {"source_kind":"assistant","lineage":"memory_capture","label":"outdated","scope":"workspace"}
+  found [inferred] mem_79f656aa3b0cf281deb3d491ba88343d r1: content PROJECT_RULES | User stated: We always tag a release on a friday zq1a04. | rationale: We always tag a release on a friday zq1a04. | {"source_kind":"assistant","lineage":"memory_capture","label":"inferred","scope":"workspace"}

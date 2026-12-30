@@ -1,0 +1,94 @@
+## R01 (root d, the build of 960b51ea0) [20:33:46]
+means: read the carried file in under an id that holds nothing, as the branch's README says
+$ host workspace import --workspace alpha-from-a --operator op-h370 --from $F/alpha.mem
+stdout: {"records":13,"revisions":16,"carried_for_one_person":0,"left_behind":2,"state":"done"}
+stderr: eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block; 1 of them without their author, since no `--principal` names that person
+eidnara-host workspace: left behind are records kept for a person whom no --principal named
+exit: 0
+show before: d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=0/0o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=12/0o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: d:alpha-from-a=0/0o->12/0o
+rows of root d: rows 233->386 gone=1 came=154|gone: none:kernel.alignment_projection_state=1|came: arrived:kernel.decisions=16 none:kernel.admission_decisions=16 none:kernel.alignment_projection_state=1 none:kernel.change_event=34 none:kernel.commit_log=17 none:kernel.object_registry=17 none:kernel.operation_receipts=17 none:kernel.outbox=34 none:kernel.scope_term=1 none:kernel.scopes=1|by workspace: D-alpha 53->53 equal; D-gamma 41->41 equal; D-q/alpha 29->29 equal; arrived 0->16 DIFFER|
+
+## R02 (root d, the build of 960b51ea0) [20:34:03]
+means: the same import once more, now with the two people named, as the first run's line asks
+$ host workspace import --workspace alpha-from-a --operator op-h370 --from $F/alpha.mem --principal alice=alice --principal bob=robert
+stdout: {"records":15,"revisions":18,"carried_for_one_person":2,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+exit: 0
+show before: d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=12/0o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: d:alpha-from-a=12/0o->14/2o
+rows of root d: rows 484->514 gone=1 came=31|gone: none:kernel.alignment_projection_state=1|came: arrived:kernel.decisions=2 none:kernel.admission_decisions=2 none:kernel.alignment_projection_state=1 none:kernel.change_event=6 none:kernel.commit_log=2 none:kernel.object_registry=4 none:kernel.operation_receipts=2 none:kernel.outbox=6 none:kernel.scope_term=4 none:kernel.scopes=2|by workspace: D-alpha 40->40 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 16->18 DIFFER|
+
+## R03 (root d, the build of 960b51ea0) [20:34:14]
+means: the same file to a second id of the same root, with the names at the first run (a copy for a second team)
+$ host workspace import --workspace alpha-named --operator op-h370 --from $F/alpha.mem --principal alice=alice --principal bob=robert
+stdout: 
+stderr: eidnara-host workspace: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
+exit: 1
+show before: d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: nothing
+rows of root d: rows 514->514 gone=0 came=0|gone: -|came: -|by workspace: D-alpha 40->40 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 18->18 equal|
+
+## R04 (root d, the build of 960b51ea0) [20:34:15]
+means: the file read in under the id that the other organization already uses on this root (alpha, 4 memories of its own)
+$ host workspace import --workspace alpha --operator op-h370 --from $F/alpha.mem
+stdout: 
+stderr: eidnara-host workspace: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
+exit: 1
+show before: d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: nothing
+rows of root d: rows 514->514 gone=0 came=0|gone: -|came: -|by workspace: D-alpha 40->40 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 18->18 equal|
+
+## R05 (root d, the build of 960b51ea0) [20:34:30]
+means: the project's file read in under the id that the other organization already uses on this root (alpha, 4 memories of its own), no look before
+$ host workspace import --workspace alpha --operator op-h370 --from $F/p-alpha.mem
+stdout: {"records":6,"revisions":6,"carried_for_one_person":0,"left_behind":1,"state":"done"}
+stderr: eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+eidnara-host workspace: left behind are records kept for a person whom no --principal named
+exit: 0
+show before: d:alpha=4/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: d:alpha=4/0o->10/0o
+rows of root d: rows 514->568 gone=1 came=55|gone: none:kernel.alignment_projection_state=1|came: D-alpha+arrived:kernel.decisions=6 D-alpha:kernel.admission_decisions=6 D-alpha:kernel.change_event=12 D-alpha:kernel.commit_log=6 D-alpha:kernel.object_registry=6 D-alpha:kernel.operation_receipts=6 D-alpha:kernel.outbox=12 none:kernel.alignment_projection_state=1|by workspace: D-alpha 40->94 DIFFER; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 18->24 DIFFER|
+
+## R06 (root d, the build of 960b51ea0) [20:35:38]
+means: the largest file that the export writes (8,192 revisions, 2,585,496 bytes) read in
+$ time host workspace import --workspace big --operator op-h370 --from $F/big.mem
+stdout: {"records":8192,"revisions":8192,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+
+real	0m53.168s
+user	0m0.451s
+sys	0m0.343s
+exit: 0
+show before: d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=0/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: d:big=0/0o->8192/0o
+rows of root d: rows 641->132598 gone=32 came=131989|gone: D-alpha:kernel.outbox=18 none:kernel.alignment_projection_state=1 none:kernel.outbox=12 none:kernel.outbox_consumers=1|came: arrived:kernel.decisions=8192 none:kernel.admission_decisions=15452 none:kernel.alignment_projection_state=1 none:kernel.change_event=38165 none:kernel.commit_log=8310 none:kernel.evidence_meta=7260 none:kernel.object_registry=22713 none:kernel.observations=7260 none:kernel.operation_receipts=22712 none:kernel.outbox=1921 none:kernel.outbox_consumers=1 none:kernel.scope_term=1 none:kernel.scopes=1|by workspace: D-alpha 112->94 DIFFER; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 24->8216 DIFFER|
+
+## R07 (root d, the build of 960b51ea0) [20:35:50]
+means: the empty file of the mistyped id read in
+$ host workspace import --workspace empty --operator op-h370 --from $F/alhpa.mem
+stdout: {"records":0,"revisions":0,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+stderr: eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+exit: 0
+show before: d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: nothing
+rows of root d: rows 144729->144729 gone=0 came=0|gone: -|came: -|by workspace: D-alpha 94->94 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 8216->8216 equal|
+
+## R08 (root d, the build of 960b51ea0) [20:36:06]
+means: the file that was written for the id beta beside the project alpha, read in as beta
+$ host workspace import --workspace beta --operator op-h370 --from $F/beta.mem
+stdout: 
+stderr: eidnara-host workspace: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
+exit: 1
+show before: d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: nothing
+rows of root d: rows 140012->140012 gone=0 came=0|gone: -|came: -|by workspace: D-alpha 94->94 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 8216->8216 equal|
+

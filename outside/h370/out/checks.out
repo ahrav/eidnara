@@ -1,0 +1,15 @@
+== lifecycle: start 21:08:18
+== lifecycle: ok 219s: 2026-12-30T21:10:16Z daemon: kernel staging maintenance failed: kernel operation conflicts with an existing receipt test result: ok. 193 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 102.39s 
+== gateway-unit: start 21:11:57
+== gateway-unit: ok 27s: test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s 
+== clippy: start 21:12:24
+== clippy: ok 119s: 
+== scripts: start 21:14:23
+== scripts: ok 19s: (pass) a job that was skipped fails the verdict, and the text stays within GitHub's 140 characters [46.02ms]  307 pass  0 fail 
+== markers: start 21:14:42
+== markers: ok 0s: 
+== readme tests of cli:  4 pass  0 fail 
+== readme tests of e2e-tests:  189 pass  0 fail 
+== readme tests of opencode-plugin:  206 pass  0 fail 
+== readme tests of pi-plugin:  28 pass  0 fail 
+== prototype release build FAILED

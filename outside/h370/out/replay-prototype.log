@@ -1,0 +1,22 @@
+# the prototype's lines (commit d5e4c287b; the debug build of its eidnara-host that its tests made, sha256 be154bae55296e3881b0cc5c7f85665a9659ccc776c7722fa4827091adf916c5), typed against the daemons of the default branch's build under the roots a and c [21:17:52]
+$ [a] host workspace export --workspace alhpo --operator op-h370 --to $S/carry/alhpo.mem
+stdout: 
+stderr: eidnara-host workspace: nothing is stored under this workspace; nothing was written
+exit: 1
+
+$ [a] host workspace export --workspace beta --operator op-h370 --to $S/carry/beta-open.mem
+stdout: 
+stderr: eidnara-host workspace: archive the workspace first; nothing was written
+exit: 1
+
+$ [a] host workspace export --workspace alhpa --operator op-h370 --to $S/carry/alhpa-2.mem; wc -c < $S/carry/alhpa-2.mem
+stdout: {"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+136
+stderr: eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root
+exit: 0
+
+$ [c] host workspace restore --workspace big --operator op-h370 >/dev/null 2>&1; $S/rig/bigput.sh c big 9001; host workspace archive --workspace big --operator op-h370 >/dev/null 2>&1; host workspace show --workspace big 2>/dev/null; host workspace export --workspace big --operator op-h370 --to $S/carry/big-2.mem
+stdout: {"memories":8193,"kept_for_one_person":0,"state":"archived","operator":"op-h370","at":"2026-12-30T21:17:52Z"}
+stderr: eidnara-host workspace: the workspace holds more than one export can carry (8192 revisions at most); it stays archived until `workspace restore`; nothing was written
+exit: 1
+

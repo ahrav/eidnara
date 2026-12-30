@@ -1,0 +1,69 @@
+# the 15 keys of far/alpha.mem, each read at revision 1 (a key that the store holds answers content or changed, another missing)
+== root b, alpha-from-a-3 (the fullest put-back on the default branch's build), as alice
+bind: version 2, scope {"workspace":"alpha-from-a-3","principal":"alice"}
+  read mem_ca6c827d09eb14ae1c0724908302f0ef r1: missing 
+  read mem_901e046d20b382008bdd30876e8d519d r1: missing 
+  read mem_42627963b07e114a1c533912692cef89 r1: missing 
+  read mem_bb2affe8eb5463f00dc549f9b23baef8 r1: missing 
+  read mem_7931856f3d0bc74ea3e1e35b9aa16f7e r1: missing 
+  read mem_9d8e4a5c3386f1becd5af331b95a924c r1: missing 
+  read mem_41c57d1b4f35423f62f23d91c96273f3 r1: missing 
+  read mem_84d920ab42a90eb9d7f4bc0325b0e914 r1: missing 
+  read mem_52b76bf8e74d4f053315604f83fbdba9 r1: missing 
+  read mem_058cb1fd0f5ef5557e68825afb444f8b r1: missing 
+  read mem_b2b5ed330f5ec01b9bde4320e2ca23bb r1: missing 
+  read mem_51e246d5dcfb8aafb0d479895c27a58b r1: missing 
+  read mem_f29de5535f377778bc741da0433799bb r1: missing 
+  read mem_9a7a4841fea172b7ac6e991c2f1f6353 r1: missing 
+  read mem_874c4f9115c796237363d847204250bf r1: missing 
+== the same as bob
+bind: version 2, scope {"workspace":"alpha-from-a-3","principal":"bob"}
+  read mem_ca6c827d09eb14ae1c0724908302f0ef r1: missing 
+  read mem_901e046d20b382008bdd30876e8d519d r1: missing 
+  read mem_42627963b07e114a1c533912692cef89 r1: missing 
+  read mem_bb2affe8eb5463f00dc549f9b23baef8 r1: missing 
+  read mem_7931856f3d0bc74ea3e1e35b9aa16f7e r1: missing 
+  read mem_9d8e4a5c3386f1becd5af331b95a924c r1: missing 
+  read mem_41c57d1b4f35423f62f23d91c96273f3 r1: missing 
+  read mem_84d920ab42a90eb9d7f4bc0325b0e914 r1: missing 
+  read mem_52b76bf8e74d4f053315604f83fbdba9 r1: missing 
+  read mem_058cb1fd0f5ef5557e68825afb444f8b r1: missing 
+  read mem_b2b5ed330f5ec01b9bde4320e2ca23bb r1: missing 
+  read mem_51e246d5dcfb8aafb0d479895c27a58b r1: missing 
+  read mem_f29de5535f377778bc741da0433799bb r1: missing 
+  read mem_9a7a4841fea172b7ac6e991c2f1f6353 r1: missing 
+  read mem_874c4f9115c796237363d847204250bf r1: missing 
+== root d, alpha-from-a (the import of the build of 960b51ea0 with both names), as alice
+bind: version 2, scope {"workspace":"alpha-from-a","principal":"alice"}
+  read mem_ca6c827d09eb14ae1c0724908302f0ef r1: content FACT | zqAalpha00 the harbor of alpha opens at zero | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_901e046d20b382008bdd30876e8d519d r1: content FACT | zqAa01 the harbor of alpha opens at 01 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_42627963b07e114a1c533912692cef89 r1: content FACT | zqAa02 the harbor of alpha opens at 02 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_bb2affe8eb5463f00dc549f9b23baef8 r1: content FACT | zqAa03 the harbor of alpha opens at 03 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_7931856f3d0bc74ea3e1e35b9aa16f7e r1: content FACT | zqAa04 the harbor of alpha opens at 04 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_9d8e4a5c3386f1becd5af331b95a924c r1: content FACT | zqAa05 the harbor of alpha opens at 05 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_41c57d1b4f35423f62f23d91c96273f3 r1: content FACT | zqAa06 the harbor of alpha opens at 06 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_84d920ab42a90eb9d7f4bc0325b0e914 r1: changed -> mem_84d920ab42a90eb9d7f4bc0325b0e914 r2 
+  read mem_52b76bf8e74d4f053315604f83fbdba9 r1: changed -> mem_52b76bf8e74d4f053315604f83fbdba9 r3 
+  read mem_058cb1fd0f5ef5557e68825afb444f8b r1: missing 
+  read mem_b2b5ed330f5ec01b9bde4320e2ca23bb r1: content FACT | zqAa10 alice of alpha wants her logs in metric | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}
+  read mem_51e246d5dcfb8aafb0d479895c27a58b r1: content FACT | zqAa11 alice wrote that alpha ships on fridays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_f29de5535f377778bc741da0433799bb r1: missing 
+  read mem_9a7a4841fea172b7ac6e991c2f1f6353 r1: content FACT | zqSHARED15 the shared tide table hangs by the east door | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_874c4f9115c796237363d847204250bf r1: content CONSTRAINT | zqAa16 never moor at alpha in a north wind | rationale: zqAa16rat stated by the harbor master on the quay | {"source_kind":"user","lineage":"h370_host_record","label":"inferred","scope":"workspace"}
+== the same as robert
+bind: version 2, scope {"workspace":"alpha-from-a","principal":"robert"}
+  read mem_ca6c827d09eb14ae1c0724908302f0ef r1: content FACT | zqAalpha00 the harbor of alpha opens at zero | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_901e046d20b382008bdd30876e8d519d r1: content FACT | zqAa01 the harbor of alpha opens at 01 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_42627963b07e114a1c533912692cef89 r1: content FACT | zqAa02 the harbor of alpha opens at 02 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_bb2affe8eb5463f00dc549f9b23baef8 r1: content FACT | zqAa03 the harbor of alpha opens at 03 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_7931856f3d0bc74ea3e1e35b9aa16f7e r1: content FACT | zqAa04 the harbor of alpha opens at 04 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_9d8e4a5c3386f1becd5af331b95a924c r1: content FACT | zqAa05 the harbor of alpha opens at 05 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_41c57d1b4f35423f62f23d91c96273f3 r1: content FACT | zqAa06 the harbor of alpha opens at 06 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_84d920ab42a90eb9d7f4bc0325b0e914 r1: changed -> mem_84d920ab42a90eb9d7f4bc0325b0e914 r2 
+  read mem_52b76bf8e74d4f053315604f83fbdba9 r1: changed -> mem_52b76bf8e74d4f053315604f83fbdba9 r3 
+  read mem_058cb1fd0f5ef5557e68825afb444f8b r1: missing 
+  read mem_b2b5ed330f5ec01b9bde4320e2ca23bb r1: missing 
+  read mem_51e246d5dcfb8aafb0d479895c27a58b r1: content FACT | zqAa11 alice wrote that alpha ships on fridays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_f29de5535f377778bc741da0433799bb r1: content FACT | zqAa12 bob of alpha wants tabs | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"robert","applies_to":"robert"}
+  read mem_9a7a4841fea172b7ac6e991c2f1f6353 r1: content FACT | zqSHARED15 the shared tide table hangs by the east door | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  read mem_874c4f9115c796237363d847204250bf r1: content CONSTRAINT | zqAa16 never moor at alpha in a north wind | rationale: zqAa16rat stated by the harbor master on the quay | {"source_kind":"user","lineage":"h370_host_record","label":"inferred","scope":"workspace"}

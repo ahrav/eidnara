@@ -1,0 +1,8 @@
+<project-memory>
+<PROJECT_RULES>
+mem_22e1104ba233d4a2e4137f2b90da7d41: User stated: We always squash merges zq2b01.
+mem_84183862915d8ad6235cc49a484db25c: User stated: We always deploy from the main branch zq2b03.
+mem_ecc8055545e080edb414d75540e4feff: User stated: We always rebase before a push zq2b02.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

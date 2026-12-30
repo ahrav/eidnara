@@ -1,0 +1,40 @@
+R01 [d] read the carried file in under an id that holds nothing, as the branch's README says
+    $ host workspace import --workspace alpha-from-a --operator op-h370 --from $F/alpha.mem
+    out: {"records":13,"revisions":16,"carried_for_one_person":0,"left_behind":2,"state":"done"}
+    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block; 1 of them without their author, since no `--principal` names that person | left behind are records kept for a person whom no --principal named
+    exit 0; show moved: d:alpha-from-a=0/0o->12/0o; neighbours d: rows equal;
+R02 [d] the same import once more, now with the two people named, as the first run's line asks
+    $ host workspace import --workspace alpha-from-a --operator op-h370 --from $F/alpha.mem --principal alice=alice --principal bob=robert
+    out: {"records":15,"revisions":18,"carried_for_one_person":2,"left_behind":0,"state":"done"}
+    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+    exit 0; show moved: d:alpha-from-a=12/0o->14/2o; neighbours d: rows equal;
+R03 [d] the same file to a second id of the same root, with the names at the first run (a copy for a second team)
+    $ host workspace import --workspace alpha-named --operator op-h370 --from $F/alpha.mem --principal alice=alice --principal bob=robert
+    out: (nothing)
+    err: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
+    exit 1; show moved: nothing; neighbours d: rows equal;
+R04 [d] the file read in under the id that the other organization already uses on this root (alpha, 4 memories of its own)
+    $ host workspace import --workspace alpha --operator op-h370 --from $F/alpha.mem
+    out: (nothing)
+    err: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
+    exit 1; show moved: nothing; neighbours d: rows equal;
+R05 [d] the project's file read in under the id that the other organization already uses on this root (alpha, 4 memories of its own), no look before
+    $ host workspace import --workspace alpha --operator op-h370 --from $F/p-alpha.mem
+    out: {"records":6,"revisions":6,"carried_for_one_person":0,"left_behind":1,"state":"done"}
+    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block | left behind are records kept for a person whom no --principal named
+    exit 0; show moved: d:alpha=4/0o->10/0o; neighbours d: DIFFER ( D-alpha 40->94 DIFFER );
+R06 [d] the largest file that the export writes (8,192 revisions, 2,585,496 bytes) read in
+    $ time host workspace import --workspace big --operator op-h370 --from $F/big.mem
+    out: {"records":8192,"revisions":8192,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block | real	0m53.168s | user	0m0.451s | sys	0m0.343s
+    exit 0; show moved: d:big=0/0o->8192/0o; neighbours d: DIFFER ( D-alpha 112->94 DIFFER );
+R07 [d] the empty file of the mistyped id read in
+    $ host workspace import --workspace empty --operator op-h370 --from $F/alhpa.mem
+    out: {"records":0,"revisions":0,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+    exit 0; show moved: nothing; neighbours d: rows equal;
+R08 [d] the file that was written for the id beta beside the project alpha, read in as beta
+    $ host workspace import --workspace beta --operator op-h370 --from $F/beta.mem
+    out: (nothing)
+    err: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
+    exit 1; show moved: nothing; neighbours d: rows equal;

@@ -1,0 +1,16 @@
+[notify] ## Eidnara Memory
+
+3 memories of /data/tsw/tmp/h370.YO45xI/w2/alpha, page 1 of 1.
+
+- mem_6d3c6d7c7bb939760b0050618110dd08
+  not in block: User stated: We always deploy from the release branch zq1a05.
+- mem_79f656aa3b0cf281deb3d491ba88343d
+  not in block: User stated: We always tag a release on a friday zq1a04.
+- mem_a58774f6bf1b9d63d07434dc00a106de
+  not in block: User stated: We always run the linter before a commit zq1a01.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

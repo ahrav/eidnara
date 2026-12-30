@@ -1,0 +1,9 @@
+{
+  "T-alpha": { "hex": ["31fe2b98c4f2685f91d55c8a43e05b2081d384e509005b8dbc3d75aad72033bf"], "mark": "zqAa[01]\\d|zqAalpha00" },
+  "N-beta": { "hex": ["606a9c94032288f8806c12105ceb0cfc2a50de5b992586c1d0d318d09c3bfbda"], "mark": "zqAb\\d" },
+  "N-p/alpha": { "hex": ["e498d8eb882e799832c2346f86e68cd6d9c309b774975589129f2e0cfbb275f0"], "mark": "zqApa\\d" },
+  "N-p/beta": { "hex": ["c4dd8ae2066ec1e339242111b051084d7ca2f55a7b43ee923e1c56628932921f"], "mark": "zqApb\\d" },
+  "N-alpha-2": { "hex": ["e8a881d6e7b58dd19f7fc3aa5c83c568c4b22f130ce6734667a57c2ea25c8b5e"], "mark": "zqAa2\\d" },
+  "N-Alpha": { "hex": ["59db12f7c1024e1e0dc78e56f36dccc17b4f06ad83e3f5cb9bedf642f0b448f1"], "mark": "zqAA\\d" },
+  "N-big": { "hex": ["2606db50a15571f3eca52ffc78785d121d974f5eb752ff50dd7619e91d2a90ef"], "mark": "zqBIG\\d" }
+}

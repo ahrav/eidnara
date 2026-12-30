@@ -1,0 +1,14 @@
+== as alice
+bind: version 2, scope {"workspace":"alpha-from-a","principal":"alice"}
+find "wants": 1 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_b2b5ed330f5ec01b9bde4320e2ca23bb r1: content FACT | zqAa10 alice of alpha wants her logs in metric | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"alice","applies_to":"alice"}
+== as bob
+bind: version 2, scope {"workspace":"alpha-from-a","principal":"bob"}
+find "wants": 0 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+== as robert
+bind: version 2, scope {"workspace":"alpha-from-a","principal":"robert"}
+find "wants": 1 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_f29de5535f377778bc741da0433799bb r1: content FACT | zqAa12 bob of alpha wants tabs | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"robert","applies_to":"robert"}
+bind: version 2, scope {"workspace":"alpha-from-a","principal":"op-host"}
+find "fridays": 1 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_51e246d5dcfb8aafb0d479895c27a58b r1: content FACT | zqAa11 alice wrote that alpha ships on fridays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}

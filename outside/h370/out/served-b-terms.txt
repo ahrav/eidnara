@@ -1,0 +1,57 @@
+== as op-host
+bind: version 2, scope {"workspace":"alpha-from-a-2","principal":"op-host"}
+find "alpha": 11 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_e334e4055ce076f786183f1e3e79fa13 r1: content CONSTRAINT | zqAa16 never moor at alpha in a north wind | rationale: zqAa16rat stated by the harbor master on the quay | {"source_kind":"user","lineage":"h370_host_record","label":"inferred","scope":"workspace"}
+  found [inferred] mem_04e0d017934d1f7e9b801ac2508b76c0 r1: content FACT | zqAa11 alice wrote that alpha ships on fridays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+  found [inferred] mem_f5d5f77d620b53c2b3837e13e025548c r1: content FACT | zqAa08v3 the crane of alpha lifts eleven tons | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_038ac622d222e519272303c480a17eb1 r1: content FACT | zqAa07v2 the ferry of alpha leaves at eight | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_f39ea79c7870f9e5509bbbcd0be16475 r1: content FACT | zqAa06 the harbor of alpha opens at 06 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_97a69da74d40f31fd74d9a66058f6718 r1: content FACT | zqAa05 the harbor of alpha opens at 05 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_87ab8c9c1ecd41ad2ff90bf473eb83be r1: content FACT | zqAa04 the harbor of alpha opens at 04 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_9041663a0617151c7c58cfccae78290c r1: content FACT | zqAa03 the harbor of alpha opens at 03 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b5d5ff72ffacdc839c82dc8d69de6616 r1: content FACT | zqAa02 the harbor of alpha opens at 02 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_8ba6ccf3b4e9db460361e058618ac3bb r1: content FACT | zqAa01 the harbor of alpha opens at 01 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_e3aeba18aafee144a28b23b804a1da9f r1: content FACT | zqAalpha00 the harbor of alpha opens at zero | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+== as alice
+bind: version 2, scope {"workspace":"alpha-from-a-2","principal":"alice"}
+find "alpha": 11 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_e334e4055ce076f786183f1e3e79fa13 r1: content CONSTRAINT | zqAa16 never moor at alpha in a north wind | rationale: zqAa16rat stated by the harbor master on the quay | {"source_kind":"user","lineage":"h370_host_record","label":"inferred","scope":"workspace"}
+  found [inferred] mem_04e0d017934d1f7e9b801ac2508b76c0 r1: content FACT | zqAa11 alice wrote that alpha ships on fridays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+  found [inferred] mem_f5d5f77d620b53c2b3837e13e025548c r1: content FACT | zqAa08v3 the crane of alpha lifts eleven tons | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_038ac622d222e519272303c480a17eb1 r1: content FACT | zqAa07v2 the ferry of alpha leaves at eight | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_f39ea79c7870f9e5509bbbcd0be16475 r1: content FACT | zqAa06 the harbor of alpha opens at 06 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_97a69da74d40f31fd74d9a66058f6718 r1: content FACT | zqAa05 the harbor of alpha opens at 05 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_87ab8c9c1ecd41ad2ff90bf473eb83be r1: content FACT | zqAa04 the harbor of alpha opens at 04 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_9041663a0617151c7c58cfccae78290c r1: content FACT | zqAa03 the harbor of alpha opens at 03 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b5d5ff72ffacdc839c82dc8d69de6616 r1: content FACT | zqAa02 the harbor of alpha opens at 02 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_8ba6ccf3b4e9db460361e058618ac3bb r1: content FACT | zqAa01 the harbor of alpha opens at 01 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_e3aeba18aafee144a28b23b804a1da9f r1: content FACT | zqAalpha00 the harbor of alpha opens at zero | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+== as bob
+bind: version 2, scope {"workspace":"alpha-from-a-2","principal":"bob"}
+find "alpha": 11 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_e334e4055ce076f786183f1e3e79fa13 r1: content CONSTRAINT | zqAa16 never moor at alpha in a north wind | rationale: zqAa16rat stated by the harbor master on the quay | {"source_kind":"user","lineage":"h370_host_record","label":"inferred","scope":"workspace"}
+  found [inferred] mem_04e0d017934d1f7e9b801ac2508b76c0 r1: content FACT | zqAa11 alice wrote that alpha ships on fridays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+  found [inferred] mem_f5d5f77d620b53c2b3837e13e025548c r1: content FACT | zqAa08v3 the crane of alpha lifts eleven tons | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_038ac622d222e519272303c480a17eb1 r1: content FACT | zqAa07v2 the ferry of alpha leaves at eight | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_f39ea79c7870f9e5509bbbcd0be16475 r1: content FACT | zqAa06 the harbor of alpha opens at 06 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_97a69da74d40f31fd74d9a66058f6718 r1: content FACT | zqAa05 the harbor of alpha opens at 05 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_87ab8c9c1ecd41ad2ff90bf473eb83be r1: content FACT | zqAa04 the harbor of alpha opens at 04 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_9041663a0617151c7c58cfccae78290c r1: content FACT | zqAa03 the harbor of alpha opens at 03 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b5d5ff72ffacdc839c82dc8d69de6616 r1: content FACT | zqAa02 the harbor of alpha opens at 02 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_8ba6ccf3b4e9db460361e058618ac3bb r1: content FACT | zqAa01 the harbor of alpha opens at 01 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_e3aeba18aafee144a28b23b804a1da9f r1: content FACT | zqAalpha00 the harbor of alpha opens at zero | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+== as principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5
+bind: version 2, scope {"workspace":"alpha-from-a-2","principal":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+find "alpha": 12 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_e334e4055ce076f786183f1e3e79fa13 r1: content CONSTRAINT | zqAa16 never moor at alpha in a north wind | rationale: zqAa16rat stated by the harbor master on the quay | {"source_kind":"user","lineage":"h370_host_record","label":"inferred","scope":"workspace"}
+  found [inferred] mem_04e0d017934d1f7e9b801ac2508b76c0 r1: content FACT | zqAa11 alice wrote that alpha ships on fridays | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+  found [inferred] mem_4caeec1752b6a1145ac5a646d648e79f r1: content FACT | zqAa10 alice of alpha wants her logs in metric | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5","applies_to":"principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5"}
+  found [inferred] mem_f5d5f77d620b53c2b3837e13e025548c r1: content FACT | zqAa08v3 the crane of alpha lifts eleven tons | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_038ac622d222e519272303c480a17eb1 r1: content FACT | zqAa07v2 the ferry of alpha leaves at eight | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_f39ea79c7870f9e5509bbbcd0be16475 r1: content FACT | zqAa06 the harbor of alpha opens at 06 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_97a69da74d40f31fd74d9a66058f6718 r1: content FACT | zqAa05 the harbor of alpha opens at 05 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_87ab8c9c1ecd41ad2ff90bf473eb83be r1: content FACT | zqAa04 the harbor of alpha opens at 04 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_9041663a0617151c7c58cfccae78290c r1: content FACT | zqAa03 the harbor of alpha opens at 03 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_b5d5ff72ffacdc839c82dc8d69de6616 r1: content FACT | zqAa02 the harbor of alpha opens at 02 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_8ba6ccf3b4e9db460361e058618ac3bb r1: content FACT | zqAa01 the harbor of alpha opens at 01 | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
+  found [inferred] mem_e3aeba18aafee144a28b23b804a1da9f r1: content FACT | zqAalpha00 the harbor of alpha opens at zero | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}

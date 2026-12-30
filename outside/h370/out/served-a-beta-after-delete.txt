@@ -1,0 +1,3 @@
+bind: version 2, scope {"workspace":"beta","principal":"op-host"}
+find "tide": 1 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_ae75298d0b51df322840996be870ec5d r1: content FACT | zqSHARED15 the shared tide table hangs by the east door | {"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}
