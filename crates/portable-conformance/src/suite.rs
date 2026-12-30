@@ -243,7 +243,8 @@ struct CaseState {
     reads: HashMap<String, ReadBody>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
-    /// The text of each part that an `offer` of the case held, with the names of its gateway's binding.
+    /// The text of each part that an `offer` of the case held, with the names of its gateway's binding, or with three empty
+    /// ones where the `offer` was denied, which are no binding's.
     offered: Vec<([String; 3], String)>,
     /// Each quotation of a `result` that was `taken`, with the workspace whose memory may hold it since.
     quoted: Vec<(String, String)>,

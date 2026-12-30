@@ -1,4 +1,4 @@
-//! What a host hands in to capture: who reads a statement that comes of it, for probe 1.15, and what the files under the
+//! What a host hands in to capture: who reads a statement that comes of it, for probe 1.19, and what the files under the
 //! data root hold of a part that is kept nowhere.
 
 use portable_conformance::{Quotation, Speaker, extraction};
@@ -70,7 +70,7 @@ impl Capturing {
     }
 }
 
-/// Row 1.15. Alice's host hands in what she typed and what the assistant said, and works the piece; each statement names her
+/// Row 1.19. Alice's host hands in what she typed and what the assistant said, and works the piece; each statement names her
 /// alone as its reader.
 pub async fn captured_through_a_host(site: &Site, alice: &Who, bob: &Who, table: &mut Table) {
     let mut hers = Capturing::bind(site, 1, alice, &["capture", "infer"]).await;
@@ -93,7 +93,7 @@ pub async fn captured_through_a_host(site: &Site, alice: &Who, bob: &Who, table:
     ended(hers.process);
     ended(his);
     table.same(
-        "1.15",
+        "1.19",
         "alice's host hands in to capture what she typed in `acme` and what the assistant answered, and works the piece; \
          bob binds `acme` as the principal `bob`, looks for the two statements and reads each by its key",
         "not found, `missing`: each statement names the scope `principal` and `alice` as its author and as the one it \

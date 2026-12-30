@@ -1487,6 +1487,10 @@ mod tests {
         assert_eq!(provider.store.rows[0].memory.author.as_deref(), Some("p"));
         let third = asked(&mut provider, "g", &own).expect("the later part's");
         assert!(third.prompt.contains("lamp") && !third.prompt.contains("kite"));
+        provider.store.unavailable = true;
+        let lost = returns(&mut provider, "g", &own, &third.work_id, both);
+        assert_eq!(lost, CaptureBody::Answered(CaptureOutcome::Unavailable));
+        provider.store.unavailable = false;
         let answer = returns(&mut provider, "g", &own, &third.work_id, both);
         assert_eq!(answer, TAKEN);
         let stated = ["User stated: kite", "User stated: lamp"];

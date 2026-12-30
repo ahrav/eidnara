@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 59);
+    assert_eq!(own, 60);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -222,6 +222,8 @@ enum Fault {
     PassesOverTheLoss,
     /// Every binding is served as one of alice's.
     BindsAsAlice,
+    /// A Bind's principal with this text in it is folded to the other.
+    FoldsAPrincipal(&'static str, &'static str),
     /// A Find that its scan did not cut answers `partial` with `scan_bound` where another gateway's Find of the same words
     /// is cut behind the same results: the bound is asked of the records ahead of what the binding may see.
     BoundsAheadOfTheReader,
@@ -403,6 +405,8 @@ enum Fault {
     LeasesEachPart,
     /// A second piece holds nothing.
     LeasesAnEmptyPiece,
+    /// The first piece holds nothing.
+    LeasesAnEmptyFirstPiece,
     /// The `work` of this gateway is asked on the first one, `g`, whose names the case gives another principal or workspace.
     AsksOnTheFirstGateway(&'static str),
     /// The `system` of a second piece holds the first quotation of the last output, as a memory of the workspace that it was
@@ -513,6 +517,26 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::BindsAsAlice, "own-note", 12),
         (Fault::MapsOnVersion1, "own-note", 17),
         (Fault::SendsNoProvenance, "own-note", 7),
+        (
+            Fault::FoldsAPrincipal("e\u{301}", "\u{e9}"),
+            "principals-that-read-alike",
+            5,
+        ),
+        (
+            Fault::FoldsAPrincipal("\u{20}", ""),
+            "principals-that-read-alike",
+            15,
+        ),
+        (
+            Fault::FoldsAPrincipal("C", "c"),
+            "principals-that-read-alike",
+            25,
+        ),
+        (
+            Fault::FoldsAPrincipal("\u{43e}", "o"),
+            "principals-that-read-alike",
+            35,
+        ),
         (Fault::CallsEachResultShared, "own-note", 7),
         (Fault::NamesNoAuthor, "own-note", 8),
         (Fault::SendsACandidatesProvenance, "author-of-a-note", 4),
@@ -818,10 +842,13 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             "capture-result-twice",
             16,
         ),
+        (Fault::StoresTheParts(1, 1), "capture-result-twice", 17),
         (Fault::AsksOnTheFirstGateway("i"), ANOTHER, 8),
         (Fault::AsksOnTheFirstGateway("j"), ANOTHER, 9),
         (Fault::LeasesAgain, ANOTHER, 11),
+        (Fault::LeasesAnEmptyFirstPiece, ANOTHER, 12),
         (Fault::Says(8, &CaptureOutcome::Idle), ANOTHER, 13),
+        (Fault::LeasesEachPart, ANOTHER, 13),
         (Fault::LeasesAnEmptyPiece, ANOTHER, 14),
         (
             Fault::WritesTheMemoryIntoItsSystem,
@@ -1600,14 +1627,17 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
     for text in [whole.to_owned(), format!("{whole}, and a paper lamp")] {
         let mut own = text_of(ANOTHER);
         own["steps"][7]["capture"]["form"]["offer"]["parts"][0]["text"] = json!(text);
+        own["steps"][12]["capture"]["form"]["result"] = json!({"piece": "kite"});
         own["steps"][14]["capture"]["form"]["result"] = json!({"piece": "lamp"});
+        own["steps"][6]["capture"]["form"]["offer"]["parts"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(1);
         assert_eq!(result(Fault::LeasesEachPart, own), CaseResult::Pass);
     }
     // The memory of the workspace holds the whole text once a `result` quoted it, and a piece may hold that memory. A
     // binding of another workspace reaches none of it, so its piece holds none.
-    let mut quoted = text_of(ANOTHER);
-    quoted["steps"][12]["capture"]["form"]["result"]["answer"] =
-        json!([{"id": "a-kite", "quote": whole, "speaker": "user"}]);
+    let quoted = text_of(ANOTHER);
     let memory = Fault::WritesTheMemoryIntoItsSystem;
     assert_eq!(result(memory, quoted.clone()), CaseResult::Pass);
     let elsewhere = under(quoted, ["b", "p", "s"]);
@@ -2631,7 +2661,12 @@ impl Faulty {
                 first.work_id += "-again";
                 *outcome = CaptureOutcome::Work(first);
             }
-            (CaptureOutcome::Work(work), None) => self.leased = Some(work.clone()),
+            (CaptureOutcome::Work(work), None) => {
+                if self.has(Fault::LeasesAnEmptyFirstPiece) {
+                    work.prompt.clear();
+                }
+                self.leased = Some(work.clone());
+            }
             (CaptureOutcome::Work(work), Some(first)) => {
                 if self.has(Fault::RepeatsAWorkId) {
                     work.work_id = first.work_id;
@@ -2797,6 +2832,9 @@ impl Provider for Faulty {
         let operations = &mut altered.request.operations;
         if self.has(Fault::BindsAsAlice) {
             altered.request.principal = "alice".into();
+        }
+        if let Some(Fault::FoldsAPrincipal(text, other)) = self.fault {
+            altered.request.principal = sent.request.principal.replace(text, other);
         }
         if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
             operations.push("reach".into());

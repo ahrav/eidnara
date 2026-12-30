@@ -237,6 +237,8 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
   sessions.
+- `workspace`, `principal` and `host_session` are each compared byte for byte as decoded values, without normalization,
+  trimming or folding letter case. A bound answer's `scope` returns the same decoded `workspace` and `principal` values.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find
   or Read outside them answers. A source or an operation word the build does not serve is allowed here and served
   nowhere, so a host of a later version can bind to an earlier build with the words it knows.
@@ -1044,7 +1046,7 @@ none.
 
 `by` is the host's statement of who made the part: `user`, `assistant` or `tool`. `user` says that the user typed the
 text; a host that cannot say so does not send `user`. A provider stores a captured statement as the user's own only from
-a part of `user`, and only where the work's output gives the words of that part as the user's own; a part of
+a part of `user`, and only where the work's output names the user as the speaker of the statement's words; a part of
 `assistant` or of `tool` gains no such standing whatever its text or the work's output says. A provider may keep nothing
 of a part of `tool`.
 
@@ -1077,9 +1079,8 @@ nothing of what was stored or of whether the provider could use the output. It a
 no lease that stands for this workspace, principal and host session, whatever the cause: its time ended, the piece was
 leased again, a result was handed back before, the provider restarted, or no such lease was given out. The result then
 takes no effect. So a result handed back twice takes effect at most once, and once a piece is leased again, no result
-under an earlier lease of it takes effect. A `result` sent again behind an `unavailable` answers `taken`, `expired`,
-`denied` or `unavailable` again. `taken` says that the lease still stood, so the first one took no effect; each other
-word leaves open whether it did.
+under an earlier lease of it takes effect. On a resend of the same `result` after `unavailable`, only `taken` settles
+whether the first send ended the lease: it did not.
 
 A `work` waits for no model. `idle` and `unavailable` name no cause and hold no count. A host whose parts wait may
 still tell from them that the provider is busy with other leases or parts, of this workspace or, where the provider
