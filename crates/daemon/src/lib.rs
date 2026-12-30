@@ -41780,7 +41780,7 @@ mod tests {
         }
     }
 
-    /// The store prunes the lineage rows of an idle session and keeps its cache row. Behind a restart nothing says whose such a session is, and either root is served.
+    /// An earlier build pruned the lineage rows of an idle session and kept its cache row. Behind a restart nothing says whose such a session is, and either root is served.
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_whose_lineage_rows_were_pruned_is_served_status_and_delete_as_before() {
         for deleting in [7, 8] {
@@ -41803,7 +41803,7 @@ mod tests {
         assert_served_both_segments(&handler, 8).await;
     }
 
-    /// The rule refuses nothing of a session that no root's lineage names, so its pass runs as before the rule was asked of a transform: behind a restart a session whose lineage rows the store pruned takes a pass of another conversation on either root (limit (g) of the rule's ticket, #2160). It rejects a rule that asks a proof of every session with a cache row.
+    /// The rule refuses nothing of a session that no root's lineage names, so its pass runs as before the rule was asked of a transform: behind a restart a session whose lineage rows an earlier build pruned takes a pass of another conversation on either root (limit (g) of the rule's ticket, #2160). It rejects a rule that asks a proof of every session with a cache row.
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_whose_lineage_rows_were_pruned_takes_a_pass_on_either_root() {
         for (route, root) in [(7, 0), (8, 1)] {
@@ -43496,6 +43496,87 @@ mod tests {
         );
     }
 
+    /// The store opened again behind 40 days in which `ses` took no pass, beside a session with a recent row: the store's
+    /// newest write agrees with the clock then, so the open prunes.
+    async fn reopened_after_40_idle_days(
+        handler: Handler,
+        store: Arc<MemoryStore>,
+        dir: &tempfile::TempDir,
+    ) -> Arc<MemoryStore> {
+        passes_settled(&handler).await;
+        let now = now_ms();
+        let idle = now - 40 * 24 * 60 * 60 * 1000;
+        let dated = store.with_fenced_conn_for_test(|conn| {
+            conn.execute(
+                "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                 VALUES ('recent', '/recent', ?1)",
+                [now],
+            )?;
+            let observed = conn.execute(
+                "UPDATE transform_session_roots SET observed_at = ?1
+                 WHERE session_id = 'ses' AND observed_at > 0",
+                [idle],
+            )?;
+            let active = "UPDATE cache_state SET last_activity_at = ?1 WHERE session_id = 'ses'";
+            Ok((observed, conn.execute(active, [idle])?))
+        });
+        assert_eq!(dated.unwrap(), (1, 1));
+        drop((handler, store));
+        let data = dir.path().join("data");
+        let store = MemoryStore::open(&dev_descriptor_at(data.to_str().unwrap())).unwrap();
+        let prune = store.transform_root_prune();
+        assert!(
+            matches!(prune, memory_store::TransformRootPrune::Pruned(_)),
+            "{prune:?}"
+        );
+        Arc::new(store)
+    }
+
+    /// A session that took no pass for 40 days is still the person's who made it. It rejects a prune that goes by the two
+    /// times alone: behind it bob is served both of her segments, and his first pass removes them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_idle_sessions_lineage_still_refuses_a_second_person() {
+        let (handler, store, dir, root) = session_made_by(HERS, default_test_config()).await;
+        let rows = rows_of(&store, "ses");
+        assert_eq!(rows.1, 2);
+        let store = reopened_after_40_idle_days(handler, store, &dir).await;
+        let handler = restarted_with_persons(&store, &root);
+        let another = request(vec![ck("x1", 1, "another conversation")]);
+        for request in [
+            status_with_segments(),
+            another,
+            stored_window(),
+            delete_ses(),
+        ] {
+            assert_refused_to(&handler, &store, HIS, request).await;
+        }
+        assert_eq!(rows_of(&store, "ses"), rows);
+        assert_served_both_segments(&handler, HERS).await;
+        let deleted = answer_on(&handler, HERS, delete_ses()).await;
+        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    }
+
+    /// The same for a session of routes that name nobody: it stays its folder's. It rejects a prune that spares the rows of
+    /// a session with a person's mark alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_idle_sessions_lineage_still_refuses_a_second_root() {
+        let (handler, store, dir, roots) = session_routed_at_a_second_root().await;
+        let rows = rows_of(&store, "ses");
+        assert_eq!(rows.1, 2);
+        let store = reopened_after_40_idle_days(handler, store, &dir).await;
+        let handler = restarted(&store, &roots);
+        let another = request(vec![ck("x1", 1, "another conversation")]);
+        for request in [status_with_segments(), another, delete_ses()] {
+            assert_refused_at_the_second_root(&handler, &store, request).await;
+        }
+        assert_eq!(rows_of(&store, "ses"), rows);
+        assert_served_both_segments(&handler, 7).await;
+        let deleted = answer_on(&handler, 7, delete_ses()).await;
+        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    }
+
     /// A descent commits its copy ahead of the pass's own commit, and only an accepted pass marks a session. So where that
     /// one fails, the copy stands on its root with no mark, and each person is served it until one of them passes: a stated
     /// limit of the guard (#2178). A change that cures it turns this test. The control: a descent whose pass is accepted
@@ -44267,26 +44348,8 @@ mod tests {
                 call_transform_request_on_channel(&handler, 7, request(vec![ck("m0", 0, "a")]))
                     .await;
             assert_eq!(transformed["action"], "HARD");
-            // Setting both timestamps to 0 causes the next store open to prune the root
-            // observation while the cache state remains. A root another session observed now
-            // keeps the store's newest write in agreement with the clock, so the open prunes.
-            store
-                .with_fenced_conn_for_test(|conn| {
-                    conn.execute(
-                        "UPDATE transform_session_roots SET observed_at = 0 WHERE session_id = 'ses'",
-                        [],
-                    )?;
-                    conn.execute(
-                        "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
-                         VALUES ('recent','/recent',?1)",
-                        [now_ms()],
-                    )?;
-                    conn.execute(
-                        "UPDATE cache_state SET last_activity_at = 0 WHERE session_id = 'ses'",
-                        [],
-                    )
-                })
-                .unwrap();
+            // What the prune of an earlier build left of an idle session: its cache state alone.
+            drop_lineage_rows(&store, None);
         }
 
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::None)]);

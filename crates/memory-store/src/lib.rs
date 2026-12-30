@@ -547,7 +547,7 @@ pub const PASS_SCHEDULER_TELEMETRY_MAX_BYTES: usize =
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TransformRootPrune {
-    /// Deleted this many rows, roots and the marks on them, idle past the retention window.
+    /// Deleted this many rows of sessions with no stored state: roots observed ahead of the retention window, and the marks.
     Pruned(usize),
     /// The clock read before the epoch or past `i64` milliseconds, so retention kept every root.
     ClockUnreadable,
@@ -562,12 +562,19 @@ const NEWEST_RECORDED_WRITE_SQL: &str = "SELECT MAX(at) FROM (
      UNION ALL SELECT MAX(last_activity_at) FROM cache_state
  )";
 
+/// A session's rows say whose its stored state is, so they stand as long as that state does. `NOT EXISTS` and not `NOT IN`:
+/// a `cache_state` row whose session id is NULL would keep every root under the second. A row without that state holds no
+/// copied activity, so its time is `observed_at`; the expression is the one that `transform_session_roots_by_retention`
+/// indexes.
 const PRUNE_IDLE_TRANSFORM_ROOTS_SQL: &str = "DELETE FROM transform_session_roots
-  WHERE MAX(observed_at, COALESCE(session_activity_at, observed_at)) < ?1";
+  WHERE MAX(observed_at, COALESCE(session_activity_at, observed_at)) < ?1
+    AND NOT EXISTS (SELECT 1 FROM cache_state
+                     WHERE cache_state.session_id = transform_session_roots.session_id)";
 
 /// Writes the person's mark on `root`, once. The caller has written the root's own row in the same transaction. The mark is
-/// dated 0, so the retention of [`PRUNE_IDLE_TRANSFORM_ROOTS_SQL`] keeps it by the session's activity alone, never longer
-/// than the root's row: an earlier build refuses a session on its own root where a mark stands without that row.
+/// dated 0, so the retention of [`PRUNE_IDLE_TRANSFORM_ROOTS_SQL`], and that of an earlier build, which goes by the times
+/// alone, never keeps it longer than the root's row: an earlier build refuses a session on its own root where a mark stands
+/// without that row.
 fn mark_session_root(
     tx: &GuardedConn<'_>,
     session_id: &str,
@@ -8940,7 +8947,7 @@ impl MemoryStore {
         self.transform_root_prune
     }
 
-    /// Retention deletes roots whose observation and cache activity both precede the 30-day window ending at `now_ms`. Retention keeps every root when `now_ms` is unreadable, or when the newest recorded root observation or cache activity is later than `now_ms` or more than 30 days before it.
+    /// Retention deletes the roots of sessions with no stored state whose observation precedes the 30-day window ending at `now_ms`. Retention keeps every root when `now_ms` is unreadable, or when the newest recorded root observation or cache activity is later than `now_ms` or more than 30 days before it.
     fn prune_transform_session_roots(
         &self,
         now_ms: Option<i64>,
@@ -9018,8 +9025,9 @@ impl MemoryStore {
     /// the caller hands over the root as its route's bind resolved it, and a fresh resolution would put the mark elsewhere
     /// once a link has taken the place of that root or of a directory above it. A session with no cache row gets neither,
     /// and the answer is `false`.
-    /// The transform is activity of the session, dated `observed_at`, so that retention takes the root's row and the mark
-    /// at once. A scan receipt is of the root's text: where that row stands already, the mark is written and no receipt.
+    /// The transform is activity of the session, dated `observed_at`, so that the retention of an earlier build, which goes
+    /// by the times alone, takes the root's row and the mark at once. A scan receipt is of the root's text: where that row
+    /// stands already, the mark is written and no receipt.
     pub fn mark_transform_session_root(
         &self,
         session_id: &str,
@@ -24170,13 +24178,13 @@ mod tests {
         commit_root("refreshed", Some(1), now_ms);
         commit_root("idle-live", None, 1);
         commit_root("deleted", None, 1);
-        commit_root("pruned-idle", None, 1);
+        commit_root("idle-stored", None, 1);
         store
             .inner
             .with_conn_unfenced(|conn| {
                 conn.execute("DELETE FROM cache_state WHERE session_id = 'deleted'", [])?;
                 conn.execute(
-                    "UPDATE cache_state SET last_activity_at = 1 WHERE session_id = 'pruned-idle'",
+                    "UPDATE cache_state SET last_activity_at = 1 WHERE session_id = 'idle-stored'",
                     [],
                 )?;
                 Ok(())
@@ -24187,8 +24195,8 @@ mod tests {
         let reopened = MemoryStore::open(&descriptor(dir.path())).unwrap();
         assert_eq!(
             reopened.transform_root_prune(),
-            TransformRootPrune::Pruned(2),
-            "open prunes the deleted and the idle session's roots"
+            TransformRootPrune::Pruned(1),
+            "open prunes the deleted session's root and not the idle session's"
         );
         assert!(
             reopened
@@ -24222,17 +24230,19 @@ mod tests {
                 .unwrap()
         );
         assert!(!reopened.has_cache_state("deleted").unwrap());
-        assert!(reopened.has_cache_state("pruned-idle").unwrap());
-        for root in ["/root-a", "/root-b"] {
-            assert!(
-                !reopened
-                    .knows_transform_session_root("pruned-idle", root)
-                    .unwrap()
+        assert!(reopened.has_cache_state("idle-stored").unwrap());
+        for (root, own) in [("/root-a", true), ("/root-b", false)] {
+            assert_eq!(
+                reopened
+                    .knows_transform_session_root("idle-stored", root)
+                    .unwrap(),
+                own
             );
-            assert!(
-                !reopened
-                    .knows_transform_session_root_other_than("pruned-idle", Path::new(root))
-                    .unwrap()
+            assert_eq!(
+                reopened
+                    .knows_transform_session_root_other_than("idle-stored", Path::new(root))
+                    .unwrap(),
+                !own
             );
         }
     }
@@ -24242,9 +24252,16 @@ mod tests {
         pass_at(store, session_id, "/root-a", None, at_ms).unwrap();
     }
 
+    /// Takes the session's stored state and leaves its lineage rows.
+    fn drop_state(store: &MemoryStore, session_id: &str) {
+        let gone = "DELETE FROM cache_state WHERE session_id = ?1";
+        let gone = store.with_fenced_conn_for_test(|conn| conn.execute(gone, [session_id]));
+        assert_eq!(gone.unwrap(), 1, "{session_id}");
+    }
+
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
-    /// Under a clock that agrees with the store's newest write, a root observed exactly one window ago is kept even with older cache activity, one observed a millisecond earlier is pruned, and a stale observation whose cache activity sits exactly at the cutoff is kept.
+    /// Under a clock that agrees with the store's newest write, a root with no stored state beside it is kept where it was observed exactly one window ago and pruned where it was observed a millisecond earlier, and a stale observation is kept beside a stored state.
     #[test]
     fn an_agreeing_clock_prunes_roots_idle_past_the_window_and_keeps_its_boundary() {
         let now_ms =
@@ -24257,21 +24274,10 @@ mod tests {
         root_observed_at(&store, "at-cutoff", cutoff);
         root_observed_at(&store, "past-cutoff", cutoff - 1);
         root_observed_at(&store, "stale", now_ms - 40 * DAY_MS);
-        root_observed_at(&store, "active-at-cutoff", now_ms - 40 * DAY_MS);
-        store
-            .inner
-            .with_conn_unfenced(|conn| {
-                conn.execute(
-                    "UPDATE cache_state SET last_activity_at = ?1 WHERE session_id = 'active-at-cutoff'",
-                    params![cutoff],
-                )?;
-                conn.execute(
-                    "UPDATE cache_state SET last_activity_at = ?1 WHERE session_id = 'at-cutoff'",
-                    params![cutoff - 1],
-                )?;
-                Ok(())
-            })
-            .unwrap();
+        root_observed_at(&store, "stale-stored", now_ms - 40 * DAY_MS);
+        for session in ["at-cutoff", "past-cutoff", "stale"] {
+            drop_state(&store, session);
+        }
         assert_eq!(
             store.prune_transform_session_roots(Some(now_ms)).unwrap(),
             TransformRootPrune::Pruned(2)
@@ -24279,7 +24285,7 @@ mod tests {
         for (session, kept) in [
             ("live", true),
             ("at-cutoff", true),
-            ("active-at-cutoff", true),
+            ("stale-stored", true),
             ("past-cutoff", false),
             ("stale", false),
         ] {
@@ -24304,6 +24310,7 @@ mod tests {
             let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
             for (session, at) in rows {
                 root_observed_at(&store, session, *at);
+                drop_state(&store, session);
             }
             let newest_ms = rows.iter().map(|(_, at)| *at).max().unwrap();
             assert_eq!(
@@ -24338,6 +24345,7 @@ mod tests {
         for (session, at) in rows {
             root_observed_at(&store, session, at);
         }
+        drop_state(&store, "stale");
         assert_eq!(
             store.prune_transform_session_roots(Some(now_ms)).unwrap(),
             TransformRootPrune::Pruned(1)
@@ -24350,6 +24358,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         root_observed_at(&store, "ancient", 1);
+        drop_state(&store, "ancient");
         assert_eq!(
             store.prune_transform_session_roots(None).unwrap(),
             TransformRootPrune::ClockUnreadable
@@ -24529,9 +24538,43 @@ mod tests {
         assert_eq!(persons.unwrap(), [HERS]);
     }
 
-    /// Retention takes both rows of a session with a cache row at once, and no mark outlives its root's row, whatever the
-    /// clock did between two passes: the last one here, of nobody, is dated ahead of the person's. A mark dated by its own
-    /// pass would stand alone there, and an earlier build would refuse the session on its own root.
+    /// A session's rows stand for as long as its stored state does. Of two sessions that were idle for 40 days, retention
+    /// takes the root's row and the mark of the one whose state is gone and neither of the other's. It rejects a prune that
+    /// goes by the times alone, by which another person is served the summaries that stand, and a prune that is taken out
+    /// or keeps every row, by which a row that lost its state stands for good and speaks for its old root and person in the
+    /// next session under that id.
+    #[test]
+    fn retention_takes_the_rows_of_an_idle_session_only_where_its_state_is_gone() {
+        let now_ms =
+            epoch_millis(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH))
+                .unwrap();
+        let idle = now_ms - 40 * DAY_MS;
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        root_observed_at(&store, "recent", now_ms - DAY_MS);
+        for session in ["stored", "gone"] {
+            pass_at(&store, session, "/root-a", Some(HERS), idle).unwrap();
+        }
+        drop_state(&store, "gone");
+        assert_eq!(
+            store.prune_transform_session_roots(Some(now_ms)).unwrap(),
+            TransformRootPrune::Pruned(2)
+        );
+        assert_eq!(dated_roots(&store, "gone"), []);
+        assert_eq!(
+            dated_roots(&store, "stored"),
+            [("/root-a".to_owned(), idle), (MARKED.to_owned(), 0)]
+        );
+        assert_eq!(
+            store.prune_transform_session_roots(Some(now_ms)).unwrap(),
+            TransformRootPrune::Pruned(0)
+        );
+    }
+
+    /// No mark outlives its root's row, whatever the clock did between two passes: the last one here, of nobody, is dated
+    /// ahead of the person's. A mark dated by its own pass would stand alone there, and where the session has its stored state
+    /// an earlier build would refuse it on its own root. The idle session here has lost that state: retention takes no row of
+    /// one that has it.
     #[test]
     fn retention_takes_a_mark_no_later_than_its_roots_row() {
         let now_ms =
@@ -24544,6 +24587,7 @@ mod tests {
             pass_at(&store, session, "/root-a", None, last).unwrap();
             assert_eq!(dated_roots(&store, session).len(), 2, "{session}");
         }
+        drop_state(&store, "idle");
         assert_eq!(
             store.prune_transform_session_roots(Some(now_ms)).unwrap(),
             TransformRootPrune::Pruned(2)
@@ -24552,11 +24596,11 @@ mod tests {
         assert_eq!(dated_roots(&store, "live").len(), 2);
     }
 
-    /// Retention takes a root's row and its marks at once also where the mark is of a pass that commits nothing on a session
-    /// whose last commit is older than the window: such a pass is activity of the session. Behind an open that pruned both
-    /// rows of the idle session, or ahead of one, the pass brings what is missing, and the next open keeps both. A pass under
-    /// a clock that went back takes no activity from the session. It rejects a mark that leaves the session's activity as
-    /// it was: the next open then deletes the mark and keeps the root's row, by which another person is served.
+    /// A pass that commits nothing on a session whose last commit is older than the window is activity of the session, and
+    /// the root's row and the mark both hold its time: the retention of an earlier build goes by the times alone and takes
+    /// them at once. In a session that such a build pruned, here by hand, the pass brings both rows. A pass under a clock
+    /// that went back takes no activity from the session. It rejects a mark that leaves the session's activity as it was: an
+    /// earlier build then deletes the mark and keeps the root's row, by which another person is served.
     #[test]
     fn a_pass_that_commits_nothing_on_an_idle_session_keeps_its_mark_as_long_as_its_root() {
         let now_ms =
@@ -24565,30 +24609,32 @@ mod tests {
         let row = |root: &str, at| (root.to_owned(), at);
         for pruned_ahead in [true, false] {
             let dir = tempfile::tempdir().unwrap();
-            let mut store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
             let idle = now_ms - 40 * DAY_MS;
             pass_at(&store, "ses", "/root-a", Some(HERS), idle).unwrap();
-            pass_at(&store, "recent", "/root-a", None, now_ms - DAY_MS).unwrap();
-            let reopened = |store: MemoryStore| {
-                drop(store);
-                MemoryStore::open(&descriptor(dir.path())).unwrap()
-            };
             if pruned_ahead {
-                store = reopened(store);
-                assert_eq!(dated_roots(&store, "ses"), []);
-                assert!(store.has_cache_state("ses").unwrap());
+                let gone = "DELETE FROM transform_session_roots WHERE session_id = 'ses'";
+                let gone = store.with_fenced_conn_for_test(|conn| conn.execute(gone, []));
+                assert_eq!(gone.unwrap(), 2);
             }
             for at in [now_ms - DAY_MS, idle] {
                 let marked = store.mark_transform_session_root("ses", "/root-a", HERS, at);
                 assert!(marked.unwrap());
             }
-            let store = reopened(store);
             let root_at = if pruned_ahead { now_ms - DAY_MS } else { idle };
             assert_eq!(
                 dated_roots(&store, "ses"),
                 [row("/root-a", root_at), row(MARKED, 0)],
                 "{pruned_ahead}"
             );
+            let activity = "SELECT session_activity_at FROM transform_session_roots
+                            WHERE session_id = 'ses'";
+            let activity: Result<Vec<i64>, _> = store.with_conn_for_test(|conn| {
+                conn.prepare(activity)?
+                    .query_map([], |row| row.get(0))?
+                    .collect()
+            });
+            assert_eq!(activity.unwrap(), [now_ms - DAY_MS; 2], "{pruned_ahead}");
         }
     }
 
@@ -24601,6 +24647,7 @@ mod tests {
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         root_observed_at(&store, "live", now_ms - DAY_MS);
         root_observed_at(&store, "stale", now_ms - 40 * DAY_MS);
+        drop_state(&store, "stale");
         store
             .inner
             .with_conn_unfenced(|conn| {
@@ -24624,7 +24671,7 @@ mod tests {
     }
 
     #[test]
-    fn the_transform_root_prune_reads_only_its_two_indexes() {
+    fn the_transform_root_prune_reads_only_indexes() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         let plan = |sql: &str| -> Vec<String> {
@@ -24659,7 +24706,8 @@ mod tests {
         assert_eq!(
             reads(&plan(PRUNE_IDLE_TRANSFORM_ROOTS_SQL)),
             [
-                "SEARCH transform_session_roots USING INDEX transform_session_roots_by_retention (<expr><?)"
+                "SEARCH transform_session_roots USING INDEX transform_session_roots_by_retention (<expr><?)",
+                "SEARCH cache_state USING COVERING INDEX sqlite_autoindex_cache_state_1 (session_id=?)",
             ]
         );
     }
@@ -24752,19 +24800,17 @@ mod tests {
                             .query_map(params![cutoff], |row| Ok((row.get(0)?, row.get(1)?)))?
                             .collect()
                     };
+                    // The rows that the prune's own statement deletes.
+                    let pruned = PRUNE_IDLE_TRANSFORM_ROOTS_SQL
+                        .replacen("DELETE", "SELECT session_id, project_root", 1);
                     assert_eq!(
+                        selected(&format!("{pruned} ORDER BY 1, 2"))?,
                         selected(
-                            "SELECT session_id, project_root FROM transform_session_roots
-                              WHERE MAX(observed_at, COALESCE(session_activity_at, observed_at)) < ?1
-                              ORDER BY 1, 2"
-                        )?,
-                        selected(
-                            "SELECT session_id, project_root FROM transform_session_roots AS roots
-                              WHERE roots.observed_at < ?1
-                                AND NOT EXISTS (
-                                    SELECT 1 FROM cache_state AS cache
-                                     WHERE cache.session_id = roots.session_id
-                                       AND cache.last_activity_at >= ?1)
+                            "SELECT roots.session_id, roots.project_root
+                               FROM transform_session_roots AS roots
+                               LEFT JOIN cache_state AS cache
+                                      ON cache.session_id = roots.session_id
+                              WHERE roots.observed_at < ?1 AND cache.row_version IS NULL
                               ORDER BY 1, 2"
                         )?,
                         "cutoff {cutoff}"
