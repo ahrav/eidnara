@@ -47,8 +47,8 @@ use crate::case::{
     lacks_inference, of_contract,
 };
 use crate::provider::{
-    Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, SentCapture,
-    Statement, StoreState, Stored,
+    Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider,
+    ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
 };
 use crate::suite::USER_STATED;
 
@@ -810,6 +810,24 @@ impl Provider for ScriptedProvider {
             }
             Statement::Retire { key, revision } => {
                 self.row(key, *revision)?.live = false;
+                Ok(None)
+            }
+            Statement::Erase { key, revision } => {
+                let row = self.row(key, *revision)?;
+                if row.memory.own {
+                    return Err(ProviderError(ERASES_NO_OWN.into()));
+                }
+                row.live = false;
+                Ok(None)
+            }
+            Statement::Delete { workspace } => {
+                let Store { owners, rows, .. } = &mut self.store;
+                let owner = (owners.get(workspace))
+                    .filter(|owner| matches!(owner, Owner::Workspace(_)))
+                    .ok_or_else(|| ProviderError(DELETES_NO_PROJECT.into()))?;
+                (rows.iter_mut())
+                    .filter(|row| row.owner == *owner)
+                    .for_each(|row| row.live = false);
                 Ok(None)
             }
             Statement::Caution {

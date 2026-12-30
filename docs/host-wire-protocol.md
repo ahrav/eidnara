@@ -1229,18 +1229,37 @@ carries no native rows, and one whose native rows and messages differ in number 
 names the kind of Pi entry; it does not show who composed the text of a `user` entry, and the row's `userTyped` (section
 7.10.3) can say that the plugin does not offer the text as the user's, never that the user typed it, and source capture
 takes no text from the row's `typedLine`, so the user's text reaches memory capture from the Pi plugin alone, which
-offers this process's pairing for the entry (for a typing input event of a session with an interface, the event's text
-or, for `/eidnara-aug`'s send, the prompt given to the command; or nothing), else the entry's latest record that holds
-another text than the stored text (one that holds no text offers nothing), else the entry's stored text. The OpenCode
-plugin offers for a user message the line the user typed for a command, in place of the command's body; the message of a
-command that OpenCode runs in a child session holds no text. Where `opencode acp` serves an editor, OpenCode joins the
-text parts of a message that begins with a slash into that line and writes each run of white space as one space, so an
-attached file or selection stands in the arguments. The plugin's line ends there ahead of the first `[` that opens an
-absolute path, or a URI with no white space and a lower-case scheme of at least two characters, and that is closed
-within 4,200 characters by a `]` with a space or nothing behind it; what the user typed behind an attachment goes with
-it. The prompt that `/eidnara-aug` sends is offered as `/eidnara-aug <words>`, cut in the same way, where it holds such
-an attachment, and as it stands where it holds none. It offers nothing for a message that `opencode run` posted from its
-own server, and otherwise the text of the message's parts that are neither synthetic nor ignored. Of those it leaves out
+offers this process's pairing for the entry (for a typing input event of a session with an interface, the event's text,
+or, where the event's line names a prompt template or a skill that Pi lists, the words behind the name, and nothing
+where there are none, or, for `/eidnara-aug`'s send, the prompt given to the command instead; or nothing), else the
+entry's latest record that holds another text than the stored text (one that holds no text offers nothing), else the
+entry's stored text. The OpenCode plugin offers for a user message whose record names a command that it knows the words
+the user typed behind the command's name, in place of the command's body, and no text of the message's own where no word
+stands behind the name; a message whose record names a command that it does not know offers nothing. A `subtask` part
+itself offers no message text. The OpenCode plugin knows a command that its server's list has named to this instance or
+that this instance has run. Here white space is JavaScript `\s`, including line terminators, counts are in UTF-16 code
+units, and a word is a maximal run of units other than white space. Where either plugin would offer words behind a name,
+including for a subtask command below, it offers the whole line instead if any of the following holds: (1) the name ends
+in `=` or `:`, or ends in a suffix consisting of either mark followed immediately by one or more units of white space
+and then one word, or ends in `Authorization:Bearer` or `Authorization:Basic` in any ASCII case, where U+017F may stand
+for the `s` of `Basic`, with zero or more units of white space on each side of the colon and no ASCII letter, ASCII
+digit or `_` immediately ahead of `Authorization`; (2) the name ends in a word in which a `-` either starts the word or
+immediately follows a unit other
+than an ASCII letter, an ASCII digit or `_`; (3) a word behind the name starts with `-`; (4) the first unit other than
+white space behind the name is `=` or `:`; (5) the words behind the name contain this consecutive sequence: one of `=`,
+`:`, `>`, `|` or `,`, then zero to eight units each of which is white space, a straight ASCII single or double quote, a
+backtick, `=`, `:`, `>` or `|`, then at least eight units in a row other than white space; or (6) the words behind the
+name contain at least 24 units in a row each of which is an ASCII letter, an ASCII digit, `_` or `-`. This leaves the
+name available to the daemon's scan for credentials in case it supplies a label for a value in the words. Where
+`opencode acp` serves an editor, OpenCode joins the text parts of a message that begins with a slash into the command's
+line and writes each run of white space as one space, so an attached file or selection stands in the arguments. The
+plugin's line ends there ahead of the first `[` that opens an absolute path, or a URI with no white space and a
+lower-case scheme of at least two characters, and that is closed within 4,200 characters by a `]` with a space or
+nothing behind it; what the user typed behind an attachment goes with it. Where the editor cut shortens the prompt that
+`/eidnara-aug` sends, the OpenCode plugin records the shortened command line and reads it by the same command rule;
+otherwise it reads the sent prompt as ordinary message text. It offers nothing for a message that `opencode run` posted
+from its own server, and otherwise the text of the message's parts that are neither synthetic nor ignored. Of those it
+leaves out
 a part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, a part that holds the comment
 `<!-- OMO_INTERNAL_INITIATOR -->`, under which a plugin sends a prompt of its own, and the blocks that plugins put into
 a part: a known notice whose marker opens a line, up to the next line that is empty or holds spaces and tabs alone (for
@@ -1255,28 +1274,20 @@ OpenCode does not say who wrote a part, so text that a plugin adds with no such 
 `model` is a nonempty provider/model identifier of at most 512 bytes without control characters. A checkpoint never
 invokes a model, with or without this hint.
 
-An OpenCode command that runs in a subagent is stored as one `subtask` part,
-which has no place for the typed line. Where the user typed arguments, and no
-text part that another plugin added carries the line as that of a stored message,
-the OpenCode plugin offers the line, `/<name> <arguments>`, once, as the command
-is submitted, as an entry of role `user`. The hook that sees the submission is
-given no message id, so the plugin makes one for each call of the hook,
-`opencode-command-<UUID>`. That is the entry's `id` where the line is at most
-16 KiB; a longer line goes as fragments under the ids that a stored message's
-fragments get. No stored message has either id: a reader that joins a capture
-row's message id to the harness's store finds none, an undo of the message does
-not name the row, and its decisions cite no message and wait for no source
-publish. For the statement rules below, `opencode-command-<UUID>` counts as the
-entry's own message id. The plugin keeps no copy for a second try: a line
-offered so is an exception to the rule that unacknowledged input stays available
-for retry. A line above 65,536 bytes takes more than one request, and each answer
-speaks of its own request alone. A request adds nothing where the daemon answers
-`disabled`, or `queue_full` or `project_mismatch` with an empty `accepted`, and
-where the session is deleted, or the plugin closes or its process ends, before it
-is sent. The line is lost where that holds for each of its requests. Where no
-answer comes, on `store_failed`, where a refusal names a fragment in `accepted`,
-and where the daemon accepted an earlier request of the line, the daemon can hold
-all or part of it.
+An OpenCode command that runs in a subagent is stored as one `subtask` part, which has no place for the typed line.
+Where the user typed arguments and no text part took the command's mark, the OpenCode plugin offers the words typed
+behind the command's name, once, as the command is submitted, as an entry of role `user`. The hook that sees the
+submission is given no message id, so the plugin makes one for each call of the hook, `opencode-command-<UUID>`. That is
+the entry's `id` where the offered text is at most 16 KiB; longer text goes as fragments under the ids that a stored
+message's fragments get. No stored message has either id: a reader that joins a capture row's message id to the
+harness's store finds none, an undo of the message does not name the row, and its decisions cite no message and wait for
+no source publish. For the statement rules below, `opencode-command-<UUID>` counts as the entry's own message id. The
+plugin keeps no copy for a second try: words offered so are an exception to the rule that unacknowledged input stays
+available for retry. The offer can take more than one request, and each answer speaks of its own request alone. A
+request adds nothing where it is not sent, where the daemon answers `disabled`, or where it answers `queue_full` or
+`project_mismatch` with an empty `accepted`. The words are lost where none of their requests added anything. Where no
+answer comes for a request that may have been sent, on `store_failed`, where a refusal names a fragment in `accepted`,
+or where the daemon accepted an earlier request, the daemon can hold all or part of the words.
 
 An agent writes the prompts of a subagent's session, and OpenCode stores them
 under the role `user`. So the OpenCode plugin offers the messages of a session only
@@ -1317,7 +1328,7 @@ prove that nothing was queued. A conversation previously captured under a
 different project, or under another principal or none, cannot be captured here while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
 first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until a prune deletes them (below) or their session is deleted. Unacknowledged input
-must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). A Pi fork whose parent's session file cannot be read as the fork starts is another exception: a message that the user typed in the fork before that start, and that is not acknowledged, is not offered again until a start at which the file can be read, while its entry, or another entry of before that start that stands behind it on the current branch, bears no later time than the fork's own header; a time that is no date, of an entry or of the header, counts as not later. Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
+must remain available for retry, but for the OpenCode plugin's offer for a subtask command under an id of its own making (above). A Pi fork whose parent's session file cannot be read as the fork starts is another exception: a message that the user typed in the fork before that start, and that is not acknowledged, is not offered again until a start at which the file can be read, while its entry, or another entry of before that start that stands behind it on the current branch, bears no later time than the fork's own header; a time that is no date, of an entry or of the header, counts as not later. Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
 and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below) or by the host's maintenance pass, and once more than 30 days have passed, by an enqueue of any other queue as well: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where a route of that queue has asked for work with a `memory.capture.next` an hour or longer before the enqueue or the pass runs, by the host's clock, since the host was started, with no 24 hours between two such calls or since the last one. A call counts here once it reads the queue: one that is answered ahead of that, as with `disabled` by its first look at the user's file or with `pending` while another call holds the lease of that queue, does not. Until then the 30 days hold for its own enqueues and for the pass too, so what has waited for less than 30 days while the user worked elsewhere is asked for before it can expire. An enqueue holds every other queue to the 30 days, also one that was asked for work for an hour; the pass holds each to its own age. This is a prune. An enqueue runs it before it counts the pending sources against these limits, and the maintenance pass runs it with no enqueue; the two together run it at most once an hour, for up to 256 sources, oldest first. A maintenance pass begins 30 seconds behind the end of the one before it, or sooner. Both read the clock of the host and share one kept reading: an enqueue or a pass keeps its reading, and runs the prune, when it is the first of either after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such a prune may expire nothing. So a prune expires nothing when it is the first after the store opens, whichever runs it, nor when that clock stands behind the last kept reading or more than two hours ahead of it; the next prune, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. While a `memory.capture.next` is about to hand work out, a prune that could expire sources is left to a later enqueue or pass, and no reading is kept. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. A prune that can expire sources (above) also deletes each identity whose 30 days had already passed at the last kept reading before it, and a message is queued anew when it is offered after that; a prune that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
@@ -2832,8 +2843,10 @@ line and never drops it. Where every stored summary is shown there is no such li
 a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
 text begins with `<session-history-since>` on a line of its own. Then come `<memory-updates>`, where the new summaries
 correct a value in m0, and `<new-history_segments>`, each closed on a line of its own; the user's changed profile and
-notes follow them. The daemon escapes what stands in these two blocks, and not the text of a note, which can hold the
-same tags. So the plugins read the two at their places alone, and take a closing tag for theirs only where what m1 has
+notes follow them. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
+`<new-history_segments>`, and the content, condition and ready reason it writes into `<new-notes>`. An m1 that an earlier
+build rendered can hold a note whose text is not escaped, with the same tags in it. So the plugins read the two at
+their places alone, and take a closing tag for theirs only where what m1 has
 there follows it: the opening of `<new-history_segments>` behind `<memory-updates>`, and behind that block the changed
 profile, the notes or the end of m1. The Pi plugin writes m1 up to the closing tag of `<new-history_segments>` behind m0
 into Pi's session file, and nothing of an m1 without that block. Where one of the two does not end, or m1 is one
@@ -2853,7 +2866,10 @@ keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a 
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
 read dates the user's statements only while it lists a file, so in a held m0 a statement's minute may be missing, or
 stand as it did, until the next `HARD`, and its value moves only with a restore. The proof leaves out each trailing
-minute of a statement, so a restore that changes only a minute that ends the statement's own text keeps m0. A file is
+minute of a statement, so a restore that changes only a minute at the end of the statement's own text leaves the line's
+digest unchanged unless a contest or replacement mark follows it in the text the digest takes. The digest takes a
+statement's text followed by any contest or replacement mark as one text, so a restore that changes only the division
+of those bytes between the statement's own text and such a mark leaves the line's digest unchanged. A file is
 held by its path while its records are eligible, whatever its place among the eight lines a read lists: another
 session's record of it is unhidden at normal sensitivity within the read's caps, the path is among the 32 the read
 checks, and it names a regular file of the project. A newer use of a listed file therefore keeps m0, whose line keeps
@@ -2920,22 +2936,23 @@ other, and asks the model to tell the user of the disagreement before it acts on
 budget with the block's tags. The summarizer's prompt carries a block of the facts its read selected (below) and no such
 line. A session replays the m0 an earlier build composed, whose last line can hold the first sentence alone, until its
 next recomposition, and a block that recomposition composes ends with the line.
-A line of a fact or of work in progress opens with the
-fact's id and a colon. The line of a fact or of work in progress kept for the route's principal alone reads
-`<id or number>: (for this user alone) <text>`; the words in parentheses are no part of the stored text, and the budget
+A line of a fact or of work in progress opens with its
+handle (the fact's id or its number in the block), then any contest, replacement or recorded-time mark, then a colon and
+a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
+and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
 charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
-in the order the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line takes none. The last line then
-adds one sentence: the number counts the block's entries and is no memory id, `eidnara_search` on an entry's words
+in the order the block renders those lines, and a `NAMED_FILES`, `ALSO_IN_MEMORY` or `CHANGED_DOCS` line takes none. The
+last line then adds one sentence: the number counts the block's entries and is no memory id, `eidnara_search` on an entry's words
 returns the entries that match with their ids, and an id written inside a line, such as the one a contest names, names
-another memory. The budget charges each numbered line its text without the number, its line break apart, and the tokens
-of the number k for the k-th such line it admits; the block numbers those lines 1 to their count in its own order, so
+another memory. The budget charges each numbered line its mark and its text without the number, its line break apart, and
+the tokens of the number k for the k-th such line it admits; the block numbers those lines 1 to their count in its own order, so
 the numbers it renders are the numbers it charged. The frame is charged with the added sentence. A numbered block writes
 no id, so its trim also admits a row only while the ids of the rows it serves, each with 32 bytes of overhead, stay
 within 512 KiB together, the bytes a block of ids could hold; a row past that is skipped before its tokens are charged
 and stays out of the block and the served set. The handle enters the block's revision, which digests a numbered row's id
-and its text apart, so a `NUMBERED_BLOCK` that differs between two builds is an epoch (above) at the first pass of the
+apart from its mark and text, so a `NUMBERED_BLOCK` that differs between two builds is an epoch (above) at the first pass of the
 later build. A session of another harness, such as a host that serves only the daemon's tool facade, whose
 `eidnara_search` reads session history and notes, keeps the ids. Ids are unchanged everywhere else: the served set,
 use-outcome records, judging, and search. The summarizer's block renders the handle of the read that chose its facts,
@@ -3093,14 +3110,15 @@ blob no answer is kept for, and a HEAD that moved is read anew. The block's revi
 `; last changed`, and the budget charges every line up to there and then for one fixed clause, the form of the most
 tokens, so an edit or a commit of a listed file changes neither the rows a budget admits nor the revision, and folds no
 m0; the line a session holds is the one its last composition read. When the read lists a file, each fact that capture
-stored as the user's statement ends with ` [<time>]`, the UTC minute of the commit that first recorded the statement,
-read from the commit log in one statement for the pass. Capture records a statement after the user made it, so the
+stored as the user's statement takes ` [<time>]` behind its line's handle, the UTC minute of the commit that first
+recorded the statement, read from the commit log in one query for the pass; a fact of the session's own that stands in
+the block behind a summary (above) takes none. Capture records a statement after the user made it, so the
 statement was made at that minute or before it, and a statement the user repeats later keeps the time of its first
-record; a time outside the years 0000 to 9999 reads `[at an unknown time]`. A statement shown with its contest already
-carries the day it was first recorded, as `stated <day>`, and takes no second mark, a statement whose commit the log
-holds no time for, or that names a commit later than the one that wrote its row, takes no mark and keeps its rendered
-line, the two-span line when its rationale holds a `lead`, the facts carry the mark also when the budget then admits no
-line of the element, and `eidnara_search` shows no such mark. A summarizer that fires on a pass whose read serves it
+record; a time outside the years 0000 to 9999 reads `[at an unknown time]`. A line with a contest or replacement mark
+takes no recorded-time mark, even when the first date reads `stated unknown date`. An otherwise unmarked statement whose
+first commit has no time in the log or is later than the commit that wrote its row keeps its line without a mark,
+including its two spans when its rationale holds a `lead`. The facts take their recorded-time marks even when the budget
+admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summarizer that fires on a pass whose read serves it
 holds the facts as that read rendered them, the times and the contest marks included; a summarizer read that no pass
 read serves lists no file and so carries no such time. The daemon's clock dates a record and a committer's clock dates a
 commit, so two machines whose clocks disagree can order a record and a commit made within that disagreement the other
@@ -3109,8 +3127,8 @@ the lines that fits that share with its tags, the other facts are then selected 
 element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
 them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
 block was composed, that memory holds none of their content, that a line ends with when the file last changed, which is
-its last commit's time or, marked on disk, its modification time, which a checkout also sets, that a `User stated` line
-that ends with a time in square brackets was recorded then, at or after the user made it, and what the times order: a
+its last commit's time or, marked on disk, its modification time, which a checkout also sets, that a time in brackets
+behind a `User stated` line's handle is when it was recorded, at or after the user made it, and what the times order: a
 statement made after a file's last change is newer than the file, and a file committed after a statement was recorded is
 newer than the statement in the lines changed since then. A pass that re-renders m0 composes the element anew; a pass
 that serves the m0 of an earlier pass serves that pass's list. The block the summarizer's prompt carries holds no
@@ -3160,8 +3178,8 @@ the plain newest window and in the delivery of each session whose messages the b
 window is not offered. A user message may correct earlier facts, and only the user's statement may replace a fact served
 on `auto_inject`: its fact supersedes the captured fact it `replaces` (which must share its category and at least one
 content word), retires each further fact it names in `also_replaces` (each must share the replaced fact's category and
-at least half of its distinct content words, of which it must have at least one; a content word is a run of letters and
-digits of three or more characters, or of two that hold a digit, other than common English function words) and a
+at least half of its distinct content words, of which it must have at least one;
+a content word is a run of letters and digits of three or more characters, or of two that hold a digit, other than common English function words; a stretch of Japanese or Chinese letters (kana, bopomofo, an ideograph, or a mark that repeats one), which are written with no space between two words, is no part of such a run and ends the run beside it, and in its place each pair of its neighbouring letters is a content word, less the pairs of hiragana alone, so one such letter by itself gives none; Thai, Lao, Khmer and Burmese text, which is written so too, gives its runs as other text does) and a
 replaced memory the host memory tool wrote, and retires the statement record of each fact it removes; no surface serves
 a superseded or retired fact. When a capture-owned fact that a correction supersedes or retires, as its `replaces`
 target or one of its `also_replaces` targets, names a memory under `restates`, that memory is retired with it if it is
@@ -3411,26 +3429,27 @@ record. A statement whose quotation names a fact the Kernel serves as
 approved, one a labeled correction keeps live and contests included, or a
 labeled quotation of the user, holds none, and a note retired because a
 replaced statement restated it is not counted. Each fact that later rewrites
-the statement, for a contest, a settlement, or its end, keeps the record. The
-`<project-memory>` block renders a statement whose rationale holds the record
-as
-`<statement> (stated <date>; it replaces a value recorded <date> that the user had not stated)`
-on every pass that shows no contest of the statement, a pass whose Kernel
-serves the contesting fact no longer among them,
-the dates being the UTC days on which the statement's first commit and the
-commit `recorded_seq` names were recorded, `unknown date` when the commit log
-holds none or the record names a commit later than the row's own; a record of
-another shape marks nothing. The stored summary holds
+the statement, for a contest, a settlement, or its end, keeps the record. When
+the `<project-memory>` block shows the statement without a contest, the record
+gives its line the mark
+` (stated <date>; it replaces a value recorded <date> that the user had not stated)`,
+including when the Kernel no longer serves the contesting fact. The dates are
+the UTC days of the statement's first commit and the commit `recorded_seq`
+names, respectively; a date the log cannot supply or a sequence later than the
+row's own commit gives `unknown date`, and a record of another shape gives no
+replacement mark. The stored summary holds
 the user's words alone, and explicit search shows the rationale with the
-record as it shows every rationale field. The `<project-memory>` block renders
-a statement whose rationale holds a `lead` as
-`User stated: <lead> […] <quotation>`: two spans of one message, the mark
-`[…]` separating them, whether or not the message holds text between the
-two; the stored summary is `User stated: <quotation>`, and the contest,
-replacement, and recorded-time forms wrap the two-span text. The `<project-memory>` block renders
-a contested statement as
-`<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`,
-the first date being the UTC day on which the statement's first commit was recorded, and the second the UTC day on which the commit that wrote the contested fact's row was recorded. That is the newest contest's commit, except where the fact has since followed its contesting fact to a new row (below): the second date is then the day of that later commit, and the line does not show the day of the contest. Either date reads `unknown date` when the commit log holds none or the record names a commit later than the row's own. The fact id
+record as it shows every rationale field. The text of a capture statement
+whose rationale holds a `lead` reads `User stated: <lead> […] <quotation>` in
+the block, with `[…]` between the two spans of one message whether or not text
+stood between them; the stored summary is `User stated: <quotation>`, and any
+mark on the line precedes both spans. A contest shown in the
+`<project-memory>` block gives the statement's line the mark
+` (stated <date>; contested <date> by <fact id>: "<excerpt>")`. If the
+daemon's scan for secrets of the mark with the statement, a double and a single
+quotation mark behind it gives different text than the scans of the two apart,
+the mark ends with `by <fact id>)` instead.
+The first date is the UTC day on which the statement's first commit was recorded, and the second the UTC day on which the commit that wrote the contested fact's row was recorded. That is the newest contest's commit, except where the fact has since followed its contesting fact to a new row (below): the second date is then the day of that later commit, and the line does not show the day of the contest. Either date reads `unknown date` when the commit log holds none or the record names a commit later than the row's own. The fact id
 is shown as written when it is 1 to 128 characters of
 ASCII letters, digits, `_`, `-`, `.`, and `:`, which the ids capture and the
 host memory tool derive are; an object id is text its writer chose, so any
@@ -4152,7 +4171,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `previous_output_revision` | optional | the revision of the consumer's retained, applied output, when it offers one |
 | `serializer_profile` | required | `owned-llmrunner`, `pi`, `opencode-aisdk`, or `claude-code-anthropic` |
 | `render_config` | required | string; a change is a render-configuration change |
-| `native_messages` | the window of `pi` and `opencode-aisdk`, empty when absent; absent for the other profiles | the window in the harness's native form, one value per host message in host order: an OpenCode message, or for `pi` a row `{"id": string, "type": string, "parentId": string \| null, "message": AgentMessage}` whose `type` and `parentId` are those of the session entry the row was built from; the row of a message entry whose message has the role `user` MAY also carry `"userTyped": false` beside `message`, never inside it, the plugin's record about the entry: the plugin's read of the entry, in the order its memory capture reads it (what this process paired with the entry, a typed line or nothing, else the latest `eidnara-typed` record on the branch that names the entry with another text than the stored text, else the stored text), offers something other than the stored text, a typed line that differs or nothing, so the plugin does not offer the stored text as the user's, whether or not the user typed it. `false` is the member's only value, and the plugin never sends `true`; a row that carries `type` and no member is one for which the plugin holds no such record. A row that carries `"userTyped": false` MAY also carry `"typedLine": string` beside it, never inside `message`: the typed line that the plugin's read of the entry offers, sent only where that offer is a nonempty string and the entry's stored text (the message's text blocks joined by newlines, or its bare string) begins with it, so the member repeats the start of the entry's text as the plugin reads it and brings no other text. The row of a message entry whose message has the role `user` MAY carry `"typedAt": integer` beside `message`, with the two members or without: when Pi took the input that the message was made from, or the command where `/eidnara-aug` sent it, in milliseconds from 0 to 2^53 - 1, since Pi can stamp the message later. The plugin leaves it out where it can lay the entry to no input, and where it offers the stored text and the message's `timestamp` is at most one second later. For source capture and for the named files the earlier of it and the message's `timestamp` is when the message was said. For the named files a row without `"type": "message"`, and one with `"userTyped": false` and no `typedAt`, say no sure time, so where capture was seen off once (section 7.9) their turn records none. The plugin sends no `typedLine` where it offers nothing, or a line that the stored text does not begin with (a prompt template's entry holds the template's body and not the line that named it). None of `userTyped`, `typedLine` and `typedAt` enters a source-unit digest, memo key, cache key or model input as a member, and `typedAt` is the revision of the row's source units where it is the earlier time; the client's whole-row history digest and the transform page digest cover them as they cover every key of a row. A row whose entry the plugin cannot read, and a row of a message entry whose message differs from the message the entry holds (a `context` handler that ran before the plugin's changed it), is `{"id", "message"}` alone. Pi 1.8 entries that contribute no message to the `context` event contribute no row: a system message entry, and an entry whose latest context edit on the branch has a `null` replacement. A message entry whose latest context edit replaces its content gives a row of the replaced message, compared with the message the entry holds by the rule below, so a replacement that changes the message gives `{"id", "message"}` alone; a custom message entry whose latest edit replaces its content is named by the replacement content. The plugin reads the two messages as equal when they serialize to the same JSON text. It serializes a message only after a walk has admitted that message and the entry's as plain JSON data: the walk reads own data properties, so the comparison calls no code of either message, and it refuses a message that holds, for example, a cycle, more than 256 levels, an array hole or an `undefined` item, an accessor, a proxy, a `toJSON`, a class instance, or a value JSON cannot hold. A message the walk refuses reads as changed, and so does a message whose walk, together with its entry's, does not fit in what the comparisons of the pass's attempt have left of 128 MiB, charged as a capture charges a window. A pass that reads its window again after `boundary_unknown` (section 7.10.4) is on its second attempt and compares that read within its own 128 MiB. An attempt compares the newest rows of its window first, so the rows that lose `type` in a window past that charge are its oldest. A live entry that holds a value the walk refuses, such as a class instance in a tool result's `details`, reads as changed until the session is loaded again from its file, although no handler changed it. The message of such a row goes without its `details`, which the daemon does not read, so that the value refuses no pass; Pi keeps its own message. The comparison alone gives these guarantees: the plugin names a row's entry by the message's `role`, `timestamp`, and `toolCallId`, and for a custom message or a branch summary by its content fields, which it reads as ordinary properties. A row holds the message the handler returned, but for the `details` of one that the walk refuses. The pass records each row's content in the synchronous step that compares it and checks that record again before it serializes the request, before it serializes a page series again, and before it publishes the response, so a message of any row that changes in place while the pass awaits, and a `toJSON` that appears on `Object.prototype` or `Array.prototype`, decline the pass. The daemon reads `type`, `parentId`, `userTyped`, `typedAt`, and the shape of `typedLine` for source capture, `type`, `userTyped` and `typedAt` for the named files, `userTyped` and `typedLine` for the summarizer's lift evidence, and `type` for failed-command facts (section 7.9). The lift evidence takes no text of a row that carries `userTyped`, with any value, as the user's, but for one part: where the row carries `"userTyped": false` and a `typedLine` that source capture admits, and the row's first text block begins with that line, the evidence reads the line's bytes at the start of that block as it reads the same bytes of a row without `userTyped`, and takes nothing behind them, in that block or a later one, as the user's. A `typedLine` that the first text block does not begin with gives the row no user text and is no refusal: the plugin compares the line with the message's text blocks joined, the daemon with the first alone. A row without `type` or whose `type` is not `"message"` contributes no source, is counted as an adapter refusal, and names no execution of a command; a row whose `userTyped` holds a value other than `false` or stands beside a message whose role is not `user`, a row whose `typedLine` is not a nonempty string or stands beside no `"userTyped": false`, and a row whose `typedAt` is no such integer or stands beside a message whose role is not `user`, contributes no source and is counted as an adapter refusal, and the lift evidence reads a row with such a `typedLine` as it reads the row without it; the text of a row with `"userTyped": false` is admitted as untrusted repository text, with or without a `typedLine`, the line's own bytes included. None of the five members enters the CK window or the transform's memory checkpoint (of `userTyped` the Pi codec keeps a mark on the blocks it decodes from a row that carries the member; of a `typedLine` that the lift evidence reads, the line's length in bytes on the row's first text block; and the daemon serializes neither); a recipe matches whole rows, so a row's `type`, `parentId`, `userTyped`, `typedLine`, and `typedAt` can decide whether an unchanged message keeps from the previous output or from the input |
+| `native_messages` | the window of `pi` and `opencode-aisdk`, empty when absent; absent for the other profiles | the window in the harness's native form, one value per host message in host order: an OpenCode message, or for `pi` a row `{"id": string, "type": string, "parentId": string \| null, "message": AgentMessage}` whose `type` and `parentId` are those of the session entry the row was built from; the row of a message entry whose message has the role `user` MAY also carry `"userTyped": false` beside `message`, never inside it, the plugin's record about the entry: the plugin's read of the entry, in the order its memory capture reads it (what this process paired with the entry, typed text or nothing, else the latest `eidnara-typed` record on the branch that names the entry with another text than the stored text, else the stored text), offers something other than the stored text, typed text that differs or nothing, so the plugin does not offer the stored text as the user's, whether or not the user typed it. `false` is the member's only value, and the plugin never sends `true`; a row that carries `type` and no member is one for which the plugin holds no such record. A row that carries `"userTyped": false` MAY also carry `"typedLine": string` beside it, never inside `message`: the typed line that the plugin's read of the entry offers, sent only where that offer is a nonempty string and the entry's stored text (the message's text blocks joined by newlines, or its bare string) begins with it, so the member repeats the start of the entry's text as the plugin reads it and brings no other text. The row of a message entry whose message has the role `user` MAY carry `"typedAt": integer` beside `message`, with the two members or without: when Pi took the input that the message was made from, or the command where `/eidnara-aug` sent it, in milliseconds from 0 to 2^53 - 1, since Pi can stamp the message later. The plugin leaves it out where it can lay the entry to no input, and where it offers the stored text and the message's `timestamp` is at most one second later. For source capture and for the named files the earlier of it and the message's `timestamp` is when the message was said. For the named files a row without `"type": "message"`, and one with `"userTyped": false` and no `typedAt`, say no sure time, so where capture was seen off once (section 7.9) their turn records none. The plugin sends no `typedLine` where it offers nothing, or text that the stored text does not begin with. None of `userTyped`, `typedLine` and `typedAt` enters a source-unit digest, memo key, cache key or model input as a member, and `typedAt` is the revision of the row's source units where it is the earlier time; the client's whole-row history digest and the transform page digest cover them as they cover every key of a row. A row whose entry the plugin cannot read, and a row of a message entry whose message differs from the message the entry holds (a `context` handler that ran before the plugin's changed it), is `{"id", "message"}` alone. Pi 1.8 entries that contribute no message to the `context` event contribute no row: a system message entry, and an entry whose latest context edit on the branch has a `null` replacement. A message entry whose latest context edit replaces its content gives a row of the replaced message, compared with the message the entry holds by the rule below, so a replacement that changes the message gives `{"id", "message"}` alone; a custom message entry whose latest edit replaces its content is named by the replacement content. The plugin reads the two messages as equal when they serialize to the same JSON text. It serializes a message only after a walk has admitted that message and the entry's as plain JSON data: the walk reads own data properties, so the comparison calls no code of either message, and it refuses a message that holds, for example, a cycle, more than 256 levels, an array hole or an `undefined` item, an accessor, a proxy, a `toJSON`, a class instance, or a value JSON cannot hold. A message the walk refuses reads as changed, and so does a message whose walk, together with its entry's, does not fit in what the comparisons of the pass's attempt have left of 128 MiB, charged as a capture charges a window. A pass that reads its window again after `boundary_unknown` (section 7.10.4) is on its second attempt and compares that read within its own 128 MiB. An attempt compares the newest rows of its window first, so the rows that lose `type` in a window past that charge are its oldest. A live entry that holds a value the walk refuses, such as a class instance in a tool result's `details`, reads as changed until the session is loaded again from its file, although no handler changed it. The message of such a row goes without its `details`, which the daemon does not read, so that the value refuses no pass; Pi keeps its own message. The comparison alone gives these guarantees: the plugin names a row's entry by the message's `role`, `timestamp`, and `toolCallId`, and for a custom message or a branch summary by its content fields, which it reads as ordinary properties. A row holds the message the handler returned, but for the `details` of one that the walk refuses. The pass records each row's content in the synchronous step that compares it and checks that record again before it serializes the request, before it serializes a page series again, and before it publishes the response, so a message of any row that changes in place while the pass awaits, and a `toJSON` that appears on `Object.prototype` or `Array.prototype`, decline the pass. The daemon reads `type`, `parentId`, `userTyped`, `typedAt`, and the shape of `typedLine` for source capture, `type`, `userTyped` and `typedAt` for the named files, `userTyped` and `typedLine` for the summarizer's lift evidence, and `type` for failed-command facts (section 7.9). The lift evidence takes no text of a row that carries `userTyped`, with any value, as the user's, but for one part: where the row carries `"userTyped": false` and a `typedLine` that source capture admits, and the row's first text block begins with that line, the evidence reads the line's bytes at the start of that block as it reads the same bytes of a row without `userTyped`, and takes nothing behind them, in that block or a later one, as the user's. A `typedLine` that the first text block does not begin with gives the row no user text and is no refusal: the plugin compares the line with the message's text blocks joined, the daemon with the first alone. A row without `type` or whose `type` is not `"message"` contributes no source, is counted as an adapter refusal, and names no execution of a command; a row whose `userTyped` holds a value other than `false` or stands beside a message whose role is not `user`, a row whose `typedLine` is not a nonempty string or stands beside no `"userTyped": false`, and a row whose `typedAt` is no such integer or stands beside a message whose role is not `user`, contributes no source and is counted as an adapter refusal, and the lift evidence reads a row with such a `typedLine` as it reads the row without it; the text of a row with `"userTyped": false` is admitted as untrusted repository text, with or without a `typedLine`, the line's own bytes included. None of the five members enters the CK window or the transform's memory checkpoint (of `userTyped` the Pi codec keeps a mark on the blocks it decodes from a row that carries the member; of a `typedLine` that the lift evidence reads, the line's length in bytes on the row's first text block; and the daemon serializes neither); a recipe matches whole rows, so a row's `type`, `parentId`, `userTyped`, `typedLine`, and `typedAt` can decide whether an unchanged message keeps from the previous output or from the input |
 | `messages` | the window of `owned-llmrunner` and `claude-code-anthropic`, empty when absent; absent for `pi` and `opencode-aisdk` | the window in CK form, in canonical order: `[{"mid": string, "ck": CK message}]` |
 | `usage` | optional | `{"current_total_input_tokens", "context_limit_tokens", "final_wire_input_tokens", "final_wire_trusted"}`; `current_total_input_tokens` is what the provider counted for the latest answered request, or the consumer's count of the request that it is about to send where that would pass the model's limit; a pass counts its input tokens against a soft limit. A usage whose first two members are not both zero gives both: its `context_limit_tokens` where that is at least 1,024, else the `usable_soft` of the request's `geometry` where that is at least 1,024, else 200,000. Where the usage is absent or both are zero, the input is the session's saved `current_total_input_tokens`, or 0 where none is saved, and the soft limit is that `usable_soft`, else the saved limit where that is at least 1,024, else 200,000 |
 | `geometry` | optional | `{"usable_soft": integer, "usable_hard": integer, "derivation": string}`; the emergency threshold of 95 percent alone counts against `usable_hard` where that is at least 1,024, and against the soft limit of the `usage` row where it is smaller or no geometry comes |
@@ -4568,9 +4587,14 @@ of the note that `note.evaluation.next` hands out, and the notes that
 agrees with the texts beside it. The
 `check_hash` in a claim of `note.evaluation.next` is that of the condition as it
 is handed out, and `note.evaluation.complete` judges the hash of a new check by
-the same text. An `update` of `eidnara_note` compares a content or
-a condition with the one that a read shows: an equal one changes nothing, and any
-other is an edit. A ready reason (Section 7.14) is neither. The term
+the same text. For each nonblank content or condition in an `update` of
+`eidnara_note`, the daemon compares the supplied text with these forms of the
+current field, ignoring white space at both ends of each text: the form for a
+read, from which the sender may omit any four spaces that stand alone between two
+line feeds, the masked text itself and, for a note created with a condition, the
+form the daemon would write into `<new-notes>` before scanning m1 as a whole; a
+match is no edit to that field, and any other nonblank text is treated as an edit. A
+ready reason (Section 7.14) is neither a content nor a condition. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The rows are the same JSON values in the
 same order where no erase and no batch of an `erase_project` lands between the reads (Sections 7.16 and 7.17), with
@@ -4725,7 +4749,10 @@ the members that a body holds and that is not `null`.
 
 The daemon's note read and `<new-notes>` delivery show `surface_condition`
 after `Condition:` when it is present. A ready note shows why it is ready
-after `Ready reason:`; that text is not its condition. Sending the unchanged
+after `Ready reason:`; that text is not its condition. In a read and in a newly
+rendered `<new-notes>` block, each further line of a content, a condition or a
+ready reason stands four spaces in, and a line that the daemon adds to a note when
+it shows the note stands two in. Sending the unchanged
 condition alone to the daemon's `eidnara_note` facade with `action: "update"`
 needs no evaluator and leaves the ready status, versions, and compiled check
 unchanged. Setting or changing the condition still requires a live evaluator.

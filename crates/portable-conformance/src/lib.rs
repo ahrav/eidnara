@@ -55,7 +55,9 @@
 //! where a source of derived state may answer `stale`. `coverage-of-each-source` and
 //! `shared-case-2-in-a-repository-under-a-scan-bound` expect the latest write of a source that the scan bound cuts, where
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
-//! which a build may leave out. A case that expects `work` expects it at the first ask behind an `offer`, where a
+//! which a build may leave out. `erased-behind-a-restart` and `deleted-beside-a-workspace` need an operator's erase of one
+//! memory and delete of one workspace's, which are no operations of the contract, so a provider without them fails both.
+//! A case that expects `work` expects it at the first ask behind an `offer`, where a
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice`, `capture-work-behind-a-reach`,
 //! `capture-quoting-another-part` and `capture-work-of-another-binding`. The second to the fourth and the sixth
@@ -114,10 +116,11 @@ use std::time::Duration;
 pub use build_provider::{BuildProvider, Launch, extraction};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
-    Case, CaseError, CautionStatement, CloseCall, CorrectStatement, EndCall, EndExpect, FindCall,
-    FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement, Quotation, ReachCall,
-    ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Speaker, Step,
-    WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep, load_cases,
+    Case, CaseError, CautionStatement, CloseCall, CorrectStatement, DeleteStatement, EndCall,
+    EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed,
+    PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord,
+    RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect,
+    WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
