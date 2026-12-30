@@ -37,7 +37,11 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { earlierDeliveryText } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
-import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
+import {
+    MAX_RENDER_FIELD_BYTES,
+    TRUNCATION_MARKER,
+    truncateUtf8Bytes,
+} from "../eidnara-search/bounds";
 import {
     CAPTURE_LABEL,
     isCaptureRow,
@@ -97,12 +101,9 @@ function memoryView(row: ReadRow): Record<string, unknown> {
     };
 }
 
-/** The marker a bounded field ends with, so an elided middle is visible in the tool text. */
-const EIDNARA_MEMORY_TRUNCATION_MARKER = "… [truncated]";
-
 function boundedText(text: string, fieldBytes: number): string {
     if (Buffer.byteLength(text, "utf8") <= fieldBytes) return text;
-    return `${truncateUtf8Bytes(text, fieldBytes)}${EIDNARA_MEMORY_TRUNCATION_MARKER}`;
+    return `${truncateUtf8Bytes(text, fieldBytes)}${TRUNCATION_MARKER}`;
 }
 
 function boundedMemoryView(row: ReadRow, fieldBytes: number): Record<string, unknown> {
