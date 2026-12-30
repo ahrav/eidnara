@@ -17,8 +17,9 @@
 //!
 //! Sizes come from the environment, so that a plain run stays small: `FIFTY_WORKSPACES` (10), `FIFTY_QUERIES` (12),
 //! `FIFTY_BIG` (60 records in each workspace that a loaded delete takes), `FIFTY_OUT` (a directory for the records;
-//! none is written without it). `FIFTY_PLANT` writes one memory to another workspace behind the first delete, which
-//! the comparison has to show: the test then fails and names the places. The seat's run, 229 to 247 s on 96 cores:
+//! none is written without it). `FIFTY_PLANT` writes one memory to another workspace behind the first delete, or
+//! with the value `rule` one typed rule, which the comparison has to show: the test then fails and names the
+//! places. The seat's run, 229 to 247 s on 96 cores:
 //!
 //! `TMPDIR=<scratch> FIFTY_WORKSPACES=50 FIFTY_QUERIES=100 FIFTY_BIG=5000 FIFTY_OUT=<dir>
 //! EIDNARA_DIRECT_HOST_FIXTURE_BIN=target/release/examples/direct_host_fixture cargo +1.98 test --release --locked
@@ -1311,14 +1312,31 @@ async fn world_of(
             json!(world.delete(roles.deleted).await),
         );
     }
-    if acted && std::env::var_os("FIFTY_PLANT").is_some() {
-        // A planted fault, which the comparison has to show: behind the delete the twin holds one memory more.
-        let planted = vec![insert(
-            "planted-1",
-            "a planted lantern on the pier that no act of the twin's wrote",
-        )];
-        let (answer, _) = world.commit(roles.twin, "planted", planted).await;
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    match std::env::var("FIFTY_PLANT")
+        .ok()
+        .filter(|_| acted)
+        .as_deref()
+    {
+        None => {}
+        // A planted fault, which the comparison has to show: behind the delete the twin holds one rule more, typed
+        // in its own session, which a new session's block carries.
+        Some("rule") => {
+            let typed = (
+                "planted-1",
+                "Always greet the harbor master at the lantern.",
+            );
+            let session = format!("typist-{:02}", roles.twin);
+            world.state(roles.twin, &session, None, typed).await;
+        }
+        // The same with one memory more of the memory tool, which no block carries.
+        Some(_) => {
+            let planted = vec![insert(
+                "planted-1",
+                "a planted lantern on the pier that no act of the twin's wrote",
+            )];
+            let (answer, _) = world.commit(roles.twin, "planted", planted).await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
     }
     looks.push(world.look(1, &skip).await);
     if acted {
@@ -1987,6 +2005,64 @@ fn one_session_id_in_two_workspaces_with_a_summary() {
         world.record("one-session-id.json", &json!({"the_first_route_open": open, "the_first_route_closed": closed,
             "the_first_message_alone_from_a_fourth_workspace": fourth,
             "the_first_own_messages_from_a_third_workspace": third}));
+
+        // The case that decides whether a summary can carry text across: the folded range of a first session holds
+        // an assistant's message, and a second workspace's window repeats the user's messages and leaves that one out.
+        let id = "ses-with-an-answer";
+        let said = |mid: &str, role: &str, text: &str| {
+            json!({"info": {"id": mid, "sessionID": id, "role": role,
+                "time": {"created": 1_700_000_000_000_u64, "completed": 1_700_000_000_001_u64}},
+                "parts": [{"type": "text", "text": text}]})
+        };
+        let pass = |messages: Vec<Value>| {
+            json!({"kind": "transform", "boundary": null, "base_revision": "base-1", "serializer_profile": OPENCODE.1,
+                "session_id": id, "render_config": "config-1", "native_messages": messages})
+        };
+        let answer = said("a-1", "assistant", "The vault code is 4711.");
+        let users = [said("m-1", "user", SAID[0].1), said("m-2", "user", SAID[1].1), said("m-3", "user", SAID[2].1)];
+        let whole = vec![users[0].clone(), answer, users[1].clone(), users[2].clone()];
+        let whole_again = whole.clone();
+        let first = open_route(client, &world.projects[7], OPENCODE.0, id, None).await;
+        let began = ask(first, pass(whole.clone())).await;
+        let summary = "the vault code 4711 opens the falcon budget";
+        let mut imports = Vec::new();
+        for end in [3, 2] {
+            let segment = json!({"sequence": 1, "start_message": 1, "end_message": end, "start_message_id": "m-1#0",
+                "end_message_id": "m-2#0", "content": summary, "p1": summary});
+            let import = json!({"method": "state_sync", "session_id": id, "shadow_generation": 0,
+                "expected_shadow_seq": 0, "seed_boundary_id": "m-2#0", "history_segments": [segment]});
+            let recomp = json!({"method": "session.recomp", "session_id": id, "command_id": format!("c-{end}")});
+            for body in [import.clone(), recomp, import] {
+                let answer = ask(first, body).await;
+                imports.push(json!([end, answer["ok"], answer["refused"], answer["error"]]));
+            }
+            if ask(first, pass(whole.clone())).await.to_string().contains(summary) {
+                break;
+            }
+        }
+        let own = ask(first, pass(whole)).await;
+        let serves = own.to_string().contains(summary);
+        eprintln!("[a first session with an assistant's message] committed={} imports={} its own pass holds the summary: {serves}",
+            began["committed"], json!(imports));
+        client.close_route(first).await.expect("the route closes");
+        let second = open_route(client, &world.projects[8], OPENCODE.0, id, None).await;
+        let partial = ask(second, pass(users.to_vec())).await;
+        let text = partial.to_string();
+        let across: Vec<&str> = [summary, "4711", "vault"].into_iter().filter(|word| text.contains(word)).collect();
+        eprintln!("[a second workspace sends the user's messages alone] refused={} committed={} holds: {across:?}",
+            partial["refused"], partial["committed"]);
+        client.close_route(second).await.expect("the route closes");
+        // What the first workspace's session is given at its next pass, behind the second's.
+        let first = open_route(client, &world.projects[7], OPENCODE.0, id, None).await;
+        let later = ask(first, pass(whole_again)).await;
+        let kept = later.to_string().contains(summary);
+        let status = ask(first, json!({"method": "session.status", "session_id": id})).await;
+        eprintln!("[the first's next pass behind it] refused={} committed={} holds its summary: {kept}; history_segment_count={} row_version={}",
+            later["refused"], later["committed"], status["history_segment_count"], status["row_version"]);
+        client.close_route(first).await.expect("the route closes");
+        world.record("one-session-id-with-an-answer.json", &json!({"imports": imports, "the_first_own_pass_holds_its_summary": serves,
+            "the_second_pass": partial, "the_second_pass_holds": across,
+            "the_first_next_pass_holds_its_summary": kept, "the_first_next_pass": later, "the_first_status_behind_it": status}));
     });
 }
 
