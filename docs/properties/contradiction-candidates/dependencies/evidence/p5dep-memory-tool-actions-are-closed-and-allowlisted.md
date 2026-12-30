@@ -66,7 +66,7 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `if (opts.memoryToolEnabled !== false)`
   registers it with `allowedActions: opts.memoryActions`, and the default
   applies where that option is left out;
-  `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`;
+  `packages/pi-plugin/src/subagent-entry.ts:79` `memoryToolEnabled: false`;
   `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`
   `memoryToolEnabled: !memoryLeftOut`, off where the user's own file turned memory
   off, and `memoryActions: eidnaraMemoryActions(bootProjectDeps.config)`.

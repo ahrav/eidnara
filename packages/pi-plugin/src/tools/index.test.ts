@@ -835,6 +835,7 @@ describe("a session that was opened without Eidnara", () => {
 
     describe("or with memory off in the user's file", () => {
         const OFF = { config: { memory: { enabled: false } } };
+        const NO_FOLD = { compaction: { enabled: false } };
         const LESS = without("eidnara_memory").sort();
         const ALL = NINE.toSorted();
         const BACK =
@@ -858,6 +859,7 @@ describe("a session that was opened without Eidnara", () => {
             ["capture alone off", { memory: { auto_capture: false } }, undefined, ALL, false],
             ["memory off in the user's file", OFF.config, undefined, LESS, true],
             ["and on in the project's", OFF.config, { enabled: true }, LESS, true],
+            ["and compaction off", { ...OFF.config, ...NO_FOLD }, undefined, LESS, true],
             ["memory off in the project's file alone", {}, { enabled: false }, ALL, false],
             ["a user's file that does not read", '{ "memory": {', undefined, ALL, false],
         ] as const)("lists the tools by the user's own switch: %s", async (_, config, project, all, isLeftOut) => {
@@ -866,7 +868,8 @@ describe("a session that was opened without Eidnara", () => {
             if (project) projectSays(project);
             // Nothing folds without a summarizer, which a file that does not read cannot name.
             const isUnread = typeof config === "string";
-            const kept = all.filter((name) => !isUnread || name !== "eidnara_reduce");
+            const folds = !isUnread && !("compaction" in config);
+            const kept = all.filter((name) => folds || name !== "eidnara_reduce");
             let answer: unknown;
             const listed = await open([eidnara], {
                 config,
@@ -882,9 +885,9 @@ describe("a session that was opened without Eidnara", () => {
             const [said] = registered.filter((line) => line.includes("registered tools: "));
             const memory = isLeftOut ? "" : " eidnara_memory,";
             expect(said).toBe(
-                isUnread
-                    ? "[eidnara][pi] registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)"
-                    : `[eidnara][pi] registered tools: eidnara_search,${memory} eidnara_note, todowrite, eidnara_reduce; registered /todos`,
+                folds
+                    ? `[eidnara][pi] registered tools: eidnara_search,${memory} eidnara_note, todowrite, eidnara_reduce; registered /todos`
+                    : `[eidnara][pi] registered tools: eidnara_search,${memory} eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)`,
             );
             const refuses = isUnread || project?.enabled === false;
             if (isLeftOut) expect(answer).toBeUndefined();
@@ -952,6 +955,17 @@ describe("a session that was opened without Eidnara", () => {
             expect(await open([eidnara], { tools: ["-eidnara_memory"] })).toEqual(LESS);
             expect(await open([eidnara])).toEqual(LESS);
             expect(logged).toEqual([BACK]);
+        });
+
+        // Rejects an entry that holds until the tool's own removal: this one is of a prompt that never started.
+        it("keeps it off where another system message stands between the entry and the removal", async () => {
+            await open([eidnara]);
+            sessionAt().appendCustomEntry("eidnara-memory-tool-left-out");
+            await open([eidnara], { tools: ["-eidnara_note"] });
+            const rest = LESS.filter((name) => name !== "eidnara_note");
+            expect(await open([eidnara], { tools: ["-eidnara_memory"] })).toEqual(rest);
+            expect(await open([eidnara])).toEqual(rest);
+            expect(logged).toEqual([]);
         });
 
         // Rejects a return at the session's start alone.
