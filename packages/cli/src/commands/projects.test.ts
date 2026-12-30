@@ -114,7 +114,7 @@ describe("eidnara projects", () => {
                 "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.",
                 "/work/moved-from/queue  directory: gone  memories stored: 1  waiting: 3 (Pi)",
                 "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.",
-                "While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what no model has read yet in every project of that harness under the same `principal`, or none.",
+                "While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none.",
                 "/work/repo  directory: here  memories stored: 4  waiting: none",
                 "/work/repo/folder  directory: here  memories stored: 1  waiting: none",
                 "/work/repo-b  directory: here  memories stored: 0  waiting: 2 (Pi), 1 (OpenCode), 7 (other)",
@@ -127,22 +127,68 @@ describe("eidnara projects", () => {
     });
 
     test("prints the daemon's objects in the wire's order with --json", async () => {
-        const { status, out } = await run(["--json"], lists(ANSWER));
         const { projects, more } = ANSWER;
+        // A member that the document does not name goes no further than the client.
+        const further = projects.map((project) => ({ ...project, title: "made up" }));
+        const { status, out } = await run(["--json"], lists({ ...ANSWER, projects: further }));
         expect(out.map((line) => JSON.parse(line))).toEqual([{ kind: "projects", projects, more }]);
         expect(status).toBe(0);
     });
 
     test("says how many projects the answer left out, and that a data root holds none", async () => {
         const [project] = ANSWER.projects;
-        const cut = await run([], lists({ state: "available", projects: [project], more: 1 }));
-        expect(cut.out[0].split("\n").at(-1)).toBe("1 more projects are not shown.");
+        for (const [more, said] of [
+            [1, "1 more project is not shown."],
+            [2, "2 more projects are not shown."],
+        ]) {
+            const cut = await run([], lists({ state: "available", projects: [project], more }));
+            expect(cut.out[0].split("\n").at(-1)).toBe(said as string);
+        }
         const empty = await run([], lists({ state: "available", projects: [], more: 0 }));
         expect(empty).toEqual({
             status: 0,
             out: ["This data root holds memory for no project."],
             err: [],
         });
+    });
+
+    // Rejects one line of advice for every gone directory: nothing stored needs no directory again, and no harness but Pi
+    // and OpenCode has the command that drops what waits.
+    test("advises under a gone directory what the project's own counts call for", async () => {
+        const again =
+            "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.";
+        const waits =
+            "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
+        const drop =
+            " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none.";
+        for (const [memories, waiting, counts, advice] of [
+            [0, {}, "memories stored: 0  waiting: none", []],
+            [2, {}, "memories stored: 2  waiting: none", [again]],
+            [0, { cli: 1 }, "memories stored: 0  waiting: 1 (cli)", [again, waits]],
+            [
+                0,
+                { opencode: 1 },
+                "memories stored: 0  waiting: 1 (OpenCode)",
+                [again, waits + drop],
+            ],
+            [
+                1,
+                { cli: 1, pi: 2 },
+                "memories stored: 1  waiting: 2 (Pi), 1 (cli)",
+                [again, waits + drop],
+            ],
+        ] as const) {
+            const gone = { digest: digest("8"), path: "/work/gone", directory: "absent" };
+            const project = { ...gone, memories, waiting };
+            const { out } = await run(
+                [],
+                lists({ state: "available", projects: [project], more: 0 }),
+            );
+            expect(out[0].split("\n")).toEqual([
+                `/work/gone  directory: gone  ${counts}`,
+                ...advice,
+            ]);
+        }
     });
 
     // A client of the daemon chose both strings. U+009B alone starts a sequence in some terminals, and JSON leaves it raw.

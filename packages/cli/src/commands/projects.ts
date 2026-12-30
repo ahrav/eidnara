@@ -31,7 +31,10 @@ const HARNESSES = new Map([
 const GONE =
     "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.";
 const GONE_WAITING =
-    "While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what no model has read yet in every project of that harness under the same `principal`, or none.";
+    "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
+/** Only the harnesses that have the command are named with it. */
+const DROP =
+    " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none.";
 
 function projectLines(project: StoredProject): string[] {
     const { digest, path, directory, memories, waiting } = project;
@@ -44,8 +47,9 @@ function projectLines(project: StoredProject): string[] {
             : `${path}  directory: ${directory === "present" ? "here" : "gone"}`;
     const counts = `memories stored: ${memories}  waiting: ${waits.join(", ") || "none"}`;
     const lines = [escapeControls(`${named}  ${counts}`)];
-    if (directory === "absent") lines.push(GONE);
-    if (directory === "absent" && waits.length > 0) lines.push(GONE_WAITING);
+    if (directory === "absent" && memories + waits.length > 0) lines.push(GONE);
+    const drop = waiting.pi || waiting.opencode ? DROP : "";
+    if (directory === "absent" && waits.length > 0) lines.push(GONE_WAITING + drop);
     return lines;
 }
 
@@ -59,7 +63,8 @@ function listText(projects: StoredProject[], more: number): string {
     const lines = [...projects]
         .sort((left, right) => (place(left) < place(right) ? -1 : 1))
         .flatMap(projectLines);
-    if (more > 0) lines.push(`${more} more projects are not shown.`);
+    if (more > 0)
+        lines.push(`${more} more ${more === 1 ? "project is" : "projects are"} not shown.`);
     return lines.join("\n");
 }
 
