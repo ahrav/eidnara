@@ -14,7 +14,7 @@ use daemon::kernel_route_fixtures::{
     intent,
 };
 use host_runtime::RouteHandle;
-use kernel::{EventKind, SourceClass, TaintClass};
+use kernel::{ArtifactStorageStep, EventKind, SourceClass, TaintClass};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
@@ -84,10 +84,19 @@ impl<'a> Host<'a> {
 
     /// A matching page of `domain`.
     async fn page(&self, words: &str, domain: &str) -> Value {
-        let request = json!({
-            "method": "kernel.read","session_id": SESSION, "project_root": self.root,
-        "surface": "explicit_search", "gated": false, "matching": words, "decisions_of": domain,
+        self.read(json!({"matching": words, "decisions_of": domain}))
+            .await
+    }
+
+    /// A `kernel.read` with `members` beside its surface.
+    async fn read(&self, members: Value) -> Value {
+        let mut request = json!({
+            "method": "kernel.read", "session_id": SESSION, "project_root": self.root,
+            "surface": "explicit_search", "gated": false,
         });
+        for (member, value) in members.as_object().unwrap() {
+            request[member] = value.clone();
+        }
         let page = self.daemon.call_on(self.route, request).await;
         assert_eq!(state_kind(&page), "available", "{page}");
         page
@@ -432,16 +441,67 @@ async fn a_key_of_many_hand_ins_has_one_live_row() {
         }
     }
     assert_eq!(count(root, &format!("{holds} 1")), 20);
+    let live = object_ids(&alice.page("larkmoss", DOMAIN).await);
+    assert!(
+        live.len() == 1 && live[0].ends_with("_19"),
+        "counted from 0: {live:?}"
+    );
 }
 
-/// A request sent again under its own operation key takes effect once. Once a newer hand-in overwrote what it wrote, its
-/// key is refused as a reused one.
+/// Where the truncation of the log fails, the answer is as where it succeeds, and the same request sent again clears
+/// the older word.
+///
+/// Rejects an answer that a failed checkpoint turns into an error, behind a commit that stands.
+#[tokio::test]
+async fn a_failed_checkpoint_leaves_the_answer_as_it_is() {
+    let daemon = KernelDaemon::start().await;
+    let root = daemon.data_home();
+    let alice = Host::open(&daemon, 21, Some("alice")).await;
+    alice
+        .send(refer("vesselthorn/41", 3, 4, &["larkmoss"]))
+        .await;
+    let fails = Arc::new(AtomicUsize::new(1));
+    let failing = Arc::clone(&fails);
+    // An input or output error of the first truncation alone.
+    (daemon.store()).on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
+        (failing.swap(0, Ordering::SeqCst) > 0).then_some(5)
+    });
+    let newer = vec![refer("vesselthorn/41", 6, 5, &["brackenwell"])];
+    let answer = alice.committed("newer", newer.clone()).await;
+    assert_eq!(answer["reference"], written(6, 5));
+    assert_eq!(fails.load(Ordering::SeqCst), 0, "the truncation was tried");
+    let words = ["larkmoss", "brackenwell"];
+    assert_eq!(standing_words(root, &words), words);
+    let again = alice.committed("newer", newer).await;
+    assert_eq!(again["reference"], written(6, 5));
+    assert_eq!(standing_words(root, &words), ["brackenwell"]);
+}
+
+/// The change events of the store that record an overwrite.
+fn overwrites(root: &Path) -> i64 {
+    let sql = "SELECT COUNT(*) FROM change_event WHERE change_kind='operator_remediation'";
+    count(root, sql)
+}
+
+/// What a repeat under one operation key answers. A retirement answers from its receipt what it did, also where a newer
+/// hand-in stands and behind a project's delete. A hand-in does until its row is overwritten, by a newer one, a
+/// retirement or a delete, and its key is refused as a reused one from then on. One that wrote nothing spent no key and
+/// is judged anew. A second operation under a spent key is not written: it is answered from the first one's receipt, or
+/// refused where its digest is another. The receipts hold numbers alone.
+///
+/// Rejects a repeat that takes effect twice, one that tells what stands now, and a receipt with the key or a field.
 #[tokio::test]
 async fn a_request_sent_again_under_its_key_takes_effect_once() {
     let daemon = KernelDaemon::start().await;
+    let root = daemon.data_home();
     let alice = Host::open(&daemon, 21, Some("alice")).await;
-    let first = vec![refer("vesselthorn/41", 3, 4, &["larkmoss"])];
+    let key = "vesselthorn/41";
+    let end = vec![retire(key, 3)];
+    let missing = alice.committed("end", end.clone()).await;
+    assert_eq!(missing["reference"], json!({"outcome": "missing"}));
+    let first = vec![refer(key, 3, 4, &["larkmoss"])];
     let sent = alice.committed("first", first.clone()).await;
+    assert_eq!(sent["known_as_of"], sent["receipt"]["commit_seq"]);
     let tip = daemon.tip();
     let again = alice.committed("first", first.clone()).await;
     assert_eq!(
@@ -449,18 +509,138 @@ async fn a_request_sent_again_under_its_key_takes_effect_once() {
         (&sent["reference"], tip)
     );
     assert_eq!(again["receipt"]["replayed"], true);
+
+    // The same digest with another operation, and another digest.
+    let other = vec![refer("cairnfold/7", 1, 1, &["juniperlode"])];
+    let taken = alice.committed("first", other.clone()).await;
+    assert_eq!(
+        (&taken["reference"], &taken["receipt"]["replayed"]),
+        (&written(3, 4), &json!(true))
+    );
+    let request = commit_request(daemon.project(), "first", "another", other);
+    let refused = daemon.call_on(alice.route, request).await;
+    assert_eq!(state_reason(&refused), Some("operation_key_reused"));
+    assert_eq!(
+        (daemon.tip(), standing_words(root, &["cairnfold"])),
+        (tip, vec![])
+    );
+
+    // The request that found nothing takes effect now, and its own repeats are answered from its receipt.
+    let ended = alice.committed("end", end.clone()).await;
+    assert_eq!(
+        (&ended["reference"], &ended["receipt"]["replayed"]),
+        (&retired(4), &json!(false))
+    );
+    let is_reused = async |key: &str, operations: &Vec<Value>| {
+        let answer = alice.commit(key, operations.clone()).await;
+        assert_eq!(state_reason(&answer), Some("operation_key_reused"), "{key}");
+    };
+    is_reused("first", &first).await;
+    let stood = overwrites(root);
+    let second = vec![refer(key, 3, 5, &["larkmoss"])];
+    alice.committed("second", second.clone()).await;
+    assert_eq!(overwrites(root), stood, "a retired row holds no text");
+    let third = vec![refer(key, 6, 6, &["brackenwell"])];
+    alice.committed("third", third.clone()).await;
+    is_reused("second", &second).await;
+    let page = alice.page("brackenwell", DOMAIN).await;
+    for deleted in [false, true] {
+        if deleted {
+            alice.committed("delete", vec![delete()]).await;
+            is_reused("third", &third).await;
+        }
+        let tip = daemon.tip();
+        let again = alice.committed("end", end.clone()).await;
+        assert_eq!(
+            (&again["reference"], &again["receipt"]),
+            (
+                &retired(4),
+                &json!({"commit_seq": ended["receipt"]["commit_seq"], "replayed": true})
+            )
+        );
+        assert_eq!(daemon.tip(), tip);
+        let stands = &alice.page("brackenwell", DOMAIN).await["rows"];
+        let expected = if deleted { &json!([]) } else { &page["rows"] };
+        assert_eq!(stands, expected, "{deleted}");
+    }
+
+    let store = kernel(root);
+    let sql = "SELECT CAST(result_payload AS TEXT) FROM operation_receipts
+               WHERE instr(CAST(result_payload AS TEXT),'reference') ORDER BY commit_seq";
+    let mut receipts = store.prepare(sql).unwrap();
+    let receipts = receipts
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap();
+    let kept: Vec<Value> = receipts
+        .map(|kept| serde_json::from_str(&kept.unwrap()).unwrap())
+        .collect();
+    let expected = [
+        json!({"touched": [], "merged": [], "reference": written(3, 4)}),
+        json!({"touched": [], "merged": [], "reference": retired(4), "overwrote": true}),
+        json!({"touched": [], "merged": [], "reference": written(3, 5)}),
+        json!({"touched": [], "merged": [], "reference": written(6, 6), "overwrote": true}),
+    ];
+    assert_eq!(kept, expected);
+}
+
+/// A page at an `as_of` ahead of an overwrite serves the row as an erased one, by its id and on a plain page: the marker,
+/// an empty rationale and the order that it had. The older word finds no row there, though it stood at that commit.
+///
+/// Rejects a snapshot that still tells the older text, and an older row that takes the newer order.
+#[tokio::test]
+async fn a_page_at_an_earlier_commit_serves_the_marker_of_an_overwritten_row() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Host::open(&daemon, 21, Some("alice")).await;
+    alice
+        .send(refer("vesselthorn/41", 3, 4, &["larkmoss"]))
+        .await;
+    let ids = object_ids(&alice.page("larkmoss", DOMAIN).await);
+    let earlier = daemon.tip();
     alice
         .send(refer("vesselthorn/41", 6, 5, &["brackenwell"]))
         .await;
-    let reused = alice.commit("first", first).await;
-    assert_eq!(state_reason(&reused), Some("operation_key_reused"));
-    let end = vec![retire("vesselthorn/41", 6)];
-    alice.committed("end", end.clone()).await;
-    let again = alice.committed("end", end).await;
-    assert_eq!(
-        (&again["reference"], &again["receipt"]["replayed"]),
-        (&retired(5), &json!(true))
-    );
+    for mut members in [json!({"object_ids": ids}), json!({})] {
+        members["as_of"] = json!(earlier);
+        let page = alice.read(members).await;
+        assert_eq!(object_ids(&page), ids);
+        let row = &page["rows"][0];
+        assert_eq!(row["decision"]["payload"], marker());
+        assert_eq!(row["object"]["source_revision"], 4);
+    }
+    let page = json!({"matching": "larkmoss", "decisions_of": DOMAIN, "as_of": earlier});
+    assert_eq!(alice.read(page).await["rows"], json!([]));
+}
+
+/// Two references whose fields join to one summary are read apart by their rationale, and a page is served for the digits
+/// of a revision. A plain page holds a principal's references beside the memories, and none for another principal.
+#[tokio::test]
+async fn a_served_row_tells_its_fields_by_the_rationale_alone() {
+    let daemon = KernelDaemon::start().await;
+    let alice = Host::open(&daemon, 21, Some("alice")).await;
+    let bob = Host::open(&daemon, 22, Some("bob")).await;
+    alice
+        .send(refer("apart", 4321, 1, &["larkmoss", "brackenwell"]))
+        .await;
+    alice
+        .send(refer("joined", 2, 2, &["larkmoss\nbrackenwell"]))
+        .await;
+    let page = alice.page("larkmoss", DOMAIN).await;
+    let summaries = [0, 1].map(|row| &page["rows"][row]["decision"]["payload"]["summary"]);
+    assert_eq!(summaries, ["larkmoss\nbrackenwell"; 2]);
+    let apart = (r#"["apart",4321,["larkmoss","brackenwell"]]"#.to_owned(), 1);
+    let joined = (r#"["joined",2,["larkmoss\nbrackenwell"]]"#.to_owned(), 2);
+    assert_eq!(references(&page), [joined, apart.clone()]);
+    assert_eq!(references(&alice.page("4321", DOMAIN).await), [apart]);
+
+    alice.send(insert("note", "note")).await;
+    let domains = |page: &Value| -> Vec<String> {
+        let rows = page["rows"].as_array().unwrap().iter();
+        rows.map(|row| row["object"]["domain_id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let plain = domains(&alice.read(json!({})).await);
+    assert_eq!(plain, ["memory", DOMAIN, DOMAIN]);
+    assert_eq!(domains(&bob.read(json!({})).await), ["memory"]);
 }
 
 /// Two routes of one principal hand in one key at the orders 4 and 5 at once: another connection holds the store's write
@@ -628,6 +808,12 @@ async fn no_other_operation_writes_or_erases_a_reference() {
             "{at}: {answer}"
         );
     }
+    // Of a row that a route does not read it is told what it is told of none.
+    let bob = Host::open(&daemon, 22, Some("bob")).await;
+    for operation in [retire_decision(&held), erase(&held)] {
+        let answer = bob.ask(operation).await;
+        assert_eq!(state_reason(&answer), Some("not_found"), "{answer}");
+    }
     assert_eq!(daemon.tip(), tip);
     assert_eq!(alice.page("larkmoss", DOMAIN).await["rows"], page["rows"]);
     // The same requests are taken where they name none of these.
@@ -637,32 +823,52 @@ async fn no_other_operation_writes_or_erases_a_reference() {
     assert_eq!(state_kind(&answer), "available", "{answer}");
 }
 
-/// In a store where a caller of an earlier build wrote a row under the id of the domain's own row, that row takes the next
-/// id, and references are kept.
+/// In a store where callers of an earlier build wrote rows under the ids that the domain's own row can take, live or
+/// retired, that row takes the first id that none holds, and references are kept. Where all nine are held, a hand-in is
+/// refused and writes nothing.
 #[tokio::test]
 async fn the_domains_row_passes_an_id_that_an_older_row_holds() {
-    let daemon = KernelDaemon::start().await;
-    let older = daemon.store().commit(intent("older"), |envelope| {
-        envelope.insert_domain(kernel::DomainSpec {
-            domain_id: "older".to_owned(),
-            object_id: "domain:host-references".to_owned(),
-            name: "older".to_owned(),
-            source_kind: "fixture".to_owned(),
-            source_id: "older".to_owned(),
-            source_revision: 1,
-            sensitivity: kernel::Sensitivity::Normal,
-        })?;
-        Ok(String::new())
-    });
-    older.unwrap();
-    let alice = Host::open(&daemon, 21, Some("alice")).await;
-    let answer = alice
-        .send(refer("vesselthorn/41", 3, 4, &["larkmoss"]))
-        .await;
-    assert_eq!(answer["reference"], written(3, 4));
-    let sql =
-        "SELECT COUNT(*) FROM domains WHERE domain_id='host-references' AND object_id='hrr_0'";
-    assert_eq!(count(daemon.data_home(), sql), 1);
+    let ids = || {
+        let further = (0..8).map(|number| format!("hrr_{number}"));
+        std::iter::once("domain:host-references".to_owned()).chain(further)
+    };
+    for held in [2, 9] {
+        let daemon = KernelDaemon::start().await;
+        let older = daemon.store().commit(intent("older"), |envelope| {
+            for id in ids().take(held) {
+                envelope.insert_domain(kernel::DomainSpec {
+                    domain_id: format!("of-{id}"),
+                    object_id: id.clone(),
+                    name: id.clone(),
+                    source_kind: "fixture".to_owned(),
+                    source_id: id,
+                    source_revision: 1,
+                    sensitivity: kernel::Sensitivity::Normal,
+                })?;
+            }
+            Ok(String::new())
+        });
+        older.unwrap();
+        let retired = daemon.store().commit(intent("retired"), |envelope| {
+            envelope.retire_domain("domain:host-references")?;
+            Ok(String::new())
+        });
+        retired.unwrap();
+        let alice = Host::open(&daemon, 21, Some("alice")).await;
+        let tip = daemon.tip();
+        let answer = alice
+            .ask(refer("vesselthorn/41", 3, 4, &["larkmoss"]))
+            .await;
+        if held == 9 {
+            assert_eq!(state_reason(&answer), Some("already_exists"), "{answer}");
+            assert_eq!(daemon.tip(), tip);
+            continue;
+        }
+        assert_eq!(answer["reference"], written(3, 4));
+        let sql =
+            "SELECT COUNT(*) FROM domains WHERE domain_id='host-references' AND object_id='hrr_1'";
+        assert_eq!(count(daemon.data_home(), sql), 1);
+    }
 }
 
 /// A reference is its principal's own. A route of another one and a route that names none read no row, by a matching page
@@ -816,6 +1022,19 @@ async fn no_verdict_tells_another_route_of_a_reference() {
         .collect();
     assert_eq!(asked.len(), 6);
     asked.push(candidate(&format!("hrp_{}_0", "0".repeat(64)), 1));
+    // Rows that a caller of an earlier build wrote in the project. Of the one whose id begins otherwise each route is told.
+    let older = ["hrd_older", "hrr_older", "older"];
+    let laid = daemon.store().commit(intent("older"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        ensure_domain(envelope, "memory")?;
+        for id in older {
+            let row = decision_spec_in_domain(id, &scope, "memory", "DECISION", "older");
+            envelope.insert_decision(row)?;
+        }
+        Ok(String::new())
+    });
+    laid.unwrap();
+    asked.extend(older.map(|id| candidate(id, 2)));
     let told = async |host: &Host<'_>| {
         let request = json!({
             "method": "kernel.eligibility.batch", "session_id": SESSION, "project_root": host.root,
@@ -826,7 +1045,9 @@ async fn no_verdict_tells_another_route_of_a_reference() {
         judged.map(|(_, verdict)| verdict).collect::<Vec<_>>()
     };
     for other in [&bob, &nobody] {
-        assert_eq!(told(other).await, ["retracted"; 7]);
+        let told = told(other).await;
+        assert_eq!(told[..9], ["retracted"; 9]);
+        assert_eq!(told[9..], ["stale"]);
     }
     let own = told(&alice).await;
     assert_eq!(
@@ -836,14 +1057,15 @@ async fn no_verdict_tells_another_route_of_a_reference() {
     );
     assert_eq!(
         own.iter().filter(|verdict| *verdict == "retracted").count(),
-        6,
+        8,
         "{own:?}"
     );
 }
 
 /// A key or a field in which the store's scanner finds a secret is refused, with nothing written, so that no page
-/// returns a masked key. So are two fields of which each is clean, where the scanner finds one in the text of both. The
-/// controls are those two fields apart.
+/// returns a masked key. So are two fields of which each is clean, where the scanner finds one in the text of both, and a
+/// key and a field, where it finds one in the rationale alone. The refusal is given ahead of the receipt of a spent key.
+/// The controls are the parts of the two pairs, each apart.
 #[tokio::test]
 async fn a_reference_that_the_store_would_mask_is_refused() {
     let daemon = KernelDaemon::start().await;
@@ -851,17 +1073,21 @@ async fn a_reference_that_the_store_would_mask_is_refused() {
     let alice = Host::open(&daemon, 21, Some("alice")).await;
     let secret = ["Zx9", "!kq7", "lantern"].concat();
     let masked = format!("GPG_PASSPHRASE={secret}");
+    alice.committed("spent", vec![insert("note", "note")]).await;
     let tip = daemon.tip();
     for operation in [
         refer(&masked, 1, 1, &["larkmoss"]),
         refer("vesselthorn/41", 1, 1, &["larkmoss", &masked]),
         refer("vesselthorn/41", 1, 1, &["DB_PASSWORD=", &secret]),
+        refer("DB_PASSWORD=", 1, 1, &[&secret]),
     ] {
-        let answer = alice.ask(operation).await;
-        assert_eq!(
-            answer["state"],
-            json!({"kind": "invalid", "reason": "invalid_input"})
-        );
+        for key in ["fresh", "spent"] {
+            let answer = alice.commit(key, vec![operation.clone()]).await;
+            assert_eq!(
+                answer["state"],
+                json!({"kind": "invalid", "reason": "invalid_input"})
+            );
+        }
     }
     assert_eq!(
         (daemon.tip(), standing_words(root, &["larkmoss"])),
@@ -874,6 +1100,8 @@ async fn a_reference_that_the_store_would_mask_is_refused() {
             .await;
         assert_eq!(answer["reference"], written(1, order));
     }
+    let answer = alice.send(refer("DB_PASSWORD=", 1, 1, &[])).await;
+    assert_eq!(answer["reference"], written(1, 1));
 }
 
 /// Each bound with the value at it and the value behind it, and the shapes of a commit that no reference stands in. A
@@ -921,17 +1149,49 @@ async fn a_reference_outside_its_bounds_is_refused_ahead_of_the_receipt() {
             );
         }
     }
-    let mut preview = commit_request(daemon.project(), "fresh", "fresh", vec![good()]);
-    preview["preview"] = json!(true);
-    let answer = daemon.call_on(alice.route, preview).await;
-    assert_eq!(state_reason(&answer), Some("invalid_input"));
-    // A member that the operations do not have is no part of a reference, and the body is malformed.
-    for mut operation in [good(), retire("k", 0)] {
-        operation["principal"] = json!("bob");
+    for operation in [good(), retire("k", 0)] {
+        let mut preview = commit_request(daemon.project(), "fresh", "fresh", vec![operation]);
+        preview["preview"] = json!(true);
+        let answer = daemon.call_on(alice.route, preview).await;
+        assert_eq!(state_reason(&answer), Some("invalid_input"));
+    }
+    // The request's own source kind is one that every caller has, and neither that of the rows nor an unknown one.
+    for source_kind in ["host_reference", "larkmoss"] {
+        let mut request = commit_request(daemon.project(), "fresh", "fresh", vec![good()]);
+        request["source_kind"] = json!(source_kind);
+        let answer = daemon.call_on(alice.route, request).await;
+        assert_eq!(state_reason(&answer), Some("invalid_input"));
+    }
+    // A body is malformed where a member is none that the operations have, is missing, or is of another type.
+    let changed = |mut operation: Value, member: &str, value: Value| {
+        operation[member] = value;
+        operation
+    };
+    let without = |mut operation: Value, member: &str| {
+        assert!(operation.as_object_mut().unwrap().remove(member).is_some());
+        operation
+    };
+    let mut malformed = Vec::new();
+    for (operation, members) in [
+        (good(), &["key", "revision", "order", "fields"][..]),
+        (retire("k", 0), &["key", "revision"]),
+    ] {
+        malformed.push(changed(operation.clone(), "principal", json!("bob")));
+        for member in members {
+            malformed.push(without(operation.clone(), member));
+            malformed.push(changed(operation.clone(), member, json!(true)));
+        }
+        for number in [json!(1.5), json!(1_u64 << 63)] {
+            malformed.push(changed(operation.clone(), "revision", number));
+        }
+    }
+    malformed.push(changed(good(), "fields", json!([1])));
+    for operation in malformed {
+        let sent = operation.to_string();
         let request = commit_request(daemon.project(), "fresh", "fresh", vec![operation]);
         match daemon.outcome_on(alice.route, request).await {
-            PreparedOutcome::Error { code, .. } => assert_eq!(code, "invalid_params"),
-            _ => panic!("an unknown member is taken"),
+            PreparedOutcome::Error { code, .. } => assert_eq!(code, "invalid_params", "{sent}"),
+            _ => panic!("taken: {sent}"),
         }
     }
     assert_eq!(daemon.tip(), tip);
