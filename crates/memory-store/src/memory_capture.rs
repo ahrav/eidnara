@@ -754,10 +754,12 @@ fn retire_prepared_output_scans(
     )
 }
 
-/// A closed error code: lowercase ASCII letters and `_`, at most 64 bytes.
+/// A closed error code: lowercase ASCII letters and `_`, at most 64 bytes. The one of a conflict is refused, since an
+/// opening reads it as a plan released: [`MemoryStore::retry_memory_capture_reconciliation`] alone stores it.
 fn valid_error_code(code: &str) -> Result<(), MemoryStoreError> {
     if code.is_empty()
         || code.len() > 64
+        || code == "reconciliation_conflict"
         || !code.bytes().all(|c| c.is_ascii_lowercase() || c == b'_')
     {
         return Err(MemoryStoreError::Serde("invalid capture error code".into()));
@@ -806,9 +808,10 @@ impl MemoryStore {
             let conflicted = conn.prepare("SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND last_error='reconciliation_conflict'")?
                 .query_map([], |row| row.get(0))?
                 .collect::<rusqlite::Result<Vec<i64>>>()?;
-            let mut attempts = conn.prepare("SELECT attempts FROM memory_capture_jobs WHERE rowid=?1")?;
-            // A damaged row costs its own source the count, and not the store its opening. The read stands in no write,
-            // which the engine would refuse to commit behind a damaged page.
+            // The terms under a `+` test the row itself, as those of [`OVERVIEW_SQL`] do, and one that holds a plan has none.
+            let mut attempts = conn.prepare("SELECT attempts FROM memory_capture_jobs WHERE rowid=?1 AND +commit_seq IS NULL AND +abandoned_at_ms IS NULL AND +last_error='reconciliation_conflict' AND +prepared_json IS NULL")?;
+            // A row that cannot be read costs its own source the count, and this read ends no opening. It stands in no
+            // write, which the engine would refuse to commit behind a damaged page.
             *self.plan_counts() = (conflicted.into_iter())
                 .filter_map(|rowid| Some((rowid, attempts.query_row([rowid], |row| row.get(0)).ok()?)))
                 .collect();
@@ -823,8 +826,8 @@ impl MemoryStore {
         })
     }
 
-    /// Takes each source that waits now for one of a daemon before this one, as a restart does. The next daemon's store
-    /// is opened with no plan count, so those of this one go ahead of the resume.
+    /// Takes each source that waits now for one of a daemon before this one, as a restart does. The plan
+    /// counts of this one go first, as the next daemon has none ahead of its resume, which then sets those of an opening.
     #[cfg(any(test, feature = "test-support"))]
     pub fn restart_memory_capture_for_test(&self) {
         self.plan_counts().clear();
@@ -1450,7 +1453,8 @@ impl MemoryStore {
     /// Freezes accepted output. Replays return the first frozen bytes, never
     /// replacing a possibly committed plan with a stochastic new response.
     /// Each plan it stores raises the source's plan count, as each refused commit does
-    /// ([`Self::refuse_memory_capture_commit`]); `PlanCounts` says where that count begins.
+    /// ([`Self::refuse_memory_capture_commit`]). The count begins at zero where the store is opened, but at the
+    /// dispatch count for a waiting source with no plan whose last recorded error is then a conflict, if it can be read.
     pub fn prepare_memory_capture(
         &self,
         row: CaptureRow<'_>,
@@ -1485,7 +1489,8 @@ impl MemoryStore {
             })
         })?;
         if let Some(mut counts) = counts {
-            *counts.entry(row.rowid).or_default() += 1;
+            let plans = counts.entry(row.rowid).or_default();
+            *plans = plans.saturating_add(1);
         }
         Ok(stored)
     }
@@ -1713,7 +1718,7 @@ impl MemoryStore {
         let (outcome, mut counts) = prepared_write(row, row.job_id)?.execute(&self.inner, |tx| {
             let tx = tx.tx();
             let counts = self.plan_counts_with_a_place(tx, row)?;
-            let plans = counts.get(&row.rowid).copied().unwrap_or(attempts) + 1;
+            let plans = (counts.get(&row.rowid).copied().unwrap_or(attempts)).saturating_add(1);
             let abandoned_at_ms = (plans >= MAX_CAPTURE_ATTEMPTS).then_some(now_ms);
             let charged = tx.execute("UPDATE memory_capture_jobs SET last_error=?3,retry_at_ms=?4,attempts=attempts+1,abandoned_at_ms=?8,text=iif(?8 IS NULL,text,''),prepared_json=iif(?8 IS NULL,prepared_json,NULL) WHERE project=?1 AND job_id=?2 AND rowid=?7 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json=?5 AND attempts=?6",params![row.project,row.job_id,code,retry_at_ms,frozen,attempts,row.rowid,abandoned_at_ms])?;
             if charged == 0 {
@@ -2216,11 +2221,19 @@ mod tests {
 
     /// Changes rows with `sql` while the schema does not hold the pending index, which then lists them as they were.
     fn change_behind_the_pending_index(dir: &std::path::Path, sql: &str) {
+        change_behind_the_index(dir, "idx_memory_capture_pending", sql);
+    }
+
+    /// [`change_behind_the_pending_index`] for `index`.
+    fn change_behind_the_index(dir: &std::path::Path, index: &str, sql: &str) {
+        let take = format!(
+            "PRAGMA writable_schema=ON;
+             CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='{index}';
+             DELETE FROM sqlite_schema WHERE name='{index}';"
+        );
         // Each connection reads the schema that the one before it left.
         for sql in [
-            "PRAGMA writable_schema=ON;
-             CREATE TABLE taken AS SELECT * FROM sqlite_schema WHERE name='idx_memory_capture_pending';
-             DELETE FROM sqlite_schema WHERE name='idx_memory_capture_pending';",
+            take.as_str(),
             sql,
             "PRAGMA writable_schema=ON;
              INSERT INTO sqlite_schema SELECT * FROM taken;
@@ -3930,7 +3943,7 @@ mod tests {
 
     /// A source whose every plan meets a conflict is ended also where each life of the store takes one plan of it alone:
     /// the conflict of the ninth life abandons it, as the ninth conflict of one life does. Its text is released, it is
-    /// given up once, and the same conflict met again changes nothing. This rejects a count of the plans that begins
+    /// given up once, and the same conflict met again, later, changes nothing. This rejects a count of the plans that begins
     /// again with each life, and one that a refused publication alone takes from the source's dispatches.
     #[test]
     fn a_source_that_meets_one_conflict_in_each_life_is_abandoned_in_the_ninth() {
@@ -3948,20 +3961,25 @@ mod tests {
             };
             assert_eq!(conflict(&store, row, life), expected, "life {life}");
         }
-        let again = store.retry_memory_capture_reconciliation(row, ("[]", 9), 0, 60);
-        assert_eq!(again.unwrap(), CaptureRefusal::Stale);
-        let given_up = store.kept_given_up_captures(60).unwrap();
-        assert_eq!(given_up.sources, 1);
-        let (text, error): (String, String) = store
-            .with_conn_for_test(|conn| {
-                let sql = "SELECT text,last_error FROM memory_capture_jobs";
-                conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
-            })
-            .unwrap();
-        assert_eq!(
-            (text.as_str(), error.as_str()),
-            ("", "reconciliation_conflict")
+        let state = || -> (Option<i64>, String, String) {
+            store
+                .with_conn_for_test(|conn| {
+                    let sql = "SELECT abandoned_at_ms,text,last_error FROM memory_capture_jobs";
+                    conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                })
+                .unwrap()
+        };
+        let abandoned = (
+            Some(60),
+            String::new(),
+            "reconciliation_conflict".to_owned(),
         );
+        assert_eq!(state(), abandoned);
+        let again = store.retry_memory_capture_reconciliation(row, ("[]", 9), 0, 70);
+        assert_eq!(again.unwrap(), CaptureRefusal::Stale);
+        assert_eq!(state(), abandoned);
+        let given_up = store.kept_given_up_captures(70).unwrap();
+        assert_eq!(given_up.sources, 1);
     }
 
     /// A source that a store opened again dispatches once, and whose plan commits, is completed with that one dispatch,
@@ -3983,6 +4001,8 @@ mod tests {
             }
             drop(store);
             let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let at_open = store.plan_counts().get(&row.rowid).copied();
+            assert_eq!(at_open, (earlier > 0).then_some(earlier));
             assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             store.prepare_memory_capture(row, "[]").unwrap();
             assert!(store.complete_memory_capture(row, 7).unwrap(), "{earlier}");
@@ -4067,8 +4087,8 @@ mod tests {
             (None, Some(8), CaptureRefusal::Abandoned),
         ];
         let ids = [1, 2, 3].map(queued);
-        for (id, (end, ..)) in ids.iter().zip(ended) {
-            let row = store.capture_row_for_test("/project", id);
+        let rows = (ids.each_ref()).map(|id| store.capture_row_for_test("/project", id));
+        for (row, (end, ..)) in rows.into_iter().zip(ended) {
             assert_eq!(conflict(&store, row, 1), CaptureRefusal::Retried);
             for _ in 0..7 {
                 assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
@@ -4095,8 +4115,7 @@ mod tests {
         };
         assert_eq!(error_of(abandoned), "reconciliation_conflict");
         assert_eq!(store.plan_counts().get(&abandoned.rowid), None);
-        for (id, (end, count, next)) in ids.iter().zip(ended) {
-            let row = store.capture_row_for_test("/project", id);
+        for (row, (end, count, next)) in rows.into_iter().zip(ended) {
             assert_eq!(error_of(row), end.unwrap_or("reconciliation_conflict"));
             assert_eq!(
                 store.plan_counts().get(&row.rowid).copied(),
@@ -4141,10 +4160,124 @@ mod tests {
         }
     }
 
+    /// The row itself says whether an opening counts its dispatches. A source whose last call was cancelled, which a damaged
+    /// index still lists behind a conflict, and one that holds a plan beside the word of a conflict open with no count: the
+    /// next conflict of each is retried and its text stays. This rejects a count that takes the index's word, or the error's
+    /// alone.
+    #[test]
+    fn an_opening_counts_no_row_that_a_damaged_index_or_a_frozen_plan_puts_behind_a_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let ids = [1, 2, 3].map(|index| {
+            let typed = numbered_source(index, "The build uses cargo.");
+            accepted(store.enqueue_memory_capture(typed, 1).unwrap())
+        });
+        let rows = (ids.each_ref()).map(|id| store.capture_row_for_test("/project", id));
+        for row in rows {
+            assert_eq!(conflict(&store, row, 1), CaptureRefusal::Retried);
+            for _ in 0..8 {
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            }
+        }
+        let [cancelled, frozen, whole] = rows;
+        store.prepare_memory_capture(frozen, "[]").unwrap();
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE memory_capture_jobs SET last_error='reconciliation_conflict' WHERE rowid={}",
+                frozen.rowid
+            ))
+            .unwrap();
+        drop(store);
+        change_behind_the_index(
+            dir.path(),
+            "idx_memory_capture_project",
+            &format!(
+                "UPDATE memory_capture_jobs SET last_error='cancelled' WHERE rowid={}",
+                cancelled.rowid
+            ),
+        );
+
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        assert_eq!(*store.plan_counts(), HashMap::from([(whole.rowid, 9)]));
+        store
+            .execute_tag_sql_for_test("REINDEX idx_memory_capture_project")
+            .unwrap();
+        assert_eq!(conflict(&store, cancelled, 10), CaptureRefusal::Retried);
+        let met = store.retry_memory_capture_reconciliation(frozen, ("[]", 9), 0, 60);
+        assert_eq!(met.unwrap(), CaptureRefusal::Retried);
+        let waiting = store.pending_memory_captures("/project", "pi", 60).unwrap();
+        let texts: Vec<_> = waiting.iter().map(|job| job.text.as_str()).collect();
+        assert_eq!(texts, ["The build uses cargo."; 3]);
+    }
+
+    /// The word of a conflict is no failure that a caller reports: each write that takes a code refuses it and changes no
+    /// row. Else an opening would count the dispatches of a source that met no conflict.
+    #[test]
+    fn no_caller_records_a_conflict_as_a_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let typed = source("The build uses cargo.");
+        let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+        let row = store.capture_row_for_test("/project", &id);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        let (freeze, code) = (("[]", 1), "reconciliation_conflict");
+        assert!(store.fail_memory_capture(row, code, 9, false, 60).is_err());
+        let kept = store.retain_memory_capture_plan(row, freeze, code, 9);
+        assert!(kept.is_err());
+        let refused = store.refuse_memory_capture_commit(row, freeze, code, 9, 60);
+        assert!(refused.is_err());
+        let state: (u32, i64, Option<String>) = store
+            .with_conn_for_test(|conn| {
+                let sql = "SELECT attempts,retry_at_ms,last_error FROM memory_capture_jobs";
+                conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            })
+            .unwrap();
+        assert_eq!(state, (1, 0, None));
+    }
+
+    /// A dispatch count that damage left at the top of its range opens as a count like another: a stored plan and a refusal
+    /// add no more to it, and the conflict or the refusal then abandons the source and releases its text and its plan.
+    #[test]
+    fn a_plan_count_at_the_top_of_its_range_grows_no_more() {
+        for (attempts, is_dispatched) in [(u32::MAX - 1, true), (u32::MAX, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let typed = source("The build uses cargo.");
+            let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+            let row = store.capture_row_for_test("/project", &id);
+            assert_eq!(conflict(&store, row, 1), CaptureRefusal::Retried);
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE memory_capture_jobs SET attempts={attempts}"
+                ))
+                .unwrap();
+            drop(store);
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            if is_dispatched {
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            }
+            store.prepare_memory_capture(row, "[]").unwrap();
+            let freeze = ("[]", u32::MAX);
+            let ended = if is_dispatched {
+                store.refuse_memory_capture_commit(row, freeze, "kernel_write_refused", 0, 60)
+            } else {
+                store.retry_memory_capture_reconciliation(row, freeze, 0, 60)
+            };
+            assert_eq!(ended.unwrap(), CaptureRefusal::Abandoned, "{attempts}");
+            let kept: (String, Option<String>) = store
+                .with_conn_for_test(|conn| {
+                    let sql = "SELECT text,prepared_json FROM memory_capture_jobs";
+                    conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+                })
+                .unwrap();
+            assert_eq!(kept, (String::new(), None), "{attempts}");
+        }
+    }
+
     /// A source behind a conflict whose dispatches cannot be read costs the store no opening and no other source its count:
     /// one whose `attempts` is no number, and one whose text ends early in the file, ahead of its `attempts`. This rejects
-    /// one read of all the rows, which ends at the first damaged one, and a read inside the resume's write. Such a row that
-    /// holds a pause too still refuses the opening: the write reads it to end the pause.
+    /// one read of all the rows, which ends at the first damaged one, and a read inside the resume's write.
     #[test]
     fn a_damaged_row_behind_a_conflict_opens_with_no_count() {
         let dir = tempfile::tempdir().unwrap();
@@ -4182,14 +4315,16 @@ mod tests {
 
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         assert_eq!(*store.plan_counts(), HashMap::from([(whole, 2)]));
-        let attempts = |rowid: i64| {
+        let kind_of = |rowid: i64| {
             store.with_conn_for_test(|conn| {
-                let sql = "SELECT attempts FROM memory_capture_jobs WHERE rowid=?1";
-                conn.query_row(sql, [rowid], |row| row.get::<_, u32>(0))
+                let sql =
+                    "SELECT typeof(attempts),attempts FROM memory_capture_jobs WHERE rowid=?1";
+                conn.query_row(sql, [rowid], |row| row.get::<_, String>(0))
             })
         };
-        assert!(attempts(no_number).is_err());
-        assert!(attempts(cut).is_err());
+        assert_eq!(kind_of(no_number).unwrap(), "text");
+        let cut = kind_of(cut);
+        assert!(matches!(cut, Err(StoreError::Damaged { .. })), "{cut:?}");
     }
 
     /// A store that is opened again while a plan of a source is frozen counts its plans from zero: eight more that meet a
