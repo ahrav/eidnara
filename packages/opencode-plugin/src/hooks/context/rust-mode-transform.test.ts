@@ -1700,6 +1700,72 @@ describe("Rust mode transform request", () => {
         });
     }
 
+    // Rejects an adapter whose rows no longer reach the gate. The bytes keep the block out in each case, and a count over
+    // the limit is told by the decline's line: 27,500, and 1,769 bytes since, which are 506 tokens. Those are the texts of
+    // 1,750, 2 and 5 bytes with the word `text` of each part's type.
+    it.each([
+        ["under the limit", 14_720, GATED_MODEL, undefined],
+        ["over the limit with the new text", 27_500, GATED_MODEL, "charged tokens, 28006 counted,"],
+        ["of another model", 14_720, { ...GATED_MODEL, modelID: "other" }, "charged tokens over"],
+    ])("reads OpenCode's own row of the latest answer for the gate: a count %s", async (name, tokens, by, declined) => {
+        const admission = declined ? "declined" : "fits";
+        const sessionId = `rust-invocation-count-${admission}-${name.length}-${Date.now()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(3));
+        const row = (id: string, info: object, text: string): MessageLike => ({
+            info: { id, sessionID: sessionId, ...info } as MessageLike["info"],
+            parts: [{ type: "text", text }],
+        });
+        const user = { role: "user", model: GATED_MODEL };
+        const messages = [
+            row("m-1", user, "word ".repeat(16_000)),
+            row(
+                "m-2",
+                {
+                    role: "assistant",
+                    ...by,
+                    finish: "stop",
+                    time: { created: 2, completed: 3 },
+                    tokens: {
+                        input: 720,
+                        output: 5,
+                        cache: { read: tokens - 1_720, write: 1_000 },
+                    },
+                },
+                "ok",
+            ),
+            row("m-3", user, "go on"),
+        ];
+        const block = {
+            info: { role: "user" },
+            parts: [{ type: "text", text: "r".repeat(1_750) }],
+        };
+        const { client } = recordingClient((request) =>
+            recipeResponse(request, [block, ...messages]),
+        );
+        const limitSpy = trustContextLimit(27_904);
+        const debugSpy = spyOn(logger.sessionLog, "debug");
+        const warnSpy = spyOn(logger.sessionLog, "warn");
+        try {
+            const output = { messages: [...messages] as unknown[] };
+            await createRustModeTransform(makeDeps(), { moduleClient: client }).run(
+                sessionId,
+                output,
+            );
+            const passLine = sessionLogs(debugSpy, sessionId).find((line) =>
+                line.startsWith("rust pass:"),
+            );
+            expect(passLine).toContain(` admission=${admission} `);
+            const declines = sessionLogs(warnSpy, sessionId);
+            expect(declines).toEqual(declined ? [expect.stringContaining(declined)] : []);
+            expect(output.messages).toHaveLength(declined ? 3 : 4);
+        } finally {
+            warnSpy.mockRestore();
+            debugSpy.mockRestore();
+            limitSpy.mockRestore();
+        }
+    });
+
     it("publishes a candidate over the context limit when it is no larger than the incoming surface", async () => {
         const sessionId = `rust-invocation-shrinks-${Date.now()}`;
         installAvailabilityDb(sessionId, {});
@@ -5775,5 +5841,50 @@ describe("capture verified against the retained prefix", () => {
         const [, partial, fallback] = reservations[1] as [number, number, number];
         expect(partial).toBeLessThan(full.estimatedBytes);
         expect(partial + fallback).toBe(full.estimatedBytes);
+    });
+});
+
+describe("the summaries' budget that OpenCode sends", () => {
+    it("is counted behind the room that is kept for the answer", async () => {
+        const sessionId = `rust-history-budget-${crypto.randomUUID()}`;
+        installAvailabilityDb(sessionId, {});
+        installRawRows(sessionId, rawRows(2));
+        const model = { providerID: "fixture-provider", modelID: "wide-window" };
+        const deps = makeDeps();
+        const limits = createModelLimits();
+        limits.table = new Map([
+            ["fixture-provider/wide-window", { contextLimit: 200_000, outputLimit: 64_000 }],
+        ]);
+        deps.modelLimits = limits;
+        deps.historyBudgetPercentage = 0.15;
+        const { client, bodies } = recordingClient((request) => recipeResponse(request, []));
+        const transform = createRustModeTransform(deps, { moduleClient: client });
+        await transform.run(sessionId, {
+            messages: [
+                {
+                    info: {
+                        id: "m-1",
+                        role: "user",
+                        sessionID: sessionId,
+                        time: { created: 1 },
+                        model,
+                    },
+                    parts: [{ type: "text", text: "Continue." }],
+                },
+                {
+                    info: { id: "m-2", role: "assistant", sessionID: sessionId, ...model },
+                    parts: [{ type: "text", text: "Here is the answer." }],
+                },
+            ],
+        });
+
+        expect(bodies).toHaveLength(1);
+        // A quarter of the window bounds the room for the answer: 150,000 x 0.65 x 0.15. Without the reserve it
+        // would be 19,500.
+        expect(bodies[0]).toMatchObject({
+            geometry: { usable_soft: 150_000 },
+            effective_execute_threshold: 65,
+            history_budget_tokens: 14_625,
+        });
     });
 });

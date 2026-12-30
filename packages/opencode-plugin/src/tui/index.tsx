@@ -19,7 +19,7 @@ import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "../shared/window-geometry";
+import { formatWindowDerivationLine, noWindowLine } from "../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
 import { nativeCompactionContextLabel } from "./compaction-off";
 import {
@@ -471,6 +471,9 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     {formatWindowDerivationLine(s().inputTokens, s().windowGeometry!)}
                 </text>
             )}
+            {s().windowUnderFloor !== undefined && (
+                <text fg={t().textMuted}>{noWindowLine(s().windowUnderFloor!)}</text>
+            )}
 
             {/* Segmented breakdown bar: flex row of colored boxes filling
                 the dialog width. See barSegments comment above. */}
@@ -675,6 +678,12 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     </>
                 )}
             </box>
+
+            {s().personLine && (
+                <box marginTop={1} width="100%">
+                    <text fg={t().textMuted}>{s().personLine}</text>
+                </box>
+            )}
 
             {s().checkoutNotice && (
                 <box marginTop={1} width="100%">
