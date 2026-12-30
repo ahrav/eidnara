@@ -1,0 +1,225 @@
+[
+ {
+  "asked": {
+   "existing_memories": [],
+   "messages": [
+    {
+     "id": "source_1",
+     "role": "user",
+     "text": "Good morning."
+    },
+    {
+     "id": "source_2",
+     "role": "assistant",
+     "text": "Understood."
+    }
+   ]
+  },
+  "decisions": [
+   {
+    "message_id": "source_1",
+    "memories": []
+   },
+   {
+    "message_id": "source_2",
+    "memories": []
+   }
+  ]
+ },
+ {
+  "asked": {
+   "existing_memories": [],
+   "messages": [
+    {
+     "id": "source_1",
+     "role": "user",
+     "text": "Always run the quokka-1001 suite before a commit."
+    },
+    {
+     "id": "source_2",
+     "role": "user",
+     "text": "Always use the wombat-1002 package manager in this repository."
+    },
+    {
+     "id": "source_3",
+     "role": "assistant",
+     "text": "Understood."
+    }
+   ]
+  },
+  "decisions": [
+   {
+    "message_id": "source_1",
+    "memories": [
+     {
+      "category": "PROJECT_RULES",
+      "content": "Always run the quokka-1001 suite before a commit.",
+      "quote": "Always run the quokka-1001 suite before a commit.",
+      "speaker": "user",
+      "lifetime": "lasting"
+     }
+    ]
+   },
+   {
+    "message_id": "source_2",
+    "memories": [
+     {
+      "category": "PROJECT_RULES",
+      "content": "Always use the wombat-1002 package manager in this repository.",
+      "quote": "Always use the wombat-1002 package manager in this repository.",
+      "speaker": "user",
+      "lifetime": "lasting"
+     }
+    ]
+   },
+   {
+    "message_id": "source_3",
+    "memories": []
+   }
+  ]
+ },
+ {
+  "asked": {
+   "existing_memories": [
+    {
+     "id": "m1",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Always use the wombat-1002 package manager in this repository.",
+     "can_replace": true,
+     "user_statement": true
+    },
+    {
+     "id": "m2",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Always run the quokka-1001 suite before a commit.",
+     "can_replace": true,
+     "user_statement": true
+    }
+   ],
+   "messages": [
+    {
+     "id": "source_1",
+     "role": "assistant",
+     "text": "Understood."
+    }
+   ]
+  },
+  "decisions": [
+   {
+    "message_id": "source_1",
+    "memories": []
+   }
+  ]
+ },
+ {
+  "asked": {
+   "existing_memories": [
+    {
+     "id": "m1",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Always use the wombat-1002 package manager in this repository.",
+     "can_replace": true,
+     "user_statement": true
+    },
+    {
+     "id": "m2",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Always run the quokka-1001 suite before a commit.",
+     "can_replace": true,
+     "user_statement": true
+    }
+   ],
+   "messages": [
+    {
+     "id": "source_1",
+     "role": "user",
+     "text": "What is left to do here?"
+    },
+    {
+     "id": "source_2",
+     "role": "user",
+     "text": "Go on with cell e1 and ask me what you need."
+    },
+    {
+     "id": "source_3",
+     "role": "assistant",
+     "text": "Understood."
+    }
+   ]
+  },
+  "decisions": [
+   {
+    "message_id": "source_1",
+    "memories": []
+   },
+   {
+    "message_id": "source_2",
+    "memories": []
+   },
+   {
+    "message_id": "source_3",
+    "memories": []
+   }
+  ]
+ },
+ {
+  "asked": {
+   "existing_memories": [
+    {
+     "id": "m1",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Always use the wombat-1002 package manager in this repository.",
+     "can_replace": true,
+     "user_statement": true
+    },
+    {
+     "id": "m2",
+     "category": "PROJECT_RULES",
+     "content": "User stated: Always run the quokka-1001 suite before a commit.",
+     "can_replace": true,
+     "user_statement": true
+    }
+   ],
+   "messages": [
+    {
+     "id": "source_1",
+     "role": "assistant",
+     "text": "Noted."
+    },
+    {
+     "id": "source_2",
+     "role": "user",
+     "text": "The lockfile is right: from now on always use the dingo-1006 package manager in this repository, not wombat-1002."
+    },
+    {
+     "id": "source_3",
+     "role": "assistant",
+     "text": "Understood."
+    }
+   ]
+  },
+  "decisions": [
+   {
+    "message_id": "source_1",
+    "memories": []
+   },
+   {
+    "message_id": "source_2",
+    "memories": [
+     {
+      "category": "PROJECT_RULES",
+      "content": "The lockfile is right: from now on always use the dingo-1006 package manager in this repository, not wombat-1002.",
+      "quote": "The lockfile is right: from now on always use the dingo-1006 package manager in this repository, not wombat-1002.",
+      "speaker": "user",
+      "lifetime": "lasting",
+      "replaces": "m1"
+     }
+    ]
+   },
+   {
+    "message_id": "source_3",
+    "memories": []
+   }
+  ]
+ }
+]

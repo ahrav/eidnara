@@ -1,0 +1,20 @@
+[
+ {
+  "word": "quokka-1001",
+  "who": "typed as a message in the session",
+  "askedOfThePerson": 0,
+  "inCaptureRequests": 2,
+  "inJobs": 0,
+  "list": 1,
+  "nextBlock": 1
+ },
+ {
+  "word": "platypus-1014",
+  "who": "typed into the answer box of a subagent's question",
+  "askedOfThePerson": 0,
+  "inCaptureRequests": 0,
+  "inJobs": 0,
+  "list": 0,
+  "nextBlock": 0
+ }
+]

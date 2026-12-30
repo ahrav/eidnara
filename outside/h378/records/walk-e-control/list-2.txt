@@ -1,0 +1,15 @@
+===== page 1 =====
+Eidnara Memory
+
+2 memories of /data/tsw/tmp/opencode-e2e-myar2v00tu75/work, page 1 of 1.
+
+- mem_f3becd9c0e8662083b40d1a5d19a6f31
+  block: User stated: The lockfile is right: from now on always use the dingo-1006 package manager …
+- mem_1687a3095fdc7ca59ba08d9f8052daf5
+  block: User stated: Always run the quokka-1001 suite before a commit.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

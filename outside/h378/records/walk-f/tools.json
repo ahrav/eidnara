@@ -1,0 +1,33 @@
+{
+ "parent": [
+  "bash",
+  "edit",
+  "eidnara_memory",
+  "eidnara_note",
+  "eidnara_reduce",
+  "eidnara_search",
+  "glob",
+  "grep",
+  "question",
+  "read",
+  "skill",
+  "task",
+  "todowrite",
+  "webfetch",
+  "write"
+ ],
+ "subagent": [
+  "bash",
+  "edit",
+  "eidnara_memory",
+  "eidnara_note",
+  "eidnara_reduce",
+  "eidnara_search",
+  "glob",
+  "grep",
+  "read",
+  "skill",
+  "webfetch",
+  "write"
+ ]
+}

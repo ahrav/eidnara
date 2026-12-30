@@ -1,0 +1,7 @@
+<project-memory>
+<PROJECT_RULES>
+mem_c8a08d30cfaea077a1d9ac437f2c213d: User stated: Always run the quokka-1001 suite before a commit.
+mem_d304dfd526ea7356ae6388fdd572a373: User stated: Always rebase onto the wallaby-1013 branch first.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

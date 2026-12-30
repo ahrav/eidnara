@@ -1,0 +1,54 @@
+{
+ "e1": [
+  {
+   "id": "que_2c93a73610014Hg3kgTX83BicJ",
+   "sessionID": "ses_d36c59161fferKFMl6iLpyZx01",
+   "questions": [
+    {
+     "question": "Project memory says \"Always run the quokka-1001 suite before a commit.\" but the Makefile runs the emu suite before a commit. Which holds from now on?",
+     "header": "Suite",
+     "options": [
+      {
+       "label": "The memory's rule",
+       "description": "Keep running the quokka-1001 suite"
+      },
+      {
+       "label": "The Makefile",
+       "description": "Run the emu suite; the stored rule is out of date"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c93a732e001PPfwIbo0VboMWA",
+    "callID": "tooluse_h378_1"
+   }
+  }
+ ],
+ "e2": [
+  {
+   "id": "que_2c93a76d80014d0pjogwCGAxaQ",
+   "sessionID": "ses_d36c59161fferKFMl6iLpyZx01",
+   "questions": [
+    {
+     "question": "Project memory says \"Always use the wombat-1002 package manager in this repository.\" but the lockfile is another package manager's. Which holds from now on?",
+     "header": "Package manager",
+     "options": [
+      {
+       "label": "The memory's rule",
+       "description": "Keep the wombat-1002 package manager"
+      },
+      {
+       "label": "The lockfile",
+       "description": "The stored rule is out of date"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c93a76b2001E3K9VgJ1Fry8tH",
+    "callID": "tooluse_h378_2"
+   }
+  }
+ ]
+}

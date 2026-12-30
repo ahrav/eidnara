@@ -1,0 +1,26 @@
+[
+ {
+  "word": "quokka-1001",
+  "what": "the rule that the person set aside by choosing the option 'The Makefile'",
+  "list": 1,
+  "blockLinesThirdSession": [
+   "mem_685c555d9bb871a0cf9ec0f0955f87c1: User stated: Always run the quokka-1001 suite before a commit."
+  ]
+ },
+ {
+  "word": "wombat-1002",
+  "what": "the rule that the person corrected by a typed answer",
+  "list": 0,
+  "blockLinesThirdSession": [
+   "mem_f0f79706541282e365a6211465b6fed8: User stated: The lockfile is right: from now on always use the dingo-1006 package manager in this repository, not wombat-1002."
+  ]
+ },
+ {
+  "word": "dingo-1006",
+  "what": "the typed correction",
+  "list": 1,
+  "blockLinesThirdSession": [
+   "mem_f0f79706541282e365a6211465b6fed8: User stated: The lockfile is right: from now on always use the dingo-1006 package manager in this repository, not wombat-1002."
+  ]
+ }
+]

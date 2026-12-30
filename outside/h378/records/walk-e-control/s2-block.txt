@@ -1,0 +1,7 @@
+<project-memory>
+<PROJECT_RULES>
+mem_1687a3095fdc7ca59ba08d9f8052daf5: User stated: Always run the quokka-1001 suite before a commit.
+mem_9b7c3e46d9146ed6dcb085f2f4fe5522: User stated: Always use the wombat-1002 package manager in this repository.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>
