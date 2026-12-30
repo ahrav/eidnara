@@ -39,7 +39,7 @@ use crate::config::{
 };
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::STORE_JOBS;
-use crate::{now_ms, respond};
+use crate::{SessionBinding, now_ms, respond};
 
 /// How long a [`UserConsent`] waits for a look, for the line of who tells that one gave no answer.
 pub(crate) const LOOK_ANSWERS_WITHIN: Duration = USER_FILE_ANSWERS;
@@ -125,6 +125,17 @@ impl CaptureWord {
             Self::Failed => json!({"state":"store_failed"}),
             _ => json!({"state":"disabled"}),
         })
+    }
+
+    /// The same to a route bound by `binding`. A contract host takes `disabled` for the user's no and asks no more, so on an
+    /// observational route a look that got no answer is told apart from one.
+    pub(crate) fn refusal_to(&self, binding: &SessionBinding) -> PreparedOutcome {
+        match self {
+            Self::Unanswered if binding.is_observational() => {
+                respond(json!({"state":"unavailable"}))
+            }
+            _ => self.refusal(),
+        }
     }
 }
 

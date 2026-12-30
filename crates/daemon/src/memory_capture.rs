@@ -2666,7 +2666,7 @@ impl HandlerCore {
                 CaptureWord::Failed => {
                     return respond(json!({"state":"store_failed","accepted":[]}));
                 }
-                _ => return word.refusal(),
+                _ => return word.refusal_to(&binding),
             };
             let mut accepted = Vec::new();
             for (message, beside) in offered {
