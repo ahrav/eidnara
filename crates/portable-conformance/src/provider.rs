@@ -126,7 +126,8 @@ pub trait Provider {
     /// that took no effect tells none: its `write_id` is free. The contract's section "A write sent again" has the whole rule,
     /// with the cases that no file of this crate holds. The source kind and the lineage of a record that a `put`
     /// starts are the provider's choice: the first Read that answers its content states them for every later one. Of
-    /// `host_references` the run holds no more than the pair that the case states: a `write_id` tells nothing there.
+    /// `host_references` a `write_id` tells nothing. The run keeps each hand-in and each `retire` of it that is `written`, by the
+    /// workspace identity, the principal and the key, and fails a later Find whose result is no pair that stands.
     fn write(
         &mut self,
         _gateway: &str,

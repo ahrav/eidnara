@@ -244,8 +244,8 @@ struct CaseState {
     reads: HashMap<String, ReadBody>,
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
-    /// Each key of `host_references` that a `write` was `written` under, with the names of its gateway's binding and the
-    /// revision that stands, `None` behind a `retire`.
+    /// Each key of `host_references` that a `write` was `written` under, the newest last, with the names of its gateway's
+    /// binding and the revision that stands behind it, `None` behind a `retire`.
     references: Vec<([String; 3], String, Option<u64>)>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
@@ -1219,11 +1219,11 @@ impl CaseState {
         result: &FindResult,
         sources: &[SourceReport],
     ) -> Result<(), String> {
-        let (key, revision) = (&result.key, Some(result.revision));
-        let mut references = self.references.iter();
-        let stands = references.any(|(of, held, stands)| {
-            (held, *stands) == (key, revision) && self.shares(gateway, of)
-        });
+        let mut newest = self.references.iter().rev();
+        let last = newest.find(|(of, key, _)| *key == result.key && self.shares(gateway, of));
+        if last.and_then(|(_, _, stands)| *stands) != Some(result.revision) {
+            return Err("a result of `host_references` is no pair that stands for its binding's workspace and principal".into());
+        }
         let mut own = sources.iter().filter(|it| it.source == result.source);
         let is_vouched = own.any(|it| match &it.coverage {
             Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
@@ -1232,7 +1232,7 @@ impl CaseState {
             _ => false,
         });
         let is_bare = result.label.is_none() && result.provenance.is_none();
-        (stands && is_bare && !is_vouched).then_some(()).ok_or_else(|| "a result of `host_references` is no pair that stands for its binding's workspace and principal, carries a label or a provenance, or stands beside `current`".into())
+        (is_bare && !is_vouched).then_some(()).ok_or_else(|| "a result of `host_references` carries a label or a provenance, or stands beside `current`".into())
     }
 
     /// Keeps a memory that a statement or a `write` put, under the pair the provider gave it.
@@ -1301,11 +1301,11 @@ impl CaseState {
             }
             (WriteExpect::WrittenReference, WriteOutcome::Written { key, revision }) => {
                 let is_refer = matches!(write.form, WriteCallForm::Refer { .. });
-                let mut references = std::mem::take(&mut self.references);
-                references.retain(|(of, held, _)| held != key || !self.shares(&write.gateway, of));
-                let names = self.grants[&write.gateway].names();
-                references.push((names, key.clone(), is_refer.then_some(*revision)));
-                self.references = references;
+                let (names, stands) = (
+                    self.grants[&write.gateway].names(),
+                    is_refer.then_some(*revision),
+                );
+                self.references.push((names, key.clone(), stands));
             }
             (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
                 let head = &self.memories[memory];

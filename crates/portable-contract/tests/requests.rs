@@ -418,6 +418,23 @@ fn a_write_of_two_forms_or_of_none_is_refused() {
     faults(&none, "out_of_range", None);
 }
 
+/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` has no `order`.
+#[test]
+fn a_write_of_a_reference_names_its_write_id_and_a_retire_no_order() {
+    let [.., retire, refer] = write_forms();
+    let of_references = |form: &str| write(form).replace(r#""memory""#, r#""host_references""#);
+    for form in [&retire, &refer] {
+        let line = of_references(form);
+        assert!(decode_request(line.as_bytes()).is_ok(), "{line}");
+        let without = line.replace(r#""write_id":"w","#, "");
+        refused_with_id(&without);
+        faults(&without, "missing_member", Some("write_id"));
+    }
+    let ordered = of_references(&retire.replace(r#""revision":0"#, r#""revision":0,"order":1"#));
+    refused_with_id(&ordered);
+    faults(&ordered, "unknown_member", None);
+}
+
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
 /// is refused as one that no table lists. Rejects a decoder that passes over a member it does not know.
 #[test]

@@ -1692,7 +1692,8 @@ impl Declared {
                 let asked = member.call.sources.iter().any(|s| s == source);
                 asked && member.allows(source, Operation::Find) && !closed.contains(source)
             };
-            // The sources of records and those whose view predates `member.step` depend on the store for Find results.
+            // The sources of records, `host_references` and those whose view predates `member.step` depend on the store for Find
+            // results.
             let store = |source: &str| {
                 let reads_store =
                     member.of_store(source) || self.view(member, source) < member.step;
@@ -3052,7 +3053,8 @@ impl WriteCall {
             WriteExpect::Unavailable => declared.unavailable,
             _ if declared.unavailable => false,
             expect if self.source == HOST_REFERENCES_SOURCE => match expect {
-                WriteExpect::WrittenReference | WriteExpect::Missing { .. } => true,
+                WriteExpect::WrittenReference => self.form.host_key().is_some(),
+                WriteExpect::Missing { .. } => true,
                 // A `retire` of the pair that stands is `written`, so none is `changed` to its own.
                 WriteExpect::ChangedReference(pair) => {
                     self.form.host_key() == Some(&pair.key)
@@ -3505,10 +3507,10 @@ impl FindExpect {
         if !sources.iter().all(read_of) {
             return Err("a Find that does not search the memory source, or the alias that reaches it, finds no memory".into());
         }
-        let mut others = find
-            .sources
-            .iter()
-            .filter(|it| *it != HOST_REFERENCES_SOURCE);
+        if self.references.iter().flatten().count() > 0 && !read_of(&HOST_REFERENCES_SOURCE) {
+            return Err("a Find that does not search `host_references` finds no reference".into());
+        }
+        let mut others = (find.sources.iter()).filter(|it| *it != HOST_REFERENCES_SOURCE);
         if self.references.is_some() && fewest > distinct && !others.any(|it| read_of(&&**it)) {
             return Err("a Find that reads `host_references` alone counts its references".into());
         }
@@ -3649,9 +3651,9 @@ impl FindExpect {
     }
 }
 
-/// Whether a source of the Find can give a result behind the loss of the store: one of no records that the
-/// binding allows and the case states neither `denied` nor `unavailable`, or such a source, one of records among them,
-/// that an entry of its candidates names.
+/// Whether a source of the Find can give a result behind the loss of the store: one of no records but `host_references`,
+/// that the binding allows and the case states neither `denied` nor `unavailable`, or such a source, one of records among
+/// them, that an entry of its candidates names.
 fn gives_result(find: &FindCall, expect: &FindExpect, grant: Option<&Grant>) -> bool {
     let shut = |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
     let open = |source: &String| {
