@@ -317,8 +317,10 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
 /// people in a plugin's routes, behind [`plugins_path`], which names the site's model: each of the two types the rule in
 /// turn, at a project of its own, and the other asks for the work ahead of its owner, as in 1.10, and is served nothing of
 /// it, as in 1.8. A real build's daemon issues no lease for that rule, so it runs none of the plugin's sessions. A build
-/// that folds either name in the daemon's scope, in capture's queue or for what a route captures or is served fails here,
-/// also one that folds at one of these places alone and for one pair's kind of letter alone.
+/// that folds either name in the daemon's scope, in capture's queue, for what a route captures or for the project memory
+/// that a pass is served fails here, also one that folds at one of these places alone and for one pair's kind of letter
+/// alone. Two places of a pass are not held here: a fold in the reader of its own statements, for which a session's
+/// block is kept, or in the record of what it served passes these rows.
 async fn names_that_read_alike(site: &Site, table: &mut Table) {
     for (name, (what, first, second)) in ["1.15", "1.16", "1.17", "1.18"].into_iter().zip(ALIKE) {
         let [one, other] = [first, second].map(|person| Who::new("names", person));
