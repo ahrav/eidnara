@@ -638,7 +638,7 @@ pub(crate) fn admit(
     envelope: &mut Envelope<'_>,
     object_id: &str,
     classes: (SourceClass, TaintClass),
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
@@ -647,7 +647,6 @@ pub(crate) fn admit(
         None,
         ADMISSION_REASON,
     )
-    .map(drop)
 }
 
 pub(crate) fn admit_capture(
@@ -673,7 +672,7 @@ pub(crate) fn admit_capture(
 pub(crate) fn accept_statement(
     envelope: &mut Envelope<'_>,
     object_id: &str,
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
@@ -682,7 +681,6 @@ pub(crate) fn accept_statement(
         None,
         CAPTURE_ADMISSION_REASON,
     )
-    .map(drop)
 }
 
 fn record(
@@ -1746,7 +1744,7 @@ fn commit_response(receipt: CommitReceipt, erase: Option<Value>) -> PreparedOutc
 pub(crate) fn reject_capture(
     envelope: &mut Envelope<'_>,
     object_id: &str,
-) -> Result<(), KernelError> {
+) -> Result<Outcome, KernelError> {
     record(
         envelope,
         object_id,
@@ -1755,7 +1753,6 @@ pub(crate) fn reject_capture(
         None,
         CAPTURE_ADMISSION_REASON,
     )
-    .map(drop)
 }
 
 #[cfg(test)]

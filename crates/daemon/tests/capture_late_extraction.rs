@@ -140,7 +140,8 @@ async fn record_of(daemon: &KernelDaemon, statement: &str) -> (Value, Value) {
     )
 }
 
-/// The `<project-memory>` block that a new session of the project begins with.
+/// The `<project-memory>` block that a new session of the project begins with, as the answer's JSON spells it: a line
+/// break is a backslash and an `n`.
 async fn next_block(daemon: &KernelDaemon) -> String {
     let route = RouteHandle {
         channel: 11,

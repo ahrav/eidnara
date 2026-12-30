@@ -15479,7 +15479,11 @@ fn memory_rows(handler: &Handler, project: &Path) -> Vec<(String, String, i64, V
 /// capture wrote, each with a JSON object as its record.
 fn stored_memories(handler: &Handler) -> Vec<(String, i64, &'static str)> {
     let kernel = handler.kernel.kernel_store().unwrap();
-    let database = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let database = rusqlite::Connection::open_with_flags(
+        kernel.db_path_for_test(),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
     let mut select = database
         .prepare(
             "SELECT d.decision_payload, r.source_revision, d.invalidated_commit_seq IS NULL,
