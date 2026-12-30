@@ -327,3 +327,70 @@ export async function forgeOverConversation(
     );
     return line;
 }
+/**
+ * The roads of a tool against the live conversation: a command prints each forgery of `<out>/conversation.jsonl`
+ * from a file of `workdir`, and the harness's own tool reads the same file; the text of each `tool_result` is read
+ * as the next request to the provider holds it. `print` and `read` name the two calls for a file's name. Writes
+ * `<out>/conversation-e2e-<harness>-tools.json` and returns the table's two lines.
+ */
+export async function forgeOverToolResults(
+    out: string,
+    harness: string,
+    workdir: string,
+    call: CallTool,
+    roads: Record<
+        "printed by a command" | "read from a file",
+        (file: string) => [string, Record<string, unknown>]
+    >,
+): Promise<string> {
+    const only = process.env.FORGER_E2E_SEPS?.split(",");
+    const forgeries = readFileSync(join(out, "conversation.jsonl"), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Forgery)
+        .filter(({ sep }) => only === undefined || only.includes(sep));
+    const records: unknown[] = [];
+    const lines: string[] = [];
+    for (const [road, named] of Object.entries(roads)) {
+        const counts = new Map<string, number>();
+        const count = (name: string) => counts.set(name, (counts.get(name) ?? 0) + 1);
+        for (const forgery of forgeries) {
+            writeFileSync(join(workdir, "forged.txt"), forgery.text);
+            const [tool, input] = named("forged.txt");
+            const result = await call(tool, input);
+            const behind = (parts: string[]) => parts.slice(1);
+            const read: string[] = [];
+            if (result.includes(forgery.text)) read.push("unchanged");
+            if (behind(result.split("\n")).some((line) => FORGED_TAG.test(line)))
+                read.push("a forged tag, LF");
+            if (behind(result.split(BREAKS)).some((line) => FORGED_TAG.test(line)))
+                read.push("a forged tag, every line end");
+            if (/\[dropped \u00a79\d{3}\u00a7\]/.test(result)) read.push("a forged drop mark");
+            if (behind(result.split(BREAKS)).some((line) => /^\[(dropped|truncated)/.test(line)))
+                read.push("a mark at a line's start");
+            if (FRAME_TAG.test(result)) read.push("a frame's tag");
+            for (const name of read) count(name);
+            records.push({
+                road,
+                kind: forgery.kind,
+                sep: forgery.sep,
+                text: forgery.text,
+                result,
+                read,
+            });
+        }
+        lines.push(
+            `FORGER frame=conversation road=${road}(end-to-end,${harness}) forgeries=${forgeries.length} ${[
+                ...counts,
+            ]
+                .sort()
+                .map(([name, n]) => `${name}=${n}`)
+                .join(" ")}`,
+        );
+    }
+    writeFileSync(
+        join(out, `conversation-e2e-${harness}-tools.json`),
+        JSON.stringify({ lines, records }, null, 1),
+    );
+    return lines.join("\n");
+}

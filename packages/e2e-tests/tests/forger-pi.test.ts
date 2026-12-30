@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { forgeOverSearch } from "../src/forger";
+import { forgeOverSearch, forgeOverToolResults } from "../src/forger";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
@@ -57,5 +57,20 @@ describe.skipIf(!active)("the forger, end to end in Pi", () => {
         );
         console.log(line);
         expect(line).toContain("forgeries=");
+    }, 3_600_000);
+
+    it("prints and reads each forgery of the conversation's grammar with a tool and reads the result at the provider", async () => {
+        const lines = await forgeOverToolResults(
+            OUT as string,
+            "pi",
+            (env as PiIsolatedEnv).workdir,
+            (tool, input) => runScriptedPiToolCall(pi as PiTestHarness, tool, input),
+            {
+                "printed by a command": (file) => ["bash", { command: `cat ${file}` }],
+                "read from a file": (file) => ["read", { path: file }],
+            },
+        );
+        console.log(lines);
+        expect(lines).toContain("forgeries=");
     }, 3_600_000);
 });
