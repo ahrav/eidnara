@@ -114,6 +114,33 @@ export function treeStats(pid: number | undefined): { rss: number; cpuMs: number
     return own;
 }
 
+/**
+ * The processor time of `pid` and of everything below it by the kernel's accounting, and the bytes that they handed
+ * to write calls. A process counts its own time (fields 14 and 15 of `/proc/<pid>/stat`) and that of the children it
+ * has reaped (fields 16 and 17), so a child that has ended stands once, in its parent's count, and one that still runs
+ * stands by itself. `writtenBytes` is `wchar` of `/proc/<pid>/io` over the processes that still run: what a child
+ * wrote ends with it.
+ */
+export function treeAccount(
+    pid: number | undefined,
+): { cpuMs: number; writtenBytes: number } | null {
+    if (!pid || statFields(pid) === null) return null;
+    let ticks = 0;
+    let writtenBytes = 0;
+    for (const each of [pid, ...descendants(pid)]) {
+        const fields = statFields(each);
+        if (!fields) continue;
+        ticks += [11, 12, 13, 14].reduce((sum, at) => sum + Number(fields[at]), 0);
+        try {
+            const io = readFileSync(`/proc/${each}/io`, "utf8");
+            writtenBytes += Number(/^wchar: (\d+)$/m.exec(io)?.[1] ?? 0);
+        } catch {
+            // A process that has ended and waits for its parent states no bytes.
+        }
+    }
+    return { cpuMs: (ticks * 1000) / CLOCK_TICKS_PER_SECOND, writtenBytes };
+}
+
 function ownerOf(pid: number): number | undefined {
     try {
         return statSync(`/proc/${pid}`).uid;

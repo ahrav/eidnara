@@ -204,7 +204,7 @@ const INPUTS: GivenInputs = {
         max_tokens_in: 200_000,
         max_tokens_out: 8192,
         max_no_progress_iterations: 3,
-        context_window_tokens: 180_000,
+        context_window_tokens: Number(flag("window", "180000")),
     },
 };
 

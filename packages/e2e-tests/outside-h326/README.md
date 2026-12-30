@@ -30,3 +30,12 @@ PATH=/opt/node/line-24/bin:$PATH bun outside-h326/spread.ts "$S/r1" "$S/r2" "$S/
 
 The pinned Node 24 and OpenCode 1.19.6 have to stand first on the PATH, as for `eval:ab`. A run takes about three
 minutes in OpenCode and two in Pi, and leaves about 3 MB.
+
+## The prototype in the driver
+
+The second commit of this branch changes `src/ab-eval/compare.ts` and `src/ab-eval/procs.ts` (95 lines added): the
+driver reads the kernel's accounting of every arm the same way, the harness alone among them, and states it in
+`work.json` under `account`: the processor time and the bytes written of each harness process with its children at
+its session's close, of the daemon with its children at the first prompt and behind the last turn, each session's
+open and first turn, and the product's calls and tokens behind turns of history. No record's form changes.
+`account.ts <out>` holds that account against the meter's figures of the same run.

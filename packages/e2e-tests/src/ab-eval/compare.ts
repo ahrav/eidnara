@@ -26,7 +26,7 @@ import {
 } from "./gateway";
 import { type HarnessFile, MEANS, parseHarness } from "./harness-file";
 import { type KeyedRow, rowText } from "./keyed-log";
-import { procStats } from "./procs";
+import { procStats, treeAccount } from "./procs";
 import { claimRunDir } from "./run-dir";
 import { runsEidnara } from "./sandbox";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
@@ -481,6 +481,29 @@ export interface WorkTurn {
     estimatedInputTokens: number;
     /** The product's own model calls behind the turn, which stand in no row of the record. */
     productCalls: number;
+    /** The tokens of those calls, as the model counted them. */
+    productTokensIn: number;
+    productTokensOut: number;
+    /** The time of the prompt, without the wait for what it caused. */
+    ms: number;
+}
+
+/**
+ * What the kernel accounts an arm, read alike for every means, so that a means' cost is its figure less that of the
+ * harness alone. A prototype of the outside seat h326: it stands in `work.json` and in no record.
+ */
+export interface ArmAccount {
+    /** Each harness process with the children it reaped and those still running, read ahead of its session's close. */
+    harness: { processor_ms: number; written_bytes: number };
+    /** The daemon with its children, at the first prompt and behind the last turn; null for a means that runs none. */
+    daemon: {
+        processor_ms: { first_prompt: number; last: number };
+        written_bytes: { first_prompt: number; last: number };
+    } | null;
+    /** A session's open and its first turn, which stand in no row. */
+    sessions: { open_ms: number; first_turn_ms: number }[];
+    /** The product's calls behind turns of history, which stand in no row. */
+    product_behind_history: { calls: number; tokens_in: number; tokens_out: number };
 }
 
 /** What one arm of a run did, beside its record. */
@@ -497,6 +520,7 @@ export interface ArmReport {
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
     fusedSearches: boolean[];
     workTurns: WorkTurn[];
+    account: ArmAccount;
 }
 
 /** Lives one turn of history as it is written, and says what it sent. */
@@ -511,7 +535,7 @@ async function workTurn(
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
     const turn: Turn = { index, kind: "filler", user, steps: scripted, factIds: [] };
-    const { answer, error } = await live({ arm, calls }, id, turn, deadlineMs);
+    const { answer, error, ms } = await live({ arm, calls }, id, turn, deadlineMs);
     // A turn that was not lived as written leaves another history than the workflow states.
     if (error !== undefined) throw new Error(`history turn ${id} ended in ${error}`);
     if (arm.main.scriptMismatches > 0) throw new Error(`history turn ${id} left its script`);
@@ -522,15 +546,21 @@ async function workTurn(
     const sent = calls.filter(({ caller }) => caller === "main_scripted");
     const sum = (of: "requestBytes" | "estimatedInputTokens") =>
         sent.reduce((total, call) => total + call[of], 0);
+    const product = calls
+        .filter((call) => call.turn === id)
+        .map(modelCall)
+        .filter(({ owner }) => owner === "product");
+    const tokens = (of: "tokens_in" | "tokens_out") =>
+        product.reduce((total, call) => total + (call[of] ?? 0), 0);
     return {
         turn: id,
         requests: sent.length,
         requestBytes: sum("requestBytes"),
         estimatedInputTokens: sum("estimatedInputTokens"),
-        productCalls: calls
-            .filter((call) => call.turn === id)
-            .map(modelCall)
-            .filter(({ owner }) => owner === "product").length,
+        productCalls: product.length,
+        productTokensIn: tokens("tokens_in"),
+        productTokensOut: tokens("tokens_out"),
+        ms,
     };
 }
 
@@ -553,10 +583,22 @@ async function livedSessions(
     const fusedSearches: boolean[] = [];
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
+    const account: ArmAccount = {
+        harness: { processor_ms: 0, written_bytes: 0 },
+        daemon: null,
+        sessions: [],
+        product_behind_history: { calls: 0, tokens_in: 0, tokens_out: 0 },
+    };
+    const daemonNow = () => treeAccount(arm.hostPid()) ?? { cpuMs: 0, writtenBytes: 0 };
+    const first = runsEidnara(arm.spec) ? daemonNow() : null;
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
+        const opened = performance.now();
         await arm.openSession(session);
+        const lived = { open_ms: Math.round(performance.now() - opened), first_turn_ms: 0 };
+        account.sessions.push(lived);
         for (const [index, turn] of turns.entries()) {
             const at = { id: `${session}:${index}`, session, turn: index };
+            let ms: number;
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
@@ -565,25 +607,53 @@ async function livedSessions(
                 recordLine(row);
                 rows.push(row);
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
+                ms = row.elapsed_ms;
             } else {
-                workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms));
+                const worked = await workTurn(living, at, turn, time.history_deadline_ms);
+                workTurns.push(worked);
+                account.product_behind_history.calls += worked.productCalls;
+                account.product_behind_history.tokens_in += worked.productTokensIn;
+                account.product_behind_history.tokens_out += worked.productTokensOut;
+                ms = worked.ms;
             }
+            if (index === 0) lived.first_turn_ms = Math.round(ms);
             await Bun.sleep(time.pace_ms);
         }
         if (runsEidnara(arm.spec)) {
             searchAdmission = (await ask(arm, "session.status")).search_admission ?? null;
         }
         arm.setTurn(null);
+        // The harness's process ends with its session, and its count with it.
+        const harnessNow = treeAccount(arm.harnessPid());
+        account.harness.processor_ms += Math.round(harnessNow?.cpuMs ?? 0);
+        account.harness.written_bytes += harnessNow?.writtenBytes ?? 0;
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
+    if (first) {
+        const last = daemonNow();
+        account.daemon = {
+            processor_ms: { first_prompt: Math.round(first.cpuMs), last: Math.round(last.cpuMs) },
+            written_bytes: { first_prompt: first.writtenBytes, last: last.writtenBytes },
+        };
+    }
+    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns, account } };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
 export function livedRun(
     { spec, ctx }: Pick<Arm, "spec" | "ctx">,
-    { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
+    {
+        storedCount,
+        told,
+    }: {
+        storedCount?: number;
+        told: {
+            searchAdmission: unknown;
+            fusedSearches: boolean[];
+            workTurns: Pick<WorkTurn, "requests" | "requestBytes" | "estimatedInputTokens">[];
+        };
+    },
 ): LivedRun {
     const { searchAdmission, fusedSearches, workTurns } = told;
     return {
