@@ -19046,50 +19046,15 @@ async fn the_contests_of_a_fact_are_kept_along_a_chain_and_through_a_settlement(
 /// that forgets the dropped words records the repeat.
 #[tokio::test]
 async fn a_repeat_over_words_settled_as_anothers_is_not_recorded() {
+    let beside = json!({"category": "PROJECT_RULES", "content": "A project fact: every Thursday.",
+        "quote": "every Thursday. ", "speaker": "other"});
     for (last, dropped) in [(false, false), (true, false), (true, true)] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
         capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
         let day = memory_id(&handler, &project, &stated(THURSDAY));
-        let manager = memory_id(&handler, &project, &stated(PNPM));
-        let messages = [("m2", "user", YARN), ("m3", "user", THURSDAY)];
-        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
-        occupy_derived_id(&handler, &project, &jobs[0], &manager, Occupant::Capture);
-        if last {
-            let sql = "UPDATE memory_capture_jobs SET attempts=8,failures=8 WHERE message_id='m3'";
-            store.execute_tag_sql_for_test(sql).unwrap();
-        }
-        let memory = |quote: &str, speaker: &str, link: Option<(&str, String)>| {
-            let content = format!("A project fact: {quote}");
-            let mut memory = json!({"category": "PROJECT_RULES", "content": content, "quote": quote,
-                "speaker": speaker});
-            if let Some((name, target)) = link {
-                memory[name] = json!(target);
-            }
-            memory
-        };
-        let mut answered = false;
-        while !answered {
-            let (work, prompt) = issue(&handler, SECOND, "s2").await;
-            let offered = prompt["existing_memories"].as_array().unwrap();
-            let id = |text: &str| ids_containing(offered, &stated(text)).into_iter().next();
-            let decisions: Vec<Value> = (prompt["messages"].as_array().unwrap().iter())
-                .map(|message| {
-                    let replaces = id(PNPM).map(|id| ("replaces", id));
-                    let mut memories = vec![memory(YARN, "user", replaces)];
-                    if message["text"] == THURSDAY {
-                        answered = true;
-                        let copy = id(THURSDAY).map(|id| ("duplicate_of", id));
-                        assert_eq!(copy.is_none(), last, "the last attempt offers no memory");
-                        memories = vec![memory(THURSDAY, "user", copy)];
-                        memories.extend(dropped.then(|| memory("every Thursday. ", "other", None)));
-                    }
-                    json!({"message_id": message["id"], "memories": memories})
-                })
-                .collect();
-            let output = json!({"version": 1, "decisions": decisions}).to_string();
-            submit_capture(&handler, SECOND, "s2", &work, output).await;
-        }
+        let beside = dropped.then(|| beside.clone());
+        let jobs = send_again(&handler, &store, &project, THURSDAY, last, beside).await;
         let (row, _, record) = stored_row(&handler, &project, &stated(THURSDAY));
         let recorded = record
             .get("stated_again")
@@ -19102,6 +19067,235 @@ async fn a_repeat_over_words_settled_as_anothers_is_not_recorded() {
         );
         assert!(outcomes[1].0, "the repeat's source completes: {outcomes:?}");
     }
+}
+
+/// Queues in the second session a correction of the package manager, whose derived successor id holds a row, so
+/// that it waits, and behind it the message `again`, at its last attempt where `last`. Answers their extraction with
+/// the correction and, for `again`, with its words as the user's statement, which names the offered memory of those
+/// words as its copy where the request offers one, and with `beside` as a second memory. The request of a last
+/// attempt offers no memory. Returns the two jobs.
+async fn send_again(
+    handler: &Handler,
+    store: &MemoryStore,
+    project: &Path,
+    again: &str,
+    last: bool,
+    beside: Option<Value>,
+) -> Vec<String> {
+    let messages = [("m2", "user", YARN), ("m3", "user", again)];
+    let jobs = enqueue(handler, SECOND, "s2", &messages).await;
+    let manager = memory_id(handler, project, &stated(PNPM));
+    occupy_derived_id(handler, project, &jobs[0], &manager, Occupant::Capture);
+    if last {
+        let sql = "UPDATE memory_capture_jobs SET attempts=8,failures=8 WHERE message_id='m3'";
+        store.execute_tag_sql_for_test(sql).unwrap();
+    }
+    let memory = |quote: &str, link: Option<(&str, String)>| {
+        let content = format!("A project fact: {quote}");
+        let mut memory = json!({"category": "PROJECT_RULES", "content": content, "quote": quote, "speaker": "user"});
+        if let Some((name, target)) = link {
+            memory[name] = json!(target);
+        }
+        memory
+    };
+    let mut answered = false;
+    while !answered {
+        let (work, prompt) = issue(handler, SECOND, "s2").await;
+        let offered = prompt["existing_memories"].as_array().unwrap();
+        let id = |text: &str| ids_containing(offered, &stated(text)).into_iter().next();
+        let decisions: Vec<Value> = (prompt["messages"].as_array().unwrap().iter())
+            .map(|message| {
+                let mut memories = vec![memory(YARN, id(PNPM).map(|id| ("replaces", id)))];
+                if message["text"] == again {
+                    answered = true;
+                    let copy = id(again).map(|id| ("duplicate_of", id));
+                    assert_eq!(copy.is_none(), last, "the last attempt offers no memory");
+                    memories = vec![memory(again, copy)];
+                    memories.extend(beside.clone());
+                }
+                json!({"message_id": message["id"], "memories": memories})
+            })
+            .collect();
+        let output = json!({"version": 1, "decisions": decisions}).to_string();
+        submit_capture(handler, SECOND, "s2", &work, output).await;
+    }
+    jobs
+}
+
+/// A contested statement among the rows that a request withholds follows too. The release day is contested by the
+/// later statement, a correction of another rule waits, and the later statement is sent again in a source on its
+/// last attempt, whose request offers no memory: the daemon links the answer's plain statement to the later
+/// statement by its words, the repeat is recorded, and the release day, read as contested among the withheld rows,
+/// names the new row.
+#[tokio::test]
+async fn a_contested_statement_among_the_withheld_rows_follows() {
+    let (handler, store, _dir, project, moved) = a_day_contested_by_its_move().await;
+    send_again(&handler, &store, &project, TUESDAY, true, None).await;
+    let (again, _, record) = stored_row(&handler, &project, &stated(TUESDAY));
+    assert_eq!(record["stated_again"]["message"], "m3", "{record}");
+    assert_ne!(again, moved);
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], again, "{day}");
+}
+
+const WORK: &str = "Next, move the release cut from Thursday to Tuesday.";
+const DOUBTED_WORK: &str = "Did we already move the release cut from Thursday to Tuesday?";
+
+/// The release day, the package manager and the user's unfinished work, with the release day contested through the
+/// work: the assistant says the work again, and its memory names the work as its copy and the release day as
+/// contested. With `doubted` a question contests the work first. Returns the id of the work's row as the release day
+/// names it.
+async fn a_day_contested_through_work(
+    doubted: bool,
+) -> (
+    Handler,
+    Arc<MemoryStore>,
+    tempfile::TempDir,
+    PathBuf,
+    String,
+) {
+    let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let planned = |_: &str, _: &[Value]| vec![classed(WORK, "current_work")];
+    capture(&handler, FIRST, "s1", &[("m5", "user", WORK)], planned).await;
+    if doubted {
+        contest_with(&handler, "m9", DOUBTED_WORK, WORK).await;
+    }
+    let said_again = [("m6", "assistant", WORK)];
+    capture(&handler, FIRST, "s1", &said_again, |_, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        vec![Extracted {
+            duplicate_of: id(WORK).into_iter().next(),
+            contests: id(THURSDAY),
+            ..fact(WORK)
+        }]
+    })
+    .await;
+    let work = memory_id(&handler, &project, &stated(WORK));
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], work, "{day}");
+    (handler, store, dir, project, work)
+}
+
+/// Whether the block of a new session shows the release day with a contest.
+async fn the_day_shows_a_contest(handler: &Handler) -> bool {
+    let block = project_memory_block(&serve(handler, THIRD, "s3").await).unwrap();
+    line_of(&block, &stated(THURSDAY)).contains("; contested ")
+}
+
+/// A contest recorded through work in progress ends with the work. The release day is contested through the user's
+/// unfinished work, and the user then says that the work is done, which replaces the work's statement. The release
+/// day's record still names the work's old row, and the block shows the day with no contest.
+#[tokio::test]
+async fn a_contest_through_work_in_progress_ends_with_the_work() {
+    let done = "The release cut is on Tuesday now.";
+    let (handler, _store, _dir, project, work) = a_day_contested_through_work(false).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m7", "user", done)],
+        |_, existing| vec![replacing(done, &ids_of(existing, &[&stated(WORK)])[0])],
+    )
+    .await;
+    assert!(
+        memory_rows(&handler, &project)
+            .iter()
+            .all(|row| row.0 != work)
+    );
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], work, "{day}");
+    assert!(!the_day_shows_a_contest(&handler).await);
+}
+
+/// A contest of the work in a commit that repeats nothing. The release day is contested through the user's
+/// unfinished work, and a question then contests the work, which writes the work's row anew. No repeat lists the
+/// release day for that commit: its record keeps the work's old id, and the block shows the day with no contest.
+#[tokio::test]
+async fn a_contest_of_the_work_with_no_repeat_leaves_the_statement_it_contests() {
+    let (handler, _store, _dir, project, work) = a_day_contested_through_work(false).await;
+    contest_with(&handler, "m7", DOUBTED_WORK, WORK).await;
+    let (contested, _, record) = stored_row(&handler, &project, &stated(WORK));
+    assert!(
+        contested != work && record.get("contested_by").is_some(),
+        "{record}"
+    );
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], work, "{day}");
+    assert!(!the_day_shows_a_contest(&handler).await);
+}
+
+/// A settlement of the work that the contested statement follows. A question contests the user's unfinished work,
+/// and the release day is contested through the work's contested row. The user states the work again, word for word,
+/// as a lasting statement, with no message waiting ahead: the repeat settles the work's contest, the release day
+/// names the work's new row, and the block shows the day with its contest.
+#[tokio::test]
+async fn a_settlement_of_the_work_is_followed_by_the_statement_it_contests() {
+    let (handler, _store, _dir, project, work) = a_day_contested_through_work(true).await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m8", "user", WORK)],
+        |_, existing| {
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[&stated(WORK)]).into_iter().next(),
+                ..classed(WORK, "lasting")
+            }]
+        },
+    )
+    .await;
+    let (settled, _, record) = stored_row(&handler, &project, &stated(WORK));
+    assert!(
+        settled != work && record.get("contested_by").is_none(),
+        "{record}"
+    );
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], settled, "{day}");
+    assert!(the_day_shows_a_contest(&handler).await);
+}
+
+/// A repeat of the work that the contested statement does not follow. The release day is contested through the
+/// user's unfinished work, and seventy later statements of the user share the work's words, so that the request of
+/// the work's repeat offers them and not the release day. The repeat is recorded behind a waiting correction and
+/// writes the work's row anew; the release day, which the request did not read, keeps the work's old id, and the
+/// block shows it with no contest.
+#[tokio::test]
+async fn a_repeat_of_the_work_is_not_followed_by_a_statement_its_request_did_not_read() {
+    let (handler, store, _dir, project, work) = a_day_contested_through_work(false).await;
+    let notes: Vec<(String, String)> = (0..70)
+        .map(|at| {
+            let note = format!("Note {at}: move the release cut from Thursday to Tuesday next.");
+            (format!("n{at}"), note)
+        })
+        .collect();
+    capture_statements(&handler, FIRST, "s1", &notes).await;
+    let messages = [("m2", "user", YARN), ("m3", "user", WORK)];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    let manager = memory_id(&handler, &project, &stated(PNPM));
+    occupy_derived_id(&handler, &project, &jobs[0], &manager, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        if text == WORK {
+            assert!(ids_containing(existing, &stated(THURSDAY)).is_empty());
+            return vec![Extracted {
+                duplicate_of: ids_of(existing, &[&stated(WORK)]).into_iter().next(),
+                ..classed(WORK, "lasting")
+            }];
+        }
+        ids_containing(existing, &stated(PNPM))
+            .iter()
+            .map(|id| replacing(YARN, id))
+            .collect()
+    })
+    .await;
+    assert!(job_outcome(&store, &jobs[1]).0, "the repeat commits");
+    let (again, _, record) = stored_row(&handler, &project, &stated(WORK));
+    assert_eq!(record["stated_again"]["message"], "m3", "{record}");
+    assert_ne!(again, work);
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], work, "{day}");
+    assert!(!the_day_shows_a_contest(&handler).await);
 }
 
 /// A follower's line is dated by the repeat. The release day is stated on one day, contested by the later statement
