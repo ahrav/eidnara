@@ -34,8 +34,9 @@ fn admission() -> SourceHoldAdmission {
     }
 }
 
-/// Publishes messages `from..to`, 32 a commit, each over an artifact of its own.
-fn publish(kernel: &KernelStore, from: usize, to: usize) {
+/// Publishes messages `from..to`, 32 a commit, each over an artifact of its own, and returns their descriptor objects.
+fn publish(kernel: &KernelStore, from: usize, to: usize) -> Vec<String> {
+    let mut objects = Vec::new();
     let all: Vec<usize> = (from..to).collect();
     for chunk in all.chunks(32) {
         let handles: Vec<_> = chunk
@@ -66,8 +67,10 @@ fn publish(kernel: &KernelStore, from: usize, to: usize) {
                     .unwrap()
             })
             .collect();
+        let mut published = Vec::new();
         kernel
             .commit(intent(&format!("publish-{}", chunk[0])), |envelope| {
+                published.clear();
                 for (index, handle) in chunk.iter().zip(&handles) {
                     let message_id = format!("msg-{index}");
                     let text = format!("message {index} about module{} zq{index}", index % 97);
@@ -78,7 +81,7 @@ fn publish(kernel: &KernelStore, from: usize, to: usize) {
                         ("message_id", message_id.as_str()),
                         ("block_index", "0"),
                     ];
-                    envelope
+                    let outcome = envelope
                         .publish_source_descriptor(&SourceDescriptorRequest {
                             source_policy: kernel::SourceDescriptorPolicy::Native,
                             occurrence: Occurrence {
@@ -99,11 +102,14 @@ fn publish(kernel: &KernelStore, from: usize, to: usize) {
                             outcome: None,
                         })
                         .unwrap();
+                    published.push(outcome.object_id);
                 }
                 Ok(String::new())
             })
             .unwrap();
+        objects.extend(published);
     }
+    objects
 }
 
 /// Every page of `window` under the hold, 64 rows a page, as a catch-up episode walks it; returns the row count.
@@ -270,4 +276,101 @@ fn what_the_kernels_statement_costs_beside_a_windows_export() {
             history / delta
         );
     }
+}
+
+/// One kernel of 5,000 live descriptors under a hold, then windows of 1, 8, 64 and 512 new messages and one window
+/// of 64 retirements: the kernel's changes by its commit history and by the export's row source, beside the export
+/// of the window.
+#[test]
+#[ignore = "a timing of one operation; see the head of this file"]
+fn what_the_changes_cost_as_the_window_grows() {
+    let dir = tempfile::tempdir().unwrap();
+    let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+    kernel
+        .commit(intent("seed"), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "domain".to_string(),
+                object_id: "domain-object".to_string(),
+                name: "Name".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "domain".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            envelope.register_outbox_consumer(CONSUMER, 1)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let built = publish(&kernel, 0, 5_000);
+    let binding = SourceHoldBinding {
+        consumer_id: CONSUMER.to_string(),
+        lease_epoch: kernel.lease_epoch(),
+        source_policy_version: "source-policy.v1".to_string(),
+    };
+    let hold = kernel
+        .capture_source_hold(
+            &binding,
+            SourceHoldBounds {
+                max_descriptor_rows: NonZeroUsize::new(1 << 20).unwrap(),
+                admission: admission(),
+                expiry_ms: NonZeroU64::new(20 * 24 * 60 * 60 * 1000).unwrap(),
+            },
+        )
+        .unwrap();
+    println!(
+        "| window over 5,000 live descriptors | changes by the commit history (us, median of 21) | changes by the export's row source (us, median of 21) | export of the window (us, median of 7) | history over export |"
+    );
+    println!("|---|---|---|---|---|");
+    let mut after = hold.snapshot;
+    let mut next = 5_000;
+    let measure = |name: String, arrived: usize, left: usize, after: i64| {
+        let through = kernel.tip().unwrap();
+        kernel
+            .extend_source_hold(&binding, &hold.hold_id, through, admission())
+            .unwrap();
+        let (mut history, mut source, mut delta) = (Vec::new(), Vec::new(), Vec::new());
+        for _ in 0..21 {
+            let started = Instant::now();
+            let found = kernel
+                .live_source_changes_by_history(after, through)
+                .unwrap();
+            history.push(started.elapsed());
+            assert_eq!((found.arrived.len(), found.left.len()), (arrived, left));
+            let started = Instant::now();
+            let found = kernel.live_source_changes(after, through).unwrap();
+            source.push(started.elapsed());
+            assert_eq!((found.arrived.len(), found.left.len()), (arrived, left));
+        }
+        let window = ExportWindow::Delta { after, through };
+        for _ in 0..7 {
+            let started = Instant::now();
+            let rows = export(&kernel, &binding, &hold.hold_id, hold.captured_at, window);
+            delta.push(started.elapsed());
+            assert_eq!(rows, arrived + left);
+        }
+        let (history, source, delta) = (
+            median(&mut history),
+            median(&mut source),
+            median(&mut delta),
+        );
+        println!(
+            "| {name} | {history:.0} | {source:.0} | {delta:.0} | {:.3} |",
+            history / delta
+        );
+        through
+    };
+    for rows in [1usize, 8, 64, 512] {
+        publish(&kernel, next, next + rows);
+        next += rows;
+        after = measure(format!("{rows} new messages"), rows, 0, after);
+    }
+    kernel
+        .commit(intent("retire-64"), |envelope| {
+            for object in &built[..64] {
+                envelope.retire_observation(object)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    measure("64 retirements in one commit".to_string(), 0, 64, after);
 }

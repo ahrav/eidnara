@@ -354,8 +354,9 @@ Table constraints:
 ## `live_set`
 
 The live occurrences of each class as a count and a sum of their identifiers.
-The writer moves both in the transaction that inserts or tombstones an
-occurrence (`crates/retrieval/src/batch.rs#apply_batch_inner`), and a window
+The two functions that write an occurrence and its tombstone move both in the
+caller's transaction (`crates/retrieval/src/lib.rs#persist_occurrences`,
+`crates/retrieval/src/lib.rs#tombstone_occurrence`), and a window
 applied through `crates/retrieval/src/batch.rs#apply_batch_verified` is refused
 where they differ from what the source of its rows states for the window's end.
 An identifier is a SHA-256; `lanes` holds the sum of its four little-endian

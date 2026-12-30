@@ -247,12 +247,10 @@ fn micros(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1e6
 }
 
-/// One window of 256 new rows and 64 invalidations applied to a fresh family of 4,096 rows, with the set kept and
-/// unkept by turns (unkept, kept, kept, unkept), 30 turns: the two halves of each arm say how far one build parts
-/// from itself, and the arms' medians say what keeping the set costs the writer.
-#[test]
-#[ignore = "a timing of one operation; see the head of this file"]
-fn what_keeping_the_set_costs_one_window() {
+/// One window of `rows` new rows and `invalidations` invalidations applied to a fresh family of 4,096 rows, with the
+/// set kept and unkept by turns (unkept, kept, kept, unkept), 30 turns: the two halves of each arm say how far one
+/// build parts from itself, and the arms' medians say what keeping the set costs the writer.
+fn window_cost(rows: usize, invalidations: usize) {
     const TURNS: usize = 30;
     // Arm by position in a turn: unkept a, kept a, kept b, unkept b.
     let mut arms: [Vec<Duration>; 4] = Default::default();
@@ -261,11 +259,11 @@ fn what_keeping_the_set_costs_one_window() {
             live_set::leave_unkept_for_test(unkept);
             let dir = tempfile::tempdir().unwrap();
             let (store, sources) = built(dir.path(), 4096);
-            let arrived: Vec<Source> = (0..256)
+            let arrived: Vec<Source> = (0..rows)
                 .map(|index| source(1_000_000 + index, 15))
                 .collect();
             let fields = borrow(&arrived);
-            let invalidations = sources[..64]
+            let invalidations = sources[..invalidations]
                 .iter()
                 .map(|source| Invalidation {
                     occurrence_id: id_of(source),
@@ -298,7 +296,7 @@ fn what_keeping_the_set_costs_one_window() {
     let mut kept: Vec<Duration> = kept_a.into_iter().chain(kept_b).collect();
     let (unkept_median, kept_median) = (median(&mut unkept), median(&mut kept));
     println!(
-        "window of 256 rows and 64 invalidations over 4096 rows, {} samples an arm",
+        "window of {rows} rows and {invalidations} invalidations over 4096 rows, {} samples an arm",
         unkept.len()
     );
     println!(
@@ -324,6 +322,16 @@ fn what_keeping_the_set_costs_one_window() {
         100.0 * (micros(halves[3]) / micros(halves[0]) - 1.0),
         100.0 * (micros(halves[2]) / micros(halves[1]) - 1.0),
     );
+}
+
+/// Three windows: the mixed one, one of rows alone and one of invalidations alone, so the cost of keeping the set can
+/// be laid to its two parts.
+#[test]
+#[ignore = "a timing of one operation; see the head of this file"]
+fn what_keeping_the_set_costs_one_window() {
+    window_cost(256, 64);
+    window_cost(256, 0);
+    window_cost(0, 256);
 }
 
 /// The comparison at a window's end, at three sizes of a family: the kept set read and held against the stated one,
