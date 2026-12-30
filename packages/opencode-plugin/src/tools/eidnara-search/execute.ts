@@ -183,7 +183,7 @@ export async function executeEidnaraSearch(
     if (!projectPath) {
         return { status: "invalid", text: "Error: Could not resolve project identity for search." };
     }
-    // That resolver answers with the session's root, which stays its own where a `.git` has come above it since.
+    // `resolveSessionDirectory` answers with the session's root, which stays its own where a `.git` has come above it since.
     const projectRoot = deps.resolveSessionDirectory
         ? directory
         : resolveProjectRootDirectory(directory);

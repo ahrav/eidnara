@@ -205,6 +205,7 @@ describe("deletions the daemon has not confirmed", () => {
             ["ahead-of-git-init", new Set([project])],
             ["ahead-of-git-init-between", new Set([project])],
             ["of-a-worktree-since-removed", new Set([join(project, "worktree")])],
+            ["of-a-folder-behind-a-link", new Set([project])],
         ]);
         const deleteSession = mock(async (sessionId: string, root: string) => {
             const roots = kept.get(sessionId) ?? new Set();
@@ -235,6 +236,9 @@ describe("deletions the daemon has not confirmed", () => {
         await deleteDaemonSession(client, "ahead-of-git-init-between", folder, inner);
         const removed = join(project, "worktree", "folder");
         await deleteDaemonSession(client, "of-a-worktree-since-removed", project, removed);
+        const link = join(getEidnaraStorageDir(), "link");
+        symlinkSync(project, link);
+        await deleteDaemonSession(client, "of-a-folder-behind-a-link", join(link, "gone"));
         await expect(deleteDaemonSession(off(), "open", folder)).rejects.toThrow("off");
         expect([project, folder].map(isDeletionOpen)).toEqual([true, true]);
         await resendDeletions(client);
