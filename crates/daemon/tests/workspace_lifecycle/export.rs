@@ -1267,22 +1267,51 @@ async fn a_row_is_handed_over_at_the_present_class_of_its_evidence() {
 }
 
 /// A route opened through a link is pinned to the project that the link led to, and an export that names the link is
-/// refused without a member. One that names the pinned root is answered.
+/// refused with the state alone, behind its body. So is one under a spelling of the pinned root with `/` at its end, by
+/// which its route was opened. One that names the pinned root is answered. Once that root's directory is renamed and a link
+/// to another project's stands in its place, the old path still answers the first project's memory, and the other
+/// directory's path the state alone.
 ///
-/// Rejects the memories of the pinned project under the name of a root that is not its own.
+/// Rejects the memories of the pinned project under the name of a root that is not its own, a check ahead of the body, one
+/// by the path's components, and one that resolves the pinned root again at the request.
 #[tokio::test]
 async fn an_export_names_the_root_that_its_route_is_pinned_to() {
     let daemon = KernelDaemon::start().await;
-    write(&daemon, "note", vec![insert("note", "note")]).await;
-    let links = tempfile::tempdir().unwrap();
-    let link = links.path().join("link");
-    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
-    let linked = daemon.bind_root(9, &link).await;
+    let roots = tempfile::tempdir().unwrap();
+    let roots = std::fs::canonicalize(roots.path()).unwrap();
+    let [bound, moved, other, link] =
+        ["bound", "moved", "other", "link"].map(|name| roots.join(name));
+    for (channel, root, id) in [(9, &bound, "first"), (10, &other, "second")] {
+        std::fs::create_dir(root).unwrap();
+        let route = daemon.bind_root(channel, root).await;
+        let request = commit_request(root, id, id, vec![insert(id, id)]);
+        let answer = daemon.call_on(route, request).await;
+        assert_eq!(state_kind(&answer), "available", "{answer}");
+    }
+    std::os::unix::fs::symlink(&bound, &link).unwrap();
+    let slashed = bound.join("");
+    let linked = daemon.bind_root(11, &link).await;
+    let ended = daemon.bind_root(12, &slashed).await;
     let ask = |root: &Path| route_request(METHOD, SESSION, root);
     let mismatch = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
-    assert_eq!(daemon.call_on(linked, ask(&link)).await, mismatch);
-    let answer = daemon.call_on(linked, ask(daemon.project())).await;
-    assert_eq!(answer["rows"][0]["object_id"], "note", "{answer}");
+    for (route, spelling) in [(linked, &link), (ended, &slashed)] {
+        assert_eq!(daemon.call_on(route, ask(spelling)).await, mismatch);
+        let answer = daemon.call_on(route, ask(&bound)).await;
+        assert_eq!(answer["rows"][0]["object_id"], "first", "{answer}");
+    }
+    let mut further = ask(&link);
+    further["ids"] = json!([]);
+    let refused = daemon.outcome_on(linked, further).await;
+    assert!(
+        matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+        "the member was taken"
+    );
+    std::fs::rename(&bound, &moved).unwrap();
+    std::os::unix::fs::symlink(&other, &bound).unwrap();
+    let answer = daemon.call_on(linked, ask(&bound)).await;
+    assert_eq!(answer["rows"][0]["object_id"], "first", "{answer}");
+    assert_eq!(answer["rows"].as_array().unwrap().len(), 1, "{answer}");
+    assert_eq!(daemon.call_on(linked, ask(&other)).await, mismatch);
 }
 
 /// A user's file that turns Eidnara off closes a search of the project's memory and not the export's read. Once the project
