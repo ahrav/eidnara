@@ -14,7 +14,8 @@ const countOf = (value: unknown): number => (isTokenCount(value) ? value : 0);
 const shown = (count: number): string => count.toLocaleString("en-US");
 const some = (count: number, one: string, more: string): string =>
     `${shown(count)} ${count === 1 ? one : more}`;
-const timeOf = (ms: unknown): string | undefined =>
+/** A time as each line of a status shows it. */
+export const timeOf = (ms: unknown): string | undefined =>
     countOf(ms) > 0
         ? new Date(ms as number).toLocaleString(undefined, {
               dateStyle: "medium",

@@ -107,7 +107,7 @@ Every record is labelled individually. The shared evidence for
 `crates/daemon/src/lib.rs:16532` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:1153` and
+`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` and
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:51-54`,
 which `packages/opencode-plugin/src/index.ts:619` installs.
 Records on Kernel internals name the production writer that reaches them.
@@ -595,8 +595,8 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`crates/daemon/src/kernel_routes/project.rs#IntentRequest`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#memoryMarkOperationId`), and both
-command callers pass it in (in the current tree `command-handler.ts:559`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:222`). A user's command given again
+command callers pass it in (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts#executeMemoryMark`,
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:451-462`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
@@ -643,7 +643,7 @@ key of an erased write, or it returns the store's failure where the erase
 cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`packages/opencode-plugin/src/shared/kernel-client/client.ts:353-354`, `:534-537`); a replay whose original `result` predates the
+(`packages/opencode-plugin/src/shared/kernel-client/client.ts#InvokeOptions`, `packages/opencode-plugin/src/shared/kernel-client/client.ts:538-540`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -677,7 +677,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`packages/pi-plugin/src/index.ts:1153`;
+(`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:51-54`).
 Status: active
 Exercised: partial - the suite at `memory-mark-command.test.ts:488` covers
@@ -712,8 +712,8 @@ object_id != operation.object_id || event != operation.event`, or where a
 denial names another disposition than the one before it
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`), and a null verdict maps to
 `refused(preview, invalid("internal"))` on the preview branch
-(`memory-mark-command.ts:471-473`) and to `refused(commit, unavailable("outcome_unknown"))` on
-the commit branch (`memory-mark-command.ts:544-552`) (portfolio refinement R6). Every
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`) and to `refused(commit, unavailable("outcome_unknown"))` on
+the commit branch (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`) (portfolio refinement R6). Every
 invocation, so `always`. Coverage marker to add:
 `command_preview_visibility_changes` (the confirmation branch is reached
 only when `visibility_changes` is true, so the at-most-once clause is

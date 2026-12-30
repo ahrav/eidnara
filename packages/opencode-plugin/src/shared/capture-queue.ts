@@ -65,6 +65,6 @@ export function captureQueueLines(queue: CaptureQueue, now: number = Date.now())
     const sampled = age < 0 ? "sampled ahead of this clock" : `sampled ${shownSpan(age)} ago`;
     return [
         `Capture queue: waiting ${queue.waiting}, leased ${queue.leased}, retrying ${queue.retrying}, paused ${queue.paused}${pause}, prepared ${queue.prepared}${oldest}; ${sampled}`,
-        `Capture outcomes: given up ${queue.given_up} that the store still holds; since the daemon started, stored ${queue.stored}, ended with their session ${queue.ended}, offers refused by a full queue ${queue.refused}`,
+        `Capture outcomes: given up ${queue.given_up} that the store still holds; since the daemon started, stored ${queue.stored}, ended by a delete of their session ${queue.ended}, offers refused by a full queue ${queue.refused}`,
     ];
 }

@@ -200,6 +200,8 @@ export function parseKernelState(raw: unknown): MemoryState {
                 ? { kind: "conflict", reason: raw.reason as ConflictReason }
                 : UNRECOGNIZED;
         case "invalid":
+            if (raw.reason === "unsupported_retention" && raw.path === "memory_write")
+                return { kind: "invalid", reason: raw.reason, path: raw.path };
             return oneOf(INVALID_REASONS, raw.reason)
                 ? { kind: "invalid", reason: raw.reason as DaemonInvalidReason }
                 : UNRECOGNIZED;
@@ -287,7 +289,7 @@ function parseReadDecision(raw: unknown): ReadDecision | undefined | null {
     const payload = raw.payload;
     if (!isRecord(payload)) return null;
     if (typeof payload.summary !== "string" || typeof payload.rationale !== "string") return null;
-    // A name that is present is a string: read as absent, a broken `applies_to` would say the whole workspace.
+    // A name that is present is a string: read as absent, a broken `applies_to` would say that the store names no principal the record applies to.
     const { author, applies_to } = payload;
     if (author !== undefined && typeof author !== "string") return null;
     if (applies_to !== undefined && typeof applies_to !== "string") return null;

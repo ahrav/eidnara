@@ -162,6 +162,7 @@ fn publish_as(
         documents: None,
         candidates,
         transient_tools: Default::default(),
+        transient_answers: TransientAnswers::default(),
     };
     handler
         .capture_after_response(offer)
@@ -1664,6 +1665,7 @@ async fn a_job_whose_document_capture_ends_in_deadline_still_offers_its_publishe
         documents: Some(reads),
         candidates: true,
         transient_tools: Default::default(),
+        transient_answers: TransientAnswers::default(),
     };
     handler
         .capture_after_response(offer)

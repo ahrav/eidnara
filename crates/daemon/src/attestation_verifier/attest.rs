@@ -37,6 +37,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::classify::{Class, Classification, VERIFIER_SOURCE_KIND, VerifierInput};
 use super::{Evaluation, Verdict};
+use crate::kernel_routes::archive;
 
 /// The commit producer of every verifier write.
 pub const PRODUCER: &str = "verifier";
@@ -662,6 +663,8 @@ fn recheck(
     if !same {
         return Err(changed());
     }
+    // The pass listed the project ahead of an archive that can have come since.
+    archive::refuse_in_scope(envelope, state.scope_id.as_deref())?;
     let (prior, _) = envelope
         .subject_admission(&model.object_id)?
         .ok_or_else(changed)?;

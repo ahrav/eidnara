@@ -2,12 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { validateToolArguments } from "@earendil-works/pi-ai";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import {
     MEMORY_STATE_TABLE,
     stubKernelClient,
 } from "@eidnara/opencode/shared/kernel-client-testing/state-table";
+import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import {
@@ -17,10 +19,13 @@ import {
 } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { fakeKernelResolver } from "../__tests__/test-utils";
 import { createEidnaraMemoryTool, PI_EIDNARA_MEMORY_ACTOR } from "./eidnara-memory";
+import { createEidnaraSearchTool } from "./eidnara-search";
 
 const PROJECT = "git:kernel-pi";
 const CWD = "/tmp/kernel-pi";
 const SESSION = "ses-kernel-pi";
+const ARCHIVE_NOTE =
+    "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
 
 interface CommitJson {
     action: string;
@@ -66,6 +71,7 @@ function textOf(result: ExecuteResult): string {
 
 function parseResult<T>(result: ExecuteResult): T {
     expect(result.isError).toBeUndefined();
+    expect(result.content).toHaveLength(1);
     return JSON.parse(textOf(result)) as T;
 }
 
@@ -731,10 +737,87 @@ describe("Pi eidnara_memory on what serves a write", () => {
             "applied",
             "already applied",
         ]);
-        for (const said of others) {
-            expect(said).not.toHaveProperty("served");
-            expect(said).not.toHaveProperty("note");
+        for (const said of others) expect(said).not.toHaveProperty("served");
+        expect(others[0]).not.toHaveProperty("note");
+        expect(others.slice(1).map((said) => said.note)).toEqual([ARCHIVE_NOTE, ARCHIVE_NOTE]);
+    });
+});
+
+describe("Pi eidnara_memory on what an archive did", () => {
+    /** The whole answers of the `get` of `objectIds`, the memory list and the search. */
+    async function readersOf(tool: ReturnType<typeof harness>, objectIds: string[]) {
+        const { kernelClient } = tool;
+        const projectRoot = resolveProjectRootDirectory(CWD);
+        const search = createEidnaraSearchTool({ kernelClient, resolveProjectPath: () => PROJECT });
+        const query = { query: "indent" } as never;
+        const ctx = { cwd: CWD, sessionManager: { getSessionId: () => SESSION } } as never;
+        return {
+            get: await tool.execute({ action: "get", objectIds }, "call-get"),
+            list: await renderMemoryList({
+                client: kernelClient({ sessionId: SESSION, projectRoot }),
+                projectRoot,
+                request: { page: 1, words: [] },
+            }),
+            search: await search.execute("call-search", query, undefined, undefined, ctx),
+        };
+    }
+
+    it.each([
+        ["beside one that stays", ["Indent YAML with spaces."]],
+        ["as the last one", []],
+    ])("an_applied_archive_says_what_it_did: %s", async (_case, staying) => {
+        // `other` is the same project, had it never held the archived memory.
+        const [tool, other] = [harness(), harness()];
+        const create = async (into: typeof tool, content: string, callId: string) =>
+            parseResult<CommitJson & { objectId: string }>(
+                await into.execute(createArgs(content), callId),
+            ).objectId;
+        const archived = await create(tool, "Indent Go with tabs.", "call-1");
+        const ids = [archived];
+        for (const content of staying) {
+            const kept = await create(tool, content, content);
+            expect(await create(other, content, content)).toBe(kept);
+            ids.push(kept);
         }
+        const retiredAt = tool.kernel.tip + 1;
+        // `never` and `after` are read behind one more commit than the archive's, so its number does not pass for the snapshot's.
+        const readAt = retiredAt + 1;
+        other.kernel.tip = readAt;
+        const never = await readersOf(other, ids);
+        const before = await readersOf(tool, ids);
+        for (const [said, texts] of [
+            [never, staying],
+            [before, ["Indent Go with tabs.", ...staying]],
+        ] as const)
+            for (const answer of Object.values(said))
+                for (const text of texts) expect(JSON.stringify(answer)).toContain(text);
+
+        const archive = () => tool.execute({ action: "archive", objectId: archived }, "call-3");
+        const answer = (outcome: string) => ({
+            action: "archive",
+            outcome,
+            commitSeq: retiredAt,
+            knownAsOf: retiredAt,
+            objects: [archived],
+            note: ARCHIVE_NOTE,
+        });
+        expect(parseResult<unknown>(await archive())).toEqual(answer("applied"));
+        for (const said of Object.values(await readersOf(tool, ids)))
+            expect(JSON.stringify(said)).not.toContain("Indent Go with tabs.");
+        tool.kernel.tip = readAt;
+        expect(parseResult<unknown>(await archive())).toEqual(answer("already applied"));
+
+        // None of the three serves the archived record. No other record names it here, and the search is the one over the stored rows.
+        const after = await readersOf(tool, ids);
+        expect(after).toEqual(never);
+        expect(parseResult<unknown>(after.get)).toEqual({
+            action: "get",
+            knownAsOf: readAt,
+            memories: ids
+                .slice(1)
+                .map((objectId) => expect.objectContaining({ objectId, knownAsOf: readAt })),
+            missingObjectIds: [archived],
+        });
     });
 });
 
@@ -773,10 +856,102 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         expect([kernel.tip, kernel.receipts.size]).toEqual([tip + 1, 1]);
     });
 
+    it("a_refused_archive_answers_as_before_with_no_note", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_a",
+            decision_kind: "PROJECT_RULES",
+            summary: "A rule.",
+            source_id: "memory_capture",
+            labeled: false,
+        });
+        const tool = harness(kernel);
+        const refused = async (objectId: string) => {
+            const result = await tool.execute({ action: "archive", objectId }, "call-archive");
+            expect([result.content.length, result.isError]).toEqual([1, true]);
+            return textOf(result);
+        };
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        expect(await refused("mem_a")).toBe(ARCHIVED_RULE);
+        kernel.beforeCommit = () => kernel.touch("mem_a");
+        expect(await refused("mem_a")).toBe(
+            "Error: The object changed since it was read; read it again before writing. Re-read mem_a with eidnara_memory get, then retry.",
+        );
+        expect(await refused("mem_never")).toBe(
+            "Error: memory not found or not visible from this project: mem_never",
+        );
+        expect(kernel.receipts.size).toBe(0);
+    });
+
     it("the description says that such a memory takes no revise, archive or merge", () => {
         // A Pi session is given no guidance (`docs/DECISIONS.md`, D9), so the description alone says it ahead of a call.
         expect(harness().tool.description.split("\n")).toContain(
             "A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.",
         );
+    });
+});
+
+describe("Pi eidnara_memory on an install whose user file names a person", () => {
+    function install(namesPerson?: boolean, name?: string) {
+        const { kernelClient, transport } = fakeKernelResolver();
+        if (name) transport.person = { name, file: "/home/u/eidnara.jsonc", readAtMs: 0 };
+        const tool = createEidnaraMemoryTool({
+            kernelClient,
+            resolveProjectPath: () => PROJECT,
+            ...(namesPerson === undefined ? {} : { namesPerson }),
+        });
+        const execute = (args: Record<string, unknown>) =>
+            tool.execute("call-1", args as never, undefined, undefined, {
+                cwd: CWD,
+                sessionManager: { getSessionId: () => SESSION },
+            } as never);
+        return { tool, execute, transport };
+    }
+
+    // Rejects an argument or a sentence shown on every install.
+    it("shows the argument and its sentence there alone", () => {
+        const plain = install().tool;
+        const off = install(false).tool;
+        expect([off.description, off.parameters]).toEqual([plain.description, plain.parameters]);
+        const { description, parameters } = install(true).tool;
+        expect(description).toBe(
+            `${plain.description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`,
+        );
+        const { forProject, ...others } = parameters.properties as Record<string, unknown>;
+        expect(others).toEqual(plain.parameters.properties);
+        expect(forProject).toMatchObject({
+            type: "boolean",
+            description:
+                "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name",
+        });
+        expect(parameters.required ?? []).toEqual(plain.parameters.required ?? []);
+    });
+
+    // Rejects a wrapper of Pi's that drops the argument on its way through Pi's own validation, and an install that decides in the route's place.
+    it("sends what the route and the call say, whatever the install shows", async () => {
+        const args = createArgs("Made up: use tabs.");
+        const cases = [
+            ["alice", {}, true],
+            ["alice", { forProject: false }, true],
+            ["alice", { forProject: true }, undefined],
+            [undefined, {}, undefined],
+            [undefined, { forProject: true }, undefined],
+        ] as const;
+        for (const namesPerson of [true, false]) {
+            for (const [name, said, member] of cases) {
+                for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                    const { tool, execute, transport } = install(namesPerson, name);
+                    const call = { type: "toolCall", id: "call-1", name: tool.name } as const;
+                    const prepared = tool.prepareArguments?.(shape({ ...args, ...said }));
+                    const valid = validateToolArguments(tool, { ...call, arguments: prepared });
+                    expect(valid).toEqual({ ...args, ...said });
+                    parseResult<CommitJson>(await execute(valid));
+                    const { operations } = transport.calls[0]?.body as {
+                        operations: { spec: { principal_only?: boolean } }[];
+                    };
+                    expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
+                }
+            }
+        }
     });
 });
