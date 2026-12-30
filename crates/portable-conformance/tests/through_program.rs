@@ -1529,8 +1529,9 @@ fn a_binding_that_the_far_end_cannot_carry_fails_in_the_far_end_s_own_name() {
 }
 
 /// A `reach` and an `end` have no deadline: each has the wrapped provider's wait for a Bind, and a provider that holds
-/// one past it is late, in a sentence that names the request. Rejects a form that calls the program silent there and one
-/// that waits longer.
+/// one past it is late, in a sentence that names the request. A program whose client has no answer for a Bind, a `reach`
+/// or an `end` writes none and ends, which fails the step at once and not at that wait. Rejects a form that calls the
+/// program silent in the first and the provider late in the second, and one that waits longer.
 #[test]
 fn a_reach_and_an_end_have_the_wait_of_a_bind() {
     let scratch = scratch("through-program-waits");
@@ -1550,10 +1551,31 @@ fn a_reach_and_an_end_have_the_wait_of_a_bind() {
         let said = format!("the wrapped provider did not answer the `{request}` within 3s");
         Some(ProviderError(said))
     };
-    assert_eq!(provider.reach("g", &sent(reach)).err(), late("reach"));
-    assert_eq!(provider.end("g", &sent(end)).err(), late("end"));
+    assert_eq!(
+        provider.reach("g", &sent(reach.clone())).err(),
+        late("reach")
+    );
+    assert_eq!(provider.end("g", &sent(end.clone())).err(), late("end"));
     assert_eq!(provider.passed_over(), ["end", "reach"]);
     drop(provider);
+
+    let ends = r#"sh "$@" < /dev/null > /dev/null & IFS= read -r line; wait; exit 0"#;
+    let program = ["sh", "-c", ends].map(OsString::from).to_vec();
+    let unbounded = failing(Duration::from_secs(120));
+    let mut provider = ThroughProgram::new(unbounded, program, Vec::new(), scratch.clone());
+    let silent = "the program failed: the client's program wrote no answer line";
+    let silent = Some(ProviderError(silent.to_owned()));
+    let (sender, ran) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let bind = provider.bind("g", &a_bind()).err();
+        let reach = provider.reach("g", &sent(reach)).err();
+        let end = provider.end("g", &sent(end)).err();
+        drop(provider);
+        let _ = sender.send([bind, reach, end]);
+    });
+    let failed = ran.recv_timeout(Duration::from_secs(30));
+    let failed = failed.expect("each step fails at its program's end");
+    assert_eq!(failed, [silent.clone(), silent.clone(), silent]);
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
 }
 
