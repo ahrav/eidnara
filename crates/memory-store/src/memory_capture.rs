@@ -4162,13 +4162,14 @@ mod tests {
 
     /// The row itself says whether an opening counts its dispatches. A source whose last call was cancelled, which a
     /// damaged index still lists behind a conflict, and one that holds a plan beside the word of a conflict open with
-    /// no count. Once the index is rebuilt, the next conflict of each is retried and its text stays. This rejects a
-    /// count that takes the index's word, or the error's alone.
+    /// no count, as do a finished and an abandoned one that the index still lists as waiting. Once the index is rebuilt,
+    /// the next conflict of the first two is retried and their texts stay. This rejects a count that takes the index's
+    /// word, or the error's alone.
     #[test]
     fn an_opening_counts_no_row_that_a_damaged_index_or_a_frozen_plan_puts_behind_a_conflict() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "capture");
-        let ids = [1, 2, 3].map(|index| {
+        let ids = [1, 2, 3, 4, 5].map(|index| {
             let typed = numbered_source(index, "The build uses cargo.");
             accepted(store.enqueue_memory_capture(typed, 1).unwrap())
         });
@@ -4179,7 +4180,7 @@ mod tests {
                 assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             }
         }
-        let [cancelled, frozen, whole] = rows;
+        let [cancelled, frozen, whole, finished, abandoned] = rows;
         store.prepare_memory_capture(frozen, "[]").unwrap();
         store
             .execute_tag_sql_for_test(&format!(
@@ -4192,8 +4193,10 @@ mod tests {
             dir.path(),
             "idx_memory_capture_project",
             &format!(
-                "UPDATE memory_capture_jobs SET last_error='cancelled' WHERE rowid={}",
-                cancelled.rowid
+                "UPDATE memory_capture_jobs SET last_error='cancelled' WHERE rowid={};
+                 UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE rowid={};
+                 UPDATE memory_capture_jobs SET abandoned_at_ms=60,text='' WHERE rowid={}",
+                cancelled.rowid, finished.rowid, abandoned.rowid
             ),
         );
 
