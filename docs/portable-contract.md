@@ -1880,14 +1880,17 @@ says so.
   wait; the user's file can ask for further readings. A lease lasts at most 180 seconds. The build holds one lease at a
   time for the bindings of one workspace and principal, and at most sixteen for all workspaces of one daemon, those of
   the product's integrations among them. It gives a part up at the ninth counted extraction failure; an unusable
-  extraction output and a `refused` count, and a `cancelled`, a `failed` and a lease that lapses without a `result` do
-  not. Behind an outcome a piece waits one second before it is handed out again, and twice as long each time, up to 128
-  seconds. In place of that it rests six hours behind each third counted failure. Behind each third `failed` it rests
-  half an hour, then twice as long each time, up to six hours, and no longer than until another piece of its host session
-  is answered with an output; where one was answered since the first `failed`, it rests six hours at once. A restart of
-  the daemon ends each rest. Behind `failed` and behind `refused` each part of the piece comes back in a piece of its
-  own, under the same instructions; behind `cancelled` the same piece comes back whole. A part that has waited more than
-  seven days for extraction can expire unread. Where the model gives no output to hand back, the host hands back
+  extraction output counts, and so does a `refused` behind an extraction, and a `cancelled`, a `failed` and a lease that
+  lapses without a `result` do not. Behind an outcome of an extraction a part waits one second before it is handed out
+  again, and twice as long each time, up to 128 seconds. In place of that it rests six hours behind each third counted
+  failure. Behind a `failed` that makes three, with the counted failures since the last of these rests among them, it
+  rests half an hour, then twice as long each time, up to six hours, and no longer than until another part of its host
+  session is answered with an output that the build can use; where one was so answered since the first `failed`, it rests
+  six hours at once. A restart of the daemon ends each rest. Up to the next rest, each part of the piece comes back behind `failed`
+  and behind `refused` in a piece of its own, under the same instructions; behind `cancelled` the same piece comes back
+  whole where nothing was handed in meanwhile. A further reading counts and waits for nothing: a `refused` settles it, and
+  behind the two others it is handed out again, twice at most. A part that has waited more than seven
+  days for extraction can expire unread. Where the model gives no output to hand back, the host hands back
   `failed`, or `refused` where the model or the host's policy refused the work. The build knows a part that is handed in
   again for at least 30 days from the first
   `offer` that queued it. The tool mode has no tool for a `capture`, whatever its launch lists. The pinned build
