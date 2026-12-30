@@ -4,6 +4,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     readlinkSync,
     realpathSync,
@@ -911,6 +912,36 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(existsSync(opencodeConfig)).toBe(false);
     });
 
+    // The harness's own files lie under that home too. Rejects a setup that asks for answers no reader would read, and one
+    // that stops behind the registration.
+    it.each([
+        [
+            "home-\uFFFD",
+            "home-\uFFFD",
+            "the name of the directory that `XDG_CONFIG_HOME` gives is not UTF-8. Memory is off until it is.",
+        ],
+        [
+            "missing/../cfg",
+            "cfg",
+            "the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.",
+        ],
+    ])("a home that no reader reads, %s, stops setup ahead of any question or write", async (home, stands, why) => {
+        const file = join(root, stands, "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, '{ "memory": { "enabled": true } }');
+        process.env.XDG_CONFIG_HOME = `${root}/${home}`;
+        const before = readdirSync(root, { recursive: true }).sort();
+        const prompts = new ScriptedPrompts([], []);
+        expect(await runSetup(false, { io: prompts })).toBe(1);
+
+        expect(prompts.messages.slice(1)).toEqual([
+            `error:Eidnara did not read your configuration: ${why}`,
+            "outro:Setup stopped: put the user configuration right as said above and rerun setup.",
+        ]);
+        expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
+        expect(readFileSync(file, "utf-8")).toBe('{ "memory": { "enabled": true } }');
+    });
+
     it.each([
         false,
         true,
@@ -1273,6 +1304,28 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: false });
         expect(readJson(eidnaraConfig).history_summarizer).toBeUndefined();
         expect(prompts.transcript()).toContain("Eidnara runs with a warning");
+    });
+
+    it.each([
+        ["stays off behind a no", false, 1],
+        ["is on again behind a yes", true, 0],
+    ])("OpenCode's compaction %s where setup is run again with `compaction.enabled` false", async (_, yes, status) => {
+        const history_summarizer = { model: MODEL };
+        const compaction = { enabled: false };
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer, compaction }));
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        const prompts = new ScriptedPrompts([false, false, yes], ["keep"]);
+        expect(await runSetup(false, { io: prompts })).toBe(status);
+        expect(prompts.confirmDefaults.at(-1)?.[0]).toBe(
+            "Apply automatic conflict fixes to your OpenCode and OMO config files?",
+        );
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: yes, prune: false });
+        const kept = readJson(eidnaraConfig);
+        expect(kept.history_summarizer).toEqual(history_summarizer);
+        expect(kept.compaction).toEqual(compaction);
     });
 
     it("a declined repair under Eidnara folds leaves OpenCode's compaction on and reports it", async () => {
