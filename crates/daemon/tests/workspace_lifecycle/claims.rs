@@ -316,6 +316,23 @@ async fn a_cancel_ends_an_erases_wait_and_none_of_the_steps_behind_it() {
     assert_eq!(live(root, "evidence"), 2, "those of the other record");
 }
 
+/// A checkpoint above the tip, as damage leaves one, is no pass: the erase answers `pending` for the consumer alone. The
+/// consumer published nothing of the record, so no artifact of it holds the answer back.
+#[tokio::test]
+async fn a_checkpoint_above_the_tip_is_no_pass() {
+    let daemon = start().await;
+    let root = daemon.data_home();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let sql = "UPDATE outbox_consumers SET checkpoint_commit_seq=?1 WHERE consumer_id=?2";
+    let store = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
+    let damage = rusqlite::params![daemon.tip() + 100, CLAIM_CONSUMER];
+    assert_eq!(store.execute(sql, damage), Ok(1));
+    drop(store);
+    let answer = write_within(&daemon, "erase", erase("note"), 30_000).await;
+    assert_eq!(answer["erase"], pending("claim_artifacts"));
+    assert_eq!(live(root, "evidence"), 0);
+}
+
 /// An erase waits for no consumer where none is registered. One that left behind its publication leaves an artifact
 /// that a descriptor cites and no consumer can pass, and the erase says so.
 #[tokio::test]
