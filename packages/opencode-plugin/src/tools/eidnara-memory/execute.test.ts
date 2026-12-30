@@ -1,7 +1,11 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient, LaneFullError } from "../../shared/kernel-client";
+import {
+    ConnectionIdentityChangedError,
+    KernelClient,
+    LaneFullError,
+} from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
@@ -50,6 +54,7 @@ function run(
     toolCallId: string,
     signal?: AbortSignal,
     sessionId = SESSION,
+    actor = EIDNARA_MEMORY_ACTOR,
 ): Promise<string> {
     return executeEidnaraMemory({
         client,
@@ -57,7 +62,7 @@ function run(
         args: { ...args, action },
         action,
         identity: { sessionId, toolCallId },
-        actor: EIDNARA_MEMORY_ACTOR,
+        actor,
         disputeAdmitted: false,
     });
 }
@@ -316,24 +321,36 @@ describe("executeEidnaraMemory", () => {
             }
         });
 
-        // Rejects a check of the text that a revise inherits.
-        test("a revise of the category alone keeps the text that capture wrote", async () => {
+        // Rejects a check of the text that a revise inherits, a refusal of every revise of a captured memory, and one that takes `null` or a blank `evidence` as stated. The last row is a pasted block that an earlier build filed under another category: rejects one that knows such a block by its text's label too.
+        test.each([
+            ["Assistant reported:", {}],
+            ["Assistant reported:", { content: null, reason: null, evidence: null }],
+            ["Assistant reported:", { evidence: " \n" }],
+            ["From a user message:", {}],
+        ])("a revise of the category alone keeps the text that capture wrote: %s %j", async (label, omitted) => {
             const { kernel, client } = harness();
-            const summary = `Assistant reported: ${FACT}`;
+            const payload = {
+                summary: `${label} ${FACT}`,
+                rationale: `{"quote":"${FACT}"}`,
+            };
             kernel.seedDecision({
                 object_id: "mem_captured",
                 decision_kind: "NAMING",
-                summary,
+                ...payload,
                 source_id: "memory_capture",
             });
-            const args = { objectId: "mem_captured", category: "CONSTRAINTS" };
+            const args = rawArgs({
+                objectId: "mem_captured",
+                category: "CONSTRAINTS",
+                ...omitted,
+            });
             const reply = JSON.parse(await run(client, "revise", args, "call-kept")) as CommitReply;
             expect(reply.outcome).toBe("applied");
             expect(kernel.liveRows()).toMatchObject([
                 {
                     object_id: reply.objectId,
                     source_id: "memory_capture",
-                    decision: { decision_kind: "CONSTRAINTS", payload: { summary } },
+                    decision: { decision_kind: "CONSTRAINTS", payload },
                 },
             ]);
         });
@@ -481,20 +498,97 @@ describe("executeEidnaraMemory", () => {
         );
     });
 
-    test("a redelivered archive whose receipt check finds the lane full says that nothing answered it, and does not ask for a new one", async () => {
+    test("a write beside a transient result prints one sentence, whatever it names", async () => {
         const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        kernel.seedDecision({ object_id: "mem_b", decision_kind: "NAMING", summary: "B." });
+        const writes: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
+            ["create", { category: "NAMING", content: "C." }],
+            ["revise", { objectId: "mem_a", content: "D." }],
+            ["merge", { objectIds: ["mem_a", "mem_b"], content: "E." }],
+            ["archive", { objectId: "mem_a" }],
+            ["archive", { objectId: "mem_never" }],
+        ];
+        const refuses = async (action: EidnaraMemoryAction, args: EidnaraMemoryArgs) => {
+            kernel.nextCommitState = {
+                kind: "invalid",
+                reason: "unsupported_retention",
+                path: "memory_write",
+            };
+            expect(await run(client, action, args, `call-${action}`)).toBe(
+                "Error: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
+            );
+            expect(kernel.nextCommitState).toBeNull();
+        };
+        for (const [action, args] of writes) await refuses(action, args);
+        expect(kernel.liveRows()).toHaveLength(2);
+        // One that was applied earlier is refused alike, and the answer does not tell that it was.
+        kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
+        for (const [action, args] of [
+            ["revise", { objectId: "mem_c", content: "D." }],
+            ["merge", { objectIds: ["mem_a", "mem_b"], content: "E.", category: "NAMING" }],
+        ] as [EidnaraMemoryAction, EidnaraMemoryArgs][]) {
+            const applied = await run(client, action, args, `call-${action}`);
+            expect(JSON.parse(applied)).toMatchObject({ outcome: "applied" });
+            await refuses(action, args);
+            // Behind a lost first send the client does not know whether that one was applied, and no word of a target follows.
+            const send = transport.call.bind(transport);
+            transport.call = async (call) => {
+                if (call.method !== "kernel.commit") return send(call);
+                transport.call = send;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
+            const unknown = await run(client, action, args, `call-${action}`);
+            expect(unknown).toStartWith("Error: ");
+            expect(unknown).not.toContain("mem_");
+            expect<unknown>([kernel.nextCommitState, transport.call]).toEqual([null, send]);
+        }
+    });
+
+    test("a redelivered archive whose receipt check read no receipt says that nothing answered it, and does not ask for a new one", async () => {
+        const { kernel, transport } = harness();
+        let now = 0;
+        const client = new KernelClient({
+            transport,
+            enabled: true,
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+            clock: () => now,
+        });
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
         const archive = () => run(client, "archive", { objectId: "mem_a" }, "call-archive");
         expect(JSON.parse(await archive())).toMatchObject({ outcome: "applied" });
         const send = transport.call.bind(transport);
-        transport.call = async (call) => {
-            if (call.method !== "kernel.commit") return send(call);
-            throw new LaneFullError();
-        };
-        expect(await archive()).toBe(
-            "Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:lane_full).",
-        );
+        const silent = { code: "startup_timeout", state: "running" };
+        for (const [error, key] of [
+            [new LaneFullError(), "lane_full"],
+            [Object.assign(new Error("refused"), silent), "daemon_silent"],
+            [new HostCallError("not_sent", "late", "deadline_expired"), "deadline_passed"],
+            [new HostCallError("not_sent", "never wrote"), "daemon_absent"],
+            [
+                Object.assign(new Error("refused"), { code: "incompatible_daemon" }),
+                "daemon_unconfirmed",
+            ],
+            [new ConnectionIdentityChangedError(), "snapshot_diverged"],
+        ] as const) {
+            transport.call = async (call) => {
+                if (call.method !== "kernel.commit") return send(call);
+                if (key === "deadline_passed") now += 60_000;
+                throw error;
+            };
+            expect(await archive()).toBe(
+                `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:${key}).`,
+            );
+        }
         transport.call = send;
+        // The store answers these ahead of its receipt lookup.
+        for (const reason of ["store_busy", "store_starting", "store_unavailable"] as const) {
+            kernel.nextCommitState = { kind: "unavailable", reason };
+            expect(await archive()).toBe(
+                `Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:${reason}).`,
+            );
+        }
         expect(JSON.parse(await archive())).toMatchObject({ outcome: "already applied" });
     });
 
@@ -525,6 +619,137 @@ describe("executeEidnaraMemory", () => {
         expect(refused).toBe(
             `${busy} If an earlier delivery of this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`,
         );
+    });
+
+    test("a start or a daemon that gives no answer in time says so for every action, and names what an earlier delivery of a write would have left", async () => {
+        const silent = Object.assign(new Error("refused"), {
+            code: "startup_timeout",
+            state: "running",
+        });
+        const pause = Object.assign(new Error("daemon connection backoff active"), {
+            code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            behind: silent,
+        });
+        const held =
+            "Error: Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.";
+        const late = "Error: The daemon did not answer in time; nothing was written.";
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        for (const [failure, defaultDeadlineMs, said, calls] of [
+            [silent, 10_000, held, 1],
+            [pause, 10_000, held, 1],
+            [null, 0, late, 0],
+        ] as const) {
+            for (const [action, args] of [
+                ["create", text],
+                ["revise", { ...text, objectId: "mem_a" }],
+                ["merge", { ...text, objectIds: ["mem_a", "mem_b"] }],
+                ["archive", { objectId: "mem_a" }],
+                ["get", { objectIds: ["mem_a"] }],
+            ] as const) {
+                const transport = new FakeKernelTransport();
+                transport.failWith = failure;
+                const client = new KernelClient({
+                    transport,
+                    enabled: true,
+                    sessionId: SESSION,
+                    projectRoot: PROJECT,
+                    defaultDeadlineMs,
+                });
+                const answer = await run(client, action, args as EidnaraMemoryArgs, "call-silent");
+                expect([action, answer.slice(0, said.length)]).toEqual([action, said]);
+                // The test of the second delivery holds the words behind it, with the id that the store has.
+                expect([action, answer.length > said.length]).toEqual([action, action !== "get"]);
+                expect(transport.calls).toHaveLength(calls);
+            }
+        }
+    });
+
+    test("a write delivered again that the daemon never had names what the first delivery left in the store", async () => {
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        const silent = { code: "startup_timeout", state: "running" };
+        for (const [action, args] of [
+            ["create", text],
+            ["revise", { ...text, objectId: "mem_a" }],
+            ["merge", { ...text, objectIds: ["mem_a", "mem_b"] }],
+            ["archive", { objectId: "mem_a" }],
+        ] as const) {
+            const { kernel, transport } = harness();
+            for (const object_id of ["mem_a", "mem_b"])
+                kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+            let now = 0;
+            const client = new KernelClient({
+                transport,
+                enabled: true,
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                clock: () => now,
+            });
+            const deliver = () => run(client, action, args as EidnaraMemoryArgs, "call-again");
+            expect(JSON.parse(await deliver())).toMatchObject({ outcome: "applied" });
+            const stored = kernel.liveRows().filter((row) => !/^mem_[ab]$/.test(row.object_id));
+            expect(stored).toHaveLength(action === "archive" ? 0 : 1);
+            const word =
+                action === "archive"
+                    ? "If an earlier delivery of this call was stored, `mem_a` is archived, and a `get` lists it as missing: check that before you send the call again."
+                    : `If an earlier delivery of this call was stored, its memory is \`${stored[0]?.object_id}\`: read it before you send the call again.`;
+            for (const [error, said] of [
+                [
+                    Object.assign(new Error("refused"), silent),
+                    "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
+                ],
+                [
+                    new HostCallError("not_sent", "late", "deadline_expired"),
+                    "The daemon did not answer in time; nothing was written.",
+                ],
+            ] as const) {
+                transport.call = async () => {
+                    if (error instanceof HostCallError) now += 60_000;
+                    throw error;
+                };
+                expect([action, await deliver()]).toEqual([action, `Error: ${said} ${word}`]);
+            }
+            expect(kernel.receipts.size).toBe(1);
+        }
+    });
+
+    test("a create, a revise and a merge whose answer was lost name the memory to read, and an archive names none", async () => {
+        const lost =
+            "Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.";
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        for (const [action, args] of [
+            ["create", text],
+            ["revise", { ...text, objectId: "mem_a" }],
+            ["merge", { ...text, objectIds: ["mem_a", "mem_b"] }],
+            ["archive", { objectId: "mem_a" }],
+        ] as const) {
+            const { kernel, transport, client } = harness();
+            for (const object_id of ["mem_a", "mem_b"])
+                kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+            const send = transport.call.bind(transport);
+            // Each commit is applied and its answer lost, that of the client's own second send too.
+            transport.call = async (call) => {
+                const reply = await send(call);
+                if (call.method !== "kernel.commit") return reply;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            const answer = await run(client, action, args as EidnaraMemoryArgs, "call-lost");
+            transport.call = send;
+            expect(kernel.receipts.size).toBe(1);
+            // The store says under which id the write stands.
+            const stored = kernel.liveRows().filter((row) => !/^mem_[ab]$/.test(row.object_id));
+            if (action === "archive") {
+                expect([answer, stored]).toEqual([lost, []]);
+                continue;
+            }
+            expect(stored).toHaveLength(1);
+            const id = stored[0]?.object_id ?? "";
+            expect([action, answer]).toEqual([
+                action,
+                `${lost} If this call was stored, its memory is \`${id}\`: read it before you send the call again.`,
+            ]);
+            const got = JSON.parse(await run(client, "get", { objectIds: [id] }, "call-get"));
+            expect(got.memories).toMatchObject([{ objectId: id, content: "Made up." }]);
+        }
     });
 
     test("a redelivered merge lists every retired target alongside the survivor", async () => {
@@ -738,7 +963,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a create with a generated expiry whose stored text is masked names the memory that it wrote", async () => {
-        const { kernel, client } = harness();
+        const { kernel, transport, client } = harness();
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
             setSystemTime(new Date("2026-01-01T12:00:00Z"));
@@ -754,6 +979,16 @@ describe("executeEidnaraMemory", () => {
             setSystemTime(new Date("2026-01-03T12:00:00Z"));
             expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
                 `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}.`,
+            );
+            // With the answers lost too, the answer names that memory as this tool-call id's, and not as one to look for.
+            const send = transport.call.bind(transport);
+            transport.call = async (call) => {
+                const reply = await send(call);
+                if (call.method !== "kernel.commit") return reply;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            expect(await run(client, "create", args, "call-anti-masked")).toBe(
+                `Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect. A call with this tool-call id has already written ${first.objectId}. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read ${first.objectId} with eidnara_memory get before you write again.`,
             );
             expect(kernel.liveRows()).toHaveLength(1);
         } finally {
@@ -911,6 +1146,149 @@ describe("executeEidnaraMemory", () => {
         expect(reply.missingObjectIds.length).toBeGreaterThan(0);
         expect(reply.missingObjectIds.length + (reply.elidedRequestedIdCount ?? 0)).toBe(20);
         expect(reply.elidedRequestedIdCount).toBeGreaterThan(0);
+    });
+});
+
+describe("a memory that capture recorded and keeps for search", () => {
+    const TEXT = "Ferry data is imported by a script on Mondays.";
+    const REVISE =
+        "memory capture recorded mem_a from what was said in a session, and this tool does not rewrite its text or its record; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of mem_a, and, in a session that names no person, a revise that states its category alone, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.";
+    const MERGE = (ids: string) =>
+        `memory capture recorded ${ids} from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`;
+
+    /**
+     * Three memories of capture's and two of the tool's. `mem_a` holds an agent's words, as an earlier build's rewrite
+     * left it; `my report` is a pasted block that an earlier build filed under another category, is sensitive, names
+     * the person who spoke, and has an id that the list prints encoded; `mem_paste` is a pasted block by its category,
+     * whose text does not say so. A label of capture's stands ahead of the tool's texts too, and one of them,
+     * `mem_tool`, is served with no label, so neither tells whose memory it is.
+     */
+    function project() {
+        const h = harness();
+        const seeds = [
+            { object_id: "mem_a", source_revision: 2, summary: "Ferry data is imported by hand." },
+            {
+                object_id: "my report",
+                source_revision: 2,
+                sensitivity: "sensitive",
+                summary: "From a user message: a log.",
+            },
+            { object_id: "mem_paste", decision_kind: "PASTED_TEXT" },
+            { object_id: "mem_note", source_id: "eidnara_memory" },
+            { object_id: "mem_tool", source_id: "eidnara_memory", labeled: false },
+        ] as const;
+        for (const seed of seeds) {
+            h.kernel.seedDecision({
+                decision_kind: "NAMING",
+                summary: `Assistant reported: ${seed.object_id}.`,
+                rationale: "{}",
+                source_id: "memory_capture",
+                ...seed,
+            });
+        }
+        const report = h.kernel.objects.get("my report") as { decision: { payload: object } };
+        Object.assign(report.decision.payload, { author: "vadu" });
+        return h;
+    }
+
+    const ANTI = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+    // Rejects no check; a check of `content` alone, of a text that is not empty, of a revise alone, or of what a merge states; one that a category, a stricter sensitivity, a later revision, a text with no label of capture's, a pasted block, or a row of the tool's own beside the captured one passes; one behind a merge's check of the categories; one that asks which harness calls; and a refusal that names the tool's row, an id as it is stored, or the ids in another order than the caller's.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
+        ["revise", { objectId: "mem_a", content: "" }, REVISE],
+        ["revise", { objectId: "mem_a", content: TEXT, category: "CONSTRAINTS" }, REVISE],
+        ["revise", { objectId: "mem_a", reason: "A later look." }, REVISE],
+        ["revise", { objectId: "mem_a", reason: "" }, REVISE],
+        ["revise", { objectId: "mem_a", evidence: "src/ferry.rs:41" }, REVISE],
+        [
+            "merge",
+            { objectIds: ["mem_a", "my report"], content: TEXT },
+            MERGE("mem_a and --id=my%20report"),
+        ],
+        ["merge", { objectIds: ["mem_note", "mem_a"], content: TEXT }, MERGE("mem_a")],
+        [
+            "merge",
+            { objectIds: ["mem_paste", "mem_a"], content: TEXT },
+            MERGE("mem_paste and mem_a"),
+        ],
+        ["merge", { objectIds: ["mem_tool", "my report"], ...ANTI }, MERGE("--id=my%20report")],
+        // A pasted block takes no new category either, so its refusal names none.
+        ["revise", { objectId: "mem_paste", category: "NAMING" }, MERGE("mem_paste")],
+        ["revise", { objectId: "mem_paste", content: TEXT }, MERGE("mem_paste")],
+        // These two keep the answers they had: a payload states none of the three texts, and an id that is not served comes first.
+        [
+            "revise",
+            { objectId: "mem_a", ...ANTI },
+            "revise cannot convert a positive memory into a REJECTED_APPROACH memory; archive it and create the anti-memory instead",
+        ],
+        [
+            "merge",
+            { objectIds: ["mem_a", "mem_gone"], content: TEXT },
+            "memory not found or not visible from this project: mem_gone",
+        ],
+    ] as const)("a %s that states %j is refused and nothing is written", async (action, args, refusal) => {
+        const { kernel, transport, client } = project();
+        const store = () => structuredClone([kernel.tip, kernel.receipts, kernel.liveRows()]);
+        const before = store();
+        for (const actor of [EIDNARA_MEMORY_ACTOR, "agent:pi", "agent:third"]) {
+            const sent = rawArgs({ ...args });
+            const call = run(client, action, sent, "call-rewrite", undefined, SESSION, actor);
+            const refused = await call.catch((error: unknown) => error);
+            expect(refused).toBeInstanceOf(MemoryInputError);
+            expect((refused as MemoryInputError).message).toBe(refusal);
+        }
+        expect(transport.methods()).not.toContain("kernel.commit");
+        expect(store()).toEqual(before);
+    });
+
+    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project; and a merge that is judged by its first target or by all of them. The table above rejects a judgment by who wrote a memory.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
+        [
+            "merge",
+            { objectIds: ["my report", "mem_a"], content: TEXT },
+            MERGE("--id=my%20report and mem_a"),
+        ],
+    ] as const)("a %s that names a memory kept for one person is advised no note", async (action, args, refusal) => {
+        const { kernel, client } = project();
+        const row = kernel.objects.get("mem_a") as { decision: { payload: object } };
+        Object.assign(row.decision.payload, { author: "vadu", applies_to: "vadu" });
+        const advice =
+            " To correct it, create a memory of your own, unless one with those words stands already.";
+        expect(refusal).toContain(advice);
+        const call = run(client, action, rawArgs({ ...args }), "call-hers");
+        const refused = await call.catch((error: unknown) => error);
+        expect((refused as MemoryInputError).message).toBe(refusal.replace(advice, ""));
+    });
+
+    // Rejects a check of capture's source id alone: a row of capture's has its source kind as well (`isCaptureRow`).
+    test("a row under capture's source id of another source kind takes a revise", async () => {
+        const { kernel, client } = project();
+        Object.assign(kernel.objects.get("mem_a") as object, { source_kind: "user" });
+        const args = { objectId: "mem_a", content: TEXT };
+        const reply = JSON.parse(await run(client, "revise", args, "call-other")) as CommitReply;
+        expect(reply.outcome).toBe("applied");
+    });
+
+    // Rejects a check ahead of the replay probes, since what the call wrote is a captured row itself, and one that refuses a sensitive row served with no label.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }],
+        ["merge", { objectIds: ["mem_a", "my report"], content: TEXT }],
+    ] as const)("a %s that was committed answers as already applied", async (action, args) => {
+        const { kernel, client } = project();
+        // The tool sends a rewrite of an approved rule to the daemon, and the fake one takes it, so the commit stands as an earlier build's would.
+        Object.assign(kernel.objects.get("mem_a") as object, {
+            labeled: false,
+            sensitivity: "sensitive",
+        });
+        const call = () => run(client, action, rawArgs({ ...args }), "call-committed");
+        const first = JSON.parse(await call()) as CommitReply;
+        expect(first.outcome).toBe("applied");
+        expect(kernel.objects.get(first.objectId)).toMatchObject({
+            source_id: "memory_capture",
+            labeled: true,
+        });
+        expect(JSON.parse(await call())).toEqual({ ...first, outcome: "already applied" });
     });
 });
 

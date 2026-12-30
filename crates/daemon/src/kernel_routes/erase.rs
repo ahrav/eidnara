@@ -28,10 +28,12 @@ use crate::memory_capture::{CommitGate, STATEMENT_DOMAIN_ID, approving_statement
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
 
-const PRODUCER: &str = "eidnara-daemon/kernel-erase";
+pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
+/// The kind of the step that retires a record's claims ([`retire_claims`]), which leads its operation key.
+pub(crate) const CLAIMS: &str = "claims";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them.
-const READ_WAIT: Duration = Duration::from_secs(5);
+pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
 /// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole, and
@@ -309,12 +311,13 @@ fn left_outside(
     }
 }
 
-/// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
-/// the messages for the sessions they came from.
+/// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
+/// the messages for the sessions they came from, and the routes, which hold those that no pass has shown.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
     pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
+    pub(super) routes: Arc<Mutex<crate::RouteBindings>>,
 }
 
 impl WaitingMessages {
@@ -338,6 +341,9 @@ impl WaitingMessages {
                 Err(TryLockError::WouldBlock) => None,
             })?;
             let deadline = budget.deadline();
+            let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
+            routes.drop_held_of(project);
+            drop(routes);
             store
                 .abandon_captures_of_project(project, crate::now_ms(), deadline, &stopped)
                 .ok()?
@@ -601,7 +607,7 @@ fn retire_claims(
     let first = (owed || !within.is_empty()).then_some((&descriptors[..], &evidence[..]));
     let further = over.chunks(COMMIT_OBJECTS).map(|ids| (&[][..], ids));
     for (descriptors, evidence) in first.into_iter().chain(further) {
-        let step = ("claims", evidence);
+        let step = (CLAIMS, evidence);
         tip = commit_owed(store, step, (commit_seq, tip), until, |envelope| {
             retire_descriptors(envelope, descriptors)?;
             retire_uncited_evidence(envelope, evidence)?;
@@ -950,6 +956,7 @@ mod tests {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
                 held: Arc::default(),
+                routes: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -1000,6 +1007,7 @@ mod tests {
             store: None,
             gate: Arc::default(),
             held: Arc::default(),
+            routes: Arc::default(),
         };
         let other = ProjectBinding::new(&dir.path().join("kernel"));
         std::thread::scope(|scope| {

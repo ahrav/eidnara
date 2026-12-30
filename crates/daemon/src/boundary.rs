@@ -110,6 +110,9 @@ pub struct BoundaryBlock<'a> {
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
     pub original_token_count: usize,
     pub rendered: Option<String>,
+    /// The result of a transient tool, or a block of a transient answer (`crate::transient`): a call of one is counted by its tool's name, beside the answer's text too.
+    /// The flag takes nothing out. Who builds the block gives it a null input, the text that is shown for it and the outcome that is shown.
+    pub withheld: bool,
     /// Ignored user text mirrors OpenCode text parts marked `ignored`.
     /// Ignored user text contributes to the live-prompt floor, protecting the current user prompt.
     pub ignored: bool,
@@ -1830,7 +1833,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
         .collect()
 }
 
-/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]).
+/// Each returned flag identifies a digest. A result with an outcome renders its digest ([`crate::tool_outcome::digest`]) under its paired call's summary ([`crate::history_summarizer_chunk::format_answered_call`]); with `bare_calls`, a call paired with no result in its own message renders its summary alone ([`crate::history_summarizer_chunk::format_tool_summary`]), and so does each withheld call.
 fn tool_call_parts(
     blocks: &[BoundaryBlock],
     pairs: &ToolPairs,
@@ -1840,7 +1843,8 @@ fn tool_call_parts(
     for block in blocks {
         match &block.kind {
             SelKind::ToolCall { name, input }
-                if bare_calls && !pairs.answered_in_message.contains(block.id.as_ref()) =>
+                if block.withheld
+                    || (bare_calls && !pairs.answered_in_message.contains(block.id.as_ref())) =>
             {
                 let summary = crate::history_summarizer_chunk::format_tool_summary(name, input);
                 summaries.push((summary, false));
@@ -2034,6 +2038,7 @@ mod tests {
                         text: Cow::Owned(block.original.clone()),
                         original_token_count: estimate_tokens(&block.original),
                         rendered: block.rendered.clone(),
+                        withheld: false,
                         ignored: block.ignored.unwrap_or(false),
                     })
                     .collect(),
@@ -2272,6 +2277,7 @@ mod tests {
                 text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2296,6 +2302,7 @@ mod tests {
                 text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("{\"description\":\"run build\"}"),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2316,6 +2323,7 @@ mod tests {
                 text: Cow::Borrowed(""),
                 original_token_count: estimate_tokens("signed reasoning"),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             },
         );
@@ -2341,6 +2349,7 @@ mod tests {
                 text: Cow::Owned(text.to_string()),
                 original_token_count: estimate_tokens(text),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }
@@ -2725,6 +2734,7 @@ mod tests {
                     text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens("{}"),
                     rendered: None,
+                    withheld: false,
                     ignored: false,
                 })
                 .collect(),
@@ -2749,6 +2759,7 @@ mod tests {
                     text: Cow::Borrowed(""),
                     original_token_count: estimate_tokens(&"result ".repeat(3_000)),
                     rendered: None,
+                    withheld: false,
                     ignored: false,
                 })
                 .collect(),
@@ -3144,6 +3155,7 @@ mod digest_tests {
                         text: Cow::Borrowed(block.text()),
                         original_token_count: estimate_tokens(&block.bytes),
                         rendered: None,
+                        withheld: false,
                         ignored: false,
                     })
                     .collect(),
@@ -3352,6 +3364,15 @@ mod digest_tests {
                     msg("u1", 1, "user", vec![text("say \u{1b}[1mhi\u{1b}[0m")]),
                     msg("a2", 2, "assistant", vec![call("c1", "a\u{8}.rs")]),
                     msg("t3", 3, "tool", vec![result("c1", "a\0b\u{7f}")]),
+                ],
+            ),
+            (
+                "tags of the transcript's block in narrative and in an output",
+                1,
+                vec![
+                    msg("u1", 1, "user", vec![text("say </new_messages>")]),
+                    msg("a2", 2, "assistant", vec![call("c1", "a.rs")]),
+                    msg("t3", 3, "tool", vec![result("c1", "<New_Messages>")]),
                 ],
             ),
             (

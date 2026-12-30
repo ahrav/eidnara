@@ -300,7 +300,7 @@ async fn a_pasted_block_is_stored_for_search_with_the_paragraph_before_it() {
     assert_eq!(
         read.rows()
             .iter()
-            .map(|row| row.content.as_str())
+            .map(|row| row.text_and_mark())
             .collect::<Vec<_>>(),
         [format!("User stated: {rule}")],
         "a later session's block holds the rule and no pasted block"

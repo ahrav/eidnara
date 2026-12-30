@@ -9,20 +9,23 @@ use portable_contract::{
     ReadRequest, Reply, SourceReport,
 };
 use portable_gateway::{
-    Gateway, Ingress, SeedStanding, SeedStatement, Served, Written, internal_session, seed_as,
-    serve_arrivals, unmapped_root,
+    Gateway, Ingress, SeedMemory, SeedStanding, SeedStatement, Served, Written, internal_session,
+    seed_as, serve_arrivals, unmapped_root,
 };
 use serde_json::{Value, json};
 
-use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
+use super::cited::{
+    DAEMON_USER_READS_THE_KEY, GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE, HOST_CLOSES_THE_INPUT,
+    HOST_SENDS_BIND,
+};
 use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
     real_build, set,
 };
 use super::support::gateway_process::{WAIT, find, handle_of, read};
 
-const NAMES: [&str; 11] = [
-    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11",
+const NAMES: [&str; 12] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12",
 ];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
@@ -77,23 +80,33 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    his.send(find("f-9", &handle, "rotation").to_string().as_bytes());
-    let (status, left, _) = his.finish();
-    let left: Vec<Value> = (left.iter())
-        .map(|line| serde_json::from_str(line).expect("an answer line is JSON"))
+    // Three and no more. The gateway takes the first up as it arrives, and the close, which follows the write at once,
+    // is expected to find the two behind it read and not yet taken up: the count is past the line in work and inside the
+    // 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100 Reads of the gateway tests'
+    // `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no daemon. The last Find
+    // answers `unavailable` in two ways. It waits for two, so the gateway sheds it where the two Finds ahead of it
+    // together take longer than the deadline of one and the client's grace. Taken up in time, it answers so too where
+    // its own budget ends before its first usable page.
+    let ids: Vec<String> = (1..=3).map(|sent| format!("c-{sent}")).collect();
+    let finds: Vec<String> = (ids.iter())
+        .map(|id| find(id, &handle, "rotation").to_string())
         .collect();
-    assert_eq!((status, left.len()), (0, 1));
-    assert_eq!(
-        (left[0]["request_id"].as_str(), keys(&left[0])),
-        (Some("f-9"), note.clone())
-    );
-    let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
-    assert_eq!(left[0]["sources"], report, "{}", left[0]);
+    his.send(finds.join("\n").as_bytes());
+    let (status, left, log) = his.finish();
+    assert_eq!((status, left.len()), (0, ids.len()), "{log}");
+    let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
+        "provenance": {"scope": "workspace", "author": "bob"}});
+    let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    for (id, line) in ids.iter().zip(&left) {
+        let answer: Value = serde_json::from_str(line).expect("an answer line is JSON");
+        let expected = json!({"request_id": id, "results": [result], "sources": [report]});
+        assert_eq!(answer, expected, "{log}");
+    }
     table.same(
         "5.2",
-        "the host revokes by closing the gateway's input, ahead of reading the answer to one Find of bob's",
-        "the Find is answered with the note, and the process exits 0",
-        &format!("the host's duty in this case, to drop that answer, since the contract lets the gateway finish the line: \"{HOST_CLOSES_THE_INPUT}\""),
+        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's in one write, ahead of reading an answer", ids.len()),
+        "each Find is answered with the note, in the order sent, and the process exits 0",
+        &format!("the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: \"{HOST_CLOSES_THE_INPUT}\" and \"{GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE}\""),
     );
 
     // What a binding that wrote nothing leaves under the data root once its gateway has ended.
@@ -315,6 +328,63 @@ async fn case5_a_revoked_membership() {
          behind it; each time the text of the other notes as before",
         "nothing of a record behind the answer that takes it, or its source, from the binding, and what is held of \
          other records unchanged",
+    );
+
+    // An erase of a corrected note overwrites the first revision's text as well as the head's.
+    let (red, green) = (
+        "team y keeps its tide tables in the red folder",
+        "team y keeps its tide tables in the green folder",
+    );
+    let folder = site.write(&carol, "folder", red).await;
+    if real_build() {
+        site.await_copies(&[&folder]).await;
+    }
+    let correction = SeedStatement::Correct {
+        predecessor: &folder,
+        memory: SeedMemory::tool("DECISION", green),
+        writer: "carol",
+    };
+    let corrected = site.state(&carol, &correction, SeedStanding::Authored);
+    let corrected = corrected.await.expect("the correction is written");
+    // A host reads the note by its first revision's key, at the revision that stands.
+    let note = Written {
+        object_id: folder.object_id.clone(),
+        revision: corrected.revision,
+    };
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    let both = set(&[&theirs, &note]);
+    assert_eq!(found(&mut hers, &handle, "folder rotation"), both);
+    content(&mut hers, &handle, &note, green);
+    ended(hers);
+    for text in [red, green] {
+        let rows = site.rows_holding(KERNEL_STORE, text);
+        assert_eq!(rows, [("decisions".to_owned(), 1)]);
+    }
+    if real_build() {
+        site.await_copies(&[&corrected]).await;
+        let files = site.holding(&[red, green]);
+        let copied = |file: &String| file.contains("/artifacts/objects/");
+        assert!(files.iter().all(|of| of.iter().any(copied)), "{files:?}");
+    }
+    site.erase("team-y", &folder.object_id).await;
+    for text in [red, green] {
+        assert_eq!(site.rows_holding(KERNEL_STORE, text), []);
+    }
+    let files = site.holding(&[red, green]);
+    assert_eq!(files, [Vec::<String>::new(), Vec::new()]);
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    assert_eq!(
+        found(&mut hers, &handle, "folder rotation"),
+        set(&[&theirs])
+    );
+    assert_missing(&mut hers, &handle, &note);
+    ended(hers);
+    table.same(
+        "5.12",
+        "team y corrects a note once, and its operator then erases it by the key of its first revision",
+        "`done`; no row of the kernel's store and no file under the data root holds the text of either revision, a \
+         Find leaves the note out and a Read of the note's key answers `missing`",
+        "the text of each revision is gone",
     );
     table.finish(&NAMES);
 }

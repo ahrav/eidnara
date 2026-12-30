@@ -25,14 +25,26 @@ pub fn start(root: &Path) -> FixtureProcess {
     Launch::at(root.to_owned()).stderr(log.into()).start()
 }
 
-/// Sends `request` over a route of its own at `project`, which the client opens and closes.
+/// [`send_as`] over a route that names no principal.
 pub async fn send(daemon: &FixtureProcess, project: &Path, request: Value) -> Value {
+    send_as(daemon, project, None, request).await
+}
+
+/// Sends `request` over a route of its own at `project`, which names `principal` where there is one and which the client
+/// opens and closes.
+pub async fn send_as(
+    daemon: &FixtureProcess,
+    project: &Path,
+    principal: Option<&str>,
+    request: Value,
+) -> Value {
     let client = daemon.client().await;
     let target = host_runtime::RouteTarget {
         module_id: "context".to_owned(),
         kind: host_runtime::TargetKind::ToolProvider,
     };
-    let identity = daemon::kernel_route_fixtures::route_identity(project, "cli", SESSION);
+    let mut identity = daemon::kernel_route_fixtures::route_identity(project, "cli", SESSION);
+    identity.principal = principal.map(str::to_owned);
     let route = client.open_route(target, identity).await;
     let route = route.expect("a route opens");
     wait_for_store(&client, route, SESSION).await;
