@@ -8,6 +8,9 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::export::EXPORT_BOUNDS;
+use crate::seed::present;
+
 /// The first line: the word by which a reader knows the file, and a version, of which a reader refuses any other.
 const HEAD: &str = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}\n";
 
@@ -24,6 +27,7 @@ pub struct Revision {
     pub decision_id: String,
     /// The `object_id` of the revision that this one corrected; absent on a record's first line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub replaces: Option<String>,
     /// From 0.
     pub revision: i64,
@@ -42,9 +46,11 @@ pub struct Revision {
     pub state: RevisionState,
     /// The term of the one person that the record is kept for; absent for a record of the workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub own: Option<String>,
     /// The term of the revision's stored author; absent where the store holds none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub author: Option<String>,
 }
 
@@ -75,6 +81,10 @@ fn last_line(ahead: &str) -> String {
     format!("{{\"lines\":{lines},\"sha256\":\"{digest:x}\"}}\n")
 }
 
+/// The most bytes of a file that a reader takes: the lines have the bytes of the page that an export reads, and the first
+/// and the last line come beside them.
+pub const MOST_BYTES: usize = (EXPORT_BOUNDS[1] + 1) << 20;
+
 const NOT_WHOLE: &str = "the file is not whole";
 const OTHER_FORM: &str = "the file is of another form";
 
@@ -83,6 +93,9 @@ const OTHER_FORM: &str = "the file is of another form";
 pub(crate) fn revisions(file: &[u8]) -> Result<Vec<Revision>, &'static str> {
     if !file.starts_with(HEAD.as_bytes()) {
         return Err(OTHER_FORM);
+    }
+    if file.len() > MOST_BYTES {
+        return Err(NOT_WHOLE);
     }
     let file = std::str::from_utf8(file).map_err(|_| NOT_WHOLE)?;
     let before_last = file.strip_suffix('\n').and_then(|file| file.rfind('\n'));
@@ -100,7 +113,8 @@ pub(crate) fn revisions(file: &[u8]) -> Result<Vec<Revision>, &'static str> {
 }
 
 /// Whether every word is one that the form knows, no id stands on two lines, and one later line of the same record, kept
-/// for the same person, replaces each corrected line and no other.
+/// for the same person, replaces each corrected line and no other. That line has a higher revision, not always the next one,
+/// and the lineage and the source kind of the one that it replaces.
 fn are_records(revisions: &[Revision]) -> bool {
     let mut corrected: HashMap<&str, &Revision> = HashMap::new();
     let mut seen = HashSet::new();

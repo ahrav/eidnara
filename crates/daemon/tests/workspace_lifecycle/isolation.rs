@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use super::archive::{archive, restore};
 use super::command::printed;
 use super::files::{send, start};
+use super::import::{done as imported, hand_out, import_of};
 use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
@@ -217,31 +218,9 @@ fn export_subject(scene: &Scene) -> Option<Reader> {
 fn import_beside(scene: &Scene) -> Option<Reader> {
     let [first, second] = scene.daemons.each_ref().map(FixtureProcess::root);
     let (from, to) = (scene.project.join("third"), "workspace-handed");
-    let from = from.to_str().unwrap();
-    let run = |root, act, args: &[&str]| {
-        let args = [args, &["--operator", OPERATOR]].concat();
-        let (status, stdout, stderr) = ended(workspace_command(root, act, &args));
-        assert_eq!(status, 0, "{act}: {stderr}");
-        printed(&stdout)
-    };
-    archive(first, THIRD.workspace);
-    run(
-        first,
-        "export",
-        &["--workspace", THIRD.workspace, "--to", from],
-    );
-    restore(first, THIRD.workspace);
-    let named = [
-        "--workspace",
-        to,
-        "--from",
-        from,
-        "--principal",
-        "frank=frank",
-    ];
-    let told = run(second, "import", &named);
-    let expected = json!({"records": 4, "revisions": 4, "carried_for_one_person": 1, "left_behind": 0, "state": "done"});
-    assert_eq!(told, expected);
+    hand_out(first, &["--workspace", THIRD.workspace], &from);
+    let told = import_of(second, &["--workspace", to], &from, &["frank=frank"]);
+    assert_eq!(told, imported(4, 4, 1, 0));
     let mut reader = scene.bound((Place::new(1, to, By::Id), "frank"));
     let look = reader.look(&scene.keys());
     let served = reader.served(&scene.keys(), &look);

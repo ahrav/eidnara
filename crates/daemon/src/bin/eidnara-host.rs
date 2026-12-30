@@ -1249,8 +1249,8 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport, from: &Path) -> 
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let import_all = || -> Result<portable_gateway::Imported, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
-        // A file that is cut at this length is not whole. The lines have the bytes of the page that an export reads.
-        let most = (portable_gateway::EXPORT_BOUNDS[1] as u64 + 1) << 20;
+        // One byte more than a reader takes tells a longer file from a whole one of that length.
+        let most = portable_gateway::MOST_BYTES as u64 + 1;
         let file = read_regular_file(from, most)
             .map_err(|_| unwritten("import refused with file_not_read".to_owned()))?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;

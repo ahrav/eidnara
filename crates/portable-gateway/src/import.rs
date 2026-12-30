@@ -1,7 +1,8 @@
 //! The import of an exported file for an operator: each memory of the file under its keys and revisions, for the workspace or
 //! the existing project that a Bind names. It is no operation of the contract. The module `memory_file` states the file's
-//! form. A line is one `kernel.commit` of one operation, sent as [`seed`](crate::seed) sends a statement, so what it stores
-//! stands as a seeded statement does.
+//! form. A line is stored by one `kernel.commit` of one operation, sent as [`seed`](crate::seed) sends a statement, so what it
+//! stores stands as a seeded statement does. A retired head takes a second commit behind that one, and the head is served
+//! between the two. A line that the target already shows takes none but a retirement that it still lacks.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -18,7 +19,7 @@ use crate::identity::{Identity, principal_term, tagged_digest};
 use crate::memory_file::{Revision, RevisionState, revisions};
 use crate::route::{Failure, Route, Wire, open_all_beside};
 use crate::seed::{Intent, LINEAGE, SOURCE_KIND, SeedError, commit, outcome_of, worded};
-use crate::{GatewayConfig, MEMORY_DOMAIN, word};
+use crate::{GatewayConfig, MEMORY_DOMAIN, show, word};
 
 const WORDS: Words = ("import", "workspace_import", ["add to", ""]);
 
@@ -125,6 +126,16 @@ fn is_too_long(line: &Revision) -> bool {
         || texts.iter().any(|text| text.len() > MAX_TEXT_FIELD_BYTES)
 }
 
+/// Whether `row`, which the target shows, is the revision of `line`: all but the class and the author, which the target can
+/// hold otherwise, the state, which can have changed since, and the person, who has a name of her own there.
+fn is_same_revision(row: &Revision, line: &Revision) -> bool {
+    (row.revision, &row.decision_id, &row.replaces)
+        == (line.revision, &line.decision_id, &line.replaces)
+        && (&row.lineage, &row.source_kind, &row.category)
+            == (&line.lineage, &line.source_kind, &line.category)
+        && (&row.summary, &row.rationale) == (&line.summary, &line.rationale)
+}
+
 /// The revisions that the open workspace of `route` shows to an export, by their object ids.
 async fn shown_by(route: &Route) -> Result<HashMap<String, Revision>, String> {
     let answer = route.request(&route.body("kernel.project.export")).await;
@@ -200,9 +211,7 @@ impl WorkspaceImport {
             let Some(row) = shown.get(&line.object_id) else {
                 continue;
             };
-            if (row.revision, &row.category) != (line.revision, &line.category)
-                || (&row.summary, &row.rationale) != (&line.summary, &line.rationale)
-            {
+            if !is_same_revision(row, line) {
                 return Err(refused(
                     "the workspace holds a memory of the file with another text",
                 ));
@@ -235,6 +244,11 @@ impl WorkspaceImport {
         (open_all_beside(&wire, config, &met, route, &entries, &mut opened).await)
             .map_err(|failed| refused_word(&not_opened(&failed)))?;
         let routes: HashMap<&str, Route> = new.into_iter().zip(opened).collect();
+        // The daemon resolves the root of each route by itself, and answers this read only where it is pinned to that root.
+        for route in routes.values() {
+            let answer = route.request(&route.body("kernel.project.show")).await;
+            show::held(answer).map_err(|reason| refused_word(&worded(&reason)))?;
+        }
         let send = async |line: &Revision, person: Option<&str>, source_kind, operation: Value| {
             let (act, id) = (
                 operation["op"].as_str().unwrap_or_default(),

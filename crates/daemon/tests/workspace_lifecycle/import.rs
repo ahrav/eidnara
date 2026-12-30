@@ -3,11 +3,13 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use daemon::kernel_route_fixtures::{read_request, route_identity, sha256_hex};
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
+use super::command::{Scripted, bound_as, printed};
 use super::delete::put;
 use super::export::*;
 use super::files::send_as;
@@ -16,7 +18,7 @@ use super::scene::*;
 use super::show::{put_for, stored};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
-    GatewayProcess, bind, ended, find, handle_of, read, show_command, workspace_command,
+    GatewayProcess, ended, find, handle_of, private_dir, read, show_command, workspace_command,
 };
 use super::workspaces::{OF_THE_STORE, missing};
 
@@ -24,7 +26,7 @@ const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
 /// Runs the command for the memory that `named` names.
-fn import_of(root: &Path, named: &[&str], from: &Path, people: &[&str]) -> Ended {
+pub fn import_of(root: &Path, named: &[&str], from: &Path, people: &[&str]) -> Ended {
     let from = from.to_str().unwrap();
     let mut args = [named, &["--operator", OPERATOR, "--from", from]].concat();
     args.extend(people.iter().flat_map(|pair| ["--principal", pair]));
@@ -32,7 +34,7 @@ fn import_of(root: &Path, named: &[&str], from: &Path, people: &[&str]) -> Ended
 }
 
 /// The two streams of an import that is done.
-fn done(records: u64, revisions: u64, carried: u64, left: u64) -> Ended {
+pub fn done(records: u64, revisions: u64, carried: u64, left: u64) -> Ended {
     let line = format!(
         "{{\"records\":{records},\"revisions\":{revisions},\"carried_for_one_person\":{carried},\"left_behind\":{left},\"state\":\"done\"}}\n"
     );
@@ -65,7 +67,7 @@ fn held_elsewhere(line: u64, stored: u64) -> Ended {
 }
 
 /// Archives the memory that `named` names, writes it to `to` and ends the archive. Returns the file's text.
-fn hand_out(root: &Path, named: &[&str], to: &Path) -> String {
+pub fn hand_out(root: &Path, named: &[&str], to: &Path) -> String {
     set(root, "archive", named);
     let (status, _, stderr) = export_of(root, named, to);
     assert_eq!(status, 0, "{stderr}");
@@ -86,7 +88,7 @@ fn file_of(lines: &[Value]) -> String {
 /// A live line of the workspace's own record `id`.
 fn line_of(id: &str) -> Value {
     json!({
-        "object_id": id, "decision_id": format!("dec-{id}"), "revision": 1, "lineage": "eidnara_memory",
+        "object_id": id, "decision_id": format!("{id}, its second id"), "revision": 0, "lineage": "eidnara_memory",
         "source_kind": "assistant", "category": "DECISION", "sensitivity": "normal", "summary": prose(id, 12),
         "rationale": "", "state": "live",
     })
@@ -95,10 +97,8 @@ fn line_of(id: &str) -> Value {
 /// The answers to a Read of each of `keys` by a binding of `person` to the subject, less the request's own id.
 fn read_as(root: &Path, person: &str, keys: &[(String, u64)]) -> Vec<Value> {
     let mut gateway = GatewayProcess::start(root, &[]);
-    let mut request = bind("b-1", SUBJECT);
-    request["bind"]["versions"] = json!([2]);
-    request["bind"]["principal"] = json!(person);
-    let handle = handle_of(&gateway.exchange(&request), "b-1");
+    let bound = gateway.exchange(&bound_as((SUBJECT, person)));
+    let handle = handle_of(&bound, "b-1");
     let numbered = keys.iter().enumerate();
     let answers = numbered.map(|(at, (key, revision))| {
         let mut answer = gateway.exchange(&read(&format!("r-{at}"), &handle, key, *revision));
@@ -123,7 +123,7 @@ struct Roots {
 
 impl Roots {
     async fn lay() -> Self {
-        let state = tempfile::tempdir().expect("a state root");
+        let state = private_dir();
         let [first, second] = ["a", "b"].map(|name| root_of(&state).join(name));
         for root in [&first, &second] {
             let mut owner_only = std::fs::DirBuilder::new();
@@ -182,6 +182,9 @@ async fn an_import_keeps_keys_and_revisions() {
     let keys = [keys_of("shared", 7), keys_of("hers", 4), keys_of("his", 4)].concat();
     let served = |root: &Path| ["alice", "bob"].map(|person| read_as(root, person, &keys));
     let told = served(&roots.first);
+    let moved = json!({"request_id": null, "outcome": "changed", "key": "shared0", "revision": 2});
+    let earlier = |root: &Path| read_as(root, "alice", &[("shared0".to_owned(), 1)]).remove(0);
+    assert_eq!(earlier(&roots.first), moved);
     for answers in &told {
         let content = answers
             .iter()
@@ -192,6 +195,7 @@ async fn an_import_keeps_keys_and_revisions() {
     let imported = import_of(&roots.second, &NAMED, &roots.file, &BOTH);
     assert_eq!(imported, done(15, 17, 8, 0));
     assert_eq!(served(&roots.second), told);
+    assert_eq!(earlier(&roots.second), moved);
     let again = hand_out(&roots.second, &NAMED, &roots.file.with_file_name("again"));
     assert_eq!(again, roots.text);
     roots.end();
@@ -206,10 +210,10 @@ async fn an_import_keeps_keys_and_revisions() {
 #[tokio::test]
 async fn an_own_record_is_carried_only_where_its_new_person_is_named() {
     let roots = Roots::lay().await;
-    let imported = import_of(&roots.second, &NAMED, &roots.file, &["alice=ada"]);
+    let imported = import_of(&roots.second, &NAMED, &roots.file, &["alice=ada=1"]);
     assert_eq!(imported, done(11, 13, 4, 4));
     let own = [keys_of("hers", 4), keys_of("his", 4)].concat();
-    let hers = read_as(&roots.second, "ada", &own);
+    let hers = read_as(&roots.second, "ada=1", &own);
     for (at, answer) in hers[..4].iter().enumerate() {
         let provenance = &answer["provenance"];
         assert_eq!(
@@ -218,7 +222,7 @@ async fn an_own_record_is_carried_only_where_its_new_person_is_named() {
         );
         assert_eq!(
             [&provenance["author"], &provenance["applies_to"]],
-            ["ada", "ada"]
+            ["ada=1", "ada=1"]
         );
     }
     let others = ["alice", "bob", "carol"].map(|person| read_as(&roots.second, person, &own));
@@ -236,6 +240,7 @@ async fn an_own_record_is_carried_only_where_its_new_person_is_named() {
     );
     roots.end();
 }
+
 /// What [`stored`] finds under `root`, less the store's own position: the daemon moves it behind a commit of its own time.
 fn standing_in(root: &Path) -> ([BTreeMap<String, Vec<String>>; 2], Vec<PathBuf>) {
     let (mut rows, names) = stored(root);
@@ -243,13 +248,14 @@ fn standing_in(root: &Path) -> ([BTreeMap<String, Vec<String>>; 2], Vec<PathBuf>
     (rows, names)
 }
 
-/// The rows of both stores under the target and the names under it are equal behind a second run, which says the same. They
-/// are behind a third as well, ahead of which the user of the target rejected an imported memory: no read shows that one,
-/// and its line is answered from its receipt. A run whose line nobody reads is done and says so. A Put of the seeding mode
-/// that the first data root took is refused under the second, which holds the memory's id, and stores nothing.
+/// The first run's line is read by nobody, so it says so, and it is done: the rows of both stores under the target and the
+/// names under it are equal behind a second run. They are behind a third as well, ahead of which the user of the target
+/// rejected an imported memory: no read shows that one, and its line is answered from its receipt. A Put of the seeding mode
+/// that the first data root took is refused under the second, which holds the memory's id, and stores nothing. One whose
+/// memory was left behind is stored there, and the first data root still answers it from its receipt.
 ///
-/// Rejects an import whose keys differ from run to run, one that brings back a memory that the user rejected since, and a
-/// target that answers a write from the first data root's receipt.
+/// Rejects an import that prints ahead of its writes, one whose keys differ from run to run, one that brings back a memory
+/// that the user rejected since, and a target that answers a write from the first data root's receipt.
 #[tokio::test]
 async fn an_import_sent_again_stores_nothing_twice() {
     let roots = Roots::lay().await;
@@ -261,22 +267,6 @@ async fn an_import_sent_again_stores_nothing_twice() {
     let file = roots.file.with_file_name("seeded");
     hand_out(first, &NAMED, &file);
     let told = done(16, 18, 8, 0);
-    assert_eq!(import_of(second, &NAMED, &file, &BOTH), told);
-    let behind = standing_in(second);
-    assert_eq!(import_of(second, &NAMED, &file, &BOTH), told);
-    assert_eq!(standing_in(second), behind);
-
-    let taken =
-        "eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written\n";
-    assert_eq!(seed(second, &write), (1, String::new(), taken.to_owned()));
-    assert_eq!(standing_in(second), behind);
-    assert_eq!(seed(first, &write), sent);
-
-    let project = unmapped_root(SUBJECT);
-    let reject = mark("shared2", "explicit_reject");
-    put(&roots.target, &project, "reject", vec![reject]).await;
-    let behind = standing_in(second);
-    assert_eq!(import_of(second, &NAMED, &file, &BOTH), told);
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
     let args = ["--operator", OPERATOR, "--from", file.to_str().unwrap()];
@@ -293,6 +283,35 @@ async fn an_import_sent_again_stores_nothing_twice() {
         String::from_utf8(unread.stderr).unwrap(),
     );
     assert_eq!(unread, (Some(1), said.to_owned()));
+    let behind = standing_in(second);
+    assert_eq!(import_of(second, &NAMED, &file, &BOTH), told);
+    assert_eq!(standing_in(second), behind);
+
+    let mut own = json!({"workspace": SUBJECT, "write": super::isolation::put("own", "her note")});
+    (own["author"], own["own"]) = (json!("alice"), json!(true));
+    let hers = seed(first, &own);
+    assert_eq!(hers.0, 0, "{}", hers.2);
+    let left = roots.file.with_file_name("left");
+    hand_out(first, &NAMED, &left);
+    assert_eq!(
+        import_of(second, &NAMED, &left, &["bob=bob"]),
+        done(12, 14, 4, 5)
+    );
+    assert_eq!(seed(second, &own), hers);
+    assert_eq!(seed(first, &own), hers);
+    let behind = standing_in(second);
+
+    let taken =
+        "eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written\n";
+    assert_eq!(seed(second, &write), (1, String::new(), taken.to_owned()));
+    assert_eq!(standing_in(second), behind);
+    assert_eq!(seed(first, &write), sent);
+
+    let project = unmapped_root(SUBJECT);
+    let reject = mark("shared2", "explicit_reject");
+    put(&roots.target, &project, "reject", vec![reject]).await;
+    let behind = standing_in(second);
+    assert_eq!(import_of(second, &NAMED, &file, &BOTH), told);
     assert_eq!(standing_in(second), behind);
     let rejected = read_as(second, "alice", &[("shared2".to_owned(), 1)]);
     assert!(missing(&rejected[0]), "{rejected:?}");
@@ -310,8 +329,8 @@ fn assert_refused(root: &Path, named: &[&str], file: &Path, people: &[&str], exp
 /// or with a corrected line that nothing replaces, one with an id on two lines, with an id, a lineage or a text that no
 /// commit takes, and one that is not there; a target that is archived, that holds a key with another text or for another
 /// person, or that holds more than a page or would with the file; a run behind the erase of an imported memory; the file's
-/// own data root, into another workspace and into the same one behind a delete, which brings nothing back; and a daemon
-/// that is gone. Each ends with status 1 and its own line, and no row changes.
+/// own data root, into another workspace and, behind a delete, into the same one and into that other one, which brings
+/// nothing back; and a daemon that is gone. Each ends with status 1 and its own line, and no row changes.
 ///
 /// Rejects a reader that takes a part of a file for the whole, one that finds a line's fault behind the first write, a
 /// second text or a second person under one key in silence, a page bound that is asked of the file or of the target alone,
@@ -337,6 +356,10 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     for (file, reason) in [
         (text[..text.len() / 2].to_owned(), not_whole),
         (half.collect(), not_whole),
+        (text.lines().next().unwrap().to_owned() + "\n", not_whole),
+        (changed(8, "own", Value::Null), other_form),
+        (changed(8, "author", Value::Null), other_form),
+        (changed(3, "replaces", Value::Null), other_form),
         (text.trim_end().to_owned(), not_whole),
         (text.replacen("\"lines\":17", "\"lines\":16", 1), not_whole),
         (file_of(&long), other_form),
@@ -394,7 +417,19 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     set(second, "restore", &NAMED);
 
     let done = done(15, 17, 8, 0);
-    assert_eq!(import_of(second, &NAMED, &roots.file, &BOTH), done);
+    // A whole file of `length` bytes, by spaces behind its last revision.
+    let whole = |length: usize| {
+        let body = roots.text.rsplitn(3, '\n').last().unwrap();
+        let body = format!("{body}{}\n", " ".repeat(length - roots.text.len()));
+        let digest = sha256_hex(body.as_bytes());
+        format!("{body}{{\"lines\":17,\"sha256\":\"{digest}\"}}\n")
+    };
+    let most = portable_gateway::MOST_BYTES;
+    assert_eq!(whole(most).len(), most);
+    let longer = roots.file_with("longer", whole(most + 1) + "a further line\n");
+    assert_refused(second, &NAMED, &longer, &BOTH, not_taken(not_whole));
+    let longest = roots.file_with("longest", whole(most));
+    assert_eq!(import_of(second, &NAMED, &longest, &BOTH), done);
     let ahead = |text: String| {
         let lines = [vec![line_of("fresh")], revisions(&text)].concat();
         roots.file_with("another", file_of(&lines))
@@ -405,6 +440,9 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         ("rationale", json!("another text")),
         ("category", json!("CONSTRAINT")),
         ("revision", json!(2)),
+        ("decision_id", json!("another id")),
+        ("lineage", json!("a-note")),
+        ("source_kind", json!("user")),
     ] {
         let another = ahead(changed(3, member, value));
         assert_refused(second, &NAMED, &another, &BOTH, text.clone());
@@ -417,7 +455,9 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     assert_refused(second, &NAMED, &roots.file, &BOTH, held_elsewhere(5, 16));
 
     set(first, "delete-memory", &NAMED);
-    assert_refused(first, &NAMED, &roots.file, &BOTH, held_elsewhere(1, 0));
+    for named in [&NAMED, &other] {
+        assert_refused(first, named, &roots.file, &BOTH, held_elsewhere(1, 0));
+    }
     let keys = [keys_of("shared", 7), keys_of("hers", 4)].concat();
     let gone = read_as(first, "alice", &keys);
     assert!(gone.iter().all(missing), "{gone:?}");
@@ -484,11 +524,48 @@ async fn a_run_that_stopped_goes_on_with_the_same_command() {
         word.is_some_and(|word| !word.contains([' ', ';'])),
         "{stderr}"
     );
+    let part = roots.file.with_file_name("part");
+    let part = revisions(&hand_out(&roots.second, &NAMED, &part));
+    let mut ahead = revisions(&roots.text)[..12].to_vec();
+    for corrected in &mut ahead[..2] {
+        corrected["state"] = json!("live");
+    }
+    assert_eq!(part, ahead);
     raw.execute_batch("DROP TRIGGER fails").unwrap();
     assert_eq!(import(), done(15, 17, 8, 0));
     let again = roots.file.with_file_name("again");
     assert_eq!(hand_out(&roots.second, &NAMED, &again), roots.text);
     roots.end();
+}
+
+/// A host that answers the read of the target as told, and the read that holds a route to its root with the same words, in
+/// which the two numbers of that read are missing: the import is refused and sends no commit over the person's route.
+///
+/// Rejects an import that takes the root of a person's route on trust, whose records the daemon would then store where that
+/// route is pinned.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_commit_goes_over_a_route_whose_root_is_not_confirmed() {
+    let state = private_dir();
+    let root = root_of(&state);
+    let page = json!({"state": {"kind": "available"}, "rows": [], "left_out": {}, "archive": {"state": "open"}});
+    let host = Scripted {
+        answer: Arc::new(Mutex::new(Ok(page))),
+        requests: Arc::default(),
+        routes: Arc::default(),
+    };
+    let own = host_runtime::wire_digest().to_owned();
+    let (stop, running) = host.serve(&root, Some(own)).await;
+    let file = root.join("memories");
+    let mut hers = line_of("hers");
+    hers["own"] = json!(ALICE);
+    std::fs::write(&file, file_of(&[hers])).unwrap();
+    let told = import_of(&root, &NAMED, &file, &["alice=ada"]);
+    assert_eq!(told, refused("import refused with unrecognized_answer"));
+    let requests = std::mem::take(&mut *host.requests.lock().unwrap());
+    let methods: Vec<&Value> = requests.iter().map(|request| &request["method"]).collect();
+    assert_eq!(methods, ["kernel.project.export", "kernel.project.show"]);
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
 }
 
 /// The term of `ada` as `sha256sum` gives it, in the way of [`ALICE`].
@@ -506,7 +583,7 @@ const ADA: &str = "principal:87edf5f6150809ab8038697aa85808565cdbe2d21424f6be8bb
 /// where the daemon refused that author's name.
 #[tokio::test]
 async fn a_line_is_stored_by_the_rules_of_the_target() {
-    let state = tempfile::tempdir().expect("a state root");
+    let state = private_dir();
     let root = root_of(&state);
     let daemon = start_for_seeding(&root).await;
     let file = root.join("memories");
@@ -518,9 +595,10 @@ async fn a_line_is_stored_by_the_rules_of_the_target() {
         }
         line
     };
-    let behind = |id: &str| json!({"replaces": id, "revision": 2, "category": "CONSTRAINT"});
+    let behind = |id: &str| json!({"replaces": id, "revision": 7, "category": "CONSTRAINT"});
     let first = json!({"state": "corrected", "sensitivity": "sensitive"});
     let tool = "eidnara_memory";
+    let masked = "deploys with GPG_PASSPHRASE=<REDACTED:password> set";
     let mut lines = vec![
         line("note", ALICE, "a-note", first.clone()),
         line("note2", ALICE, "a-note", behind("note")),
@@ -528,7 +606,12 @@ async fn a_line_is_stored_by_the_rules_of_the_target() {
         line("tool2", ALICE, tool, behind("tool")),
         line("ended", ALICE, "a-note", json!({"state": "retired"})),
         line("his", BOB, tool, json!({})),
-        line("last", BOB, tool, json!({"source_kind": "user"})),
+        line(
+            "last",
+            BOB,
+            tool,
+            json!({"source_kind": "user", "summary": masked}),
+        ),
     ];
     for (id, person) in [("hers", ALICE), ("theirs", BOB)] {
         let own = json!({"own": person, "state": "corrected"});
@@ -546,6 +629,7 @@ async fn a_line_is_stored_by_the_rules_of_the_target() {
         std::fs::remove_file(again).unwrap();
         shown
     };
+    assert_eq!(import(&[], &[]), done(0, 0, 0, 0));
     assert_eq!(
         import(&lines, &["alice=ada"]),
         without_author(2, done(6, 9, 1, 1))
@@ -593,6 +677,9 @@ async fn a_line_is_stored_by_the_rules_of_the_target() {
         let told = import(std::slice::from_ref(&named), people);
         assert_eq!(told, done(1, 1, 0, 0));
     }
+    let elsewhere = ["--workspace", "workspace-b"];
+    let stopped = import_of(&root, &elsewhere, &file, &["alice=ada"]);
+    assert_eq!(stopped, held_elsewhere(1, 0));
 
     let lines = [
         line("open", ALICE, tool, json!({"state": "corrected"})),
@@ -626,17 +713,15 @@ async fn a_project_is_handed_over_by_its_directory() {
     let notes = ["one", "two"].map(|id| insert(id, id));
     put(&roots.source, &project, "notes", notes.to_vec()).await;
     put_for(&roots.source, &project, "alice", &["three".to_owned()]).await;
-    let by = |directory: &Path| {
-        let directory = directory.to_str().unwrap().to_owned();
-        ["--workspace", "any id", "--directory"]
-            .map(str::to_owned)
-            .into_iter()
-            .chain([directory])
-            .collect::<Vec<_>>()
-    };
-    let (from, to, below) = (by(&project), by(&clone), by(&clone.join(".git")));
-    let [from, to, below] =
-        [&from, &to, &below].map(|named| named.iter().map(String::as_str).collect::<Vec<_>>());
+    let below = clone.join(".git");
+    let [from, to, below] = [&project, &clone, &below].map(|directory| {
+        [
+            "--workspace",
+            "any id",
+            "--directory",
+            directory.to_str().unwrap(),
+        ]
+    });
     let file = roots.file.with_file_name("handed");
     hand_out(&roots.first, &from, &file);
     let inside = format!(
@@ -686,7 +771,7 @@ async fn pass(daemon: &FixtureProcess, project: &Path, person: &str) -> String {
 /// search finds.
 #[tokio::test]
 async fn an_imported_record_reads_as_a_seeded_statement_does() {
-    let states = [(); 2].map(|()| tempfile::tempdir().expect("a state root"));
+    let states = [(); 2].map(|()| private_dir());
     let [first, second] = states.each_ref().map(root_of);
     let [source, target] =
         [&first, &second].map(|root| FixtureProcess::start_folding_at(root.clone()));
@@ -710,21 +795,19 @@ async fn an_imported_record_reads_as_a_seeded_statement_does() {
 
     let read = read_request(&project, "operator", "explicit_search", None);
     send_as(&target, &project, None, read).await;
+    let imported = import_of(&second, &NAMED, &file, &["alice=alice"]);
+    assert_eq!(imported, done(1, 1, 1, 0));
     std::fs::write(second.join("eidnara/portable-seeding.marker"), b"").unwrap();
     let write = super::isolation::put("seeded", "a seeded statement");
     let write = json!({"workspace": SUBJECT, "write": write});
-    let seeded = printed_pair(&super::command::printed(&seed(&second, &write).1));
-    let imported = import_of(&second, &NAMED, &file, &["alice=alice"]);
-    assert_eq!(imported, done(1, 1, 1, 0));
+    let seeded = printed_pair(&printed(&seed(&second, &write).1));
     assert_eq!(label(&second, &key), "inferred");
     assert_eq!(label(&second, &seeded), "inferred");
     let block = pass(&target, &project, "alice").await;
     assert!(!block.contains("4321zq"), "{block}");
     let mut gateway = GatewayProcess::start(&second, &[]);
-    let mut request = bind("b-1", SUBJECT);
-    request["bind"]["versions"] = json!([2]);
-    request["bind"]["principal"] = json!("alice");
-    let handle = handle_of(&gateway.exchange(&request), "b-1");
+    let bound = gateway.exchange(&bound_as((SUBJECT, "alice")));
+    let handle = handle_of(&bound, "b-1");
     let found = gateway.exchange(&find("f-1", &handle, "staging deploy"));
     assert_eq!(found["results"][0]["key"], key.0, "{found}");
     assert_eq!(gateway.finish().0, 0);

@@ -1621,16 +1621,20 @@ this file.
 
 Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
 <file>`. For a project that a harness works in, give the import `--directory` with the project's root there, which then
-names the project in the id's place. Each memory keeps its key and its revisions. A memory kept for one person follows
-only where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and
-counted, since the same name under two data roots can be two people. A memory of the workspace that such a person wrote
-is carried without its author. The old name ends at the first `=`. A memory stands in the new place as a seeded
-statement does: a read labels it as inferred, also where it was approved before. A search finds it. It stands in no
-session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
-The same command sent again stores nothing twice. The file is no way back under the data root that it came from: a
-delete or an erase there keeps the memories' ids, so an import of them stops and brings nothing back. Where a run stops,
-its line names the revision of the file at which it stopped, counted from 1 without the file's first line, and how many
-of the file's revisions are known to stand in the target.
+names the project in the id's place. Each memory keeps its key and its revisions. A seeded memory's key holds the name
+that its writer gave it, so where you give another id than the file's own, a later seeded write under the old id and one
+of those names is refused in this data root, and an import stops at a memory whose key is taken there. A memory kept for
+one person follows only where you name the new person for the old one with `--principal <old>=<new>`; the others are
+left behind and counted, since the same name under two data roots can be two people. A memory of the workspace that such
+a person wrote is carried without its author. The old name ends at the first `=`. A memory stands in the new place as a
+seeded statement does: a read labels it as inferred, also where it was approved before. A search finds it. It stands in
+no session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it
+there. The same command sent again stores nothing twice. Read the workspace first with `eidnara-host workspace show`: a
+file that was stored in the wrong workspace cannot be stored in the right one under the same data root, also not behind
+a delete. The file is no way back under the data root that it came from: a delete or an erase there keeps the memories'
+ids, so an import of them stops and brings nothing back. Where a run stops, its line names the revision of the file at
+which it stopped, counted from 1 without the file's first line, and how many of the file's revisions are known to stand
+in the target.
 
 ## Configuration
 

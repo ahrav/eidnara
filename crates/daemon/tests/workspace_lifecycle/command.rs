@@ -93,7 +93,7 @@ async fn state_own(
 }
 
 /// A Bind of version 2 for `reader`.
-fn bound_as((workspace, principal): Reader<'_>) -> Value {
+pub fn bound_as((workspace, principal): Reader<'_>) -> Value {
     let mut request = bind("b-1", workspace);
     request["bind"]["versions"] = json!([2]);
     request["bind"]["principal"] = json!(principal);
