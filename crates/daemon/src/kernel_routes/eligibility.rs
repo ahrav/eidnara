@@ -13,7 +13,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::project::{ProjectBinding, READER_ID_BYTES_MAX};
-use super::{KernelOpenCoordinator, KernelOutcome, blocking, kernel_response, state_only};
+use super::{
+    KernelOpenCoordinator, KernelOutcome, blocking, kernel_response, references, state_only,
+};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
 
@@ -372,7 +374,17 @@ impl HandlerCore {
         let verdicts: Vec<Value> = response
             .verdicts
             .iter()
-            .map(|(object_id, verdict)| json!({"object_id": object_id, "verdict": verdict}))
+            .map(|(object_id, verdict)| {
+                // The id of a host's reference can be made of a guess of its key, so every route is told `ok` or
+                // `retracted` alone, and one that is not its principal's what an id never written is told.
+                let is_told = *verdict == Verdict::Ok || !references::is_reserved_id(object_id);
+                let verdict = if is_told {
+                    verdict
+                } else {
+                    &Verdict::Retracted
+                };
+                json!({"object_id": object_id, "verdict": verdict})
+            })
             .collect();
         kernel_response(
             &KernelOutcome::Available,

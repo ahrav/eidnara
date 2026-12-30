@@ -422,7 +422,7 @@ pub(super) fn erase_project(
     let Some((found, log_is_truncated)) = abandoned else {
         return answer(Some("records"));
     };
-    let (_, (decisions, newest)) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let (_, (mut decisions, newest)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let decisions = preview.remediated_decisions(project.scope())?;
         let newest = preview.newest_commit_under(PRODUCER, &batch_key(project, ""))?;
         Ok((decisions, newest))
@@ -439,6 +439,8 @@ pub(super) fn erase_project(
             .filter_map(|row| row.invalidated_commit_seq);
         retired.chain(newest).fold(commit_seq, i64::max)
     };
+    // Nothing was published of a host's reference, and each hand-in left a row, which can be more than a call has time for.
+    decisions.retain(|row| row.source_kind != super::references::SOURCE_KIND);
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
     answer(left_outside(
         store,

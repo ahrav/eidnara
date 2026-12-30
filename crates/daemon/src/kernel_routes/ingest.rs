@@ -680,13 +680,14 @@ impl HandlerCore {
         let artifact = parsed.request;
         // The daemon alone writes the ids of its own writers and of the
         // scope and domain rows, and its writers' source kinds, and the
-        // named-file recorder and the block-order judging their domains; an
-        // artifact under one would occupy such an id or pass as the row of
-        // a writer.
+        // named-file recorder, the block-order judging and the operations on
+        // a host's reference their domains; an artifact under one would
+        // occupy such an id or pass as the row of a writer.
         if super::is_writer_reserved_id(&artifact.object_id)
             || super::is_daemon_record_domain(&artifact.domain_id)
             || artifact.source_kind == crate::named_files::SOURCE_KIND
             || artifact.source_kind == crate::block_order::SOURCE_KIND
+            || artifact.source_kind == super::references::SOURCE_KIND
             || artifact.source_kind == crate::attestation_verifier::classify::VERIFIER_SOURCE_KIND
         {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));

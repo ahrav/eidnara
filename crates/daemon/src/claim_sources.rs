@@ -149,8 +149,9 @@ pub fn claim_units(
     // and a statement is ranked once.
     // A named-file record holds a path and a use, which the block's
     // `NAMED_FILES` element delivers, and a block-order record holds a
-    // memory's id and a word that orders the block's lasting rows, so
-    // search ranks none of them.
+    // memory's id and a word that orders the block's lasting rows, and a
+    // host's reference holds what its host hands in to find a record of its
+    // own, so search ranks none of them.
     if subject.domain_id == crate::memory_capture::STATEMENT_DOMAIN_ID
         || crate::kernel_routes::is_daemon_record_domain(&subject.domain_id)
     {
