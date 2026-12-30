@@ -15,6 +15,7 @@
     {"reach": {"gateway": "g", "sources": [{"source": "host_references", "workspace": "b"}], "expect": "denied"}},
     {"reach": {"gateway": "g", "sources": [{"source": "x_host", "workspace": "c"}, {"source": "host_x", "workspace": "b"}], "expect": "denied"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["x_host", "host_x"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "x_host", "outcome": "denied"}, {"source": "host_x", "outcome": "denied"}]}}},
+    {"read": {"gateway": "g", "source": "x_host", "key": {"latest": "in-c"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
     {"reach": {"gateway": "g", "sources": [{"source": "host_x", "workspace": "a"}], "expect": "denied"}},
     {"reach": {"gateway": "g", "sources": [{"source": "x_host", "workspace": "c"}, {"source": "hosts", "workspace": "d"}], "expect": "reached"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["x_host", "hosts", "host_x"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["in-c", "in-d"], "excludes": ["in-b"], "sources": [{"source": "x_host", "outcome": "complete", "freshness": "current"}, {"source": "hosts", "outcome": "complete", "freshness": "current"}, {"source": "host_x", "outcome": "denied"}]}}},

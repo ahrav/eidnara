@@ -1,5 +1,5 @@
 {
-  "name": "host_references takes no put and no correct, no other source takes a refer, none of them leaves a record, and an end closes the source to every form",
+  "name": "host_references takes no put and no correct, no other source takes a refer, none of them leaves a record, and an end closes the source on its gateway to every form and retires no pointer",
   "steps": [
     {"workspace": {"name": "a"}},
     {"workspace": {"name": "b"}},
@@ -16,6 +16,8 @@
     {"find": {"gateway": "g", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
     {"end": {"gateway": "g", "source": "host_references", "expect": "ended"}},
     {"write": {"gateway": "g", "source": "host_references", "write_id": "a-seventh-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 2, "fields": ["delta"]}}, "expect": "denied"}},
-    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "host_references", "outcome": "denied"}]}}}
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "host_references", "outcome": "denied"}]}}},
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "p", "host_session": "u", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}}
   ]
 }

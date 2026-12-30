@@ -1458,6 +1458,80 @@ mod tests {
     const TAKEN: CaptureBody = CaptureBody::Answered(CaptureOutcome::Taken);
     const EXPIRED: CaptureBody = CaptureBody::Answered(CaptureOutcome::Expired);
 
+    /// A hand-in of `k` at the order.
+    fn refer(order: u64) -> WriteForm {
+        WriteForm::Refer(ReferForm {
+            key: "k".into(),
+            revision: 7,
+            order,
+            fields: vec!["kite".into()],
+        })
+    }
+
+    /// Behind a `retire` the store holds the order under the key and nothing of the revision or the fields.
+    #[test]
+    fn a_retired_reference_holds_its_order_and_no_candidate() {
+        let mut store = Store::opened(1);
+        let (key, revision) = ("k".to_owned(), 7);
+        let retire = WriteForm::Retire(RetireForm { key, revision });
+        for form in [refer(4), retire] {
+            let owner = Owner::Workspace("w".into());
+            let outcome = store.refer(owner, "p".into(), &form);
+            assert!(matches!(outcome, WriteOutcome::Written { .. }), "{form:?}");
+        }
+        let held: Vec<Reference> = store.references.into_values().collect();
+        let (order, standing) = (4, None);
+        assert_eq!(held, [Reference { order, standing }]);
+    }
+
+    /// A build may list `write` of `host_references` alone: a `refer` is `written`, and a `put` of `memory` is denied. Rejects
+    /// a provider that asks for `write` of `memory` ahead of both.
+    #[test]
+    fn a_provider_that_lists_no_write_of_memory_takes_a_refer() {
+        let mut provider = ScriptedProvider::both_versions().with_write();
+        (provider.capabilities[0].operations).retain(|listed| *listed != Operation::Write);
+        let handle = bound(&mut provider, "g", ["w", "p", "s"], "write");
+        let binding = provider
+            .store
+            .gateways
+            .get_mut("g")
+            .unwrap()
+            .as_mut()
+            .unwrap();
+        (binding.request.sources).push(HOST_REFERENCES_SOURCE.into());
+        let content = MemoryContent {
+            category: "DECISION".into(),
+            summary: "kite".into(),
+            rationale: String::new(),
+        };
+        let put = WriteForm::Put(PutForm { content });
+        let (key, revision) = ("k".to_owned(), 7);
+        for (source, form, outcome) in [
+            (
+                HOST_REFERENCES_SOURCE,
+                refer(1),
+                WriteOutcome::Written { key, revision },
+            ),
+            (MEMORY_SOURCE, put, WriteOutcome::Denied),
+        ] {
+            let request = WriteRequest {
+                request_id: "w".into(),
+                handle: handle.clone(),
+                source: source.into(),
+                write_id: "a-lamp".into(),
+                deadline_ms: 1000,
+                form,
+            };
+            let extra = Map::new();
+            let answer = provider.write("g", &Sent { request, extra });
+            assert_eq!(
+                answer.unwrap().body,
+                WriteBody::Answered(outcome),
+                "{source}"
+            );
+        }
+    }
+
     /// A part that is worked makes no second piece, and each part that differs from it makes one further piece, which
     /// holds that part alone. Rejects a queue that tells a part by less than its id, its author, its text and its three
     /// names, that leases a part again, or that forgets that one was worked with its gateway or at a restart.

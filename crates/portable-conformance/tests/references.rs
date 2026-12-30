@@ -25,6 +25,8 @@ enum Fault {
     AnswersAHostName(Option<Refusal>),
     /// A Find reports a source that such a `reach` named as searched, though the `reach` answered `denied`.
     SearchesAHostName,
+    /// A Read of an alias that a denied `reach` named beside a `host_` name answers `missing`.
+    TellsAnUnmappedAlias,
     /// A `reach` is denied where a name holds `host`, or begins so.
     DeniesHostAnywhere,
     DeniesHostWithNoUnderscore,
@@ -50,8 +52,13 @@ enum Fault {
     OrdersAcrossWorkspaces,
     /// A `refer` that is `changed` at the pair that stands takes effect all the same.
     TakesALateRefer,
-    /// The order of a key ends with its `retire`.
+    /// The order of a key ends with its `retire`, or at a restart behind one.
     ForgetsTheOrder,
+    ForgetsAtARestart,
+    /// A `changed` answer names another key than the one sent.
+    NamesAnotherKey,
+    /// An `end` of the source on a gateway retires what the gateway handed in.
+    RetiresAtAnEnd,
     /// A `retire` that is `written` changes nothing, takes each key of its principal, or tells a retired key from others.
     KeepsARetired,
     RetiresEveryKey,
@@ -62,6 +69,8 @@ enum Fault {
     /// A `refer` past the bound of its fields' bytes, or of their count, is taken.
     TakesACandidatesBytes,
     TakesASeventeenthField,
+    /// A term is sought across the fields as one text.
+    JoinsTheFields,
     /// A `refer` of `memory` or of an alias leaves a memory in the workspace, though it is denied.
     MakesAMemory,
     /// A `put` or a `correct` of the source leaves a reference, though it is denied.
@@ -86,9 +95,11 @@ enum Fault {
     SendsAProvenance,
     TrimsAKey,
     EndsARevisionEarly,
-    /// The scan bound holds for no reference, or counts those of every principal, or retired ones.
+    /// The scan bound holds for no reference, or counts those of every principal, of the principal in every workspace, or
+    /// retired ones.
     BoundsNoReference,
     CountsEveryPrincipal,
+    CountsEveryWorkspace,
     CountsRetired,
 }
 
@@ -101,6 +112,7 @@ struct Faulty {
     writes: Vec<(String, WriteRequest, WriteBody)>,
     reached: BTreeSet<String>,
     scan_bound: usize,
+    is_restarted: bool,
 }
 
 impl Faulty {
@@ -112,6 +124,7 @@ impl Faulty {
             writes: Vec::new(),
             reached: BTreeSet::new(),
             scan_bound: usize::MAX,
+            is_restarted: false,
         }
     }
 
@@ -166,6 +179,7 @@ impl Provider for Faulty {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.is_restarted |= *state == StoreState::Restarted;
         if self.fault == Fault::PassesOverTheLoss {
             return Ok(());
         }
@@ -239,6 +253,15 @@ impl Provider for Faulty {
     }
 
     fn end(&mut self, gateway: &str, sent: &Sent<EndRequest>) -> Result<EndAnswer, ProviderError> {
+        if self.fault == Fault::RetiresAtAnEnd {
+            for (on, write, _) in self.writes.clone() {
+                if let WriteForm::Refer(refer) = &write.form
+                    && on == gateway
+                {
+                    self.sends(gateway, &write, retire(&refer.key, refer.revision))?;
+                }
+            }
+        }
         self.inner.end(gateway, sent)
     }
 
@@ -274,6 +297,9 @@ impl Provider for Faulty {
                 Fault::OrdersByArrival => form.order = self.writes.len() as u64,
                 Fault::TakesACandidatesBytes if form.fields.len() <= 16 => form.fields.clear(),
                 Fault::TakesASeventeenthField => form.fields.truncate(16),
+                Fault::JoinsTheFields if form.fields.len() == 2 => {
+                    form.fields = vec![form.fields.concat()]
+                }
                 _ => {}
             }
         }
@@ -305,6 +331,10 @@ impl Provider for Faulty {
             Fault::ComparesTheWriteId if is_refer && is_again && is_written && !is_reused => {
                 answer.body = stands;
             }
+            Fault::NamesAnotherKey if is_changed => {
+                let key = "doc-9".to_owned();
+                answer.body = WriteBody::Answered(WriteOutcome::Changed { key, revision });
+            }
             Fault::PassesOverTheRevision if is_changed && has_its_order => answer.body = written,
             Fault::OrdersAcrossWorkspaces if is_refer && is_written => {
                 let own = &self.binds[gateway].0;
@@ -329,7 +359,11 @@ impl Provider for Faulty {
                     refer(&key, revision, 1000, &["delta", "lantern"]),
                 )?;
             }
-            Fault::ForgetsTheOrder if is_refer && answer.body == missing => {
+            Fault::ForgetsTheOrder | Fault::ForgetsAtARestart
+                if is_refer
+                    && answer.body == missing
+                    && (self.is_restarted || self.fault == Fault::ForgetsTheOrder) =>
+            {
                 answer.body =
                     self.sends(gateway, request, refer(&key, revision, 1000, &["delta"]))?;
             }
@@ -421,6 +455,14 @@ impl Provider for Faulty {
             let searched = |freshness| Coverage::Complete { freshness };
             let is_past = match self.fault {
                 Fault::CountsEveryPrincipal => handed_in.clone().count() > self.scan_bound,
+                Fault::CountsEveryWorkspace => {
+                    let own = |on: &str| self.binds[on].0.principal == own.principal;
+                    let retires = self.writes.iter().filter(|(on, write, _)| {
+                        own(on) && matches!(write.form, WriteForm::Retire(_))
+                    });
+                    let referred = handed_in.clone().filter(|(on, ..)| own(on));
+                    referred.count() - retires.count() > self.scan_bound
+                }
                 Fault::CountsRetired => {
                     handed_in.clone().filter(|(on, ..)| on == gateway).count() > self.scan_bound
                 }
@@ -465,6 +507,12 @@ impl Provider for Faulty {
         {
             answer.body = ReadBody::Answered(ReadOutcome::Missing);
         }
+        let source = &sent.request.source;
+        let is_beside = self.reached.contains(source) && !source.starts_with("host_");
+        let denied = ReadBody::Answered(ReadOutcome::Denied);
+        if self.fault == Fault::TellsAnUnmappedAlias && is_beside && answer.body == denied {
+            answer.body = ReadBody::Answered(ReadOutcome::Missing);
+        }
         Ok(answer)
     }
 
@@ -474,7 +522,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 54] = {
+const ROWS: [(Fault, &str, usize); 60] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -491,10 +539,11 @@ const ROWS: [(Fault, &str, usize); 54] = {
         (Fault::AnswersAHostName(None), name, 8),
         (Fault::AnswersAHostName(Some(malformed)), name, 8),
         (Fault::SearchesAHostName, name, 9),
-        (Fault::ResolvesAheadOfTheName, name, 14),
-        (Fault::ResolvesTheDirectoryFirst, name, 19),
-        (Fault::DeniesHostAnywhere, name, 15),
-        (Fault::DeniesHostWithNoUnderscore, name, 15),
+        (Fault::TellsAnUnmappedAlias, name, 14),
+        (Fault::ResolvesAheadOfTheName, name, 15),
+        (Fault::ResolvesTheDirectoryFirst, name, 20),
+        (Fault::DeniesHostAnywhere, name, 16),
+        (Fault::DeniesHostWithNoUnderscore, name, 16),
         (
             Fault::Lists(SOURCE, &[Find, Write], false, None),
             capability,
@@ -516,10 +565,12 @@ const ROWS: [(Fault, &str, usize); 54] = {
         (Fault::RetiresEveryKey, again, 6),
         (Fault::TellsByWriteId, again, 10),
         (Fault::FindsForItsGatewayAlone, again, 12),
+        (Fault::ForgetsAtARestart, again, 19),
         (Fault::OrdersByRevision, order, 3),
         (Fault::OrdersByArrival, order, 3),
         (Fault::TakesALateRefer, order, 6),
         (Fault::PassesOverTheRevision, order, 3),
+        (Fault::NamesAnotherKey, order, 3),
         (Fault::ComparesTheWriteId, order, 7),
         (Fault::TellsByWriteId, order, 9),
         (Fault::RetiresAtAnyRevision, order, 12),
@@ -529,9 +580,11 @@ const ROWS: [(Fault, &str, usize); 54] = {
         (Fault::SendsALabel, order, 8),
         (Fault::TakesACandidatesBytes, bound, 3),
         (Fault::TakesASeventeenthField, bound, 4),
+        (Fault::JoinsTheFields, bound, 8),
         (Fault::MakesAMemory, forms, 11),
         (Fault::HandsInAPut, forms, 11),
         (Fault::HandsInACorrect, forms, 11),
+        (Fault::RetiresAtAnEnd, forms, 17),
         (Fault::SaysCurrent, stale, 3),
         (Fault::SaysStaleWithNoTerm, stale, 6),
         (Fault::PassesOverTheLoss, stale, 9),
@@ -549,6 +602,7 @@ const ROWS: [(Fault, &str, usize); 54] = {
         (Fault::BoundsNoReference, scan, 8),
         (Fault::CountsEveryPrincipal, scan, 6),
         (Fault::CountsRetired, scan, 10),
+        (Fault::CountsEveryWorkspace, scan, 14),
         (Fault::SaysCurrent, scan, 6),
     ]
 };
@@ -642,20 +696,46 @@ fn a_result_of_another_pair_fails_a_case_that_states_none() {
 }
 
 /// The scripted provider ranks references by their fields, as it ranks candidates: under a limit of 1 the later key stands,
-/// which holds more of the query's terms. Rejects a cut by the keys' order.
+/// which holds more of the query's terms, and the `retire` of that one brings the other. Rejects a cut by the keys' order
+/// and one ahead of the `retire`.
 #[test]
 fn the_scripted_provider_ranks_references_by_their_fields() {
     let mut case = serde_json::to_value(case_of("reference-handed-in-again")).expect("it encodes");
     let steps = case["steps"].as_array_mut().expect("steps");
+    let mut retire = steps[5].clone();
     steps.truncate(5);
     steps[3]["write"]["form"]["refer"]["fields"] = json!(["delta", "lantern"]);
     let find = &mut steps[4]["find"];
     find["query"] = json!("delta lantern");
     find["limit"] = json!(1);
     find["expect"]["references"] = json!([{"key": "doc-2", "revision": 7}]);
+    let mut again = steps[4].clone();
+    again["find"]["expect"]["references"] = json!([{"key": "doc-1", "revision": 7}]);
+    retire["write"]["form"]["retire"]["key"]["host"]["key"] = json!("doc-2");
+    steps.extend([retire, again]);
     let case: Case = serde_json::from_value(case).expect("it decodes");
     let mut provider = ScriptedProvider::both_versions().with_write();
     assert_eq!(one_result(&mut provider, &case), CaseResult::Pass);
+}
+
+/// Bind's answer lists the source under version 2 alone, whichever the host asks for. Rejects a provider that lists it under
+/// version 1 and denies each request of it there.
+#[test]
+fn bind_lists_host_references_under_version_2_alone() {
+    let mut provider = ScriptedProvider::both_versions().with_write();
+    provider.open(None).expect("a store opens");
+    for (version, lists) in [(1, 0), (2, 1)] {
+        let request = json!({"request_id": "b", "versions": [version], "workspace": "w", "principal": "p",
+            "host_session": "s", "sources": [SOURCE], "operations": ["find", "write"]});
+        let request = serde_json::from_value(request).expect("a Bind");
+        let extra = Map::new();
+        let answer = provider.bind(&format!("g-{version}"), &Sent { request, extra });
+        let BindBody::Bound { capabilities, .. } = answer.expect("it completes").body else {
+            panic!("version {version} is bound");
+        };
+        let listed = capabilities.iter().filter(|of| of.source == SOURCE).count();
+        assert_eq!(listed, lists, "version {version}");
+    }
 }
 
 /// Each row changes one member of a case that loads, and the loader refuses it. A capability under a name that begins

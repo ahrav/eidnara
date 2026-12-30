@@ -1,5 +1,5 @@
 {
-  "name": "a Find past the scan bound over the pointers of its principal reports partial with scan_bound and stale, and neither another principal's pointers nor retired ones count",
+  "name": "a Find past the scan bound over the pointers of its principal reports partial with scan_bound and stale, and none of another principal, of another workspace or retired counts",
   "scan_bound": 2,
   "steps": [
     {"workspace": {"name": "a"}},
@@ -12,6 +12,10 @@
     {"write": {"gateway": "g", "source": "host_references", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "sources": [{"source": "host_references", "outcome": "partial", "gap": "scan_bound", "freshness": "stale"}]}}},
     {"write": {"gateway": "g", "source": "host_references", "write_id": "a-fourth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-2", "revision": 7}}}}, "expect": "written_reference"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}, {"key": "doc-3", "revision": 7}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}},
+    {"workspace": {"name": "b"}},
+    {"bind": {"gateway": "i", "workspace": "b", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-5", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}, {"key": "doc-3", "revision": 7}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}}
   ]
 }
