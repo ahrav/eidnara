@@ -321,19 +321,15 @@ export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefin
     }
 }
 
-function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress | undefined {
-    const { rationale } = decision.payload;
+/** Reads `record`, the row's `captureRecordOf`: the state of the work that it classes `current_work`. A rationale that does not name capture as its source is no such record. */
+function workInProgressOf(
+    row: ReadRow,
+    record: Record<string, unknown> | undefined,
+): WorkInProgress | undefined {
     // A rejected approach is shown as a warning, which has no state of work.
-    if (decision.decision_kind === ANTI_MEMORY_CATEGORY) return undefined;
-    if (!holdsCaptureRecord(row) || !rationale.includes("current_work")) return undefined;
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(rationale);
-    } catch {
-        return undefined;
-    }
-    if (!isRecord(parsed) || parsed.lifetime !== "current_work") return undefined;
-    const end = parsed.ended_by;
+    if (row.decision?.decision_kind === ANTI_MEMORY_CATEGORY) return undefined;
+    if (record?.lifetime !== "current_work") return undefined;
+    const end = record.ended_by;
     // The whole record, as the daemon writes it: the ending fact's id and the session whose message ended the work, on a labeled fact.
     if (
         row.labeled &&
@@ -501,7 +497,7 @@ export function memoryResultFromRow(
         };
     }
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
-    const work = decision ? workInProgressOf(row, decision) : undefined;
+    const work = workInProgressOf(row, captureRecordOf(row));
     const changedBy = decision ? changeOf(row, decision) : undefined;
     const evidence =
         decision?.decision_kind === FINDING_CATEGORY ? decision.payload.rationale : undefined;
@@ -579,11 +575,11 @@ export function searchKernelMemoryRows(
 
 /**
  * Where a row stands among rows of one score: a row that the daemon serves unlabeled first, such as the user's approved
- * statement, then a labeled row, then work in progress that ended. It reads the row alone.
+ * statement, then a labeled row, then work in progress that ended. It reads the row and its `captureRecordOf` alone.
  */
-function standingOf(row: ReadRow): number {
+function standingOf(row: ReadRow, record: Record<string, unknown> | undefined): number {
     if (!row.labeled) return 0;
-    return row.decision && workInProgressOf(row, row.decision)?.state === "ended" ? 2 : 1;
+    return workInProgressOf(row, record)?.state === "ended" ? 2 : 1;
 }
 
 /**
@@ -600,15 +596,16 @@ function rankLexicalRows(
     return rows
         .map((row) => {
             const record = captureRecordOf(row);
+            const standing = standingOf(row, record);
             if (record && (record.session === whole || record.message === whole)) {
-                return { row, score: 1, matchType: "exact" as const };
+                return { row, score: 1, standing, matchType: "exact" as const };
             }
             const text = rowText(row, record).toLowerCase();
             const matched = terms.filter((term) => text.includes(term)).length;
-            return { row, score: matched / terms.length, matchType: "lexical" as const };
+            const score = matched / terms.length;
+            return { row, score, standing, matchType: "lexical" as const };
         })
         .filter((entry) => entry.score > 0)
-        .map((entry) => ({ ...entry, standing: standingOf(entry.row) }))
         .sort(
             (left, right) =>
                 Number(stale.has(left.row.object.object_id)) -

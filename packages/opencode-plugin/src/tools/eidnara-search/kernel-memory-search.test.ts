@@ -2482,6 +2482,8 @@ describe("the scan's order among rows of one score", () => {
             ["no memory", { lifetime, ended_by: { session: "ses_other" } }, 2],
             ["a memory of another type", { lifetime, ended_by: { ...ended_by, memory: 9 } }, 2],
             ["a row that capture did not write", { lifetime, ended_by }, 2, true, 2, "agent"],
+            ["a reason that names no source", { source: undefined, lifetime, ended_by }, 2],
+            ["a reason of another source", { source: "agent", lifetime, ended_by }, 2],
             ["unlabeled", { lifetime, ended_by }, 2, false],
             ["unlabeled and older", { lifetime, ended_by }, 2, false, 0],
         ] as [string, Record<string, unknown>, number, boolean?, number?, string?][]) {
@@ -2516,6 +2518,28 @@ describe("the scan's order among rows of one score", () => {
                 ended: first === 1 ? [id(2)] : [],
             });
         }
+    });
+
+    test("the class counts by its value, also where the record spells it with a JSON escape", () => {
+        const ended = captured(
+            2,
+            "User stated: Move the valve to slot four.",
+            { lifetime: "current_work", ended_by: { memory: id(9), session: "ses_other" } },
+            true,
+        );
+        if (ended.decision)
+            ended.decision.payload.rationale = ended.decision.payload.rationale.replace(
+                "current_work",
+                "current\\u005fwork",
+            );
+        const live = captured(1, "User stated: Move the valve to slot nine.", {}, true);
+        expect(ranked([live, ended], "valve slot")).toEqual([
+            [1, 1],
+            [2, 1],
+        ]);
+        expect(memoryResultFromRow(ended, 1, "lexical")).toMatchObject({
+            work: { state: "ended", endedBy: id(9) },
+        });
     });
 
     test("a labeled warning keeps the place of a labeled row, also where its record says that work ended", () => {
