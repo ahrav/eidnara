@@ -2031,9 +2031,9 @@ repository.
   note whose message is gone and stood behind the last one that the undo left gets the word in the place of that
   message. The order is that in which the passes stored the messages, so a message that a fold or an edit took earlier
   gives it to none. Where a pass over the whole array of the session's own conversation shows no undo and no fold stands
-  ahead of it, a note whose message is gone forgets it, and no undo behind that gives it the word. It is not said where
-  the user goes back to the middle of the turn and the prompt stands, nor of a note that the undone turn only rewrote. A
-  note that is rewritten behind the undo loses the word.
+  ahead of it, in a session that Eidnara folds, a note whose message is gone forgets it, and no undo behind that gives it
+  the word. It is not said where the user goes back to the middle of the turn and the prompt stands, nor of a note that
+  the undone turn only rewrote. A note that is rewritten behind the undo loses the word.
 - Why a statement stays: a rule that the user said in two sessions is stored once, and nothing says where else it was
   said. Taken back with the first message it would be gone without a word, while one that stays is seen in the list and
   can be marked. OpenCode 1.19.6 reports a removed message in two cases: where the user sends a prompt behind an undo,
