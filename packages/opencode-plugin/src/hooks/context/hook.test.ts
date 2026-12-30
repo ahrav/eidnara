@@ -11116,6 +11116,74 @@ describe("eidnara hook", () => {
         }
     }, 30_000);
 
+    it("asks again at a later request or tool call of one turn, once in each few seconds and briefly", async () => {
+        useTempDataHome("hook-later-request-");
+        const tree = checkoutTree();
+        let now = 1_000_000;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        try {
+            for (const [held, root] of [
+                [{}, tree.first],
+                [{ memories: 1 }, tree.below],
+            ] as const) {
+                const fake = createFakeModuleClient(({ method, body }) =>
+                    method === "transform"
+                        ? recipeResponse(body, [], { decision: "PASSTHROUGH" })
+                        : { ok: true },
+                );
+                const sessionID = `ses-later-${basename(root)}`;
+                const client = createClientMock(undefined, tree.below);
+                const deps = createDeps({ client, rustModeModuleClient: fake.client });
+                const hook = requireHook(createEidnaraHook(deps));
+                const reduce = () =>
+                    hook.rustToolBackends.reduce({
+                        sessionId: sessionID,
+                        drop: "1",
+                        commandId: "c",
+                    });
+                /** Two requests of the turn with a tool call between them, and how often the daemon was asked of the folder. */
+                const goOn = async () => {
+                    const before = fake.folders.asked.length;
+                    await runTurn(hook, sessionID);
+                    const isCalled = await reduce().then(
+                        () => true,
+                        () => false,
+                    );
+                    await runTurn(hook, sessionID);
+                    return [fake.folders.asked.length - before, isCalled];
+                };
+                fake.folders.holds = () => {
+                    throw Object.assign(new Error("absent"), { code: "ECONNREFUSED" });
+                };
+                expect(await goOn()).toEqual([1, false]);
+                expect(await goOn()).toEqual([0, false]);
+                fake.folders.limits.length = 0;
+                for (let stretch = 0; stretch < 2; stretch++) {
+                    now += 3_100;
+                    expect(await goOn()).toEqual([1, false]);
+                }
+                // A tool call asks by itself as well.
+                now += 3_100;
+                const asked = fake.folders.asked.length;
+                await expect(reduce()).rejects.toThrow("absent");
+                expect(fake.folders.asked).toHaveLength(asked + 1);
+                for (const limit of fake.folders.limits) expect(limit).toBeWithin(1, 1_001);
+                // The daemon comes up. What failed a moment ago stands for a few seconds more, and nothing goes by a guess.
+                fake.folders.holds = () => held;
+                expect(await goOn()).toEqual([0, false]);
+                expect([fake.calls, fake.folders.discovered]).toEqual([[], []]);
+                now += 3_100;
+                expect(await goOn()).toEqual([1, true]);
+                const roots = fake.calls.map(({ projectRoot }) => projectRoot);
+                expect(new Set([...roots, ...fake.folders.discovered])).toEqual(new Set([root]));
+                expect(fake.calls.map(({ method }) => method)).toContain("transform");
+            }
+        } finally {
+            clock.mockRestore();
+            tree.remove();
+        }
+    });
+
     it("asks again for a command's line and at the next opening, and by the parent's name for a subagent", async () => {
         useTempDataHome("hook-asked-again-");
         const tree = checkoutTree();

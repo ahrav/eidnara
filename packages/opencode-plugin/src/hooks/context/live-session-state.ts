@@ -19,8 +19,10 @@ export interface SessionMetadataReadState {
 interface UnansweredRoot {
     /** What the question failed with, which each call of the session fails with as well. */
     cause: unknown;
-    /** The next resolution asks again. */
-    isAskedAgain?: boolean;
+    /** When it failed, by `performance.now()`. */
+    at: number;
+    /** The next resolution asks again, for so many milliseconds. */
+    asksFor?: number;
 }
 export type SessionRoot = string | UnansweredRoot;
 

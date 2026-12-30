@@ -1,5 +1,5 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -1069,6 +1069,7 @@ describe("renderMemoryList", () => {
         const tree = checkoutTree();
         try {
             const found = " (written with the memory tool; a search finds it)";
+            mkdirSync(join(tree.plain, ".git"));
             for (const [root, reason] of [
                 [tree.first, found],
                 [tree.plain, found],

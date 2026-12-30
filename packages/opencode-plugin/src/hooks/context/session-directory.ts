@@ -20,6 +20,9 @@ const SESSION_METADATA_RETRY_DELAY_MS = 1_000;
 /** How long the two questions of {@link folderUse} are asked of a daemon whose store opens, and the time between two tries. */
 const FOLDER_ASK_MS = 5_000;
 const FOLDER_ASK_AGAIN_MS = 250;
+/** Behind how long a failed question is asked again by any later request or tool call of the session, and for how long. */
+const FOLDER_STALE_MS = 3_000;
+export const FOLDER_ASK_BRIEFLY_MS = 1_000;
 const STORE_OPENS = ["store_starting", "store_busy"];
 /** What the daemon answers for a session that keeps its history under another root alone, which so has no note here. */
 const ELSEWHERE = "session_unresolved";
@@ -50,7 +53,7 @@ export interface SessionDirectoryDeps {
     /** Whether a home directory that is a checkout is a project. */
     withHome?: boolean;
     /** Whether `folder` is in use as a project of its own; see {@link folderUse}. */
-    isFolderUsed?: (sessionId: string, folder: string) => Promise<boolean>;
+    isFolderUsed?: (sessionId: string, folder: string, forMs?: number) => Promise<boolean>;
     /** The directory that a record of OpenCode's named; see `recordSession`. */
     namedDirectoryBySession?: Map<string, string>;
     /** The maximum attempt count denotes a completed read; failures carry the earliest retry time. */
@@ -99,9 +102,13 @@ export function answeredSessionRoot(...args: Parameters<typeof knownSessionRoot>
 }
 
 /** Has the next resolution of the session ask a question again that had no answer. */
-export function askRootAgain(deps: SessionDirectoryDeps, sessionId: string): void {
+export function askRootAgain(
+    deps: SessionDirectoryDeps,
+    sessionId: string,
+    forMs = FOLDER_ASK_MS,
+): void {
     const root = deps.projectRootBySession?.get(sessionId);
-    if (typeof root === "object") root.isAskedAgain = true;
+    if (typeof root === "object") root.asksFor = forMs;
 }
 
 /** The root of a directory, by which it goes itself in a home directory that is no project. */
@@ -123,7 +130,10 @@ async function firstRootOf(
 ): Promise<SessionRoot> {
     const { sessionDirectoryBySession: pinned, projectRootBySession: roots } = deps;
     const held = roots?.get(sessionId);
-    if (typeof held === "string" || (held && !held.isAskedAgain)) return held;
+    if (typeof held === "string") return held;
+    if (held && performance.now() - held.at > FOLDER_STALE_MS)
+        held.asksFor ??= FOLDER_ASK_BRIEFLY_MS;
+    if (held && !held.asksFor) return held;
     const from = parent ?? deps.sessionOrigins?.get(sessionId);
     const isChild = typeof from === "string" && (pinned?.get(from) ?? directory) === directory;
     const parents = isChild && roots?.get(from);
@@ -134,9 +144,9 @@ async function firstRootOf(
     try {
         // The parent's note is found by the parent's id alone.
         const asks = isChild ? from : sessionId;
-        return (await deps.isFolderUsed(asks, folder)) ? folder : root;
+        return (await deps.isFolderUsed(asks, folder, held?.asksFor)) ? folder : root;
     } catch (cause) {
-        return { cause };
+        return { cause, at: performance.now() };
     }
 }
 
@@ -152,8 +162,8 @@ async function firstRootOf(
 export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRoute">) {
     const asked = questions.get(client) ?? new Map<string, Promise<boolean>>();
     questions.set(client, asked);
-    const ask = async (sessionId: string, folder: string): Promise<boolean> => {
-        const until = Date.now() + FOLDER_ASK_MS;
+    const ask = async (sessionId: string, folder: string, forMs: number): Promise<boolean> => {
+        const until = Date.now() + forMs;
         const read = async (method: ModuleMethod, own?: object) => {
             const body = own ?? { method, session_id: sessionId, project_root: folder };
             const timeoutMs = Math.max(1, until - Date.now());
@@ -202,9 +212,10 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
         } while (Date.now() < until);
         throw failure;
     };
-    return (sessionId: string, folder: string): Promise<boolean> => {
+    return (sessionId: string, folder: string, forMs = FOLDER_ASK_MS): Promise<boolean> => {
         const key = `${sessionId}\n${folder}`;
-        const answer = asked.get(key) ?? ask(sessionId, folder).finally(() => asked.delete(key));
+        const answer =
+            asked.get(key) ?? ask(sessionId, folder, forMs).finally(() => asked.delete(key));
         asked.set(key, answer);
         return answer;
     };
@@ -237,7 +248,7 @@ export async function resolveSessionDirectory(
                     Date.now() < metadataState.retryAfterMs)))
     ) {
         const held = deps.projectRootBySession?.get(sessionId);
-        if (typeof held !== "object" || !held.isAskedAgain) return pinned;
+        if (typeof held !== "object") return pinned;
         const root = await firstRootOf(deps, sessionId, pinned, null);
         // A deletion has taken both away by now.
         if (deps.sessionDirectoryBySession?.get(sessionId) !== pinned) return pinned;
@@ -322,7 +333,7 @@ function pin(deps: SessionDirectoryDeps, sessionId: string, directory: string, r
     const installed = cache.get(sessionId);
     const held = roots?.get(sessionId);
     if (installed === undefined) cache.set(sessionId, directory);
-    if (installed === undefined || (typeof held === "object" && held.isAskedAgain))
+    if (installed === undefined || (typeof held === "object" && held.asksFor))
         roots?.set(sessionId, root);
     return installed ?? directory;
 }

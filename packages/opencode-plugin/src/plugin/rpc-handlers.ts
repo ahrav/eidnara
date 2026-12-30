@@ -36,6 +36,7 @@ import {
 import {
     answeredSessionRoot,
     askRootAgain,
+    FOLDER_ASK_BRIEFLY_MS,
     folderUse,
     resolveSessionDirectory,
     type SessionDirectoryDeps,
@@ -926,7 +927,6 @@ export function registerRpcHandlers(
             // The status surface reports what an explicit search would see, lag included,
             // so the sidebar shows `stale` when the projector is behind.
             // Another instance can ask ahead of the session's own hooks, and which root it has takes a question.
-            askRootAgain(sessionDirectoryDeps, sessionId);
             await resolveSessionDirectory(sessionDirectoryDeps, sessionId, dir);
             const root = answeredSessionRoot(sessionDirectoryDeps, sessionId, dir);
             const projectRoot = resolveProjectRootDirectory(root);
@@ -1008,6 +1008,7 @@ export function registerRpcHandlers(
         sessionId: string,
         requested: unknown,
     ): Promise<{ dir: string; owner: SessionOwner | undefined }> => {
+        askRootAgain(sessionDirectoryDeps, sessionId, FOLDER_ASK_BRIEFLY_MS);
         const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,

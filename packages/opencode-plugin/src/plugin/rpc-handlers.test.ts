@@ -99,7 +99,7 @@ const DAEMON_STATUS: RustSessionStatus = {
 const ADMITTED = { status: "admitted" } as const;
 
 /** Whether the daemon holds anything under the key of a folder below a checkout's root, and what its calls fail with. */
-const folder: { isUsed: boolean; fails?: Error } = { isUsed: false };
+const folder: { isUsed: boolean; fails?: Error; limits: number[] } = { isUsed: false, limits: [] };
 
 /** Registers against a handler map: the fake server captures registrations without starting a transport. */
 function register(
@@ -127,6 +127,7 @@ function register(
     const rustModeModuleClient: RustModeModuleClient = {
         personOf,
         async call(args) {
+            if (asksOfFolder(args.method, args.body)) folder.limits.push(args.timeoutMs ?? 0);
             if (folder.fails) throw folder.fails;
             if (asksOfFolder(args.method, args.body))
                 return folderCounts(args.method, folder.isUsed ? { memories: 1 } : {});
@@ -2015,7 +2016,16 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             folder.fails = absent;
             const poll = () => handlers.get("sidebar-snapshot")?.({ sessionId: "ses-not-up" });
             const asked = roots.length;
-            expect(await poll()).toHaveProperty("error");
+            for (const [polls, limit] of [
+                [1, 5_001],
+                [2, 1_001],
+            ] as const) {
+                folder.limits.length = 0;
+                expect(await poll()).toHaveProperty("error");
+                // The three questions of one try, and a poll of a daemon that stays away waits briefly.
+                expect([polls, folder.limits.length]).toEqual([polls, 3]);
+                for (const waits of folder.limits) expect(waits).toBeWithin(1, limit);
+            }
             expect(roots).toHaveLength(asked);
             folder.fails = undefined;
             folder.isUsed = true;
