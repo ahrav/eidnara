@@ -11,7 +11,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { physicalIdentityPath } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -54,10 +54,9 @@ function notesDirectory(): string {
     return join(getEidnaraStorageDir(), "deletions");
 }
 
-/** One file for each session, which a later deletion of it writes over. */
-function noteFile(sessionId: string): string {
-    const name = createHash("sha256").update(sessionId).digest("hex");
-    return join(notesDirectory(), `${name}.json`);
+/** One name for each session, so that a later deletion of it writes over the file. */
+function noteName(sessionId: string): string {
+    return `${createHash("sha256").update(sessionId).digest("hex")}.json`;
 }
 
 /** The files of the notes, the one untouched for longest first. A directory that cannot be read stands for itself, as a
@@ -94,7 +93,7 @@ function readNote(file: string): Deletion | undefined {
             typeof note.projectRoot === "string" &&
             typeof note.notedAt === "number" &&
             (note.store === undefined || typeof note.store === "string") &&
-            file === noteFile(note.sessionId)
+            basename(file) === noteName(note.sessionId)
         ) {
             const { sessionId, projectRoot, notedAt, store } = note;
             return { sessionId, projectRoot, notedAt, store };
@@ -111,8 +110,8 @@ function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean {
     return store === undefined || store === client.store;
 }
 
-/** Whether a deletion of a session of the project in the client's store is noted and not confirmed. A note that cannot be
- * read now can be of any project and any store. */
+/** Whether a deletion of a session of the project is noted for the client's store, or for none, and not confirmed. A note
+ * that cannot be read now can be of any project and any store. */
 export function isDeletionOpen(client: DeletingClient, projectRoot: string): boolean {
     const physical = (root: string) => physicalIdentityPath(root) ?? root;
     const own = physical(projectRoot);
@@ -151,7 +150,7 @@ export async function deleteDaemonSession(
     projectRoot: string,
 ): Promise<void> {
     if (!client.deleteSession) return;
-    const file = noteFile(sessionId);
+    const file = join(notesDirectory(), noteName(sessionId));
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });

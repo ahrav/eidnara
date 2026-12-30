@@ -1,4 +1,5 @@
 import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import { getDataDir } from "../../shared/data-path";
@@ -56,9 +57,9 @@ import {
     bedrockEndpointObservation,
     withStartedSettings,
 } from "../../shared/host-lifecycle/managed-policy";
-import { connectionFileKey } from "../../shared/host-lifecycle/ownership";
 import {
     type ConnectionFileSelector,
+    defaultConnectionFilePath,
     defaultConnectionFileSelector,
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
@@ -2336,7 +2337,12 @@ export function createHostModuleClient(
         ...(addresses ? { addresses } : {}),
     });
     return {
-        store: connectionFileKey(connectionFile),
+        get store() {
+            const file = transport.connectionFilePath;
+            const isDefault =
+                file === null || resolve(file) === defaultConnectionFilePath(getDataDir);
+            return isDefault ? "managed-default" : resolve(file);
+        },
         call: (args) => transport.call(args),
         deleteSession: (...args) => transport.deleteSession(...args),
         closeSession: (sessionId) => transport.closeSession(sessionId),

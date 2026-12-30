@@ -5,7 +5,6 @@
 
 import type { MemoryOffSource } from "../../config/project-security";
 import { HostCallError, isHostCallError } from "../../shared/host-client";
-import { connectionFileKey } from "../../shared/host-lifecycle/ownership";
 import { lstatConnectionPublication } from "../../shared/host-lifecycle/paths";
 import {
     ConnectionIdentityChangedError,
@@ -177,6 +176,11 @@ function trimSharedStates(keep: SharedKernelState): void {
         shared.module.disconnect();
         if (sharedByConnectionFile.size <= MAX_CONNECTION_FILE_STATES) return;
     }
+}
+
+/** Tags the key so the managed default (`undefined`, may demand-start) never shares a state with an explicit empty path (`""`, never demand-starts); `resolveConnectionOrigin` distinguishes them by presence, not value. */
+function connectionFileKey(connectionFile: string | undefined): string {
+    return connectionFile === undefined ? "managed-default" : `explicit:${connectionFile}`;
 }
 
 /** The live state for a connection file, created if its previous state was evicted; a hit does not count as a resolution, so recency still tracks `createKernelClient`. */

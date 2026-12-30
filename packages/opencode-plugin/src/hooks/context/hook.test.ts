@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectPluginConfig } from "../../config";
@@ -17,6 +17,7 @@ import {
 } from "../../features/context/project-identity";
 import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
+import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostClient, RouteHandle } from "../../shared/host-client";
 import { HostCallError } from "../../shared/host-client/errors";
@@ -56,6 +57,7 @@ import {
     answerSession,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { deleteDaemonSession } from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
 import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
@@ -4724,6 +4726,7 @@ describe("eidnara hook", () => {
                     processArgv?: string[];
                     claim?: () => Promise<unknown>;
                     submitted?: unknown;
+                    store?: string;
                 } = {},
             ) {
                 useTempDataHome("capture-opening-");
@@ -4739,10 +4742,11 @@ describe("eidnara hook", () => {
                 client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
                     data: hostSession(path.id, "/project", options.session),
                 })) as never;
-                const { processArgv } = options;
+                const { processArgv, store } = options;
                 const deps = createDeps({
                     client,
-                    rustModeModuleClient: fake.client,
+                    rustModeModuleClient:
+                        store === undefined ? fake.client : { ...fake.client, store },
                     ...(processArgv === undefined ? {} : { processArgv }),
                 });
                 const hook = requireHook(
@@ -5086,6 +5090,39 @@ describe("eidnara hook", () => {
                 await Bun.sleep(0);
                 expect((await claims()).at(-1)).toMatchObject({ sessionId: SESSION });
                 expect(await claims()).toHaveLength(before + 1);
+            });
+
+            it.each([
+                { store: "/a.json", asked: 0, sent: ["ses-gone"] },
+                { store: "/b.json", asked: 1, sent: [] },
+            ])("leaves what waits for a deletion noted for its own store alone ($store)", async ({
+                store,
+                asked,
+                sent,
+            }) => {
+                const { hook, fake, created, claims } = openingHook({ store });
+                const deleteSession = mock(async () => {
+                    throw new Error("storage_unavailable");
+                });
+                const deletion = { deleteSession, store: "/a.json" };
+                await expect(deleteDaemonSession(deletion, "ses-gone", "/project")).rejects.toThrow(
+                    "storage_unavailable",
+                );
+                fake.deleteSession.mockImplementation(deleteSession);
+                await created();
+                expect(await claims()).toHaveLength(asked);
+                expect(fake.deleteSession.mock.calls.map(([id]) => id)).toEqual(sent);
+                const notes = join(getEidnaraStorageDir(), "deletions");
+                const stores = () =>
+                    readdirSync(notes).map(
+                        (name) => JSON.parse(readFileSync(join(notes, name), "utf8")).store,
+                    );
+                expect(stores()).toEqual(["/a.json"]);
+                // One that OpenCode reports is noted for the store of the hook's client.
+                const info = hostSession("ses-here", "/project");
+                await hook.event({ event: { type: "session.created", properties: { info } } });
+                await hook.event({ event: { type: "session.deleted", properties: { info } } });
+                expect(stores().sort()).toEqual(["/a.json", store]);
             });
 
             it("drops an opening behind a drain where a deletion of the project is noted while it waits, and asks at the next hello", async () => {
