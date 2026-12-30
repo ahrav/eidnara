@@ -1135,8 +1135,8 @@ members name what ran: `contract_version` is the version of the contract that th
 that the provider gave its build, for `from_release` the manifest's `build.sha256` and for a launcher of your own its
 SHA-256, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit or the release
 of the host or the client that ran the suite. In the crates of the default branch, `bound_versions` lists the versions
-of the contract that the run accepted in the answers to its Binds. Version 2 is a draft until a release publishes it,
-so beside a result that lists 2, note the commit of the checkout whose crates and case files ran.
+of the contract that the run accepted in the answers to its Binds. No contract release has published version 2 yet,
+and its case files still change between commits: note the checkout's commit beside a result that lists 2.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
