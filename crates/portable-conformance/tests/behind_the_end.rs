@@ -300,15 +300,20 @@ fn restarted(steps: Vec<Value>) -> Case {
     case
 }
 
-/// A close ends the loss that a restart left to a gateway: behind it a Bind takes the name again, and the Read on it is
-/// answered whole. Rejects a run that holds a loss to a gateway's name and not to its binding.
+/// A close ends the loss that a restart left to a gateway: behind it a Read on the name is denied, as one ahead of any
+/// Bind is, a Bind takes the name again, and the Read on it is answered whole. Rejects a run that holds a loss to a
+/// gateway's name and not to its binding, and one that keeps what a lost binding allowed past the close.
 #[test]
 fn a_name_that_was_closed_behind_a_restart_is_bound_and_served_again() {
+    let read = |expect: Value| {
+        json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000,
+            "expect": expect}})
+    };
     let case = restarted(vec![
         json!({"close": {"gateway": "g"}}),
+        read(json!({"outcome": "denied"})),
         bind_g(),
-        json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000,
-            "expect": {"outcome": "content", "memory": "kept"}}}),
+        read(json!({"outcome": "content", "memory": "kept"})),
     ]);
     let report = run(&mut ScriptedProvider::new(), &[case], "bound-again");
     assert_eq!(report.cases[0].result, CaseResult::Pass);
