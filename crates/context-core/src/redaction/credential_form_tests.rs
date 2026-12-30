@@ -714,6 +714,13 @@ fn basic_authorization_credentials_are_redacted() {
         "<REDACTED:basic>",
     );
     assert_exact(&format!("x\\NAuthorization: Basic {basic}"));
+    // A long s (U+017F) is the `s` of `Basic` by Unicode's case folding, here with no blank at the colon.
+    assert_redacts(
+        &format!("/Authorization:Ba\u{17f}ic {basic}"),
+        &basic,
+        "<REDACTED:basic>",
+    );
+    assert_exact(&basic);
     assert_redacts(
         &format!("Authorization: Basic\nAuthorization: Basic {basic}"),
         &basic,

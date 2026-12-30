@@ -620,15 +620,36 @@ fn current_time_ms() -> i64 {
 }
 
 /// Apply the route-to-identity vocabulary law inside the caller's fenced transaction.
-/// Deletes only content twins, then rekeys remaining route rows and their mutation/note
-/// companions. The authority predicate is repeated on every statement so a binding is
-/// harmless until its domain is actually MODULE-owned.
+/// Rekeys the stored answers of the note commands and the route's notes and deliveries, and deletes
+/// only an answer whose key the project holds already. The authority predicate stands in each
+/// statement that finds rows, so a binding is harmless until its domain is actually MODULE-owned.
 fn normalize_authority_note_route_tx(
     tx: &GuardedConn<'_>,
     context_store_uuid: &str,
     project: &str,
     route_project_root: &str,
 ) -> rusqlite::Result<()> {
+    let route = params![context_store_uuid, project, route_project_root];
+    let moved = facade_ledger_scope(route_project_root, "");
+    // The rows of the root, for each session: a key that stands under the project already keeps its answer. A project
+    // whose name is the root moves nothing. The scans of the commands go, since they are kept under the old scope.
+    let scopes = tx
+        .prepare(
+            "SELECT DISTINCT identity_scope FROM facade_mutation_ledger
+              WHERE ?2 <> ?3 AND EXISTS (SELECT 1 FROM authority WHERE context_store_uuid = ?1
+                     AND project = ?2 AND domain = 'notes' AND state = 'MODULE')",
+        )?
+        .query_map(route, |row| row.get(0))?
+        .collect::<Result<Vec<String>, _>>()?;
+    for scope in scopes {
+        if let Some(session_id) = scope.strip_suffix(&moved) {
+            tx.execute(
+                "UPDATE OR IGNORE facade_mutation_ledger SET identity_scope = ?2 WHERE identity_scope = ?1",
+                params![scope, facade_ledger_scope(project, session_id)],
+            )?;
+            drop_facade_rows(tx, &scope)?;
+        }
+    }
     tx.execute(
         "UPDATE notes
             SET project_path = ?2
@@ -2127,7 +2148,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and says nothing of its content.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and says nothing of the content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,
@@ -2140,6 +2161,9 @@ pub struct BlockIdentity {
 pub struct BlockIdentityDelta {
     pub upserts: BTreeMap<String, Vec<BlockIdentity>>,
     pub deletes: BTreeSet<String>,
+    /// The messages of the pass whose rows hold the fixed word of a transient block. A row of theirs that a reset kept takes
+    /// the version of this pass, also where nothing else of it changes. These alone are no write.
+    pub shown: BTreeSet<String>,
 }
 
 impl BlockIdentityDelta {
@@ -2215,7 +2239,7 @@ pub struct NoteNudgeAnchorSeed {
 }
 
 /// One entry per served block. `content_hash` is the first 128 bits of the block's SHA-256 in
-/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient has the word `transient` there and the length 0.
+/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient, and what the model answered to one, has the word `transient` there and the length 0.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServedBlockFingerprint {
     pub block_id: String,
@@ -2300,7 +2324,7 @@ pub enum TailHygienePartKind {
 /// passes record newly appended content and update which content is considered recent without
 /// tokenizing the historical prefix again. One entry is stored per live-tail part, so an absent
 /// tag is omitted; a reader without `skip_serializing_if` still reads a missing `Option` as
-/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient.
+/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient and for what the model answered to one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TailHygienePartMeasurement {
     pub key: String,
@@ -2603,6 +2627,14 @@ pub struct ModuleMeta {
     /// have to be shown there, and a row that names neither proves nothing. A host chooses these ids; they prove no content.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
+    /// Set where the window of the newest committed pass holds the result of a tool that the user lists as transient and no
+    /// assistant message that answers it: the beginning of the digest of the id of that window's last message, behind which
+    /// the answer comes. The step under way is that answer, so the daemon refuses its memory and note writes. With a `+`
+    /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. A reset of the
+    /// folds puts the beginning of `first_message_digest`, or nothing, and an `@` ahead of it: the row names no message then,
+    /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transient_behind: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -2959,7 +2991,7 @@ pub struct TransformOverlayBatch<'a> {
     pub identities: Option<&'a BlockIdentityDelta>,
     /// Releases every `block_identities` row of the session, with the receipts of the
     /// documents they came from. Native adoption sets it: a legacy compaction-off row
-    /// recorded identities no native pass reads.
+    /// recorded identities, of which a native pass reads those of transient answers alone. What `identities` writes comes behind it.
     pub clear_identities: bool,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
     pub created_at_ms: i64,
@@ -3296,7 +3328,8 @@ pub struct HistorySegmentsAbove {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M1RevisionSnapshot {
     pub max_history_segment_seq: i64,
-    pub note_status_version: i64,
+    /// `None` where the project holds no note. A note that nobody has changed is at 0.
+    pub note_status_version: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -4403,6 +4436,23 @@ fn retire_active_scan_scope(
     scope_key: &str,
 ) -> rusqlite::Result<()> {
     retire_active_scan_domain_owners(tx, scope_kind, scope_key, RetiredOwners::Scope)
+}
+
+/// The scope of a session's commands in `facade_mutation_ledger`: two projects can use one session id, as behind a copied
+/// session file, and neither is answered with what the other's command did. A session id holds no NUL, so no two pairs
+/// make one scope, and none makes a bare id. An earlier build kept its rows under that, which names no project: they
+/// answer nobody, and go with the next command of a session of that id, or with its delete.
+fn facade_ledger_scope(caller_project: &str, session_id: &str) -> String {
+    format!("{session_id}\0{caller_project}")
+}
+
+/// Takes the rows of one scope of the ledger, and the scans that their commands alone own.
+fn drop_facade_rows(tx: &GuardedConn<'_>, scope: &str) -> rusqlite::Result<usize> {
+    retire_active_scan_scope(tx, "facade", scope)?;
+    tx.execute(
+        "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
+        [scope],
+    )
 }
 
 fn evict_interesting_ring_receipts(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
@@ -5594,12 +5644,20 @@ impl ScanOwnedRows {
         Ok(())
     }
 
+    /// The versions that the session's rows were stored at.
+    fn session_versions(
+        &self,
+        tx: &GuardedConn<'_>,
+        session_id: &str,
+    ) -> rusqlite::Result<Vec<i64>> {
+        tx.prepare_cached(self.owner_versions)?
+            .query_map(params![session_id], |row| row.get(0))?
+            .collect()
+    }
+
     /// Deletes one session's rows and retires the receipts of the documents they came from.
     fn delete_session_rows(&self, tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
-        let scan_versions = tx
-            .prepare_cached(self.owner_versions)?
-            .query_map(params![session_id], |row| row.get::<_, i64>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let scan_versions = self.session_versions(tx, session_id)?;
         tx.prepare_cached(self.delete_session)?
             .execute(params![session_id])?;
         self.retire_owners(tx, session_id, scan_versions)
@@ -5684,6 +5742,17 @@ fn apply_block_identity_delta(
     scan_version: i64,
     delta: &BlockIdentityDelta,
 ) -> rusqlite::Result<()> {
+    if !delta.shown.is_empty() {
+        let shown = serde_json::to_string(&delta.shown).map_err(stored_row_serde_error)?;
+        let stamp = "UPDATE block_identities SET scan_version = ?3
+              WHERE session_id = ?1 AND scan_version = ?4 AND mid IN (SELECT value FROM json_each(?2))";
+        (coordinated.tx().prepare_cached(stamp)?).execute(params![
+            session_id,
+            shown,
+            scan_version,
+            UNTIL_SHOWN
+        ])?;
+    }
     if delta.is_empty() {
         return Ok(());
     }
@@ -5758,6 +5827,29 @@ fn apply_block_identity_delta(
 fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
 }
+
+/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
+/// transient answer whose result has left the window. Each other message is stored anew by the pass that next shows it, and
+/// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays has no place in that
+/// order until a pass shows its message ([`BlockIdentityDelta::shown`]), and it names no document's owner any more.
+fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
+    let rows = &BLOCK_IDENTITY_ROWS;
+    let scan_versions = rows.session_versions(tx, session_id)?;
+    tx.execute(
+        "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
+             SELECT 1 FROM json_each(identities)
+              WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
+        params![session_id],
+    )?;
+    tx.execute(
+        "UPDATE block_identities SET scan_version = ?2 WHERE session_id = ?1",
+        params![session_id, UNTIL_SHOWN],
+    )?;
+    rows.retire_owners(tx, session_id, scan_versions)
+}
+
+/// The `scan_version` of a row that a reset kept, until a pass shows its message.
+const UNTIL_SHOWN: i64 = -1;
 
 fn covered_system_ordinal(ordinal: u64) -> rusqlite::Result<i64> {
     i64::try_from(ordinal).map_err(|_| {
@@ -8208,7 +8300,8 @@ impl Drop for FacadeNoteScopeGuard<'_> {
 }
 
 /// The result of one command-aware facade mutation. `Duplicate` contains the exact response bytes
-/// committed by the original command; it is returned without entering the mutation operation.
+/// committed by the original command, or none where its session was deleted since; it is returned
+/// without entering the mutation operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FacadeMutationOutcome {
     Applied(Vec<u8>),
@@ -8246,7 +8339,14 @@ impl<'a> FacadeMutationTxn<'a> {
         }
     }
 
-    pub fn insert_note(&self, input: NoteInput<'_>) -> Result<StoredNote, MemoryStoreError> {
+    /// Inserts a session's note, unless one of the session holds these words already: then nothing is inserted, and the
+    /// answer is that note's id with `false` beside it. A note of the type `session` stands so where it is active, of the
+    /// same project and session, holds no condition, is not of a turn that the user took back
+    /// ([`StoredNote::is_undone`]), and its stored text equals, byte for byte, the text this write would store. Of
+    /// several the one with the lowest id is the answer. The write's scan entries take the id in the answer as their
+    /// owner. A write with a condition always inserts. A caller of another project, or one whose notes authority has
+    /// moved, is refused as an insert is.
+    pub fn insert_note_once(&self, input: NoteInput<'_>) -> Result<(i64, bool), MemoryStoreError> {
         let content = input.content.trim();
         if content.is_empty() {
             return Err(MemoryStoreError::Serde(
@@ -8261,15 +8361,44 @@ impl<'a> FacadeMutationTxn<'a> {
             input.anchor_block_id,
         )
         .map_err(|error| self.note_redaction(error))?;
-        let note = insert_note_tx(self.tx, &input, &prepared)
-            .map_err(|error| self.note_sqlite_error(error))?;
+        let standing: Option<i64> = if input.surface_condition.is_none() {
+            self.tx
+                .query_row(
+                    "SELECT id FROM notes
+                      WHERE project_path = ?1 AND (SELECT note_caller_project()) = ?1
+                        AND session_id = ?2 AND type = 'session' AND status = 'active'
+                        AND surface_condition IS NULL AND content = ?3
+                        AND anchor_block_id IS NOT ?4
+                      ORDER BY id LIMIT 1",
+                    params![
+                        input.project_path,
+                        input.session_id,
+                        prepared.content,
+                        UNDONE_NOTE_ANCHOR
+                    ],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| self.note_sqlite_error(error))?
+        } else {
+            None
+        };
+        let (note_id, inserted) = match standing {
+            // It changes nothing, and `notes_facade_authority_update` judges this answer by it.
+            Some(id) => self
+                .tx
+                .execute("UPDATE notes SET harness = harness WHERE id = ?1", [id])
+                .map(|_| (id, false)),
+            None => insert_note_tx(self.tx, &input, &prepared).map(|note| (note.id, true)),
+        }
+        .map_err(|error| self.note_sqlite_error(error))?;
         self.audit.borrow_mut().domain_owner_for_scans_since(
             first_scan,
             "project",
             input.project_path,
-            note.id.to_string(),
+            note_id.to_string(),
         );
-        Ok(note)
+        Ok((note_id, inserted))
     }
 
     pub fn insert_project_note(
@@ -8956,7 +9085,7 @@ impl MemoryStore {
         self.transform_root_prune
     }
 
-    /// Retention deletes roots whose observation and cache activity both precede the 30-day window ending at `now_ms`. Retention keeps every root when `now_ms` is unreadable, or when the newest recorded root observation or cache activity is later than `now_ms` or more than 30 days before it.
+    /// Retention deletes roots whose observation and cache activity both precede the 30-day window ending at `now_ms`, and the keys that [`Self::delete_session`] left in the command ledger ahead of that window. Retention keeps every root and key when `now_ms` is unreadable, when no root observation and no cache activity is recorded, or when the newest recorded one is later than `now_ms` or more than 30 days before it.
     fn prune_transform_session_roots(
         &self,
         now_ms: Option<i64>,
@@ -8977,6 +9106,10 @@ impl MemoryStore {
                 }
                 let deleted = conn.execute(
                     PRUNE_IDLE_TRANSFORM_ROOTS_SQL,
+                    params![now_ms - RETENTION_MS],
+                )?;
+                conn.execute(
+                    "DELETE FROM facade_mutation_ledger WHERE length(response_json) = 0 AND created_at_ms < ?1",
                     params![now_ms - RETENTION_MS],
                 )?;
                 Ok(TransformRootPrune::Pruned(deleted))
@@ -9154,7 +9287,9 @@ impl MemoryStore {
     /// Execute a command-aware facade mutation in one fenced transaction. The operation callback
     /// must return the exact response bytes that the caller would receive; those bytes are stored
     /// before the transaction commits. A duplicate command returns the stored bytes without
-    /// invoking the callback.
+    /// invoking the callback. `identity_scope` is the session's id, and a command is a duplicate of one of
+    /// the same session and `caller_project` alone, among the newest 512 of these two. The callback's
+    /// answer is not empty: an empty one stands for a session that was deleted.
     #[allow(clippy::too_many_arguments)]
     pub fn with_facade_command(
         &self,
@@ -9176,10 +9311,11 @@ impl MemoryStore {
         ] {
             ensure_durable_text_bound(value)?;
         }
+        let ledger_scope = facade_ledger_scope(caller_project, identity_scope);
         let mut write = PreparedWrite::new(DurableWriteFamily::FacadeMutationLedger);
         write.domain_owner(
             "facade",
-            identity_scope,
+            &ledger_scope,
             active_scan_owner_key(&[tool, action, command_id.unwrap_or("")]),
         );
         let domain = write.identity("domain", domain)?;
@@ -9191,7 +9327,7 @@ impl MemoryStore {
                        FROM facade_mutation_ledger
                       WHERE identity_scope = ?1 AND tool = ?2
                         AND action = ?3 AND command_id = ?4",
-                    params![identity_scope, tool, action, command_id],
+                    params![ledger_scope, tool, action, command_id],
                     |row| row.get::<_, Vec<u8>>(0),
                 )
                 .optional()
@@ -9210,11 +9346,11 @@ impl MemoryStore {
             write.identity("command_id", command_id)?;
         }
         write.existing_identity("identity_scope", identity_scope)?;
+        write.existing_identity("caller_project", caller_project)?;
         let _mutation_guard = self
             .facade_mutation_lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let identity_scope = identity_scope.to_string();
         let redaction_failure = std::cell::Cell::new(None);
         let outcome = write.execute(&self.inner, |coordinated| {
                 // Both UDF scopes are single slots shared by every writer on the store.
@@ -9247,7 +9383,7 @@ impl MemoryStore {
                                FROM facade_mutation_ledger
                               WHERE identity_scope = ?1 AND tool = ?2
                                 AND action = ?3 AND command_id = ?4",
-                            params![identity_scope, tool, action, command_id],
+                            params![ledger_scope, tool, action, command_id],
                             |row| row.get::<_, Vec<u8>>(0),
                         )
                         .optional()?;
@@ -9263,7 +9399,7 @@ impl MemoryStore {
                          SELECT 1 FROM facade_mutation_ledger
                           WHERE identity_scope = ?1 AND tool = ?2 AND action = ?3
                      )",
-                    params![identity_scope, tool, action],
+                    params![ledger_scope, tool, action],
                     |row| row.get(0),
                 )?;
                 if !stored_triple {
@@ -9272,7 +9408,12 @@ impl MemoryStore {
                     coordinated
                         .prepared
                         .borrow()
-                        .reject_recorded_identities(&["identity_scope", "tool", "action"])
+                        .reject_recorded_identities(&[
+                            "identity_scope",
+                            "caller_project",
+                            "tool",
+                            "action",
+                        ])
                         .map_err(|error| {
                             rusqlite::Error::ToSqlConversionFailure(Box::new(error))
                         })?;
@@ -9315,7 +9456,7 @@ impl MemoryStore {
                              (identity_scope, tool, action, command_id, response_json, created_at_ms)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                         params![
-                            identity_scope,
+                            ledger_scope,
                             tool,
                             action,
                             command_id,
@@ -9323,7 +9464,7 @@ impl MemoryStore {
                             created_at_ms
                         ],
                     )?;
-                    // Keep only the newest 512 commands for each session identity. The command
+                    // Keep only the newest 512 commands of each session in each project. The command
                     // key remains unique while it is retained; old outcomes are intentionally
                     // forgettable because the host session has a bounded replay horizon.
                     let expired_commands = {
@@ -9336,7 +9477,7 @@ impl MemoryStore {
                         )?;
 
                         statement
-                            .query_map(params![identity_scope], |row| {
+                            .query_map(params![ledger_scope], |row| {
                                 Ok((
                                     row.get::<_, String>(0)?,
                                     row.get::<_, String>(1)?,
@@ -9349,7 +9490,7 @@ impl MemoryStore {
                         retire_active_scan_domain_owner(
                             tx,
                             "facade",
-                            &identity_scope,
+                            &ledger_scope,
                             "facade_mutation",
                             &active_scan_owner_key(&[
                                 &expired_tool,
@@ -9368,8 +9509,10 @@ impl MemoryStore {
                                  ORDER BY created_at_ms DESC, tool DESC, action DESC, command_id DESC
                                  LIMIT -1 OFFSET 512
                             )",
-                        params![identity_scope],
+                        params![ledger_scope],
                     )?;
+                    // The rows that an earlier build kept under the bare session id.
+                    drop_facade_rows(tx, identity_scope)?;
                 }
                 Ok(WriteDisposition::Applied(FacadeMutationOutcome::Applied(
                     response,
@@ -9778,13 +9921,17 @@ impl MemoryStore {
             .expect("abandon history_summarizer hook mutex") = Some(hook);
     }
 
+    /// The answer that the ledger holds for a command of the session in `caller_project`, empty where the session was
+    /// deleted since.
     pub fn facade_mutation_ledger_response(
         &self,
+        caller_project: &str,
         identity_scope: &str,
         tool: &str,
         action: &str,
         command_id: &str,
     ) -> Result<Option<Vec<u8>>, MemoryStoreError> {
+        let ledger_scope = facade_ledger_scope(caller_project, identity_scope);
         self.inner
             .with_conn(|conn| {
                 conn.query_row(
@@ -9792,7 +9939,7 @@ impl MemoryStore {
                        FROM facade_mutation_ledger
                       WHERE identity_scope = ?1 AND tool = ?2
                         AND action = ?3 AND command_id = ?4",
-                    params![identity_scope, tool, action, command_id],
+                    params![ledger_scope, tool, action, command_id],
                     |row| row.get::<_, Vec<u8>>(0),
                 )
                 .optional()
@@ -9843,11 +9990,17 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Delete every row whose ownership is expressed by an exact `session_id` column.
-    /// Project memories and conditional notes survive because their ownership is project-scoped;
-    /// session notes and every cache/overlay/producer ledger row are removed atomically.
+    /// Delete the session's rows: those of each table with a column `session_id`. Of `notes` it takes the type `session`
+    /// under `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the
+    /// session, and so does a session note under another project. Project memories stay. Of `facade_mutation_ledger` the
+    /// session's rows under `project_path` lose their answers and keep their keys, which name the session, the project,
+    /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer, until
+    /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
+    /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
+    /// where the newest is more than 30 days old or later than the clock. All of it is one transaction, and the count is
+    /// of the rows that went.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
-    /// a note's text also in rows of `changefeed`, `facade_mutation_ledger` and, for a note that an
+    /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
     pub fn delete_session(
         &self,
@@ -9926,6 +10079,20 @@ impl MemoryStore {
                     });
                 }
             }
+            // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
+            // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
+            // Each takes the time of the delete, less a millisecond for each later one, so the cap goes on by their order.
+            // The store's opening takes them at 30 days where its clock check passes.
+            let ledger_scope = facade_ledger_scope(project_path, session_id);
+            retire_active_scan_scope(tx, "facade", &ledger_scope)?;
+            tx.execute(
+                "UPDATE facade_mutation_ledger AS kept SET response_json = X'', created_at_ms = ?2 - later.place
+                   FROM (SELECT rowid AS id, ROW_NUMBER() OVER (ORDER BY created_at_ms DESC, tool DESC, action DESC,
+                                command_id DESC) AS place FROM facade_mutation_ledger WHERE identity_scope = ?1) AS later
+                  WHERE kept.rowid = later.id AND length(response_json) > 0",
+                params![ledger_scope, current_time_ms()],
+            )?;
+            deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
             Ok((deleted, pending_sources))
         })?;
         self.memory_capture_since_open
@@ -10119,7 +10286,8 @@ impl MemoryStore {
     }
 
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
-    /// either, or no row. It looks at no other table, and the `meta` itself can hold text of the session. One statement
+    /// either, or no row. A row that holds the word of a transient answer is no content: a session that the harness folds has
+    /// no other. It looks at no other table, and the `meta` itself can hold text of the session. One statement
     /// reads the three, so no commit stands between them.
     pub fn load_meta_if_no_content(
         &self,
@@ -10128,7 +10296,9 @@ impl MemoryStore {
         let meta = self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT meta FROM cache_state WHERE session_id = ?1
-                    AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1)
+                    AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1
+                        AND NOT EXISTS (SELECT 1 FROM json_each(identities)
+                            WHERE json_extract(value, '$.byte_fingerprint') = 'transient'))
                     AND NOT EXISTS (SELECT 1 FROM history_segments WHERE session_id = ?1)",
             )?
             .query_row(params![session_id], |row| row.get::<_, String>(0))
@@ -15007,7 +15177,7 @@ impl MemoryStore {
                     |row| row.get(0),
                 )?;
                 let note_status_version = transaction.query_row(
-                    "SELECT COALESCE(MAX(status_version), 0) FROM notes WHERE project_path = ?1",
+                    "SELECT MAX(status_version) FROM notes WHERE project_path = ?1",
                     params![note_project_path],
                     |row| row.get(0),
                 )?;
@@ -15214,6 +15384,17 @@ impl MemoryStore {
                 )),
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
+                // Whose answer is withheld is no matter of the folds.
+                transient_behind: prior_meta.transient_behind.map(|behind| {
+                    let first = prior_meta.first_message_digest.as_deref();
+                    match behind.contains('@') {
+                        true => behind,
+                        false => format!(
+                            "{}@{behind}",
+                            first.and_then(|first| first.get(..8)).unwrap_or_default()
+                        ),
+                    }
+                }),
                 ..ModuleMeta::default()
             };
             reset_meta.history_summarizer.forget_unrendered_above(0);
@@ -15240,7 +15421,7 @@ impl MemoryStore {
             ] {
                 retire_active_scan_owner_kind(tx, "session", session_id, owner_kind)?;
             }
-            delete_block_identities(tx, session_id)?;
+            reset_block_identities(tx, session_id)?;
             delete_covered_system_messages(tx, session_id)?;
             tx.execute(
                 "DELETE FROM chunk_transcripts WHERE session_id = ?1",
@@ -17811,12 +17992,12 @@ impl MemoryStore {
 
     /// Marks a note as of a turn that the user took back, where the message `gone`, behind which it was written, stood
     /// behind `last_known`, the last message that the undo left. One that stood ahead of that is folded, or an edit
-    /// took it. The order is that of the passes that stored the two. A message that no pass has stored was the newest
+    /// took it. The order is that of the passes that stored the two. A message that no pass has stored, or shown behind a reset, was the newest
     /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
     /// nothing.
     ///
-    /// The versions of the note stay as they are: no render and no evaluation depends on the mark, and what a session
-    /// was shown already stays.
+    /// The versions of the note stay as they are, so no stored render is made anew for the mark and no evaluation runs
+    /// again. What a session was shown already stays.
     pub fn mark_undone_note(
         &self,
         project_path: &str,
@@ -17825,29 +18006,62 @@ impl MemoryStore {
         gone: &str,
         last_known: Option<&str>,
     ) -> Result<bool, MemoryStoreError> {
-        let mut write = PreparedWrite::new(DurableWriteFamily::Notes);
-        write.domain_owner("project", project_path, note_id.to_string());
-        write.existing_identity("project_path", project_path)?;
-        write.existing_identity("session_id", session_id)?;
-        self.with_prepared_note_conn_fenced(project_path, write, |coordinated| {
-            let changed = coordinated.tx.execute(
+        self.write_note_anchor(project_path, session_id, note_id, |tx| {
+            tx.execute(
                 "UPDATE notes SET anchor_block_id = ?1
                   WHERE id = ?2 AND project_path = ?3 AND session_id = ?4
                     AND NOT EXISTS (
                         SELECT 1 FROM block_identities gone JOIN block_identities last
                           ON last.session_id = gone.session_id AND last.mid = ?6
                          WHERE gone.session_id = ?4 AND gone.mid = ?5
-                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0))",
+                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0)
+                           AND gone.scan_version IS NOT ?7)",
                 params![
                     UNDONE_NOTE_ANCHOR,
                     note_id,
                     project_path,
                     session_id,
                     gone,
-                    last_known
+                    last_known,
+                    UNTIL_SHOWN
                 ],
-            )?;
-            Ok(if changed == 0 {
+            )
+        })
+    }
+
+    /// Takes from a note the `block` behind which it was written, once the message of it is gone and nothing shows an undo.
+    /// No undo behind that marks the note. One that names another block by now, or that is marked, stays as it is, and so do
+    /// the versions, as [`Self::mark_undone_note`] says.
+    pub fn forget_note_anchor(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        note_id: i64,
+        block: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        self.write_note_anchor(project_path, session_id, note_id, |tx| {
+            tx.execute(
+                "UPDATE notes SET anchor_block_id = NULL
+                  WHERE id = ?1 AND project_path = ?2 AND session_id = ?3 AND anchor_block_id = ?4",
+                params![note_id, project_path, session_id, block],
+            )
+        })
+    }
+
+    /// Runs `update` of one note's anchor and returns whether it changed the note.
+    fn write_note_anchor(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        note_id: i64,
+        update: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<usize>,
+    ) -> Result<bool, MemoryStoreError> {
+        let mut write = PreparedWrite::new(DurableWriteFamily::Notes);
+        write.domain_owner("project", project_path, note_id.to_string());
+        write.existing_identity("project_path", project_path)?;
+        write.existing_identity("session_id", session_id)?;
+        self.with_prepared_note_conn_fenced(project_path, write, |coordinated| {
+            Ok(if update(coordinated.tx())? == 0 {
                 WriteDisposition::Replay(false)
             } else {
                 WriteDisposition::Applied(true)
@@ -23988,6 +24202,339 @@ mod tests {
         );
     }
 
+    /// The scans of a write whose words stand already are the standing note's, as its own write's are. It fails a method
+    /// that leaves them with the command alone, and one that compares the request's text with its edges. A note with a
+    /// condition is written as often as it is sent.
+    #[test]
+    fn the_scans_of_a_note_inserted_once_go_to_the_note_that_stands() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let words = "the harbor opens at nine";
+        let write = |command_id: &str, content: &str, surface_condition: Option<&str>| {
+            let mut written = None;
+            store
+                .with_facade_command(
+                    "route",
+                    "/project",
+                    "notes",
+                    "ses",
+                    "eidnara_note",
+                    "write",
+                    Some(command_id),
+                    |tx| {
+                        written = Some(tx.insert_note_once(NoteInput {
+                            project_path: "/project",
+                            route_project_root: None,
+                            session_id: "ses",
+                            content,
+                            surface_condition,
+                            anchor_block_id: Some(command_id),
+                            now_ms: 1,
+                        })?);
+                        Ok(b"{}".to_vec())
+                    },
+                )
+                .unwrap();
+            written.unwrap()
+        };
+        let content_scans_of_note = |id: &str| -> i64 {
+            store
+                .inner
+                .with_conn(|conn| {
+                    conn.query_row(
+                        "SELECT COUNT(*) FROM scan_owner_copies copies
+                           JOIN scan_domain_owners owners USING(domain_owner_id)
+                           JOIN scan_owner_scopes scopes USING(owner_scope_id)
+                          WHERE copies.field_id = 'content' AND scopes.scope_kind = 'project'
+                            AND scopes.scope_key = ?1 AND owners.owner_key = ?2",
+                        params![
+                            active_scan_private_key("project", "/project"),
+                            active_scan_private_key("facade_mutation", id)
+                        ],
+                        |row| row.get(0),
+                    )
+                })
+                .unwrap()
+        };
+        assert_eq!(write("call-1", words, None), (1, true));
+        assert_eq!(content_scans_of_note("1"), 1);
+        let scans: i64 = store
+            .inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT COUNT(DISTINCT scan_id) FROM scan_owner_copies WHERE field_id = 'content'",
+                    [],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(scans, 1, "a write records one scan of its text");
+        let with_edges = format!(" \n{words}\t ");
+        assert_eq!(write("call-2", &with_edges, None), (1, false));
+        let standing = store.get_note_by_id("/project", "ses", 1).unwrap();
+        assert_eq!(standing.unwrap().anchor_block_id.as_deref(), Some("call-1"));
+        assert_eq!(content_scans_of_note("1"), 2);
+        assert_eq!(write("call-3", words, Some("a condition")), (2, true));
+        assert_eq!(write("call-4", words, Some("a condition")), (3, true));
+        assert_eq!(content_scans_of_note("1"), 2);
+    }
+
+    /// A command of one project that states another in its note is refused, also where a note of that other project holds
+    /// the words, and leaves no answer and no scan. It fails a look that goes by the note's project alone.
+    #[test]
+    fn a_note_inserted_once_is_of_the_callers_own_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let write = |caller: &str, command_id: &str, content: &str| {
+            store.with_facade_command(
+                "route",
+                caller,
+                "notes",
+                "ses",
+                "eidnara_note",
+                "write",
+                Some(command_id),
+                |tx| {
+                    tx.insert_note_once(NoteInput {
+                        project_path: "/project",
+                        route_project_root: None,
+                        session_id: "ses",
+                        content,
+                        surface_condition: None,
+                        anchor_block_id: None,
+                        now_ms: 1,
+                    })
+                    .map(|written| format!("{written:?}").into_bytes())
+                },
+            )
+        };
+        let applied = |answer: &str| FacadeMutationOutcome::Applied(answer.as_bytes().to_vec());
+        assert_eq!(
+            write("/project", "call-1", "a note").unwrap(),
+            applied("(1, true)")
+        );
+        let audit = scan_audit_rows(&store);
+        let notes = store.read_notes("/project", "ses", 10, 0).unwrap();
+        for content in ["a note", "another note"] {
+            let refused = write("/other", "call-2", content).unwrap_err().to_string();
+            assert!(
+                refused.contains("outside the caller project"),
+                "{content}: {refused}"
+            );
+        }
+        assert_eq!(scan_audit_rows(&store), audit);
+        assert_eq!(store.read_notes("/project", "ses", 10, 0).unwrap(), notes);
+        // The refused command left no answer, so its id runs.
+        assert_eq!(
+            write("/project", "call-2", "a note").unwrap(),
+            applied("(1, false)")
+        );
+    }
+
+    /// A ledger scope is a session of one project. The same session id and command id in another project is another
+    /// command, and a delete in one project leaves the other's answers. A row that an earlier build kept under the bare
+    /// session id answers nobody, and goes with the session's delete or with the next command of that id. It fails a scope
+    /// of the session alone.
+    #[test]
+    fn a_command_is_answered_again_in_its_own_project_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let run = |project: &str, command_id: &str, answer: &str| {
+            let outcome = store.with_facade_command(
+                "route",
+                project,
+                "notes",
+                "ses",
+                "eidnara_note",
+                "write",
+                Some(command_id),
+                |_txn| Ok(answer.as_bytes().to_vec()),
+            );
+            match outcome.unwrap() {
+                FacadeMutationOutcome::Applied(bytes) => (true, String::from_utf8(bytes).unwrap()),
+                FacadeMutationOutcome::Duplicate(bytes) => {
+                    (false, String::from_utf8(bytes).unwrap())
+                }
+            }
+        };
+        let ran = |answer: &str| (true, answer.to_string());
+        let repeated = |answer: &str| (false, answer.to_string());
+        assert_eq!(run("/a", "call", "of a"), ran("of a"));
+        assert_eq!(run("/b", "call", "of b"), ran("of b"));
+        assert_eq!(run("/a", "call", "again"), repeated("of a"));
+        assert_eq!(run("/b", "call", "again"), repeated("of b"));
+
+        let keep_as_an_earlier_build = || {
+            store
+                .execute_tag_sql_for_test(
+                    "INSERT INTO facade_mutation_ledger
+                         (identity_scope, tool, action, command_id, response_json, created_at_ms)
+                     VALUES ('ses', 'eidnara_note', 'write', 'older', X'7B7D', 1)",
+                )
+                .unwrap();
+        };
+        keep_as_an_earlier_build();
+        assert_eq!(store.delete_session("ses", "/a").unwrap(), 1);
+        assert_eq!(run("/b", "call", "again"), repeated("of b"));
+        keep_as_an_earlier_build();
+        assert_eq!(run("/b", "older", "of b"), ran("of b"));
+        assert_eq!(answer_rows(&store, "ses"), 0);
+    }
+
+    pub(super) fn answer_rows(store: &MemoryStore, scope: &str) -> i64 {
+        store
+            .inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT COUNT(*) FROM facade_mutation_ledger WHERE identity_scope = ?1",
+                    [scope],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap()
+    }
+
+    /// The project's part of a ledger key is scanned as the session's part is. The dismissal of a note that does not
+    /// exist writes its ledger row and nothing else: on a plain path it is answered, and on a path that the scanner
+    /// flags it is refused and no row holds the path. It fails a command that scans the session's part alone, whose
+    /// row keeps the flagged path in its key.
+    #[test]
+    fn a_command_of_a_project_path_that_the_scanner_flags_keeps_no_ledger_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let dismiss = |project: &str| {
+            store.with_facade_command(
+                "route",
+                project,
+                "notes",
+                "ses",
+                "eidnara_note",
+                "dismiss",
+                Some("call-1"),
+                |tx| {
+                    let dismissed = tx.dismiss_note(project, "ses", 7, None, 1)?;
+                    Ok(format!("dismissed: {}", dismissed.is_some()).into_bytes())
+                },
+            )
+        };
+        let scopes = || -> Vec<String> {
+            let read = |conn: &GuardedConn<'_>| {
+                conn.prepare("SELECT identity_scope FROM facade_mutation_ledger ORDER BY 1")?
+                    .query_map([], |row| row.get(0))?
+                    .collect()
+            };
+            store.inner.with_conn(read).unwrap()
+        };
+        let answered = FacadeMutationOutcome::Applied(b"dismissed: false".to_vec());
+        assert_eq!(dismiss("/work").unwrap(), answered);
+        // The last part is the one that `a_symlinked_project_root_is_scanned_as_the_canonical_path_it_stores` feeds.
+        let flagged = dismiss("/work/password=root-secret");
+        assert_eq!(scopes(), ["ses\0/work"], "the command gave {flagged:?}");
+        assert!(
+            matches!(
+                flagged,
+                Err(MemoryStoreError::Redaction(
+                    RedactionErrorKind::SecretDetected
+                ))
+            ),
+            "{flagged:?}"
+        );
+    }
+
+    /// The cap of 512 counts the commands of a session in one project, and takes the oldest, also behind the session's
+    /// delete. It fails one that counts them over the projects: `/b`'s row holds the present time and is the newest, so
+    /// that cap takes the two oldest of `/a`, stamped 0 and 1 ms, and leaves `/a` 511. It fails a cap under a scope
+    /// that no command writes, and a delete that gives every key one time, behind which the cap goes by the name.
+    #[test]
+    fn the_ledgers_cap_counts_a_sessions_commands_in_one_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let run = |project: &str, command_id: &str| {
+            store.with_facade_command(
+                "route",
+                project,
+                "notes",
+                "ses",
+                "eidnara_note",
+                "write",
+                Some(command_id),
+                |_txn| Ok(b"{}".to_vec()),
+            )
+        };
+        run("/b", "call").unwrap();
+        // In `/a` a command's time is its number, 0 to 512 ms. The first, `call-1000`, sorts below every other name and
+        // the cap takes it ahead of the delete; of the rest, `call-999` to `call-488`, the later has the smaller name.
+        let name = |number: i64| format!("call-{}", 1_000 - number);
+        for number in 0..513 {
+            run("/a", &name(number)).unwrap();
+            store
+                .inner
+                .with_conn_unfenced(|conn| {
+                    conn.execute(
+                        "UPDATE facade_mutation_ledger SET created_at_ms = ?2 WHERE command_id = ?1",
+                        params![name(number), number],
+                    )
+                })
+                .unwrap();
+        }
+        assert_eq!(answer_rows(&store, "ses\0/a"), 512);
+        assert_eq!(answer_rows(&store, "ses\0/b"), 1);
+        // The scans of a command go with its row and not ahead of it.
+        let scanned: i64 = store
+            .inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT COUNT(*) FROM scan_domain_owners JOIN scan_owner_scopes USING(owner_scope_id)
+                      WHERE scope_kind = 'facade' AND scope_key = ?1",
+                    [active_scan_private_key("facade", "ses\0/a")],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(scanned, 512);
+
+        store.delete_session("ses", "/a").unwrap();
+        run("/a", "later").unwrap();
+        let emptied = FacadeMutationOutcome::Duplicate(Vec::new());
+        assert_eq!(run("/a", &name(512)).unwrap(), emptied);
+        assert_eq!(run("/a", &name(2)).unwrap(), emptied);
+        assert_ne!(run("/a", &name(1)).unwrap(), emptied);
+    }
+
+    /// Behind `delete_session` the session's rows of the ledger hold their keys and no answer: a repeat is a duplicate of
+    /// nothing and does not run, no scan that a command alone owns stays, and no other session's answer goes. It fails a
+    /// delete that leaves the answers, and one that takes the rows, behind which the command runs again.
+    #[test]
+    fn a_deleted_sessions_commands_keep_their_keys_and_lose_their_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let run = |session: &str, answer: &'static [u8]| {
+            store
+                .with_facade_command(
+                    "route",
+                    "proj",
+                    "notes",
+                    session,
+                    "eidnara_note",
+                    "write",
+                    Some("call-1"),
+                    |_txn| Ok(answer.to_vec()),
+                )
+                .unwrap()
+        };
+        let applied = |answer: &[u8]| FacadeMutationOutcome::Applied(answer.to_vec());
+        let duplicate = |answer: &[u8]| FacadeMutationOutcome::Duplicate(answer.to_vec());
+        assert_eq!(run("ses-2", b"{\"n\":0}"), applied(b"{\"n\":0}"));
+        let audit = scan_audit_rows(&store);
+        assert_eq!(run("ses", b"{\"n\":1}"), applied(b"{\"n\":1}"));
+        // The control: with no delete between them a repeat is answered with the first answer.
+        assert_eq!(run("ses", b"{\"n\":2}"), duplicate(b"{\"n\":1}"));
+        assert_eq!(store.delete_session("ses", "proj").unwrap(), 0);
+        assert_eq!(scan_audit_rows(&store), audit);
+        assert_eq!(run("ses", b"{\"n\":3}"), duplicate(b""));
+        assert_eq!(run("ses-2", b"{\"n\":4}"), duplicate(b"{\"n\":0}"));
+    }
+
     const RAW_NOTE_INSERT: &str = "INSERT INTO notes(type, project_path, session_id, content)
                                    VALUES ('session', ?1, 'ses', ?2)";
 
@@ -24416,6 +24963,63 @@ mod tests {
             epoch_millis(Ok(std::time::Duration::from_millis(5))),
             Some(5)
         );
+    }
+
+    /// The keys of a deleted session's commands go at an opening 30 days behind the delete, however old the commands are,
+    /// and an answer of a living session stays at any age. A second delete renews no key. It fails a sweep by the age of
+    /// the command, one that takes answers, one ahead of the clock's check, and none.
+    #[test]
+    fn an_opening_takes_the_keys_of_a_delete_of_more_than_30_days_ago() {
+        let now_ms = current_time_ms();
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        root_observed_at(&store, "live", now_ms - DAY_MS);
+        let aged = |store: &MemoryStore, scope: &str, days: i64| {
+            store
+                .inner
+                .with_conn_unfenced(|conn| {
+                    conn.execute(
+                        "UPDATE facade_mutation_ledger SET created_at_ms = ?2 WHERE identity_scope = ?1",
+                        params![scope, now_ms - days * DAY_MS],
+                    )
+                })
+                .unwrap();
+        };
+        let sessions = ["living", "deleted-31", "deleted-29", "deleted-now"];
+        for session in sessions {
+            let run = |command_id: &str| {
+                store.with_facade_command(
+                    "route",
+                    "/repo",
+                    "notes",
+                    session,
+                    "eidnara_note",
+                    "write",
+                    Some(command_id),
+                    |_txn| Ok(b"{}".to_vec()),
+                )
+            };
+            run("call").unwrap();
+            aged(&store, &format!("{session}\0/repo"), 40);
+            run("last").unwrap();
+            if session != "living" {
+                store.delete_session(session, "/repo").unwrap();
+            }
+        }
+        aged(&store, "deleted-31\0/repo", 31);
+        aged(&store, "deleted-29\0/repo", 29);
+        store.delete_session("deleted-31", "/repo").unwrap();
+        let rows = |store: &MemoryStore| {
+            sessions.map(|session| answer_rows(store, &format!("{session}\0/repo")))
+        };
+        // A clock that is a year ahead takes none.
+        store
+            .prune_transform_session_roots(Some(now_ms + 365 * DAY_MS))
+            .unwrap();
+        assert_eq!(rows(&store), [2, 2, 2, 2]);
+        drop(store);
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        assert_eq!(rows(&store), [2, 0, 2, 2]);
     }
 
     /// An empty store has no recorded activity to anchor retention and prunes nothing.
@@ -32421,6 +33025,49 @@ mod tests {
         );
     }
 
+    /// A note forgets the block that it names once, and one that is marked by then keeps the mark. No other session and no
+    /// other project takes a block from it, and another note behind the same block keeps its own.
+    #[test]
+    fn a_note_forgets_no_block_but_the_one_that_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let write = || {
+            store
+                .insert_note(NoteInput {
+                    project_path: "git:proj",
+                    route_project_root: None,
+                    session_id: "writes",
+                    content: "Go on with the parser.",
+                    surface_condition: None,
+                    anchor_block_id: Some("p1#0"),
+                    now_ms: 1,
+                })
+                .unwrap()
+                .id
+        };
+        let forget = |note, block| store.forget_note_anchor("git:proj", "writes", note, block);
+        let read = |note| {
+            let stored = store.get_note_by_id("git:proj", "writes", note).unwrap();
+            stored.unwrap()
+        };
+        let (note, beside) = (write(), write());
+        assert!(!forget(note, "p2#0").unwrap());
+        for (project, session) in [("git:proj", "another"), ("git:another", "writes")] {
+            let forgets = store.forget_note_anchor(project, session, note, "p1#0");
+            assert!(!forgets.unwrap(), "{project} {session}");
+        }
+        assert_eq!(read(note).anchor_block_id.as_deref(), Some("p1#0"));
+        assert!(forget(note, "p1#0").unwrap());
+        assert!(!forget(note, "p1#0").unwrap());
+        assert_eq!(read(note).anchor_block_id, None);
+        assert_eq!(read(beside).anchor_block_id.as_deref(), Some("p1#0"));
+        store
+            .mark_undone_note("git:proj", "writes", beside, "p1", None)
+            .unwrap();
+        assert!(!forget(beside, "p1#0").unwrap());
+        assert!(read(beside).is_undone());
+    }
+
     #[test]
     fn note_delivery_nack_is_terminal_and_late_ack_is_ignored() {
         let dir = tempfile::tempdir().unwrap();
@@ -37253,6 +37900,87 @@ mod shadow_tests {
                 ("d1".to_string(), "project".to_string()),
                 ("d2".to_string(), "project".to_string()),
             ]
+        );
+    }
+
+    /// A route that gets a notes authority takes its notes to the authority's project, and the answers of their commands
+    /// with them, for each session that ran one: a command delivered again is no new one there, and the session's delete
+    /// finds them. A key that stands there already keeps its answer. It fails a bind that leaves the ledger's rows.
+    #[test]
+    fn binding_a_module_route_takes_the_answers_of_its_commands_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let run = |project: &str, session: &str, command_id: &str, answer: &str| {
+            store
+                .with_facade_command(
+                    "route",
+                    project,
+                    "notes",
+                    session,
+                    "eidnara_note",
+                    "update",
+                    Some(command_id),
+                    |_txn| Ok(answer.as_bytes().to_vec()),
+                )
+                .unwrap()
+        };
+        let duplicate = |answer: &str| FacadeMutationOutcome::Duplicate(answer.as_bytes().to_vec());
+        run("/repo", "ses", "call", "words");
+        run("/repo", "ses", "both", "of the root");
+        run("project", "ses", "both", "of the project");
+        run("/repo", "other", "call", "other words");
+        run("/another/repo", "ses", "call", "words elsewhere");
+        let bind = || {
+            store
+                .bind_authority_route("store-uuid", "project", "/repo")
+                .unwrap()
+        };
+        let preparing = store
+            .authority_begin_prepare("store-uuid", "project", "notes")
+            .unwrap();
+        bind();
+        assert_eq!(
+            super::tests::answer_rows(&store, "ses\0/repo"),
+            2,
+            "no authority yet"
+        );
+        store
+            .authority_finish_prepare(
+                "store-uuid",
+                "project",
+                "notes",
+                preparing.generation,
+                "hash",
+                "hash",
+                true,
+            )
+            .unwrap();
+        bind();
+        assert_eq!(super::tests::answer_rows(&store, "ses\0/repo"), 0);
+        assert_eq!(run("project", "ses", "call", "again"), duplicate("words"));
+        assert_eq!(
+            run("project", "ses", "both", "again"),
+            duplicate("of the project")
+        );
+        assert_eq!(
+            run("project", "other", "call", "again"),
+            duplicate("other words")
+        );
+        assert_eq!(
+            run("/another/repo", "ses", "call", "again"),
+            duplicate("words elsewhere")
+        );
+        store.delete_session("ses", "project").unwrap();
+        assert_eq!(run("project", "ses", "call", "again"), duplicate(""));
+        assert_eq!(super::tests::answer_rows(&store, "ses\0/repo"), 0);
+
+        // An authority whose project is named as the root is keeps its answers through a bind.
+        store
+            .bind_authority_route("store-uuid", "project", "project")
+            .unwrap();
+        assert_eq!(
+            run("project", "other", "call", "again"),
+            duplicate("other words")
         );
     }
 

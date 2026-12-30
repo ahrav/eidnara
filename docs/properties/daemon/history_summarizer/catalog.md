@@ -482,6 +482,12 @@ Open questions:
   id, which call the summary names it with. Where a pass under a changed list takes
   the message in between the fire and the commit, the two sides differ and the
   commit is rejected. The guarantee holds for every other block.
+- Update, 2026-12-29 (#2073): neither does the fence see an edit of a transient
+  answer, the model's first answer to such a result
+  (`crates/daemon/src/transient.rs#TransientAnswers`): each of its blocks but the
+  results of its calls has the fixed word, and so has the result of a to-do or
+  `question` call in it, which repeats what the call was given. The summarizer is shown the size of its
+  text and the name of each tool that it calls, so an edit can make these stale.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid
