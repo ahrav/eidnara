@@ -25,15 +25,21 @@ support through decision events and records the admission, whose
 `crates/kernel/src/admission.rs` - `visibility_row` maps an active candidate to
 `ExplicitLabeled`; `Automatic` needs `Verified` or above.
 
-`crates/kernel/src/admission.rs:4062` - `strictest_support_evidence_sql` picks
-the strictest evidence row the decision's `memory_reviewer_support` events cite
-at the snapshot. The served query joins that row ahead of the own-history
-`CROSS JOIN`, and `LatestRow::read` (`admission.rs:4791`) folds its live class
-into the shared sensitivity beside the directly cited evidence.
+`crates/kernel/src/admission.rs#strictest_support_evidence_sql` picks the
+strictest evidence row the decision's `memory_reviewer_support` events cite at
+the snapshot. The served query joins that row ahead of the own-history
+`CROSS JOIN`, and `LatestRow::read` (`crates/kernel/src/admission.rs#LatestRow`)
+folds its live class into the shared sensitivity beside the directly cited
+evidence.
 
-`crates/kernel/src/cas/ingest.rs:1330` - a classification merge writes the
-merged class onto every `evidence_meta` row of the digest without touching the
-decisions that cite them, so serving must read the class live.
+`crates/kernel/src/cas/ingest.rs#fold_classes` - an ingest writes
+the merged class onto the `evidence_meta` rows that its own project has of the
+digest, and onto every row where it names no project, without touching the
+decisions that cite them, so serving must read the class live. Another project's
+ingest writes none of them, but for the replay of an earlier build's commit that
+finds a secret in the stored bytes: it writes `secret` onto every
+row. `crates/kernel/src/admission.rs#fold_given_classes` reads the class of the
+decision's own project beside a cited row that is not the project's.
 
 ## Failure scenario
 
@@ -52,9 +58,9 @@ evidence class at read time, so no window remains once the merge commits.
 An explicit-user decision revised through an accepted proposal; a staged
 subject created through one. Read each new decision's registry row, its stored
 admission, and its surface eligibility for explicit search and auto-inject.
-Then re-ingest the bytes of one support row asserted `Secret`, choosing a row
-other than the first cited one, and assert explicit search refuses the
-decision.
+Then re-ingest the bytes of one support row asserted `Secret`, for the project
+that holds the row or for none, choosing a row other than the first cited one,
+and assert explicit search refuses the decision.
 
 The served-read cost of the support fold must not grow with the object's own
 admission history: `support_citation_cost_does_not_scale_with_own_history` in

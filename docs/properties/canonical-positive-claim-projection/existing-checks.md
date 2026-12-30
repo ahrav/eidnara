@@ -23,7 +23,7 @@ Status is `unaudited` for all of them: adequacy belongs to a separate review.
 | `facts_survive_reopen` | same | reopen equality | unaudited |
 | `occurrence_facts_refuse_a_detail_that_disagrees_with_its_guarded_rows` | same | a descriptor detail whose `evidence_id`, `artifact_digest`, `payload_id`, or `lineage_id` differs from the joined row, or an observation `sensitivity_class`, `superseded_by`, or `observation_id`, or a registry `source_revision` or `source_kind`, that disagrees with the row it was admitted with, is `CorruptCanonicalRow`; the read succeeds again once the row is restored | unaudited |
 | `a_partial_span_publication_is_outside_the_whole_buffer_inventory` | same | a proper sub-span publication reads `NoDescriptor`; the whole-buffer publication of the same representation is the listed occurrence | unaudited |
-| `served_facts_follow_the_cited_evidence_class_read_today` | same | re-ingesting the cited artifact as secret after S changes `served` on a reread of S and no revisioned field | unaudited |
+| `served_facts_follow_the_cited_evidence_class_read_today` | same | re-ingesting the cited artifact as secret for no named project after S changes `served` on a reread of S and no revisioned field | unaudited |
 | `a_registry_class_this_build_cannot_read_is_an_error_not_a_secret_default` | same | an unreadable registry class is `CorruptCanonicalRow` against a `secret` decision row and `MalformedRequiredField` against a matching unreadable one, never a `Secret` default | unaudited |
 
 ## Projection classification
