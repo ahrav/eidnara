@@ -120,6 +120,8 @@ export interface RustModeModuleClient {
     endBackoff?(): void;
 }
 
+/** How long behind the last answered pass a failed one still sends the project's memory of that pass (h341 prototype). */
+export const SHORT_OUTAGE_MS = 30_000;
 /** Retained outputs are bounded to the sessions one process keeps active. An evicted session captures its next pass in full and has no `previous` source. */
 export const RETAINED_OUTPUT_SESSION_CAPACITY = 64;
 /** Retained outputs are optional reuse state, budgeted apart from the frame and reconstruction caps. */
@@ -435,6 +437,8 @@ interface GrownRequest {
 export interface TransformSessionState {
     initialized: boolean;
     consecutiveFailures: number;
+    /** When the daemon last answered a pass of the session that was applied. */
+    lastAnsweredAt?: number;
     passCount: number;
     /**
      * A request without a boundary went out, and no answer has said since what is in use. The next one has
@@ -3229,6 +3233,7 @@ export function createTransformSessionClient(
                 throw error;
             }
             appliedAt = performance.now();
+            state.lastAnsweredAt = Date.now();
             finishPass(true);
         } catch (caught) {
             if (startsAtFirst && !rerun?.ended) {
@@ -3278,9 +3283,13 @@ export function createTransformSessionClient(
             const isOver = source.turn?.aborted || lease.signal.aborted;
             const isUnreadable = reason === "history_unreadable";
             const later = error instanceof PassDeclined ? error.later : answersLater(error);
-            // No pass that the daemon did not answer can say which memories still hold, so what goes out again of
-            // the last answer is its history, and none of the project's memory of that time.
-            const isWithoutMemory = true;
+            // A failure that passes keeps the block for a short outage: for as long as the last answered pass is no
+            // older than `SHORT_OUTAGE_MS`. Behind that no pass can say which memories still hold, and what goes out
+            // again of the last answer is its history, and none of the project's memory of that time.
+            const isLongOutage =
+                state.lastAnsweredAt === undefined ||
+                Date.now() - state.lastAnsweredAt > SHORT_OUTAGE_MS;
+            const isWithoutMemory = later === "failed" || isLongOutage;
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
