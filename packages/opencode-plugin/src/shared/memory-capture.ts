@@ -19,7 +19,7 @@ import { type AskedModelsConfig, activeReviewer } from "./asked-models";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
-import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
@@ -266,6 +266,23 @@ export function memoryAutoCaptureEnabled(config: {
         memory?.auto_promote !== false &&
         memory?.auto_capture !== false
     );
+}
+
+/**
+ * Why capture is off, or `undefined` while it is on, by the same answer as {@link memoryAutoCaptureEnabled}: the switch that
+ * says no, with each file in which the load read a written `false`. A no of the load to `memory.auto_capture` that no file
+ * wrote stands for a value that is no boolean; the load does not tell the two apart for `memory.auto_promote`. It is asked
+ * only while `memory.enabled` is on, which it does not name.
+ */
+export function captureOffCause(
+    config: LoadedOffSources & Parameters<typeof memoryAutoCaptureEnabled>[0],
+): string | undefined {
+    if (memoryAutoCaptureEnabled(config)) return undefined;
+    if (config.memory?.auto_capture !== false)
+        return "memory.auto_promote is set to a value other than true";
+    const files = config.captureOffSources?.filter(({ unread }) => !unread);
+    if (!files?.length) return "memory.auto_capture holds a value that is neither true nor false";
+    return memoryOffCause(files, "memory.auto_capture");
 }
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
@@ -1130,9 +1147,23 @@ export interface NativeCaptureWork {
     maxDurationMs: number;
 }
 
+/**
+ * What the harness says a call took, in the four counts of the wire's `usage`: `input` without the two
+ * cache counts, `output` with the model's reasoning. The daemon counts the call for the project with them.
+ */
+interface NativeCaptureUsage {
+    input: number;
+    output: number;
+    cache_read: number;
+    cache_write: number;
+}
+
 export type NativeCaptureExecutor = (
     work: NativeCaptureWork,
     signal: AbortSignal,
+    /** Hears what the harness says the call took, also one whose answer was cut. The pump hands it to the daemon with
+     * the submit. */
+    reportUsage?: (usage: NativeCaptureUsage) => void,
 ) => Promise<{ model: string; text: string }>;
 
 /**
@@ -1477,16 +1508,49 @@ function isLossTold({ count, lastAtMs }: GivenUp): boolean {
     return lastAtMs !== undefined && told?.count === count && told.lastAtMs === lastAtMs;
 }
 
-/** The most rejected memories the daemon names in one answer. */
-const MAX_REJECTED_REPEATS = 64;
+/** The most memories the daemon names in one member of an answer. */
+const MAX_NAMED_MEMORIES = 64;
 
-/** The memories a `ready` or `pending` answer names, each once: the user of the calling session
- * stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
-function rejectedRepeats(response: unknown): string[] {
-    const ids = record(response)?.rejected_repeats;
+/** The memories a `ready` or `pending` answer names in `member`, each once. In `rejected_repeats` the user of the
+ * calling session stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
+function namedMemories(response: unknown, member: string, form = /^mem_[0-9a-f]{32}$/): string[] {
+    const ids = record(response)?.[member];
     if (!Array.isArray(ids)) return [];
-    const memories = ids.filter((id) => typeof id === "string" && /^mem_[0-9a-f]{32}$/.test(id));
-    return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
+    const memories = ids.filter((id) => typeof id === "string" && form.test(id));
+    return [...new Set<string>(memories)].slice(0, MAX_NAMED_MEMORIES);
+}
+
+/** What the user is told of a correction: `notice` in the session where they made it, and `elsewhere` where only another
+ * session's terminal can show it, so it names no memory. */
+export type CorrectionNotice = { notice: string; elsewhere: string };
+
+/** By the member of the answer: how the notice opens for one memory and for several, and what is said elsewhere. */
+const CORRECTIONS = {
+    replaced: [
+        "Memory replaced this rule with what you said:",
+        "Memory replaced these rules with what you said:",
+        "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
+    ],
+    not_replaced: [
+        "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
+        "Memory kept what you said for search and did not replace these rules, which still stand; a correction in a plain sentence of its own can replace one:",
+        "Memory kept what you said in another session for search and did not replace a rule. Eidnara's log names it.",
+    ],
+} as const;
+
+/** What `response` tells of corrections, empty where it tells of none. It is one notice, since a toast covers the one
+ * before it. Each id has a line to itself, to be copied as a word. */
+export function correctionNotice(response: unknown): CorrectionNotice {
+    const told = Object.entries(CORRECTIONS).flatMap(([member, [one, several, elsewhere]]) => {
+        // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
+        const memories = namedMemories(response, member, /^\P{Cs}+$/u).map(markableId);
+        const notice = [memories.length === 1 ? one : several, ...memories].join("\n");
+        return memories.length === 0 ? [] : [{ notice, elsewhere }];
+    });
+    return {
+        notice: told.map(({ notice }) => notice).join("\n"),
+        elsewhere: told.map(({ elsewhere }) => elsewhere).join(" "),
+    };
 }
 
 /** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
@@ -1529,12 +1593,13 @@ export function rejectedRepeatNotice(
           ].join("\n");
 }
 
-/** Native auth/model execution stays in the harness. Only bounded proposals go
- * back to the daemon; its confirmed receipts, not model success, finish capture.
+/** Native auth/model execution stays in the harness. Only bounded proposals, a failure's code and the counts that the
+ * executor reported go back to the daemon; its confirmed receipts, not model success, finish capture.
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each loss that an answer carries, but for one that this process has shown: the
  * daemon names each to two calls that a user sees. `onRepeats` receives the rejected
- * memories the session's user stated again, where the last answer has any. Each hears
+ * memories the session's user stated again, where the last answer has any, and `onCorrection` what became of a
+ * correction. Each hears
  * whether the call was unattended: the daemon tells the next one that is not of the same. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
@@ -1544,6 +1609,7 @@ export async function flushMemoryCapture(
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
     onGivenUp?: (loss: GivenUp, isUnattended: boolean) => void,
     onRepeats?: (memories: string[], isUnattended: boolean, starts: RepeatStarts) => void,
+    onCorrection?: (told: CorrectionNotice, isUnattended: boolean) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1582,9 +1648,9 @@ export async function flushMemoryCapture(
     };
     // Losing this notification leaves an expiring lease, not a successful capture. The result is
     // the daemon's answer, or `undefined` when the notification was lost.
-    const release = (lease: string, code: NativeCaptureError["code"]) =>
+    const release = (lease: string, code: NativeCaptureError["code"], usage?: NativeCaptureUsage) =>
         withTimeout(
-            call("memory.capture.submit", { lease, error: code }),
+            call("memory.capture.submit", { lease, error: code, usage }),
             HOST_SDK_READ_TIMEOUT_MS,
             "capture failure notification timed out",
         ).catch(() => undefined);
@@ -1599,9 +1665,12 @@ export async function flushMemoryCapture(
         if (outcome !== "work") {
             // `stale` counts as `pending` for the drain and names no memories.
             const names = state === "ready" || state === "pending";
-            const repeats = names ? rejectedRepeats(response) : [];
-            if (repeats.length > 0 && !signal?.aborted)
+            if (!names || signal?.aborted) return outcome;
+            const repeats = namedMemories(response, "rejected_repeats");
+            if (repeats.length > 0)
                 onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
+            const told = correctionNotice(response);
+            if (told.notice) onCorrection?.(told, answered.isUnattended);
             return outcome;
         }
         let lease: string;
@@ -1623,9 +1692,12 @@ export async function flushMemoryCapture(
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
         let result: { model: string; text: string };
+        let usage: NativeCaptureUsage | undefined;
         try {
             result = await withTimeout(
-                execute(work, controller.signal),
+                execute(work, controller.signal, (said) => {
+                    usage = said;
+                }),
                 work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
                 "native capture timed out",
             );
@@ -1641,7 +1713,7 @@ export async function flushMemoryCapture(
                 : error instanceof NativeCaptureError
                   ? error
                   : new NativeCaptureError("provider_unavailable");
-            const settled = await release(lease, failure.code);
+            const settled = await release(lease, failure.code, usage);
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
@@ -1655,6 +1727,7 @@ export async function flushMemoryCapture(
             lease,
             model: result.model,
             output: result.text,
+            usage,
         });
         const receipt = stateOf(submitted.answer);
         if (receipt === "processed") continue;
@@ -1701,6 +1774,8 @@ export interface MemoryCaptureDrainHooks {
         isUnattended: boolean,
         starts: RepeatStarts,
     ): void;
+    /** Receives what became of the corrections that the user of `scope.sessionId` made. */
+    onCorrection?(scope: MemoryCaptureScope, told: CorrectionNotice, isUnattended: boolean): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -1766,6 +1841,7 @@ export function createMemoryCaptureDrain(
                             guarded(() => hooks.onGivenUp(scope, ...givenUp));
                         },
                         (...repeats) => notify(() => hooks.onRepeats?.(scope, ...repeats)),
+                        (...told) => notify(() => hooks.onCorrection?.(scope, ...told)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));

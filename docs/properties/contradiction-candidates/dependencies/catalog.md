@@ -917,7 +917,7 @@ passed, ahead of the body and of the Kernel's state (#1810;
 Check: `always` - `project mismatch ⇒ outcome == project_mismatch && body not
 parsed`; `memory off, and list or read ⇒ terminal disabled, body not parsed`; for
 every other accepted project, `Kernel ready, and body has a field outside the
-struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel); `authority
+struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel, unless it carries `user_list` as `true`); `authority
 == NotModule ⇒ terminal disabled`; `authority read Err ⇒ terminal
 store_unavailable` (no seam at HEAD (F18); untestable until one exists).
 `always` because every request must be judged this way.
@@ -1028,7 +1028,8 @@ Required faults and enabling state: each action under an empty, partial, and
 omitted allowlist; a call with `agent: "context-researcher"`; a pi
 registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
-Read `types.ts:6-44`, `tools.ts:50-60`, `:116-157`, `:171-173`,
+Read `types.ts:6-44`, `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#actionField`,
+`packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#createEidnaraMemoryTool`,
 `packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,

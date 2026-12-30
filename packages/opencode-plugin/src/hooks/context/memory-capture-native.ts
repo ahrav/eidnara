@@ -20,6 +20,7 @@ import type { AskedModelsConfig } from "../../shared/asked-models";
 import { log } from "../../shared/logger";
 import { NativeCaptureError, type NativeCaptureExecutor } from "../../shared/memory-capture";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
+import { isTokenCount } from "../../shared/model-usage";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { getOpenCodeConfigPaths } from "../../shared/opencode-config-dir";
 import { isRecord } from "../../shared/record-type-guard";
@@ -604,6 +605,31 @@ export async function disposeNativeCaptureProjects(client: EidnaraDeps["client"]
     );
 }
 
+/** The counts that OpenCode keeps with an answer, until its session is deleted. */
+interface AnswerTokens {
+    input: number;
+    output: number;
+    reasoning: number;
+    cache?: { read: number; write: number };
+}
+
+/**
+ * What OpenCode says a call took, in the wire's four counts. It states the reasoning beside what was written, the wire's
+ * output holds both, and reasoning alone does not tell what was written.
+ */
+function usageOf(tokens: AnswerTokens | undefined) {
+    if (!tokens?.cache) return undefined;
+    const { input, output, reasoning, cache } = tokens;
+    const counts = [input, output, reasoning, cache.read, cache.write];
+    if (!counts.every(isTokenCount) || output === 0) return undefined;
+    return {
+        input,
+        output: output + reasoning,
+        cache_read: cache.read,
+        cache_write: cache.write,
+    };
+}
+
 /**
  * Captures run in a warm private project; only the session is per capture. `pluginUrl` is the address of
  * this plugin's file as OpenCode runs it, by which a private project loads it. Without a file nothing is
@@ -621,7 +647,7 @@ export function openCodeMemoryCaptureExecutor(
     pluginUrl: string | undefined,
     config: Pick<AskedModelsConfig, "memory"> = {},
 ): NativeCaptureExecutor {
-    return async (work, signal) => {
+    return async (work, signal, reportUsage) => {
         const separator = work.model.indexOf("/");
         const providerID = work.model.slice(0, separator);
         const modelID = work.model.slice(separator + 1);
@@ -732,6 +758,7 @@ export function openCodeMemoryCaptureExecutor(
                         modelID?: string;
                         providerID?: string;
                         finish?: string;
+                        tokens?: AnswerTokens;
                     };
                     parts?: Array<{ type?: string; text?: string }>;
                 } | null,
@@ -759,6 +786,8 @@ export function openCodeMemoryCaptureExecutor(
             ) {
                 throw new NativeCaptureError("model_failed");
             }
+            const usage = usageOf(result.info.tokens);
+            if (usage) reportUsage?.(usage);
             if (result.info.finish === "length") throw new NativeCaptureError("output_limit");
             if (!result.parts.length || FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
                 throw new NativeCaptureError("model_failed");

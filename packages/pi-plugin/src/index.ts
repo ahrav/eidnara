@@ -90,6 +90,7 @@ import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    captureOffCause,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     foreignSessionNotice,
@@ -890,6 +891,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
+        // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
+        captureOff: (projectRoot) => {
+            const deps = projectDepsByDir.get(projectRoot);
+            return deps && captureOffCause(deps.config);
+        },
+        namesPerson: loaded.person !== undefined,
     });
     info(
         compactionOff
@@ -2141,10 +2148,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
             return latest.ctx.hasUI;
         };
+        /** Shows `notice` where the session that `asked` is the one on the screen. */
+        const tellAsked = (asked: MemoryCaptureScope, notice: string): void => {
+            // A session can go on in another folder under its id, and the contexts of a
+            // session left behind keep answering.
+            const ctx = contextInUse;
+            if (!ctx?.hasUI) return;
+            const shown = captureScope(ctx);
+            if (shown?.sessionId === asked.sessionId && shown.projectRoot === asked.projectRoot)
+                ctx.ui.notify(notice, "warning");
+        };
         const drain = createMemoryCaptureDrain(
             captureClient,
-            async (work, signal) => {
-                const answer = await piMemoryCaptureExecutor(latest.ctx)(work, signal);
+            async (...asked) => {
+                const answer = await piMemoryCaptureExecutor(latest.ctx)(...asked);
                 obstacle = undefined;
                 return answer;
             },
@@ -2165,16 +2182,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 },
                 onRepeats: (asked, memories, isUnattended, starts) => {
                     info(rejectedRepeatNotice(memories));
-                    // A session can go on in another folder under its id, and the contexts of a
-                    // session left behind keep answering.
-                    const ctx = contextInUse;
-                    if (isUnattended || !ctx?.hasUI) return;
-                    const shown = captureScope(ctx);
-                    if (
-                        shown?.sessionId === asked.sessionId &&
-                        shown.projectRoot === asked.projectRoot
-                    )
-                        ctx.ui.notify(rejectedRepeatNotice(memories, starts), "warning");
+                    if (!isUnattended) tellAsked(asked, rejectedRepeatNotice(memories, starts));
+                },
+                onCorrection: (asked, { notice }, isUnattended) => {
+                    info(notice);
+                    if (!isUnattended) tellAsked(asked, notice);
                 },
                 onFailed: ({ sessionId }, error, isLossTold) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
