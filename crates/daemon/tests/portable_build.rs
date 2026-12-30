@@ -1449,7 +1449,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// standard error line `SAY_<word>` holds. A
 /// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
 /// id in `pid` (`extra`), by turns with a refusal word of a later build and with two such members (`later`), with a line
-/// that is no answer (`shapeless`), or
+/// that is no answer (`shapeless`), or binds and answers one Find, each with such a member, the Find's in its report
+/// (`grown`), or
 /// never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
 /// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), refuses the Bind of the
@@ -1535,6 +1536,7 @@ case "$1" in
         both) echo "$bound"; read -r line; found '"outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"'; exit 1 ;;
         linger) echo "$bound"; read -r line; found '"outcome":"unavailable"'; sleep 5; exit 1 ;;
         shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 6.5; exit 1 ;;
+        grown) echo "${bound%?},\"more\":1}"; read -r line; found '"outcome":"complete","freshness":"current","more":1'; read -r line ;;
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
@@ -2134,7 +2136,8 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
 /// first sighting, over every case of the run, the first place alone of a line with two. Rejects a provider that fails the
 /// call all the same, one that keeps no place, a place for each call or those of the last case alone, one that sorts them,
 /// one that loses the refusal with the member, and one that hands out the word that the strict compare puts in the
-/// fallback's place.
+/// fallback's place. A binding that was read so stands: its gateway answers the Find behind it, whose place is one within
+/// a report. Rejects a provider that ends the gateway behind such an answer, and one that reads a Bind alone so.
 #[test]
 fn a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once() {
     let bound = |provider: &mut BuildProvider, name: &str, expected: Refusal| {
@@ -2166,6 +2169,39 @@ fn a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once()
     }
     assert_eq!(provider.passed_over(), ["refusal", "more"]);
     provider.stop().expect("the last gateway closes");
+
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "grown")]);
+    provider.read_as_a_client();
+    provider.open(None).expect("the launcher starts");
+    let answer = provider.bind("g", &sent(bind_ws())).expect("the Bind");
+    let BindBody::Bound { handle, .. } = answer.body else {
+        panic!("{answer:?}");
+    };
+    let find = sent(FindRequest {
+        request_id: "f".to_owned(),
+        handle,
+        query: "kilo".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 1,
+        deadline_ms: 1000,
+        candidates: None,
+    });
+    let answer = provider.find("g", &find).expect("the Find");
+    let coverage = Coverage::Complete {
+        freshness: Freshness::Current,
+    };
+    let source = "memory".to_owned();
+    let expected = FindBody::Found {
+        results: Vec::new(),
+        sources: vec![SourceReport { source, coverage }],
+    };
+    assert_eq!(answer.body, expected);
+    assert_eq!(provider.passed_over(), ["more", "sources[0].more"]);
+    provider.stop().expect("the gateway closes");
+    let calls = recorded.calls();
+    let started = calls.iter().filter(|call| *call == "gateway").count();
+    assert_eq!(started, 1, "{calls:?}");
 }
 
 /// A line that is no answer of the contract fails its call in both readings and is no place passed over, though it holds
@@ -2205,8 +2241,13 @@ fn the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_rea
         }
         let cases = [one_workspace_case(steps.clone())];
         let report = run(&mut provider, &cases, HOST_REVISION);
+        provider
+            .stop()
+            .expect("the case's gateway closes and the daemon stops");
+        assert_eq!(build.state(), "stopped", "the run left its daemon running");
         assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
-        assert_eq!(report.passed_over, Vec::<String>::new(), "{asked}");
+        let report = serde_json::json!(report);
+        assert_eq!(report["passed_over"], serde_json::json!([]), "{asked}");
     }
 }
 

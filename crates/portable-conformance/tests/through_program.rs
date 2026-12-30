@@ -858,7 +858,7 @@ fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     for report in reports {
         assert!(report.passed, "{report:?}");
-        assert_eq!(report.passed_over, ["close", "bind"]);
+        assert_eq!(json!(report)["passed_over"], json!(["close", "bind"]));
     }
 }
 

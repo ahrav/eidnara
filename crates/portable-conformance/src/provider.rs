@@ -31,8 +31,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// Bind, `reach`, `end`, `write`, Find and Read take and return the contract's types, and `capture` takes a
 /// [`SentCapture`]. A provider that speaks to a process writes the request's line, decodes the answer line with the
 /// contract's open decoding, and fails the call where the decoded answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
-/// decoded answer still fails the case, unless its caller asked for a client's reading, whose places
-/// [`passed_over`](Self::passed_over) then lists.
+/// decoded answer still fails the case. Of this crate's providers `BuildProvider` alone can be asked for another reading,
+/// that of its gateways' lines, by `read_as_a_client`, whose places [`passed_over`](Self::passed_over) lists;
+/// `ThroughProgram` holds its program's lines to the rule all the same.
 ///
 /// A provider over a process bounds every wait: a Find, a Read, a `write` or a `capture` by its `deadline_ms` plus
 /// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the

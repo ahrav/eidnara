@@ -78,8 +78,8 @@ pub struct Report {
     pub passed: bool,
     /// The places of the build's answers that this crate's decoding does not keep and the provider passed over, each by its
     /// path in the line, as `results[0].more`: the first of each line, each place once, in the order of its first sighting.
-    /// A place is a member or a word of a later build, or a fault of the build, as a known member where its answer holds
-    /// none. Empty under the strict reading of [`BuildProvider`](crate::BuildProvider), its default.
+    /// A place is a member or a word of a later build, or a fault of the build, such as a `handle` beside a `refusal`. Empty
+    /// under the strict reading of `BuildProvider`, its default.
     pub passed_over: Vec<String>,
 }
 

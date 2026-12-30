@@ -434,8 +434,11 @@ impl BuildProvider {
     /// later than this crate: an answer member that this crate's decoding does not keep is passed over, and an unknown word
     /// reads as its fallback. The first such place of each line stands in
     /// [`Report::passed_over`](crate::Report::passed_over). By default such a line fails its call, and one that does not
-    /// decode fails it in both readings. The suite still fails a case whose answer then holds a fallback that no provider
-    /// sends.
+    /// decode fails it in both readings. The reading passes added members alone: a word that this crate does not know in a
+    /// member that it knows is listed by that member, and its case may still fail. The suite refuses an unknown `gap`, `scope`
+    /// or `unsupported` reason and an unknown `outcome` of a `reach` or an `end`, and reads an unknown `outcome` of any other
+    /// answer as `unavailable`, as the contract has a client read it. A case that passes says nothing of what was passed
+    /// over; the report's list is the notice of it.
     pub fn read_as_a_client(&mut self) {
         self.passed_over.get_or_insert_default();
     }
@@ -692,12 +695,14 @@ impl BuildProvider {
         let answer = (gateway.answer(line, wait)).and_then(|answer| {
             let read = |line| {
                 compared(line, "the gateway's").or_else(|Unkept { said, place }| {
-                    let Some((place, answer)) = place.zip(decode_answer(line)) else {
+                    let Some(place) = place else {
                         return Err(error(said));
                     };
                     let Some(places) = &mut self.passed_over else {
                         return Err(error(format!("{said}{CLIENTS_READING}")));
                     };
+                    // The compare may have put words of its own into the answer it decoded, so this decodes the line anew.
+                    let answer = decode_answer(line).ok_or_else(|| error(said))?;
                     if !places.contains(&place) {
                         places.push(place);
                     }
