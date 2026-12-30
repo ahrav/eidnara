@@ -1,0 +1,41 @@
+## Q01-delete-right (shell of root a)
+means: delete the memory of the workspace alpha-2 at the head of the branch of ticket 2252 (typed right, one run)
+$ host workspace delete-memory --workspace alpha-2 --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=3o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=? b:P/alpha=? c:alpha=? c:P/alpha=? 
+after:  a:alpha=5o a:beta=6o a:alpha-2=0o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=? b:P/alpha=? c:alpha=? c:P/alpha=? 
+moved: a:alpha-2=3o->0o
+
+## Q02-and-then (shell of root a)
+means: a script that goes on only behind a delete that succeeded: right id, then mistyped id
+$ host workspace delete-memory --workspace Alpha --operator op-1 >/dev/null 2>&1 && echo "right id: the script goes on" || echo "right id: the script stops (exit $?)"; host workspace delete-memory --workspace Alhpa-q --operator op-1 >/dev/null 2>&1 && echo "mistyped id: the script goes on" || echo "mistyped id: the script stops (exit $?)"
+stdout: right id: the script goes on
+mistyped id: the script goes on
+stderr: 
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=0o a:Alpha=2o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=? b:P/alpha=? c:alpha=? c:P/alpha=? 
+after:  a:alpha=5o a:beta=6o a:alpha-2=0o a:Alpha=0o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=? b:P/alpha=? c:alpha=? c:P/alpha=? 
+moved: a:Alpha=2o->0o
+
+## Q03-delete-project (shell of root a)
+means: delete the memory of the project at $P/plain (typed right, one run)
+$ host workspace delete-memory --workspace any --directory $P/plain --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=0o a:Alpha=0o a:P/alpha=7o a:P/beta=7o a:P/plain=8o b:alpha=? b:P/alpha=? c:alpha=? c:P/alpha=? 
+after:  a:alpha=5o a:beta=6o a:alpha-2=0o a:Alpha=0o a:P/alpha=7o a:P/beta=7o a:P/plain=0o b:alpha=? b:P/alpha=? c:alpha=? c:P/alpha=? 
+moved: a:P/plain=8o->0o
+
+## Q04-typo (shell of root a)
+means: delete; two letters swapped
+$ host workspace delete-memory --workspace alhpa-q2 --operator op-1
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+exit: 0
+before: a:alpha=5o a:beta=6o a:alpha-2=0o a:Alpha=0o a:P/alpha=7o a:P/beta=7o a:P/plain=0o b:alpha=? b:P/alpha=? c:alpha=? c:P/alpha=? 
+after:  a:alpha=5o a:beta=6o a:alpha-2=0o a:Alpha=0o a:P/alpha=7o a:P/beta=7o a:P/plain=0o b:alpha=? b:P/alpha=? c:alpha=? c:P/alpha=? 
+moved: nothing
+

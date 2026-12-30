@@ -22,11 +22,15 @@ root of the seat's own, and memories made with the README's seeding statement.
   moved. `rig/battery1.sh` to `rig/battery6.sh`: the 97 records in the order run. `rig/lines/`: the seeding statements
   of group H as typed.
 - `rig/replay.sh`: 18 of the lines typed again with the prototype's `eidnara-host` against the same daemons.
+- `rig/second.sh`: the 97 lines once more on fresh data roots of a second build of the same commit, in the first
+  pass's order (`rig/battery4-second.sh` is the fourth battery as that pass ran it).
 - `rig/build-rest.sh`, `rig/checks.sh`: the README's Install steps behind the cargo step, and the checks of the
   prototype that ran beside the `workspace_lifecycle` and `portable_build` targets.
-- `out/slips.log`: the 97 records, whole. `out/table.txt`: the same, three lines a record, as the four table requests
-  hold it. `out/keys.txt`: the keys of the erase group. `out/replay.log`: the replay. `out/prototype-version.txt`: the
-  prototype's `--version`.
+- `out/slips.log`: the 97 records, whole. `out/slips-2.log`: the second pass (96 of 97 records equal but for the
+  times; the other is the count of `pending` runs before `done`). `out/table.txt`: the first pass, three lines a
+  record, as the four table requests hold it. `out/keys.txt`, `out/keys-2.txt`: the keys of the erase group.
+  `out/replay.log`: the replay. `out/replay-2252.log`: four deletes against a build of the head of the open branch
+  `eid/eid-1/2252-first-call-done` (ce7f9ab1a3). `out/prototype-version.txt`: the prototype's `--version`.
 - `requests/`: the seat's requests as filed.
 
 ## The prototype

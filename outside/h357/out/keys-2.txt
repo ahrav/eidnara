@@ -1,0 +1,1 @@
+ka=mem_fcfe6d60fc39a91827cc9112438a814a ka2=mem_9dc5f1ab724b89707ee79000dba6982a kb=mem_2dca8155f3feacf852cf2d1f7e44846c kp=mem_6cedb78b9a68be1ea1787579d3fb5ff7 kp2=mem_472ec7cdcebd4ba5fd481c4bdc5428a0

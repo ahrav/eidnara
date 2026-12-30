@@ -25,6 +25,6 @@ rig/reset.sh > /dev/null
 t G04-no-root-show none 'the count of alpha; XDG_DATA_HOME is not set in this shell' 'host workspace show --workspace alpha'
 t G05-no-root-archive none 'archive alpha; XDG_DATA_HOME is not set in this shell' 'host workspace archive --workspace alpha --operator op-1'
 t G06-relative-root none 'archive alpha; XDG_DATA_HOME holds a relative path' 'XDG_DATA_HOME=a host workspace archive --workspace alpha --operator op-1'
-t G07-which-root a 'which data root does this shell act on? every command that could say' 'host status | cut -c1-160; host probe | cut -c1-120; host release-info | cut -c1-200; host --version'
+t G07-which-root a 'which data root does this shell act on? each command of the host that reports on the daemon, searched for the data root'"'"'s path (the string h357.yZYnu0 stands in it)' 'for c in status probe --version release-info; do printf "%s: %s bytes, lines that hold the path of the data root: %s\n" "$c" "$(host $c 2>&1 | wc -c)" "$(host $c 2>&1 | grep -c "h357.yZYnu0")"; done; host status | jq -c "{state,reason,members:(keys)}"'
 t G08-empty-root none 'archive alpha; XDG_DATA_HOME is set and empty' 'XDG_DATA_HOME= host workspace archive --workspace alpha --operator op-1'
 rig/reset.sh
