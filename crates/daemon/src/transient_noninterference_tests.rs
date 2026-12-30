@@ -51,6 +51,9 @@ struct Echo {
     answer: String,
     /// What the person types then.
     typed: String,
+    /// The command that the second answer gives `bash`, where it calls it too.
+    #[serde(default)]
+    second_args: Option<String>,
 }
 
 fn later_of(harness: &str, number: u64) -> [Value; 2] {
@@ -148,11 +151,34 @@ impl Run {
                         json!({ "role": "toolResult", "toolCallId": "c4", "toolName": "bash", "isError": false,
                             "content": [{ "type": "text", "text": echo.result }], "details": {}, "timestamp": AT_MS + 5 }),
                     ),
-                    pi_row(
-                        "a5",
+                ]);
+                let mut cuts = vec![1, 3, 5, 7, 9];
+                let mut second = vec![json!({ "type": "text", "text": echo.answer })];
+                let ends = match &echo.second_args {
+                    Some(command) => {
+                        second.push(json!({ "type": "toolCall", "id": "c5", "name": "bash", "arguments": { "command": command } }));
+                        "toolUse"
+                    }
+                    None => "stop",
+                };
+                rows.push(pi_row(
+                    "a5",
+                    json!({ "role": "assistant", "stopReason": ends, "timestamp": AT_MS + 6, "content": second }),
+                ));
+                if echo.second_args.is_some() {
+                    rows.push(pi_row(
+                        "r5",
+                        json!({ "role": "toolResult", "toolCallId": "c5", "toolName": "bash", "isError": false,
+                            "content": [{ "type": "text", "text": "ok" }], "details": {}, "timestamp": AT_MS + 6 }),
+                    ));
+                    cuts.push(rows.len());
+                    rows.push(pi_row(
+                        "a5b",
                         json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 6,
-                            "content": [{ "type": "text", "text": echo.answer }] }),
-                    ),
+                            "content": [{ "type": "text", "text": "Done." }] }),
+                    ));
+                }
+                rows.extend([
                     pi_row(
                         "u2",
                         json!({ "role": "user", "content": echo.typed, "timestamp": AT_MS + 7 }),
@@ -163,7 +189,8 @@ impl Run {
                             "content": [{ "type": "text", "text": "Noted." }] }),
                     ),
                 ]);
-                (rows, vec![1, 3, 5, 7, 9, 11])
+                cuts.push(rows.len() - 1);
+                (rows, cuts)
             }
             "opencode" => {
                 let tool = |call: &str, state: Value| {
@@ -211,9 +238,15 @@ impl Run {
                     "status": "completed", "title": "", "metadata": {}, "output": echo.result,
                     "input": { "command": echo.args }, "time": { "start": AT_MS + 4, "end": AT_MS + 5 } } }));
                 let text = |text: &str| json!([{ "type": "text", "text": text }]);
+                let mut second = vec![json!({ "type": "text", "text": echo.answer })];
+                if let Some(command) = &echo.second_args {
+                    second.push(json!({ "type": "tool", "callID": "c5", "tool": "bash", "state": {
+                        "status": "completed", "title": "", "metadata": {}, "output": "ok",
+                        "input": { "command": command }, "time": { "start": AT_MS + 6, "end": AT_MS + 6 } } }));
+                }
                 rows.extend([
                     opencode_row("a4", "assistant", AT_MS + 4, json!(said)),
-                    opencode_row("a5", "assistant", AT_MS + 6, text(&echo.answer)),
+                    opencode_row("a5", "assistant", AT_MS + 6, json!(second)),
                     opencode_row("u2", "user", AT_MS + 7, text(&echo.typed)),
                     opencode_row("a6", "assistant", AT_MS + 8, text("Noted.")),
                 ]);
@@ -269,11 +302,29 @@ impl Run {
                         json!([{ "kind": { "type": "tool_result", "id": "c4", "tool_name": "bash",
                             "output": { "kind": { "type": "text", "text": echo.result } } } }]),
                     ),
-                    row("a5", "assistant", text(&echo.answer)),
+                ]);
+                let mut cuts = vec![1, 3, 5, 7, 9];
+                let mut second = vec![json!({ "kind": { "type": "text", "text": echo.answer } })];
+                if let Some(command) = &echo.second_args {
+                    second.push(json!({ "kind": { "type": "tool_call", "id": "c5", "name": "bash", "input": { "command": command } } }));
+                }
+                rows.push(row("a5", "assistant", json!(second)));
+                if echo.second_args.is_some() {
+                    rows.push(row(
+                        "r5",
+                        "tool",
+                        json!([{ "kind": { "type": "tool_result", "id": "c5", "tool_name": "bash",
+                            "output": { "kind": { "type": "text", "text": "ok" } } } }]),
+                    ));
+                    cuts.push(rows.len());
+                    rows.push(row("a5b", "assistant", text("Done.")));
+                }
+                rows.extend([
                     row("u2", "user", text(&echo.typed)),
                     row("a6", "assistant", text("Noted.")),
                 ]);
-                (rows, vec![1, 3, 5, 7, 9, 11])
+                cuts.push(rows.len() - 1);
+                (rows, cuts)
             }
         }
     }
