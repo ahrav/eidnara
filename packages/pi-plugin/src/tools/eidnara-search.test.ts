@@ -525,6 +525,24 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
         expect(levelled(ranked)).toBe(levelled(text));
     });
 
+    it("cut a part of a rejected approach behind the fold of its blanks, and its rationale as it is stored", async () => {
+        const strategy = `one harbour\t\t\tledger\u0085for all ${"x".repeat(1_100)}`;
+        const text = await answered({ query: "harbour" }, [
+            {
+                object_id: id(1),
+                decision_kind: "REJECTED_APPROACH",
+                summary: `Trigger: filing\nRejected strategy: ${strategy}\nRejection reason: two clerks`,
+                rationale: "A page\t\t\twas lost.",
+            },
+        ]);
+        // Folded, 28 bytes stand ahead of the first x, two of them the NEL's, and the cut holds 1,024.
+        expect(text.split("\n").slice(3)).toEqual([
+            "⚠ Previously rejected: one harbour ledger",
+            `  for all ${"x".repeat(1_024 - 28)}. Reason: two clerks. Verify before proceeding: confirm the rejection no longer applies to filing. (see ${id(1)})`,
+            "Rationale: A page\t\t\twas lost.",
+        ]);
+    });
+
     it("stand behind an echo of the query that is one line where nothing is found", async () => {
         for (const end of LINE_ENDS) {
             for (const source of ["memory", "session"]) {
