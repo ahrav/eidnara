@@ -1,45 +1,46 @@
 bun test v1.3.14 (0d9b296a)
 
 tests/repeated-tool-call-id-pi.test.ts:
-first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_c0c9097a19ffe70595dcadc793c3ff2a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_c0c9097a19ffe70595dcadc793c3ff2a\"]}","isError":false,"resultsSentToProvider":1}
+first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_3c74ada0a72327324539ae866de8d020\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3c74ada0a72327324539ae866de8d020\"]}","isError":false,"resultsSentToProvider":1}
 second: {"text":"Error: The operation key was already used.","isError":true,"resultsSentToProvider":1}
-114 |             });
-115 |             console.log(`first: ${JSON.stringify(first)}`);
-116 |             console.log(`second: ${JSON.stringify(second)}`);
-117 |             expect(first.isError).toBe(false);
-118 |             expect(JSON.parse(first.text).outcome).toBe("applied");
-119 |             expect(second.text).not.toStartWith("Error:");
+116 |             });
+117 |             console.log(`first: ${JSON.stringify(first)}`);
+118 |             console.log(`second: ${JSON.stringify(second)}`);
+119 |             expect(first.isError).toBe(false);
+120 |             expect(JSON.parse(first.text).outcome).toBe("applied");
+121 |             expect(second.text).not.toStartWith("Error:");
                                           ^
 error: expect(received).not.toStartWith(expected)
 
 Expected to not start with: "Error:"
 Received: "Error: The operation key was already used."
 
-      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:119:37)
-      at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:87:15)
-      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:104:15)
-(fail) Pi under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [1313.27ms]
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:121:37)
+      at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:89:15)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:106:15)
+(fail) Pi under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [1349.79ms]
 first: {"text":"one\n","isError":false,"resultsSentToProvider":1}
 second: {"text":"two\n","isError":false,"resultsSentToProvider":1}
-129 |             console.log(`first: ${JSON.stringify(first)}`);
-130 |             console.log(`second: ${JSON.stringify(second)}`);
-131 |             expect(first.text).toBe("one\n");
-132 |             expect(second.text).toBe("two\n");
-133 |             expect(first.resultsSentToProvider).toBe(1);
-134 |             expect(second.resultsSentToProvider).toBe(2);
+daemon log: 2026-12-30T18:15:27Z daemon: duplicate_tool_use_id session=01a2c82a-0489-70dd-81e3-ec360495f82b duplicates=1 ids=1 first_id=0 message_index=7 block_index=0 action=drop_later
+134 |                 if (line.includes("duplicate_tool_use_id")) console.log(`daemon log: ${line}`);
+135 |             }
+136 |             expect(first.text).toBe("one\n");
+137 |             expect(second.text).toBe("two\n");
+138 |             expect(first.resultsSentToProvider).toBe(1);
+139 |             expect(second.resultsSentToProvider).toBe(2);
                                                        ^
 error: expect(received).toBe(expected)
 
 Expected: 2
 Received: 1
 
-      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:134:50)
-      at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:87:15)
-      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:126:15)
-(fail) Pi under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of Pi's own bash [1286.36ms]
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:139:50)
+      at async withPi (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:89:15)
+      at async <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:128:15)
+(fail) Pi under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of Pi's own bash [1284.51ms]
 
  0 pass
  2 fail
  7 expect() calls
-Ran 2 tests across 1 file. [3.00s]
+Ran 2 tests across 1 file. [2.98s]
 exit 1

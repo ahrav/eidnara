@@ -69,7 +69,9 @@ async function toolCall(
 }
 
 /** A Pi session with the plugin against a fixture daemon of its own, handed to `body` and taken down behind it. */
-async function withPi(body: (h: PiTestHarness) => Promise<void>): Promise<void> {
+async function withPi(
+    body: (h: PiTestHarness, daemonLog: () => string) => Promise<void>,
+): Promise<void> {
     const env = createPiIsolatedEnv();
     const dataDir = join(env.baseDir, "host");
     mkdirSync(dataDir);
@@ -84,7 +86,7 @@ async function withPi(body: (h: PiTestHarness) => Promise<void>): Promise<void> 
             env,
             eidnaraConfig: { host: { connection_file: stack.connectionFile } },
         });
-        await body(h);
+        await body(h, () => stack.logFile());
     } finally {
         await h?.dispose();
         await stack.stop();
@@ -123,11 +125,14 @@ describe.skipIf(!(rust.ok && pi.ok))("Pi under a provider whose tool-call ids re
     }, 600_000);
 
     it("sends the provider the result of the second turn's call of Pi's own bash", async () => {
-        await withPi(async (h) => {
+        await withPi(async (h, daemonLog) => {
             const first = await toolCall(h, "bash", "0", { command: "echo one" });
             const second = await toolCall(h, "bash", "0", { command: "echo two" });
             console.log(`first: ${JSON.stringify(first)}`);
             console.log(`second: ${JSON.stringify(second)}`);
+            for (const line of daemonLog().split("\n")) {
+                if (line.includes("duplicate_tool_use_id")) console.log(`daemon log: ${line}`);
+            }
             expect(first.text).toBe("one\n");
             expect(second.text).toBe("two\n");
             expect(first.resultsSentToProvider).toBe(1);
