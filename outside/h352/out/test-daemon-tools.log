@@ -1,0 +1,258 @@
+   Compiling memchr v2.8.3
+   Compiling smallvec v1.16.0
+   Compiling tinyvec_macros v0.1.1
+   Compiling gix-trace v0.1.21
+   Compiling scopeguard v1.2.0
+   Compiling same-file v1.0.6
+   Compiling byteorder v1.5.0
+   Compiling hashbrown v0.14.5
+   Compiling jiff-core v0.1.0
+   Compiling nonempty v0.12.0
+   Compiling unicode-bom v2.0.3
+   Compiling semver v1.0.28
+   Compiling unsafe-libyaml-norway v0.2.15
+   Compiling hashbrown v0.17.1
+   Compiling tinyvec v1.13.2
+   Compiling encoding_rs v0.8.35
+   Compiling zlib-rs v0.6.7
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling fallible-iterator v0.3.0
+   Compiling adler2 v2.0.1
+   Compiling simd-adler32 v0.3.10
+   Compiling tokenizer v0.1.0 (/data/tsw/checkout/crates/tokenizer)
+   Compiling iana-time-zone v0.1.65
+   Compiling siphasher v1.0.3
+   Compiling rustc-hash v1.1.0
+   Compiling bit-vec v0.8.0
+   Compiling quick-error v1.2.3
+   Compiling base64 v0.23.1
+   Compiling unarray v0.1.4
+   Compiling power-cut v0.1.0 (/data/tsw/checkout/crates/power-cut)
+   Compiling lock_api v0.4.14
+   Compiling crc32fast v1.5.1
+   Compiling walkdir v2.5.0
+   Compiling rustix v1.1.4
+   Compiling yasna v0.6.0
+   Compiling crossbeam-channel v0.5.16
+   Compiling memmap2 v0.9.11
+   Compiling gix-sec v0.14.2
+   Compiling filetime v0.2.29
+   Compiling wait-timeout v0.2.1
+   Compiling parking_lot_core v0.9.12
+   Compiling hash32 v0.3.1
+   Compiling darling_core v0.20.11
+   Compiling clru v0.6.3
+   Compiling hashlink v0.11.1
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling thiserror v2.0.20
+   Compiling serde v1.0.229
+   Compiling tokio v1.53.1
+   Compiling futures-util v0.3.34
+   Compiling tracing v0.1.44
+   Compiling ring v0.17.14
+   Compiling libsqlite3-sys v0.37.0
+   Compiling monostate v0.1.18
+   Compiling libmimalloc-sys v0.1.49
+   Compiling miniz_oxide v0.9.1
+   Compiling chrono v0.4.45
+   Compiling rand_xorshift v0.4.0
+   Compiling sha1 v0.10.7
+   Compiling zerofrom v0.1.8
+   Compiling rustc_version v0.4.1
+   Compiling ort v2.0.0-rc.13
+   Compiling phf_shared v0.12.1
+   Compiling heapless v0.8.0
+   Compiling bit-set v0.8.0
+   Compiling parking_lot v0.12.5
+   Compiling yoke v0.8.3
+   Compiling pem v4.0.0
+   Compiling unicode-normalization v0.1.25
+   Compiling phf v0.12.1
+   Compiling sha1-checked v0.10.0
+   Compiling aho-corasick v1.1.5
+   Compiling serde_json v1.0.151
+   Compiling nom v7.1.3
+   Compiling aws-types v1.6.0
+   Compiling zerovec v0.11.8
+   Compiling zerotrie v0.2.5
+   Compiling dashmap v6.2.1
+   Compiling prodash v31.0.0
+   Compiling indexmap v2.14.2
+   Compiling flate2 v1.1.10
+   Compiling faster-hex v0.10.0
+   Compiling zeroize v1.9.0
+   Compiling storage-types v0.1.1 (/data/tsw/checkout/crates/storage-types)
+   Compiling dary_heap v0.3.9
+   Compiling ahash v0.8.12
+   Compiling compact_str v0.9.1
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling cache-stability v0.2.0 (/data/tsw/checkout/crates/cache-stability)
+   Compiling rustls-pki-types v1.15.1
+   Compiling aws-lc-rs v1.18.1
+   Compiling jiff v0.2.35
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.3.0
+   Compiling icu_locale_core v2.3.0
+   Compiling rustls-native-certs v0.8.4
+   Compiling webpki-roots v1.0.9
+   Compiling rustls v0.23.45
+   Compiling serde_norway v0.9.42
+   Compiling chrono-tz v0.10.4
+   Compiling portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+   Compiling regex-automata v0.4.18
+   Compiling mimalloc v0.1.52
+   Compiling darling_macro v0.20.11
+   Compiling spm_precompiled v0.1.4
+   Compiling icu_provider v2.3.1
+   Compiling darling v0.20.11
+   Compiling derive_builder_core v0.20.2
+   Compiling icu_properties v2.3.0
+   Compiling icu_normalizer v2.3.0
+   Compiling rustls-webpki v0.103.15
+   Compiling rcgen v0.14.10
+   Compiling derive_builder_macro v0.20.2
+   Compiling derive_builder v0.20.2
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling url v2.5.8
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+   Compiling gix-zlib v0.1.0
+   Compiling aws-smithy-async v1.3.0
+   Compiling tokio-util v0.7.19
+   Compiling tempfile v3.27.0
+   Compiling aws-smithy-runtime-api v1.18.0
+   Compiling lease v0.3.0 (/data/tsw/checkout/crates/lease)
+   Compiling safetensors v0.8.0
+   Compiling rusty-fork v0.3.1
+   Compiling proptest v1.11.0
+   Compiling bstr v1.13.1
+   Compiling regex v1.13.1
+   Compiling h2 v0.4.19
+   Compiling secret-scanner v0.1.0 (/data/tsw/checkout/crates/secret-scanner)
+   Compiling tokenizers v0.22.2
+   Compiling gix-validate v0.11.4
+   Compiling gix-utils v0.3.6
+   Compiling gix-error v0.3.2
+   Compiling gix-packetline v0.22.2
+   Compiling gix-imara-diff v0.2.5
+   Compiling gix-path v0.12.6
+   Compiling aws-smithy-schema v0.2.1
+   Compiling aws-smithy-http v0.64.1
+   Compiling aws-credential-types v1.3.0
+   Compiling aws-smithy-observability v0.3.0
+   Compiling gix-quote v0.8.0
+   Compiling gix-date v0.16.0
+   Compiling gix-chunk v0.8.0
+   Compiling gix-bitmap v0.4.0
+   Compiling gix-features v0.49.1
+   Compiling gix-command v0.10.1
+   Compiling gix-config-value v0.19.1
+   Compiling gix-url v0.38.0
+   Compiling aws-sigv4 v1.6.0
+   Compiling gix-actor v0.42.0
+   Compiling gix-hash v0.26.2
+   Compiling gix-fs v0.22.1
+   Compiling gix-glob v0.27.1
+   Compiling aws-smithy-json v0.63.1
+   Compiling aws-smithy-xml v0.62.1
+   Compiling gix-transport v0.59.2
+   Compiling gix-tempfile v24.0.0
+   Compiling gix-hashtable v0.16.0
+   Compiling gix-commitgraph v0.39.0
+   Compiling gix-refspec v0.45.1
+   Compiling gix-attributes v0.35.0
+   Compiling gix-ignore v0.22.1
+   Compiling gix-object v0.64.1
+   Compiling gix-lock v24.0.0
+   Compiling aws-smithy-query v0.62.1
+   Compiling gix-shallow v0.13.0
+   Compiling gix-pathspec v0.20.0
+   Compiling context-core v0.1.0 (/data/tsw/checkout/crates/context-core)
+   Compiling tokio-rustls v0.26.5
+   Compiling eval-core v0.1.0 (/data/tsw/checkout/crates/eval-core)
+   Compiling gix-revwalk v0.35.0
+   Compiling gix-ref v0.67.1
+   Compiling gix-filter v0.34.0
+   Compiling gix-pack v0.74.2
+   Compiling hyper v1.11.1
+   Compiling gix-traverse v0.61.0
+   Compiling gix-revision v0.49.1
+   Compiling gix-index v0.55.0
+   Compiling gix-discover v0.55.0
+   Compiling gix-config v0.60.0
+   Compiling gix-protocol v0.65.1
+   Compiling gix-odb v0.84.0
+   Compiling hyper-util v0.1.20
+   Compiling gix-worktree v0.56.0
+   Compiling gix-dir v0.29.1
+   Compiling gix-diff v0.67.1
+   Compiling gix-submodule v0.34.0
+   Compiling hyper-rustls v0.27.10
+   Compiling fastembed v6.0.0
+   Compiling gix-status v0.34.1
+   Compiling aws-smithy-http-client v1.4.2
+   Compiling gix v0.87.1
+   Compiling aws-smithy-runtime v1.15.0
+   Compiling aws-runtime v1.10.0
+   Compiling aws-sdk-sts v1.118.0
+   Compiling aws-sdk-sso v1.113.0
+   Compiling aws-sdk-ssooidc v1.115.0
+   Compiling aws-config v1.12.0
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling rusqlite v0.39.0
+   Compiling storage v0.3.2 (/data/tsw/checkout/crates/storage)
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+   Compiling memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 02s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-bd439c62781df1c3)
+
+running 29 tests
+test tools::an_option_the_tool_mode_does_not_take_is_a_usage_error ... ok
+test tools::a_launch_beside_the_reserved_path_does_not_bind ... ok
+test tools::a_launch_of_version_2_logs_the_retention_classes ... ok
+test tools::a_call_of_any_other_name_reaches_no_decoder ... ok
+test tools::a_failed_read_or_write_ends_the_serving_with_its_error ... ok
+test tools::the_listing_is_the_readmes_and_states_the_contracts_bounds ... ok
+test tools::a_tool_server_has_a_serving_gateways_huge_page_flag ... ok
+test tools::a_launch_that_maps_an_existing_project_says_so_in_its_log ... ok
+test tools::a_path_written_by_the_readmes_rule_maps_its_own_project ... ok
+test tools::the_readmes_mapped_launch_reads_the_projects_memory ... ok
+test tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word ... ok
+test tools::each_message_gets_the_reply_of_its_arm ... ok
+test tools::a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3 ... ok
+test tools::a_launch_that_allows_host_records_lets_no_call_send_one ... ok
+test tools::an_answer_that_carries_a_label_carries_the_labels_row ... ok
+test tools::a_refused_call_names_the_rule_and_the_argument ... ok
+test tools::a_line_handed_over_is_held_to_the_line_bound ... ok
+test tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it has been running for over 60 seconds
+test tools::a_call_that_the_launch_withheld_is_denied has been running for over 60 seconds
+test tools::a_finds_sentence_goes_by_its_report_and_its_results has been running for over 60 seconds
+test tools::a_server_keeps_the_memory_switch_its_launch_found has been running for over 60 seconds
+test tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2 has been running for over 60 seconds
+test tools::an_answer_without_a_label_is_as_today has been running for over 60 seconds
+test tools::an_empty_find_reads_the_same_for_every_cause has been running for over 60 seconds
+test tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence has been running for over 60 seconds
+test tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it has been running for over 60 seconds
+test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name has been running for over 60 seconds
+test tools::the_working_directory_the_environment_and_the_client_move_no_answer has been running for over 60 seconds
+test tools::two_calls_sent_together_are_answered_in_order_under_their_ids has been running for over 60 seconds
+test tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it ... ok
+test tools::an_answer_without_a_label_is_as_today ... ok
+test tools::a_server_keeps_the_memory_switch_its_launch_found ... ok
+test tools::the_working_directory_the_environment_and_the_client_move_no_answer ... ok
+test tools::two_calls_sent_together_are_answered_in_order_under_their_ids ... ok
+test tools::a_finds_sentence_goes_by_its_report_and_its_results ... ok
+test tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence ... ok
+test tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name ... ok
+test tools::a_call_that_the_launch_withheld_is_denied ... ok
+test tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2 ... ok
+test tools::an_empty_find_reads_the_same_for_every_cause ... ok
+test tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 331 filtered out; finished in 121.98s
+
+rc=0

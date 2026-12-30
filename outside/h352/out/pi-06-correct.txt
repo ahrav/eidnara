@@ -1,0 +1,5 @@
+{"at":"17:53:26","opened":"/data/tsw/tmp/h352.c4lbc3/proj","told":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"17:53:26","typed":"We ship the tidepool service from the lagoon branch now.","agent":"Noted."}
+{"at":"17:53:26","toldUnasked":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 6.3K (4%) · on"]}
+{"at":"17:53:29","waitedForCapture":true,"captureRequests":1}
+{"at":"17:53:33","quit":true,"stderrTail":""}

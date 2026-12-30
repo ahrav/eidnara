@@ -1,0 +1,101 @@
+== 17:29:01 START bun install --frozen-lockfile
+bun install v1.3.14 (0d9b296a)
+
+$ git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true
+
+Checked 282 installs across 297 packages (no changes) [13.00ms]
+== 17:29:01 END rc=0 secs=0 :: bun install --frozen-lockfile
+== 17:29:01 START bun run --cwd packages/shm-native build:native
+$ test "$(uname -s)-$(uname -m)" = Linux-x86_64 && cargo build --release -p shm-native --locked && cp -f ../../target/release/libshm_native.so ./shm_native.node
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.229
+   Compiling futures-core v0.3.34
+   Compiling futures-sink v0.3.34
+   Compiling napi-build v2.4.1
+   Compiling slab v0.4.12
+   Compiling futures-io v0.3.34
+   Compiling unicode-segmentation v1.13.3
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.151
+   Compiling rustix v1.1.4
+   Compiling linux-raw-sys v0.12.1
+   Compiling ctor v1.0.13
+   Compiling hashbrown v0.16.1
+   Compiling nohash-hasher v0.2.0
+   Compiling rustc-hash v2.1.3
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling napi-sys v3.3.0
+   Compiling futures-channel v0.3.34
+   Compiling napi v3.12.2
+   Compiling shm-native v0.1.0 (/data/tsw/checkout/packages/shm-native)
+   Compiling convert_case v0.12.0
+   Compiling generic-array v0.14.7
+   Compiling tokenizer v0.1.0 (/data/tsw/checkout/crates/tokenizer)
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling hmac v0.12.1
+   Compiling sha2 v0.10.9
+   Compiling futures-macro v0.3.34
+   Compiling serde_derive v1.0.229
+   Compiling thiserror-impl v2.0.20
+   Compiling napi-derive-backend v6.1.3
+   Compiling futures-util v0.3.34
+   Compiling thiserror v2.0.20
+   Compiling napi-derive v3.6.4
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling futures-executor v0.3.34
+   Compiling futures v0.3.34
+    Finished `release` profile [optimized] target(s) in 8.59s
+== 17:29:10 END rc=0 secs=9 :: bun run --cwd packages/shm-native build:native
+== 17:29:10 START bun run build
+$ bun run --cwd packages/shm-native build:js && bun run --cwd packages/fs-observer build && bun run --cwd packages/opencode-plugin build && bun run --cwd packages/pi-plugin build && bun run --cwd packages/cli build
+$ bun build index.ts --outfile index.js --target node --format esm
+Bundled 1 module in 4ms
+
+  index.js  21.30 KB  (entry point)
+
+$ tsc -p tsconfig.build.json
+$ bun run clean && bun run build:tui && bun build src/index.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @opencode-ai/plugin --external bun:sqlite --external node:sqlite --external jsonc-parser && tsc -p tsconfig.declarations.json --emitDeclarationOnly
+$ rm -rf dist
+$ bun scripts/build-tui.ts
+build-tui: wrote 9 file(s) to src/tui-compiled
+Bundled 321 modules in 46ms
+
+  index.js                              2.81 MB  (entry point)
+  index-644n1d3v.js                     1.1 KB   (chunk)
+  safe-notification-target-sy3stdmv.js  1.63 KB  (chunk)
+  prompt-context-cnrxc43s.js            2.71 KB  (chunk)
+
+$ bun run clean && tsc -p ../fs-observer/tsconfig.build.json && bun build src/index.ts src/subagent-entry.ts --outdir dist --target node --format esm --splitting --external @eidnara/shm-native --external @earendil-works/pi-coding-agent --external @earendil-works/pi-ai --external @earendil-works/pi-tui --external node:sqlite --external jsonc-parser
+$ rm -rf dist
+Bundled 688 modules in 55ms
+
+  index.js                              0.52 MB  (entry point)
+  index-hg6k3579.js                     2.36 MB  (chunk)
+  index-3qw3p46r.js                     0.99 KB  (chunk)
+  subagent-entry.js                     2.21 KB  (entry point)
+  safe-notification-target-18czba43.js  1.65 KB  (chunk)
+  prompt-context-6kagc2j6.js            2.73 KB  (chunk)
+
+$ bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser && cp ../../release/harness-closures/pi-*.json dist/
+$ rm -rf dist
+Bundled 1 module in 3ms
+
+  index.js  1.55 KB  (entry point)
+
+Bundled 269 modules in 36ms
+
+  dispatch.js  2.59 MB  (entry point)
+
+== 17:29:16 END rc=0 secs=6 :: bun run build
+== 17:29:16 START bun run inputs:fetch
+$ bun scripts/host-inputs.ts
+verified every locked host input in /data/tsw/checkout/target/host-inputs
+== 17:29:19 END rc=0 secs=3 :: bun run inputs:fetch
+== 17:29:19 START bun run payload:release
+$ bun scripts/build-host-payload.ts --release
+built production payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest 5369152cb0cc0608dde236bd09970d2fc48acd492de00fbecefa312ed1fc6bae, launcher sha256 b840008bbba13160d19e7c7ca313d37e00c33c0da5cda3a9e290bc659ce33c2d)
+== 17:29:22 END rc=0 secs=3 :: bun run payload:release
+== 17:29:22 ALL DONE

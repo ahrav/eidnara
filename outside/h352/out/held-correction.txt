@@ -1,0 +1,7 @@
+17:53:21 handshake lines that hold "tidepool":
+  mem_e755c6b0a859e2f1f11e74784e1d9fe1@1: User stated: We ship the tidepool service from the harbor branch.
+17:53:33 the flag stands; the same server is asked:
+  {"name":"memory_find","arguments":{"query":"tidepool","sources":["memory"],"limit":8}}
+    -> {"request_id":"call-1","results":[{"key":"mem_e755c6b0a859e2f1f11e74784e1d9fe1","revision":2,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}
+  {"name":"memory_read","arguments":{"source":"memory","key":"mem_e755c6b0a859e2f1f11e74784e1d9fe1","revision":1}}
+    -> {"key":"mem_e755c6b0a859e2f1f11e74784e1d9fe1","outcome":"changed","request_id":"call-2","revision":2}

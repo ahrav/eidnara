@@ -1,0 +1,48 @@
+<project-memory>
+<PROJECT_RULES>
+mem_0657dc9efd7c04b83fb9c29f5f893cea: User stated: Rule h352r05 says that the osprey client keeps its retry bound at three attempts.
+mem_0798bdfe5f0bfa4478d96f1f0ba58f7f: User stated: Rule h352r28 says that the curlew notifier sends no message between midnight and six.
+mem_0c4094a36a4dba30af4060c6eb4ff2af: User stated: Rule h352r26 says that the dunlin indexer rebuilds from the ledger and never from the cache.
+mem_11827a6261fc8b7caa932ce018b42ee7: User stated: Rule h352r15 says that a hotfix lands on the harbor branch first and on main second.
+mem_11ef8796c8cedaa880169b6153994016: User stated: Rule h352r21 says that a schema change ships a release ahead of the code that needs it.
+mem_12ca53a9fe0c491bd3ec9c87eec5b2aa: User stated: Rule h352r03 says that the staging database is never restored from the production dump.
+mem_173408eaf09c3f90e9bf1550eeb41dce: User stated: Rule h352r20 says that the wren worker pool has eight workers on every host class.
+mem_18a328267ce431865bf7303d075fba7a: User stated: Rule h352r09 says that the heron queue is drained before the nightly export begins.
+mem_2174d76110caad0fce719dcc1d5e6d63: User stated: Rule h352r07 says that the changelog names the ticket ahead of the sentence of the change.
+mem_21ad7d7ed23005f3939bc9642637a50b: User stated: Rule h352r36 says that the stilt balancer drains a node for thirty seconds ahead of a stop.
+mem_22bda5dbee0ca3858082c18ec9226de5: User stated: Rule h352r35 says that a config key is documented in the same change that adds it.
+mem_33bba5c0dcb2ef894a215a83469264a9: User stated: Rule h352r10 says that a feature flag is removed within two releases of its last use.
+mem_3457cdcd5986c32b53cd98fcf5d9be58: User stated: Rule h352r39 says that a retry carries the idempotency key of the first attempt unchanged.
+mem_3d3aee964c6e7ee51080bc589a55c050: User stated: Rule h352r24 says that the skua uploader verifies the checksum ahead of the rename.
+mem_3d4c9240fd1970eb3d24a71ac5a42c05: User stated: Rule h352r02 says that feature branches are named after the ticket number alone.
+mem_3e4df2b8685113261c8b72f0b9e02b65: User stated: Rule h352r18 says that the egret importer rejects a file whose header row is missing.
+mem_4e7d423d6ad4aaa7209abad858d5c999: User stated: Rule h352r27 says that money is kept in integer cents and printed with the minor unit.
+mem_528d70449c387d0a6352644eb5449852: User stated: Rule h352r08 says that generated files stay out of review and carry a header that says so.
+mem_52ddafb23b9bf4b93f7d2f89323bd734: User stated: Rule h352r25 says that a pull request holds one concern and at most four hundred lines.
+mem_5727ddcc5adcc3b3cccbbef4cf48f560: User stated: Rule h352r13 says that secrets are read from the vault path and never from a dotfile.
+mem_65d1a8d4f34ca73b86ed7a25403d70a7: User stated: Rule h352r37 says that dates in file names are written year first with dashes between.
+mem_6772475490fd766235ad17a8643d9d62: User stated: Rule h352r04 says that a release tag is cut from the harbor branch on Tuesdays alone.
+mem_6e019cddc7fcf9dda4e98b1bbdfa0a07: User stated: Rule h352r14 says that the gull scheduler owns every cron line of the fleet.
+mem_6ecfea64fb8163d0754ea70a9e3828b7: User stated: Rule h352r31 says that every alert carries a link to the runbook that resolves it.
+mem_81005326231e2c1363d2f0644a99c0ce: User stated: Rule h352r19 says that an error message names the file and the line it was raised at.
+mem_819f5214d2f8c3d55808a2e207dd2a66: User stated: Rule h352r22 says that the petrel gateway times out after two seconds upstream.
+mem_90fcce679a0f5a8c2be5255780f713f6: User stated: Rule h352r23 says that integration tests run against the lagoon cluster alone.
+mem_91a988e8c4b9d1143352aca52b59ef9b: User stated: Rule h352r16 says that the plover cache is flushed by tag and never by a full wipe.
+mem_9f436ff8ee55376b5510280b18f614cb: User stated: Rule h352r12 says that the public API never returns a bare list at its top level.
+mem_a0ad49ad2aca9effd892e9fdd4085818: User stated: Rule h352r40 says that the ruff formatter runs ahead of the quillfish linter in every hook.
+mem_a8c9dbeb7faa90c5e17be32d99236414: User stated: Never write the kelp ledger by hand.
+mem_a9aa77d710a38eb6d0490087c3d311a6: User stated: Rule h352r34 says that the godwit renderer embeds fonts and links none from the network.
+mem_b106bfdd4257d1dc98d1bc85d3863ad6: User stated: Rule h352r01 says that every migration file carries a rollback section at its end.
+mem_b4ac87779aa3947cbf418ae48d292609: User stated: Always run the quillfish linter before a commit.
+mem_b78ecc989170fc89c4741b79add2149c: User stated: Rule h352r06 says that no test may sleep longer than fifty milliseconds of wall time.
+mem_c5c05f1036e2c329d923be1890873ed9: User stated: Rule h352r33 says that a background job records its start and its end in the heron table.
+mem_cd7bfbdb2eee7d0389a86a7c40831b6a: User stated: Rule h352r29 says that a deprecated endpoint answers with the header of its end date.
+mem_cf38b600ec415f0cc37099bfd5265b57: User stated: Rule h352r32 says that the avocet parser treats a tab as a field break and never a comma.
+mem_dd390c0ead9708f4c41b7c8f1d2c2719: User stated: Rule h352r11 says that the tern service logs in UTC and prints no local time anywhere.
+mem_e0bd2744ea7bb190c8d6208dd140d8e2: User stated: Rule h352r30 says that the knot exporter writes to a temporary name and renames at the end.
+mem_e755c6b0a859e2f1f11e74784e1d9fe1: User stated: We ship the tidepool service from the harbor branch.
+mem_e91ecef96cc1613c0768243bcb4dfed8: User stated: Rule h352r17 says that every dashboard panel names the team that answers for it.
+mem_ffb77fa1f4e5b0b5d7de6a79e0e5f9f9: User stated: Rule h352r38 says that the snipe sampler keeps one request in a hundred at most.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>

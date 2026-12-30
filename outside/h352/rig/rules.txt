@@ -1,0 +1,40 @@
+Rule h352r01 says that every migration file carries a rollback section at its end.
+Rule h352r02 says that feature branches are named after the ticket number alone.
+Rule h352r03 says that the staging database is never restored from the production dump.
+Rule h352r04 says that a release tag is cut from the harbor branch on Tuesdays alone.
+Rule h352r05 says that the osprey client keeps its retry bound at three attempts.
+Rule h352r06 says that no test may sleep longer than fifty milliseconds of wall time.
+Rule h352r07 says that the changelog names the ticket ahead of the sentence of the change.
+Rule h352r08 says that generated files stay out of review and carry a header that says so.
+Rule h352r09 says that the heron queue is drained before the nightly export begins.
+Rule h352r10 says that a feature flag is removed within two releases of its last use.
+Rule h352r11 says that the tern service logs in UTC and prints no local time anywhere.
+Rule h352r12 says that the public API never returns a bare list at its top level.
+Rule h352r13 says that secrets are read from the vault path and never from a dotfile.
+Rule h352r14 says that the gull scheduler owns every cron line of the fleet.
+Rule h352r15 says that a hotfix lands on the harbor branch first and on main second.
+Rule h352r16 says that the plover cache is flushed by tag and never by a full wipe.
+Rule h352r17 says that every dashboard panel names the team that answers for it.
+Rule h352r18 says that the egret importer rejects a file whose header row is missing.
+Rule h352r19 says that an error message names the file and the line it was raised at.
+Rule h352r20 says that the wren worker pool has eight workers on every host class.
+Rule h352r21 says that a schema change ships a release ahead of the code that needs it.
+Rule h352r22 says that the petrel gateway times out after two seconds upstream.
+Rule h352r23 says that integration tests run against the lagoon cluster alone.
+Rule h352r24 says that the skua uploader verifies the checksum ahead of the rename.
+Rule h352r25 says that a pull request holds one concern and at most four hundred lines.
+Rule h352r26 says that the dunlin indexer rebuilds from the ledger and never from the cache.
+Rule h352r27 says that money is kept in integer cents and printed with the minor unit.
+Rule h352r28 says that the curlew notifier sends no message between midnight and six.
+Rule h352r29 says that a deprecated endpoint answers with the header of its end date.
+Rule h352r30 says that the knot exporter writes to a temporary name and renames at the end.
+Rule h352r31 says that every alert carries a link to the runbook that resolves it.
+Rule h352r32 says that the avocet parser treats a tab as a field break and never a comma.
+Rule h352r33 says that a background job records its start and its end in the heron table.
+Rule h352r34 says that the godwit renderer embeds fonts and links none from the network.
+Rule h352r35 says that a config key is documented in the same change that adds it.
+Rule h352r36 says that the stilt balancer drains a node for thirty seconds ahead of a stop.
+Rule h352r37 says that dates in file names are written year first with dashes between.
+Rule h352r38 says that the snipe sampler keeps one request in a hundred at most.
+Rule h352r39 says that a retry carries the idempotency key of the first attempt unchanged.
+Rule h352r40 says that the ruff formatter runs ahead of the quillfish linter in every hook.

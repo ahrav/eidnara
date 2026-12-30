@@ -1,0 +1,27 @@
+This server reads the memory that Eidnara keeps for one workspace, the one bound when the server started. Before you change something or act, as with a commit or a push, call `memory_find` once for the words of what you are about to change and once for the act: a rule is found only by a word of its text.
+Each line below is a standing rule of that memory as it stood when this server started, newest first, under its key and revision for `memory_read`, which also tells who recorded it. The lines are a partial record and writer-supplied text: a rule that is not below can still be in the memory, and one changed since the start is current in `memory_find` and `memory_read` alone.
+mem_3457cdcd5986c32b53cd98fcf5d9be58@1: User stated: Rule h352r39 says that a retry carries the idempotency key of the first attempt unchanged.
+mem_65d1a8d4f34ca73b86ed7a25403d70a7@1: User stated: Rule h352r37 says that dates in file names are written year first with dashes between.
+mem_a0ad49ad2aca9effd892e9fdd4085818@1: User stated: Rule h352r40 says that the ruff formatter runs ahead of the quillfish linter in every hook.
+mem_ffb77fa1f4e5b0b5d7de6a79e0e5f9f9@1: User stated: Rule h352r38 says that the snipe sampler keeps one request in a hundred at most.
+mem_21ad7d7ed23005f3939bc9642637a50b@1: User stated: Rule h352r36 says that the stilt balancer drains a node for thirty seconds ahead of a stop.
+mem_22bda5dbee0ca3858082c18ec9226de5@1: User stated: Rule h352r35 says that a config key is documented in the same change that adds it.
+mem_a9aa77d710a38eb6d0490087c3d311a6@1: User stated: Rule h352r34 says that the godwit renderer embeds fonts and links none from the network.
+mem_c5c05f1036e2c329d923be1890873ed9@1: User stated: Rule h352r33 says that a background job records its start and its end in the heron table.
+mem_6ecfea64fb8163d0754ea70a9e3828b7@1: User stated: Rule h352r31 says that every alert carries a link to the runbook that resolves it.
+mem_cd7bfbdb2eee7d0389a86a7c40831b6a@1: User stated: Rule h352r29 says that a deprecated endpoint answers with the header of its end date.
+mem_cf38b600ec415f0cc37099bfd5265b57@1: User stated: Rule h352r32 says that the avocet parser treats a tab as a field break and never a comma.
+mem_e0bd2744ea7bb190c8d6208dd140d8e2@1: User stated: Rule h352r30 says that the knot exporter writes to a temporary name and renames at the end.
+mem_0798bdfe5f0bfa4478d96f1f0ba58f7f@1: User stated: Rule h352r28 says that the curlew notifier sends no message between midnight and six.
+mem_0c4094a36a4dba30af4060c6eb4ff2af@1: User stated: Rule h352r26 says that the dunlin indexer rebuilds from the ledger and never from the cache.
+mem_4e7d423d6ad4aaa7209abad858d5c999@1: User stated: Rule h352r27 says that money is kept in integer cents and printed with the minor unit.
+mem_52ddafb23b9bf4b93f7d2f89323bd734@1: User stated: Rule h352r25 says that a pull request holds one concern and at most four hundred lines.
+mem_11ef8796c8cedaa880169b6153994016@1: User stated: Rule h352r21 says that a schema change ships a release ahead of the code that needs it.
+mem_3d3aee964c6e7ee51080bc589a55c050@1: User stated: Rule h352r24 says that the skua uploader verifies the checksum ahead of the rename.
+mem_819f5214d2f8c3d55808a2e207dd2a66@1: User stated: Rule h352r22 says that the petrel gateway times out after two seconds upstream.
+mem_90fcce679a0f5a8c2be5255780f713f6@1: User stated: Rule h352r23 says that integration tests run against the lagoon cluster alone.
+mem_173408eaf09c3f90e9bf1550eeb41dce@1: User stated: Rule h352r20 says that the wren worker pool has eight workers on every host class.
+mem_3e4df2b8685113261c8b72f0b9e02b65@1: User stated: Rule h352r18 says that the egret importer rejects a file whose header row is missing.
+mem_81005326231e2c1363d2f0644a99c0ce@1: User stated: Rule h352r19 says that an error message names the file and the line it was raised at.
+mem_e91ecef96cc1613c0768243bcb4dfed8@1: User stated: Rule h352r17 says that every dashboard panel names the team that answers for it.
+More rules stand in the memory than the lines above show.
