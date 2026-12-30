@@ -961,11 +961,55 @@ async function race(cell: Cell, world: World, say: Say): Promise<Record<string, 
     return summary;
 }
 
+/**
+ * The session of the second harness is ended 300 ms behind the extraction's ask, while the extractor answers
+ * `CALL_MS` behind that ask: whether the harness's own end waits for a reading that is under way.
+ */
+async function endInside(cell: Cell, world: World, say: Say): Promise<Record<string, unknown>> {
+    const saved = await opening(cell, world, say);
+    const release = world.keepBack();
+    const turn = world.type(CORRECTION.typed);
+    await world.until(
+        "the extraction of the correction asked",
+        () => world.asked.extraction.length > 0,
+    );
+    const askedAt = world.asked.extraction[0] as number;
+    setTimeout(release, Math.max(0, CALL_MS - (clock() - askedAt)));
+    await Promise.race([turn, Bun.sleep(60_000)]);
+    await Bun.sleep(Math.max(0, 300 - (clock() - askedAt)));
+    const endSentAt = clock();
+    await world.end();
+    const goneAt = clock();
+    const isStored = await world
+        .stored(CORRECTION, STEP_MS)
+        .then(() => true)
+        .catch(() => false);
+    const summary = {
+        call_ms: CALL_MS,
+        end_sent_ms_behind_ask: endSentAt - askedAt,
+        harness_gone_ms_behind_ask: goneAt - askedAt,
+        stored: isStored,
+        waited_ms: STEP_MS,
+        asks: world.asked.extraction.length,
+        rows: world.rows(),
+    };
+    say("the session ended inside the extraction", summary);
+    const behind = await taskStartsAgain(
+        say,
+        "behind an end inside the extraction",
+        world.dataDir,
+        world.place,
+        saved,
+    );
+    return { ...summary, behind };
+}
+
 const PLAYS: Record<
     string,
     (cell: Cell, world: World, say: Say) => Promise<Record<string, unknown>>
 > = {
     held,
+    "end-inside": endInside,
     race,
     "cut-end": (cell, world, say) => cut(cell, world, say, "end"),
     "cut-restart": (cell, world, say) => cut(cell, world, say, "restart"),
