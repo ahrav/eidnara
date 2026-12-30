@@ -1,0 +1,629 @@
+//! Noninterference of a listed tool's result and of the answer to it: one scripted session, played from a run file, whose
+//! data home is then written out leaf by leaf. Two runs that differ in nothing but the bytes of the result are compared
+//! outside this file, line by line. A measurement of the outside seat h362; it stays on the seat's branch.
+//!
+//! `H362_RUN` names the run file; without it the test does nothing. `H362_COUNT` names a list of files to count.
+
+use std::io::Read;
+
+use rusqlite::types::ValueRef;
+
+use super::transient_tests::{
+    AT_MS, SESSION, VAULT, copy_each_retained_publication, keeping, listed, opencode_row, pi_row,
+    settled,
+};
+use super::*;
+
+/// One run: the harness, the route's list, and the texts that a pair changes.
+#[derive(serde::Deserialize)]
+struct Run {
+    label: String,
+    /// Wiped and made anew, so that two runs stand under one path.
+    root: PathBuf,
+    out: PathBuf,
+    harness: String,
+    tools: Vec<String>,
+    /// The three results of the turn.
+    results: [String; 3],
+    /// What the harness keeps of the second result beside its text.
+    beside: String,
+    /// Whether the first call failed.
+    failed: bool,
+    /// The model's answer behind the last result.
+    answer: String,
+    /// What the model reasons ahead of that answer.
+    reasoning: String,
+    /// The later exchanges ahead of the fold.
+    exchanges: u64,
+    /// What the model and the person do next with what the last result said, where the run has them go on.
+    #[serde(default)]
+    echo: Option<Echo>,
+}
+
+/// The step behind the answer: the answer calls an unlisted tool, the tool answers, the model says more, the person types.
+#[derive(serde::Deserialize)]
+struct Echo {
+    /// The command that the answer gives `bash`.
+    args: String,
+    /// What `bash` prints.
+    result: String,
+    /// What the model says behind that.
+    answer: String,
+    /// What the person types then.
+    typed: String,
+}
+
+fn later_of(harness: &str, number: u64) -> [Value; 2] {
+    let filler = "word ".repeat(800);
+    let (asks, answers) = (format!("lu{number}"), format!("la{number}"));
+    let (ask, answer) = (
+        format!("ask {number} {filler}"),
+        format!("answer {number} {filler}"),
+    );
+    let at = AT_MS + number * 10;
+    match harness {
+        "pi" => [
+            pi_row(
+                &asks,
+                json!({ "role": "user", "content": ask, "timestamp": at }),
+            ),
+            pi_row(
+                &answers,
+                json!({ "role": "assistant", "stopReason": "stop", "timestamp": at + 1,
+                    "content": [{ "type": "text", "text": answer }] }),
+            ),
+        ],
+        "opencode" => [
+            opencode_row(&asks, "user", at, json!([{ "type": "text", "text": ask }])),
+            opencode_row(
+                &answers,
+                "assistant",
+                at + 1,
+                json!([{ "type": "text", "text": answer }]),
+            ),
+        ],
+        _ => {
+            let row = |mid: String, role: &str, text: String| {
+                json!({ "mid": mid, "ck": { "role": role,
+                    "content": [{ "kind": { "type": "text", "text": text } }], "meta": { "harness_id": mid } } })
+            };
+            [row(asks, "user", ask), row(answers, "assistant", answer)]
+        }
+    }
+}
+
+impl Run {
+    /// The rows of the turn, and how many of them each request of the turn holds.
+    fn turn(&self) -> (Vec<Value>, Vec<usize>) {
+        let [first, second, third] = &self.results;
+        match self.harness.as_str() {
+            "pi" => {
+                let calls = |id: &str, call: &str| {
+                    let call = json!({ "type": "toolCall", "id": call, "name": VAULT, "arguments": { "command": "make coins" } });
+                    pi_row(
+                        id,
+                        json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS + 1, "content": [call] }),
+                    )
+                };
+                let result = |id: &str, call: &str, is_error: bool, text: &str, details: Value| {
+                    pi_row(
+                        id,
+                        json!({ "role": "toolResult", "toolCallId": call, "toolName": VAULT, "isError": is_error,
+                            "content": [{ "type": "text", "text": text }], "details": details, "timestamp": AT_MS + 3 }),
+                    )
+                };
+                let kept = json!({ "truncation": { "truncated": true, "content": self.beside } });
+                let rows = vec![
+                    pi_row(
+                        "u1",
+                        json!({ "role": "user", "content": "count the coins", "timestamp": AT_MS }),
+                    ),
+                    calls("a1", "c1"),
+                    result("r1", "c1", self.failed, first, json!({})),
+                    calls("a2", "c2"),
+                    result("r2", "c2", false, second, kept),
+                    calls("a3", "c3"),
+                    result("r3", "c3", false, third, json!({})),
+                ];
+                let mut said = vec![
+                    json!({ "type": "thinking", "thinking": self.reasoning }),
+                    json!({ "type": "text", "text": self.answer }),
+                ];
+                let mut rows = rows;
+                let Some(echo) = &self.echo else {
+                    rows.push(pi_row(
+                        "a4",
+                        json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 4, "content": said }),
+                    ));
+                    return (rows, vec![1, 3, 5, 7]);
+                };
+                said.push(json!({ "type": "toolCall", "id": "c4", "name": "bash", "arguments": { "command": echo.args } }));
+                rows.extend([
+                    pi_row(
+                        "a4",
+                        json!({ "role": "assistant", "stopReason": "toolUse", "timestamp": AT_MS + 4, "content": said }),
+                    ),
+                    pi_row(
+                        "r4",
+                        json!({ "role": "toolResult", "toolCallId": "c4", "toolName": "bash", "isError": false,
+                            "content": [{ "type": "text", "text": echo.result }], "details": {}, "timestamp": AT_MS + 5 }),
+                    ),
+                    pi_row(
+                        "a5",
+                        json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 6,
+                            "content": [{ "type": "text", "text": echo.answer }] }),
+                    ),
+                    pi_row(
+                        "u2",
+                        json!({ "role": "user", "content": echo.typed, "timestamp": AT_MS + 7 }),
+                    ),
+                    pi_row(
+                        "a6",
+                        json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 8,
+                            "content": [{ "type": "text", "text": "Noted." }] }),
+                    ),
+                ]);
+                (rows, vec![1, 3, 5, 7, 9, 11])
+            }
+            "opencode" => {
+                let tool = |call: &str, state: Value| {
+                    let mut state = state;
+                    state["input"] = json!({ "command": "make coins" });
+                    state["time"] = json!({ "start": AT_MS + 2, "end": AT_MS + 3 });
+                    json!({ "type": "tool", "callID": call, "tool": VAULT, "state": state })
+                };
+                let first = match self.failed {
+                    true => json!({ "status": "error", "error": first }),
+                    false => {
+                        json!({ "status": "completed", "title": "", "metadata": {}, "output": first })
+                    }
+                };
+                let rows = vec![
+                    opencode_row(
+                        "u1",
+                        "user",
+                        AT_MS,
+                        json!([{ "type": "text", "text": "count the coins" }]),
+                    ),
+                    opencode_row(
+                        "a1",
+                        "assistant",
+                        AT_MS + 1,
+                        json!([
+                            { "type": "text", "text": "I count them." },
+                            tool("c1", first),
+                            tool("c2", json!({ "status": "completed", "title": "", "output": second,
+                                "metadata": { "output": self.beside } })),
+                            tool("c3", json!({ "status": "completed", "title": "", "metadata": {}, "output": third })),
+                        ]),
+                    ),
+                ];
+                let mut said = vec![
+                    json!({ "type": "reasoning", "text": self.reasoning }),
+                    json!({ "type": "text", "text": self.answer }),
+                ];
+                let mut rows = rows;
+                let Some(echo) = &self.echo else {
+                    rows.push(opencode_row("a4", "assistant", AT_MS + 4, json!(said)));
+                    return (rows, vec![1, 2]);
+                };
+                said.push(json!({ "type": "tool", "callID": "c4", "tool": "bash", "state": {
+                    "status": "completed", "title": "", "metadata": {}, "output": echo.result,
+                    "input": { "command": echo.args }, "time": { "start": AT_MS + 4, "end": AT_MS + 5 } } }));
+                let text = |text: &str| json!([{ "type": "text", "text": text }]);
+                rows.extend([
+                    opencode_row("a4", "assistant", AT_MS + 4, json!(said)),
+                    opencode_row("a5", "assistant", AT_MS + 6, text(&echo.answer)),
+                    opencode_row("u2", "user", AT_MS + 7, text(&echo.typed)),
+                    opencode_row("a6", "assistant", AT_MS + 8, text("Noted.")),
+                ]);
+                (rows, vec![1, 2, 3, 5])
+            }
+            _ => {
+                let row = |mid: &str, role: &str, content: Value| json!({ "mid": mid, "ck": { "role": role, "content": content, "meta": { "harness_id": mid } } });
+                let call = |id: &str| json!([{ "kind": { "type": "tool_call", "id": id, "name": VAULT, "input": { "command": "make coins" } } }]);
+                let result = |mid: &str, call: &str, kind: Value| {
+                    row(
+                        mid,
+                        "tool",
+                        json!([{ "kind": { "type": "tool_result", "id": call, "tool_name": VAULT, "output": { "kind": kind } } }]),
+                    )
+                };
+                let first = match self.failed {
+                    true => json!({ "type": "error_json", "value": { "said": first } }),
+                    false => json!({ "type": "json", "value": { "said": first } }),
+                };
+                let rows = vec![
+                    row(
+                        "u1",
+                        "user",
+                        json!([{ "kind": { "type": "text", "text": "count the coins" } }]),
+                    ),
+                    row("a1", "assistant", call("c1")),
+                    result("r1", "c1", first),
+                    row("a2", "assistant", call("c2")),
+                    result("r2", "c2", json!({ "type": "text", "text": second })),
+                    row("a3", "assistant", call("c3")),
+                    result(
+                        "r3",
+                        "c3",
+                        json!({ "type": "execution_denied", "reason": third }),
+                    ),
+                ];
+                let mut said = vec![
+                    json!({ "kind": { "type": "reasoning", "text": self.reasoning } }),
+                    json!({ "kind": { "type": "text", "text": self.answer } }),
+                ];
+                let mut rows = rows;
+                let Some(echo) = &self.echo else {
+                    rows.push(row("a4", "assistant", json!(said)));
+                    return (rows, vec![1, 3, 5, 7]);
+                };
+                said.push(json!({ "kind": { "type": "tool_call", "id": "c4", "name": "bash", "input": { "command": echo.args } } }));
+                let text = |text: &str| json!([{ "kind": { "type": "text", "text": text } }]);
+                rows.extend([
+                    row("a4", "assistant", json!(said)),
+                    row(
+                        "r4",
+                        "tool",
+                        json!([{ "kind": { "type": "tool_result", "id": "c4", "tool_name": "bash",
+                            "output": { "kind": { "type": "text", "text": echo.result } } } }]),
+                    ),
+                    row("a5", "assistant", text(&echo.answer)),
+                    row("u2", "user", text(&echo.typed)),
+                    row("a6", "assistant", text("Noted.")),
+                ]);
+                (rows, vec![1, 3, 5, 7, 9, 11])
+            }
+        }
+    }
+
+    fn request(&self, rows: &[Value], exchanges: u64, tokens: u64, render: &str) -> Value {
+        let (profile, member) = match self.harness.as_str() {
+            "pi" => (SerializerProfile::Pi, "native_messages"),
+            "opencode" => (SerializerProfile::OpencodeAiSdk, "native_messages"),
+            _ => (
+                SerializerProfile::parse("owned-llmrunner").unwrap(),
+                "messages",
+            ),
+        };
+        let later = (1..=exchanges).flat_map(|number| later_of(&self.harness, number));
+        let window: Vec<Value> = rows.iter().cloned().chain(later).collect();
+        json!({
+            "kind": "transform", "boundary": null, "base_revision": "test-base",
+            "serializer_profile": profile.wire_id(), "session_id": SESSION, "render_config": render, "tool_present": true,
+            "usage": ModuleUsage {
+                current_total_input_tokens: tokens,
+                context_limit_tokens: 50_000,
+                ..ModuleUsage::default()
+            },
+            member: window,
+        })
+    }
+}
+
+/// The scalar leaves of `value` under `key`, a text that is itself JSON taken apart too.
+fn leaves(key: &str, value: &Value, into: &mut BTreeMap<String, String>) {
+    match value {
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                leaves(&format!("{key}/{name}"), value, into);
+            }
+        }
+        Value::Array(items) => {
+            into.insert(format!("{key}#items"), items.len().to_string());
+            for (index, value) in items.iter().enumerate() {
+                leaves(&format!("{key}/{index}"), value, into);
+            }
+        }
+        Value::String(text) => text_leaves(key, text, into),
+        other => {
+            into.insert(key.to_owned(), format!("j:{other}"));
+        }
+    }
+}
+
+fn text_leaves(key: &str, text: &str, into: &mut BTreeMap<String, String>) {
+    let inner = text.trim_start();
+    if (inner.starts_with('{') || inner.starts_with('['))
+        && let Ok(value) = serde_json::from_str::<Value>(text)
+    {
+        return leaves(&format!("{key}~"), &value, into);
+    }
+    into.insert(key.to_owned(), format!("t:{text:?}"));
+}
+
+fn bytes_leaves(key: &str, bytes: &[u8], into: &mut BTreeMap<String, String>) {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text_leaves(key, text, into),
+        Err(_) => {
+            into.insert(
+                key.to_owned(),
+                format!("b:{}", super::transient_tests::hex(bytes)),
+            );
+        }
+    }
+}
+
+/// Every cell of the store at `path`, by table, row and column, a deflated blob inflated.
+fn store_leaves(name: &str, path: &Path, into: &mut BTreeMap<String, String>) {
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+    let store = rusqlite::Connection::open_with_flags(path, flags).unwrap();
+    let mut tables = store
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+        .unwrap();
+    let tables: Vec<String> = tables
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    for table in tables {
+        let Ok(mut rows) = store.prepare(&format!("SELECT * FROM \"{table}\"")) else {
+            into.insert(format!("{name}:{table}#unread"), "1".to_owned());
+            continue;
+        };
+        let columns: Vec<String> = rows
+            .column_names()
+            .iter()
+            .map(|c| (*c).to_owned())
+            .collect();
+        let mut rows = rows.query([]).unwrap();
+        let mut count = 0;
+        while let Ok(Some(row)) = rows.next() {
+            for (index, column) in columns.iter().enumerate() {
+                let key = format!("{name}:{table}[{count}].{column}");
+                match row.get_ref(index).unwrap() {
+                    ValueRef::Null => {
+                        into.insert(key, "null".to_owned());
+                    }
+                    ValueRef::Integer(number) => {
+                        into.insert(key, format!("i:{number}"));
+                    }
+                    ValueRef::Real(number) => {
+                        into.insert(key, format!("f:{number}"));
+                    }
+                    ValueRef::Text(text) => bytes_leaves(&key, text, into),
+                    ValueRef::Blob(blob) => {
+                        // A blob that is text stays as it is; any other is tried as a deflated one.
+                        let mut inflated = Vec::new();
+                        if std::str::from_utf8(blob).is_err() {
+                            let _ =
+                                flate2::read::DeflateDecoder::new(blob).read_to_end(&mut inflated);
+                        }
+                        match inflated.is_empty() {
+                            true => bytes_leaves(&key, blob, into),
+                            false => bytes_leaves(&format!("{key}~inflated"), &inflated, into),
+                        }
+                    }
+                }
+            }
+            count += 1;
+        }
+        into.insert(format!("{name}:{table}#rows"), count.to_string());
+    }
+}
+
+/// Every leaf below `root`: a store's cells, a text file's lines, and of any other file its length and its SHA-256.
+fn tree_leaves(root: &Path) -> BTreeMap<String, String> {
+    let mut into = BTreeMap::new();
+    let mut directories = vec![root.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            let name = path.strip_prefix(root).unwrap().display().to_string();
+            if path.is_dir() {
+                into.insert(format!("{name}#directory"), "1".to_owned());
+                directories.push(path);
+                continue;
+            }
+            if !path.is_file() {
+                into.insert(format!("{name}#other"), "1".to_owned());
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            into.insert(format!("{name}#bytes"), bytes.len().to_string());
+            if bytes.starts_with(b"SQLite format 3\0") {
+                store_leaves(&name, &path, &mut into);
+                continue;
+            }
+            match std::str::from_utf8(&bytes) {
+                Ok(text) if !text.contains('\0') => {
+                    for (number, line) in text.lines().enumerate() {
+                        text_leaves(&format!("{name}@{number}"), line, &mut into);
+                    }
+                }
+                _ => {
+                    let digest = super::transient_tests::hex(&sha2::Sha256::digest(&bytes));
+                    into.insert(format!("{name}#sha256"), digest);
+                }
+            }
+        }
+    }
+    into
+}
+
+fn write_leaves(path: &Path, leaves: &BTreeMap<String, String>) {
+    let mut text = String::new();
+    for (key, value) in leaves {
+        text.push_str(key);
+        text.push('\t');
+        text.push_str(value);
+        text.push('\n');
+    }
+    std::fs::write(path, text).unwrap();
+}
+
+/// Plays the run: the turn request by request, the answer offered for memory ahead of the pass that shows it and behind
+/// it, a drop of the first result, a fold with a fact, and one more pass. Writes the data home's leaves, what the
+/// summarizer was sent, and what each pass served.
+async fn play(run: &Run) {
+    let _ = std::fs::remove_dir_all(&run.root);
+    let (data, project) = (run.root.join("data"), run.root.join("project"));
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&run.out).unwrap();
+    let producer = Arc::new(ProducerState::default());
+    let store = Arc::new(MemoryStore::open(&dev_descriptor_at(data.to_str().unwrap())).unwrap());
+    let factory = Arc::new(TestProducerFactory {
+        state: Arc::clone(&producer),
+    });
+    let unlisted = keeping(TransientTools::default());
+    let handler = Handler::with_producer_factory_config_resolver(
+        factory,
+        unlisted,
+        Arc::new(MissingSessionResolver),
+    );
+    handler.install_store_for_test(Arc::clone(&store));
+    handler.kernel.set_expected(true);
+    (handler.kernel)
+        .open(
+            run.root.join("kernel"),
+            StoreOpenPolicy::default(),
+            handler.cancel.clone(),
+        )
+        .await;
+    assert_eq!(handler.kernel.state(), kernel_routes::KernelState::Ready);
+    let root = project.to_str().unwrap();
+    let tools: Vec<&str> = run.tools.iter().map(String::as_str).collect();
+    let mut bound = binding_with_harness(root, &run.harness, SESSION);
+    bound.config = keeping(listed(&tools));
+    handler.bind_route(test_route(7), bound);
+    activate_module_authority(&store, "ctx-made", "git:made", root, "memories");
+    (handler.memory_reviewer_status)
+        .set_activation(memory_reviewer::lifecycle::ActivationState::Open);
+    copy_each_retained_publication(&data);
+
+    let (rows, requests) = run.turn();
+    let later: Vec<Value> = (1..=run.exchanges + 2)
+        .flat_map(|number| later_of(&run.harness, number))
+        .collect();
+    // A window ends where a harness asks the model: behind a result, or behind what the person typed.
+    let window = |held: usize, later_held: usize| -> Vec<Value> {
+        let later = later[..later_held].iter().cloned();
+        rows[..held].iter().cloned().chain(later).collect()
+    };
+    let mut served = Vec::new();
+    for held in requests {
+        let request = run.request(&window(held, 0), 0, 1_000, "cfg0");
+        served.push(source_capture_tests::pass(&handler, request).await);
+        settled(&handler).await;
+    }
+    let offer = match &run.echo {
+        None => json!([{ "id": "a4", "role": "assistant", "text": run.answer }]),
+        Some(echo) => json!([
+            { "id": "a4", "role": "assistant", "text": run.answer },
+            { "id": "a5", "role": "assistant", "text": echo.answer },
+            { "id": "u2", "role": "user", "text": echo.typed },
+        ]),
+    };
+    let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": offer });
+    let mut offered = Vec::new();
+    offered.push(tool_body(
+        handler.handle_memory_capture(test_route(7), &offer).await,
+    ));
+    settled(&handler).await;
+    let request = run.request(&window(rows.len(), 1), 0, 1_000, "cfg0");
+    served.push(source_capture_tests::pass(&handler, request).await);
+    settled(&handler).await;
+    offered.push(tool_body(
+        handler.handle_memory_capture(test_route(7), &offer).await,
+    ));
+    settled(&handler).await;
+
+    let mut tags = store.load_tags_for_session(SESSION).unwrap();
+    tags.retain(|row| row.kind == "tool_result");
+    if let Some(tag) = tags.first() {
+        let dropped = handler
+            .handle_agent_drops_value(
+                test_route(7),
+                json!({ "method": "agent_drops.append", "session_id": SESSION,
+                    "drop": tag.tag_number.to_string(), "command_id": "made-drop" }),
+            )
+            .await;
+        offered.push(tool_body(dropped));
+        let mut request = run.request(&window(rows.len(), 3), 0, 1_000, "cfg1");
+        request["protected_tags"] = json!(0);
+        served.push(source_capture_tests::pass(&handler, request).await);
+        settled(&handler).await;
+    }
+    *producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule of the session.".to_owned());
+    let folds = (run.exchanges * 2 + 1) as usize;
+    let request = run.request(&window(rows.len(), folds), 0, 48_000, "cfg1");
+    let fired = source_capture_tests::pass(&handler, request).await;
+    let is_fired = fired["history_summarizer"]["fired"] == true;
+    served.push(fired);
+    if is_fired {
+        wait_for_count(&producer.starts, 1).await;
+        wait_for_idle(&store).await;
+    }
+    let request = run.request(&window(rows.len(), folds + 2), 0, 48_000, "cfg1");
+    served.push(source_capture_tests::pass(&handler, request).await);
+    settled(&handler).await;
+    if is_fired {
+        wait_for_idle(&store).await;
+    }
+
+    let mut tree = tree_leaves(&run.root);
+    tree.insert("#fired".to_owned(), is_fired.to_string());
+    let counts = handler.source_capture.report(false, now_ms());
+    leaves("#source_capture", &counts, &mut tree);
+    write_leaves(&run.out.join(format!("{}.tsv", run.label)), &tree);
+    let attempts = producer.attempts.lock().unwrap();
+    let prompts: Vec<String> = (attempts.iter())
+        .map(|attempt| {
+            format!(
+                "==== system\n{}\n==== prompt\n{}\n",
+                attempt.system, attempt.prompt
+            )
+        })
+        .collect();
+    std::fs::write(
+        run.out.join(format!("{}.prompts.txt", run.label)),
+        prompts.concat(),
+    )
+    .unwrap();
+    let lines: Vec<String> = (served.iter().chain(&offered))
+        .map(|answer| answer.to_string() + "\n")
+        .collect();
+    std::fs::write(
+        run.out.join(format!("{}.served.jsonl", run.label)),
+        lines.concat(),
+    )
+    .unwrap();
+}
+
+/// Plays the run that `H362_RUN` names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn play_the_run_file() {
+    let Ok(path) = std::env::var("H362_RUN") else {
+        return;
+    };
+    let run: Run = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    play(&run).await;
+}
+
+/// Counts each line of the file that `H362_COUNT` names as the daemon counts a text: its bytes and its tokens. A line
+/// that begins with `@` names a file to count whole.
+#[test]
+fn count_the_lines() {
+    let Ok(path) = std::env::var("H362_COUNT") else {
+        return;
+    };
+    let mut out = String::new();
+    for line in std::fs::read_to_string(&path).unwrap().lines() {
+        let text = match line.strip_prefix('@') {
+            Some(file) => match std::fs::read(file) {
+                Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                Err(_) => continue,
+            },
+            None => line.to_owned(),
+        };
+        let tokens = tokenizer::estimate_tokens(&text);
+        out.push_str(&format!("{}\t{}\t{}\n", text.len(), tokens, line));
+    }
+    std::fs::write(format!("{path}.counted"), out).unwrap();
+}
