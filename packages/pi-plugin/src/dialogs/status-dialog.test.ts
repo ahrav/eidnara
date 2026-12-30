@@ -166,6 +166,47 @@ describe("Pi status dialog", () => {
         });
     });
 
+    // Rejects a dialog that keeps the line of its start, and a refresh that drops it.
+    it("says which of Eidnara's four tools are off, and nothing where none is", async () => {
+        const four = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
+        const said =
+            "Tools of Eidnara's that are off in this session: eidnara_note, eidnara_reduce. To have one on again, open the session once with `pi --session /s/a.jsonl --tools +eidnara_note`.";
+        const two = four.slice(0, 2);
+        for (const [first, then] of [
+            [two, four],
+            [four, two],
+        ] as const) {
+            const open = renderingContext("ses-status-tools", 78, true);
+            let active = first;
+            const pi = {
+                getAllTools: () => four.map((name) => ({ name })),
+                getActiveTools: () => active,
+            } as never;
+            const { ctx } = open;
+            const sessionManager = { ...ctx.sessionManager, getSessionFile: () => "/s/a.jsonl" };
+            const says = () => {
+                const words = open
+                    .rows()
+                    .map((row) => row.replace(/^│ | *│$/g, "").trim())
+                    .join(" ");
+                expect(words).toContain("Pending drops: 2");
+                expect(words.includes("Tools of Eidnara's")).toBe(words.includes(said));
+                return words.includes(said);
+            };
+            try {
+                const at = { ...ctx, sessionManager } as never;
+                await showStatusDialog(pi, at, deps(), daemonSource(DAEMON_STATUS));
+                expect(says()).toBe(first === two);
+                active = then;
+                open.reset();
+                await open.refresh();
+                expect(says()).toBe(then === two);
+            } finally {
+                open.dispose();
+            }
+        }
+    });
+
     it("renders the daemon hygiene ratio and counts", async () => {
         const sessionId = "ses-status-hygiene";
         const { ctx, text } = renderingContext(sessionId, 90);
@@ -532,16 +573,25 @@ describe("Pi status dialog", () => {
     });
 
     it("says that capture is on, and not where this process hands in nothing", async () => {
-        for (const offersCapture of [true, false]) {
-            const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);
-            await showStatusDialog(
-                fakePi,
-                ctx as never,
-                { ...deps(), offersCapture },
-                daemonSource({ ...DAEMON_STATUS, capture: "on" }),
-            );
-            expect(rows().join(" ").includes("Capture is on: ")).toBe(offersCapture);
-        }
+        for (const [capture, says] of [
+            ["on", "Capture is on: "],
+            ["unanswered", "cannot tell now whether capture is on"],
+        ] as const)
+            for (const offersCapture of [true, false]) {
+                const name = `ses-status-capture-${offersCapture}-${capture}`;
+                const { ctx, rows } = renderingContext(name, 120);
+                await showStatusDialog(
+                    fakePi,
+                    ctx as never,
+                    { ...deps(), offersCapture },
+                    daemonSource({ ...DAEMON_STATUS, capture }),
+                );
+                const text = rows().join(" ");
+                // A status that failed says nothing of capture either.
+                expect(text).toContain(`${DAEMON_STATUS.history_segment_count} history_segments`);
+                expect(text.includes(says)).toBe(offersCapture);
+                expect(text).not.toContain("Automatic capture is off");
+            }
     });
 
     it("keeps every row within the render width, including widths under 24 columns", async () => {

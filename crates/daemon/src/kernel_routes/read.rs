@@ -214,6 +214,7 @@ impl ReadCursor {
     }
 }
 
+#[derive(Default)]
 pub(crate) struct ReadResponse {
     pub(crate) known_as_of: i64,
     pub(crate) tip: i64,
