@@ -96,3 +96,19 @@ The source's words are O3.3 ("transient-only content stays with the host and is 
 **The repeated words**, for the record of what a person would find: the turn's answer (`la`) stands in `memory_capture_jobs.text`, `history_segments` and `tags.source_bytes` of the memory store and in artifact objects from its turn on; a later answer's quote (`lq`) likewise; the explicit memory write (`lm`) in `decisions.decision_payload` of the kernel store; the search's query (`lk`) in the tag row and the artifact of the call's arguments. The daemon's summarizer was shown them (14 to 17 requests a day) and no listed-only form.
 
 **What one column does not show.** `history_summarizer_pending_publications.payload` is the one column the memory store deflates (`compress_bytes`, `crates/memory-store/src/lib.rs:20023`); the search inflates live cells and cannot see through deflate in a write-ahead log or a freed page. No row of that table existed at any of the 2,123 searches, and the reviewer's handoff that writes it was off.
+
+## 7. The control at the kill itself: the unlisted tool's result in the same files at the same instants
+
+Every cell also holds three results of an unlisted tool, made between the listed ones. In the searches at a kill before the list's edit (264 in Pi, 137 in OpenCode; arms L, Lw and H), the files that are in flight at a kill held that unlisted result (a word of it, or its SHA-256) as follows, and a listed result in none:
+
+| file of the data root | Pi: searches that held an unlisted result (of 264) | a listed one | OpenCode: an unlisted result (of 137) | a listed one |
+| --- | --- | --- | --- | --- |
+| `kernel.sqlite-wal` | 176 | 0 | 102 | 0 |
+| `store.db-wal` | 118 | 0 | 63 | 0 |
+| `kernel.sqlite` | 58 | 0 | 36 | 0 |
+| `store.db` | 92 | 0 | 47 | 0 |
+| `artifacts/objects/*` | 176 | 0 | 102 | 0 |
+| `artifacts/tmp/.artifact-*.tmp` | 4 | 0 | 0 | 0 |
+| `.inspect-*/store.db*` | 18 | 0 | 5 | 0 |
+
+So the search does see what the daemon was writing when it died, in the log frames, the temporary artifact files and the inspection copies, and what it saw there was the kept tool's alone.

@@ -136,6 +136,8 @@ const script: Array<(body: Record<string, unknown>) => MockResponse | null> = []
 let requestCount = 0;
 let typed = 0;
 let serveKilled = false;
+let endedPid: number | undefined;
+const isAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const pKills = kills.filter((kill) => /^[PTB]:/.test(kill)).map((kill) => kill.split(":"));
 let tSpec: string | undefined;
 /** Ends the daemon at once, as the rig's own instant says: T:req:<k> or T:ms:<k>:<delay>. The watcher starts it again. */
@@ -153,9 +155,12 @@ function fire(spec: string): void {
 function killServe(spec: string): void {
     const pid = h.opencode.pid;
     if (pid === undefined || serveKilled) return;
-    try { process.kill(pid, "SIGKILL"); } catch (error) { note(`kill of opencode serve: ${String(error).slice(0, 120)}`); return; }
+    // H322_PSIGNAL names another signal for the server, to see what its own end by that signal leaves.
+    const signal = (process.env.H322_PSIGNAL ?? "SIGKILL") as NodeJS.Signals;
+    try { process.kill(pid, signal); } catch (error) { note(`kill of opencode serve: ${String(error).slice(0, 120)}`); return; }
     serveKilled = true;
-    report.killed.push({ kind: "P", spec, act: currentAct, atMs: Date.now() - t0, note: "opencode serve ended with SIGKILL" });
+    endedPid = pid;
+    report.killed.push({ kind: "P", spec, act: currentAct, atMs: Date.now() - t0, note: `opencode serve ended with ${signal}` });
 }
 let harnessSummaries = 0;
 /** The harness's own summary in arm H, by a model that repeats every made-up word that its request shows it. */
@@ -236,6 +241,8 @@ async function recover(): Promise<void> {
     for (let i = 0; i < 200 && (reviving || inner.child === null); i += 1) await Bun.sleep(50);
     if (reviving) await reviving;
     if (!serveKilled) return;
+    // A server that another signal than SIGKILL ends is given its time to end.
+    for (let i = 0; i < 100 && endedPid !== undefined && isAlive(endedPid); i += 1) await Bun.sleep(50);
     const dead = report.killed.at(-1);
     if (dead?.kind === "P") { try { scanNow(`kill-${report.killed.length}:${dead.spec}@${dead.act}`); } catch (error) { note(`scan at the kill: ${String(error).slice(0, 200)}`); } }
     await h.restart({ eidnaraConfig: eidnaraConfig() });
@@ -335,6 +342,28 @@ function plantFaults(): void {
     }
 }
 
+const fKills = kills.filter((kill) => kill.startsWith("F:")).map((kill) => kill.slice(2));
+/** F:<act>: holds the daemon's next model call of its own open (the fixture's control), and ends the daemon while the
+ * call is held: inside a fold where it is the summarizer's firing, inside an extraction where it is memory capture's. */
+async function holdAndKill(act: string): Promise<void> {
+    await stack.blockNextBackendCall();
+    const from = Date.now();
+    void (async () => {
+        while (!dayOver && Date.now() - from < 20_000) {
+            await Bun.sleep(20);
+            let counters: { blocked: number; released: number };
+            try { counters = await stack.backendCounters(); } catch { return; }
+            if (counters.blocked <= counters.released) continue;
+            const live = await stack.historySummarizerLive().catch(() => false);
+            note(`a model call of the daemon's own is held open in act ${currentAct} (a summarizer's firing is live: ${live}); the daemon is ended now`);
+            try { scanNow(`held:${currentAct}`); } catch (error) { note(`scan at the hold: ${String(error).slice(0, 200)}`); }
+            killDaemon(`F:${act}:${live ? "summarizer" : "other"}`);
+            return;
+        }
+        note(`no model call of the daemon's own was held within 20 s of act ${act}`);
+        await stack.releaseBlockedBackendCall().catch(() => undefined);
+    })();
+}
 const day: Array<[string, () => Promise<void>]> = [
     ["plant-1", () => plant(1, 4)],
     ["plant-2", () => plant(5, 8)],
@@ -363,7 +392,7 @@ const day: Array<[string, () => Promise<void>]> = [
     ["compact", compact],
     ["last-fold", () => fold("last fold")],
 ];
-const only = process.env.H322_ACTS?.split(",");
+const only = process.env.H322_ACTS ? process.env.H322_ACTS.split(",") : undefined;
 
 try {
     plantFaults();
@@ -371,6 +400,7 @@ try {
     for (const [name, act] of day) {
         if (only && !only.includes(name)) continue;
         currentAct = name;
+        if (fKills.includes(name)) await holdAndKill(name).catch((error) => note(`hold in ${name}: ${String(error).slice(0, 200)}`));
         const from = Date.now();
         let ok = true;
         try { await act(); } catch (error) { ok = false; note(`act ${name} failed: ${String(error).slice(0, 500)}`); }

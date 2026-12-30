@@ -27,8 +27,8 @@ const PRE = ["start", "plant-1", "plant-2", "plain", "fail-bash", "quiet", "scan
 const EDIT = ["list-off", "list-on", "scan-before-compact"];
 /** The class of a scan: at a kill before the list's edit, at a kill behind it, or one of the day's own scans. */
 function classOf(at: string): string {
-    if (!at.startsWith("kill")) return at;
-    const act = at.slice(at.lastIndexOf("@") + 1);
+    if (!at.startsWith("kill") && !at.startsWith("held:")) return at;
+    const act = at.startsWith("held:") ? at.slice(5) : at.slice(at.lastIndexOf("@") + 1);
     return PRE.includes(act) ? "kill, before the edit" : EDIT.includes(act) ? "kill, behind the edit" : "kill, behind the compaction";
 }
 const CLASSES = ["planted", "kill, before the edit", "before-edit", "kill, behind the edit", "before-compact", "kill, behind the compaction", "end"];
@@ -51,15 +51,15 @@ const isListedOnly = (form: string) => LISTED_ONLY.includes(form.replace("+", ""
 const isEcho = (form: string) => ECHO.includes(form.replace("+", ""));
 const say = (line = "") => console.log(line);
 const cellsOf = (harness: string, arm: string) => reports.filter((report) => report.harness === harness && report.arm === arm);
-const kindOf = (kill: Kill) => (kill.spec.startsWith("B:") ? "B" : kill.kind === "P" ? "P" : kill.spec.startsWith("T:") ? "T" : "D");
+const kindOf = (kill: Kill) => (kill.spec.startsWith("B:") ? "B" : kill.spec.startsWith("F:") ? "F" : kill.kind === "P" ? "P" : kill.spec.startsWith("T:") ? "T" : "D");
 const median = (values: number[]) => { const sorted = values.slice().sort((a, b) => a - b); return sorted.length === 0 ? "n/a" : String(sorted[Math.floor(sorted.length / 2)]); };
 
 say(`# Seat h322: the tables (${reports.length} cells)`);
 say();
 say("## 1. The cells and the kills");
 say();
-say("| harness | arm | cells | days that ran to their end | kill instants with a search behind them | D: the daemon at the n-th write call of one of its threads (strace) | T: the daemon at the rig's instant | P: the harness's process, the plugin in it | B: the daemon and the harness at one instant |");
-say("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+say("| harness | arm | cells | days that ran to their end | kill instants with a search behind them | D: the daemon at the n-th write call of one of its threads (strace) | T: the daemon at the rig's instant | P: the harness's process, the plugin in it | B: the daemon and the harness at one instant | F: the daemon while a model call of its own is held open |");
+say("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
 const total = { cells: 0, kills: 0 };
 for (const harness of ["pi", "oc"]) {
     for (const arm of ARMS) {
@@ -69,12 +69,12 @@ for (const harness of ["pi", "oc"]) {
         total.cells += cells.length;
         const both = new Set(cells.flatMap((cell) => cell.killed.filter((kill) => kindOf(kill) === "B").map((kill) => `${cell.tag} ${kill.spec}`))).size;
         const of = (kind: string) => killed.filter((kill) => kindOf(kill) === kind).length;
-        const instants = of("D") + of("T") + of("P") + both;
+        const instants = of("D") + of("T") + of("P") + of("F") + both;
         total.kills += instants;
-        say(`| ${harness} | ${arm}: ${ARM_SAYS[arm]} | ${cells.length} | ${cells.filter((cell) => !cell.failed).length} | ${instants} | ${of("D")} | ${of("T")} | ${of("P")} | ${both} |`);
+        say(`| ${harness} | ${arm}: ${ARM_SAYS[arm]} | ${cells.length} | ${cells.filter((cell) => !cell.failed).length} | ${instants} | ${of("D")} | ${of("T")} | ${of("P")} | ${both} | ${of("F")} |`);
     }
 }
-say(`| all | | ${total.cells} | | ${total.kills} | | | | |`);
+say(`| all | | ${total.cells} | | ${total.kills} | | | | | |`);
 say();
 say("The act of the day in which each kill fell (arms L, Lw and H together; `D`, `T`, `P` as above):");
 say();

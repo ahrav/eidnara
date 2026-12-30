@@ -1,0 +1,12 @@
+k001 pk0001 F:fold
+k002 pk0002 F:fold
+k003 pk0003 F:fold
+k004 pk0004 F:fold
+k005 pk0005 F:fold
+k006 pk0006 F:fold
+k007 pk0007 F:last-fold
+k008 pk0008 F:last-fold
+k009 pk0009 F:last-fold
+k010 pk0010 F:last-fold
+k011 pk0011 F:last-fold
+k012 pk0012 F:last-fold
