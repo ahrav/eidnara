@@ -3219,7 +3219,8 @@ project value with a warning, and each plugin strips it from the project tier be
 64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
 absent the list is empty. A tool that the list names is a transient tool of the route. The daemon matches the name on
 the result itself, not the name on the call it answers. On a route that lists any tool, a Pi result whose `nestedCalls`
-names such a tool, is not complete or cannot be read is a transient result too.
+names such a tool, is not complete or cannot be read is a transient result too, as if the list named the tool on the
+result; of that record the daemon reads `complete` and the `name` of each of its `calls`.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
