@@ -1,0 +1,16 @@
+[
+ {
+  "say": "Always check the mirkd01 valve before a deploy."
+ },
+ {
+  "requests": 2,
+  "last_system_prompt_bytes": 2807,
+  "notices": [
+   "warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. Take `host.connection_file` out of your settings, so that Pi starts its own daemon. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again."
+  ],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent",
+   "Extract durable project memory from conversation text. You h"
+  ]
+ }
+]

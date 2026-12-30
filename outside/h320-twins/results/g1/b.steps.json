@@ -1,0 +1,44 @@
+[
+  {
+    "touch": "<scratch>/ans/g1/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/g1/g/G1.b"
+  },
+  {
+    "say": "dovo 31 body"
+  },
+  {
+    "touch": "<scratch>/ans/g1/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/g1/g/G2.b"
+  },
+  {
+    "say": "dovo 32 body"
+  },
+  {
+    "touch": "<scratch>/ans/g1/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/g1/g/G3.b"
+  },
+  {
+    "say": "dovo 33 body"
+  },
+  {
+    "touch": "<scratch>/ans/g1/g/b.3"
+  },
+  {
+    "hold": "<scratch>/ans/g1/g/G4.b"
+  },
+  {
+    "say": "dovo 34 body"
+  },
+  {
+    "touch": "<scratch>/ans/g1/g/b.4"
+  },
+  {
+    "hold": "<scratch>/ans/g1/g/G5.b"
+  }
+]

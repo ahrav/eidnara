@@ -1,0 +1,26 @@
+[
+  {
+    "touch": "<scratch>/ans/fs1/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/fs1/g/G1.a"
+  },
+  {
+    "say": "message 51 body"
+  },
+  {
+    "touch": "<scratch>/ans/fs1/g/a.1"
+  },
+  {
+    "hold": "<scratch>/ans/fs1/g/G2.a"
+  },
+  {
+    "say": "message 53 body"
+  },
+  {
+    "touch": "<scratch>/ans/fs1/g/a.2"
+  },
+  {
+    "hold": "<scratch>/ans/fs1/g/G3.a"
+  }
+]

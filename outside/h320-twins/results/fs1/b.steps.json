@@ -1,0 +1,32 @@
+[
+  {
+    "touch": "<scratch>/ans/fs1/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/fs1/g/G1.b"
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "segment budget decay tier cache fold"
+    }
+  },
+  {
+    "touch": "<scratch>/ans/fs1/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/fs1/g/G2.b"
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "segment budget decay tier cache fold"
+    }
+  },
+  {
+    "touch": "<scratch>/ans/fs1/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/fs1/g/G3.b"
+  }
+]

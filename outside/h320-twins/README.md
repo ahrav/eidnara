@@ -3,7 +3,7 @@
 Two users, and two organizations, whose every name is equal byte for byte, driven at once with the order of their
 steps controlled, and asked afterwards what each holds of the other. This directory holds the rig and the records of
 that run on a release build of the default branch at `b21f05bf558642a77bf1a5bd2bcac7c3a56ed14a` (x86_64 Linux,
-30 December 2026, 05:07 to about 08:30 UTC), and of the same meetings on the branch's two prototype commits.
+30 December 2026, 05:07 to about 08:30 UTC), and of the same meetings on the branch's three prototype commits.
 
 Nothing here is part of the product and no gate runs it. It stands on this branch as the evidence of the seat's bet.
 The scripted Pi session (`piday.ts`), the gateway's and the tool mode's clients (`gw.ts`, `tools.ts`), the raw request
@@ -78,9 +78,11 @@ for s in "f1 own ab twin-1" "f1own own ab twin-2" "f1copy copy ab twin-1" "f1ba 
 ./fold2.sh g1 fold-both twin-8; ./fold2.sh g2 fold-both; ./fold2.sh g3 fold-flight                                              # two folds
 H320_PAD_B=480 ./fold2.sh g4own fold-flight twin-8; H320_PAD_B=480 ./fold2.sh g4 fold-flight
 ./collect.sh $T/results
-# the prototype: this branch's two commits built and staged beside the tip's, and the meetings again
+# the prototype: this branch's commits built and staged beside the tip's, and the meetings again: p-* on the first two
+# (the ledger's scope, the delete's question), q-* on all three (with the reader asked at the pass and at the notes)
 (cd $R && cargo build --locked --release -p daemon --bin eidnara-host && bun $T/stage-payload.ts $R target/release/eidnara-host $S/build-proto)
-export H320_BUILD=$S/build-proto   # then note, del1, del1own, delete-self, the same without a principal, and meet1.sh, as p-*
+export H320_BUILD=$S/build-proto   # then note, del1, del1own, delete-self, the same without a principal, meet1.sh, meet2.sh, foldreal.sh
+# and, with the two examples built from the prototype's sources, fold2.sh as q-g4 and q-g2
 ```
 
 `wipe.sched` and the readers name the seat's scratch directory where a command needs a path; the records under

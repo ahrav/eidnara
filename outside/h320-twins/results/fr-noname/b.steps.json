@@ -1,0 +1,41 @@
+[
+  {
+    "touch": "<scratch>/ans/fr-noname/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/fr-noname/g/G1.b"
+  },
+  {
+    "say": "dovo 51 body"
+  },
+  {
+    "touch": "<scratch>/ans/fr-noname/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/fr-noname/g/G2.b"
+  },
+  {
+    "say": "dovo 53 body"
+  },
+  {
+    "touch": "<scratch>/ans/fr-noname/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/fr-noname/g/G3.b"
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "message body dovo"
+    }
+  },
+  {
+    "say": "dovo 57 body"
+  },
+  {
+    "touch": "<scratch>/ans/fr-noname/g/b.3"
+  },
+  {
+    "hold": "<scratch>/ans/fr-noname/g/G4.b"
+  }
+]

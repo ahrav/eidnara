@@ -1,0 +1,2 @@
+segments of twin-1 in the store afterwards: 20
+notices: A ["warning: For its model calls, Eidnara's daemon runs Pi 1.10."] B ["warning: For its model calls, Eidnara's daemon runs Pi 1.10."]

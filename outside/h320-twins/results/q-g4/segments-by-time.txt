@@ -1,0 +1,4 @@
+07:08:44.720 twin-9 seq=1 1-4 text-of=A;
+07:08:48.162 twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A;
+07:08:52.789 twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A; twin-9 seq=3 10-14 text-of=A;
+07:08:57.306 twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A; twin-9 seq=3 10-14 text-of=A; twin-9 seq=4 15-19 text-of=A;

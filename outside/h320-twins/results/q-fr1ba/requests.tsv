@@ -1,0 +1,15 @@
+twin	n	kind	last user text	mirk (A)	dovo (B)
+a	1	turn	message 51 body 	-	-
+a	2	turn	message 53 body 	-	-
+a	3	turn	Use the tool. 	-	-
+a	4	turn	Use the tool. 	-	-
+a	5	turn	message 57 body 	-	-
+b	1	turn	dovo 51 body 	-	-
+b	2	extract	{"existing_memories":[],"messages":[{"id	-	-
+b	3	turn	dovo 53 body 	-	-
+b	4	extract	{"existing_memories":[],"messages":[{"id	-	-
+b	5	turn	Use the tool. 	-	-
+b	6	turn	Use the tool. 	-	-
+b	7	extract	{"existing_memories":[],"messages":[{"id	-	-
+b	8	turn	dovo 57 body 	-	-
+b	9	extract	{"existing_memories":[],"messages":[{"id	-	-

@@ -1,0 +1,44 @@
+[
+  {
+    "touch": "<scratch>/ans/g4/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/g4/g/G1.a"
+  },
+  {
+    "say": "mirk 31 body"
+  },
+  {
+    "touch": "<scratch>/ans/g4/g/a.1"
+  },
+  {
+    "hold": "<scratch>/ans/g4/g/G2.a"
+  },
+  {
+    "say": "mirk 32 body"
+  },
+  {
+    "touch": "<scratch>/ans/g4/g/a.2"
+  },
+  {
+    "hold": "<scratch>/ans/g4/g/G3.a"
+  },
+  {
+    "say": "mirk 33 body"
+  },
+  {
+    "touch": "<scratch>/ans/g4/g/a.3"
+  },
+  {
+    "hold": "<scratch>/ans/g4/g/G4.a"
+  },
+  {
+    "say": "mirk 34 body"
+  },
+  {
+    "touch": "<scratch>/ans/g4/g/a.4"
+  },
+  {
+    "hold": "<scratch>/ans/g4/g/G5.a"
+  }
+]

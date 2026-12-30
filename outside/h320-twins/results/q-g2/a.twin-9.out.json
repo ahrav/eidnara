@@ -1,0 +1,22 @@
+[
+ {
+  "say": "mirk 31 body"
+ },
+ {
+  "say": "mirk 32 body"
+ },
+ {
+  "say": "mirk 33 body"
+ },
+ {
+  "say": "mirk 34 body"
+ },
+ {
+  "requests": 4,
+  "last_system_prompt_bytes": 2809,
+  "notices": [],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent"
+  ]
+ }
+]

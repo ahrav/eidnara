@@ -1,0 +1,22 @@
+[
+ {
+  "say": "dovo 31 body"
+ },
+ {
+  "say": "dovo 32 body"
+ },
+ {
+  "say": "dovo 33 body"
+ },
+ {
+  "say": "dovo 34 body"
+ },
+ {
+  "requests": 4,
+  "last_system_prompt_bytes": 2809,
+  "notices": [],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent"
+  ]
+ }
+]
