@@ -9,13 +9,17 @@ use std::time::Instant;
 
 use portable_contract::{
     KEY_BYTES, LIMIT, MAX_CHANGED_FOLLOWS, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, WORD_BYTES,
+    MAX_REVISION, MAX_WRITE_CONTENT_BYTES, WORD_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
 use serde_json::{Map, Value, json};
 
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
+use super::read::supersede;
+use super::write_effects::{
+    self, Pair, WORKSPACE, commits, correct, named, next, pair_of, protect, refused, retire, said,
+};
 use super::{ALPHA_ROOT, Daemon, label, served, served_under_version_2};
 use crate::support::gateway_process::{
     GatewayProcess as Process, bind, find, gateway_command, handle_of, private_dir, put, read, text,
@@ -32,6 +36,14 @@ fn launch(workspace: &str) -> String {
 /// A tool server on `daemon` bound to `workspace`, started once only the test's own connection is held.
 async fn server(daemon: &Daemon, workspace: &str) -> Process {
     started(daemon, &["--tools", &launch(workspace)]).await
+}
+
+/// [`launch`] of a binding that takes a `write`: of version 2, with the word among its operations.
+fn writing_launch(workspace: &str) -> String {
+    let mut bind = bind("launch", workspace)["bind"].take();
+    bind["versions"] = json!([1, 2]);
+    bind["operations"] = json!(["find", "read", "write"]);
+    bind.to_string()
 }
 
 fn request(id: impl Into<Value>, method: &str, params: Value) -> Value {
@@ -53,6 +65,22 @@ fn find_call(id: u64, query: &str) -> String {
 fn read_call(id: u64, key: &Value, revision: u64) -> String {
     let arguments = json!({"source": "memory", "key": key, "revision": revision});
     call(id, "memory_read", &arguments.to_string())
+}
+
+/// The call of the write `write_id` of `form`, one of the forms of `write_effects`.
+fn write_call(id: u64, write_id: &str, form: &Value) -> String {
+    let mut arguments = json!({"source": "memory", "write_id": write_id});
+    let form = form.as_object().expect("a form").clone();
+    arguments.as_object_mut().expect("an object").extend(form);
+    call(id, "memory_write", &arguments.to_string())
+}
+
+/// The answer to the call `line`, less its request id.
+fn answered(server: &mut Process, line: &str) -> Value {
+    let mut answer = result(server, line)["structuredContent"].take();
+    let id = answer.as_object_mut().expect("an answer");
+    assert!(id.remove("request_id").is_some(), "{answer}");
+    answer
 }
 
 /// The call that asks what the request line `asked` asks a plain gateway.
@@ -102,9 +130,12 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
     (replies, log)
 }
 
-/// `tools/list` is the listing that `README.md` holds, member for member, and each bound a description states is the
+/// `tools/list` under a launch whose binding takes a `write` is the listing that `README.md` holds, member for member, and
+/// without one its first two tools; each bound a description states is the
 /// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
-/// of the contract. A third tool, a drifted schema, a bound written by hand that the constant left behind or two
+/// of the contract. The third tool says what becomes of a record that it writes, in the two ruled sentences, names each
+/// word of its answer, has no `readOnlyHint` and stays under the length at which a harness was seen to cut a description.
+/// A fourth tool, a drifted schema, a bound written by hand that the constant left behind or two
 /// labels' words exchanged in both copies fails.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
@@ -115,13 +146,36 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let listing: Value = serde_json::from_str(listing).expect("the listing is JSON");
 
     let daemon = Daemon::start().await;
-    let mut server = server(&daemon, "ws-listing").await;
-    let listed = result(
-        &mut server,
-        &request(1, "tools/list", json!({})).to_string(),
-    );
+    let list = request(1, "tools/list", json!({})).to_string();
+    let mut narrow = server(&daemon, "ws-listing").await;
+    let standing = result(&mut narrow, &list);
+    assert_eq!(standing, json!({"tools": [listing[0], listing[1]]}));
+    assert_eq!(narrow.finish().0, 0);
+    let mut server = started(&daemon, &["--tools", &writing_launch("ws-listing")]).await;
+    let listed = result(&mut server, &list);
     assert_eq!(listed, json!({"tools": listing}));
     assert_eq!(server.finish().0, 0);
+
+    let write = &listed["tools"][2];
+    assert_eq!(write["name"], "memory_write");
+    assert!(write.get("annotations").is_none(), "{write}");
+    let writes = write["description"].as_str().expect("a description");
+    assert!(writes.len() < 2048, "{}", writes.len());
+    for sentence in [
+        "A record written with this tool is found by a search of memory; Pi and OpenCode give it no line of its own in a \
+         session's memory, but a line on the user's own statement can quote it where the two disagree.",
+        "Pi and OpenCode give their sessions, without a search, what a user typed there; this tool writes nothing of that \
+         kind.",
+        "This tool is not read-only.",
+        "A call repeated with the same `write_id` and the same arguments has no further effect.",
+        "For `unavailable`, or where a call ended with no answer, the write may stand or still take effect: repeat the same \
+         call with the same `write_id` a limited number of times.",
+    ] {
+        assert!(writes.contains(sentence), "{sentence}: {writes}");
+    }
+    for word in WORDS_OF_A_WRITE {
+        assert!(writes.contains(&format!("`{word}`")), "{word}: {writes}");
+    }
 
     let reads = listed["tools"][1]["description"].as_str();
     assert!(reads.is_some_and(|text| text.contains("at most three follows per original Read")));
@@ -158,13 +212,18 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     }
 
     let member = |tool: usize, member: &str| {
-        let described = &listed["tools"][tool]["inputSchema"]["properties"][member]["description"];
+        let mut schema = &listed["tools"][tool]["inputSchema"];
+        for name in member.split('.') {
+            schema = &schema["properties"][name];
+        }
+        let described = schema["description"].as_str().expect("a description");
         described
-            .as_str()
-            .expect("a description")
             .replace("4,096", "4096")
+            .replace("131,072", "131072")
     };
     let range = |(fewest, most): (usize, usize)| format!("{fewest} to {most} bytes");
+    let revision = format!(", 0 to {MAX_REVISION}.");
+    let content = format!("at most {MAX_WRITE_CONTENT_BYTES} bytes in its three members together");
     for (tool, name, bound) in [
         (0, "query", format!("at most {MAX_QUERY_BYTES} bytes")),
         (
@@ -175,7 +234,15 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
         (0, "sources", range(WORD_BYTES)),
         (0, "limit", format!(", {} to {}.", LIMIT.0, LIMIT.1)),
         (1, "key", range(KEY_BYTES)),
-        (1, "revision", format!(", 0 to {MAX_REVISION}.")),
+        (1, "revision", revision.clone()),
+        (2, "write_id", range(WRITE_ID_BYTES)),
+        (2, "put.content", content.clone()),
+        (2, "put.content.category", range(WRITE_CATEGORY_BYTES)),
+        (2, "correct.key", range(KEY_BYTES)),
+        (2, "correct.revision", revision.clone()),
+        (2, "correct.content", content),
+        (2, "retire.key", range(KEY_BYTES)),
+        (2, "retire.revision", revision),
     ] {
         let described = member(tool, name);
         assert!(described.contains(&bound), "{name}: {bound}: {described}");
@@ -1146,6 +1213,11 @@ async fn a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word()
 
 /// The third column of `word`'s row in the contract's table "The caller's action for each word".
 fn action(word: &str) -> &'static str {
+    row(word).1
+}
+
+/// Where the contract's table "The caller's action for each word" has `word`, and the caller's action at it.
+fn row(word: &str) -> (&'static str, &'static str) {
     let (_, table) = CONTRACT
         .split_once("\n## The caller's action for each word\n")
         .expect("the contract's table");
@@ -1153,10 +1225,35 @@ fn action(word: &str) -> &'static str {
         .lines()
         .find(|line| line.starts_with(&format!("| `{word}` |")))
         .expect("the word's row");
-    row.trim_end_matches(" |")
-        .split(" | ")
-        .nth(2)
-        .expect("the third column")
+    let mut columns = row.trim_end_matches(" |").split(" | ").skip(1);
+    let mut column = || columns.next().expect("a column");
+    (column(), column())
+}
+
+/// The words that a `write` answers with, as the contract's section "Write's answer" lists them.
+const WORDS_OF_A_WRITE: [&str; 8] = [
+    "written",
+    "changed",
+    "missing",
+    "denied",
+    "unavailable",
+    "malformed_request",
+    "write_id_reused",
+    "record_protected",
+];
+
+/// What `word`'s row says of a `write`: all of it where the row is a `write`'s alone, and else from "For a `write`" to the
+/// row's end or to what it says of a `capture` behind it.
+fn said_of_a_write(word: &str) -> &'static str {
+    let (place, action) = row(word);
+    if place == "`write`" {
+        return action;
+    }
+    let from = action.find("For a `write`: ").expect("a `write`'s act");
+    let of_write = &action[from..];
+    of_write
+        .split_once(" For a `capture`: ")
+        .map_or(of_write, |(of_write, _)| of_write)
 }
 
 /// The last block of an answer that carries `label` alone.
@@ -1849,6 +1946,353 @@ async fn two_calls_sent_together_are_answered_in_order_under_their_ids() {
     }
 }
 
+/// O5.1: under a launch whose binding takes a `write` a caller that can only call tools records a statement, corrects it
+/// by the pair that `memory_find` returned and retires it by the one that `memory_read` followed to, all under the launch's
+/// principal. A pair that a correction left behind answers `changed` with the current one, in both forms. Each of the three
+/// sent again under its `write_id` answers as it did, and three commits land in all (I4). The log holds each write's word
+/// and nothing that it sent or was told (I3). A mode that sends a call under another binding or writes the pair anew fails.
+#[tokio::test]
+async fn a_harness_records_corrects_and_retires_through_the_third_tool() {
+    let daemon = Daemon::start().await;
+    let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
+    let before = commits(&daemon);
+    let made = write_effects::put("a velvet harbor");
+    let first = pair_of(&answered(&mut server, &write_call(1, "a-lamp", &made)));
+    let of_find = |found: &Value| -> Vec<Pair> {
+        let results = found["results"].as_array().expect("results").iter();
+        let key = |it: &Value| it["key"].as_str().expect("a key").to_owned();
+        let pair = |it: &Value| (key(it), it["revision"].as_u64().expect("a revision"));
+        results.map(pair).collect()
+    };
+    let found = of_find(&answered(&mut server, &find_call(2, "velvet")));
+    assert_eq!(found, std::slice::from_ref(&first));
+
+    let corrected = correct(&found[0], "a woollen quay");
+    let second = next(&first);
+    let written = answered(&mut server, &write_call(3, "a-stool", &corrected));
+    assert_eq!(written, named("written", &second));
+    for stale in [correct(&first, "a paper kite"), retire(&first)] {
+        let answer = answered(&mut server, &write_call(4, "a-shelf", &stale));
+        assert_eq!(answer, named("changed", &second));
+    }
+    let moved = answered(&mut server, &read_call(5, &json!(first.0), first.1));
+    assert_eq!(moved, named("changed", &second));
+    let read = answered(&mut server, &read_call(6, &moved["key"], second.1));
+    assert_eq!(read["content"]["summary"], "a woollen quay", "{read}");
+    let provenance = json!({"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred",
+        "scope": "workspace", "author": "p-1"});
+    assert_eq!(read["provenance"], provenance);
+
+    let retired = retire(&second);
+    for (write_id, form, pair) in [
+        ("a-shelf", &retired, &second),
+        ("a-lamp", &made, &first),
+        ("a-stool", &corrected, &second),
+        ("a-shelf", &retired, &second),
+    ] {
+        let answer = answered(&mut server, &write_call(7, write_id, form));
+        assert_eq!(answer, named("written", pair), "{write_id}");
+    }
+    let gone = answered(&mut server, &read_call(8, &json!(second.0), second.1));
+    assert_eq!(gone, said("missing"));
+    // Of a second server, as a harness starts one behind a lost daemon: the store tells each write again, not the process.
+    let mut again = Process::start(
+        daemon.fixture.root(),
+        &["--tools", &writing_launch(WORKSPACE)],
+    );
+    for (write_id, form, pair) in [
+        ("a-lamp", &made, &first),
+        ("a-stool", &corrected, &second),
+        ("a-shelf", &retired, &second),
+    ] {
+        let answer = answered(&mut again, &write_call(1, write_id, form));
+        assert_eq!(answer, named("written", pair), "{write_id}");
+    }
+    assert_eq!(again.finish().0, 0);
+    assert_eq!(commits(&daemon), before + 3);
+
+    let (status, _, log) = server.finish();
+    assert_eq!(status, 0, "{log}");
+    let words = [
+        "bound", "written", "complete", "written", "changed", "changed", "changed", "content",
+        "written", "written", "written", "written", "missing",
+    ];
+    assert_eq!(outcomes(&log), words);
+    for held in [
+        "velvet", "woollen", "paper", "copper", "DECISION", "a-lamp", "a-stool", "a-shelf", "p-1",
+        WORKSPACE, &first.0,
+    ] {
+        assert!(!log.contains(held), "{held} stands in {log}");
+    }
+    assert!(!holds_a_handle(&log));
+}
+
+/// The pair that the tools return for a record that a plugin's `revise` changed last is the one that a `correct` and a
+/// `retire` take, though the store keeps the newest version under another id: `memory_find`'s and the one that
+/// `memory_read` names behind an older pair. The id of the newest version is no key of it, and answers `changed`. A mode or
+/// a gateway that wants the newest id where its own Find gives the first one fails.
+#[tokio::test]
+async fn a_pair_that_the_tools_return_is_written_behind_a_plugins_revise() {
+    let daemon = Daemon::start().await;
+    let root = Path::new(ALPHA_ROOT);
+    for (first, newest, text) in [
+        ("mem-made", "mem-made-again", "a lantern by the pier"),
+        ("mem-kept", "mem-kept-again", "a harbor at dusk"),
+    ] {
+        daemon.plugin_put(root, first).await;
+        let revised = vec![supersede(first, newest, text, 2)];
+        daemon.commit(root, newest, revised).await;
+    }
+    let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
+    let found = answered(&mut server, &find_call(1, "lantern"));
+    let made: Pair = ("mem-made".to_owned(), 2);
+    let expected = json!([{"source": "memory", "key": made.0, "revision": made.1, "label": "inferred",
+        "provenance": {"scope": "workspace"}}]);
+    assert_eq!(found["results"], expected);
+    let by_newest = ("mem-made-again".to_owned(), 2);
+    let form = correct(&by_newest, "a lamp by the pier");
+    let answer = answered(&mut server, &write_call(2, "by-newest", &form));
+    assert_eq!(answer, named("changed", &made));
+    let form = correct(&made, "a lamp by the pier");
+    let answer = answered(&mut server, &write_call(3, "by-find", &form));
+    assert_eq!(answer, named("written", &next(&made)));
+
+    let moved = answered(&mut server, &read_call(4, &json!("mem-kept"), 1));
+    let kept: Pair = ("mem-kept".to_owned(), 2);
+    assert_eq!(moved, named("changed", &kept));
+    let answer = answered(&mut server, &write_call(5, "by-read", &retire(&kept)));
+    assert_eq!(answer, named("written", &kept));
+    assert_eq!(server.finish().0, 0);
+}
+
+/// A launch whose binding takes no `write` offers the two standing tools, and a call of the third is one of no tool that
+/// reaches no decoder: where the launch offers version 1 alone though it lists the word, where it does not list the word,
+/// and where its sources leave `memory` out. A mode that goes by the word of the launch's text, or by its version, offers
+/// it under one of them.
+#[tokio::test]
+async fn a_launch_whose_binding_takes_no_write_offers_two_tools() {
+    let daemon = Daemon::start().await;
+    let writing: Value = serde_json::from_str(&writing_launch(WORKSPACE)).expect("a launch");
+    let form = write_effects::put("a velvet harbor");
+    for (member, value) in [
+        ("versions", json!([1])),
+        ("operations", json!(["find", "read"])),
+        ("sources", json!(["host_records", "team"])),
+    ] {
+        let mut bind = writing.clone();
+        bind[member] = value;
+        let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
+        let listed = result(
+            &mut server,
+            &request(1, "tools/list", json!({})).to_string(),
+        );
+        let tools = listed["tools"].as_array().expect("the tools").iter();
+        let names: Vec<&Value> = tools.map(|tool| &tool["name"]).collect();
+        assert_eq!(names, ["memory_find", "memory_read"], "{bind}");
+        server.send(write_call(2, "a-lamp", &form).as_bytes());
+        let error = json!({"code": -32602, "message": "Unknown tool"});
+        let unknown = json!({"jsonrpc": "2.0", "id": 2, "error": error});
+        assert_eq!(server.answer(), unknown, "{bind}");
+        assert_eq!(outcomes(&server.finish().2), ["bound"], "{bind}");
+    }
+}
+
+/// I5: a call of the third tool that names a binding, or anything that the tool does not take, is refused with
+/// `malformed_request` as an error of the result, says what the tool takes or which rule the call broke, and writes nothing,
+/// into the store or of the call into the log.
+/// The `put` beside them is the control. A mode in which a caller's member stands in the place of its own, one that reads
+/// the last of two members, and one that picks a form of two serve one of these calls.
+#[tokio::test]
+async fn a_refused_write_names_no_binding_and_writes_nothing() {
+    let daemon = Daemon::start().await;
+    let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
+    let before = commits(&daemon);
+    let content = r#""content":{"category":"FACT","summary":"zebrine","rationale":""}"#;
+    let named = r#""source":"memory","write_id":"zebrine""#;
+    let put = format!(r#""put":{{{content}}}"#);
+    let retire = r#""retire":{"key":"zebrine","revision":1}"#;
+    let takes = "`source`, `write_id` and exactly \
+                 one of `put` with `content`, `correct` with `key`, `revision` and `content`, and `retire` with `key` and \
+                 `revision`, where `content` holds `category`, `summary` and `rationale`";
+    let unknown =
+        format!("The call holds an argument that `memory_write` does not take; it takes {takes}.");
+    let forms = "The call holds none of `put`, `correct` and `retire`, or more than one.";
+    let nameless = |is: &str| {
+        format!(
+            "A member of the call is {is}, or is one that `memory_write` does not take; it takes {takes}."
+        )
+    };
+    let good = format!("{named},{put}");
+    let with = |member: &str| format!("{good},{member}");
+    let long = "q".repeat(70_000);
+    let calls = [
+        (with(r#""handle":"zebrine""#), unknown.clone(), true),
+        (with(r#""h\u0061ndle":"zebrine""#), unknown.clone(), true),
+        (with(r#""deadline_ms":1"#), unknown.clone(), true),
+        (with(r#""workspace":"zebrine""#), unknown.clone(), true),
+        (with(r#""principal":"zebrine""#), unknown.clone(), true),
+        (with(r#""request_id":"zebrine""#), unknown.clone(), false),
+        (
+            good.replace(r#""rationale":"""#, r#""rationale":"","author":"zebrine""#),
+            unknown.clone(),
+            true,
+        ),
+        (
+            with(r#""write_id":"zebrine""#),
+            "The argument `write_id` is given twice.".to_owned(),
+            true,
+        ),
+        (
+            with(&put),
+            "The argument `put` is given twice.".to_owned(),
+            true,
+        ),
+        (with(retire), forms.to_owned(), true),
+        (named.to_owned(), forms.to_owned(), true),
+        (
+            format!(
+                r#"{named},{retire},"put":{{"content":{{"category":"FACT","summary":"{long}","rationale":""}}}}"#
+            ),
+            forms.to_owned(),
+            true,
+        ),
+        (
+            good.replace(r#""write_id":"zebrine","#, ""),
+            "The argument `write_id` is missing.".to_owned(),
+            true,
+        ),
+        (
+            good.replace("FACT", " "),
+            "The argument `put` is out of its range.".to_owned(),
+            true,
+        ),
+        (
+            good.replace(r#""zebrine","rationale""#, r#"7,"rationale""#),
+            "The argument `put` is of the wrong type.".to_owned(),
+            true,
+        ),
+        (
+            good.replace(r#","rationale":"""#, ""),
+            nameless("missing"),
+            true,
+        ),
+        (
+            with(r#""handle":"zebrine""#)
+                .replace(r#""rationale":"""#, &format!(r#""rationale":"{long}""#)),
+            nameless("given twice"),
+            true,
+        ),
+        (
+            format!("{named},{}", retire.replace(":1", r#":"1""#)),
+            "The argument `retire` is of the wrong type.".to_owned(),
+            true,
+        ),
+        (
+            format!(r#"{named},"correct":{{"key":"","revision":1,{content}}}"#),
+            "The argument `correct` is out of its range.".to_owned(),
+            true,
+        ),
+        (
+            good.replace("memory", "zebrine!"),
+            "The argument `source` is out of its range.".to_owned(),
+            true,
+        ),
+    ];
+    for (id, (arguments, broken, keeps_id)) in (1..).zip(&calls) {
+        let line = call(id, "memory_write", &format!("{{{arguments}}}"));
+        let refused = result(&mut server, &line);
+        // The answer has no request id where the line holds two.
+        let line = if *keeps_id {
+            format!(r#"{{"request_id":"call-{id}","refusal":"malformed_request"}}"#)
+        } else {
+            r#"{"refusal":"malformed_request"}"#.to_owned()
+        };
+        assert_eq!(refused, refusal(&line, broken), "{id}");
+    }
+    assert_eq!(commits(&daemon), before);
+    let line = call(99, "memory_write", &format!("{{{good}}}"));
+    pair_of(&answered(&mut server, &line));
+    assert_eq!(commits(&daemon), before + 1);
+    let (status, _, log) = server.finish();
+    assert_eq!(status, 0, "{log}");
+    assert_eq!(outcomes(&log).len(), calls.len() + 2, "{log}");
+    assert!(!log.contains("zebrine"), "{log}");
+}
+
+/// The result of a `write` holds the gateway's answer, once as text and once as `structuredContent`, and behind it what the
+/// answer's row of the contract's table says of a `write`, for each of its eight words, and nothing else (I2):
+/// `malformed_request` alone is an error, and its sentence closes with the row's act in a call's words. A `correct` and a
+/// `retire` of a record that rests on the user's own statement are both `record_protected`. The last call finds the daemon
+/// gone and ends the server with status 1. A mode that gives a `write` a Read's sentence, which has the caller read again
+/// behind `changed`, or sends a refusal word without an arm of its own to the resend of `unavailable` fails.
+#[tokio::test]
+async fn a_writes_result_carries_what_its_words_row_says_of_a_write() {
+    let mut daemon = Daemon::start().await;
+    let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
+    let made = write_effects::put("a velvet harbor");
+    let line = write_call(1, "a-chair", &write_effects::put("a paper lantern"));
+    let protected = pair_of(&answered(&mut server, &line));
+    protect(&daemon, &protected.0);
+    let first = pair_of(&answered(&mut server, &write_call(2, "a-lamp", &made)));
+    let corrected = correct(&first, "a woollen quay");
+    let nobodys: Pair = ("a-key-of-nobody".to_owned(), 1);
+    let elsewhere =
+        write_call(8, "a-shelf", &made).replace(r#""source":"memory""#, r#""source":"other""#);
+    let twice = write_call(9, "a-shelf", &json!({}));
+    let row_of_a_refusal = action("malformed_request");
+    let act = "Fix the request; the same line is refused again.";
+    assert!(row_of_a_refusal.starts_with(act), "{row_of_a_refusal}");
+    let in_a_calls_words = act.replace("request", "call").replace("line", "call");
+    let of_no_form = "The call holds none of `put`, `correct` and `retire`, or more than one.";
+    #[rustfmt::skip]
+    let calls = [
+        ("written", write_call(3, "a-stool", &corrected), named("written", &next(&first))),
+        ("changed", write_call(4, "a-shelf", &corrected), named("changed", &next(&first))),
+        ("missing", write_call(5, "a-shelf", &retire(&nobodys)), said("missing")),
+        ("write_id_reused", write_call(6, "a-lamp", &corrected), refused("write_id_reused")),
+        ("record_protected", write_call(7, "a-shelf", &correct(&protected, "a kite")), refused("record_protected")),
+        ("record_protected", write_call(7, "a-shelf", &retire(&protected)), refused("record_protected")),
+        ("denied", elsewhere, said("denied")),
+        ("malformed_request", twice, refused("malformed_request")),
+        ("unavailable", write_call(10, "a-shelf", &made), said("unavailable")),
+    ];
+    let mut met: Vec<&str> = Vec::new();
+    for (word, line, expected) in calls {
+        if word == "unavailable" {
+            daemon.fixture.kill();
+        }
+        let mut result = result(&mut server, &line);
+        let answer = result["structuredContent"].take();
+        let mut less_its_id = answer.clone();
+        let members = less_its_id.as_object_mut().expect("an answer");
+        assert!(members.remove("request_id").is_some(), "{answer}");
+        assert_eq!(less_its_id, expected, "{word}");
+        let is_malformed = word == "malformed_request";
+        let next = if is_malformed {
+            format!("{of_no_form} {in_a_calls_words}")
+        } else {
+            said_of_a_write(word).to_owned()
+        };
+        let first = result["content"][0]["text"].take();
+        let first: Value = serde_json::from_str(first.as_str().expect("a text")).expect("JSON");
+        assert_eq!(first, answer, "{word}");
+        let blocks = json!([{"type": "text", "text": null}, {"type": "text", "text": next}]);
+        let mut whole = json!({"content": blocks, "structuredContent": null});
+        if is_malformed {
+            whole["isError"] = json!(true);
+        }
+        assert_eq!(result, whole, "{word}");
+        met.push(word);
+    }
+    met.sort_unstable();
+    met.dedup();
+    let mut words = WORDS_OF_A_WRITE;
+    words.sort_unstable();
+    assert_eq!(met, words);
+    let status = server.wait_for_exit("the server waited for input behind the loss");
+    assert_eq!(status.code(), Some(1));
+}
+
 /// ID6: a launch that withholds an operation or the source from its binding has every call of it `denied`, on a memory
 /// that a full launch serves, while what it allows is served. A mode that widened its launch to what the build serves
 /// would answer the withheld call.
@@ -1888,8 +2332,9 @@ async fn a_call_that_the_launch_withheld_is_denied() {
 }
 
 /// The memory switch holds for the server's life as the launch found it: a server bound while the project's memory is
-/// off finds nothing and reads `missing`, also where memory is on ahead of its first call, and a new server with the same
-/// launch serves the memory. A mode that opened its route again at a call would follow the switch.
+/// off finds nothing, reads `missing` and has each `write` `denied`, also where memory is on ahead of its first call, and a
+/// new server with the same launch serves the memory and writes. A mode that opened its route again at a call would follow
+/// the switch.
 #[tokio::test]
 async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let daemon = Daemon::start().await;
@@ -1906,7 +2351,7 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
         r#"{"memory": {"enabled": false}}"#,
     )
     .await;
-    let mut bind = bind("launch", "ws-switched")["bind"].take();
+    let mut bind: Value = serde_json::from_str(&writing_launch("ws-switched")).expect("a launch");
     bind["directory"] = json!(project);
     bind["existing_project"] = json!(true);
     let launch = ["--tools", &bind.to_string()];
@@ -1928,6 +2373,9 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let results = &found["structuredContent"]["results"];
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
     assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");
+    let line = write_call(3, "a-lamp", &write_effects::put("a velvet harbor"));
+    assert_eq!(answered(&mut off, &line), said("denied"));
+    pair_of(&answered(&mut on, &line));
     assert_eq!((off.finish().0, on.finish().0), (0, 0));
 }
 
@@ -1953,7 +2401,8 @@ async fn keys_through_a_shell(daemon: &Daemon, line: &str, query: &str) -> Vec<V
 
 /// O1.5: the README's two launches as its text gives them, each line run by a shell with nothing changed but the
 /// placeholder, on a daemon that holds one memory a plugin's route wrote for a checkout. The one that names the checkout
-/// finds the memory, and the other, which is the same launch without the two members, finds nothing. A README whose
+/// finds the memory, and the other, which is the same launch without the two members, finds nothing. Both bind version 2 and
+/// list `write`. A README whose
 /// launch still binds a workspace of its own fails, and so does a gateway that ignores the mapping.
 #[tokio::test]
 async fn the_readmes_mapped_launch_reads_the_projects_memory() {
@@ -1972,6 +2421,8 @@ async fn the_readmes_mapped_launch_reads_the_projects_memory() {
     assert_eq!(others.remove("directory"), Some(json!("<project root>")));
     assert_eq!(others.remove("existing_project"), Some(json!(true)));
     assert_eq!(members(alone), others);
+    assert_eq!(others["versions"], json!([1, 2]));
+    assert_eq!(others["operations"], json!(["find", "read", "write"]));
 
     let daemon = Daemon::start().await;
     let project = checkout(&daemon, "mapped");

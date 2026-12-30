@@ -1893,10 +1893,12 @@ says so.
   [Deployment](#deployment); the gateway's Bind refusal is unchanged.
 - A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
   standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
-  there, and a launch that cannot bind ends the gateway. Each call of its two tools is one Find, without
-  `candidates`, or one Read under that binding and returns that request's answer whole. What this document says of
+  there, and a launch that cannot bind ends the gateway. Each call of its tools is one Find, without `candidates`, one
+  Read or, where the launch's binding serves `write`, one `write` under that binding, and returns that request's answer
+  whole. What this document says of
   the Bind that a host sends, of a caller's handle and of the lines on standard input and output is said of a
-  gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both. The
+  gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both. So does
+  every rule on what a `write` answers. The
   README's section [The gateway's tool mode](../README.md#the-gateways-tool-mode) holds its launch.
 - On a version 2 binding, Bind's answer adds `"retention":"durable"` to the capability for `memory` and
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,

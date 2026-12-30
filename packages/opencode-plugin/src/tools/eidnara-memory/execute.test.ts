@@ -914,6 +914,18 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(0);
     });
 
+    test("a revise of a memory under a category that another writer chose freely wants one of the seven names", async () => {
+        const { kernel, client } = harness();
+        const object_id = `mem_${"c".repeat(32)}`;
+        kernel.seedDecision({ object_id, decision_kind: "HARBOR", summary: "Moored." });
+        const revised = { objectId: object_id, content: "Moored twice." };
+        await expect(run(client, "revise", revised, "call-free")).rejects.toThrow(
+            "unknown claim category: HARBOR (expected one of PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, FINDING, REJECTED_APPROACH)",
+        );
+        await run(client, "revise", { ...revised, category: "NAMING" }, "call-named");
+        expect(kernel.liveRows().map((row) => row.decision?.decision_kind)).toEqual(["NAMING"]);
+    });
+
     test("a create replay recovered from the row reports the creating commit as knownAsOf", async () => {
         const { kernel, transport, client } = harness();
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };

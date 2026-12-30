@@ -150,7 +150,7 @@ describe("a harness file", () => {
         expect(names.map((name) => tracked(name).name)).toEqual(names);
         const all = ["tool_access", "memory_writes", "automatic_capture", "history_editing"];
         const every = all.map((of) => `${of} yes`);
-        const tools = all.map((of) => `${of} ${of === "tool_access" ? "yes" : "no"}`);
+        const tools = ["yes", "yes", "no", "no"].map((state, at) => `${all[at]} ${state}`);
         expect(names.map(states)).toEqual([every, every, tools]);
     });
 
