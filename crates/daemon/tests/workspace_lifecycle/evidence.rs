@@ -804,8 +804,8 @@ fn assert_bounded_since(daemon: &KernelDaemon, before: i64) {
 
 /// Evidence that no session wrote, which the erased memory alone cites, is read behind the erase that ends a capture
 /// beside it. So is a row of the capture's class whose object a caller's ingest made of another kind: `retire_evidence`
-/// takes evidence objects alone. It rejects an erase that ends whatever its record cited, and one that such a row fails at
-/// each repeat.
+/// takes evidence objects alone. It rejects an erase that ends whatever its record cited, one that such a row fails at
+/// each repeat, and a repeat behind `done` that commits once more for such a row.
 #[tokio::test]
 async fn an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited() {
     let daemon = start_opencode().await;
@@ -835,6 +835,10 @@ async fn an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited() {
     assert_ended(&daemon, &captured, &said);
     assert_read(&daemon, &measured, &text);
     assert_read(&daemon, &filed, &filed_text);
+
+    let tip = daemon.tip();
+    let again = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
 }
 
 /// The memory cites the message of a standing session, and the statement that approved it one of a deleted session. It
