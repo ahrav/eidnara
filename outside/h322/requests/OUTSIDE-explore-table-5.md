@@ -1,4 +1,4 @@
-OUTSIDE explore: the bytes that stayed, table part 5 (added 10:10 UTC): the daemon's own model call as an install makes it, and kills of it
+OUTSIDE explore: the bytes that stayed, table part 5 (added 10:08 UTC): the daemon's own model call as an install makes it, and kills of it
 
 ## What I need
 

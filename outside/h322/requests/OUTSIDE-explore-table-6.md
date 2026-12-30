@@ -1,4 +1,4 @@
-OUTSIDE explore: the bytes that stayed, table part 6 (added 10:20 UTC): a step back in the session under kills
+OUTSIDE explore: the bytes that stayed, table part 6 (added 10:17 UTC): a step back in the session under kills
 
 ## What I need
 
