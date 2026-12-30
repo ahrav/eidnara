@@ -169,9 +169,11 @@ pub fn claim_and_render_notes(
 /// Settles the notes of a session whose message is not in `array`. A note names the newest block of the pass ahead of it,
 /// which goes with its turn. Where the array shows the pass behind an undo, the notes of the turns that the user took back
 /// are marked. On any other pass nothing shows an undo, and the note forgets its message, or a later undo would find it
-/// nowhere and take the note for one of its own turns. With a `fold_ahead` of the window the message can stand all the
-/// same, so such a pass takes none from a note. That holds as well where the daemon has cut the window at the fold itself,
-/// which [`ArrayView::begins_behind_a_fold`] does not show.
+/// nowhere and take the note for one of its own turns. The pass behind a reset of the folds is such a one, also where an
+/// undo made it reset, so the transform asks ahead of a reset that the window causes, too.
+///
+/// A note forgets only where the pass `may_forget`. With a fold ahead of the window the message can stand all the same,
+/// also where the daemon has cut the window at the fold itself, which [`ArrayView::begins_behind_a_fold`] does not show.
 ///
 /// The caller sees to it that `array` goes to the end of the session's own conversation. One that a suffix follows, or
 /// that can be another conversation's, shows neither that a message is gone nor that a turn was taken back.
@@ -180,10 +182,10 @@ pub(crate) fn settle_note_anchors(
     project_path: &str,
     session_id: &str,
     array: ArrayView<'_, '_>,
-    fold_ahead: bool,
+    may_forget: bool,
 ) -> Result<(), MemoryStoreError> {
     let shows_an_undo = array.ends_in_a_new_prompt();
-    if fold_ahead && !shows_an_undo {
+    if !may_forget && !shows_an_undo {
         return Ok(());
     }
     for (note, block) in store.anchored_notes(project_path, session_id)? {

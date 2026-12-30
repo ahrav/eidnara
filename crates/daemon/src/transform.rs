@@ -2537,8 +2537,9 @@ fn apply_once_with_estimator(
             #[cfg(test)]
             run_transform_attempt_hook(&format!("coverage_reset:{}", req.session_id));
             // This version's shape is judged; a core that does not decode fails here too.
-            store.load(&req.session_id)?;
+            let loaded = store.load(&req.session_id)?;
             require_ordered_history_for_removal(store, &req.session_id)?;
+            mark_notes_ahead_of_a_reset(store, ctx.note_project_path, &ingress, &loaded.meta);
             match reset_coverage(store, &req.session_id, coverage_row_version, cause) {
                 Ok(row_version) => {
                     reset_row_version = Some(row_version);
@@ -2770,6 +2771,42 @@ fn disproved_folds(
         LaterFolds::Moved(keep) => Some(keep),
         LaterFolds::Stand | LaterFolds::Open | LaterFolds::Disordered => None,
     })
+}
+
+/// Marks the notes of the turns that the user took back, ahead of a reset of the session's folds, which drops the newest
+/// block and the messages by which an undo shows. The pass behind it can tell none from a compaction of the host. As in
+/// [`settle_note_anchors`], a failure costs no pass, and a window that a suffix follows shows nothing.
+fn mark_notes_ahead_of_a_reset(
+    store: &MemoryStore,
+    note_project_path: &str,
+    req: &TransformIngress<'_>,
+    meta: &ModuleMeta,
+) {
+    if req.suffix_follows {
+        return;
+    }
+    let live = req.projection.live_messages();
+    let mids: Vec<&str> = live.map(|message| message.mid.as_str()).collect();
+    let marked = store
+        .load_block_identities(&req.session_id, &mids)
+        .and_then(|known| {
+            let array = ArrayView {
+                messages: &req.projection,
+                live: &[],
+                first_seen: None,
+                newest_seen: meta.newest_live_block_id.as_deref(),
+                last_known: (mids.iter().rev().copied()).find(|mid| known.contains_key(*mid)),
+                begins_behind_a_fold: false,
+            };
+            settle_note_anchors(store, note_project_path, &req.session_id, array, false)
+        });
+    if let Err(error) = marked {
+        report_unsettled_notes(&req.session_id, &error);
+    }
+}
+
+fn report_unsettled_notes(session_id: &str, error: &MemoryStoreError) {
+    reportln!("daemon: not every note of {session_id} is settled with its array: {error}");
 }
 
 /// Removes the folds behind `keep`, or each one where nothing is left to keep, for which the session
@@ -4764,6 +4801,9 @@ fn apply_once(
         && may_remove_folds
         && let Some(keep) = disproved_folds(store, req)?
     {
+        if keep.is_none() {
+            mark_notes_ahead_of_a_reset(store, ctx.note_project_path, req, &loaded.meta);
+        }
         remove_moved_folds(store, &req.session_id, keep, coverage_row_version)?;
         return Err(TransformError::HistorySegmentSetMoved);
     }
@@ -5142,13 +5182,10 @@ fn apply_once(
             ctx.note_project_path,
             &req.session_id,
             array,
-            coverage.resolved.anchor.is_some(),
+            coverage.resolved.anchor.is_none(),
         )
     {
-        reportln!(
-            "daemon: not every note of {} is settled with its array: {error}",
-            req.session_id
-        );
+        report_unsettled_notes(&req.session_id, &error);
     }
     let todo_injection_pending = todo_active
         && !req.is_subagent
@@ -27435,6 +27472,8 @@ pub(crate) mod tests {
         Pass(&'static str),
         /// A pass with a fold over the first four messages.
         Fold(&'static str),
+        /// A fold over the first four messages is stored, up to the message of this name, and no pass has used it yet.
+        Published(&'static str),
         /// A pass whose window names no fold, as the first one of a plugin does.
         Undeclared(&'static str),
         /// A pass over a window that more messages follow.
@@ -27473,6 +27512,10 @@ pub(crate) mod tests {
             .unwrap()
         };
         let request = |names: &str| with_usage(req("writes", "cfg0", named_array(names)), 10, 100);
+        let publish = |end: &str| {
+            s.replace_history_segments("writes", &[comp(1, 1, 4, end, "SUMMARY-1")])
+                .unwrap();
+        };
         let ask = |request: TransformRequest| {
             let known = s.all_block_identities_for_test("writes");
             run(&s, &request, &spine());
@@ -27483,9 +27526,7 @@ pub(crate) mod tests {
             known = match step {
                 Step::Pass(names) => ask(request(names)),
                 Step::Fold(names) => {
-                    let end = named_array(names)[3].mid.clone();
-                    s.replace_history_segments("writes", &[comp(1, 1, 4, &end, "SUMMARY-1")])
-                        .unwrap();
+                    publish(&named_array(names)[3].mid);
                     s.arm_soft_refresh("writes").unwrap();
                     let known = ask(request(names));
                     assert_eq!(
@@ -27494,6 +27535,10 @@ pub(crate) mod tests {
                         "{case}: the fold is in use"
                     );
                     known
+                }
+                Step::Published(end) => {
+                    publish(end);
+                    continue;
                 }
                 Step::Undeclared(names) => {
                     let mut undeclared = request(names);
@@ -27584,10 +27629,11 @@ pub(crate) mod tests {
     }
 
     /// A note of the turn that the user takes back says so whatever came ahead of that turn, and goes on to say it. An edit
-    /// within the turn that takes the note's block and leaves the message changes nothing of that.
+    /// within the turn that takes the note's block and leaves the message changes nothing of that. Where the undo goes back
+    /// ahead of the only fold, the pass takes the folds of the session away, with all by which the undo shows.
     #[test]
     fn a_note_of_the_undone_turn_says_so_behind_a_fold_and_a_compaction_of_the_host() {
-        use Step::{Fold, Note, Pass};
+        use Step::{Fold, Note, Pass, Published};
         let all = "p0 a0 p1 a1 p2 a2";
         for (case, steps) in [
             (
@@ -27630,6 +27676,36 @@ pub(crate) mod tests {
                     Pass("p0 a0 n"),
                 ],
             ),
+            (
+                "an undo ahead of the only fold",
+                &[
+                    Fold("p0 a0 p1 a1 p2"),
+                    Note,
+                    Pass(all),
+                    Pass("p0 a0 n"),
+                    Pass("p0 a0 n a3"),
+                ],
+            ),
+            (
+                "an undo of every turn, and of a fold",
+                &[
+                    Fold("p0 a0 p1 a1 p2"),
+                    Note,
+                    Pass(all),
+                    Pass("n"),
+                    Pass("n a3"),
+                ],
+            ),
+            (
+                "an undo ahead of a fold that no pass has used",
+                &[
+                    Pass("p0 a0 p1 a1 p2"),
+                    Note,
+                    Published("a1"),
+                    Pass("p0 a0 n"),
+                    Pass("p0 a0 n a3"),
+                ],
+            ),
         ] {
             assert_note_anchors(case, steps, &[Some("undone")]);
         }
@@ -27638,10 +27714,10 @@ pub(crate) mod tests {
     /// The first note is written behind the message that a compaction of the host or a fold takes, and the second behind one
     /// that stands. The user then undoes a later turn. A fold of Eidnara's own leaves the first its message, also where the
     /// daemon cuts the whole array at the fold itself. While that fold stands, an edit that takes the second one's message
-    /// leaves it as well.
+    /// leaves it as well. A window that a suffix follows takes no message from a note, also where it takes the fold away.
     #[test]
     fn a_note_forgets_the_message_that_the_host_took_and_no_other() {
-        use Step::{Fold, Note, Pass, Undeclared};
+        use Step::{Fold, Followed, Note, Pass, Undeclared};
         let all = "p0 a0 p1 a1 p2 a2 p3";
         for (case, steps, first) in [
             (
@@ -27680,6 +27756,18 @@ pub(crate) mod tests {
                     Fold(all),
                     Undeclared("p0 a0 p1 a1 p2 a2 p3 a3"),
                     Pass("p0 a0 p1 a1 p2 a2 n"),
+                ],
+                Some("p1#0"),
+            ),
+            (
+                "a fold that goes, with a suffix that follows",
+                &[
+                    Pass("p0 a0 p1"),
+                    Note,
+                    Pass("p0 a0 p1 a1 p2"),
+                    Note,
+                    Fold(all),
+                    Followed("p0 a0 n a3"),
                 ],
                 Some("p1#0"),
             ),
@@ -27765,8 +27853,8 @@ pub(crate) mod tests {
         assert_eq!(anchor(), None);
     }
 
-    /// A pass asks for the notes that name a message where the project holds a note, a fresh one too, and not otherwise. A
-    /// note of another project counts for nothing.
+    /// A pass that takes no fold away asks for the notes that name a message where the project holds a note, a fresh one
+    /// too, and not otherwise. A note of another project counts for nothing.
     #[test]
     fn a_project_with_no_note_is_not_asked_for_the_messages_of_its_notes() {
         let dir = tempfile::tempdir().unwrap();
