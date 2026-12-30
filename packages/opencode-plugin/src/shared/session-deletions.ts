@@ -184,10 +184,15 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string, unre
 }
 
 /** The open deletion of the session itself, whatever project it names. One whose request is under way counts also where
- * its note is gone, since it can still arrive. A note that cannot be read is no session's. */
-export function openDeletionOf(client: DeletingClient, sessionId: string) {
-    return [...readNotes(), ...[...underWay].map((out) => out.deletion)].find(
-        (note) => note.sessionId === sessionId && isForStoreOf(client, note) !== false,
+ * its note is gone, since it can still arrive. A note that cannot be read is no session's, but for the `last` one that was
+ * read of this session: that stays open while its file stands and cannot be read. */
+export function openDeletionOf(client: DeletingClient, sessionId: string, last?: Deletion) {
+    const lastFile = last && join(notesDirectory(), noteName(last));
+    const isUnread = lastFile && !readNote(lastFile) && touchedAt(lastFile) !== undefined;
+    return (
+        [...readNotes(), ...[...underWay].map((out) => out.deletion)].find(
+            (note) => note.sessionId === sessionId && isForStoreOf(client, note) !== false,
+        ) ?? (isUnread ? last : undefined)
     );
 }
 
@@ -201,7 +206,7 @@ export function otherStoreNotice(client: DeletingClient, projectRoot: string) {
         (note) => physical(note.projectRoot) === project && isAbsent(note),
     );
     if (!note) return undefined;
-    const message = `A deleted session of this project may still stand in another Eidnara store, which is not running: ${namedFile(note.store) ?? note.store}. It is deleted when that store runs again.`;
+    const message = `A deleted session of this project may still stand in another Eidnara store, which is not running: ${namedFile(note.store) ?? note.store}. It is deleted once OpenCode uses that store again.`;
     return { project, message };
 }
 

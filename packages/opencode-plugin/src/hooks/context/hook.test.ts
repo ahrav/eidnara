@@ -13502,7 +13502,7 @@ describe("rust-mode guidance fetch", () => {
             const HELD =
                 "Eidnara holds nothing of this session yet: an earlier deletion of it has not been confirmed by the daemon. Memory and context management start for it once the daemon has confirmed that deletion; a new session works at once.";
             const elsewhere = (file: string) =>
-                `A deleted session of this project may still stand in another Eidnara store, which is not running: ${file}. It is deleted when that store runs again.`;
+                `A deleted session of this project may still stand in another Eidnara store, which is not running: ${file}. It is deleted once OpenCode uses that store again.`;
             const off = () => new Error("the daemon is off");
 
             /** A process whose daemon confirms each deletion but those in `failing`, over notes that an earlier one left. */
@@ -13890,6 +13890,33 @@ describe("rust-mode guidance fetch", () => {
                 await Bun.sleep(0);
                 expect(sent()).toEqual([`eidnara_note ${BACK}`, `memory.capture ${BACK}`]);
             });
+
+            // A mode stops no read of root's. Rejects a note that cannot be read for a look taken for one that is gone.
+            it.if(process.getuid?.() !== 0)(
+                "holds a session on while its note cannot be read, and sends the deletion once it can",
+                async () => {
+                    const { failing, note, prompts, writes, sent } = laterProcess();
+                    await note(BACK);
+                    failing.set(BACK, off());
+                    await prompts(BACK);
+                    failing.clear();
+                    const notes = join(getEidnaraStorageDir(), "deletions");
+                    const [name = ""] = readdirSync(notes);
+                    for (const path of [join(notes, name), notes]) {
+                        chmodSync(path, 0);
+                        try {
+                            await prompts(BACK);
+                            expect(await writes(BACK)).toContain("Eidnara holds nothing");
+                        } finally {
+                            chmodSync(path, 0o700);
+                        }
+                    }
+                    expect(sent()).toEqual([`session.delete ${BACK}`]);
+                    await prompts(BACK);
+                    await Bun.sleep(0);
+                    expect(sent()).toEqual([`session.delete ${BACK}`, `memory.capture ${BACK}`]);
+                },
+            );
 
             // Rejects a hold that ends as the thousandth later deletion pushes it out of the remembered ones.
             it("holds a session behind any number of later deletions", async () => {

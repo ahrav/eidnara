@@ -1556,9 +1556,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const holds = () => !isUnattended();
         noticeOnce(otherStoreNoticed, sessionId, message, false, holds, true, project);
     };
-    /** The sessions that came back under an id whose deletion is noted, each with the wait for the try to have it confirmed
-     * that is under way. They stand in `deletedSessions` as well, which holds back all that the daemon would store of them. */
-    const heldSessions = new Map<string, Promise<void> | undefined>();
+    /** The sessions that came back under an id whose deletion is noted, each with that one as it was read last, and with the
+     * wait for the try to have it confirmed that is under way. They stand in `deletedSessions` as well, which holds back all that the daemon would store of them. */
+    type OpenDeletion = NonNullable<ReturnType<typeof openDeletionOf>>;
+    const heldSessions = new Map<string, { deletion: OpenDeletion; trying?: Promise<void> }>();
     const metSessions = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const isDeleted = (sessionId: string) =>
         deletedSessions.has(sessionId) && !heldSessions.has(sessionId);
@@ -1567,7 +1568,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         heldSessions.delete(sessionId) && deletedSessions.delete(sessionId);
     const confirmDeletion = async (sessionId: string, projectRoot: string): Promise<void> => {
         await resendDeletionOf(moduleClient, sessionId).catch(() => {});
-        if (openDeletionOf(moduleClient, sessionId)) {
+        if (openDeletionOf(moduleClient, sessionId, heldSessions.get(sessionId)?.deletion)) {
             const holds = () => heldSessions.has(sessionId) && !isUnattended();
             return noticeOnce(heldNoticed, sessionId, HELD_NOTICE, false, holds, true);
         }
@@ -1577,22 +1578,22 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * where the caller asks `again`. It answers with a wait for the try under way, which lasts as long as a round's at most
      * for all who wait. */
     const meetSession = (sessionId: string, again = false): Promise<void> | undefined => {
-        const isHeld = heldSessions.has(sessionId);
+        const held = heldSessions.get(sessionId);
         const isKnown = metSessions.has(sessionId) || deletedSessions.has(sessionId);
-        const trying = heldSessions.get(sessionId);
-        if (trying || (!isHeld && isKnown)) return trying;
+        if (held?.trying || (!held && isKnown)) return held?.trying;
         metSessions.set(sessionId, true);
-        const deletion = openDeletionOf(moduleClient, sessionId);
+        const deletion = openDeletionOf(moduleClient, sessionId, held?.deletion);
         // Another process, or another session's round, can have had it confirmed.
         if (!deletion) return void release(sessionId);
-        if (isHeld && !again) return;
+        if (held && !again) return;
         addBoundedSession(deletedSessions, sessionId);
+        const now: typeof held = { deletion };
+        heldSessions.set(sessionId, now);
         const tried = confirmDeletion(sessionId, deletion.projectRoot).finally(() => {
-            if (heldSessions.has(sessionId)) heldSessions.set(sessionId, undefined);
+            now.trying = undefined;
         });
-        const wait = withTimeout(tried, ROUND_MS, "its deletion is still out").catch(() => {});
-        heldSessions.set(sessionId, wait);
-        return wait;
+        now.trying = withTimeout(tried, ROUND_MS, "its deletion is still out").catch(() => {});
+        return now.trying;
     };
     /** Counts the messages that a checkpoint passed over since no listing names their command, each once. The session is
      * told of the first, by its log and by a notice, which a later checkpoint gives where nobody could see it. A bare name
@@ -1910,8 +1911,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onSessionDeleted: (sessionId: string, directory?: string) => {
             addBoundedSession(deletedSessions, sessionId);
             // The daemon knows a held session in the project of its older note, and nothing was stored of it since.
-            const older = heldSessions.delete(sessionId) && openDeletionOf(moduleClient, sessionId);
+            const older = heldSessions.get(sessionId)?.deletion;
             if (older) sessionDirectoryBySession.set(sessionId, older.projectRoot);
+            heldSessions.delete(sessionId);
             // A thousand deletions end no hold.
             for (const held of heldSessions.keys()) addBoundedSession(deletedSessions, held);
             markCheckpointsDeleted(sessionId);
