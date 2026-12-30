@@ -1888,75 +1888,57 @@ async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
     assert_eq!(named(), None);
 }
 
-/// A `revise` that cites a typed line's claim and a message the user typed names, of the claim's statement and the message's, the one that shares more of the earlier statement's subject: citing a claim gives its statement no precedence and no handicap. The closer statement is the older of the two in both cases, so neither its age nor its kind names it. Where the command is edited between the reviewer's question and its write, no contest is written where it would name the claim's statement, and one is where it names the message's. That rejects a contest that asks of the first citation alone, which is here the other one, and one that asks of every citation.
+/// The two later statements of [`two_later_statements`]: the one that shares more of [`TWO_RULES`]'s subject, and the other.
+const CLOSER: &str = "Name helper modules with the prefix lib_, never util_.";
+const FARTHER: &str = "Name test files with the suffix _test from v2 on.";
+
+/// A rig whose user stated [`TWO_RULES`], then [`CLOSER`], then [`FARTHER`], one of them in a typed message and the other in the typed line of the command `cmd-1`, which is [`CLOSER`] where `closer_is_typed`. Its one review, in `mode`, was shown both, the newer first, and answered `proposal`.
+async fn two_later_statements(mode: ReviewApply, closer_is_typed: bool, proposal: &str) -> Rig {
+    let rig = Rig::open(mode).await;
+    rig.state_rules(&[TWO_RULES]).await;
+    // The newer of the two is the first later reference.
+    let mut shown = Vec::new();
+    for (line, at_ms, typed) in [
+        (CLOSER, SAID_AT_MS, closer_is_typed),
+        (FARTHER, SAID_AT_MS + 100_000, !closer_is_typed),
+    ] {
+        if typed {
+            let body = format!("Release steps for v2:\n{line}\nTag the release commit.");
+            let command = opencode_user("s2", "cmd-1", at_ms, &body, Some("/release v2"));
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+                .await;
+            capture_line(&rig, "cmd-1", line, line, "first").await;
+            shown.insert(0, stated(line));
+        } else {
+            rig.user_states_later("later-1", at_ms, line).await;
+            shown.insert(0, line.to_owned());
+        }
+    }
+    rig.flagged(&[proposal]);
+    assert_eq!(rig.drain().await, 1, "{closer_is_typed}");
+    let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+    let later: Vec<&Value> = state["later"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|reference| &reference["text"])
+        .collect();
+    assert_eq!(later, [&shown[0], &shown[1]]);
+    rig
+}
+
+/// A `revise` that cites a typed line's claim and a message the user typed names, of the claim's statement and the message's, the one that shares more of the earlier statement's subject: citing a claim gives its statement no precedence and no handicap. The closer statement is the older of the two in both cases, so neither its age nor its kind names it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
-    use crate::memory_reviewer::review_cycle::Applied;
-    const CLOSER: &str = "Name helper modules with the prefix lib_, never util_.";
-    const FARTHER: &str = "Name test files with the suffix _test from v2 on.";
     const REVISE_CITING_BOTH: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Name test files with the suffix _test and helper modules with the prefix lib_.","support":[],"contradictions":[{"alias":"ref-4"},{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
-    for (closer_is_typed, falls) in [(true, false), (false, false), (true, true), (false, true)] {
-        let rig = Rig::open(if falls {
-            ReviewApply::Propose
-        } else {
-            ReviewApply::Contest
-        })
-        .await;
-        rig.state_rules(&[TWO_RULES]).await;
-        // The newer of the two is the first later reference.
-        let mut shown = Vec::new();
-        for (line, at_ms, typed) in [
-            (CLOSER, SAID_AT_MS, closer_is_typed),
-            (FARTHER, SAID_AT_MS + 100_000, !closer_is_typed),
-        ] {
-            if typed {
-                let body = format!("Release steps for v2:\n{line}\nTag the release commit.");
-                let command = opencode_user("s2", "cmd-1", at_ms, &body, Some("/release v2"));
-                rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
-                    .await;
-                capture_line(&rig, "cmd-1", line, line, "first").await;
-                shown.insert(0, stated(line));
-            } else {
-                rig.user_states_later("later-1", at_ms, line).await;
-                shown.insert(0, line.to_owned());
-            }
-        }
-        let swapped = REVISE_CITING_BOTH.replace(
-            r#"{"alias":"ref-4"},{"alias":"ref-3"}"#,
-            r#"{"alias":"ref-3"},{"alias":"ref-4"}"#,
-        );
-        rig.flagged(&[if falls { &swapped } else { REVISE_CITING_BOTH }]);
-        assert_eq!(rig.drain().await, 1, "{closer_is_typed}");
-        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
-        let later: Vec<&Value> = state["later"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|reference| &reference["text"])
-            .collect();
-        assert_eq!(later, [&shown[0], &shown[1]]);
-        if falls {
-            let by = memory_id(&rig, &stated(CLOSER)).await;
-            let (applied, _) = applied_behind(&rig, &[Fall::CommandEdited]).await;
-            let expected = if closer_is_typed {
-                Applied::Standing
-            } else {
-                Applied::Contested { by }
-            };
-            assert_eq!(applied, [expected]);
-        }
+    for closer_is_typed in [true, false] {
+        let rig =
+            two_later_statements(ReviewApply::Contest, closer_is_typed, REVISE_CITING_BOTH).await;
         let block = rig.block().await;
         let line = block
             .lines()
             .find(|line| line.contains(TWO_RULES))
             .unwrap_or_default();
-        if falls && closer_is_typed {
-            assert!(
-                !line.is_empty() && !line.contains("; contested "),
-                "{block}"
-            );
-            continue;
-        }
         assert!(line.contains("; contested "), "{block}");
         assert!(line.contains(&format!("\"{}\"", stated(CLOSER))), "{line}");
     }
@@ -4832,32 +4814,39 @@ enum Fall {
     MarkedStale,
     /// The user marks it stale, and the operator archives the project.
     MarkedStaleAndArchived,
-    /// The user edits the message `cmd-1`, the command that her typed line came from.
-    CommandEdited,
+    /// The user edits the command that this message of session `s2` stores, and capture publishes it anew.
+    CommandEdited(&'static str),
+}
+
+/// Runs the one review that `rig` has waiting, in `propose`, to `proposal`.
+async fn proposed(rig: &Rig, proposal: &str) {
+    rig.flagged(&[proposal]);
+    assert_eq!(rig.drain().await, 1, "one review");
+    assert_eq!(rig.active_review_holds(), 1, "the proposal waits");
 }
 
 /// A rig whose review in `propose` left `proposal` on [`THURSDAY`], which cites the claim of a typed line's statement.
 async fn proposed_on_a_claim(proposal: &str) -> Rig {
     let (mode, line) = (ReviewApply::Propose, COMMAND_LINE);
     let rig = a_later_statement_at(mode, SAID_AT_MS, COMMAND_BODY, Some(line), line, "first").await;
-    rig.flagged(&[proposal]);
-    assert_eq!(
-        rig.drain().await,
-        1,
-        "the typed line's claim brings one review"
-    );
-    assert_eq!(rig.active_review_holds(), 1, "the proposal waits");
+    proposed(&rig, proposal).await;
     let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
-    let (selected, _, _) = selected_proposal(&rig);
-    assert_eq!(selected.proposal.contradictions[0].evidence_id, claim);
+    assert_eq!(cited_first(&rig), claim);
     rig
 }
 
-/// Applies the one proposal of `rig` by hand in `contest`, once for each of `falls`, which the hook lays between the reviewer's question whether the cited references stand and its write. Returns the outcomes, and the commits the last call wrote behind its fall.
+/// The evidence that the one proposal of `rig` cites first as a contradiction.
+fn cited_first(rig: &Rig) -> String {
+    let (selected, _, _) = selected_proposal(rig);
+    selected.proposal.contradictions[0].evidence_id.clone()
+}
+
+/// Applies the one proposal of `rig` by hand in `mode`. The hook lays `fall` between the reviewer's question whether the cited references stand and its write. Returns the outcome, and the commits the call wrote behind the fall.
 async fn applied_behind(
     rig: &Rig,
-    falls: &[Fall],
-) -> (Vec<crate::memory_reviewer::review_cycle::Applied>, i64) {
+    mode: ReviewApply,
+    fall: Fall,
+) -> (crate::memory_reviewer::review_cycle::Applied, i64) {
     use crate::memory_reviewer::review_cycle::{ApplyScope, apply_proposal};
     use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -4866,135 +4855,202 @@ async fn applied_behind(
     let cited: Vec<String> = contradictions.map(|one| one.evidence_id.clone()).collect();
     let kernel = rig.handler.kernel.kernel_store().unwrap();
     let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let before = kernel.tip().unwrap();
     let left = AtomicI64::new(0);
-    let mut outcomes = Vec::new();
-    for &fall in falls {
-        let before = kernel.tip().unwrap();
-        left.store(0, Ordering::Relaxed);
-        let lay = || {
-            let change = async {
-                if matches!(fall, Fall::MarkedStale | Fall::MarkedStaleAndArchived) {
-                    let later = memory_id(rig, &stated(TYPED_LINE)).await;
-                    dispose(rig, &later, "mark_stale").await;
-                }
-                if fall == Fall::MarkedStaleAndArchived {
-                    log_archive(&kernel, project.digest(), "archived", 0);
-                }
-                if fall == Fall::CommandEdited {
-                    let at_ms = SAID_AT_MS + 200_000;
-                    let edited = opencode_user("s2", "cmd-1", at_ms, "Edited.", Some(COMMAND_LINE));
-                    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
-                        .await;
-                    rig.settle_capture().await;
-                }
-            };
-            tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(change));
-            left.store(kernel.tip().unwrap(), Ordering::Relaxed);
+    let lay = || {
+        let change = async {
+            if matches!(fall, Fall::MarkedStale | Fall::MarkedStaleAndArchived) {
+                let later = memory_id(rig, &stated(TYPED_LINE)).await;
+                dispose(rig, &later, "mark_stale").await;
+            }
+            if fall == Fall::MarkedStaleAndArchived {
+                log_archive(&kernel, project.digest(), "archived", 0);
+            }
+            if let Fall::CommandEdited(id) = fall {
+                let at_ms = SAID_AT_MS + 200_000;
+                let edited = opencode_user("s2", id, at_ms, "Edited.", Some(COMMAND_LINE));
+                rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+                    .await;
+                rig.settle_capture().await;
+            }
         };
-        let scope = ApplyScope {
-            ledger_project: &rig.project.to_string_lossy(),
-            project_root: &rig.project,
-            project_digest: project.digest(),
-            kernel_incarnation: &kernel_incarnation,
-            memstore_incarnation: &memstore_incarnation,
-            walk: Walk::PRODUCTION,
-            before_dispute_for_test: Some(&lay),
-        };
-        let (mode, now) = (ReviewApply::Contest, crate::now_ms());
-        outcomes.push(apply_proposal(
-            &kernel,
-            &rig.store,
-            &scope,
-            &job,
-            mode,
-            Some(&cited),
-            now,
-        ));
-        let laid = left.load(Ordering::Relaxed);
-        assert!(laid >= before, "the hook ran: {outcomes:?}");
-        assert_eq!(laid > before, fall != Fall::Nothing, "a fall is a commit");
-    }
-    (outcomes, kernel.tip().unwrap() - left.into_inner())
+        tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(change));
+        left.store(kernel.tip().unwrap(), Ordering::Relaxed);
+    };
+    let scope = ApplyScope {
+        ledger_project: &rig.project.to_string_lossy(),
+        project_root: &rig.project,
+        project_digest: project.digest(),
+        kernel_incarnation: &kernel_incarnation,
+        memstore_incarnation: &memstore_incarnation,
+        walk: Walk::PRODUCTION,
+        before_dispute_for_test: Some(&lay),
+    };
+    let now = crate::now_ms();
+    let applied = apply_proposal(&kernel, &rig.store, &scope, &job, mode, Some(&cited), now);
+    let left = left.load(Ordering::Relaxed);
+    assert!(left >= before, "the hook ran: {applied:?}");
+    assert_eq!(left > before, fall != Fall::Nothing, "a fall is a commit");
+    (applied, kernel.tip().unwrap() - left)
 }
 
-/// Whether the next session's block names a contest on the line of [`THURSDAY`]; `None` where the block does not hold it.
-async fn thursday_contested(rig: &Rig) -> Option<bool> {
+/// Whether the next session's block names a contest on the line of the statement `quote`; `None` where the block does not hold it.
+async fn contested_in_the_block(rig: &Rig, quote: &str) -> Option<bool> {
     let block = rig.block().await;
-    let line = block.lines().find(|line| line.contains(&stated(THURSDAY)));
+    let line = block.lines().find(|line| line.contains(&stated(quote)));
     line.map(|line| line.contains("; contested "))
+}
+
+/// Applies `proposal` in `mode` behind a stale mark and behind an edited command, each in a rig of its own: the outcome is `expected`, with `commits` behind the fall, the review hold has ended, and the older memory stands in the next session's block with no contest.
+async fn a_fall_changes_nothing(
+    proposal: &str,
+    mode: ReviewApply,
+    expected: crate::memory_reviewer::review_cycle::Applied,
+    commits: i64,
+) {
+    for fall in [Fall::MarkedStale, Fall::CommandEdited("cmd-1")] {
+        let rig = proposed_on_a_claim(proposal).await;
+        let (applied, behind) = applied_behind(&rig, mode, fall).await;
+        let block = contested_in_the_block(&rig, THURSDAY).await;
+        assert_eq!(
+            (applied, behind, rig.active_review_holds(), block),
+            (expected.clone(), commits, 0, Some(false)),
+            "{mode:?}, {fall:?}"
+        );
+    }
 }
 
 /// A later statement that the user marks stale, or whose command she edits, between the reviewer's question and its write disputes nothing: the write answers `Dropped` and leaves no commit, the review hold ends, and the older memory stays in the next session's block. Rejects a write that acts on the answer read ahead of it. In a project archived in the same window the write is refused and its hold stays, which rejects the question asked ahead of the archive's refusal.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_statement_that_falls_between_the_check_and_the_write_disputes_nothing() {
     use crate::memory_reviewer::review_cycle::Applied;
-    let mut seen = Vec::new();
-    for fall in [Fall::MarkedStale, Fall::CommandEdited] {
-        let rig = proposed_on_a_claim(RETIRE_CITING_LATER).await;
-        let (applied, commits) = applied_behind(&rig, &[fall]).await;
-        let (holds, contested) = (rig.active_review_holds(), thursday_contested(&rig).await);
-        seen.push((fall, applied, commits, holds, contested));
-    }
-    assert_eq!(
-        seen,
-        [Fall::MarkedStale, Fall::CommandEdited].map(|fall| (
-            fall,
-            vec![Applied::Dropped],
-            0,
-            0,
-            Some(false)
-        )),
-        "the fall, the outcome, the commits behind the fall, the review holds, and whether the block's line is contested"
-    );
+    let contest = ReviewApply::Contest;
+    a_fall_changes_nothing(RETIRE_CITING_LATER, contest, Applied::Dropped, 0).await;
 
     let rig = proposed_on_a_claim(RETIRE_CITING_LATER).await;
-    let (applied, commits) = applied_behind(&rig, &[Fall::MarkedStaleAndArchived]).await;
-    assert!(matches!(applied[..], [Applied::Refused(_)]), "{applied:?}");
+    let (applied, commits) = applied_behind(&rig, contest, Fall::MarkedStaleAndArchived).await;
+    assert!(matches!(applied, Applied::Refused(_)), "{applied:?}");
     assert_eq!((commits, rig.active_review_holds()), (0, 1));
 }
 
-/// Nor does it contest a statement of the user's that a `revise` names: the write answers `Standing` and records an empty result, the review hold ends, and the block's line names no contest. Rejects a repair of the dispute alone, by the edited command's row; the stale mark's row holds by the capture module's own check as well.
+/// Nor does it contest a statement of the user's that a `revise` names, in `contest` and in `apply`: the write answers `Standing` and records an empty result, the review hold ends, and the block's line names no contest. Rejects a repair of the dispute alone, by the edited command's rows; the stale mark's rows hold by the capture module's own check as well.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_statement_that_falls_between_the_check_and_the_write_contests_nothing() {
     use crate::memory_reviewer::review_cycle::Applied;
-    let mut seen = Vec::new();
-    for fall in [Fall::MarkedStale, Fall::CommandEdited] {
-        let rig = proposed_on_a_claim(REVISE_CITING_LATER).await;
-        let (applied, commits) = applied_behind(&rig, &[fall]).await;
-        let (holds, contested) = (rig.active_review_holds(), thursday_contested(&rig).await);
-        seen.push((fall, applied, commits, holds, contested));
+    for mode in [ReviewApply::Contest, ReviewApply::Apply] {
+        a_fall_changes_nothing(REVISE_CITING_LATER, mode, Applied::Standing, 1).await;
     }
-    assert_eq!(
-        seen,
-        [Fall::MarkedStale, Fall::CommandEdited].map(|fall| (
-            fall,
-            vec![Applied::Standing],
-            1,
-            0,
-            Some(false)
-        )),
-        "the fall, the outcome, the commits behind the fall, the review holds, and whether the block's line is contested"
-    );
 }
 
 /// A later statement that still stands at the write disputes the older memory, and contests it for a `revise`. Rejects a question that always refuses. The standing row of [`an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read`] cites a typed message with no claim and rejects one that takes an uncited source for a fallen one. A second call for the job answers the first commit, also where the statement falls in its window: it writes nothing and leaves the dispute's hold. That rejects a question asked ahead of the replay's answer, as one that answers outside the commit is.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_statement_that_stands_at_the_write_disputes_and_contests_as_before() {
     use crate::memory_reviewer::review_cycle::Applied;
+    let contest = ReviewApply::Contest;
     let rig = proposed_on_a_claim(RETIRE_CITING_LATER).await;
-    let (applied, commits) = applied_behind(&rig, &[Fall::Nothing, Fall::MarkedStale]).await;
-    let disposition = "disputed".to_owned();
-    let disputed = Applied::Disputed { disposition };
-    assert_eq!(applied, [disputed.clone(), disputed]);
-    assert_eq!((commits, rig.active_review_holds()), (0, 1));
-    assert_eq!(thursday_contested(&rig).await, None);
+    for (fall, commits) in [(Fall::Nothing, 1), (Fall::MarkedStale, 0)] {
+        let disposition = "disputed".to_owned();
+        assert_eq!(
+            applied_behind(&rig, contest, fall).await,
+            (Applied::Disputed { disposition }, commits),
+            "{fall:?}"
+        );
+        assert_eq!(rig.active_review_holds(), 1, "{fall:?}");
+    }
+    assert_eq!(contested_in_the_block(&rig, THURSDAY).await, None);
+    let labeled = (stated(THURSDAY), "labeled".to_owned());
+    assert!(rig.search().await.contains(&labeled));
 
     let rig = proposed_on_a_claim(REVISE_CITING_LATER).await;
-    let (applied, _) = applied_behind(&rig, &[Fall::Nothing]).await;
+    let (applied, _) = applied_behind(&rig, contest, Fall::Nothing).await;
     let by = memory_id(&rig, &stated(TYPED_LINE)).await;
-    assert_eq!(applied, [Applied::Contested { by }]);
+    assert_eq!(applied, Applied::Contested { by });
     assert_eq!(rig.active_review_holds(), 0);
-    assert_eq!(thursday_contested(&rig).await, Some(true));
+    assert_eq!(contested_in_the_block(&rig, THURSDAY).await, Some(true));
+}
+
+/// Two commands of one body share an evidence row, and the statement stands on the one that its rationale names, here the second in descriptor order: an edit of that one drops the dispute, and an edit of the other leaves it. Rejects a write that asks of the first message citing the evidence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_edit_of_an_equal_command_beside_the_statements_own_takes_nothing_from_the_write() {
+    use crate::memory_reviewer::review_cycle::Applied;
+    for own in [true, false] {
+        let rig = Rig::open(ReviewApply::Propose).await;
+        rig.state_rules(&[THURSDAY]).await;
+        let command = |id, at_ms| opencode_user("s2", id, at_ms, COMMAND_BODY, Some("/release v2"));
+        let window = vec![
+            command("cmd-1", SAID_AT_MS),
+            command("cmd-2", SAID_AT_MS + 1_000),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        let [beside, named] = in_descriptor_order(&rig, ["cmd-1", "cmd-2"]);
+        let cited = capture_line(&rig, named, TYPED_LINE, TYPED_LINE, "first").await;
+        let first = first_citing_message(&rig, &cited["citation_evidence"][0]);
+        assert_eq!(first, beside, "the two share one evidence row");
+        proposed(&rig, RETIRE_CITING_LATER).await;
+        let fall = Fall::CommandEdited(if own { named } else { beside });
+        let (applied, _) = applied_behind(&rig, ReviewApply::Contest, fall).await;
+        let disposition = "disputed".to_owned();
+        let expected = if own {
+            Applied::Dropped
+        } else {
+            Applied::Disputed { disposition }
+        };
+        assert_eq!(applied, expected, "the statement's own command: {own}");
+    }
+}
+
+/// Where a proposal cites a claim and a message with no claim, the write asks of the one it acts on alone: a dispute of its first citation, a contest of the statement that it names, whichever place that one's citation has. With the claim's command edited in the window, a write that acts on the claim changes nothing, and one that acts on the message is made. Rejects a write that asks of every citation, a contest that asks of the first or of the last alone, and a write that takes any commit in the window for a fall.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_write_asks_whether_the_one_citation_that_it_acts_on_still_stands() {
+    use crate::memory_reviewer::review_cycle::Applied;
+    // The typed line's statement is the older of the two later references, `ref-4`, where it is the closer one, and `ref-3` else.
+    for (action, closer_is_typed, claim_first) in [
+        ("retire", true, true),
+        ("retire", true, false),
+        ("revise", true, false),
+        ("revise", true, true),
+        ("revise", false, true),
+    ] {
+        let row = format!("{action}, {closer_is_typed}, {claim_first}");
+        let mut order = ["ref-4", "ref-3"];
+        if closer_is_typed != claim_first {
+            order.reverse();
+        }
+        let mut step = json!({
+            "kind": "propose", "action": action, "support": [], "limitations": [],
+            "contradictions": order.map(|alias| json!({"alias": alias})), "uncertainty": "low",
+        });
+        if action == "revise" {
+            step["new_text"] = json!(stated(TWO_RULES));
+        }
+        let proposal = json!({"v": 1, "step": step}).to_string();
+        let rig = two_later_statements(ReviewApply::Propose, closer_is_typed, &proposal).await;
+        let typed = if closer_is_typed { CLOSER } else { FARTHER };
+        let claim = claim_evidence(&rig, &stated(typed)).await;
+        assert_eq!(cited_first(&rig) == claim, claim_first, "{row}");
+        let by = memory_id(&rig, &stated(CLOSER)).await;
+        let edited = Fall::CommandEdited("cmd-1");
+        let (applied, commits) = applied_behind(&rig, ReviewApply::Contest, edited).await;
+        let block = contested_in_the_block(&rig, TWO_RULES).await;
+        let disposition = "disputed".to_owned();
+        let on_the_claim = if action == "retire" {
+            claim_first
+        } else {
+            closer_is_typed
+        };
+        let expected = match (action, on_the_claim) {
+            ("retire", true) => (Applied::Dropped, 0, 0, Some(false)),
+            ("retire", false) => (Applied::Disputed { disposition }, 1, 1, None),
+            (_, true) => (Applied::Standing, 1, 0, Some(false)),
+            (_, false) => (Applied::Contested { by }, 1, 0, Some(true)),
+        };
+        assert_eq!(
+            (applied, commits, rig.active_review_holds(), block),
+            expected,
+            "{row}"
+        );
+    }
 }
 
 /// The proposal that the one review of `rig` selected, with the causal identity of its job and the incarnations of the

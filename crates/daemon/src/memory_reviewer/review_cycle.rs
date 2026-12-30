@@ -1511,7 +1511,7 @@ pub enum Applied {
     Disputed { disposition: String },
     /// A `revise` of a user statement: the statement stays delivered and its line now names the later memory `by` as contesting it.
     Contested { by: String },
-    /// A `revise` the mode writes nothing for, so the memory stays as it is: of a user statement the store holds no later memory for or whose row a contest cannot rewrite, or where the later statement stands no more at the write, and in `contest` of a memory the assistant reported.
+    /// A `revise` that leaves the memory as it is, where a contest that found so inside its commit records an empty result: of a user statement the store holds no later memory for or whose row a contest cannot rewrite, or where the later statement stands no more at the write, and in `contest` of a memory the assistant reported.
     Standing,
     /// `apply`: the Kernel settled the proposal.
     Accepted(Box<kernel::Settlement>),
@@ -1773,7 +1773,7 @@ pub(crate) fn later_memory_citing(
 ///
 /// A `revise` of the user's own statement inside the rule is treated alike in `contest` and `apply`. The model proposes `revise` when a later statement replaces part of what the statement says, as when one sentence gives two rules and the user later changes one. The reviewer writes no successor text for a user statement, and removing the statement would take the part that still stands out of delivery with it. So the statement stays delivered and is marked contested by the memory capture stored for the later message: its line names that memory and both dates, and a session reads the old sentence beside the newer rule. When capture stored no memory for the cited message, the statement stays as it is.
 ///
-/// A `revise` of a memory the assistant reported says part of it still holds; `contest` writes no successor text and a dispute would take the whole row, so in `contest` the memory stays as it is. For every other change inside the rule, `contest` disputes the target, citing the first later reference the proposal names as a contradiction; the statement leaves automatic delivery and stays on explicit search as a labeled row. If the writer finds the target rejected, contradicted, or quarantined, or the claim that the dispute cites no longer standing, it drops the proposal instead. `apply` accepts the proposal through the Kernel acceptance `review.accept` runs. A `revise` whose new text opens with another writer than the memory's own is dropped, so the reviewer's text never reads as the user's.
+/// A `revise` of a memory the assistant reported says part of it still holds; `contest` writes no successor text and a dispute would take the whole row, so in `contest` the memory stays as it is. For every other change inside the rule, `contest` disputes the target, citing the first later reference the proposal names as a contradiction that stands when it asks ahead of the commit; the statement leaves automatic delivery and stays on explicit search as a labeled row. If the writer finds the target rejected, contradicted, or quarantined, or the claim that the dispute cites no longer standing, it drops the proposal instead. `apply` accepts the proposal through the Kernel acceptance `review.accept` runs. A `revise` whose new text opens with another writer than the memory's own is dropped, so the reviewer's text never reads as the user's.
 pub fn apply_proposal(
     kernel: &KernelStore,
     ledger: &MemoryStore,
@@ -1931,7 +1931,7 @@ pub fn apply_proposal(
     accept()
 }
 
-/// Marks the user statement `statement` contested by the memory capture stored for a later message among `citations`, the later references the proposal names as contradictions, under an operation key the job names, so a second call for the job replays the first commit. [`Applied::Standing`] when no live memory recorded after the statement cites those messages, the statement's row takes no contest, or the claim of that memory's statement, where the proposal cites it, stands no more inside the commit.
+/// Marks the user statement `statement` contested by the memory capture stored for a later message among `citations`, the later references the proposal names as contradictions, under an operation key the job names, so a second call for the job that reaches the commit with the same request replays the first one. [`Applied::Standing`] when no live memory recorded after the statement cites those messages, the statement's row takes no contest, or the claim of that memory's statement, where the proposal cites it, stands no more inside the commit.
 fn contest_with_later_statement(
     kernel: &KernelStore,
     scope: &ApplyScope<'_>,
@@ -1978,7 +1978,7 @@ fn contest_with_later_statement(
     }
 }
 
-/// Records `mark_disputed` on `object_id`, citing `evidence_id`, under an operation key the job names, so a second call for the job replays the first commit. [`Applied::Dropped`], with the commit rolled back, when `ground`, what `evidence_id` stands on, holds no more inside the commit, or when the memory took a mark that hides it.
+/// Records `mark_disputed` on `object_id`, citing `evidence_id`, under an operation key the job names, so a second call for the job that reaches the commit with the same request replays the first one and asks nothing of `ground`. [`Applied::Dropped`], with the commit rolled back, when `ground`, what `evidence_id` stands on, holds no more inside the commit, or when the memory took a mark that hides it.
 fn dispute(
     kernel: &KernelStore,
     scope: &ApplyScope<'_>,
