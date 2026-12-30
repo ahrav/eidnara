@@ -56,7 +56,7 @@ sessions, and a long session keeps working inside its context window.
   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
   conversation and not out of memory, so its rule can come back too. Mark it as stale to end that. A summary
   of the session in which you stated a rule can still state it after you changed it, also from another session. Where
-  that session's memory block had taken the rule back, it then says what became of it.
+  that session's memory block had taken the rule back, it can then say what became of it.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
@@ -84,7 +84,7 @@ sessions, and a long session keeps working inside its context window.
   status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
-  block of the session in which you stated the stale rule had taken it back, that block still quotes it in the line that
+  block of the session in which you stated the stale rule had taken it back, that block can still quote it in the line that
   says so. The text of
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
