@@ -70,6 +70,7 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
             return opencode_row(id, "user", AT_MS, run);
         }
         "ran" => opencode_row(id, "assistant", AT_MS, parts("call bash")),
+        "nothing" => opencode_row(id, "assistant", AT_MS, json!([])),
         "broke" => opencode_row(id, "assistant", AT_MS, parts("step, say, end, step, half")),
         "refused" | "aborted" | "killed" | "null" => {
             opencode_row(id, "assistant", AT_MS, parts("step, half"))
@@ -156,6 +157,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         a command that the person ran behind a refused step; opencode; step, call vault | refused | line | ran | ask | step, say; m1#0 m1#1 m5#0 m5#1; false
         a command that the person ran in a subagent; opencode; step, call vault | refused | subtask | ran | step, say; m1#0 m1#1 m4#0 m4#1; false
         a durable step that calls the to-do tool, which is listed; opencode; ask | step, say, call todowrite | step, say | step, say; m2#0 m2#1; false
+        a refused request that left no part and no error; opencode; step, call vault | nothing | ask | step, say; m3#0 m3#1; false
         a refused and an aborted step, and no answer yet; opencode; step, call vault | refused | ask | aborted | ask; m1#0 m1#1 m3#0 m3#1; true
     ";
     let tools = listed(&[VAULT, "crane", "todowrite"]);
@@ -382,6 +384,14 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         let answers = TransientAnswers::of(&messages, &native, &tools, known, last);
         assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
         assert_eq!(answers.waits_behind.is_some(), is_awaited, "{case}");
+    }
+    // Of a message whose parts are gone the word of what the model said makes an answer, and that of a result does not.
+    let (messages, native) = window("opencode", 3, &["nothing"]);
+    for (kind_tag, is_an_answer) in [("text", true), ("tool_result", false)] {
+        let known = stored(&[["m3", kind_tag, TRANSIENT_DIGEST]]);
+        let last = LastWindow::default();
+        let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
+        assert_eq!(answers.include("m3"), is_an_answer, "{kind_tag}");
     }
 }
 
@@ -1092,13 +1102,14 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
 }
 
 /// A session that the harness folds holds the rows of its transient answers alone, and they are no content that a second
-/// root would have to show: it joins by the ids of the session's row, as without a listed tool. One without them is refused.
+/// root would have to show: it joins by the ids of the session's row, as without a listed tool. One without them is refused, and so is
+/// each behind a reset, which leaves the row no id.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone() {
     let (handler, store, dir, first) = bound(Arc::default(), "pi", &[]).await;
-    let second = dir.path().join("elsewhere");
-    std::fs::create_dir(&second).unwrap();
-    for (route, root) in [(7, &first), (8, &second)] {
+    let [second, third] = ["second", "third"].map(|root| dir.path().join(root));
+    for (route, root) in [(7, &first), (8, &second), (9, &third)] {
+        std::fs::create_dir_all(root).unwrap();
         let mut bound = binding_with_harness(root.to_str().unwrap(), "pi", SESSION);
         bound.config = keeping(listed(&[VAULT]));
         bound.config.compaction_enabled = false;
@@ -1114,11 +1125,15 @@ async fn a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alon
     pass(&handler, shown_as("pi", &shown)).await;
     let stored = store.all_block_identities_for_test(SESSION).into_keys();
     assert!(stored.eq(["a2"]));
-    let other = handler
-        .handle_transform_for_test(test_route(8), shown_as("pi", &shown[..2]))
-        .await;
-    assert!(matches!(&other, PreparedOutcome::Error { code, .. } if code == "session_unresolved"));
+    let is_refused = async |route: u16, shown| {
+        let asked = handler.handle_transform_for_test(test_route(route), shown_as("pi", shown));
+        matches!(asked.await, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
+    };
+    assert!(is_refused(8, &shown[..2]).await);
     source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &shown)).await;
+    let version = store.load(SESSION).unwrap().row_version;
+    store.reset_session_for_recomp(SESSION, version).unwrap();
+    assert!(is_refused(9, &shown).await);
 }
 
 /// A bare text of Pi's has no block, so no block's row says that it is an answer. It is a source once unlisted alone.

@@ -15074,7 +15074,6 @@ impl MemoryStore {
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind,
-                first_message_digest: prior_meta.first_message_digest,
                 ..ModuleMeta::default()
             };
             reset_meta.history_summarizer.forget_unrendered_above(0);
