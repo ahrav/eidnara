@@ -1331,7 +1331,8 @@ fn help_exits_0_with_the_usage_in_lines() {
     assert!(usage.contains(delete), "{usage}");
     let archive = "
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
-      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
       (ends the archive; the workspace is served the memory that it holds)
 ";

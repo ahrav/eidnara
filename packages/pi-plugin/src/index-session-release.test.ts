@@ -615,7 +615,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
             const mark = registrations.commandHandlers.get("eidnara-memory-mark");
-            await mark?.("mark_stale mem_a", ctx);
+            await mark?.(`mark_disputed mem_a --path src/a.ts@${"b".repeat(40)}`, ctx);
             expect(texts[1]).toContain(cause);
             for (const [name, params] of [
                 ["eidnara_memory", { action: "get", objectIds: ["mem_a"] }],
