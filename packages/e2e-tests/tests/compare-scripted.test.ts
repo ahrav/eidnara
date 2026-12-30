@@ -1399,7 +1399,7 @@ describe.skipIf(!active)("the harness of an arm", () => {
     }
 
     /** 300 s for each arm that the test starts, as the tests that start one such arm have. */
-    const STARTING_MS = (2 * DRIVER_MEANS.length + 1) * 300_000;
+    const STARTING_MS = 3 * DRIVER_MEANS.length * 300_000;
 
     // Every arm that a run starts by `makeArm`: each of the driver's means in OpenCode and in Pi.
     it(
@@ -1412,9 +1412,15 @@ describe.skipIf(!active)("the harness of an arm", () => {
                     expect([means, await offlineOf("pi", means)]).toEqual([means, "false"]);
                 }
             });
-            // Pi's follows another word of this process too, so `false` was none of the arm's own.
-            const inherited = () => offlineOf("pi", "none");
-            expect(await withVariables({ npm_config_offline: "true" }, inherited)).toBe("true");
+            // Where this process has no word, as the driver of an ordinary run has none, each of Pi's has none.
+            const own = process.env.npm_config_offline;
+            delete process.env.npm_config_offline;
+            try {
+                for (const means of DRIVER_MEANS)
+                    expect([means, await offlineOf("pi", means)]).toEqual([means, undefined]);
+            } finally {
+                if (own !== undefined) process.env.npm_config_offline = own;
+            }
         },
         STARTING_MS,
     );
