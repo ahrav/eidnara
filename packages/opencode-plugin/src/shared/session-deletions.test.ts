@@ -236,9 +236,11 @@ describe("deletions the daemon has not confirmed", () => {
         await deleteDaemonSession(client, "ahead-of-git-init-between", folder, inner);
         const removed = join(project, "worktree", "folder");
         await deleteDaemonSession(client, "of-a-worktree-since-removed", project, removed);
-        const link = join(getEidnaraStorageDir(), "link");
-        symlinkSync(project, link);
-        await deleteDaemonSession(client, "of-a-folder-behind-a-link", join(link, "gone"));
+        const outside = mkdtempSync(join(tmpdir(), "session-deletions-link-"));
+        symlinkSync(join(project, "data"), join(outside, "link"));
+        const gone = join(outside, "link", "gone");
+        await deleteDaemonSession(client, "of-a-folder-behind-a-link", gone);
+        rmSync(outside, { recursive: true });
         await expect(deleteDaemonSession(off(), "open", folder)).rejects.toThrow("off");
         expect([project, folder].map(isDeletionOpen)).toEqual([true, true]);
         await resendDeletions(client);

@@ -51,8 +51,8 @@ interface Deletion {
  * Where the daemon can keep the session. Its directory comes first, where an earlier release kept it: a deletion at the root
  * of its routes takes what proves the session there. A root that has moved since is known only to the process that ran the
  * session. So folders above the directory are asked last: each checkout, since a `.git` can have come below it, and each
- * folder that is gone, as a removed worktree is. A folder that stands and has lost its `.git` looks like any other, so it is
- * asked by that process alone.
+ * folder that is gone, as a removed worktree is. That process alone still asks a root that stands and has lost its `.git`,
+ * or one behind a link whose target is gone.
  */
 function rootsOf({ projectRoot, directory }: Deletion): Set<string> {
     const own = physicalIdentityPath(directory) ?? directory;
