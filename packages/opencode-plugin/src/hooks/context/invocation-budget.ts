@@ -28,6 +28,11 @@ export interface InvocationBudget {
      * the candidate gets no share over the limit.
      */
     latestInputBytes?: (() => number | undefined) | undefined;
+    /**
+     * The candidate's tokens by the provider's count of the latest answered request and the text added
+     * since. Where it answers a number, that is compared with the limit in the place of the charge.
+     */
+    countedTokens?: (() => number | undefined) | undefined;
 }
 
 export interface InvocationCharge {
@@ -44,7 +49,13 @@ export type InvocationValidation =
           candidate: InvocationCharge;
           reason: "fits" | "shrinks" | "small_growth" | "limit_unknown";
       }
-    | { ok: false; candidate: InvocationCharge; incoming: InvocationCharge; limit: number };
+    | {
+          ok: false;
+          candidate: InvocationCharge;
+          incoming: InvocationCharge;
+          limit: number;
+          countedTokens: number | undefined;
+      };
 
 /**
  * `entryLengths` are UTF-8 byte counts. This separate admission heuristic keeps its existing
@@ -89,12 +100,12 @@ const MIN_GROWTH_LIMIT = 48_000;
 export const MAX_LATEST_INPUT_BYTES = 20_000 * BYTE_BUDGET_BYTES_PER_TOKEN;
 
 /**
- * The limit is judged by an estimate that reads a tool's metadata, an image's base64, and the JSON
- * around each message as text, so a long session passes it well before its tokens do. A decline
- * then keeps nothing under the limit, since it serves the harness's own array, over the limit by
- * the same estimate. What the plugin adds is small and its own, so it is judged by itself. The
- * estimate alone decides for a turn that a very large message of the user begins, and wherever the
- * caller gives no `latestInputBytes`.
+ * The limit is judged by `countedTokens` where the caller has them, and otherwise by an estimate that
+ * reads a tool's metadata, an image's base64, and the JSON around each message as text, so a long
+ * session passes it well before its tokens do. Where the harness's own array is over the limit too, a
+ * decline keeps nothing under it, since that array is what it serves. What the plugin adds is small
+ * and its own, so it is judged by itself. The measure alone decides for a turn that a very large
+ * message of the user begins, and wherever the caller gives no `latestInputBytes`.
  *
  * A candidate with no more bytes than a decline would serve is accepted over the limit, allowing
  * an oversized window to compact. A decline serves the incoming window and, when the window starts
@@ -112,7 +123,10 @@ export function validateInvocation(
 ): InvocationValidation {
     const candidate = chargeInvocation(candidateLengths, budget);
     if (budget.maxTokens === undefined) return { ok: true, candidate, reason: "limit_unknown" };
-    if (candidate.chargedTokens <= budget.maxTokens) return { ok: true, candidate, reason: "fits" };
+    const stated = budget.countedTokens?.() ?? 0;
+    const countedTokens = stated > 0 && Number.isFinite(stated) ? stated : undefined;
+    if ((countedTokens ?? candidate.chargedTokens) <= budget.maxTokens)
+        return { ok: true, candidate, reason: "fits" };
     const incoming = chargeInvocation(incomingLengths, budget);
     if (candidate.bytes <= incoming.bytes) return { ok: true, candidate, reason: "shrinks" };
     const needed = candidate.bytes - incoming.bytes;
@@ -127,5 +141,5 @@ export function validateInvocation(
         (budget.latestInputBytes?.() ?? Number.POSITIVE_INFINITY) <= MAX_LATEST_INPUT_BYTES
     )
         return { ok: true, candidate, reason: "small_growth" };
-    return { ok: false, candidate, incoming, limit: budget.maxTokens };
+    return { ok: false, candidate, incoming, limit: budget.maxTokens, countedTokens };
 }

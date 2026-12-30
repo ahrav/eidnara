@@ -6,7 +6,9 @@
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
 //! daemon and, in 1.8 to 1.14 and 6.11 to 6.21, through the sessions of a plugin's route. A reader is an `eidnara-host
 //! gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.14, 5.6, 6.4, 6.8 and 6.11 to 6.21
-//! read through a route of the test's own daemon client, as a plugin reads. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 5.3, 5.6,
+//! read through a route of the test's own daemon client, as a plugin reads. Probe 5.10 reads through the contract crate's
+//! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
+//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 5.3, 5.6,
 //! 5.7, 5.8, 5.9, 6.2, 6.3, 6.4, 6.8 and 6.11 to 6.21 also look into a store or the files under the data root, which no
 //! host is given. A writer is the gateway library's `seed_as`, bound as the writing principal, named as the note's author
 //! and the commit's actor, for a note to the workspace or for one of its own, a route with the harness `opencode` at a
@@ -38,6 +40,10 @@
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`
 //!
+//! With `PORTABLE_ISOLATION_RECORD` in the environment, a directory that stands, each case test writes one file there
+//! behind the check of its names: what each probe reported, by case and daemon, for the evaluator's report of a run. A
+//! file of the same case and daemon that stands there fails the test.
+//!
 //! Each directory on the real path of the temporary directory (`TMPDIR`) has to belong to this user or to root, and
 //! to be closed to other writers or sticky: the daemon refuses a data root under any other. The data roots made below
 //! it have to stay short on Linux, at most 82 bytes for the fixture daemon and 84 for a real build's.
@@ -54,7 +60,8 @@
 //! the same rows but for 1.8, 1.9, 1.10, 1.11 and 1.13, which do not run on a real build's daemon: it gets no user
 //! configuration here, and capture issues no lease until one names a model; and but for 6.20, whose cell `answered
 //! today` says there that the wrap-up and the drop do not act. Four probes differ. With no model a real
-//! build's daemon folds no session: behind the switch 6.13 is served no history segment, and in the control 6.20 the
+//! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
+//! second's pass leaves out the last message, and in the control 6.20 the
 //! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for
 //! either. A real build's daemon also publishes source descriptors of the memories it serves, with copies of their text,
 //! which the fixture daemon does
