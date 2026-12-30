@@ -14,6 +14,8 @@ const SUITE_TIMEOUT_MS = 900_000;
 const ADMISSION_TIMEOUT_MS = 300_000;
 const CATCH_UP_TIMEOUT_MS = 120_000;
 const FALLBACK = "results come from the legacy snapshot scan";
+const NOT_SET_UP =
+    "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.";
 
 /** Each query and its memory use disjoint word sets, so a ranked row comes from the dense lane. Each harness writes both memories into its own project, so a row ranks only against its own harness's memories. */
 const BEFORE = {
@@ -31,6 +33,7 @@ function words(text: string): Set<string> {
 
 function expectDenseOnly(result: string, objectId: string, content: string): void {
     expect(result).not.toContain(FALLBACK);
+    expect(result).not.toContain(NOT_SET_UP);
     const row = rowFor(result, objectId);
     expect(row, result).not.toBeNull();
     // A memory written through the plugin carries no causal record, so its served claim reports the Unknown class.
@@ -43,6 +46,7 @@ function expectDenseOnly(result: string, objectId: string, content: string): voi
 /** A memory the exact lane served: the identifier alone ranks it through the exact lane, and beside prose the exact lane ranks it with whatever lanes the prose feeds. */
 function expectExactRow(result: string, objectId: string, content: string, mention: boolean): void {
     expect(result).not.toContain(FALLBACK);
+    expect(result).not.toContain(NOT_SET_UP);
     const row = rowFor(result, objectId);
     expect(row, result).not.toBeNull();
     expect(row?.header).toMatch(
@@ -132,8 +136,8 @@ describe.skipIf(!PAYLOAD_DIR)("fused search through a built payload", () => {
                 await runScriptedPiToolCall(pi, "eidnara_memory", create(BEFORE.content)),
             );
 
-            expect(await ocSearch(BEFORE.query, ["memory"])).toContain(FALLBACK);
-            expect(await piSearch(BEFORE.query, ["memory"])).toContain(FALLBACK);
+            expect(await ocSearch(BEFORE.query, ["memory"])).toContain(NOT_SET_UP);
+            expect(await piSearch(BEFORE.query, ["memory"])).toContain(NOT_SET_UP);
 
             await oc.host.installSearchAdmission();
             await oc.host.waitForAdmitted(oc.env.workdir, ocSession, ADMISSION_TIMEOUT_MS);
