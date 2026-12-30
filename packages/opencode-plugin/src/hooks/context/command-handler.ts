@@ -608,11 +608,14 @@ async function executeMemoryList(
         const said = await renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
         return said === undefined || isSessionDeleted() ? throwSentinel(MEMORY_MARK_COMMAND) : said;
     }
+    const isSubagent = await deps.isSubagentSession(sessionId);
+    // As the status asks it, a subagent's session aside.
+    const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
-        memoryNotice: deps.memoryNotice,
+        memoryNotice: offers === false ? undefined : deps.memoryNotice,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };
@@ -656,8 +659,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     standingNotice?: (sessionId: string) => string | undefined;
     /** Whether the session's requests are refused and go out with the block of memories that was served last. */
     keepsOldBlock?: (sessionId: string) => boolean;
-    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
-    offersCapture?: () => boolean;
+    /** Whether this instance hands in what is said in the session, its subagents aside. */
+    offersCapture?: (sessionId: string) => boolean;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** How many of the session's typed lines were passed over since no listing names their command. */
@@ -942,15 +945,15 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
-                const offers = deps.offersCapture?.() === true && !isSubagent;
+                const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const memory = [
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers),
+                    captureStatusText(rustStatus, offers === true),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const named = await deps.namedProjectRoot?.(sessionId);
