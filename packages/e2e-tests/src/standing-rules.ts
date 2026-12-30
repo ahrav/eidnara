@@ -100,6 +100,21 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
+/** What one answer of the daemon's says of the project's memory. */
+interface StoredMemory {
+    /** Each text once, with the row's `visibility`. */
+    readonly statements: Map<string, unknown>;
+    /** The text of each row by the row's id. Two rows can hold one text. */
+    readonly texts: Map<string, string>;
+    /** The ids of the rows that a new session's block has no room for, where the answer names them. */
+    readonly leftOut: readonly string[] | undefined;
+}
+
+/** A `StoredMemory` that was read with the question for `leftOut`, and how often it was asked. */
+export interface AskedMemory extends StoredMemory {
+    readonly asks: number;
+}
+
 /** A read left rows out. `held` counts the texts of memory on the page that came. */
 export class CutPageError extends Error {
     constructor(readonly held: number) {
@@ -112,31 +127,65 @@ export async function storedStatements(
     host: HermeticHostStack,
     identity: BindIdentity,
 ): Promise<Map<string, unknown>> {
+    return (await readMemory(host, identity)).statements;
+}
+
+/** As often as the daemon's own test of this answer asks. */
+const MAX_ASKS = 20;
+
+/**
+ * What memory holds of the project, as `storedStatements` reads it, with the ids of the rows that a new session's block
+ * has no room for. An answer can lack these ids with nothing wrong, as where the daemon commits between its two reads,
+ * so it is asked again, up to `MAX_ASKS` times in all, and the last answer can lack them too. All that is returned is of
+ * that answer. A read that was refused or cut throws, and so does a `block_left_out` that is no list of ids.
+ */
+export async function storedAndLeftOut(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<AskedMemory> {
+    for (let asks = 1; ; asks += 1) {
+        const memory = await readMemory(host, identity, { block_room: true });
+        if (memory.leftOut || asks === MAX_ASKS) return { ...memory, asks };
+    }
+}
+
+async function readMemory(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+    question: { block_room?: true } = {},
+): Promise<StoredMemory> {
     const read = await host.contextRequest(identity, {
         method: "kernel.read",
         session_id: identity.session,
         project_root: identity.project_root,
         surface: "explicit_search",
         gated: false,
+        ...question,
     });
     if (!Array.isArray(read.rows)) {
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
+    const leftOut = read.block_left_out as string[] | undefined;
+    if (
+        leftOut !== undefined &&
+        !(Array.isArray(leftOut) && leftOut.every((id) => typeof id === "string"))
+    )
+        throw new Error("memory was not read: block_left_out is no list of ids");
     const rows = read.rows as {
-        object?: { domain_id?: unknown };
+        object?: { domain_id?: unknown; object_id: string };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
-    const texts = new Map(
-        rows.flatMap(({ object, visibility, decision }) => {
-            const summary = decision?.payload?.summary;
-            return object?.domain_id === "memory" && typeof summary === "string"
-                ? [[summary, visibility] as const]
-                : [];
-        }),
-    );
-    if (read.truncated === true) throw new CutPageError(texts.size);
-    return texts;
+    const statements = new Map<string, unknown>();
+    const texts = new Map<string, string>();
+    for (const { object, visibility, decision } of rows) {
+        const summary = decision?.payload?.summary;
+        if (object?.domain_id !== "memory" || typeof summary !== "string") continue;
+        statements.set(summary, visibility);
+        texts.set(object.object_id, summary);
+    }
+    if (read.truncated === true) throw new CutPageError(statements.size);
+    return { statements, texts, leftOut };
 }
 
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */

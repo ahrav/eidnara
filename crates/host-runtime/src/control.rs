@@ -1568,6 +1568,14 @@ mod tests {
     }
 
     #[test]
+    fn a_project_root_with_a_nul_is_rejected() {
+        let mut request = minimal_route_open();
+        let marked = "/workspace/project\0principal:00".to_owned();
+        request["identity"]["project_root"] = serde_json::Value::String(marked);
+        assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
+    }
+
+    #[test]
     fn capability_bounds_are_exact() {
         let mut request = minimal_route_open();
         request["consumer_capabilities"] = serde_json::Value::Array(vec![
