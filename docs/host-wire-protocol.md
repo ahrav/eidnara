@@ -2303,7 +2303,10 @@ harness or expire (`memory.capture`, above). Where capture is on and a
 summarizer model is configured, Pi tries the queue a quarter of a second and two
 and a half seconds after a TUI or RPC session opens, without waiting for the
 reads to finish. Print and JSON runs skip only these opening attempts. The
-normal drains at each prompt and after each run still apply. Where capture is
+normal drains at each prompt and after each run still apply. Behind an extraction
+that ended `provider_unavailable` a plugin claims nothing for the project for a
+pause of 16 seconds, doubled at each further such end up to 128 seconds; what
+would have drained inside it does so once, at its end. Where capture is
 on and a summarizer model is configured, OpenCode tries the queue as well, once
 while its plugin runs for each session that it does not know as a subagent's:
 as it creates the session, as a terminal of Eidnara's plugin names one that is
