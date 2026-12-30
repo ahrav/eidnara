@@ -1084,6 +1084,12 @@ mod tests {
                 false,
             ),
             ("APIError", "model does not exist", true),
+            // The name of Bedrock's exception holds `enotfound`, the operating system's code for a name that does not resolve.
+            (
+                "APIError",
+                "ResourceNotFoundException: made-up model text",
+                true,
+            ),
         ] {
             let value = serde_json::json!({"error": {"name": name, "data": {"message": message}}});
             let BackendTerminal::Failed(error) = error_terminal(&value) else {
@@ -1093,7 +1099,7 @@ mod tests {
             assert_eq!(
                 backend::is_provider_answer(&error.message),
                 answer,
-                "{name}"
+                "{message}"
             );
         }
     }

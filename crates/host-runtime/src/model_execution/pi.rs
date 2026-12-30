@@ -478,7 +478,7 @@ async fn run_pi(
             );
         }
     };
-    // `run_pi` writes the compiled-in hook bytes to a 0600 file in the per-run 0700 directory so no installed hook path can be swapped under the daemon.
+    // The settings file turns off Pi's own retry; see `PI_CHILD_SETTINGS`. `run_pi` writes the compiled-in hook bytes to a 0600 file in the per-run 0700 directory so no installed hook path can be swapped under the daemon.
     let hook_write = {
         let mut write = std::pin::pin!(async {
             dir.write_private_async("settings.json".to_owned(), PI_CHILD_SETTINGS.to_vec())
@@ -822,8 +822,8 @@ fn pi_terminal_probe(lines: &[u8]) -> ProbeSignal {
 /// The probe returns terminal events so the drain loop can start its short grace.
 ///
 /// A terminal assistant `message_end`, or the final assistant of `agent_end`, arms the drain
-/// provisionally whatever its stop reason (`stop`, `length`, `error`, or `aborted`), because Pi
-/// can retry a failed turn and a compatibility transcript can resume after `agent_end`.
+/// provisionally whatever its stop reason (`stop`, `length`, `error`, or `aborted`), because a
+/// compatibility transcript can resume after `agent_end`, and a Pi that retries despite the run's settings can resume a failed turn.
 /// A full-timeout idle run yields `TimedOut` rather than `AuthRequired`, preventing canonical-provider fallback.
 /// `message_start` and `auto_retry_start` restore the full deadline because the runner's one-shot latch cannot.
 /// A completion that still requests tools is an intermediate turn, not terminal.

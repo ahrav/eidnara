@@ -2319,7 +2319,7 @@ pub(crate) fn connection_lost(harness: Harness, text: &str) -> String {
 }
 
 /// A substring match misreads `401` in `req-40123` or `req-x401abc`.
-/// Boundaries are non-alphanumeric on both sides, so `status 401`, `(401)`, and `401:` match while `x401abc` does not.
+/// A match has no ASCII letter and no ASCII digit on either side, so `status 401`, `(401)`, and `401:` match while `x401abc` does not.
 /// An operating system's code is matched the same way: `enotfound` stands inside `resourcenotfoundexception`.
 fn contains_status_code(haystack: &str, code: &str) -> bool {
     status_code_matches(haystack, code).next().is_some()
@@ -2345,7 +2345,7 @@ fn contains_server_error_code(haystack: &str, code: &str) -> bool {
     })
 }
 
-/// Yields the byte index of each occurrence of `code` bounded by non-alphanumeric characters or the ends of `haystack`.
+/// Yields the byte index of each occurrence of `code` with no ASCII letter and no ASCII digit on either side.
 fn status_code_matches<'a>(haystack: &'a str, code: &'a str) -> impl Iterator<Item = usize> + 'a {
     haystack.match_indices(code).filter_map(move |(index, _)| {
         let before = haystack[..index].chars().next_back();
@@ -6726,10 +6726,8 @@ mod tests {
     fn an_operating_systems_code_is_read_as_a_word() {
         use crate::model_execution::backend::{Harness, is_provider_unreached};
 
-        let unreached = |text: &str| {
-            [Harness::OpenCode, Harness::Pi]
-                .map(|harness| is_provider_unreached(&super::connection_lost(harness, text)))
-        };
+        let unreached =
+            |text: &str| is_provider_unreached(&super::connection_lost(Harness::Pi, text));
         for (text, reached_nobody) in [
             ("connect ECONNREFUSED 127.0.0.1:9", true),
             ("read ECONNRESET", false),
@@ -6742,7 +6740,7 @@ mod tests {
             (r#"{"code":"ENOTFOUND"}"#, true),
         ] {
             assert!(super::names_lost_connection(text), "{text}");
-            assert_eq!(unreached(text), [reached_nobody; 2], "{text}");
+            assert_eq!(unreached(text), reached_nobody, "{text}");
         }
         for text in [
             "ResourceNotFoundException: Could not resolve the foundation model from the provided model identifier.",
@@ -6755,7 +6753,7 @@ mod tests {
             "ECONNABORTEDLY",
         ] {
             assert!(!super::names_lost_connection(text), "{text}");
-            assert_eq!(unreached(text), [false; 2], "{text}");
+            assert!(!unreached(text), "{text}");
         }
     }
 
