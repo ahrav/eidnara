@@ -1464,16 +1464,17 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
     // An earlier summary of the harness's own can stand at the front ever since.
     let older = [&compacted[..2], &whole[1..4]].concat();
     let older_undone = [&older[..3], &[("m6", "ask")]].concat();
-    // Where each pass was capped the session never had the first message of the array.
+    // Where each pass was capped the session never had the first message of the array. Of what is expected to be withheld,
+    // `m4` is the answer that waits, and `c1` is OpenCode's own summary, which is withheld by its row wherever it stands.
     let (turn, long) = (&whole[..4], [(&whole[..3], true), (&whole, false)]);
     for (was_capped, before, windows, expected) in [
         (false, turn, &long[..], &["m4"][..]),
         (true, turn, &long, &["m4"]),
         (false, turn, &[(&undone, false)], &[]),
         (true, turn, &[(&undone, false)], &[]),
-        (false, turn, &[(&compacted, false)], &["m4"]),
-        (true, turn, &[(&compacted, false)], &["m4"]),
-        (false, &older, &[(&older_undone, false)], &[]),
+        (false, turn, &[(&compacted, false)], &["c1", "m4"]),
+        (true, turn, &[(&compacted, false)], &["c1", "m4"]),
+        (false, &older, &[(&older_undone, false)], &["c1"]),
     ] {
         let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
         let passed = async |shown: &[(&str, &str)], is_capped: bool| {
@@ -1490,11 +1491,8 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
             passed(shown, *is_capped).await;
         }
         let mut stored = store.all_block_identities_for_test(SESSION);
-        // The summary is withheld by its own row, and by no wait.
-        stored.retain(|mid, blocks| {
-            let mut said = blocks
-                .iter()
-                .filter(|block| block.kind_tag == "text" && mid != "c1");
+        stored.retain(|_, blocks| {
+            let mut said = blocks.iter().filter(|block| block.kind_tag == "text");
             said.any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
         });
         assert!(stored.keys().eq(expected), "{was_capped}: {stored:?}");
