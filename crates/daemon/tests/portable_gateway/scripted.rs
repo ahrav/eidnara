@@ -26,7 +26,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served};
+use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -5871,7 +5871,7 @@ async fn tool_session(
 /// answer says of the build.
 fn launched() -> Value {
     json!({"event": "answered", "request_id": "b-1", "outcome": "bound", "duration_us": 0, "wait_us": 0,
-        "mapped": false, "version": 1, "capabilities": served()})
+        "mapped": false, "version": 1, "capabilities": served_to_tools(1)})
 }
 
 fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {

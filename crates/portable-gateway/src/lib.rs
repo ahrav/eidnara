@@ -44,7 +44,8 @@
 //! gateway's process, each until an `end` names it, and end with the binding. A source that an `end` named is as one that
 //! Bind did not list. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
-//! binding whose Bind listed it and allows Find, which has no route. No member of either changes the
+//! binding whose Bind listed it and allows Find, which has no route and which the tool mode serves on none. No member of
+//! either changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
 //! its source `unavailable`, and the gateway serves on; the end of the connection, and of Bind's own route, marks the
 //! daemon lost, and so does the end of the connection that a `reach`, or the close behind an `end`, meets or causes.
@@ -373,7 +374,7 @@ pub struct Binding<D: Daemon = Wire> {
     version: u32,
     scope: BindingScope,
     host_session: String,
-    /// The names Bind's `sources` listed, less each that an `end` named.
+    /// The names Bind's `sources` listed, of which the tool mode keeps `memory` alone, less each that an `end` named.
     sources: Vec<String>,
     /// The operations the host allowed and the build serves, on every source the binding reaches.
     served: Vec<Operation>,
@@ -468,7 +469,7 @@ impl<D: Daemon> Binding<D> {
         })
     }
 
-    /// Whether Bind's `sources` listed `name` and no `end` named it.
+    /// Whether the binding holds `name` among its `sources`.
     fn lists(&self, name: &str) -> bool {
         self.sources.iter().any(|source| source == name)
     }
@@ -543,6 +544,9 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
+    /// Whether a Bind binds [`MEMORY_SOURCE`] alone, whatever sources it lists: [`serve_tools`] sets it ahead of its
+    /// launch's Bind.
+    serves_memory_alone: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
     met: Met,
@@ -589,6 +593,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             is_over: false,
+            serves_memory_alone: false,
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
@@ -699,12 +704,17 @@ impl<D: Daemon> Gateway<D> {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
         };
+        let (mut sources, mut capabilities) = (request.sources.clone(), capabilities(version));
+        if self.serves_memory_alone {
+            sources.retain(|source| source == MEMORY_SOURCE);
+            capabilities.retain(|capability| capability.source == MEMORY_SOURCE);
+        }
         self.binding = Some(Binding {
             handle: handle.clone(),
             version,
             scope: scope.clone(),
             host_session: request.host_session.clone(),
-            sources: request.sources.clone(),
+            sources,
             served,
             lists_reach: request.operations.iter().any(|word| word == REACH),
             lists_end: request.operations.iter().any(|word| word == END),
@@ -718,7 +728,7 @@ impl<D: Daemon> Gateway<D> {
             body: BindBody::Bound {
                 version,
                 handle,
-                capabilities: capabilities(version),
+                capabilities,
                 unsupported: Vec::new(),
                 scope,
             },

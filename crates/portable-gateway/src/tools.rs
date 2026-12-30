@@ -50,6 +50,9 @@ impl ToolLaunch {
 
 /// Binds `gateway` from `launch` and serves the two tools on `arrivals` and `output` until the input ends or the
 /// daemon is lost. `None` where the Bind is refused: no message is then answered and nothing is written to `output`.
+/// From this call on, also behind a refused Bind, a Bind of `gateway` binds `memory` alone, whatever sources it lists,
+/// since no call carries the candidates that another source takes: its answer lists no other capability, and a Find
+/// reports each other source `denied`.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
 /// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
@@ -160,6 +163,7 @@ async fn bind<D: Daemon>(
     log: &mut impl Write,
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
+    gateway.serves_memory_alone = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
         gateway,
