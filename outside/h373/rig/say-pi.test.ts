@@ -64,6 +64,8 @@ interface Rig {
     h: PiTestHarness;
     env: PiIsolatedEnv;
     dataDir: string;
+    /** What Pi wrote for the person since this process started (`notify` lines of its RPC mode). */
+    notices: string[];
 }
 
 function count(rig: Rig): string {
@@ -241,7 +243,13 @@ async function withHost(body: (start: (how: Start) => Promise<Rig>) => Promise<v
                 command: WRAPPER,
                 extraEnv: { H373_PI_CLI: PI_CLI ?? "", H373_PI_ARGS: JSON.stringify(how.args ?? []) },
             });
-            return { h, env, dataDir };
+            const notices: string[] = [];
+            h.onEvent((event) => {
+                if (event.type === "extension_ui_request" && event.method === "notify") {
+                    notices.push(String(event.message ?? ""));
+                }
+            });
+            return { h, env, dataDir, notices };
         });
     } finally {
         await h?.dispose();
@@ -440,14 +448,8 @@ const GREET = `export default function (pi) {
 async function declared(rig: Rig): Promise<{ tools: string[]; notices: string[] }> {
     rig.h.mock.reset();
     rig.h.mock.setDefault({ text: "ok", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
-    const notices: string[] = [];
-    const off = rig.h.onEvent((event) => {
-        if (event.type === "extension_ui_request" && event.method === "notify") {
-            notices.push(String(event.message ?? ""));
-        }
-    });
     await rig.h.sendPrompt("Say ok.", { timeoutMs: 120_000 });
-    off();
+    const notices = [...rig.notices];
     const body = rig.h.mock.requests().at(-1)?.body ?? {};
     const tools = (Array.isArray(body.tools) ? body.tools : [])
         .map((tool) => String((tool as { name?: unknown } | null)?.name))
@@ -481,6 +483,55 @@ describe.skipIf(!(rust.ok && pi.ok) || (Boolean(only) && only !== "controls"))(
                     appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
                     console.log(JSON.stringify(line));
                 }
+            });
+        }, 600_000);
+    },
+);
+
+// The product's own advice on keeping one of its tools off in a Pi session: the notice "Eidnara's tools were off in
+// this session and are on again: ... To keep one off, open the session with `--tools -<name>` each time.", and the
+// README's paragraph on a session that was opened while Eidnara was off. A record of four openings of one session.
+describe.skipIf(!(rust.ok && pi.ok) || (Boolean(only) && only !== "advice"))(
+    "a session opened without Eidnara, then with it, then with --tools -eidnara_memory",
+    () => {
+        it("records the declared tools and the notices of each opening", async () => {
+            await withHost(async (start) => {
+                const lines: Record<string, unknown>[] = [];
+                const note = (opening: string, seen: { tools: string[]; notices: string[] }) => {
+                    const line = { advice: opening, ...seen };
+                    lines.push(line);
+                    appendFileSync(RECORDS, `${JSON.stringify(line)}\n`);
+                    console.log(JSON.stringify(line));
+                };
+                const without = await start({ settings: { packages: [] } });
+                note("1: a new session, Eidnara not among Pi's packages", await declared(without));
+                const { sessionFile } = await without.h.getState();
+                const file = String(sessionFile);
+                const withIt = await start({ args: ["--session", file] });
+                note("2: the same session, Eidnara on", await declared(withIt));
+                const switched = await start({ args: ["--session", file, "--tools", "-eidnara_memory"] });
+                note("3: the same session, Eidnara on, pi --tools -eidnara_memory", await declared(switched));
+                const cell = await call(switched, "advice: the session opened with --tools -eidnara_memory", {
+                    label: "create A",
+                    input: create(RULE_A),
+                });
+                const again = await start({ args: ["--session", file] });
+                note("4: the same session, Eidnara on, no switch", await declared(again));
+                const plus = await start({ args: ["--session", file, "--tools", "+eidnara_memory"] });
+                note("5: the same session, Eidnara on, pi --tools +eidnara_memory", await declared(plus));
+                const behind = await start({ args: ["--session", file] });
+                note("6: the same session, Eidnara on, no switch", await declared(behind));
+                // The common case: a session that had Eidnara's tools from its first turn, continued with the switch.
+                rmSync(file, { force: true });
+                const fresh = await start({});
+                note("a: a new session, Eidnara on", await declared(fresh));
+                const second = String((await fresh.h.getState()).sessionFile);
+                const off = await start({ args: ["--session", second, "--tools", "-eidnara_memory"] });
+                note("b: that session, pi --tools -eidnara_memory", await declared(off));
+                const later = await start({ args: ["--session", second] });
+                note("c: that session, no switch", await declared(later));
+                expect(lines).toHaveLength(9);
+                expect(typeof cell.told).toBe("string");
             });
         }, 600_000);
     },

@@ -1,0 +1,10 @@
+{"advice":"1: a new session, Eidnara not among Pi's packages","tools":["bash","edit","read","write"],"notices":[]}
+{"advice":"2: the same session, Eidnara on","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
+{"advice":"3: the same session, Eidnara on, pi --tools -eidnara_memory","tools":["bash","edit","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
+{"rule":"advice: the session opened with --tools -eidnara_memory","label":"create A","published":["eidnara_note","eidnara_search"],"mentions":2,"forced":true,"asked":[],"replied":null,"status":"error","told":"Tool eidnara_memory not found","toldProvider":"Tool eidnara_memory not found","before":"{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":\"/data/tsw/tmp/pi-e2e-1798668655740-kz5xbj/work\"} [stderr: eidnara-host workspace: read; nothing was written]","after":"{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":\"/data/tsw/tmp/pi-e2e-1798668655740-kz5xbj/work\"} [stderr: eidnara-host workspace: read; nothing was written]"}
+{"advice":"4: the same session, Eidnara on, no switch","tools":["bash","edit","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
+{"advice":"5: the same session, Eidnara on, pi --tools +eidnara_memory","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
+{"advice":"6: the same session, Eidnara on, no switch","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
+{"advice":"a: a new session, Eidnara on","tools":["bash","edit","eidnara_memory","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
+{"advice":"b: that session, pi --tools -eidnara_memory","tools":["bash","edit","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
+{"advice":"c: that session, no switch","tools":["bash","edit","eidnara_note","eidnara_search","read","todowrite","write"],"notices":[]}
