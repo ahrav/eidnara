@@ -1904,6 +1904,15 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
+    /** Has each call of `transport` open the route under `person`'s name. */
+    const opensWith = (transport: FakeKernelTransport, person: NamedPerson) => {
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            transport.person = person;
+            return send(call);
+        };
+    };
+
     /** The requests that each call below sent at `f21e26f50`, the head that ticket #2299 starts from, and its answer; the archive's has the note that the default branch gave it since. A change that sends another request takes its bytes from its own starting head. */
     const BEFORE: [EidnaraMemoryAction, EidnaraMemoryArgs, string, string][] = [
         [
@@ -2073,7 +2082,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
 
     // Rejects a new member and an argument passed on. The bytes are the starting head's, which sends them on this route with the word and without it.
     test.each(
-        BEFORE.slice(1, 4),
+        BEFORE.filter(([action]) => ["revise", "merge", "archive"].includes(action)),
     )("a %s of the project's memory with the word sends the bytes that it sent before", async (action, args, sent) => {
         const { transport, answer } = route({});
         expect((await answer(action, { ...args, forProject: true })).outcome).toBe("applied");
@@ -2158,6 +2167,30 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         expect(transport.methods()).toEqual(["kernel.read"]);
     });
 
+    // Rejects a guard that answers ahead of the daemon where the row rests on the user's word.
+    test.each([
+        ["revise", { objectId: "mem_x", content: "X2." }, "This memory rests"],
+        ["archive", { objectId: "mem_x" }, "This memory rests"],
+        [
+            "merge",
+            { ...NOTE, objectIds: ["mem_x", "mem_y"], category: "NAMING" },
+            "mem_x and mem_y rest",
+        ],
+    ] as const)("a %s of an approved statement of the project keeps its own answer", async (action, args, rests) => {
+        for (const forProject of [undefined, true]) {
+            const { client, kernel, transport } = route({});
+            const approved = { decision_kind: "NAMING", summary: ".", source_id: "memory_capture" };
+            for (const object_id of ["mem_x", "mem_y"])
+                kernel.seedDecision({ object_id, ...approved, labeled: false });
+            kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+            const said = await run(client, action, rawArgs({ ...args, forProject }), "call-1");
+            expect(said).toStartWith(
+                `Error: ${rests} on the user's own statement or on an approval`,
+            );
+            expect(transport.methods()).toEqual(["kernel.read", "kernel.commit"]);
+        }
+    });
+
     // Rejects a merge's guard ahead of a refusal that the word does not lift.
     test.each([
         ["memory_capture", /^memory capture recorded mem_x /],
@@ -2176,11 +2209,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         CHANGES,
     )("a %s whose read opens the route under a name needs the word", async (action, args, which) => {
         const { client, transport } = route({ person: null });
-        const send = transport.call.bind(transport);
-        transport.call = async (call) => {
-            transport.person = ALICE;
-            return send(call);
-        };
+        opensWith(transport, ALICE);
         await expect(run(client, action, args, "call-1")).rejects.toThrow(needsWord(which));
         expect(transport.methods()).toEqual(["kernel.read"]);
     });
@@ -2303,13 +2332,6 @@ describe("executeEidnaraMemory on a route that names a person", () => {
 
     // Rejects a person read ahead of the commit alone, and a name printed as the file holds it.
     test("the answer goes by the person whose name the commit opened the route with", async () => {
-        const opensWith = (transport: FakeKernelTransport, person: NamedPerson) => {
-            const send = transport.call.bind(transport);
-            transport.call = async (call) => {
-                transport.person = person;
-                return send(call);
-            };
-        };
         const late = route({ person: null });
         opensWith(late.transport, ALICE);
         expect((await late.answer("create", NOTE)).note).toBe(FOR_PROJECT);

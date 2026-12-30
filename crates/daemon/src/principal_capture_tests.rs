@@ -228,17 +228,21 @@ impl Rig {
         rows.into_iter().map(|row| row.payload.rationale).collect()
     }
 
-    /// Every column of the rows that hold the memory `id`, and of those that judge it.
+    /// Every column of the rows that hold the memory `id`, of its events, and of the admissions of it and of its lineage.
     fn bytes_of(&self, id: &str) -> Vec<String> {
         let kernel = self.handler.kernel.kernel_store().unwrap();
         let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
         let mut held = Vec::new();
         for of_it in [
-            "object_registry WHERE object_id",
-            "decisions WHERE object_id",
-            "admission_decisions WHERE subject_object_id",
+            "object_registry WHERE object_id=?1",
+            "decisions WHERE object_id=?1",
+            "decision_events WHERE decision_id IN (SELECT decision_id FROM decisions WHERE object_id=?1)",
+            "admission_decisions WHERE subject_object_id=?1",
+            "admission_decisions WHERE subject_object_id IS NULL AND (source_kind, source_id) IN
+                (SELECT source_kind, source_id FROM object_registry WHERE object_id=?1)",
         ] {
-            let mut rows = db.prepare(&format!("SELECT * FROM {of_it}=?1")).unwrap();
+            let sql = format!("SELECT * FROM {of_it} ORDER BY 1, 2");
+            let mut rows = db.prepare(&sql).unwrap();
             let columns = rows.column_count();
             let mut rows = rows.query([id]).unwrap();
             while let Some(row) = rows.next().unwrap() {
@@ -783,7 +787,8 @@ async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_record
 /// A person's correction that names an agent's note as what it replaces leaves the workspace's note byte for byte, for
 /// every reader, and stands beside it. A note that is her own record goes with her correction. Rejects a replacement
 /// that goes by the note's lineage and not by whom it is kept for, and one that leaves every note. Her own reject of the
-/// workspace's note then hides it from every reader.
+/// workspace's note then takes it off the page that each reader's list and the plugin's own search read, and leaves her
+/// sentence there.
 #[tokio::test]
 async fn a_persons_correction_takes_her_own_note_along_and_leaves_the_workspaces() {
     const NOTE: &str = "Release branches are cut from main on Thursdays.";
@@ -797,23 +802,23 @@ async fn a_persons_correction_takes_her_own_note_along_and_leaves_the_workspaces
         })
         .await;
         assert_eq!(rig.bytes_of("mem-agent") == before, !own, "own: {own}");
-        for (reader, serves_hers) in [(ALICE_LATER, true), (BOB, false), (NOBODY, false)] {
-            let page = rig.page(reader).await;
-            let serves = |said: &str| page.iter().any(|(text, _)| text == said);
-            let served = (serves(NOTE), serves(&stated(TUESDAY)));
-            assert_eq!(
-                served,
-                (!own, serves_hers),
-                "{reader:?}, own: {own}: {page:?}"
-            );
-        }
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let live = kernel.known_as_of(kernel.tip().unwrap()).unwrap().objects;
+        let is_live = live.iter().any(|object| object.object_id == "mem-agent");
+        assert_eq!(is_live, !own, "own: {own}");
+        let pages = async |serves_note: bool| {
+            for (reader, serves_hers) in [(ALICE_LATER, true), (BOB, false), (NOBODY, false)] {
+                let page = rig.page(reader).await;
+                let serves = |said: &str| page.iter().any(|(text, _)| text == said);
+                let served = (serves(NOTE), serves(&stated(TUESDAY)));
+                let expected = (serves_note, serves_hers);
+                assert_eq!(served, expected, "{reader:?}, own: {own}: {page:?}");
+            }
+        };
+        pages(!own).await;
         if !own {
             rig.reject(ALICE, NOTE).await;
-            for reader in [ALICE_LATER, BOB, NOBODY] {
-                let page = rig.page(reader).await;
-                let served = page.iter().any(|(text, _)| text == NOTE);
-                assert!(!served, "{reader:?}: {page:?}");
-            }
+            pages(false).await;
         }
     }
 }

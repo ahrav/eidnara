@@ -1146,6 +1146,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             `merge targets are kept for different readers (for ${shownPersonName(person)} alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.`,
         );
     }
+    // Behind the refusals of two lineages and of two readers, which the word does not lift.
     refuseUnaskedProjectChange(client, args, predecessors);
     const spec: DecisionSpecInput = {
         ...decisionSpec(merged, category, identity, {
