@@ -374,6 +374,9 @@ impl SearchSelection {
                         .map(|c| c.checkpoint_commit_seq)
                         .ok_or(ProjectionError::CorruptRow)
                 })?;
+                // A rebuild goes on beside a temp that cannot be removed. A disable is refused beside one, behind the removal and ahead of its receipt, or of its own release where the rebuild wrote the receipt.
+                // The flag falls with the next event, so that no sweep runs inside the receipt's transaction.
+                let just_removed = std::cell::Cell::new(false);
                 self.retire_bound(
                     &family,
                     retirement::RetirementRun {
@@ -387,9 +390,21 @@ impl SearchSelection {
                         spec,
                         budget,
                         transaction: &transaction,
-                        check: &|| settled(&disabled, history),
+                        check: &|| {
+                            if just_removed.get() {
+                                let store = GenerationStore::open(Some(&self.data_home))?;
+                                if !store.remove_staging_temps(&transaction)?.is_empty() {
+                                    return Err(BuildError::Invalid("a staging temp is left"));
+                                }
+                            }
+                            settled(&disabled, history)
+                        },
                     },
-                    &mut |event| observer(DisableEvent::Retirement(event)),
+                    &mut |event| {
+                        use retirement::RetirementEvent::{LocalReleased, Removed};
+                        just_removed.set(matches!(event, Removed | LocalReleased));
+                        observer(DisableEvent::Retirement(event));
+                    },
                 )?;
             }
             let through = family.projection.read_within(deadline(budget)?, |conn| {
