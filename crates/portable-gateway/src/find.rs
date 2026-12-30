@@ -263,8 +263,8 @@ impl Payload {
 /// whether the record is one.
 pub fn said(rationale: &str) -> Option<String> {
     let record = capture_record(rationale)?;
-    let text = |member: &str| text(&record, member);
-    let said: Vec<String> = ["lead", "quote"].into_iter().filter_map(text).collect();
+    let said = ["lead", "quote"].into_iter();
+    let said: Vec<String> = said.filter_map(|member| text(&record, member)).collect();
     Some(said.join(" [\u{2026}] "))
 }
 
@@ -425,11 +425,12 @@ impl Row {
 
     /// The label of this row, a chain's head, whose lookup gave `caution`: `outdated` in the place of `inferred` where
     /// the row carries the labeled mark and its stored rationale records work that ended ([`is_ended_work`]), else
-    /// `caution`.
+    /// `caution`. No rationale of a row that the contract does not serve ([`Row::ranks`]) is read as a record, so none
+    /// past the contract's bound is.
     pub(crate) fn label(&self, caution: Option<Label>) -> Option<Label> {
         match (caution, &self.decision) {
             (Some(Label::Inferred), Some(decision))
-                if self.labeled && is_ended_work(&decision.payload.rationale) =>
+                if self.labeled && self.ranks() && is_ended_work(&decision.payload.rationale) =>
             {
                 Some(Label::Outdated)
             }
@@ -1647,7 +1648,41 @@ async fn served<D: Daemon>(
 mod tests {
     use std::collections::BTreeSet;
 
+    use portable_contract::MAX_TEXT_FIELD_BYTES;
+    use serde_json::json;
+
     use super::*;
+
+    /// A record decides a label within the contract's text bound alone. The same record of ended work gives `outdated` at
+    /// the bound and leaves `inferred` one byte past it, where no answer serves the row. It rejects a label that does not
+    /// ask whether the contract serves its row.
+    #[test]
+    fn no_record_past_the_text_bound_decides_a_label() {
+        for (bytes, label) in [
+            (MAX_TEXT_FIELD_BYTES, Label::Outdated),
+            (MAX_TEXT_FIELD_BYTES + 1, Label::Inferred),
+        ] {
+            let mut rationale = json!({"source": "memory_capture", "lifetime": "current_work",
+                "ended_by": {"memory": "mem_1", "session": "s2"}})
+            .to_string();
+            rationale.push_str(&" ".repeat(bytes - rationale.len()));
+            let row = json!({
+                "decision": {"decision_kind": "DECISION", "payload": {"summary": "a plan", "rationale": rationale}},
+                "labeled": true,
+                "object": {"created_commit_seq": 1, "domain_id": "memory", "object_id": "mem_2", "object_kind": "decision",
+                    "sensitivity": "normal", "source_id": "memory_capture", "source_kind": "assistant", "source_revision": 1},
+                "scope_id": "project:p",
+                "visibility": "labeled",
+            });
+            let row: Row = serde_json::from_value(row).expect("a row");
+            assert_eq!(row.ranks(), label == Label::Outdated, "{bytes} bytes");
+            assert_eq!(
+                row.label(Some(Label::Inferred)),
+                Some(label),
+                "{bytes} bytes"
+            );
+        }
+    }
 
     /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
     /// [`scan_query`] holds the kept terms to, so neither changes alone.
