@@ -925,8 +925,8 @@ impl TransientAnswers {
         let commands =
             commands.map_or_else(BTreeSet::new, |native| persons_commands(native, tools));
         let mut cut: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
-        for at in 0..messages.len() {
-            let message = Arc::clone(&messages[at]);
+        for (at, slot) in messages.iter_mut().enumerate() {
+            let message = Arc::clone(slot);
             let is_a_persons = commands.contains(&message.mid);
             let is_said = is_the_models(&message) && !is_a_persons;
             let mut rebuilt: Option<IngressMessage> = None;
@@ -956,7 +956,7 @@ impl TransientAnswers {
                 }
             }
             if let Some(rebuilt) = rebuilt {
-                messages[at] = Arc::new(rebuilt);
+                *slot = Arc::new(rebuilt);
             }
         }
         for row in native.into_iter().flatten() {
