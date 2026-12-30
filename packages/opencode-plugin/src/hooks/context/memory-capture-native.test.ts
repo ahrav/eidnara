@@ -1521,12 +1521,14 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
         await sweep();
         expect(stored).toEqual([]);
         expect([there, made].map((directory) => existsSync(directory))).toEqual([true, true]);
-        expect([there, made].map(isNativeCaptureProject)).toEqual([false, true]);
+        // OpenCode can still load the plugin in either, so both stay under the guard.
+        expect([there, made].map(isNativeCaptureProject)).toEqual([true, true]);
         const refused = "dispose: OpenCode refused it";
         expect(warn.mock.calls).toEqual([[INCOMPLETE, [refused, refused]]]);
         // The directory of the extraction itself is refused as well when the test ends.
         for (const directory of [made, h.directories[0] as string])
             __nativeCaptureTest.state.projects.delete(directory);
+        __nativeCaptureTest.state.found?.delete(there);
     });
 
     it("leaves a directory that it found, and its files, where the process ends while a delete there is on its way", async () => {
@@ -1553,6 +1555,42 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
         answered.resolve();
         await sweep();
         expect(warn).not.toHaveBeenCalled();
+    });
+
+    // OpenCode can still be at the start of the instance, and loads the plugin there behind the sweep.
+    it("stays inert in a directory that it found where the end of its instance does not come back", async () => {
+        const directory = found("eidnara-capture-left");
+        // The limit of ten seconds ends at once; what answers here does so ahead of any timer.
+        const timer = globalThis.setTimeout;
+        const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+            run: () => void,
+            ms?: number,
+        ) => timer(run, ms === 10_000 ? 0 : ms)) as never);
+        const load = spyOn(config, "loadPluginConfigDetailed").mockImplementation(() => {
+            throw new Error("the plugin started in a private project");
+        });
+        try {
+            const h = harness({
+                stored: [leftover("ses_old")],
+                dispose: (asked) =>
+                    asked === directory ? new Promise(() => {}) : Promise.resolve(),
+            });
+            await extract(h);
+            await sweep();
+            const entry = "dispose: capture instance cleanup timed out";
+            expect(warn.mock.calls).toEqual([[INCOMPLETE, [entry]]]);
+            const hooks = await (await freshPluginServer())({ directory });
+            expect(Object.keys(hooks)).toEqual([
+                "config",
+                "chat.params",
+                "experimental.chat.system.transform",
+            ]);
+            expect(readdirSync(directory).sort()).toEqual([".git", "kept"]);
+        } finally {
+            timers.mockRestore();
+            load.mockRestore();
+            __nativeCaptureTest.state.found?.delete(directory);
+        }
     });
 
     it("deletes nothing in a directory that it cannot make a root of", async () => {

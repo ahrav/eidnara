@@ -408,8 +408,9 @@ function disposeInstance(client: EidnaraDeps["client"], directory: string, failu
  * next process.
  *
  * OpenCode deletes a session in an instance of the session's own directory, which it starts. The directory stands under
- * the guard for that time, so that this plugin stays inert there. One that is gone is made again and then removed. One
- * that is there can be another OpenCode's: it stays, also where this process ends during the sweep.
+ * the guard for that time, so that this plugin stays inert there, and beyond it where its instance does not end. One that
+ * is gone is made again and then removed. One that is there can be another OpenCode's: it stays, also where this process
+ * ends during the sweep.
  */
 async function sweepLeftovers(
     client: EidnaraDeps["client"],
@@ -456,7 +457,8 @@ async function sweepLeftovers(
                 }
                 isDisposed = await disposeInstance(client, directory, failures);
             } finally {
-                if (found) foundDirectories.delete(directory);
+                // An instance that does not end keeps the guard of its directory, as in `evictProject`.
+                if (found && isDisposed) foundDirectories.delete(directory);
                 else if (isDisposed) removeDirectory(directory, failures);
             }
         };
