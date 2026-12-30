@@ -7,11 +7,11 @@
 //! Both starts of one task have to name the same store, the same project behind the directory and the same principal. The
 //! task does not check that: under another binding the saved pair can read `missing` though its record stands.
 //!
-//! Where the state file does not stand, the task finds with the query, reads the first result, whatever its label, closes
-//! its gateway, and writes the record's source, key and revision and the query to the state file, and no text of the
-//! record. It says on standard error that it is half way and reads its standard input to the end, so a kill there leaves
-//! no process behind. The file takes its name once it is whole, so a kill ahead of that leaves the task at its start. It
-//! is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
+//! Where the state file does not stand, the task finds with the query, reads the first result with no label or, where each
+//! has one, the first, closes its gateway, and writes the record's source, key and revision and the query to the state file,
+//! and no text of the record. It says on standard error that it is half way and reads its standard input to the end, so a
+//! kill there leaves no process behind. The file takes its name once it is whole, so a kill ahead of that leaves the task
+//! at its start. It is its owner's alone, and it takes the place of no file that came to stand there meanwhile.
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
 //! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
@@ -239,10 +239,12 @@ struct Gateway {
 }
 
 impl Gateway {
-    /// The first half: the pair of the query's first result, as a Read of it answered with content.
+    /// The first half: the pair of the query's first result with no label or, where each has one, of the first, as a Read
+    /// of it answered with content. A record that nobody vouches for can stand ahead of one that the user stated.
     fn first(&mut self, query: &str) -> Result<Saved, Fault> {
-        let results = self.find(query, 1)?;
-        let found = results.first().ok_or("the Find named no result")?;
+        let results = self.find(query)?;
+        let unmarked = results.iter().find(|result| result.label.is_none());
+        let found = (unmarked.or(results.first())).ok_or("the Find named no result")?;
         let (_, used) = self.read(&found.source, &found.key, found.revision)?;
         let used = used.ok_or("the record that the Find named is gone")?;
         Ok(Saved {
@@ -261,7 +263,7 @@ impl Gateway {
             return Ok(used);
         }
         say("the record is gone or marked outdated; finding again");
-        let results = self.find(&saved.query, LIMIT.1)?;
+        let results = self.find(&saved.query)?;
         let mut label = results.iter().find_map(|result| result.label);
         for found in results.iter().filter(|result| result.label.is_none()) {
             // The record may have been marked since the Find, or be gone.
@@ -279,13 +281,13 @@ impl Gateway {
         })
     }
 
-    fn find(&mut self, query: &str, limit: u32) -> Result<Vec<FindResult>, Fault> {
+    fn find(&mut self, query: &str) -> Result<Vec<FindResult>, Fault> {
         let find = FindRequest {
             request_id: String::new(),
             handle: self.handle.clone(),
             query: query.to_owned(),
             sources: vec!["memory".to_owned()],
-            limit,
+            limit: LIMIT.1,
             deadline_ms: DEADLINE_MS.1,
             candidates: None,
         };

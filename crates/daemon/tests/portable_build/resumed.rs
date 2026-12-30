@@ -237,11 +237,12 @@ fn scripted(log: &Path, answers: &[String]) -> Vec<OsString> {
     shell.chain([log.into()]).chain(answers).collect()
 }
 
-/// The record that the Find names has changed by its Read, so the pair that the task saves is the one that it read, and not
-/// the Find's. Under an open umask the state file is its owner's alone, and a file of another's beside it stays. On its next
-/// binding, under another handle, the task sends a Read of exactly that pair ahead of anything else, and behind `changed`
-/// one of the pair that the answer names, under an id of its own. The whole Binds hold what each start offers: version 1
-/// alone, so that the task's own name reaches no record kept for a person of that name, and version 2 beside it under a name.
+/// The first result that the Find names is marked, and the next one is taken in its place. That record has changed by its
+/// Read, so the pair that the task saves is the one that it read, and not the Find's. Under an open umask the state file is
+/// its owner's alone, and a file of another's beside it stays. On its next binding, under another handle, the task sends a
+/// Read of exactly that pair ahead of anything else, and behind `changed` one of the pair that the answer names, under an
+/// id of its own. The whole Binds hold what each start offers: version 1 alone, so that the task's own name reaches no
+/// record kept for a person of that name, and version 2 beside it under a name.
 #[test]
 fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -278,14 +279,14 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     };
     let answers = [
         bound("a"),
-        found(2, &["k"]).replace("\"revision\":1", "\"revision\":7"),
+        found(2, &["marked late", "k"]).replace("\"revision\":1", "\"revision\":7"),
         changed(3, "other", 2),
         content(4, 2, None),
     ];
     let (printed, sent) = start(&[], &first, &answers);
     assert_eq!(printed, Vec::<Value>::new());
     let find = json!({"find": {"request_id": "c2", "handle": "a".repeat(64), "query": QUERY,
-        "sources": ["memory"], "limit": 1, "deadline_ms": 5000}});
+        "sources": ["memory"], "limit": 32, "deadline_ms": 5000}});
     let reads = [read("c3", "a", "k", 7), read("c4", "a", "other", 2)];
     assert_eq!(sent[..2], [bind(&[1], "resumed-task"), find]);
     assert_eq!(sent[2..], reads);
