@@ -2124,6 +2124,16 @@ impl Case {
 
     /// Checks the case and returns every capability it needs, the one it names first.
     pub(crate) fn needs(&self) -> Result<Vec<Needed>, String> {
+        self.walk().map(|declared| declared.needed)
+    }
+
+    /// Checks the case and returns sets of versions of the contract, of each of which the build serves one at least. No set
+    /// is empty.
+    pub(crate) fn needed_versions(&self) -> Result<Vec<Vec<u32>>, String> {
+        self.walk().map(|declared| declared.needed_versions)
+    }
+
+    fn walk(&self) -> Result<Declared, String> {
         if self.name.is_empty() {
             return Err("the case has no name".into());
         }
@@ -2138,10 +2148,6 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
-        self.walk()
-    }
-
-    fn walk(&self) -> Result<Vec<Needed>, String> {
         let mut declared = Declared {
             needed: self.capability.iter().cloned().collect(),
             scan_bound: self.scan_bound.map(|bound| bound as usize),
@@ -2220,7 +2226,7 @@ impl Case {
                 other.source
             ));
         }
-        Ok(declared.needed)
+        Ok(declared)
     }
 
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {

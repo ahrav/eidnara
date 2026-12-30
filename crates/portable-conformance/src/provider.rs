@@ -39,7 +39,7 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the
 /// gateway and returns `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
 /// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
-/// A call that returns `ProviderError` fails its case at that step (each call in turn, in
+/// A call that returns `ProviderError` fails its step (each call in turn, in
 /// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
 /// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
@@ -103,7 +103,7 @@ pub trait Provider {
     ) -> Result<BindAnswer, ProviderError>;
 
     /// Sends a `reach`, version 2's request, on the gateway. The default is the error of a provider that carries none,
-    /// which fails each case that holds a `reach`; a provider of version 1 alone that does carry it refuses the line
+    /// which fails the step of each `reach`; a provider of version 1 alone that does carry it refuses the line
     /// with `malformed_request`.
     fn reach(
         &mut self,
@@ -540,7 +540,7 @@ fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8
     line
 }
 
-/// A provider that could not do what the suite asked; the case it served fails with this message. The suite opens the
+/// A provider that could not do what the suite asked; the step it served fails with this message. The suite opens the
 /// failure with "the provider failed: ", unless the message opens "the program failed: ", as each failure does that
 /// `ThroughProgram` finds in its client's program.
 #[derive(Debug, Clone, PartialEq, Eq)]

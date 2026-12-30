@@ -7,15 +7,16 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    CAUTIONED_SOURCE, Case, CaseResult, Needed, NotServed, Report, ScriptedProvider, Sent, Step,
-    UNWRITTEN_KEY, fixtures_dir, load_cases, run, run_dir,
+    BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Lacked, Needed, NotServed, Provider, Report,
+    ScriptedProvider, Sent, Step, UNWRITTEN_KEY, fixtures_dir, fixtures_version_2_dir, load_cases,
+    run, run_dir,
 };
 use portable_contract::{
     Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
     MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    NAME_BYTES, Operation, SourceReport,
+    NAME_BYTES, Operation, Refusal, SourceReport,
 };
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use stub::{BUILD, Fault, Stub, capability, memory_only};
 
 const HOST_REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -82,12 +83,12 @@ fn one_sample_case_passes_one_fails_and_one_is_not_served() {
     assert_eq!(
         result(&report, NOT_SERVED),
         &CaseResult::NotServed {
-            capability: capability.clone()
+            capability: Lacked::Capability(capability.clone())
         }
     );
     let listed = NotServed {
         case: NOT_SERVED.into(),
-        capability,
+        capability: Lacked::Capability(capability),
     };
     assert_eq!(report.not_served, vec![listed]);
     assert!(report.listed_but_not_served.is_empty());
@@ -698,7 +699,7 @@ fn a_memory_is_found_in_the_memory_source_alone_and_the_reports_keep_the_request
     assert_eq!(
         alone(&mut Stub::new(memory_only), &two),
         CaseResult::NotServed {
-            capability: derived_find()
+            capability: Lacked::Capability(derived_find())
         }
     );
     let mut swapped = both();
@@ -926,7 +927,7 @@ fn the_first_accepted_bind_alone_classes_a_case_and_a_case_that_needs_no_capabil
     assert_eq!(
         alone(&mut Stub::new(derived_second), TWO_BINDS),
         CaseResult::NotServed {
-            capability: derived_find()
+            capability: Lacked::Capability(derived_find())
         }
     );
     fn derived_read_only(_bind: usize) -> Vec<Capability> {
@@ -937,7 +938,7 @@ fn the_first_accepted_bind_alone_classes_a_case_and_a_case_that_needs_no_capabil
     assert_eq!(
         alone(&mut Stub::new(derived_read_only), TWO_BINDS),
         CaseResult::NotServed {
-            capability: derived_find()
+            capability: Lacked::Capability(derived_find())
         }
     );
     // Read listed on the source is no listing of the Find the case needs, so the run is not failed for it.
@@ -970,7 +971,7 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
     };
     for name in [CHANGED, REFUSALS] {
         let lacks_find = CaseResult::NotServed {
-            capability: memory_find.clone(),
+            capability: Lacked::Capability(memory_find.clone()),
         };
         assert_eq!(result(&report, name), &lacks_find, "{name}");
     }
@@ -1032,7 +1033,7 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
     let report = run(&mut Stub::new(|_| vec![]), &cases, HOST_REVISION);
     let not_served = NotServed {
         case: "two".into(),
-        capability: derived_find(),
+        capability: Lacked::Capability(derived_find()),
     };
     assert_eq!(report.not_served, vec![not_served.clone()]);
     assert!(
@@ -1155,7 +1156,7 @@ fn a_provider_that_lists_a_capability_and_leaves_its_case_unserved_fails_the_run
             report.listed_but_not_served,
             vec![NotServed {
                 case: NOT_SERVED.into(),
-                capability: derived_find(),
+                capability: Lacked::Capability(derived_find()),
             }]
         );
         assert!(!report.passed);
@@ -2051,7 +2052,7 @@ fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_la
         assert_eq!(
             alone(&mut narrow, &case),
             CaseResult::NotServed {
-                capability: cautioned_find()
+                capability: Lacked::Capability(cautioned_find())
             }
         );
     }
@@ -2118,7 +2119,7 @@ fn the_need_for_find_on_the_cautioned_source_stands_next_after_the_named_one_ahe
     let find = find_of("g", r#"["derived"]"#, 5, r#""expect": {"count": 1}"#);
     let case = with_memory(&format!(", {bind}{caution}{find}"));
     let not_served = CaseResult::NotServed {
-        capability: cautioned_find(),
+        capability: Lacked::Capability(cautioned_find()),
     };
     assert_eq!(alone(&mut Stub::new(memory_only), &case), not_served);
     // The capability the case names stays first.
@@ -2128,7 +2129,7 @@ fn the_need_for_find_on_the_cautioned_source_stands_next_after_the_named_one_ahe
         1,
     );
     let not_served = CaseResult::NotServed {
-        capability: derived_find(),
+        capability: Lacked::Capability(derived_find()),
     };
     assert_eq!(alone(&mut Stub::new(memory_only), &named), not_served);
 }
@@ -3120,4 +3121,208 @@ fn a_denied_report_the_longest_of_three_chained_finds_states_needs_no_find_of_it
     // A loader that carries `denied` one link alone adds Find on `memory` to what the shortest Find needs, so the
     // case goes unserved on a build without that capability, which answers all three.
     assert_eq!(alone(&mut Stub::new(derived_only), &case), CaseResult::Pass);
+}
+
+/// A case of version 2's directory, by its file.
+fn version_2_case(file: &str) -> Case {
+    let path = fixtures_version_2_dir().join(format!("{file}.json"));
+    let text = std::fs::read_to_string(path).expect("the case file reads");
+    serde_json::from_str(&text).expect("the case file decodes")
+}
+
+/// Rejects a suite that classes a case by its own answers alone: six of these files meet no refusal on a build of version 1,
+/// and stop at a `reach`, an `end`, a `write` or a `capture`, which the stub does not carry and the scripted provider
+/// answers `malformed_request`. That answer is no sign of version 2.
+#[test]
+fn a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_served() {
+    let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
+    // Each of these two binds version 1 first, and lacks a capability there.
+    let lacks_a_capability = ["words-on-version-1", "candidates-under-both-versions"];
+    let lacks_a_capability = lacks_a_capability.map(|file| version_2_case(file).name);
+    cases.retain(|case| !lacks_a_capability.contains(&case.name));
+    assert_eq!(cases.len(), 68);
+    for order in ["the files' order", "its reverse"] {
+        let unserved: Vec<Value> = (cases.iter())
+            .map(|case| json!({"case": case.name, "capability": {"version": 2}}))
+            .collect();
+        let builds: [&mut dyn Provider; 2] = [
+            &mut Stub::new(memory_only),
+            &mut ScriptedProvider::memory_only(),
+        ];
+        for build in builds {
+            let report = run(build, &cases, HOST_REVISION);
+            assert_eq!(json!(report.not_served), json!(unserved), "{order}");
+            assert!(report.listed_but_not_served.is_empty(), "{report:?}");
+            assert!(!report.passed, "a run with nothing passed is not green");
+        }
+        cases.reverse();
+    }
+    // A case that lacks a capability keeps that entry.
+    let lacks_find = version_2_case("candidates-under-both-versions");
+    let find = json!({"source": "host_records", "operation": "find"});
+    let results = words(
+        &mut Stub::new(memory_only),
+        &[bind_alone("[2]"), lacks_find],
+    );
+    assert_eq!(results, [json!({"version": 2}), find]);
+}
+
+/// A case named after its versions, whose one Bind offers them and expects to be bound.
+fn bind_alone(versions: &str) -> Case {
+    let bind = BIND.replace(r#""versions": [1]"#, &format!(r#""versions": {versions}"#));
+    let text =
+        format!(r#"{{"name": "{versions}", "steps": [{{"workspace": {{"name": "a"}}}}, {bind}]}}"#);
+    let case: Case = serde_json::from_str(&text).expect("the case decodes");
+    case.check().expect("the case checks");
+    case
+}
+
+/// Each case's result in the run: its word, or what a case that was not served lacks.
+fn words(stub: &mut Stub, cases: &[Case]) -> Vec<Value> {
+    let report = run(stub, cases, HOST_REVISION);
+    let word = |case: &portable_conformance::CaseReport| match &case.result {
+        CaseResult::NotServed { capability } => json!(capability),
+        CaseResult::Pass => json!("pass"),
+        CaseResult::Fail { .. } => json!("fail"),
+    };
+    report.cases.iter().map(word).collect()
+}
+
+/// Rejects a suite that goes by the word of one refusal, whether it comes ahead of the Bind that shows the version served
+/// or behind it, and one that learns from an answer which no build may give.
+#[test]
+fn a_build_that_serves_both_versions_and_refuses_one_bind_for_its_version_fails() {
+    let mut other = bind_alone("[2]");
+    other.name = "other".into();
+    let cases = [bind_alone("[2]"), other];
+    for (refused, expected) in [(1, ["fail", "pass"]), (2, ["pass", "fail"])] {
+        let mut stub = Stub::new(memory_only);
+        stub.served = vec![1, 2];
+        stub.refused = Some(refused);
+        assert_eq!(words(&mut stub, &cases), expected);
+    }
+    // The list of one refusal shows 2 served, and no Bind is bound at it.
+    let mut stub = Stub::new(memory_only);
+    stub.served = vec![1, 2];
+    stub.refused = Some(2);
+    let lists_2 = [bind_alone("[7]"), bind_alone("[2]")];
+    let expected = [json!({"version": 7}), json!("fail")];
+    assert_eq!(words(&mut stub, &lists_2), expected);
+    // Each of these answers is one that no build may give: a Bind bound at a version that it did not offer, and a refusal
+    // that lists the offered version, no version or the version 0, or holds no list.
+    for fault in [
+        Fault::BindsAtVersion1,
+        Fault::OverlappingVersions,
+        Fault::UnlistedVersions,
+        Fault::EmptyVersions,
+        Fault::ZeroVersion,
+    ] {
+        assert_eq!(words(&mut faulty(fault), &cases), ["fail"; 2], "{fault:?}");
+    }
+}
+
+/// Rejects a suite that takes the version of every Bind answer as served, also of one that a check of its step refused.
+#[test]
+fn a_bind_answer_that_its_step_refuses_does_not_show_its_version_served() {
+    let mut stub = faulty(Fault::WrongPrincipal);
+    stub.served = vec![1, 2];
+    stub.refused = Some(1);
+    let cases = [bind_alone("[2]"), bind_alone("[2]")];
+    let unserved = json!({"version": 2});
+    assert_eq!(words(&mut stub, &cases), [unserved.clone(), unserved]);
+}
+
+/// Rejects a suite that takes a version which no answer told of as unserved, or one below the bound version, and one that
+/// classes only the cases behind the first answer that tells. Rejects one too that classes a case for a version which it
+/// can do without, or names another than the lowest of the first set it lacks.
+#[test]
+fn a_failed_case_stays_failed_where_the_build_serves_its_version_or_no_answer_told_of_it() {
+    let version_1 = load_cases(&cases("sample")).expect("the sample cases load");
+    let failing = version_1.into_iter().find(|case| case.name == FAILS);
+    let of_version_1 = failing.expect("the failing case");
+    let of_version_2 = bind_alone("[2]");
+    let unserved = json!({"version": 2});
+    let mut of_either = of_version_1.clone();
+    for step in &mut of_either.steps {
+        if let Step::Bind(bind) = step {
+            bind.versions = vec![1, 2];
+        }
+    }
+    let mut of_3_then_2 = bind_alone("[3]");
+    let mut second = of_version_2.steps[1].clone();
+    if let Step::Bind(bind) = &mut second {
+        bind.gateway = "h".into();
+    }
+    of_3_then_2.steps.push(second);
+    let run_of = [
+        of_version_1.clone(),
+        of_either,
+        of_version_2,
+        bind_alone("[3, 2]"),
+        of_3_then_2,
+    ];
+    let expected = [
+        json!("fail"),
+        json!("fail"),
+        unserved.clone(),
+        unserved.clone(),
+        json!({"version": 3}),
+    ];
+    assert_eq!(words(&mut Stub::new(memory_only), &run_of), expected);
+    // Each fails at a call that the stub does not carry: the first two ahead of every answer, the third behind a Bind that
+    // offers version 1 alone.
+    let untold = ["end-denied", "reach-denied", "capture-on-version-1"].map(version_2_case);
+    assert_eq!(words(&mut Stub::new(memory_only), &untold), ["fail"; 3]);
+    // A case behind it tells of version 2: by the list of a refusal, whatever versions that Bind offered and also where the
+    // case expects it, or by a Bind bound at version 1 that offered 2 as well. One bound at 2 tells nothing of version 1.
+    let [end_denied, ..] = untold;
+    let mut expected_refusal = bind_alone("[7]");
+    if let Step::Bind(bind) = &mut expected_refusal.steps[1] {
+        bind.expect = BindExpect::Refused(Refusal::UnsupportedVersion);
+    }
+    for tells in [bind_alone("[2]"), expected_refusal] {
+        let told = [end_denied.clone(), tells];
+        let results = words(&mut Stub::new(memory_only), &told);
+        assert_eq!(results[0], unserved, "{told:?}");
+    }
+    let offers_both = bind_alone("[1, 2]");
+    let told = [end_denied, offers_both.clone()];
+    let report = run(&mut Stub::new(memory_only), &told, HOST_REVISION);
+    let entry = json!({"case": told[0].name, "capability": unserved});
+    assert_eq!(json!(report.not_served), json!([entry]));
+    assert!(report.passed, "one case passes and none fails: {report:?}");
+    let mut both = Stub::new(memory_only);
+    both.served = vec![1, 2];
+    both.fails = Some("put");
+    assert_eq!(
+        words(&mut both, &[offers_both, of_version_1]),
+        ["pass", "fail"]
+    );
+}
+
+/// Rejects a suite that pairs the entry of the case that lacks a version with what the next case's Bind answer lacked: it
+/// lists the first case for the capability that the second was denied.
+#[test]
+fn a_case_that_lacks_a_version_leaves_the_next_one_paired_with_the_capability_it_was_denied() {
+    fn on_the_second_bind(bind: usize) -> Vec<Capability> {
+        if bind == 1 {
+            vec![capability("memory"), capability("derived")]
+        } else {
+            memory_only(bind)
+        }
+    }
+    let derived = (passing_cases().into_iter()).find(|case| case.name == NOT_SERVED);
+    let run_of = [
+        bind_alone("[2]"),
+        derived.expect("the derived case"),
+        bind_alone("[1]"),
+    ];
+    let report = run(&mut Stub::new(on_the_second_bind), &run_of, HOST_REVISION);
+    let of_derived =
+        json!({"case": NOT_SERVED, "capability": {"source": "derived", "operation": "find"}});
+    let of_version_2 = json!({"case": "[2]", "capability": {"version": 2}});
+    assert_eq!(json!(report.not_served), json!([of_version_2, of_derived]));
+    assert_eq!(json!(report.listed_but_not_served), json!([of_derived]));
+    assert_eq!(report.cases[2].result, CaseResult::Pass);
+    assert!(!report.passed);
 }

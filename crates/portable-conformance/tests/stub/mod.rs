@@ -104,6 +104,8 @@ pub enum Fault {
     /// The rows in the opposite order behind a restart of the store, so the one put last ranks as the oldest.
     ReordersOnRestart,
     UnofferedVersion,
+    /// Each Bind bound at version 1, whatever versions it offers.
+    BindsAtVersion1,
     BindsLowest,
     WrongPrincipal,
     WrongWorkspace,
@@ -203,6 +205,8 @@ pub struct Stub {
     pub root: String,
     /// The versions the stub serves.
     pub served: Vec<u32>,
+    /// The request of the run, counted from 1, that the stub refuses for its versions, as a build of version 1 alone does.
+    pub refused: Option<usize>,
     pub unwritten_keys: bool,
     pub issued_keys: Vec<String>,
     pub issued_handles: Vec<String>,
@@ -259,6 +263,7 @@ impl Stub {
             fault: None,
             root: "/stub/root".into(),
             served: vec![CONTRACT_VERSION],
+            refused: None,
             unwritten_keys: false,
             issued_keys: Vec::new(),
             issued_handles: Vec::new(),
@@ -555,9 +560,14 @@ impl Provider for Stub {
         if self.is(Fault::RefusesBinds) {
             return Ok(refused(Refusal::DaemonUnreachable, None));
         }
+        if self.refused == Some(self.received_ids.len()) {
+            let versions = Some(vec![CONTRACT_VERSION]);
+            return Ok(refused(Refusal::UnsupportedVersion, versions));
+        }
         let shared = (request.versions.iter()).filter(|version| self.served.contains(version));
         let chosen = match self.fault {
             Some(Fault::BindsLowest) => shared.min().copied(),
+            Some(Fault::BindsAtVersion1) => Some(CONTRACT_VERSION),
             _ => choose_version(&request.versions, &self.served),
         };
         let Some(version) = chosen else {
