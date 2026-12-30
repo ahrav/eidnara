@@ -115,8 +115,9 @@ sessions, and a long session keeps working inside its context window.
   Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
   way, such as one that a gateway seeded under a name of its own, it says that name. Of a captured memory whose stored
   line an agent has replaced with a reason of its own, it says that the line names no source. Where that line is
-  still capture's record, the text no longer opens with one of capture's labels and the sentence in it, and neither
-  holds the mask of a secret, it names no speaker and says what the memory was rewritten from.
+  still capture's record, neither the text nor the sentence in that line holds the mask of a secret, and the text is no
+  longer one of capture's labels and that sentence, alone or with further lines behind it, it names no speaker and says
+  what the memory was rewritten from.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
   add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a

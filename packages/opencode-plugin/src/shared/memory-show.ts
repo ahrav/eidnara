@@ -38,15 +38,21 @@ const SPEAKER = new Map<unknown, string>(
 
 /** The two shapes of a mask that stands for a secret: a copy of `REDACTION_TOKEN_MARKERS` in `crates/context-core/src/redaction.rs`, to be changed with it. */
 const MASK = /<REDACTED:|_REDACTED>/;
-/** A text without the blanks at its edges, by the daemon's `str::trim`: JavaScript's `trim` leaves U+0085. */
-const TRIMMED = /\P{White_Space}(?:.*\P{White_Space})?/su;
+/** Nothing, or blanks that hold a line end. */
+const LINE_END = /^(?:$|[\p{White_Space}\uFEFF]*\n)/u;
 
-/** Whether a memory's text is another than capture stores for the quotation of its record: one of its labels, the quotation, and behind a line end any lines, where it puts those of a failure. A session review trims the text alone, and the text and the record are masked apart, so neither difference tells of a rewrite. */
+/** A text without the blanks at its edges: the daemon's `str::trim` takes U+0085, and JavaScript's `trim`, by which the memory tool stores a text, U+FEFF. */
+function trimmed(text: string): string {
+    return /[^\p{White_Space}\uFEFF](?:.*[^\p{White_Space}\uFEFF])?/su.exec(text)?.[0] ?? "";
+}
+
+/** Whether a memory's text is another than capture stores for the quotation of its record: one of its labels, the quotation, and behind a line end any lines, where it puts those of a failure. A session review and the memory tool trim the text alone, and the text and the record are masked apart, so neither difference tells of a rewrite. */
 function isRewritten(text: string, quote: unknown): boolean {
     if (typeof quote !== "string" || MASK.test(text) || MASK.test(quote)) return false;
     if (!CAPTURE_LABEL.test(text)) return true;
-    const said = `${text.replace(CAPTURE_LABEL, "")}\n`;
-    return ![quote, TRIMMED.exec(quote)?.[0] ?? ""].some((own) => said.startsWith(`${own}\n`));
+    const said = trimmed(text.replace(CAPTURE_LABEL, ""));
+    const own = trimmed(quote);
+    return !said.startsWith(own) || !LINE_END.test(said.slice(own.length));
 }
 
 /** A writer's text on one line, whole. */

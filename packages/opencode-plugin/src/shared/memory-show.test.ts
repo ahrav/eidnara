@@ -118,7 +118,10 @@ describe("the source", () => {
         ["in its last mark", "User stated: Always run clippy!"],
         ["by what it leaves out", "User stated: Always run"],
         ["by the label that it lacks", "Always run clippy."],
-        ["by a sentence behind it", "User stated: Always run clippy. It may skip web/."],
+        [
+            "by a sentence behind it",
+            "User stated: Always run clippy. It may skip web/.\nSo may docs/.",
+        ],
     ])("of a captured memory whose text differs from what capture stored %s names no speaker", async (_kind, summary) => {
         const h = harness();
         h.capture(1, {}, { summary, labeled: true });
@@ -171,15 +174,27 @@ describe("the source", () => {
         ],
         [
             "a sentence whose text keeps the blanks at its edges",
-            { quote: " Always run clippy.\n" },
+            { quote: " Always run clippy.\t" },
             "  who spoke: the user",
-            "User stated:  Always run clippy.\n",
+            "User stated:  Always run clippy.\t",
+        ],
+        [
+            "a sentence whose text the memory tool trimmed at its end",
+            { quote: " Always run clippy.\n\ufeff" },
+            "  who spoke: the user",
+            "User stated:  Always run clippy.",
         ],
         [
             "a sentence with blanks inside, behind which capture stored a line of a failure",
             { quote: "The build\tof  job 7 fails:" },
             "  who spoke: the user",
             "User stated: The build\tof  job 7 fails:\nerror: linker not found",
+        ],
+        [
+            "a sentence that ends in blanks, behind which capture stored a line of a failure",
+            { quote: "The build of job 7 fails: \ufeff" },
+            "  who spoke: the user",
+            "User stated: The build of job 7 fails: \ufeff\nerror: linker not found",
         ],
         [
             "a quotation in which capture masked a value",
