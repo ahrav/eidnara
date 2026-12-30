@@ -1300,6 +1300,15 @@ async fn a_session_with_the_agents_drops_alone_stores_the_text_of_no_block() {
     }
 }
 
+/// The sentences that the ticket's ruled words bring into the guidance of a session with edits alone, as it is served.
+/// The first and the last stand in the full text alone: they are the halves of the sentence that the ruled ones part.
+const RULED_SENTENCES: [&str; 4] = [
+    "Marking is NOT an immediate delete — it queues the content.",
+    "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out.",
+    "In a session that Eidnara summarized earlier, a full context window releases it too, as soon as the next request.",
+    "So mark a tool output as soon as you're done with it rather than hoarding the call for the end of the turn.",
+];
+
 /// Nothing promises the model a summary where none is made, and what a user wrote as guidance stays as written.
 #[tokio::test(flavor = "current_thread")]
 async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_alone() {
@@ -1332,7 +1341,7 @@ async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_
             preset,
         )
         .await;
-        for promise in ["automatically", "full context", "either way"] {
+        for promise in ["automatically", "your full context", "either way"] {
             assert!(folding.contains(promise), "{preset}: {promise}");
             assert!(!alone.contains(promise), "{preset}: {promise}");
         }
@@ -1342,6 +1351,27 @@ async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_
         for (text, is_said) in [(&alone, true), (&folding, false)] {
             assert_eq!(text.contains("behind such a pause"), is_said, "{preset}");
         }
+        // Sentences are gone, and none is added but the ruled ones: every other one stands in the folding text, in its
+        // order. A session that was summarized earlier is served the same text, and there a full window releases.
+        let (mut rest, mut ruled) = (folding.as_str(), Vec::new());
+        let sentences = (alone.lines())
+            .flat_map(|line| line.split_inclusive(". "))
+            .flat_map(|said| said.split_inclusive(".** "));
+        for sentence in sentences.map(str::trim).filter(|said| !said.is_empty()) {
+            if RULED_SENTENCES.contains(&sentence) {
+                ruled.push(sentence);
+                continue;
+            }
+            let at = rest.find(sentence);
+            let at = at.unwrap_or_else(|| panic!("{preset}: {sentence}"));
+            rest = &rest[at + sentence.len()..];
+        }
+        let brought = if preset == "full" {
+            &RULED_SENTENCES[..]
+        } else {
+            &RULED_SENTENCES[1..3]
+        };
+        assert_eq!(ruled, brought, "{preset}");
         for kept in [
             "The last 20 tags",
             "\"1-5,8,12-15\"",

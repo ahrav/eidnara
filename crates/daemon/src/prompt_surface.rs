@@ -231,10 +231,11 @@ const SUMMARY_PROMISES: [&str; 3] = [
     "- ALL user messages and assistant conversation text — these are cheap and history_segmentalized automatically.\n",
 ];
 
-/// A full window alone releases no marked output there either: the plan of a pass asks for a fold that no summary makes.
+/// A full window alone releases no marked output in a session that Eidnara never summarized: the plan of a pass asks
+/// for a fold, and no summary made one. A session that it summarized earlier has one, and a full window releases there.
 const PRESSURE_PROMISE: &str = ", which stays fully visible until space is actually needed (as soon as the next turn if you're already under pressure, much later if not), so mark";
 const LIGHT_QUEUE: &str = "QUEUES release rather than deleting immediately.";
-const UNTIL_A_PAUSE: &str = "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out.";
+const UNTIL_A_PAUSE: &str = "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out. In a session that Eidnara summarized earlier, a full context window releases it too, as soon as the next request.";
 
 /// `guidance` for a session that Eidnara does not summarize.
 pub(crate) fn without_summaries(guidance: &str) -> String {

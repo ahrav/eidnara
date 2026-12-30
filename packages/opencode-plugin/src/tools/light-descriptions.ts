@@ -3,9 +3,12 @@ import { LABELED_RESULT_NOTE } from "./eidnara-search/constants";
 export const EIDNARA_REDUCE_LIGHT_DESCRIPTION = `For eidnara_reduce users, mark spent §N§ outputs discardable; release is QUEUED, not immediate, so content stays visible until space is needed. Newest tags stay protected until they age out. Released content becomes a placeholder; recover it only by rerunning the source or recovery tool, so mark only genuinely finished material. Mark analyzed, redundant, persisted, or merely confirmatory outputs; keep user messages, unresolved errors, unextracted evidence, and exact wording. NEVER blanket-mark a large range: review every tag first.`;
 
 const UNTIL_A_PAUSE =
-    "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out.";
+    "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out. In a session that Eidnara summarized earlier, a full context window releases it too, as soon as the next request.";
 
-/** Either description of `eidnara_reduce` for a session without summaries, where a full window alone releases nothing. */
+/**
+ * Either description of `eidnara_reduce` for a session without summaries, where a full window alone releases nothing
+ * unless Eidnara summarized the session earlier.
+ */
 export const untilAPause = (description: string): string =>
     description
         .replace(/It stays fully visible to you until context space .*? if not\./, UNTIL_A_PAUSE)
