@@ -803,6 +803,9 @@ async fn an_archive_cancels_the_run_of_the_firing_it_ends() {
         after.last_abandon.map(|abandon| abandon.reason),
         Some(memory_store::HistorySummarizerAbandonReason::WindowArchived)
     );
+    // An abandon by the firing would set these.
+    assert_eq!(after.failure_backoff_at_ms, None);
+    assert_eq!(after.last_failure, None);
 }
 
 /// The first model's run is over when its firing is cancelled ahead of the next model: one that answered gets no cancel,
@@ -879,6 +882,116 @@ async fn a_firing_cancelled_behind_a_cancel_that_failed_tries_once_more() {
     wait_for_the_cancelled_firing_to_end(&handler, 0).await;
     let run = first_run(&producer);
     assert_eq!(*producer.cancels.lock().unwrap(), [run.clone(), run]);
+}
+
+/// The run was cancelled once already, behind a write of its name that found no row or behind a second look that failed. A
+/// cancel of the firing that comes while the producer closes sends a second one only where the first failed.
+#[tokio::test(flavor = "current_thread")]
+async fn a_firing_cancelled_behind_the_end_of_its_run_cancels_it_only_where_that_failed() {
+    for (is_unwritten, failed_first) in [(true, false), (true, true), (false, false), (false, true)]
+    {
+        let case = format!("unwritten {is_unwritten}, failed first {failed_first}");
+        let producer = Arc::new(ProducerState::default());
+        producer.block_start.store(is_unwritten, Ordering::SeqCst);
+        producer.block_close.store(true, Ordering::SeqCst);
+        let lost = || HistorySummarizerProducerError::Protocol("no answer".to_string());
+        if !is_unwritten {
+            let looks = [HistorySummarizerProducerError::TimedOut, lost()].map(Err);
+            producer.await_results.lock().unwrap().extend(looks);
+        }
+        if failed_first {
+            producer.cancel_errors.lock().unwrap().push_back(lost());
+        }
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.starts, 1).await;
+        if is_unwritten {
+            store
+                .delete_session("ses", project.to_str().unwrap())
+                .unwrap();
+            producer.block_start.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+        }
+        wait_for_count(&producer.closes, 1).await;
+        let run = first_run(&producer);
+        assert_eq!(
+            *producer.cancels.lock().unwrap(),
+            std::slice::from_ref(&run),
+            "{case}"
+        );
+
+        handler.cancel_history_summarizer_work("ses");
+        if failed_first {
+            wait_for_count(&producer.closes, 2).await;
+        }
+        producer.block_close.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_the_cancelled_firing_to_end(&handler, 0).await;
+        let cancels = producer.cancels.lock().unwrap().clone();
+        assert_eq!(cancels, vec![run; 1 + usize::from(failed_first)], "{case}");
+    }
+}
+
+/// A followed run that is over when the cancel comes: the runner has it no more, it answered, or it failed and was
+/// cancelled for that. It gets no further cancel, but for one whose own cancel failed, which can still be at work.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattach_cancelled_behind_the_end_of_its_run_cancels_it_only_where_that_failed() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum End {
+        Missing,
+        Answered,
+        Cancelled,
+        CancelFailed,
+    }
+    for (end, ahead, behind) in [
+        (End::Missing, 0, 0),
+        (End::Answered, 0, 0),
+        (End::Cancelled, 1, 1),
+        (End::CancelFailed, 1, 2),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_close.store(true, Ordering::SeqCst);
+        let failed = || HistorySummarizerProducerError::Protocol("no answer".to_string());
+        match end {
+            End::Missing => {
+                let missing = RunState::Missing {
+                    detail: Some("gone".to_string()),
+                };
+                producer.status_results.lock().unwrap().push_back(missing);
+            }
+            End::Answered => {}
+            End::Cancelled | End::CancelFailed => {
+                let mut results = producer.await_results.lock().unwrap();
+                results.push_back(Err(failed()));
+            }
+        }
+        if end == End::CancelFailed {
+            producer.cancel_errors.lock().unwrap().push_back(failed());
+        }
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::AwaitingProducer);
+        let response = call_transform(&handler, big_messages()).await;
+        let no_fire = &response["history_summarizer"]["no_fire"];
+        assert_eq!(no_fire, "reattaching", "{end:?}");
+        wait_for_count(&producer.closes, 1).await;
+        assert_eq!(producer.cancels.lock().unwrap().len(), ahead, "{end:?}");
+
+        handler.cancel_history_summarizer_work("ses");
+        if behind > ahead {
+            wait_for_count(&producer.closes, 2).await;
+        }
+        producer.block_close.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_reattach_to_finish(&handler).await;
+        let cancels = producer.cancels.lock().unwrap().clone();
+        assert_eq!(
+            cancels,
+            vec!["producer-session:run-stale"; behind],
+            "{end:?}"
+        );
+    }
 }
 
 /// A cancelled firing writes no end of its run, also where its row still holds the run.

@@ -896,7 +896,7 @@ async fn a_delete_ends_the_run_of_a_held_fold() {
 }
 
 /// The cancel key, as the daemon meets it: the harness withdraws the request that waits for a summary. The wait ends, and
-/// the summary's own run goes on to its answer.
+/// the summary's own run goes on to its answer, which the daemon stores.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_withdrawn_wait_for_a_fold_ends_no_run() {
     let root = Root::new();
@@ -910,7 +910,13 @@ async fn a_withdrawn_wait_for_a_fold_ends_no_run() {
         ..RequestOptions::default()
     };
     let cancel_key = async {
-        child_called(&root, 1).await;
+        // The runner has the run, so the request waits for it. That comes ahead of the child's own start, which takes the
+        // longest of a loaded host's time out of the three seconds that the request waits.
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while fixture.counters(1)["started"] != 1 {
+            assert!(Instant::now() < deadline, "no run began");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         withdrawn.cancel();
     };
     let (waited, ()) = tokio::join!(seat.client.request(seat.route, body, options), cancel_key);
@@ -922,6 +928,9 @@ async fn a_withdrawn_wait_for_a_fold_ends_no_run() {
     let counters = fixture.counters(1);
     let ends = ["completed", "cancelled", "failed"].map(|end| counters[end].as_u64());
     assert_eq!(ends, [Some(1), Some(0), Some(0)], "{counters}");
+    let status = seat.status().await;
+    let published = &status["history_summarizer"]["counters"]["published"];
+    assert_eq!(published, 1, "{}", summarizer(&status));
     seat.close().await;
     fixture.shutdown();
 }

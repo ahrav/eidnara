@@ -1566,8 +1566,9 @@ pub enum HistorySummarizerDriveError {
     Validation(HistorySummarizerValidationError),
     /// The MemoryReviewer reservation exists but staging or sealing failed; nothing was published and the reservation is retained.
     MemoryReviewerHandoff(HandoffError),
-    /// The session was deleted, or its window archived, while the firing ran; the cancel of its run was sent to the
-    /// producer and nothing was published.
+    /// The session was deleted, or its window archived, while its firing or the reattach of its run was at work. A run
+    /// that had a name by then was sent one cancel within `CANCELLED_RUN_BOUND`, which can fail or go unanswered; a run
+    /// without one was not. Nothing is written from then on. A summary that was stored just ahead of it stays stored.
     Cancelled,
 }
 
@@ -1848,7 +1849,7 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
     /// Cancelled once `publication_fence` refuses for good, so that the run ends there and not with its model call.
     pub retired: Option<&'a CancellationToken>,
-    /// Cancelled once the session is deleted or its window archived, so that the run ends there and nothing is written.
+    /// Cancelled once the session is deleted or its window archived, so that the run ends there and nothing more is written.
     pub cancelled: Option<&'a CancellationToken>,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` records the candidates as not admitted for an unavailable MemoryReviewer.
     pub memory_reviewer_handoff: Option<&'a HandoffTarget>,
@@ -2460,7 +2461,7 @@ where
 {
     let cancelled = producer.cancel(run_id).await;
     log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
-    *live_run.lock().await = None;
+    live_run.lock().await.take_if(|_| cancelled.is_ok());
     let refusal = HistorySummarizerStateError::from(retired_snapshot());
     let written = publish_predicate(awaiting).and_then(|predicate| {
         Ok(store.abandon_history_summarizer_run_if_matching(
@@ -2552,8 +2553,9 @@ where
 }
 
 /// The firing of [`run_history_summarizer_firing`]. `live_run` names the run that is at the producer, and is held while a
-/// start is under way: that run has no name yet. A run that is over loses its name. One whose cancel failed keeps it until
-/// that failure is in the log, so a deletion that comes first tries once more and the log names it.
+/// start is under way: that run has no name yet. A run that is over, or whose cancel succeeded, loses its name. One whose
+/// cancel failed keeps it, so a deletion that comes while the producer closes tries once more. That reaches the runner only
+/// while the producer still has its connection, and the log names the run where it fails too.
 async fn drive_firing<P>(
     producer: &mut P,
     request: HistorySummarizerFireRequest<'_>,
@@ -2667,10 +2669,13 @@ where
             let cancelled = request.cancelled;
             cancelled.is_some_and(CancellationToken::is_cancelled)
         };
-        // Nothing of a deleted session is sent for the first time. A start whose first send is out can have begun a run,
-        // and its second send is what names that run for the cancel.
+        // No first send is handed to the connection once the session is deleted, by the cancel or by the row, which goes a
+        // moment ahead of it. A start whose first send is out can have begun a run, and its second send is what names that
+        // run for the cancel.
         let is_out = AtomicBool::new(false);
-        let gate = || is_out.swap(true, Ordering::Relaxed) || !is_ended();
+        let row = || request.store.load(request.session_id);
+        let is_gone = || is_ended() || row().is_ok_and(|row| row.row_version.is_none());
+        let gate = || is_out.swap(true, Ordering::Relaxed) || !is_gone();
         let (session, system, prompt) = (&producer_session_id, request.system, request.prompt);
         let max_tokens = crate::history_summarizer_producer::HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
         let started = match producer
@@ -2692,9 +2697,9 @@ where
         };
         *starting = started.as_ref().ok().map(|run| run.run_id.clone());
         drop(starting);
-        // The arm of the cancel is polled first, so a firing that is cancelled by now ends here, ahead of any write.
+        // The arm of the cancel ends a firing that is cancelled by now here, ahead of any write.
         if is_ended() {
-            tokio::task::yield_now().await;
+            std::future::pending::<()>().await;
         }
         let handle = match started {
             Ok(handle) => {
@@ -2777,7 +2782,7 @@ where
         if let Err(error) = written {
             // The row does not name the run, so no later pass finds it again.
             let cancelled = producer.cancel(&handle.run_id).await;
-            *live_run.lock().await = None;
+            live_run.lock().await.take_if(|_| cancelled.is_ok());
             return Err(leave_unwritten_run(
                 producer,
                 request.session_id,
