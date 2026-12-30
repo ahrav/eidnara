@@ -373,9 +373,6 @@ const WAIT_EXPIRED_CODE = "ETIMEDOUT";
 /** How far ahead of the call's deadline such a wait can end: the lane turns a call away that has less than this left (`SERIAL_LANE_MIN_REMAINING_MS` of the module transport). With more left, the code is of another wait. */
 const WAIT_EXPIRED_EARLY_MS = 25;
 
-/** The transport's word for a call whose session closed meanwhile. It takes the place of the host's `cancelled`, so a write that ends so can have been sent. */
-const SESSION_CLOSED_CODE = "session_closed";
-
 /** The host ends a cancelled request with this code. A commit that was under way can have gone through behind it (host wire protocol §9.2). */
 const CANCELLED_CODE = "cancelled";
 
@@ -546,7 +543,8 @@ export class KernelClient {
                 const code = errorCodeOf(error);
                 const earlyMs = code === WAIT_EXPIRED_CODE ? WAIT_EXPIRED_EARLY_MS : 0;
                 if (options.deadline.remainingMs() <= earlyMs && !isConclusive) {
-                    const isClosed = code === SESSION_CLOSED_CODE && !isHostCallError(error);
+                    // The transport says `session_closed` in the place of the host's `cancelled`, so a write that ends so can have been sent.
+                    const isClosed = code === "session_closed" && !isHostCallError(error);
                     return interrupted(unknownOutcome || isClosed);
                 }
                 if (identityChanged) return failed(unavailable("snapshot_diverged"));

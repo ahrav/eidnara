@@ -276,6 +276,13 @@ export const UNSENT_WRITE_STATES: ReadonlySet<string> = new Set<StateKey>([
     "unavailable:deadline_passed",
 ]);
 
+/** What a write that never got to the store adds to its answer, since an earlier delivery of the same call can stand: `left` says what that one would have left. The full lane claims nothing of a write, so it is named behind a create alone, where a new call would store a second memory. */
+export function earlierDeliveryText(state: MemoryState, left: string, isCreate = false): string {
+    const key = stateKey(state);
+    if (!UNSENT_WRITE_STATES.has(key) || (key === "unavailable:lane_full" && !isCreate)) return "";
+    return ` If an earlier delivery of this call was stored, ${left}: read it before you send the call again.`;
+}
+
 const CANONICAL_ROW_STATES: ReadonlySet<string> = new Set<StateKey>([
     "stale",
     "unavailable:no_required_consumer",

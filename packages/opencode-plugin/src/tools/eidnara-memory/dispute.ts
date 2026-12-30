@@ -9,7 +9,7 @@
  */
 
 import { type KernelClient, renderToolStateText, stateKey } from "../../shared/kernel-client";
-import { UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
+import { earlierDeliveryText, UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
 import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { EIDNARA_MEMORY_DISPUTE_EVENTS, type EidnaraMemoryArgs } from "./types";
 
@@ -87,7 +87,9 @@ export async function executeDispute(input: ExecuteDisputeArgs): Promise<string>
             // The preview saw the receipt of this dispute, and the send for its verdict found no place, or no answer in time.
             if (outcome.open === "sent" && UNSENT_WRITE_STATES.has(key))
                 return `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (${key})`;
-            return `Error: dispute refused at ${outcome.step}: ${renderToolStateText(outcome.state)} (${key})`;
+            const left = `its mark is on \`${objectId}\``;
+            const note = outcome.step === "preview" ? earlierDeliveryText(outcome.state, left) : "";
+            return `Error: dispute refused at ${outcome.step}: ${renderToolStateText(outcome.state)}${note} (${key})`;
         }
         default:
             // `confirmed: true` means the runner never stops for confirmation.

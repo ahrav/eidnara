@@ -1678,6 +1678,57 @@ describe("eidnara_memory dispute", () => {
         expect(h.kernel.receipts.size).toBe(1);
     });
 
+    test("a recorded dispute delivered again whose preview got no answer does not say that no mark stands", async () => {
+        const h = disputeHarness();
+        expect(JSON.parse(await h.execute(byId, "call-a"))).toMatchObject({ outcome: "applied" });
+        const clock = spyOn(performance, "now");
+        const late = new HostCallError("not_sent", "late", "deadline_expired");
+        const silent = { code: "startup_timeout", state: "running" };
+        try {
+            for (const [error, said, key] of [
+                [
+                    Object.assign(new Error("refused"), silent),
+                    "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
+                    "daemon_silent",
+                ],
+                [
+                    late,
+                    "The daemon did not answer in time; nothing was written.",
+                    "deadline_passed",
+                ],
+            ] as const) {
+                h.transport.call = async () => {
+                    // The client reads its deadline from this clock.
+                    if (error === late) clock.mockReturnValue(performance.now() + 60_000);
+                    throw error;
+                };
+                expect(await h.execute(byId, "call-a")).toBe(
+                    `Error: dispute refused at preview: ${said} If an earlier delivery of this call was stored, its mark is on \`mem_labeled\`: read it before you send the call again. (unavailable:${key})`,
+                );
+            }
+        } finally {
+            clock.mockRestore();
+        }
+        expect(h.kernel.receipts.size).toBe(1);
+        expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("disputed");
+    });
+
+    test("a first dispute whose commit was never sent names no earlier mark, since its preview saw no receipt", async () => {
+        const h = disputeHarness();
+        const send = h.transport.call.bind(h.transport);
+        h.transport.call = async (call) => {
+            if ((call.body as { preview?: boolean }).preview === true) return send(call);
+            throw Object.assign(new Error("refused"), {
+                code: "startup_timeout",
+                state: "running",
+            });
+        };
+        expect(await h.execute(byId, "call-a")).toBe(
+            "Error: dispute refused at commit: Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more. (unavailable:daemon_silent)",
+        );
+        expect(h.kernel.receipts.size).toBe(0);
+    });
+
     test("a dispute whose first delivery is still under way is not called recorded", async () => {
         const h = disputeHarness();
         const send = h.transport.call.bind(h.transport);

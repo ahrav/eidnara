@@ -75,28 +75,23 @@ export function unconfirmedDaemonOf(error: unknown): string | undefined {
     return unconfirmedDaemon(caughtField(failure, "state"), caughtField(failure, "code"));
 }
 
-/** Why a call ended with the check of the daemon ahead of its send, as the memory client's state has it. */
-export interface StartRefusal {
-    reason: "daemon_unconfirmed" | "daemon_silent";
-    /** No remedy is known: {@link UNCONFIRMED_CAUSE} alone is said. */
-    withoutRemedy?: true;
-}
-
 /**
- * What the memory client says of a call that ended so, on the error or on the failure in `behind`. `daemon_unconfirmed`
+ * What the memory client says of a call that ended with the check of the daemon ahead of its send, on the error or on the
+ * failure in `behind`. Under `withoutRemedy` it says {@link UNCONFIRMED_CAUSE} alone. `daemon_unconfirmed`
  * is what {@link unconfirmedDaemon} has advice on, and a daemon of another build that was met without a `state`: it is
  * mostly one that `host.connection_file` names, which `eidnara daemon restart` and `stop` do not reach. `daemon_silent` is
  * a daemon that holds the data root and gave a start no answer in time. With another state neither code says that a daemon
  * runs.
  */
-export function startRefusalOf(error: unknown): StartRefusal | undefined {
+export function startRefusalOf(
+    error: unknown,
+): { reason: "daemon_unconfirmed" | "daemon_silent"; withoutRemedy?: true } | undefined {
     const failure = caughtField(error, "behind") ?? error;
     const state = caughtField(failure, "state");
     const code = caughtField(failure, "code");
     if (unconfirmedDaemon(state, code)) return { reason: "daemon_unconfirmed" };
     if (code === "incompatible_daemon" && state === undefined)
         return { reason: "daemon_unconfirmed", withoutRemedy: true };
-    return code === "startup_timeout" && state === "running"
-        ? { reason: "daemon_silent" }
-        : undefined;
+    if (code !== "startup_timeout" || state !== "running") return undefined;
+    return { reason: "daemon_silent" };
 }

@@ -35,7 +35,7 @@ import {
     parseAntiMemoryContent,
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
-import { UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
+import { earlierDeliveryText, UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
 import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
@@ -439,6 +439,11 @@ function renderCommit(
     });
 }
 
+/** The answer to a write whose first read failed; `left` is what an earlier delivery of the same call would have left. */
+function notRead(state: MemoryState, targets: readonly string[], left: string): string {
+    return renderEidnaraMemoryStateText(state, targets) + earlierDeliveryText(state, left);
+}
+
 export interface ExecuteEidnaraMemoryArgs {
     client: KernelClient;
     args: EidnaraMemoryArgs;
@@ -699,6 +704,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const { client, action, actor, sourceKind, signal } = input;
     const { sessionId, toolCallId } = input.identity;
     const identity = { sessionId, toolCallId, projectRoot: client.projectRoot };
+    const itsMemory = () => `its memory is \`${derivedId("mem", identity, 0)}\``;
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
     const args = withAntiMemoryExpiry(input.args);
@@ -835,16 +841,14 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         const answer = renderCommit(action, result, [], spec.object_id);
         // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
-        return UNSENT_WRITE_STATES.has(stateKey(result.state))
-            ? `${answer} If an earlier delivery of this call was stored, its memory is \`${spec.object_id}\`: read it before you send the call again.`
-            : answer;
+        return answer + earlierDeliveryText(result.state, itsMemory(), true);
     }
 
     if (action === "archive") {
         const target = requireTarget(args);
         refuseNamedFiles([target]);
         const read = await readMemoryRows(client, signal, [target]);
-        if (!read.ok) return renderEidnaraMemoryStateText(read.state, [target]);
+        if (!read.ok) return notRead(read.state, [target], `\`${target}\` is archived`);
         const archiveMutation = {
             actor,
             operationId,
@@ -866,9 +870,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (
                 refusal === "invalid:admission_policy" ||
                 UNSENT_WRITE_STATES.has(refusal) ||
+                refusal === "unavailable:daemon_absent" ||
+                refusal === "unavailable:daemon_unconfirmed" ||
+                refusal === "unavailable:snapshot_diverged" ||
                 refusal === "unavailable:outcome_unknown"
             ) {
-                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, so none of these answers tells of the target or of an earlier delivery.
+                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that got no answer read no receipt or lost it, so none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
             throw new MemoryInputError(
@@ -887,7 +894,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             [...new Set([target, derivedId("mem", identity, 0)])],
             signal,
         );
-        if (!read.ok) return renderEidnaraMemoryStateText(read.state, [target]);
+        if (!read.ok) return notRead(read.state, [target], itsMemory());
         // A truncated read cannot prove the target retired, so recovery only runs on a complete snapshot.
         const replayed = read.truncated
             ? null
@@ -975,7 +982,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         [...new Set([...targets, derivedId("mem", identity, 0)])],
         signal,
     );
-    if (!read.ok) return renderEidnaraMemoryStateText(read.state, targets);
+    if (!read.ok) return notRead(read.state, targets, itsMemory());
     const replayed = read.truncated
         ? null
         : redeliveredSuccessor(args, identity, read.rows, targets, generatedExpiry);
