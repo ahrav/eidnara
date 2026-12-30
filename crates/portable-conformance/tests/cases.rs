@@ -2668,6 +2668,11 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
     const RESTARTED: &str = r#", {"store": "restarted"}"#;
     const NO_CONTENT: &str = "unavailable store answers neither content nor changed";
     const HELD: &str = "was bound ahead of a restart";
+    // The memory holds the query's word, so that a Find that expects it has an answer that meets it.
+    let case = |steps: &str| {
+        let text = base("", steps);
+        text.replacen(r#""summary": "s""#, r#""summary": "kilo""#, 1)
+    };
     let close = |gateway: &str| format!(r#", {{"close": {{"gateway": "{gateway}"}}}}"#);
     let (g, h) = (close("g"), close("h"));
     let expect_bound = r#""expect": {"bound": {}}"#;
@@ -2697,10 +2702,15 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
     let report = |word: &str| format!(r#"{{"sources": [{{"source": "memory", {word}}}]}}"#);
     let unavailable = report(r#""outcome": "unavailable""#);
     let current = report(r#""outcome": "complete", "freshness": "current""#);
-    let (mut rows_of, mut met_the_loss) = (Vec::new(), Vec::new());
+    let refused = bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#);
+    let lost_calls = [
+        find("g", &unavailable),
+        read("g", latest, r#"{"outcome": "unavailable"}"#),
+    ];
+    let mut rows_of = Vec::new();
     for ahead in ["", LOST] {
         let mut row = |steps: String, reason| {
-            rows_of.push((base("", &format!("{ahead}{RESTARTED}{steps}")), reason));
+            rows_of.push((case(&format!("{ahead}{RESTARTED}{steps}")), reason));
         };
         row(String::new(), None);
         for (steps, old) in [
@@ -2724,16 +2734,10 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
                 row(format!("{bound}{RESTARTED}{steps}"), Some(old));
             }
         }
-        let refused = bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#);
         row(format!("{refused}{refused}"), None);
-        for call in [
-            find("g", &unavailable),
-            read("g", latest, r#"{"outcome": "unavailable"}"#),
-        ] {
+        for call in &lost_calls {
             row(call.clone(), None);
             row(format!("{call}{refused}"), Some("may have ended"));
-            let met = |then: &str| base("", &format!("{LOST}{call}{RESTARTED}{then}"));
-            met_the_loss.extend([(met(""), None), (met(&refused), Some("may have ended"))]);
         }
         let again = bind("g", "[1]", expect_bound);
         row(again.clone(), Some("holds a binding already"));
@@ -2774,36 +2778,30 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
     let equal = |gateway: &str| read(gateway, latest, r#"{"equal_to": "held"}"#);
     rows_of.extend([
         (
-            base("", &format!("{named}{bound}{RESTARTED}{}", equal("g"))),
+            case(&format!("{named}{bound}{RESTARTED}{}", equal("g"))),
             Some(NO_CONTENT),
         ),
         (
-            base("", &format!("{open}{RESTARTED}{}", equal("g"))),
+            case(&format!("{open}{RESTARTED}{}", equal("g"))),
             Some("one to which it stands does not"),
         ),
         (
-            base(
-                "",
-                &format!("{named}{LOST}{RESTARTED}{bound}{}", equal("h")),
-            ),
+            case(&format!("{named}{LOST}{RESTARTED}{bound}{}", equal("h"))),
             None,
         ),
-        (base("", &format!("{g}{unbound}{RESTARTED}{h}")), None),
+        (case(&format!("{g}{unbound}{RESTARTED}{h}")), None),
         (
-            base(
-                "",
-                &format!(
-                    "{g}{unbound}{RESTARTED}{bound}{}",
-                    read("h", latest, content)
-                ),
-            ),
+            case(&format!(
+                "{g}{unbound}{RESTARTED}{bound}{}",
+                read("h", latest, content)
+            )),
             None,
         ),
     ]);
-    rows_of.extend(met_the_loss);
-    // The memory holds the query's word, so that a Find that expects it has an answer that meets it.
-    for (text, _) in &mut rows_of {
-        *text = text.replacen(r#""summary": "s""#, r#""summary": "kilo""#, 1);
+    for call in &lost_calls {
+        let met = format!("{LOST}{call}{RESTARTED}");
+        rows_of.push((case(&format!("{met}{refused}")), Some("may have ended")));
+        rows_of.push((case(&met), None));
     }
     rows(&rows_of);
 }

@@ -9,7 +9,6 @@
 use std::collections::{HashMap, HashSet};
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -865,15 +864,15 @@ fn a_restart_of_the_store_starts_another_daemon() {
 }
 
 /// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
-/// the crash for the outage. The daemon ends at a signal other than the provider's, and is seen ended ahead of the statement.
+/// the crash for the outage. The daemon ends by another signal than the provider's, and is seen ended ahead of the statement.
 #[test]
 #[should_panic(expected = "the daemon ended by itself")]
 fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
-    let pid = library.daemon_pid().to_string();
-    let sent = Command::new("kill").args(["-ABRT", &pid]).status();
-    assert!(sent.expect("`kill` runs").success());
+    let pid = library.daemon_pid();
+    let held = library.standing().1.daemon.as_mut();
+    held.expect("the store's daemon").fixture.signal_term();
     let ended = || {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("it is not reaped");
         (stat.rsplit_once(')')).is_some_and(|(_, state)| state.starts_with(" Z"))
