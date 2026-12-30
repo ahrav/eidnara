@@ -1,0 +1,16 @@
+== the block of ana
+<project-memory>
+<PROJECT_RULES>
+mem_7ec0a1f1088b441f1b88dc3a2ff444d7: (for this user alone) User stated: I prefer the qavo00x style for indentation in Rust files.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+
+== the block of ben
+<project-memory>
+<PROJECT_RULES>
+mem_7b4b958d77a60183ab8155654f889385: (for this user alone) User stated: For indentation in Rust files, the qavo00x style is what I like best.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+
+== the block of nobody
+

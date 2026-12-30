@@ -12,13 +12,18 @@ label is the stored triple of `author`, reader set and `applies_to`. The base is
 
 - `../crates/daemon/src/outside_h308_tests.rs`: the roads on the daemon's own handlers (capture with the tree's
   scripted extractor, and `kernel.commit` as the memory tool sends it), 23 roads, one store a pair, six sinks a
-  reader. It is a child of `memory_auto_delivery_tests.rs` and does nothing without `H308_OUT`.
+  reader; and six of the roads once more with all sixty pairs in one store (`H308_ONE_STORE`). It is a child of
+  `memory_auto_delivery_tests.rs` and does nothing without `H308_OUT`.
 - `gateway.ts`: the roads of the real build's gateway against one fixture daemon: the seeding mode with `author` and
   `own` given or left out, a mover that reads her memory through the contract and writes it into a team's
   workspace, and readers under versions 1 and 2, with a `reach`, and in the tool mode.
-- `table.jq`, `row.jq`: the counts of a run as lines of a table.
-- `runs/handlers-tip`: the 18 roads on the unchanged tip. `runs/handlers-off`, `runs/handlers-on`: 23 roads on this
-  branch with the prototype's switch off and on. `runs/gateway`: the gateway's roads, switch off and on.
+- `table.jq`, `row.jq`, `one.jq`: the counts of a run as lines of a table. `shares.ts`: what the words alone tell of
+  a row (`runs/shares.md`).
+- `runs/handlers-tip`: the 18 roads on the unchanged tip, from the program's first form, whose records say `Hers`
+  where the later ones say `AppliesToHer` or `WrittenByHer`. `runs/handlers-off`, `runs/handlers-on`: 23 roads on
+  this branch with the prototype's switch off and on, the six one-store roads (`one-store-r*.json`), and for the
+  first pair of each road the whole block of each reader (`r*-blocks.txt`). `runs/gateway`: the gateway's roads,
+  switch off and on.
 
 ## The prototype on this branch
 
@@ -34,9 +39,11 @@ member `for_project` without using it.
 On x86_64 Linux with Rust 1.98, Bun 1.3.14 and Node.js 24 first on `PATH`, from the repository's root:
 
 ```bash
-H308_OUT=<dir> H308_N=60 cargo test -p daemon --lib --locked h308_ -- --test-threads 24
-EIDNARA_H308_MARK=1 H308_OUT=<dir> H308_N=60 cargo test -p daemon --lib --locked h308_ -- --test-threads 24
+H308_OUT=<dir> H308_N=60 H308_ONE_STORE=1 cargo test -p daemon --lib --locked h308_ -- --test-threads 30
+EIDNARA_H308_MARK=1 H308_OUT=<dir> H308_N=60 H308_ONE_STORE=1 cargo test -p daemon --lib --locked h308_ -- --test-threads 30
 for r in <dir>/r*.json; do jq -r --arg m "her marker" --arg who ben --arg word qavo -f outside-h308/row.jq $r; done
+for r in <dir>/one-store-*.json; do jq -r -f outside-h308/one.jq $r; done
+bun outside-h308/shares.ts
 
 cargo build -p daemon --bin eidnara-host --locked
 cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked

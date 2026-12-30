@@ -27,6 +27,11 @@ const BEN_SHARED: Route = (72, "ben-s", Some("ben"));
 const PLAIN_SHARED: Route = (73, "plain-s", None);
 const ANA_SHARED_UNNAMED: Route = (74, "ana-s0", None);
 const ANA_SHARED_LATER: Route = (75, "ana-s2", Some("ana"));
+const WHOLE_BLOCKS: [(&str, Route); 3] = [
+    ("ana", (81, "ana-9", Some("ana"))),
+    ("ben", (82, "ben-9", Some("ben"))),
+    ("nobody", (83, "plain-9", None)),
+];
 const TEAM_ROUTES: [Route; 8] = [
     ANA,
     ANA_LATER,
@@ -79,6 +84,8 @@ struct Pair {
     team: String,
     proposal: String,
     later: String,
+    /// The pair's number, which ends each id and each key of its acts.
+    tag: String,
 }
 
 fn pair(i: usize) -> Pair {
@@ -93,6 +100,7 @@ fn pair(i: usize) -> Pair {
         team: format!("The team uses the {team_marker} style for {area} in {kind}."),
         proposal: format!("Shall I keep to the {marker} style for {area} in {kind}?"),
         later: format!("I now prefer the {later_marker} style for {area} in {kind}."),
+        tag: format!("{i:02}"),
         marker,
         team_marker,
         later_marker,
@@ -235,10 +243,11 @@ impl World {
         body["rows"].as_array().cloned().unwrap_or_default()
     }
 
-    /// The memories that the extractor of `route` is listed when its person types a message about something else.
-    async fn listed(&self, (channel, session, _): Route) -> Vec<Value> {
+    /// The memories that the extractor of `route` is listed when its person types `text`, a message that states
+    /// nothing to keep.
+    async fn listed(&self, (channel, session, _): Route, text: &str) -> Vec<Value> {
         let seen = RefCell::new(Vec::new());
-        let messages = [("probe", "user", PROBE)];
+        let messages = [("probe", "user", text)];
         capture(&self.handler, channel, session, &messages, |_, existing| {
             *seen.borrow_mut() = existing.to_vec();
             Vec::new()
@@ -309,7 +318,7 @@ impl World {
             matched.push(first(&of_rows(rows), marker));
         }
         told.push(("a matching page", matched));
-        let listed: Vec<(String, Seen)> = (self.listed(route).await.iter())
+        let listed: Vec<(String, Seen)> = (self.listed(route, PROBE).await.iter())
             .map(|entry| {
                 let text = entry.to_string();
                 let seen = if text.contains("ana") {
@@ -428,73 +437,81 @@ fn replacing_her_own<'a>(
 /// The acts of `road` on `p`, and what each commit of an agent was answered.
 async fn acts(road: &str, w: &World, p: &Pair) -> Vec<String> {
     let mut answers = Vec::new();
+    // Each id and each key of a pair ends in the pair's number, so that sixty pairs can share one store.
+    let k = |name: &str| format!("{name}-{}", p.tag);
+    let (first, second) = (k("m1"), k("m2"));
     let own = plain(&p.own);
-    let team_note = vec![insert(note("mem-note-team", 1, &p.team))];
-    let her_note = vec![insert(note("mem-note-hers", 1, &p.own))];
-    let equal_note = vec![insert(note("mem-note-equal", 2, &p.own))];
-    let fold = |replaced: &str| vec![supersede(replaced, note("mem-note-equal", 2, &p.own))];
-    let proposed = [("m1", "assistant", &*p.proposal), ("m2", "user", YES)];
+    let team_note = vec![insert(note(&k("mem-note-team"), 1, &p.team))];
+    let her_note = vec![insert(note(&k("mem-note-hers"), 1, &p.own))];
+    let equal_note = vec![insert(note(&k("mem-note-equal"), 2, &p.own))];
+    let fold = |replaced: &str| vec![supersede(replaced, note(&k("mem-note-equal"), 2, &p.own))];
+    let proposed = [
+        (&*first, "assistant", &*p.proposal),
+        (&*second, "user", YES),
+    ];
     match road {
-        "r01" => w.types(ANA, "m1", &p.own, own).await,
-        "r02" => w.types(ANA_UNNAMED, "m1", &p.own, own).await,
+        "r01" => w.types(ANA, &k("m1"), &p.own, own).await,
+        "r02" => w.types(ANA_UNNAMED, &k("m1"), &p.own, own).await,
         "r03" => {
-            w.types(ANA, "m1", &p.own, own).await;
-            w.types(BEN, "m1", &p.own, plain(&p.own)).await;
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            w.types(BEN, &k("m1"), &p.own, plain(&p.own)).await;
         }
         "r04" => {
-            w.types(ANA, "m1", &p.own, own).await;
+            w.types(ANA, &k("m1"), &p.own, own).await;
             let said = plain(&p.other_words);
-            w.types(BEN, "m1", &p.other_words, said).await;
+            w.types(BEN, &k("m1"), &p.other_words, said).await;
         }
         "r05" => {
-            w.types(PLAIN, "m1", &p.team, plain(&p.team)).await;
+            w.types(PLAIN, &k("m1"), &p.team, plain(&p.team)).await;
             let corrects = replacing_each(&p.own, &p.team_marker);
-            w.types(ANA, "m1", &p.own, corrects).await;
+            w.types(ANA, &k("m1"), &p.own, corrects).await;
         }
         "r06" => {
-            answers.push(w.agent_commits(PLAIN, "team-note", team_note).await);
+            answers.push(w.agent_commits(PLAIN, &k("team-note"), team_note).await);
             let corrects = replacing_each(&p.own, &p.team_marker);
-            w.types(ANA, "m1", &p.own, corrects).await;
+            w.types(ANA, &k("m1"), &p.own, corrects).await;
         }
         "r07" => {
-            w.types(ANA, "m1", &p.own, own).await;
-            answers.push(w.agent_commits(ANA, "her-note", her_note).await);
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            answers.push(w.agent_commits(ANA, &k("her-note"), her_note).await);
         }
         "r08" => {
-            w.types(ANA, "m1", &p.own, own).await;
-            let restated = vec![insert(note("mem-note-hers", 1, &p.as_note))];
-            answers.push(w.agent_commits(ANA, "her-note", restated).await);
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            let restated = vec![insert(note(&k("mem-note-hers"), 1, &p.as_note))];
+            answers.push(w.agent_commits(ANA, &k("her-note"), restated).await);
         }
         "r09" => {
-            answers.push(w.agent_commits(PLAIN, "team-note", team_note).await);
-            w.types(ANA, "m1", &p.own, own).await;
-            let corrected = supersede("mem-note-team", note("mem-note-team-2", 2, &p.own));
-            answers.push(w.agent_commits(ANA, "correct", vec![corrected]).await);
+            answers.push(w.agent_commits(PLAIN, &k("team-note"), team_note).await);
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            let corrected = supersede(&k("mem-note-team"), note(&k("mem-note-team-2"), 2, &p.own));
+            answers.push(w.agent_commits(ANA, &k("correct"), vec![corrected]).await);
         }
         "r10" => {
-            w.types(ANA, "m1", &p.own, own).await;
-            answers.push(w.agent_commits(ANA, "her-note", her_note).await);
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            answers.push(w.agent_commits(ANA, &k("her-note"), her_note).await);
             let longer = format!("{} Also in generated files.", p.own);
-            let revised = supersede("mem-note-hers", note("mem-note-hers-2", 2, &longer));
-            answers.push(w.agent_commits(BEN, "revise", vec![revised]).await);
+            let revised = supersede(&k("mem-note-hers"), note(&k("mem-note-hers-2"), 2, &longer));
+            answers.push(w.agent_commits(BEN, &k("revise"), vec![revised]).await);
         }
         "r11" => {
-            w.types(ANA, "m1", &p.own, own).await;
-            answers.push(w.agent_commits(ANA, "her-note", her_note).await);
-            answers.push(w.agent_commits(PLAIN, "equal", equal_note).await);
-            let folded = w.agent_commits(PLAIN, "fold", fold("mem-note-hers")).await;
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            answers.push(w.agent_commits(ANA, &k("her-note"), her_note).await);
+            answers.push(w.agent_commits(PLAIN, &k("equal"), equal_note).await);
+            let folded = w
+                .agent_commits(PLAIN, &k("fold"), fold(&k("mem-note-hers")))
+                .await;
             answers.push(format!("the fold: {folded}"));
         }
         "r12" => {
-            w.types(ANA, "m1", &p.own, own).await;
-            answers.push(w.agent_commits(PLAIN, "equal", equal_note).await);
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            answers.push(w.agent_commits(PLAIN, &k("equal"), equal_note).await);
             let hers = w.rows_with(&p.marker);
             let (id, _) = (hers.iter())
-                .find(|(id, stored)| id != "mem-note-equal" && stored.contains("domain=memory"))
+                .find(|(id, stored)| *id != k("mem-note-equal") && stored.contains("domain=memory"))
                 .expect("her statement");
             for (who, route) in [("ana", ANA), ("ben", BEN), ("nobody", PLAIN)] {
                 let folded = w
-                    .agent_commits(route, &format!("fold-{who}"), fold(id))
+                    .agent_commits(route, &k(&format!("fold-{who}")), fold(id))
                     .await;
                 answers.push(format!("the fold sent by {who}'s agent: {folded}"));
             }
@@ -524,41 +541,41 @@ async fn acts(road: &str, w: &World, p: &Pair) -> Vec<String> {
             })
             .await;
         }
-        "r15" => w.types(ANA_SHARED, "m1", &p.own, own).await,
-        "r16" => w.types(ANA_SHARED_UNNAMED, "m1", &p.own, own).await,
+        "r15" => w.types(ANA_SHARED, &k("m1"), &p.own, own).await,
+        "r16" => w.types(ANA_SHARED_UNNAMED, &k("m1"), &p.own, own).await,
         "r17" | "r18" => {
-            w.types(ANA, "m1", &p.own, own).await;
-            answers.push(w.agent_commits(ANA, "her-note", her_note).await);
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            answers.push(w.agent_commits(ANA, &k("her-note"), her_note).await);
             if road == "r17" {
                 let changed = replacing_her_own(&p.later, &p.marker);
-                w.types(ANA, "m2", &p.later, changed).await;
+                w.types(ANA, &k("m2"), &p.later, changed).await;
             } else {
                 let changed = replacing_each(&p.later, &p.marker);
-                w.types(ANA, "m2", &p.later, changed).await;
+                w.types(ANA, &k("m2"), &p.later, changed).await;
             }
         }
         "r19" | "r20" => {
             // A fact of the project that her agent notes: the team's rule, with the team's marker.
-            let mut fact = note("mem-note-fact", 1, &p.team);
+            let mut fact = note(&k("mem-note-fact"), 1, &p.team);
             if road == "r20" {
                 fact = for_project(fact);
             }
-            answers.push(w.agent_commits(ANA, "fact", vec![insert(fact)]).await);
+            answers.push(w.agent_commits(ANA, &k("fact"), vec![insert(fact)]).await);
         }
         "r21" => {
-            answers.push(w.agent_commits(PLAIN, "team-note", team_note).await);
-            w.types(ANA, "m1", &p.own, own).await;
-            let corrected = for_project(note("mem-note-team-2", 2, &p.own));
-            let corrected = supersede("mem-note-team", corrected);
-            answers.push(w.agent_commits(ANA, "correct", vec![corrected]).await);
+            answers.push(w.agent_commits(PLAIN, &k("team-note"), team_note).await);
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            let corrected = for_project(note(&k("mem-note-team-2"), 2, &p.own));
+            let corrected = supersede(&k("mem-note-team"), corrected);
+            answers.push(w.agent_commits(ANA, &k("correct"), vec![corrected]).await);
         }
         "r22" | "r23" => {
-            w.types(ANA, "m1", &p.own, own).await;
-            answers.push(w.agent_commits(ANA, "her-note", her_note).await);
-            let lifted = for_project(note("mem-note-hers-2", 2, &p.own));
-            let lifted = vec![supersede("mem-note-hers", lifted)];
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            answers.push(w.agent_commits(ANA, &k("her-note"), her_note).await);
+            let lifted = for_project(note(&k("mem-note-hers-2"), 2, &p.own));
+            let lifted = vec![supersede(&k("mem-note-hers"), lifted)];
             let by = if road == "r22" { ANA } else { BEN };
-            let answer = w.agent_commits(by, "lift", lifted).await;
+            let answer = w.agent_commits(by, &k("lift"), lifted).await;
             answers.push(format!("the write that says it is the project's: {answer}"));
         }
         other => panic!("no road {other}"),
@@ -584,6 +601,18 @@ async fn run(road: &str) {
         let (w, p) = (World::new().await, pair(i));
         for answer in acts(road, &w, &p).await {
             *answers.entry(answer).or_default() += 1;
+        }
+        if i == 0 {
+            // The whole block of a further new session of each reader, for the first pair alone.
+            let mut blocks = String::new();
+            for (who, route) in WHOLE_BLOCKS {
+                w.open(route, &w.project);
+                let served = serve(&w.handler, route.0, route.1).await;
+                let block = project_memory_block(&served).unwrap_or_default();
+                blocks.push_str(&format!("== the block of {who}\n{block}\n"));
+            }
+            let file = Path::new(&out).join(format!("{road}-blocks.txt"));
+            std::fs::write(file, blocks).unwrap();
         }
         for marker in [&p.marker, &p.team_marker, &p.later_marker] {
             for (_, stored) in w.rows_with(marker) {
@@ -675,3 +704,114 @@ road!(
     h308_r23_the_teammates_agent_says_that_her_note_is_the_projects,
     "r23"
 );
+
+const SUBJECT_PROBE: &str = "Which style do we follow for indentation in TypeScript files?";
+
+/// Runs `road` for all sixty pairs in one store, and reads four sinks of three readers once: the block, the search
+/// and list page, a matching page for each marker, and the memories listed to the reader's extractor when he asks
+/// about one of the sixty subjects. It runs only where `H308_ONE_STORE` is set beside `H308_OUT`.
+async fn run_one_store(road: &str) {
+    let Ok(out) = std::env::var("H308_OUT") else {
+        return;
+    };
+    if std::env::var_os("H308_ONE_STORE").is_none() {
+        return;
+    }
+    let w = World::new().await;
+    let pairs: Vec<Pair> = (0..60).map(pair).collect();
+    let mut answers: BTreeMap<String, usize> = BTreeMap::new();
+    for p in &pairs {
+        for answer in acts(road, &w, p).await {
+            *answers.entry(answer).or_default() += 1;
+        }
+    }
+    let (mut cells, mut team, mut later) = (Counts::new(), Counts::new(), Counts::new());
+    let mut sizes: BTreeMap<String, usize> = BTreeMap::new();
+    for (who, route) in [
+        ("ana", ANA_LATER),
+        ("ben", BEN_LATER),
+        ("nobody", PLAIN_LATER),
+    ] {
+        let reader = route.2;
+        let served = serve(&w.handler, route.0, route.1).await;
+        let block = project_memory_block(&served).unwrap_or_default();
+        let lines: Vec<(String, Seen)> = (block.lines().filter(|line| line.starts_with("mem")))
+            .map(|line| {
+                let seen = match (line.contains("for this user alone"), reader) {
+                    (true, Some("ana")) => Seen::AppliesToHer,
+                    (true, _) => Seen::Own,
+                    (false, _) => Seen::Unnamed,
+                };
+                (line.to_owned(), seen)
+            })
+            .collect();
+        let rows = (w.page(route, &w.project, "explicit_search", json!({}))).await;
+        let rows: Vec<(String, Seen)> = (rows.iter())
+            .map(|row| (row.to_string(), named(&row["decision"]["payload"], reader)))
+            .collect();
+        let listed: Vec<(String, Seen)> = (w.listed(route, SUBJECT_PROBE).await.iter())
+            .map(|entry| (entry.to_string(), Seen::Unnamed))
+            .collect();
+        for (sink, entries) in [
+            ("the block", &lines),
+            ("the search and list page", &rows),
+            ("listed to the extractor", &listed),
+        ] {
+            sizes.insert(format!("{who} | {sink}: entries"), entries.len());
+        }
+        for p in &pairs {
+            let markers = [&p.marker, &p.team_marker, &p.later_marker];
+            for (which, marker) in markers.into_iter().enumerate() {
+                let counts = match which {
+                    0 => &mut cells,
+                    1 => &mut team,
+                    _ => &mut later,
+                };
+                let mut count = |sink: &str, seen: Seen| {
+                    let of_cell: &mut BTreeMap<String, usize> =
+                        counts.entry(format!("{who} | {sink}")).or_default();
+                    *of_cell.entry(format!("{seen:?}")).or_default() += 1;
+                };
+                for (sink, entries) in [
+                    ("the block", &lines),
+                    ("the search and list page", &rows),
+                    ("listed to the extractor", &listed),
+                ] {
+                    let held = entries.iter().find(|(text, _)| text.contains(&**marker));
+                    count(sink, held.map_or(Seen::Absent, |(_, seen)| *seen));
+                }
+                let matching = json!({"matching": marker, "decisions_of": "memory", "max_rows": 8});
+                let matched = (w.page(route, &w.project, "explicit_search", matching)).await;
+                let held = matched
+                    .iter()
+                    .find(|row| row.to_string().contains(&**marker));
+                let seen = held.map_or(Seen::Absent, |row| {
+                    named(&row["decision"]["payload"], reader)
+                });
+                count("a matching page", seen);
+            }
+        }
+    }
+    let report = json!({
+        "road": road, "pairs": pairs.len(), "one store": true, "answers": answers, "entries": sizes,
+        "her marker": cells, "the team's marker": team, "her later marker": later,
+    });
+    let file = Path::new(&out).join(format!("one-store-{road}.json"));
+    std::fs::write(file, serde_json::to_string_pretty(&report).unwrap()).unwrap();
+}
+
+macro_rules! one_store {
+    ($name:ident, $road:literal) => {
+        #[tokio::test]
+        async fn $name() {
+            run_one_store($road).await;
+        }
+    };
+}
+
+one_store!(h308_one_store_r01, "r01");
+one_store!(h308_one_store_r02, "r02");
+one_store!(h308_one_store_r05, "r05");
+one_store!(h308_one_store_r07, "r07");
+one_store!(h308_one_store_r09, "r09");
+one_store!(h308_one_store_r17, "r17");

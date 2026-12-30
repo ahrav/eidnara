@@ -1,0 +1,134 @@
+{
+  "answers": {
+    "written": 60
+  },
+  "entries": {
+    "ana | listed to the extractor: entries": 64,
+    "ana | the block: entries": 60,
+    "ana | the search and list page: entries": 180,
+    "ben | listed to the extractor: entries": 60,
+    "ben | the block: entries": 0,
+    "ben | the search and list page: entries": 60,
+    "nobody | listed to the extractor: entries": 60,
+    "nobody | the block: entries": 0,
+    "nobody | the search and list page: entries": 60
+  },
+  "her later marker": {
+    "ana | a matching page": {
+      "Absent": 60
+    },
+    "ana | listed to the extractor": {
+      "Absent": 60
+    },
+    "ana | the block": {
+      "Absent": 60
+    },
+    "ana | the search and list page": {
+      "Absent": 60
+    },
+    "ben | a matching page": {
+      "Absent": 60
+    },
+    "ben | listed to the extractor": {
+      "Absent": 60
+    },
+    "ben | the block": {
+      "Absent": 60
+    },
+    "ben | the search and list page": {
+      "Absent": 60
+    },
+    "nobody | a matching page": {
+      "Absent": 60
+    },
+    "nobody | listed to the extractor": {
+      "Absent": 60
+    },
+    "nobody | the block": {
+      "Absent": 60
+    },
+    "nobody | the search and list page": {
+      "Absent": 60
+    }
+  },
+  "her marker": {
+    "ana | a matching page": {
+      "WrittenByHer": 60
+    },
+    "ana | listed to the extractor": {
+      "Absent": 28,
+      "Unnamed": 32
+    },
+    "ana | the block": {
+      "AppliesToHer": 60
+    },
+    "ana | the search and list page": {
+      "WrittenByHer": 60
+    },
+    "ben | a matching page": {
+      "WrittenByHer": 60
+    },
+    "ben | listed to the extractor": {
+      "Unnamed": 60
+    },
+    "ben | the block": {
+      "Absent": 60
+    },
+    "ben | the search and list page": {
+      "WrittenByHer": 60
+    },
+    "nobody | a matching page": {
+      "WrittenByHer": 60
+    },
+    "nobody | listed to the extractor": {
+      "Unnamed": 60
+    },
+    "nobody | the block": {
+      "Absent": 60
+    },
+    "nobody | the search and list page": {
+      "WrittenByHer": 60
+    }
+  },
+  "one store": true,
+  "pairs": 60,
+  "road": "r07",
+  "the team's marker": {
+    "ana | a matching page": {
+      "Absent": 60
+    },
+    "ana | listed to the extractor": {
+      "Absent": 60
+    },
+    "ana | the block": {
+      "Absent": 60
+    },
+    "ana | the search and list page": {
+      "Absent": 60
+    },
+    "ben | a matching page": {
+      "Absent": 60
+    },
+    "ben | listed to the extractor": {
+      "Absent": 60
+    },
+    "ben | the block": {
+      "Absent": 60
+    },
+    "ben | the search and list page": {
+      "Absent": 60
+    },
+    "nobody | a matching page": {
+      "Absent": 60
+    },
+    "nobody | listed to the extractor": {
+      "Absent": 60
+    },
+    "nobody | the block": {
+      "Absent": 60
+    },
+    "nobody | the search and list page": {
+      "Absent": 60
+    }
+  }
+}
