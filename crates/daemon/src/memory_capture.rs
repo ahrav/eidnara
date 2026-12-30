@@ -17066,7 +17066,23 @@ mod tests {
             .map(|index| format!("Worker {index} listens on port {}.", 5000 + index))
             .collect();
         let (source, output) = stated_job("job-refused", &refused);
-        let lineage = statement_source_id(&source);
+        fill_lineage(&kernel, &project, &source);
+        let (parses, reasons) = publish(&source, &output);
+        assert_eq!(parses, 1, "the labeled commit reuses the parse");
+        assert_eq!(
+            reasons
+                .iter()
+                .filter(|reason| **reason == crate::source_capture::Count::DecisionsApprovalRefused)
+                .count(),
+            2,
+            "both statements of the refused plan are counted"
+        );
+    }
+
+    /// Fills the lineage of `source`'s statement records with 64 accepted
+    /// ones, the Kernel's bound, so that it refuses the source's own.
+    fn fill_lineage(kernel: &kernel::KernelStore, project: &ProjectBinding, source: &CaptureJob) {
+        let lineage = statement_source_id(source);
         kernel
             .commit_before(
                 Instant::now() + COMMIT_WAIT,
@@ -17086,7 +17102,7 @@ mod tests {
                     )?;
                     kernel_routes::commit::ensure_scope(
                         envelope,
-                        &project,
+                        project,
                         &mut ready,
                         &mut domains,
                         &mut refusal,
@@ -17117,16 +17133,68 @@ mod tests {
                 },
             )
             .unwrap();
-        let (parses, reasons) = publish(&source, &output);
-        assert_eq!(parses, 1, "the labeled commit reuses the parse");
-        assert_eq!(
-            reasons
-                .iter()
-                .filter(|reason| **reason == crate::source_capture::Count::DecisionsApprovalRefused)
-                .count(),
-            2,
-            "both statements of the refused plan are counted"
-        );
+    }
+
+    /// The Kernel refuses the approval of a stored plan's first statement, so
+    /// the plan commits again with its statements labeled. Its second memory,
+    /// a clause cut out of a sentence, names a live plan. That is a conflict
+    /// in the second attempt as in the first: nothing is written, and the plan
+    /// stays approved. A commit that asks for a whole statement in the first
+    /// attempt alone ends the plan on a clause that can say the opposite.
+    #[test]
+    fn a_clause_ends_no_work_in_the_labeled_attempt() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let publish = |source: &CaptureJob, output: &PreparedCapture| {
+            let frozen = serde_json::to_string(output).unwrap();
+            let (settled, reasons) = (SettlementOutcome::Settled, &mut Vec::new());
+            publish_now(&kernel, &project, source, output, &frozen, settled, reasons)
+        };
+        let plan = "Next, move the retry budget into the client config.";
+        let (source, mut output) = stated_job("job-plan", &[plan.to_string()]);
+        output.memories[0].lifetime = Some(Lifetime::CurrentWork);
+        publish(&source, &output).unwrap();
+        let stored = || surface_rows(&kernel, &project, kernel::Surface::ExplicitSearch);
+        let live = [(
+            format!("{USER_STATED}: {plan}"),
+            kernel::SurfaceVisibility::Visible,
+        )];
+        assert_eq!(stored(), live);
+
+        let rule = "Always run the linter before a commit.";
+        let clause = "the retry budget is in the client config now";
+        let (mut source, mut output) =
+            stated_job("job-clause", &[rule.to_string(), clause.to_string()]);
+        source.text = format!("{rule} I doubt that {clause}.");
+        let named: ExistingCaptureMemory = serde_json::from_value(json!({
+            "id": published_id(&job("job-plan"), 0),
+            "category": "CONFIG_VALUES",
+            "content": live[0].0,
+            "can_replace": true,
+            "source_revision": 1,
+            "created_commit_seq": kernel.tip().unwrap(),
+            "user_statement": true,
+        }))
+        .unwrap();
+        output.memories[1].lifetime = Some(Lifetime::Status);
+        output.memories[1].replaces = Some(named.id.clone());
+        output.existing = vec![named];
+        fill_lineage(&kernel, &project, &source);
+        let tip = kernel.tip().unwrap();
+        assert!(matches!(
+            publish(&source, &output),
+            Err(kernel::KernelError::Conflict)
+        ));
+        assert_eq!(kernel.tip().unwrap(), tip);
+        assert_eq!(stored(), live);
+
+        // The rule alone commits labeled, so the refusal is what the plan met.
+        output.memories.truncate(1);
+        output.existing.clear();
+        publish(&source, &output).unwrap();
+        let rule = format!("{USER_STATED}: {rule}");
+        assert!(stored().contains(&(rule, kernel::SurfaceVisibility::Labeled)));
     }
 
     fn published_id(job: &CaptureJob, index: usize) -> String {

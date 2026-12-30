@@ -8137,6 +8137,62 @@ async fn a_newer_plan_retires_a_live_plan_beside_a_report_it_replaces() {
     );
 }
 
+/// The agent wrote notes of two plans before the user stated them, and each
+/// plan was recorded beside its note. A newer plan replaces both plans, and
+/// the notes leave with them, as a rule's note leaves with a corrected rule.
+/// A commit that forgets the note of a replaced plan leaves its value on
+/// explicit search.
+#[tokio::test]
+async fn a_newer_plan_retires_the_notes_of_the_plans_it_replaces() {
+    let newer = "Put the retry budget in the server config instead.";
+    let notes = [
+        (
+            "mem-first",
+            RETRY_PLAN,
+            "Next step: move the retry budget into the client config.",
+        ),
+        (
+            "mem-second",
+            IMPORTER_PLAN,
+            "Then the retry budget moves into the client config for the importer.",
+        ),
+    ];
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    write_agent_notes(
+        &handler,
+        &project,
+        notes.map(|(id, _, summary)| (id, summary)),
+    )
+    .await;
+    for (_, plan, note) in notes {
+        let messages = [(plan, "user", plan)];
+        capture(&handler, FIRST, "s1", &messages, |_, existing| {
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[note]).pop(),
+                ..classed(plan, "current_work")
+            }]
+        })
+        .await;
+    }
+    let rows = memory_rows(&handler, &project);
+    for (id, plan, _) in notes {
+        let row = rows.iter().find(|row| row.1 == stated(plan)).unwrap();
+        assert_eq!(row.3["restates"], id, "{plan}");
+    }
+    let messages = [("m3", "user", newer)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[&stated(RETRY_PLAN), &stated(IMPORTER_PLAN)]),
+            ..classed(newer, "current_work")
+        }]
+    })
+    .await;
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(newer), "visible".to_string())]
+    );
+}
+
 /// A completion remark the extractor files under another category than
 /// the plan's replaces nothing, as any replacement of another category. It
 /// contests the plan, so the plan stays in the section with the remark

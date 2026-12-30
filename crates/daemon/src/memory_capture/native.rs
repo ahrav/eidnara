@@ -1166,7 +1166,7 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// and otherwise as [`super::statement_text`] compares a repeat, without its closing
 /// marks. The statement is served as
 /// approved, is not contested, and is one that the route's capture may change; work in progress counts where the message
-/// holds its words alone. The memory
+/// holds its words alone, and the memory takes its class, for a commit that finds the plan approved no more. The memory
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
 /// writes no fact for it while the statement is served as approved, judges whether the message states the words and
 /// whether the repeat is recorded as the statement's newest, and meets a conflict where a commit of the pass moved the
@@ -1197,6 +1197,7 @@ fn held_repeats(
             quote: quote.to_owned(),
             duplicate_of: Some(row.id.clone()),
             speaker: Some(super::Speaker::User),
+            lifetime: row.current_work.then_some(Lifetime::CurrentWork),
             ..CapturedMemory::default()
         })
     };

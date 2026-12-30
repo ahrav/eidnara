@@ -2814,7 +2814,8 @@ fn a_copy_of_the_plan(offered: &Value) -> Value {
 
 /// The user states a plan, another plan of the same work in the other harness, where it waits, and the first plan again.
 /// The repeat writes no second row, and the plan's record names it, whether its answer names the plan as its copy or
-/// holds no memory. The plan that waited is read last and names the first under `replaces`. The user's last word is the
+/// holds no memory, where the user left out the closing mark too. The plan that waited is read last and names the first
+/// under `replaces`. The user's last word is the
 /// first plan, so it stays, and the other is kept for search as typed before it. A daemon that records a repeat of a
 /// lasting rule alone reads the waiting plan as the newer one: it is delivered, and the first plan is on no surface.
 #[tokio::test]
@@ -2823,7 +2824,11 @@ async fn a_plan_stated_again_outlives_the_late_extraction_of_another_plan() {
         return;
     }
     for in_pi in [true, false] {
-        for repeat in [&a_copy_of_the_plan as Answer<'_>, &none] {
+        for (repeat, typed) in [
+            (&a_copy_of_the_plan as Answer<'_>, PLAN),
+            (&none, PLAN),
+            (&none, PLAN.trim_end_matches('.')),
+        ] {
             let daemon = start().await;
             let opencode = (bind_opencode(&daemon).await, SECOND);
             let (first, other) = if in_pi {
@@ -2834,11 +2839,15 @@ async fn a_plan_stated_again_outlives_the_late_extraction_of_another_plan() {
             offer_on(&daemon, first, ("typed-1", "user", PLAN)).await;
             extract_on(&daemon, first, a_plan).await;
             offer_on(&daemon, other, ("typed-2", "user", OTHER_PLAN)).await;
-            offer_on(&daemon, first, ("typed-3", "user", PLAN)).await;
+            offer_on(&daemon, first, ("typed-3", "user", typed)).await;
             extract_on(&daemon, first, repeat).await;
             let kept = record_of(&daemon, PLAN).await;
             let again = json!({"session": first.1, "message": "typed-3"});
-            assert_eq!(kept.1["stated_again"], again, "{kept:?}");
+            assert_eq!(
+                (&kept.1["stated_again"], &kept.1["lifetime"]),
+                (&again, &json!("current_work")),
+                "{kept:?}"
+            );
 
             let prompt = extract_on(
                 &daemon,
@@ -2987,6 +2996,87 @@ async fn a_plan_stated_again_behind_its_end_is_a_plan_of_its_own() {
         (&json!("typed-3"), None)
     );
     assert_eq!(delivered_of(&daemon, PLAN).await, 1);
+    daemon.shutdown().await;
+}
+
+/// A message waits, and the answer for the one behind it classes its statement as work in progress and names a stored
+/// statement as its copy. It is no repeat of that statement in two cases, and the row stays as it is: a rule in the same
+/// words, which is no plan, and a plan in other words. A daemon that records each such copy names on the row a message
+/// that did not state it.
+#[tokio::test]
+async fn a_plan_is_recorded_on_no_rule_and_on_no_plan_of_other_words() {
+    if ran_in_a_child("a_plan_is_recorded_on_no_rule_and_on_no_plan_of_other_words") {
+        return;
+    }
+    for (stored, class, typed) in [
+        (RULE, json!({}), RULE),
+        (PLAN, json!({"lifetime": "current_work"}), OTHER_PLAN),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", stored)).await;
+        extract_on(&daemon, PI_SESSION, |_| class.clone()).await;
+        let (id, _) = record_of(&daemon, stored).await;
+        let row = || async {
+            let rows = memories_of(&daemon, "auto_inject", stored).await;
+            let row = rows.iter().find(|row| row["object"]["object_id"] == id);
+            row.map(|row| ["object", "decision"].map(|part| row[part].clone()))
+        };
+        let before = row().await;
+        assert!(before.is_some(), "{stored} is delivered");
+        offer_on(&daemon, opencode, ("waits", "user", OTHER)).await;
+        offer_on(&daemon, PI_SESSION, ("typed-2", "user", typed)).await;
+        extract_on(
+            &daemon,
+            PI_SESSION,
+            |offered| json!({"lifetime": "current_work", "duplicate_of": offered_id(offered, stored)}),
+        )
+        .await;
+        assert_eq!(row().await, before, "{typed}");
+        daemon.shutdown().await;
+    }
+}
+
+/// The user marks a plan stale while the model answers for a message that states it again, and the answer holds no
+/// memory. The Kernel then serves no approved plan of these words, so the commit writes the repeat as a statement of its
+/// own. It is work in progress, as the plan was. A daemon whose repeat names no class writes a lasting rule, which the
+/// next session is given among the project's rules.
+#[tokio::test]
+async fn a_repeat_of_a_plan_marked_stale_meanwhile_is_no_rule() {
+    if ran_in_a_child("a_repeat_of_a_plan_marked_stale_meanwhile_is_no_rule") {
+        return;
+    }
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", PLAN)).await;
+    extract_on(&daemon, PI_SESSION, a_plan).await;
+    let (plan, _) = record_of(&daemon, PLAN).await;
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", PLAN)).await;
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    mark(&daemon, "mark_stale", &plan).await;
+    assert_eq!(delivered_of(&daemon, PLAN).await, 0);
+    let mut answer: Value = serde_json::from_str(&whole_answer(&work)).unwrap();
+    answer["decisions"][0]["memories"] = json!([]);
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "model": work["model"], "output": answer.to_string()}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    let rows = memories_of(&daemon, "auto_inject", PLAN).await;
+    let [row] = rows.as_slice() else {
+        panic!("the repeat is a statement of its own: {rows:?}");
+    };
+    let record = row["decision"]["payload"]["rationale"].as_str().unwrap();
+    let record: Value = serde_json::from_str(record).unwrap();
+    assert_eq!(
+        (&record["message"], &record["lifetime"]),
+        (&json!("typed-2"), &json!("current_work")),
+        "{record}"
+    );
+    let block = next_block(&daemon).await;
+    assert!(!block.contains("<PROJECT_RULES"), "{block}");
     daemon.shutdown().await;
 }
 

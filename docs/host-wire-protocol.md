@@ -2228,7 +2228,7 @@ retry delay doubles with the dispatch count, and the refusal that brings the pla
 nine or more abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. Where the Kernel holds a receipt for the source under another plan, as behind a Memory Store
 that was begun anew, no plan of the source can commit: the source is completed and what the first plan wrote stays. Any
-other Kernel conflict, which means a target moved under the plan or a successor id the
+other Kernel conflict, for example where a target moved under the plan or a successor id the
 commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
 the delay of its dispatch count, and a conflict met at a plan count of nine or more abandons
@@ -2739,9 +2739,9 @@ adds no fact of its own in either attempt and stays uncounted, unless its route 
 under the project alone. A labeled correction replaces no approved fact that outlives its task: each such fact the
 frozen plan names as a replacement stays live and served on `auto_inject` beside the labeled correction, contested by
 it (below), and as a replacement the labeled commit supersedes or retires only a named fact that is itself labeled.
-Live work in progress that the frozen plan names as a replacement is ended in either attempt, since ending it needs no
-approval, except that a newer plan classed `current_work` whose approval the Kernel accepts supersedes or retires it
-(below). Every other captured fact remains labeled model inference for explicit search, not human approval
+In either attempt, a whole statement of the user ends the live work in progress it names as a replacement in the frozen
+plan, since ending it needs no approval, except that a newer plan classed `current_work` whose approval the Kernel
+accepts supersedes or retires it (below). Every other captured fact remains labeled model inference for explicit search, not human approval
 or automatic-context eligibility; the one text of such a fact that reaches automatic context is the bounded, quoted
 excerpt on a contested statement's line (below). Each reference memory offered to the extractor carries
 `user_statement`, true when the Kernel serves it on automatic surfaces, which a user's recorded statement is, and
