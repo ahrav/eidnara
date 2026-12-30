@@ -1,7 +1,8 @@
 //! The conformance suite on a real build: the conformance crate's build provider starts this crate's own
 //! `eidnara-host`, with a development payload, as child processes under a data root of the test's own, and runs
-//! every case file of the release; and the reference client, an example program of the conformance crate, completes
-//! Bind, Find and Read against the started build. The release set runs a second time through the contract crate's
+//! every case file of the release; the reference client, an example program of the conformance crate, completes
+//! Bind, Find and Read against the started build; and the second one, `reference_writer`, writes, corrects and retires
+//! there. The release set runs a second time through the contract crate's
 //! client in front of the build provider, and through that client with each of the planted faults of
 //! `portable-conformance/tests/faulty`. Like the lifecycle tests that start the binary, this file compiles
 //! for Linux on x86-64 with glibc alone, where the development payload's self-exec gate is read. It also runs the lane
@@ -725,6 +726,283 @@ fn the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input() {
     recorded.exited();
     let late = recorded.scratch.path().join("data/pid.late");
     assert!(!late.exists(), "the gateway stayed 4 s");
+}
+
+/// Runs the second reference example in `workspace` with `task`, against the gateway of `eidnara-host` under `data_root`,
+/// and returns its exit code, Bind's answer and the answers behind it. Neither output holds a handle, and standard error,
+/// with the gateway's log in it, holds nothing of the task's own arguments (I3).
+fn run_writer(
+    writer: &Path,
+    data_root: &Path,
+    workspace: &[&str],
+    task: &[&str],
+) -> (i32, Value, Vec<Value>) {
+    let output = Command::new(writer)
+        .args([workspace, task, &["--", BIN, "gateway"]].concat())
+        .env_clear()
+        .env("XDG_DATA_HOME", data_root)
+        .output()
+        .expect("the reference writer runs");
+    let printed = String::from_utf8(output.stdout).expect("UTF-8 output");
+    let logged = String::from_utf8(output.stderr).expect("UTF-8 log");
+    let holds_a_handle = |text: &str| {
+        text.split(|letter: char| !letter.is_ascii_hexdigit())
+            .any(|run| run.len() == 64)
+    };
+    assert!(!holds_a_handle(&printed) && !holds_a_handle(&logged));
+    assert!(logged.contains(r#""event":"answered""#), "{logged}");
+    for own in task[1..].iter().filter(|own| own.len() > 1) {
+        assert!(!logged.contains(own), "standard error holds {own}");
+    }
+    let mut lines = (printed.lines())
+        .map(|line| serde_json::from_str::<Value>(line).expect("each line is JSON"));
+    let bound = lines.next().expect("Bind's answer");
+    (
+        output.status.code().expect("an exit"),
+        bound,
+        lines.collect(),
+    )
+}
+
+/// O5.5, R12: the second reference example, which stands where a host's task would, writes a statement on the real build,
+/// and the same task again answers the same pair (I4). A `correct` of it answers the next revision, a read of the first pair
+/// follows `changed` to the corrected text, a `correct` of the first pair answers `changed` and writes nothing, and behind a
+/// `retire` the read answers `missing`. With `--existing-project` it writes the project's memory, which a task without it
+/// does not read. Each task is a process of its own with a gateway of its own. An example that drops the pair, follows no
+/// `changed`, takes any answer for a success or binds no project fails.
+#[test]
+fn the_reference_writer_puts_corrects_reads_and_retires_on_a_real_build() {
+    let writer = example("reference_writer");
+    let build = Build::new();
+    let mut provider = build.provider();
+    provider.open(None).expect("the build starts");
+    let root = build.data_root();
+    let project = build.scratch.path().join("project");
+    std::fs::create_dir_all(project.join(".git")).expect("a project");
+    let project = project.to_str().expect("a UTF-8 path");
+    let run = |task: &[&str]| run_writer(&writer, &root, &["ws-writer"], task);
+    let answer = |outcome: &str, key: &Value, revision: u64| serde_json::json!({"outcome": outcome, "key": key, "revision": revision});
+    let less_ids = |answers: Vec<Value>| -> Vec<Value> {
+        let less_its_id = |mut answer: Value| {
+            let id = answer
+                .as_object_mut()
+                .and_then(|it| it.remove("request_id"));
+            assert!(id.is_some_and(|id| id.is_string()), "{answer}");
+            answer
+        };
+        answers.into_iter().map(less_its_id).collect()
+    };
+
+    let put = [
+        "put",
+        "a-lamp",
+        "FACT",
+        "the lantern rests under the stair",
+        "seen there",
+    ];
+    let (code, bound, answers) = run(&put);
+    assert_eq!(
+        (code, &bound["version"]),
+        (0, &serde_json::json!(2)),
+        "{bound}"
+    );
+    assert_eq!(bound["handle"], "", "{bound}");
+    let answers = less_ids(answers);
+    let key = answers[0]["key"].clone();
+    assert_eq!(answers, [answer("written", &key, 1)]);
+    let of = key.as_str().expect("a key");
+    let (code, _, again) = run(&put);
+    assert_eq!((code, less_ids(again)), (0, answers));
+    let content = |answer: &Value, [category, summary, rationale]: [&str; 3], revision: u64| {
+        assert_eq!(answer["outcome"], "content", "{answer}");
+        let texts =
+            serde_json::json!({"category": category, "summary": summary, "rationale": rationale});
+        assert_eq!(answer["content"], texts, "{answer}");
+        assert_eq!(answer["revision"], revision, "{answer}");
+        assert_eq!(
+            answer["provenance"]["author"], "reference-writer",
+            "{answer}"
+        );
+    };
+    let (code, _, read) = run(&["read", of, "1"]);
+    assert_eq!((code, read.len()), (0, 1), "{read:?}");
+    content(&read[0], [put[2], put[3], put[4]], 1);
+
+    let moved = "the lantern hangs over the stair";
+    let correct = |id| run(&["correct", id, of, "1", "FACT", moved, "moved"]);
+    let (code, _, corrected) = correct("a-stool");
+    assert_eq!(
+        (code, less_ids(corrected)),
+        (0, vec![answer("written", &key, 2)])
+    );
+    let (code, _, stale) = correct("a-shelf");
+    assert_eq!(
+        (code, less_ids(stale)),
+        (1, vec![answer("changed", &key, 2)])
+    );
+    let (code, _, mut followed) = run(&["read", of, "1"]);
+    assert_eq!((code, followed.len()), (0, 2), "{followed:?}");
+    content(&followed.remove(1), ["FACT", moved, "moved"], 2);
+    assert_eq!(less_ids(followed), [answer("changed", &key, 2)]);
+
+    let (code, _, retired) = run(&["retire", "a-kite", of, "2"]);
+    assert_eq!(
+        (code, less_ids(retired)),
+        (0, vec![answer("written", &key, 2)])
+    );
+    let missing = vec![serde_json::json!({"outcome": "missing"})];
+    let (code, _, gone) = run(&["read", of, "2"]);
+    assert_eq!((code, less_ids(gone)), (1, missing.clone()));
+
+    let mapped = ["ws-writer", "--existing-project", project];
+    let (code, _, written) = run_writer(&writer, &root, &mapped, &put);
+    assert_eq!(code, 0, "{written:?}");
+    let of = written[0]["key"].as_str().expect("a key");
+    let (code, _, read) = run_writer(&writer, &root, &mapped, &["read", of, "1"]);
+    assert_eq!(code, 0, "{read:?}");
+    content(&read[0], [put[2], put[3], put[4]], 1);
+    let (code, _, elsewhere) = run(&["read", of, "1"]);
+    assert_eq!((code, less_ids(elsewhere)), (1, missing));
+
+    provider.stop().expect("the daemon stops");
+    let (code, refused, answers) = run(&put);
+    assert_eq!((code, answers), (1, Vec::new()));
+    assert_eq!(refused["refusal"], "daemon_unreachable", "{refused}");
+}
+
+/// I4: a `write` that the gateway answers `unavailable` is sent again under the same write id with nothing changed but its
+/// request id, three times at most: a gateway that never settles it reads four lines and no more, and no further once an
+/// answer settles it. Where the write is left open the example ends with 1 and says that it may stand: behind the fourth
+/// `unavailable`, behind a `denied` or a refusal it does not know that answers a write sent again, behind a gateway that
+/// ended, and behind one that gave no answer in time, whose earlier line a further one would wait behind. A first `denied`
+/// leaves nothing of the task open. A build whose capabilities list no `write` gets none. A Read follows `changed` three
+/// times. A `written` whose line standard output does not take ends with 1. An example that
+/// sends once, sends or follows without a bound, takes a new write id or stays silent about a write that it leaves open
+/// fails. A usage error ends with 2 and starts no gateway, a task with no `--` behind it among them.
+#[test]
+fn the_reference_writer_leaves_no_unsettled_write_unsaid_and_bounds_what_it_sends() {
+    let writer = example("reference_writer");
+    // Answers the line behind the Bind's by the words of `ANSWERS`, one each, and notes every line that it reads.
+    let gateway = r#"read -r l; echo "{\"request_id\":\"c1\",\"version\":2,\"handle\":\"h-1\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"$SERVED\"]}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"reference-writer\"}}"
+i=2
+for word in $ANSWERS; do
+  read -r l || exit; echo "$l" >> "$0"
+  case $word in
+    end) exit ;;
+    silent) i=$((i+1)); continue ;;
+    held) while [ ! -e "$GO" ]; do sleep 0.01; done; a='"outcome":"written","key":"k-1","revision":1' ;;
+    written) a='"outcome":"written","key":"k-1","revision":1' ;;
+    changed) a='"outcome":"changed","key":"k-1","revision":'$i ;;
+    a_later_word) a='"refusal":"a_later_word"' ;;
+    *) a="\"outcome\":\"$word\"" ;;
+  esac
+  echo "{\"request_id\":\"c$i\",$a}"; i=$((i+1))
+done
+while read -r l; do echo "$l" >> "$0"; done"#;
+    let open = "reference_writer: the write may stand; the same task with the same write id, on the same store, can tell\n";
+    let unknown = "reference_writer: an answer holds a word this client does not know\n";
+    let unknown = &format!("{unknown}{open}");
+    let unserved = "reference_writer: the build serves no `write` of `memory`\n";
+    let put = &["put", "a-lamp", "FACT", "a velvet harbor", ""][..];
+    let read = &["read", "k-1", "1"][..];
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    #[rustfmt::skip]
+    let runs = [
+        (put, "write", "unavailable unavailable unavailable unavailable unavailable", 4, 4, 1, open),
+        (put, "write", "unavailable unavailable written", 3, 3, 0, ""),
+        (put, "write", "unavailable denied", 2, 2, 1, open),
+        (put, "write", "unavailable a_later_word", 2, 1, 1, unknown),
+        (put, "write", "unavailable end", 2, 1, 1, open),
+        (put, "write", "silent written", 1, 0, 1, open),
+        (put, "write", "denied", 1, 1, 1, ""),
+        (put, "read", "written", 0, 0, 1, unserved),
+        (read, "read", "changed changed changed changed changed", 4, 4, 1, ""),
+    ];
+    for (at, (task, served, words, sent, printed, code, said)) in runs.into_iter().enumerate() {
+        let lines = scratch.path().join(at.to_string());
+        std::fs::write(&lines, b"").expect("the gateway's notes");
+        let output = Command::new(&writer)
+            .args([&["ws"], task, &["--", "sh", "-c", gateway]].concat())
+            .arg(&lines)
+            .env("SERVED", served)
+            .env("ANSWERS", words)
+            .output()
+            .expect("the reference writer runs");
+        assert_eq!(output.status.code(), Some(code), "{words}: {output:?}");
+        // Bind's answer stands ahead of them.
+        let answers = String::from_utf8_lossy(&output.stdout).lines().count() - 1;
+        assert_eq!(answers, printed, "{words}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), said, "{words}");
+        let noted = std::fs::read_to_string(&lines).expect("the lines the gateway read");
+        let requests: Vec<Value> = (noted.lines())
+            .map(|line| serde_json::from_str(line).expect("a request"))
+            .collect();
+        assert_eq!(requests.len(), sent, "{words}: {requests:?}");
+        for (id, request) in (2..).zip(&requests).filter(|_| task == put) {
+            let content = serde_json::json!({"category": "FACT", "summary": "a velvet harbor", "rationale": ""});
+            let expected = serde_json::json!({"write": {"request_id": format!("c{id}"), "handle": "h-1",
+                "source": "memory", "write_id": "a-lamp", "deadline_ms": 5000, "put": {"content": content}}});
+            assert_eq!(*request, expected, "{words}");
+        }
+    }
+    // The reader of standard output takes Bind's line and ends, ahead of the answer to the `write`.
+    let go = scratch.path().join("go");
+    let mut reader = Command::new("head")
+        .args(["-n", "1"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("head runs");
+    let pipe = reader.stdin.take().expect("the reader's input");
+    let running = Command::new(&writer)
+        .args([&["ws"], put, &["--", "sh", "-c", gateway]].concat())
+        .arg(scratch.path().join("unread"))
+        .env("SERVED", "write")
+        .env("ANSWERS", "held")
+        .env("GO", &go)
+        .stdout(pipe)
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the reference writer runs");
+    reader.wait().expect("the reader ends");
+    std::fs::write(&go, b"").expect("the gateway is let go");
+    let ended = running.wait_with_output().expect("the writer ends");
+    assert_eq!(ended.status.code(), Some(1), "a `written` that nobody read");
+    // The gateway's answer came, or the task would say that the write is open.
+    assert_eq!(String::from_utf8_lossy(&ended.stderr), "");
+
+    let started = scratch.path().join("started");
+    let started = started.to_str().expect("a UTF-8 path");
+    for task in [
+        &[][..],
+        &[
+            "put",
+            "a-lamp",
+            "FACT",
+            "a velvet harbor",
+            "--",
+            "touch",
+            started,
+        ],
+        &[
+            "put",
+            "a-lamp",
+            "FACT",
+            "a velvet harbor",
+            "",
+            "touch",
+            started,
+        ],
+        &["retire", "a-lamp", "k-1", "first", "--", "touch", started],
+        &["find", "harbor", "--", "touch", started],
+        &["read", "k-1", "1", "--"],
+    ] {
+        let usage = Command::new(&writer).arg("ws").args(task).output();
+        let usage = usage.expect("the reference writer runs");
+        assert_eq!(usage.status.code(), Some(2), "{task:?}: {usage:?}");
+        assert!(usage.stdout.is_empty(), "{usage:?}");
+        assert!(!Path::new(started).exists(), "{task:?} starts no gateway");
+    }
 }
 
 /// A case of one workspace `a` with `steps` behind its statement, which a gateway `g` binds for Find and Read.
