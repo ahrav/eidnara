@@ -513,6 +513,7 @@ mod tests {
         CanonicalMemory {
             object_id: id.to_owned(),
             category: "PROJECT_RULES".to_owned(),
+            mark: String::new(),
             content: content.to_owned(),
         }
     }

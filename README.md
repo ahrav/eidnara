@@ -166,9 +166,10 @@ sessions, and a long session keeps working inside its context window where the h
   what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
   tool brings it back, and the text stays stored until you erase it. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
-  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
-  rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
-  is off, mark the old rule stale.
+  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. A memory that
+  capture recorded and keeps for search alone the tool does not rewrite either: its refusal tells the agent what it can do
+  instead. To change a rule of yours, state the new rule in a plain sentence, which normally replaces it while memory
+  capture is on; while it is off, mark the old rule stale.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
   and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
@@ -256,7 +257,7 @@ sessions, and a long session keeps working inside its context window where the h
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
   pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
-  `retention.transient_tools` it gets no output. In the command, the path or the
+  `retention.transient_tools` it gets no output, and not the agent's answer to it. In the command, the path or the
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
   stored for the project, of all your sessions there, so that it does not state them again.
   Your harness reads the memories out of your messages, at the address
@@ -643,8 +644,8 @@ When a gateway binds, the daemon reads whether memory is on, from the user confi
 was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
 another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
 off reaches none of the project's memory. One bound before that serves it until its host ends the binding with an
-`end` or the gateway ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read
-that calls the daemon. An archive of the workspace reaches it at once. The
+`end` or the gateway ends: when it has answered the lines its host wrote ahead of closing its input or, once the daemon
+is stopped, when it finds the loss. An archive of the workspace reaches it at once. The
 [pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
 the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
 project's memory until it ends, also where the file never turned memory off, as the
@@ -1715,21 +1716,31 @@ by the name that its result has in your harness, as a rule the one under which t
 ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp__github__*` in Pi, whose terminal and
 `pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
 matches no tool. A tool that a Pi script calls runs as `codemode`, and Pi has the tools of a server called in that way
-unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the four cases
-below, Eidnara writes no text and no digest of such a tool's result: not into the session's stored history, a summary,
-a captured source, a memory, a log or a temporary file. It keeps the call with its arguments as it keeps any call,
-whether the call failed, and how long the result was, and a summary can say that much. Eidnara does not keep out what
-it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of your
-model received both. Start your harness again behind a change of the list, and mind that listing a tool removes nothing
-that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it takes every tool for
-listed, with the same four cases, until you repair the file and start your harness again. Pi, where it has an
-interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
+unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the cases
+below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
+carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
+memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
+the result yet or where later messages already followed it. It keeps the call with its arguments as it keeps any call,
+unless the call is part of such an answer, whether the call failed, and how long the result and the answer were, and a
+summary can say that much. Eidnara does not keep out what it does not write: your harness's own transcript holds each
+result and the whole conversation, and the provider of your model received both. While a tool is listed, an answer of
+the model is offered for memory only when a later request of its session follows it, so a session's last answer is not
+remembered. Where `question` is listed, what you type into OpenCode's question tool is part of its result: Eidnara
+keeps it nowhere and makes no memory of it. The parts of a line comment or of a subagent command's line above 16 KiB
+are then not taken for memory either. Start your harness again behind a change of the list, and mind that listing a
+tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it
+takes every tool for listed, with these cases but for the long result that the harness saves to a file, until you
+repair the file and start your harness again. Pi, where it has an interface, OpenCode in its terminal and
+`eidnara doctor` say so once, with the file and the cause.
 
-Four things of a listed tool are still kept in this version. What the agent repeats of a result, in an answer or in a
-later tool call, is kept as any text is, and it can go into a summary or a memory. A summary that Pi or OpenCode makes
-itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary. In OpenCode, what you type in answer
-to the agent's `question` can become a memory, also with `question` in the list. In Pi, the output of a command that
-you run yourself with `!` is kept, also with `bash` in the list.
+Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
+answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
+text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
+whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A summary that Pi or
+OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary. In Pi, the output of
+a command that you run yourself with `!` is kept, also with `bash` in the list. Where the harness saves a long result
+to a file of its own and the agent reads that file with a tool that is not listed, what it reads is kept as that tool's
+result. An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any

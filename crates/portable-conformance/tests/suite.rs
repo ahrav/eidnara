@@ -2861,10 +2861,15 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
     // scan: at the copy's revision beside `stale` it is still no result. A run that lets the copy answer for a memory
     // the binding may no longer see passes the stub. The two joined Finds state nothing of their answer, and the stub
     // lists the source that a hide needs.
-    for gone in ["retire", "hide"] {
+    for gone in [
+        r#"{"retire": {"memory": "m"}}"#,
+        r#"{"hide": {"memory": "m"}}"#,
+        r#"{"erase": {"memory": "m"}}"#,
+        r#"{"delete": {"workspace": "a"}}"#,
+    ] {
         let finds = find_of("g", r#"["memory"]"#, 5, r#""name": "x", "expect": {}"#)
             + &find_of("g", r#"["memory"]"#, 5, r#""expect": {"equal_to": "x"}"#);
-        let steps = format!(r#", {BIND}, {BEHIND}, {{"{gone}": {{"memory": "m"}}}}{finds}"#);
+        let steps = format!(r#", {BIND}, {BEHIND}, {gone}{finds}"#);
         let case = needs_find(&with_memory(&steps), "memory");
         assert_eq!(alone(&mut Stub::new(cautioned), &case), CaseResult::Pass);
         let mut stub = Stub::new(cautioned);
@@ -2877,6 +2882,30 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
         let (pairs, reports) = answered(&stub);
         assert_eq!(pairs, [pair(&stub, "memory", 0, 0)]);
         assert_eq!(reports, [searched("memory", false, Freshness::Stale)]);
+    }
+}
+
+#[test]
+fn an_erase_or_a_delete_that_the_provider_fails_or_answers_with_a_pair_fails_its_case_at_that_step()
+{
+    for (act, step) in [
+        ("erase", r#"{"erase": {"memory": "m"}}"#),
+        ("delete", r#"{"delete": {"workspace": "a"}}"#),
+    ] {
+        let read = r#"{"read": {"gateway": "g", "source": "memory", "key": {"latest": "m"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}"#;
+        let case = with_memory(&format!(", {step}, {BIND}, {read}"));
+        assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
+        let (mut fails, mut stores) = (Stub::new(memory_only), Stub::new(memory_only));
+        fails.fails = Some(act);
+        stores.fault = Some(Fault::StoresAtAnAct);
+        let broke = format!("the stub's {act} broke");
+        for (mut stub, words) in [(fails, &*broke), (stores, "stored a memory at an erase")] {
+            let result = alone(&mut stub, &case);
+            assert!(
+                matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
+                "{result:?}"
+            );
+        }
     }
 }
 
