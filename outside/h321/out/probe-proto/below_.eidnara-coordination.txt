@@ -1,0 +1,38 @@
+moved /data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination to /data/tsw/tmp/h321.B1pic7/d2/x/.eidnara-coordination and left the link
+$ eidnara daemon status
+Daemon status: wedged (wedged)
+Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination': it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place. `namei -l '/data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination'` shows owners, modes and links. Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.
+Remediation: inspect_daemon_process
+Check lifecycle.fences: fail (wedged) remediation=inspect_daemon_process
+Check lifecycle.publication: fail (wedged) remediation=inspect_daemon_process
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+[exit 1]
+$ eidnara daemon start
+Daemon start: wedged (wedged)
+Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination': it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place. `namei -l '/data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination'` shows owners, modes and links. Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.
+Remediation: inspect_daemon_process
+Check lifecycle.fences: fail (wedged) remediation=inspect_daemon_process
+Check lifecycle.publication: fail (wedged) remediation=inspect_daemon_process
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+[exit 1]
+$ /data/tsw/tmp/h321.B1pic7/x/eidnara-install/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host status
+eidnara-host: refusing insecure managed directory component at /data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination: wrong type, owner, mode, or link count
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"wedged","reason":"wedged","remediation":"inspect_daemon_process","effects":null,"checks":[{"id":"lifecycle.fences","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"},{"id":"lifecycle.publication","status":"fail","reason":"wedged","remediation":"inspect_daemon_process"}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+[exit 1]
+$ eidnara daemon status
+Daemon status: wedged (wedged)
+Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination': it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place. `namei -l '/data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination'` shows owners, modes and links. Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.
+Remediation: inspect_daemon_process
+Check lifecycle.fences: fail (wedged) remediation=inspect_daemon_process
+Check lifecycle.publication: fail (wedged) remediation=inspect_daemon_process
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+[exit 1]
+$ eidnara daemon stop
+Daemon stop: wedged (wedged)
+Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination': it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place. `namei -l '/data/tsw/tmp/h321.B1pic7/x/.local/share/.eidnara-coordination'` shows owners, modes and links. Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.
+Remediation: inspect_daemon_process
+Check lifecycle.fences: fail (wedged) remediation=inspect_daemon_process
+Check lifecycle.publication: fail (wedged) remediation=inspect_daemon_process
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+[exit 1]
+PROBE-DONE below:.eidnara-coordination 10:29:44

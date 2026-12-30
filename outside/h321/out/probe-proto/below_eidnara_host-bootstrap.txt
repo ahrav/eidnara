@@ -26,4 +26,4 @@ Eidnara cannot use '/data/tsw/tmp/h321.B1pic7/x/.local/share/eidnara/host-bootst
 Remediation: secure_data_directory
 Versions: release=0.1.0
 [exit 1]
-PROBE-DONE below:eidnara/host-bootstrap 10:21:22
+PROBE-DONE below:eidnara/host-bootstrap 10:29:39

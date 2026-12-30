@@ -33,4 +33,4 @@ Check lifecycle.fences: pass (healthy)
 Check lifecycle.publication: skip (healthy)
 Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
 [exit 0]
-PROBE-DONE none 10:21:18
+PROBE-DONE none 10:29:36

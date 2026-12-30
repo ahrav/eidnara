@@ -1,4 +1,4 @@
-OUTSIDE use: behind a refused link: the way back works, the rules typed meanwhile are gone, and a prototype of the one sentence
+OUTSIDE use: behind a refused link: the way back works, the rules typed meanwhile are gone, and a prototype of the one sentence for five of the twelve places
 
 ## What I need
 
@@ -17,37 +17,31 @@ eidnara daemon status          # Daemon status: stopped (not_running) / Remediat
 
 A new session then listed `9 memories` of the project and `3 memories` of the neighbour, a rule typed then was taken (`10 memories`), `eidnara daemon status` read `running (healthy)` and `eidnara doctor --harness pi` `Summary: PASS 9 / WARN 0 / FAIL 0`. So the cure is the two commands, and nothing that was stored is lost. The rule of the time between is in no list and no search: what a person types while the link stands is not read for memory later, and behind the one notice at the session's start no line says so for the single message. Pi 1.10.0 and OpenCode 1.19.6, one run each (`rig/cure.sh`; `out/place-p-cure.txt`, and `mini-p-off.json`, `mini-p-back.json`, `mini-o-off.json`, `mini-o-back.json` in `out/records.tar.gz`).
 
-**A prototype of the sentence, for two of the twelve refused places.** The seat's branch `eid-outside/eid-1/outside-h321-ergonomics` holds the commit "Prototype: a link in the place of a staging directory is told as a link". It changes `packages/opencode-plugin/src/shared/host-lifecycle/bootstrap.ts` (17 lines): where the walk of the staging directory (`openBootstrapDirectory`) stops at a name with `ELOOP` or `ENOTDIR`, and an `lstat` through the held parent shows a link, the fault is a sentence of its own; a file in the place of the directory keeps the system call's words. State, reason and remediation word are as they were. With the prototype's three TypeScript tarballs installed beside the tip's payload (`out/probe-proto/`):
+**A prototype of the sentence.** The seat's branch `eid-outside/eid-1/outside-h321-ergonomics` holds two commits in the product's TypeScript, 38 changed lines of source in all:
+
+1. "Prototype: a link in the place of a staging directory is told as a link" (`packages/opencode-plugin/src/shared/host-lifecycle/bootstrap.ts`): where the walk of the staging directory (`openBootstrapDirectory`) stops at a name with `ELOOP` or `ENOTDIR`, and an `lstat` through the held parent shows a link, the fault is a sentence of its own; a file in the place of the directory keeps the system call's words.
+2. "Prototype: a wedged answer names the one of its three directories that is a link" (`policy.ts`, `HostLifecyclePolicy.obstacle`): where a `wedged` answer comes with no known step, the three directories that the text would name are looked at once, and one that is a link is named with the same sentence. With no link among them the text is the one it was.
+
+State, reason and remediation word are as they were. With the prototype's three TypeScript tarballs installed beside the tip's payload, `eidnara daemon status` and `start` say, for a link at `eidnara`, `eidnara/host-bootstrap`, `eidnara/run`, `.eidnara-coordination` and `eidnara/lifecycle` (`out/probe-proto/`):
 
 ```text
-$ eidnara daemon status                         # the link at ~/.local/share/eidnara
-Daemon status: wedged (wedged)
-Eidnara cannot use '<root>/eidnara': it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place. `namei -l '<root>/eidnara'` shows owners, modes and links. Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.
+$ eidnara daemon start                          # the link at ~/.local/share/eidnara/run
+Daemon start: wedged (wedged)
+Eidnara cannot use '<root>/eidnara/run': it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place. `namei -l '<root>/eidnara/run'` shows owners, modes and links. Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.
 Remediation: inspect_daemon_process
 
-$ eidnara daemon status                         # the link at ~/.local/share/eidnara/host-bootstrap
-Daemon status: unavailable (data_dir_insecure)
+$ eidnara daemon start                          # the link at ~/.local/share/eidnara/host-bootstrap
+Daemon start: unavailable (data_dir_insecure)
 Eidnara cannot use '<root>/eidnara/host-bootstrap': it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place. `namei -l ...` shows owners, modes and links. It and each directory above it must be a directory and no link, ...
 Remediation: secure_data_directory
-
-$ eidnara daemon status                         # the link at ~/.local/share/eidnara/run: unchanged
-Daemon status: wedged (wedged)
-A daemon hangs, or one of Eidnara's own directories is not as it has to be. `namei -l ...` ...
 ```
 
-`start` gives the same text as `status` in each; with no link the prototype starts and stops a daemon as the tip does (`out/probe-proto/none.txt`).
+With no link the prototype starts and stops a daemon as the tip does (`out/probe-proto/none.txt`), and with the link at `eidnara/context` it says what the tip says (`running (started)`, then `wait_and_retry`).
 
-**The test.** One case added to the test "a launcher that its directory keeps out names that directory and what is wrong with it, also where nothing is staged" (`packages/opencode-plugin/src/shared/host-lifecycle/owner.test.ts`): a link at `<data root>/eidnara` to an empty directory of mode 0700 is refused as `wedged` with the fault spelled out by hand in the test, with and without staging, and nothing is written behind the link. On the tip it fails with:
+**The tests.** Two cases, each with its expected words spelled out by hand in the test. In `owner.test.ts`, in "a launcher that its directory keeps out names that directory and what is wrong with it, also where nothing is staged": a link at `<data root>/eidnara` to an empty directory of mode 0700 is refused as `wedged` with the sentence, with and without staging, and nothing is written behind the link. On the tip it fails with `+ "fault": "ENOTDIR: not a directory"`: the wrong implementation it rejects is one text for a link and for a file. In `policy.test.ts`, "a wedged answer names the one of its three directories that is a link, and says that it is one": with no link the text opens "A daemon hangs, or one of Eidnara's own"; with a link at `eidnara/run` it opens "Eidnara cannot use '<run>': it is a symbolic link, ...". Without the second commit it fails with `Received: "A daemon hangs, or one of Eidnara's own directories is not as it has to be. ..."`.
 
-```text
--     "fault": "it is a symbolic link, and Eidnara follows a link at its data root or above it and none below: move the directory back to this place",
-+     "fault": "ENOTDIR: not a directory",
-```
+**The checks I ran on the change** (local, Node.js 24.24.0, Bun 1.3.14): `scripts/forbid-comment-markers.sh`; `bun run --cwd packages/opencode-plugin typecheck`, `lint`, `test` (7,181 pass, 0 fail); the same three for `packages/cli` (1,046 pass, 0 fail) and `packages/pi-plugin` (1,670 pass, 0 fail); `bun run build`. Not run: the Rust checks (no Rust file changed), `packages/e2e-tests`, the smoke of the compiled TUI (no TUI file changed). GitHub ran no check on the branch's head when I read it once.
 
-which is the wrong implementation it rejects: one text for a link and for a file.
+**What the prototype leaves.** Seven places take their words elsewhere: `lifecycle/generations`, `harness-closures`, `model_execution` and `sqlite-tmp` from the start's own outcome words; `context`, `kernel` and `kernel/artifacts` from the store's and the Kernel's open. For those the step is in the Rust host and the daemon: `InstanceError::Insecure` (`crates/host-runtime/src/instance.rs:95`) could say "a symbolic link" where the refused component is one, as `eidnara-host status` already does for a link at the data root (`eidnara-host: data_dir_insecure: a symbolic link of the user id 1001, mode 0777: <path>`), and the store's and the Kernel's open could name a link in their path in the log line that the session's notice points to. The remediation word `inspect_daemon_process` for a link is unchanged by the prototype and is still the wrong advice; `secure_data_directory` with the state `unavailable` is what the README gives for a link that breaks the rule.
 
-**The checks I ran on the change** (local, Node.js 24.24.0, Bun 1.3.14): `scripts/forbid-comment-markers.sh`; `bun run --cwd packages/opencode-plugin typecheck`, `lint`, `test` (7,180 pass, 0 fail); the same three for `packages/cli` (1,046 pass, 0 fail) and `packages/pi-plugin` (1,670 pass, 0 fail); `bun run build`. Not run: the Rust checks (no Rust file changed), `packages/e2e-tests`, the smoke of the compiled TUI (no TUI file changed).
-
-**What the prototype leaves.** Ten places take their words elsewhere: `.eidnara-coordination`, `eidnara/run` and `eidnara/lifecycle` from the last `wedged` branch of `startObstacle` (`policy.ts`), which names three directories because the Rust host's refusal reaches it as a state alone; `lifecycle/generations`, `harness-closures`, `model_execution` and `sqlite-tmp` from the start's own outcome words; `context`, `kernel` and `kernel/artifacts` from the store's and the Kernel's open. For those the smallest step is in the Rust host: `InstanceError::Insecure` (`crates/host-runtime/src/instance.rs:95`) could say "a symbolic link" where the refused component is one, as `eidnara-host status` already does for a link at the data root (`eidnara-host: data_dir_insecure: a symbolic link of the user id 1001, mode 0777: <path>`), and the CLI could show that line where it now shows three directories. The remediation word `inspect_daemon_process` for a link is unchanged by the prototype and is still the wrong advice.
-
-**Limits.** The prototype is a sketch for the lead to weigh, on a branch outside the campaign's prefix, with no pull request. Its sentence was written by me and read by no user. The session-level surfaces (the notice in Pi, `doctor`, setup) were not run again with it; they print the same `startObstacle` text that `status` prints.
+**Limits.** The prototype is a sketch for the lead to weigh, on a branch outside the campaign's prefix, with no pull request. Its sentence was written by me and read by no user. The session-level surfaces (the notice in Pi, `doctor`, setup) were not run again with it; they print the same `obstacle` text that `status` and `start` print.
