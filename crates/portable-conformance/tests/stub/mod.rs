@@ -2,8 +2,7 @@
 //! the contract's rules, closely enough for the sample cases. It labels a memory with its stated caution, else
 //! `inferred`, and a bounded scan reads the rows latest write first. The keys, handles and revisions it issues are
 //! recorded, so a test can show that no case file holds one. It takes a restart of the store in every state, drops every
-//! binding at it and keeps a lost store lost, so a later step that asks a gateway bound before the restart, or that
-//! reads a store lost before it, fails on it.
+//! binding at it and keeps a lost store lost.
 
 use std::collections::HashMap;
 
