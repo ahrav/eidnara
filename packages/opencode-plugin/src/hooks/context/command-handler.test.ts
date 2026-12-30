@@ -1933,31 +1933,83 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer("list")).toContain("disabled");
         });
 
-        it("says with memory off which files did it, and that a mark needs memory on, and sends nothing", async () => {
+        it("with memory off, lists and takes out what is stored, and sends nothing else", async () => {
             const path = "/repo/project/.eidnara/eidnara.jsonc";
             const memoryOffSources = [
                 { tier: "user" as const, shownPath: "/home/u/eidnara.jsonc" },
                 { tier: "project" as const, shownPath: path },
             ];
-            const transport = new FakeKernelTransport(new FakeKernel());
+            const kernel = new FakeKernel();
+            kernel.memoryOff = true;
+            const memories = ["mem_a", "mem_b", "mem_c"];
+            for (const object_id of memories) {
+                kernel.seedDecision({
+                    object_id,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `User stated: Keep ${object_id}.`,
+                    labeled: false,
+                });
+            }
+            const transport = new FakeKernelTransport(kernel);
+            const sent = () =>
+                transport.calls.splice(0).map(({ method, body }) => {
+                    const { user_list, object_ids, preview } = body as Record<string, unknown>;
+                    return { method, user_list, object_ids, preview };
+                });
             const client = { transport, enabled: false, memoryOffSources };
-            const off = `Memory is disabled by configuration (memory.enabled = false in your own file /home/u/eidnara.jsonc and in the project's file ${path}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
+            const cause = `memory.enabled = false in your own file /home/u/eidnara.jsonc and in the project's file ${path}`;
+            const off = `Memory is disabled by configuration (${cause}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
             const cited = `--path src/a.ts@${"b".repeat(40)}`;
-            for (const deps of [
-                { memoryOffSources },
-                {
-                    kernelClient: (scope: { sessionId: string; projectRoot: string }) =>
-                        new KernelClient({ ...client, ...scope }),
-                    namedProjectRoot: async () => "/repo/project",
-                },
-            ]) {
+            const wired = {
+                kernelClient: (scope: { sessionId: string; projectRoot: string }) =>
+                    new KernelClient({ ...client, ...scope }),
+                namedProjectRoot: async () => "/repo/project",
+            };
+            const { run: runWired, calls: ownCalls } = setup(undefined, wired);
+            const answerWired = (args: string) => answerOf(runWired(COMMAND, "ses-mark", args));
+            expect(await answerWired("list")).toStartWith(
+                `Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\n3 memories of /repo/project, page 1 of 1.\n`,
+            );
+            expect(sent()).toEqual([{ method: "kernel.read", user_list: true }]);
+            const judged = { method: "kernel.commit", preview: true };
+            for (const [index, [event, disposition]] of (
+                [
+                    ["mark_stale", "stale"],
+                    ["explicit_reject", "rejected"],
+                    ["quarantine", "quarantined"],
+                ] as const
+            ).entries()) {
+                const id = memories[index] as string;
+                // Whether `mark_stale` could take the mark back is a preview of its own.
+                const previews = event === "mark_stale" ? [judged] : [judged, judged];
+                const asked = await answerWired(`${event} ${id}`);
+                expect(asked).toStartWith("Eidnara Memory: Confirmation Needed");
+                expect(asked).toContain(`User stated: Keep ${id}.`);
+                // The question's read by id is the only read of a mark's target.
+                const question = { method: "kernel.read", user_list: true, object_ids: [id] };
+                expect(sent()).toEqual([...previews, question]);
+                expect(await answerWired(`${event} ${id} --yes`)).toContain(
+                    `active -> ${disposition}`,
+                );
+                expect(sent()).toEqual([...previews, { method: "kernel.commit" }]);
+                expect(kernel.objects.get(id)?.disposition).toBe(disposition);
+            }
+            expect(ownCalls).toEqual([]);
+
+            for (const [deps, lines] of [
+                [
+                    { memoryOffSources },
+                    [`mark_stale ${RULE}`, `explicit_reject ${RULE}`, `quarantine ${RULE}`],
+                ],
+                [wired, []],
+            ] as const) {
                 const { run, calls } = setup(undefined, deps);
                 const answer = (args: string) => answerOf(run(COMMAND, "ses-mark", args));
-                expect(await answer("list")).toStartWith(`Eidnara Memory: Unavailable\n\n${off}`);
+                expect(await answer(`show ${RULE}`)).toStartWith(
+                    `Eidnara Memory: Unavailable\n\n${off}`,
+                );
                 for (const mark of [
-                    `mark_stale ${RULE}`,
-                    `explicit_reject ${RULE}`,
-                    `quarantine ${RULE}`,
+                    ...lines,
                     `mark_disputed ${RULE} ${cited}`,
                     `contradict ${RULE} ${cited}`,
                 ]) {

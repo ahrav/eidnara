@@ -898,6 +898,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
+        namesPerson: loaded.person !== undefined,
     });
     info(
         compactionOff

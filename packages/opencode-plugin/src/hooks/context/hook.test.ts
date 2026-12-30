@@ -2040,14 +2040,36 @@ describe("eidnara hook", () => {
         const config = buildEidnaraHookConfig(inspectPluginConfig(project).config);
         const deps = createDeps({ client: createClientMock(undefined, "/project") });
         const hook = requireHook(createEidnaraHook({ ...deps, config }));
-        for (const args of ["list", "mark_stale mem_a"]) {
-            const answer = hook["command.execute.before"](
-                { command: "eidnara-memory-mark", sessionID: "ses-off", arguments: args },
-                { parts: [] },
-            );
-            expect(await answerOf(answer)).toContain(
-                `(memory.enabled = false in the project's file ${file})`,
-            );
+        const kernel = new FakeKernel();
+        kernel.memoryOff = true;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernel.reply(request),
+        );
+        const reaches = spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(
+            true,
+        );
+        const cause = `memory.enabled = false in the project's file ${file}`;
+        const dispute = `mark_disputed mem_a --path src/a.ts@${"b".repeat(40)}`;
+        try {
+            for (const [args, says] of [
+                ["list", `Eidnara Memory\n\nMemory is off for this project: ${cause}.\n`],
+                ["show mem_a", `(${cause})`],
+                [dispute, `(${cause})`],
+            ] as const) {
+                const answer = hook["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID: "ses-off", arguments: args },
+                    { parts: [] },
+                );
+                expect(await answerOf(answer)).toContain(says);
+            }
+            const sent = call.mock.calls.map(([{ method, body }]) => [
+                method,
+                (body as Record<string, unknown>).user_list,
+            ]);
+            expect(sent).toEqual([["kernel.read", true]]);
+        } finally {
+            reaches.mockRestore();
+            call.mockRestore();
         }
     });
 

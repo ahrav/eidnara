@@ -244,6 +244,17 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
         }
     });
 
+    // Rejects a start that leaves the tool without the name of the user's file.
+    it("shows forProject in the description and the schema where the user's file names a person", async () => {
+        for (const config of [{ principal: "alice" }, {}]) {
+            const { registrations } = await registeredHandlers(config);
+            const tool = registrations.toolDefinitions.get("eidnara_memory");
+            const surface = [String(tool?.description), JSON.stringify(tool?.parameters)];
+            const isNamed = "principal" in config;
+            expect(surface.map((text) => text.includes("forProject"))).toEqual([isNamed, isNamed]);
+        }
+    });
+
     it("says in an empty list when what waits can be dropped, where the user's file names no model", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-empty-"));
         tempRoots.push(root);
@@ -612,7 +623,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
             const mark = registrations.commandHandlers.get("eidnara-memory-mark");
-            await mark?.("mark_stale mem_a", ctx);
+            await mark?.(`mark_disputed mem_a --path src/a.ts@${"b".repeat(40)}`, ctx);
             expect(texts[1]).toContain(cause);
             for (const [name, params] of [
                 ["eidnara_memory", { action: "get", objectIds: ["mem_a"] }],
