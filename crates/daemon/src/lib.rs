@@ -8472,7 +8472,7 @@ impl HandlerCore {
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
     /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same, or leaves it to the collector's next run. Any other object stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
-    /// 2. The memory store deletes the session's rows, and with them the answers stored for the note tool's commands under the session's id, for every project that used the id: `deleted_rows` counts them, and a command of those that is sent again is run again, also where its note outlives the delete. The capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
+    /// 2. The memory store deletes the session's rows. Of the note tool's commands of the session in the notes project it keeps the ids and takes the stored answers: a command of those that is sent again is not run again, and is told that the session was deleted. The capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
     /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and step 1 covers the bound project and harness.
@@ -20224,7 +20224,11 @@ fn facade_command_outcome(
                 _ => json!({
                     "content": [{
                         "type": "text",
-                        "text": "Error: this command was run before, and the answer stored for it cannot be read. Read the notes to see what it did.",
+                        "text": if bytes.is_empty() {
+                            "Error: the session was deleted behind this command, which had run before; it is not run again."
+                        } else {
+                            "Error: this command was run before, and the answer stored for it cannot be read. Read the notes to see what it did."
+                        },
                     }],
                     "isError": true,
                 }),
@@ -43331,37 +43335,115 @@ mod tests {
         );
     }
 
-    /// A session id is used and deleted in one project, and a second project opens it: the commands of that one are run,
-    /// also under the ids that the deleted session gave its own. It fails a delete that leaves the command ledger, which
-    /// tells the second project that its note is saved, and shows it the deleted session's words.
-    #[tokio::test(flavor = "current_thread")]
-    async fn a_command_id_of_a_deleted_session_answers_no_later_session_of_the_same_id() {
-        let (handler, store, _dir) = three_note_routes();
-        write_note(&handler, 7, "write", "the harbor opens at nine").await;
-        let shown = note_answer("Updated note #1: the harbor opens at ten");
-        assert_eq!(
-            update_note(&handler, 7, 1, "the harbor opens at ten").await,
-            shown
-        );
-        let deleted = tool_body(
-            handler
-                .core
-                .handle_session_delete_value(
-                    test_route(7),
-                    &json!({ "method": "session.delete", "session_id": "session" }),
-                )
-                .await,
-        );
-        assert_eq!(deleted["ok"], json!(true), "{deleted}");
-        assert_eq!(active_notes(&store), []);
+    const SESSION_DELETED: &str = "Error: the session was deleted behind this command, which had run before; it is not run again.";
 
-        let written = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
-        assert_eq!(written, note_answer("Saved session note #2."));
-        let updated = update_note(&handler, 9, 2, "the ferry leaves at one").await;
-        assert_eq!(
-            updated,
-            note_answer("Updated note #2: the ferry leaves at one")
-        );
+    async fn delete_the_session(handler: &Handler) {
+        let request = json!({ "method": "session.delete", "session_id": "session" });
+        let deleted = handler
+            .core
+            .handle_session_delete_value(test_route(7), &request);
+        let deleted = tool_body(deleted.await);
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+    }
+
+    /// Behind its session's delete a command that is delivered again acts no second time and is shown no word of what
+    /// it did, also behind a second delete. A later session of the same id in a second project uses the same command
+    /// ids, and they run there. It fails a delete that leaves the stored answers, which show the deleted words, and one
+    /// that takes the rows whole, behind which the deleted note comes back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_command_delivered_again_behind_its_sessions_delete_is_refused() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        write_note(&handler, 7, "write", words).await;
+        let shown = note_answer("Updated note #1: the harbor opens at ten");
+        let updated = update_note(&handler, 7, 1, "the harbor opens at ten").await;
+        assert_eq!(updated, shown);
+        let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
+        call_facade(&handler, "eidnara_note", dismiss.clone()).await;
+        let refusal = json!({
+            "content": [{ "type": "text", "text": SESSION_DELETED }],
+            "isError": true,
+            "replayed": true,
+        });
+        for _ in 0..2 {
+            delete_the_session(&handler).await;
+            assert_eq!(write_note(&handler, 7, "write", words).await, refusal);
+            let dismissed = call_facade(&handler, "eidnara_note", dismiss.clone()).await;
+            assert_eq!(tool_body(dismissed), refusal);
+            let updated = update_note(&handler, 7, 1, "the harbor opens at ten").await;
+            assert_eq!(updated["isError"], json!(true));
+            assert!(!updated.to_string().contains("harbor"), "{updated}");
+            assert_eq!(active_notes(&store), []);
+        }
+        // A command that had not run before is no repeat, as of a session that goes on behind its delete.
+        let fresh = write_note(&handler, 7, "fresh", words).await;
+        assert_eq!(fresh, note_answer("Saved session note #2."));
+
+        let mut written = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
+        assert_eq!(written, note_answer("Saved session note #3."));
+        let mut updated = update_note(&handler, 9, 3, "the ferry leaves at one").await;
+        let shown = note_answer("Updated note #3: the ferry leaves at one");
+        assert_eq!(updated, shown);
+        let later = json!({
+            "action": "update", "note_id": 3, "content": "the ferry leaves at two", "command_id": "later",
+        });
+        call_facade_on_channel(&handler, 9, "eidnara_note", later).await;
+
+        // One more delete in the first project leaves the second one's note and answers.
+        let note = store.get_note_by_id("/other", "session", 3).unwrap();
+        assert_eq!(note.as_ref().unwrap().content, "the ferry leaves at two");
+        delete_the_session(&handler).await;
+        written["replayed"] = json!(true);
+        updated["replayed"] = json!(true);
+        let again = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
+        assert_eq!(again, written);
+        let again = update_note(&handler, 9, 3, "the ferry leaves at one").await;
+        assert_eq!(again, updated);
+        let notes = store.read_project_notes("/other", Some("session"), &["active"], 100, 0);
+        assert_eq!(notes.unwrap(), Vec::from_iter(note));
+    }
+
+    /// A note with a condition outlives its session's delete. Its write delivered again adds no second one, with an
+    /// evaluator at hand and without, and its first update delivered again takes back no later one. It fails a delete
+    /// that takes the rows of the ledger whole.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_conditioned_write_delivered_again_behind_its_sessions_delete_is_refused() {
+        let (handler, store, _dir) = three_note_routes();
+        let project = activate_notes_module_authority_via_finish_prepare(&store, "/repo");
+        register_note_evaluator(&handler, 7, "evaluator", false).await;
+        let conditioned = json!({
+            "action": "write", "content": "the ferry leaves at noon", "surface_condition": "the ice breaks",
+            "command_id": "write",
+        });
+        let created = call_facade(&handler, "eidnara_note", conditioned.clone()).await;
+        assert!(tool_text(created).starts_with("Created conditional note #1."));
+        let edited = "the ferry leaves at one";
+        let updated = update_note(&handler, 7, 1, edited).await;
+        let shown = note_answer(&format!("Updated note #1: {edited}"));
+        assert_eq!(updated, shown);
+        let later = json!({
+            "action": "update", "note_id": 1, "content": "the ferry leaves at two", "command_id": "later",
+        });
+        call_facade(&handler, "eidnara_note", later).await;
+        let note = store.get_note_by_id(&project, "session", 1).unwrap();
+        assert_eq!(note.as_ref().unwrap().content, "the ferry leaves at two");
+        delete_the_session(&handler).await;
+        for with_evaluator in [true, false] {
+            if !with_evaluator {
+                handler.note_evaluator_registrations.lock().unwrap().clear();
+            }
+            let again = call_facade(&handler, "eidnara_note", conditioned.clone()).await;
+            assert_eq!(tool_text(again), SESSION_DELETED);
+            let notes = store.read_project_notes(&project, None, &["pending"], 100, 0);
+            assert_eq!(
+                notes.unwrap().len(),
+                1,
+                "with an evaluator: {with_evaluator}"
+            );
+        }
+        let again = update_note(&handler, 7, 1, edited).await;
+        assert_eq!(again["content"][0]["text"], json!(SESSION_DELETED));
+        assert_eq!(store.get_note_by_id(&project, "session", 1).unwrap(), note);
     }
 
     /// A command that is sent twice gets its first answer again, which holds the text of the note.

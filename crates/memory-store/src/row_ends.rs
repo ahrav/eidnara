@@ -61,8 +61,8 @@ pub enum FamilyRows {
     KernelKind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
 }
 
-/// `MemoryStore::delete_session`, which deletes by the column `session_id`, and of `facade_mutation_ledger` by
-/// `identity_scope`. Of `notes` it takes the type `session` under the
+/// `MemoryStore::delete_session`, which deletes by the column `session_id`, and empties the answers of
+/// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under the
 /// project of the call alone, so a note of the session under another project stays.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.

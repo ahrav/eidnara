@@ -8171,7 +8171,8 @@ impl Drop for FacadeNoteScopeGuard<'_> {
 }
 
 /// The result of one command-aware facade mutation. `Duplicate` contains the exact response bytes
-/// committed by the original command; it is returned without entering the mutation operation.
+/// committed by the original command, or none where its session was deleted since; it is returned
+/// without entering the mutation operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FacadeMutationOutcome {
     Applied(Vec<u8>),
@@ -9731,10 +9732,12 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Delete the session's rows: those of each table with a column `session_id`, and those of
-    /// `facade_mutation_ledger` under this id and `project_path`. Of `notes` it takes the type `session` under
-    /// `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the session,
-    /// and so does a session note under another project. Project memories stay. All rows go in one transaction.
+    /// Delete the session's rows: those of each table with a column `session_id`. Of `notes` it takes the type `session`
+    /// under `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the
+    /// session, and so does a session note under another project. Project memories stay. Of `facade_mutation_ledger` the
+    /// session's rows under `project_path` lose their answers and keep their keys, which name the session, the project,
+    /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer. All of
+    /// it is one transaction, and the count is of the rows that went.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
@@ -9815,12 +9818,16 @@ impl MemoryStore {
                     });
                 }
             }
-            // A command that the facade can replay is the session's too, and is keyed by its id in `identity_scope`: a stored
-            // answer that outlived the delete would tell a later session of the same id that a deleted note is saved.
+            // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
+            // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time;
+            // the ledger's cap ages them.
             let ledger_scope = facade_ledger_scope(project_path, session_id);
-            for scope in [ledger_scope.as_str(), session_id] {
-                deleted = deleted.saturating_add(drop_facade_answers(tx, scope)?);
-            }
+            retire_active_scan_scope(tx, "facade", &ledger_scope)?;
+            tx.execute(
+                "UPDATE facade_mutation_ledger SET response_json = X'' WHERE identity_scope = ?1",
+                params![ledger_scope],
+            )?;
+            deleted = deleted.saturating_add(drop_facade_answers(tx, session_id)?);
             Ok((deleted, pending_sources))
         })?;
         self.memory_capture_since_open
@@ -24056,11 +24063,11 @@ mod tests {
         assert_eq!(unscoped, 0);
     }
 
-    /// A command that a deleted session ran is no repeat: behind `delete_session` the same scope, tool, action and id is
-    /// run anew, and no scan that the command alone owns stays. A store that keeps the session's ledger rows answers
-    /// `Duplicate` here, with the stored answer of a write whose note the delete took.
+    /// Behind `delete_session` the session's rows of the ledger hold their keys and no answer: a repeat is a duplicate of
+    /// nothing and does not run, no scan that a command alone owns stays, and no other session's answer goes. It fails a
+    /// delete that leaves the answers, and one that takes the rows, behind which the command runs again.
     #[test]
-    fn a_command_of_a_deleted_session_is_run_anew() {
+    fn a_deleted_sessions_commands_keep_their_keys_and_lose_their_answers() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         let run = |session: &str, answer: &'static [u8]| {
@@ -24079,15 +24086,15 @@ mod tests {
         };
         let applied = |answer: &[u8]| FacadeMutationOutcome::Applied(answer.to_vec());
         let duplicate = |answer: &[u8]| FacadeMutationOutcome::Duplicate(answer.to_vec());
-        assert_eq!(run("kept", b"{\"n\":0}"), applied(b"{\"n\":0}"));
+        assert_eq!(run("ses-2", b"{\"n\":0}"), applied(b"{\"n\":0}"));
         let audit = scan_audit_rows(&store);
         assert_eq!(run("ses", b"{\"n\":1}"), applied(b"{\"n\":1}"));
-        // The control: with no delete between them the same command is a repeat, answered with the first answer.
+        // The control: with no delete between them a repeat is answered with the first answer.
         assert_eq!(run("ses", b"{\"n\":2}"), duplicate(b"{\"n\":1}"));
-        assert_eq!(store.delete_session("ses", "proj").unwrap(), 1);
+        assert_eq!(store.delete_session("ses", "proj").unwrap(), 0);
         assert_eq!(scan_audit_rows(&store), audit);
-        assert_eq!(run("ses", b"{\"n\":3}"), applied(b"{\"n\":3}"));
-        assert_eq!(run("kept", b"{\"n\":4}"), duplicate(b"{\"n\":0}"));
+        assert_eq!(run("ses", b"{\"n\":3}"), duplicate(b""));
+        assert_eq!(run("ses-2", b"{\"n\":4}"), duplicate(b"{\"n\":0}"));
     }
 
     const RAW_NOTE_INSERT: &str = "INSERT INTO notes(type, project_path, session_id, content)
