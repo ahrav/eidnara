@@ -647,9 +647,11 @@ compares that record's revision with the result's.
 
 No capability lists `read` for `host_references`, so a Read of it answers `denied`. A host shows a reader no result of
 a `reference` source before its own fetch of the record has passed for that reader. It retires the reference when the
-record is deleted or the principal's access ends, and also where its fetch shows either, before it asks again. Until
-the host retires it, a dead reference can still match and take a place at `limit`. A reference is found under the
-principal it was handed in for, in that workspace, and under no other.
+record is deleted or the principal's access ends, and also where its fetch shows either, before it asks again. Where
+a `refer` of its key has an unknown outcome, the [caller's action for `unavailable`](#the-callers-action-for-each-word)
+says what to resend and when to defer the `retire`. Until the host retires it, a dead reference can still match and take
+a place at `limit`. A reference is found under the principal it was handed in for, in that workspace, and under no
+other.
 
 A source takes candidates only where Bind's capabilities list `candidates: true` for it. A Find that carries the
 `candidates` member, an empty list among them, is refused with `malformed_request` at the ranges step, before its
