@@ -321,6 +321,16 @@ describe("createEidnaraSearchTools", () => {
         // Three field-bounded values plus the fixed wording stay far below the raw input.
         expect(Buffer.byteLength(String(result), "utf8")).toBeLessThan(4 * 1024);
         expect(result).not.toContain("x".repeat(1025));
+
+        // A JSON string keeps these three line ends as they are.
+        const lined = ["a\u0085b", "c\u2028d", ["e\u2029f"]] as unknown as ["memory"];
+        const echoed = await tools.eidnara_search.execute(
+            { query: "appear", sources: lined },
+            toolContext(),
+        );
+        expect(echoed).toBe(
+            'Error: unknown sources: "a b", "c d", ["e f"]. Supported sources: memory, session.',
+        );
     });
 
     it('finds the same memories for sources: ["memory"] as where no source is named', async () => {
@@ -620,7 +630,7 @@ describe("createEidnaraSearchTools", () => {
         }
     });
 
-    it("explains the tag it puts on a labeled result in both the full and light descriptions", async () => {
+    it("explains the tag it puts on a labeled result, and the writer it names, in both the full and light descriptions", async () => {
         const harness = kernelHarness();
         seed(harness.kernel, OBJECT_A, "User stated: Deploys go out on Fridays.");
         const tools = createEidnaraSearchTools(harness.deps);
@@ -630,11 +640,14 @@ describe("createEidnaraSearchTools", () => {
         );
         const tag = /trust=\[\w+\]/.exec(result)?.[0];
         expect(tag).toBe("trust=[labeled]");
+        const writer = / category=\w+ (source=\w+) /.exec(result)?.[1];
+        expect(writer).toBe("source=eidnara_memory");
         for (const description of [
             tools.eidnara_search.description,
             EIDNARA_SEARCH_LIGHT_DESCRIPTION,
         ]) {
             expect(description).toContain(`\`${tag}\``);
+            expect(description).toContain(`\`${writer}\``);
             expect(description).toContain("can hold the user's own words");
             expect(description).toContain(
                 " A result tagged `trust=[stale]` is a rule that was marked stale: it no longer holds, so do not follow it.",
@@ -880,6 +893,7 @@ describe("eidnara_search shows a stored pasted block whole", () => {
     const leadIn = "The staging import stopped again, this is what the worker printed:";
     const fence = "```";
     const closing = `\n${fence}`;
+    const indented = (text: string) => `  ${text.replaceAll("\n", "\n  ")}`;
 
     /** A stored pasted text of exactly `bytes` bytes that ends in its closing fence. */
     function pastedSummary(bytes: number): string {
@@ -920,17 +934,18 @@ describe("eidnara_search shows a stored pasted block whole", () => {
 
         const lexical = await search(harness, "staging import");
         expect(lexical.delivered.map((row) => row.objectId)).toEqual([OBJECT_A, OBJECT_B]);
-        const paste = lexical.text.indexOf(summary);
+        const shown = indented(summary);
+        const paste = lexical.text.indexOf(shown);
         const follower = lexical.text.indexOf("[2] [memory]");
         expect(paste).toBeGreaterThan(-1);
         expect(follower).toBeGreaterThan(paste);
         // The stored text fills the field, so nothing of the rationale is shown: only the line
         // break that separates two results stands between the closing fence and the next header.
-        expect(lexical.text.slice(paste + summary.length, follower).trim()).toBe("");
+        expect(lexical.text.slice(paste + shown.length, follower).trim()).toBe("");
 
         const exact = await search(harness, OBJECT_A);
         expect(exact.text).toContain("match=exact");
-        expect(exact.text).toEndWith(summary);
+        expect(exact.text).toEndWith(shown);
     });
 
     it("renders a shorter block whole and the rationale after its closing fence", async () => {
@@ -939,20 +954,22 @@ describe("eidnara_search shows a stored pasted block whole", () => {
         const lexical = await search(harness, "staging import");
         const follower = lexical.text.indexOf("[2] [memory]");
         // The whole rationale follows the closing fence on a line of its own.
-        expect(lexical.text.slice(0, follower)).toContain(`${short}\n${rationale}\n`);
-        expect((await search(harness, OBJECT_A)).text).toEndWith(`${short}\n${rationale}`);
+        expect(lexical.text.slice(0, follower)).toContain(`${indented(short)}\n  ${rationale}\n`);
+        expect((await search(harness, OBJECT_A)).text).toEndWith(
+            `${indented(short)}\n  ${rationale}`,
+        );
 
         // Two bytes below the bound the field has room for the line feed and the first byte
         // of the rationale.
         const near = pastedSummary(MAX_RENDER_FIELD_BYTES - 2);
         const exact = await search(seedPasteAndFollower(near), OBJECT_A);
-        expect(exact.text).toEndWith(`${near}\n{`);
+        expect(exact.text).toEndWith(`${indented(near)}\n  {`);
     });
 
     it("cuts a stored text one byte over the field bound, which the daemon never stores", async () => {
         const summary = pastedSummary(MAX_RENDER_FIELD_BYTES + 1);
         const result = await search(seedPasteAndFollower(summary), OBJECT_A);
-        expect(result.text).not.toContain(summary);
-        expect(result.text).toEndWith(summary.slice(0, MAX_RENDER_FIELD_BYTES));
+        expect(result.text).not.toContain(indented(summary));
+        expect(result.text).toEndWith(indented(summary.slice(0, MAX_RENDER_FIELD_BYTES)));
     });
 });

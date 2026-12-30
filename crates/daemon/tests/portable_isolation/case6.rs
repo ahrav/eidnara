@@ -7,7 +7,9 @@ use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
-use super::harness::{BEACON, Session, Site, Table, Who, content, ended, found, real_build, set};
+use super::harness::{
+    ALIKE, BEACON, Session, Site, Table, Who, content, ended, found, real_build, set,
+};
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
 /// tool's own test holds it to them.
@@ -23,17 +25,18 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 21] = [
+const NAMES: [&str; 25] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
-    "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21",
+    "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
 /// project path. Under one data root the two are one: each reads the other's memory, and a second write of a name
 /// is rejected where its text differs and answered with the first's key where it is equal. Under a data root each
 /// they are apart, and a key of one names another record under the other. Under one data root an organization that
-/// names its workspace by an id of its own is apart from the other whatever path the two share. Of two projects whose
-/// plugins' routes carry one session id there, the second is refused each call, and the first's session stands.
+/// names its workspace by an id of its own is apart from the other whatever path the two share, also where the two ids
+/// read alike and differ in bytes. Of two projects whose plugins' routes carry one session id there, the second is refused
+/// each call, and the first's session stands.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -263,7 +266,27 @@ async fn case6_identical_names() {
     ended(globex);
 
     one_session_id(&one, &other, &mut table).await;
+    ids_that_read_alike(&one, &mut table).await;
     table.finish(&NAMES);
+}
+
+/// Rows 6.22 to 6.25. Two organizations of one data root name their workspaces by ids that read alike. A build that
+/// folds either id in the workspace's root fails here.
+async fn ids_that_read_alike(site: &Site, table: &mut Table) {
+    for (name, (what, first, second)) in ["6.22", "6.23", "6.24", "6.25"].into_iter().zip(ALIKE) {
+        let [one, other] = [first, second].map(|workspace| Who::new(workspace, "admin"));
+        (site.keeps_apart(name, [&one, &other], SeedStanding::Authored)).await;
+        let [first, second] = [first, second].map(str::escape_default);
+        table.same(
+            name,
+            &format!(
+                "one data root, {what}: under the workspace ids `{first}` and `{second}` each writes a note to its \
+                 workspace under one note name; the second looks for them and reads the first's by its key, then the first does"
+            ),
+            "each finds its own alone, and the first's is `missing` to the second",
+            "nothing of the first's",
+        );
+    }
 }
 
 /// The refusal of a route on whose project root the session has no lineage while it has some on another.
