@@ -37,7 +37,8 @@ Install block: R = `eidnara-2026.12.28.4` (a932e6fb7), N = `eidnara-2026.12.29` 
 - `peer-logs.tar.gz`: every request the scripted model was sent.
 - `out/*-RN2.json`, `out/*-NT2.json`, `out/second-run-compare.txt`: the second run of every telling and its rows laid
   beside the first run's (`rig/compare.sh`). `out/E-*.json`: order E, the story begun behind the update; `out/Ec-*.json`: the
-  same with every step done in place and one terminal left open.
+  same with every step done in place and one terminal left open. `out/Zi-*.json`, `out/Zr-*.json`: the update in place
+  with every step, and with `eidnara daemon restart` for the two stops.
 - `readme-update-steps.patch`: one passage for the README's update steps; it applies to 47104b754.
 - `requests/`: the seat's requests as filed, the three parts of the table and the result among them.
 

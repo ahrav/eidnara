@@ -16,16 +16,19 @@
 //      the rule as it is now and the task starts; then the first harness's session is opened again and typed in.
 //   Ec the same story with the README's every step done in place and one terminal left open: the decision is typed
 //      into the first harness's session that stayed open across the update.
+//   Zi control in place: the README's steps 1 to 6 whole, every harness closed.
+//   Zr in place with the README's one command in the place of the two stops: the install, then
+//      `eidnara daemon restart`, then each harness's steps.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { eidnara, hostBin, type Lane, now, OcSession, type PeerRecord, peerRecords, personEnv, PiSession, run, S, setCell, sleep, waitFor } from "./lib";
 
 type Harness = "pi" | "opencode";
-type Order = "Z" | "A" | "B" | "Bi" | "C1" | "C2" | "D" | "E" | "Ec";
+type Order = "Z" | "A" | "B" | "Bi" | "C1" | "C2" | "D" | "E" | "Ec" | "Zi" | "Zr";
 const [laneName, port, order, direction, place, tag = ""] = process.argv.slice(2) as [string, string, Order, "PO" | "OP", "repo" | "plain", string | undefined];
 const lane: Lane = { name: laneName, port: Number(port) };
 const cell = `${order}-${direction}-${place}${tag}`;
-const inplace = order === "Bi" || order === "C1" || order === "C2" || order === "Ec";
+const inplace = order === "Bi" || order === "C1" || order === "C2" || order === "Ec" || order === "Zi" || order === "Zr";
 const OLD = process.env.OLD ?? "R";
 const NEW = process.env.NEW ?? "N";
 const oldInstall = inplace ? `iu-${cell}` : `i-${OLD}`;
@@ -448,6 +451,20 @@ try {
         key("secondHarnessFinal", (await ask(y, "F7 second harness, a new session")).requests);
         key("secondHarnessFinalList", await look(y, "F7 list"));
         await y.quit();
+    } else if (order === "Zi" || order === "Zr") {
+        await prefix();
+        const update =
+            order === "Zi"
+                ? { stop1: stops(), install: inplaceInstall(), stop2: stops(), h1: harnessSteps(H1, true), h2: harnessSteps(H2, true), registrations: registrations(), status: daemon("status") }
+                : { status0: daemon("status"), install: inplaceInstall(), statusBehindTheInstall: daemon("status"), restart: daemon("restart"), status: daemon("status"), h1: harnessSteps(H1, true), h2: harnessSteps(H2, true), registrations: registrations() };
+        step(order === "Zi" ? "U update in place, every step" : "U update in place, eidnara daemon restart for the two stops", order === "Zi" ? "eidnara daemon stop ; node_modules and the lock file removed, npm install ; eidnara daemon stop ; each harness's steps" : "node_modules and the lock file removed, npm install ; eidnara daemon restart ; each harness's steps", update);
+        await retrieveAndCorrect();
+        step("S4 daemon", "eidnara daemon status", { status: daemon("status") });
+        key("taskFinal", await hostTask("S5 host task resumes", false, newInstall));
+        const h1 = await open(H1);
+        key("firstHarnessFinal", (await ask(h1, "S6 first harness again")).requests);
+        key("firstHarnessFinalList", await look(h1, "S6 list", true));
+        await h1.quit();
     }
     out.ended = now();
     out.totalSecs = secs();
