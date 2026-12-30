@@ -1691,6 +1691,9 @@ describe("capture native source adapters", () => {
             ["Authorization:Ba\u017fic", "green today", true],
             ["AUTHORIZATION:BA\u017fIC", "green today", true],
             ["Authorization:Bas\u0131c", "green today", false],
+            // Ahead of the label too, no letter outside ASCII counts as a letter.
+            ["\u017fAuthorization:Basic", "green today", true],
+            ["\u212aAuthorization:Basic", "green today", true],
         ])("are offered with the name %j where it ends in a credential's label: %j, %p", (name, words, isWhole) => {
             const offer = isWhole ? `/${name} ${words}` : words;
             expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
