@@ -241,6 +241,9 @@ const foldCuts: Cut[] = [
     cut(3, "T", "down"),
     cut(3, "T+", "Kh"),
     cut(3, "T+", "Kd"),
+    // The call of turn 4 is the second that the harness declares at the fold's boundary.
+    ...CALL_FAULTS.filter((fault) => fault !== "2x").map((fault) => cut(4, "T", fault)),
+    cut(4, "T", "down"),
 ];
 /**
  * The cuts of one drop in turn 2: the call that queues it, the pass behind the tool's answer that takes the output out

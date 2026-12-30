@@ -59,6 +59,16 @@ function verdict(events: Json[], control: Json[]): Verdict {
         const views = events.filter((event) => event.ev === "request" && event.turn === t).map((event) => event.view as View);
         const view = views.at(-1);
         const daemon = turn.daemon as DaemonView;
+        const before = ((turn.branch ?? []) as number[]).filter((n) => n <= (turn.prompt as number));
+        for (const each of views) {
+            const gone = accounts(each as never, before).lost;
+            if (gone.length > 0) lost.push(`t${t}:${spans(gone)}`);
+        }
+        const base = control.filter((event) => event.ev === "request" && event.turn === t).map((event) => event.view as View);
+        const sum = (list: View[]) => list.reduce((total, each) => total + each.bytes, 0);
+        if (base.length > 0 && sum(views) !== sum(base)) bytes.push(`t${t}:${sum(views)}/${sum(base)}`);
+        const marked = views.map((each) => each.marks).join(",");
+        if (base.length > 0 && marked !== base.map((each) => each.marks).join(",")) marks.push(`t${t}:${marked}`);
         if (!view || daemon.error) continue;
         const through = Number(daemon.rendered.split("@")[0]);
         const held = new Set(
@@ -76,16 +86,6 @@ function verdict(events: Json[], control: Json[]): Verdict {
         if (missing.length > 0) daemonAhead.push(t);
         if (strange.length > 0 || beyond.length > 0) harnessAhead.push(t);
         agreesAtEnd = missing.length === 0 && strange.length === 0 && beyond.length === 0;
-        const before = ((turn.branch ?? []) as number[]).filter((n) => n <= (turn.prompt as number));
-        for (const each of views) {
-            const gone = accounts(each as never, before).lost;
-            if (gone.length > 0) lost.push(`t${t}:${spans(gone)}`);
-        }
-        const base = control.filter((event) => event.ev === "request" && event.turn === t).map((event) => event.view as View);
-        const sum = (list: View[]) => list.reduce((total, each) => total + each.bytes, 0);
-        if (base.length > 0 && sum(views) !== sum(base)) bytes.push(`t${t}:${sum(views)}/${sum(base)}`);
-        const marked = views.map((each) => each.marks).join(",");
-        if (base.length > 0 && marked !== base.map((each) => each.marks).join(",")) marks.push(`t${t}:${marked}`);
     }
     return {
         processes: new Set(events.map((event) => event.pid)).size,
