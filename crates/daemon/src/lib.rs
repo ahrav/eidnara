@@ -37013,6 +37013,44 @@ mod tests {
         }
     }
 
+    /// A session whose window begins with one very large result goes on: the summary takes the call with its result,
+    /// and the model reads the result as its digest.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_call_with_a_large_result_goes_into_a_summary() {
+        for is_behind_a_system_line in [false, true] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            store
+                .replace_history_segments("ses", &[stored_comp(1, 1, 1, "m1", "what came before")])
+                .unwrap();
+            // One run takes at most 16,250 tokens of a 50,000-token window; the result is twice that.
+            let rows = format!("first row\n{}\nlast row", "word ".repeat(32_500));
+            let mut messages = vec![ck("m1", 1, "look at the rows")];
+            if is_behind_a_system_line {
+                messages.push(wire_with_role("m2", 2, "system", "a line of the host"));
+            }
+            let call = messages.len() as u64 + 1;
+            messages.extend([
+                assistant_tool_call("call-1", call),
+                tool_result("result-1", call + 1, &rows),
+                ck("last", call + 2, &"word ".repeat(4_000)),
+            ]);
+
+            let response = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
+
+            assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+            wait_for_count(&producer.starts, 1).await;
+            let prompt = producer.prompts.lock().unwrap()[0].clone();
+            let digest = format!(
+                "TC: bash(printf output); completed; bytes={}; head=\"first row\"; tail=\"last row\"",
+                rows.len()
+            );
+            assert!(prompt.contains(&digest), "{prompt}");
+            assert!(!prompt.contains("word word"), "{prompt}");
+        }
+    }
+
     /// The pass-state load carries its own pass-trace bucket; the
     /// phase timings otherwise shrink by the read's cost while `handler_total` does not.
     #[tokio::test(flavor = "current_thread")]

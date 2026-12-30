@@ -1540,12 +1540,17 @@ fn apply_head_cap(args: HeadCapArgs<'_>) -> HeadCapResult {
             fenced_by_open_arc: false,
         };
     }
-    let mut end =
+    let capped =
         args.index
             .find_head_end_for_cap(args.offset, args.protected_tail_start, args.cap_tokens);
-    let oversize_atomic_unit =
-        end == args.offset + 1 && args.index.token_for_ordinal(args.offset) > args.cap_tokens;
-    end = fence_boundary_for_completed_tool_arcs(end, args.arcs, args.offset);
+    // The floor stands behind the first message, so a group of completed calls that begins there and passes the cap goes
+    // whole. A cut ahead of it would leave an empty head to each later run. The messages leave out a system line, so the
+    // first of them can stand behind `offset`.
+    let first = args.index.ordinals.get(args.index.lower_bound(args.offset));
+    let floor = first.map_or(args.offset, |first| first + 1);
+    let mut end = fence_boundary_for_completed_tool_arcs(capped, args.arcs, floor);
+    let oversize_atomic_unit = end > capped
+        || capped == args.offset + 1 && args.index.token_for_ordinal(args.offset) > args.cap_tokens;
     let mut fenced_by_open_arc = false;
     for arc in args.arcs {
         if arc.res_ordinal.is_some() {
@@ -2991,6 +2996,149 @@ mod tests {
         let b = resolve_protected_tail_boundary(&[unreduced], &ctx);
         assert_eq!(a.true_raw_eligible_tokens, b.true_raw_eligible_tokens);
         assert_eq!(a.protected_start_ordinal, b.protected_start_ordinal);
+    }
+
+    /// `message` with its first block counted as `tokens`.
+    fn sized(mut message: BoundaryMsg<'static>, tokens: usize) -> BoundaryMsg<'static> {
+        message.blocks[0].original_token_count = tokens;
+        message
+    }
+
+    /// `usage` percent of a 50,000-token window whose stored end is message 1. The usable part is 32,500 tokens. At 95,
+    /// 88 and 64 percent one run takes at most 16,250, 11,375 and 8,125 of them, and the protected tail is 2,600, 2,600
+    /// and 3,510.
+    fn behind_a_stored_end(usage: f64) -> TriggerContext {
+        let boundary = BoundaryContext {
+            context_limit: 50_000.0,
+            usage_percentage: usage,
+            last_history_segment_end_ordinal: Some(1),
+            publication_floor_active: true,
+            ..BoundaryContext::default()
+        };
+        TriggerContext {
+            boundary,
+            ..TriggerContext::default()
+        }
+    }
+
+    /// First messages of a window that one run's cap parts, each a group that ends on its last result.
+    fn first_groups_larger_than_the_cap() -> Vec<(&'static str, Vec<BoundaryMsg<'static>>)> {
+        let large_result = |ord| sized(tool_result_msg(ord, "large", "rows"), 32_500);
+        let mut both_calls = tool_call_msg(2, "small");
+        both_calls.blocks.extend(tool_call_msg(2, "large").blocks);
+        vec![
+            (
+                "a large result",
+                vec![tool_call_msg(2, "large"), large_result(3)],
+            ),
+            (
+                "a large call",
+                vec![
+                    sized(tool_call_msg(2, "large"), 32_500),
+                    tool_result_msg(3, "large", "rows"),
+                ],
+            ),
+            (
+                "two calls of one message",
+                vec![
+                    both_calls,
+                    tool_result_msg(3, "small", "rows"),
+                    large_result(4),
+                ],
+            ),
+            (
+                "an open call between a call and its result",
+                vec![
+                    tool_call_msg(2, "large"),
+                    tool_call_msg(3, "open"),
+                    large_result(4),
+                ],
+            ),
+            (
+                "a call that begins between a call and its result",
+                vec![
+                    tool_call_msg(2, "large"),
+                    tool_call_msg(3, "next"),
+                    large_result(4),
+                    tool_result_msg(5, "next", "rows"),
+                ],
+            ),
+            // The messages leave out a system line, here message 2.
+            (
+                "a large result behind a system line",
+                vec![tool_call_msg(3, "large"), large_result(4)],
+            ),
+        ]
+    }
+
+    /// The head ends behind the group: it parts no call from its result, and the message behind the group stays.
+    #[test]
+    fn a_first_call_larger_than_the_cap_goes_with_its_whole_group() {
+        for (case, mut window) in first_groups_larger_than_the_cap() {
+            let last_result = window.last().unwrap().message_ordinal;
+            window.push(text_msg(last_result + 1, Role::Assistant, "done"));
+            window.push(sized(text_msg(last_result + 2, Role::User, "go on"), 5_000));
+            for usage in [95.0, 88.0, 64.0] {
+                let decision = check_history_segment_trigger(&window, &behind_a_stored_end(usage));
+                let is_oversize = decision.boundary.map(|found| found.oversize_atomic_unit);
+                assert_eq!(
+                    (decision.fire, decision.consume_through_ordinal, is_oversize),
+                    (true, Some(last_result), Some(true)),
+                    "{case} at {usage}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_later_call_larger_than_the_cap_ends_the_head_ahead_of_it() {
+        let window = [
+            text_msg(2, Role::Assistant, "look at the rows"),
+            tool_call_msg(3, "large"),
+            sized(tool_result_msg(4, "large", "rows"), 32_500),
+            sized(text_msg(5, Role::User, "go on"), 5_000),
+        ];
+        let decision = check_history_segment_trigger(&window, &behind_a_stored_end(95.0));
+        let found = decision.boundary.unwrap();
+        assert_eq!(
+            (found.eligible_head, found.oversize_atomic_unit),
+            (2..3, false)
+        );
+    }
+
+    #[test]
+    fn a_first_call_whose_result_is_protected_stays() {
+        let context = behind_a_stored_end(95.0);
+        for (case, group) in first_groups_larger_than_the_cap() {
+            let window = [vec![text_msg(1, Role::User, "look")], group].concat();
+            let decision = check_history_segment_trigger(&window, &context);
+            assert!(!decision.fire, "{case}: {decision:?}");
+            let found = resolve_protected_tail_boundary(&window, &context.boundary);
+            assert_eq!(found.eligible_head, 2..2, "{case}");
+        }
+    }
+
+    /// A call with no result is no group. Ahead of the protected tail it goes into the head like any message.
+    #[test]
+    fn a_first_call_with_no_result_takes_no_head_of_its_own() {
+        let window = |tail: &[usize]| {
+            let mut messages = vec![sized(tool_call_msg(2, "open"), 10)];
+            for (ordinal, tokens) in (3..).zip(tail) {
+                messages.push(sized(text_msg(ordinal, Role::User, "go on"), *tokens));
+            }
+            messages
+        };
+        // Ten tokens are too few to stand ahead of the protected tail alone.
+        let context = behind_a_stored_end(95.0);
+        let one = check_history_segment_trigger(&window(&[5_000]), &context);
+        assert!(!one.fire, "{one:?}");
+        // The second try protects a quarter of the tail, 650 tokens, which stand in the last message.
+        let several = check_history_segment_trigger(&window(&[1_000, 1_000, 1_000]), &context);
+        assert_eq!(
+            (several.fire, several.consume_through_ordinal),
+            (true, Some(4)),
+            "{several:?}"
+        );
     }
 
     fn sequential_chunk_estimate(messages: &[BoundaryMsg], budget_stop: f64) -> ChunkEstimate {
