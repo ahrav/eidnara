@@ -6028,7 +6028,7 @@ async fn thursday_stated() -> Rig {
     rig
 }
 
-/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request. The replaced rule stated again is delivered again, and the next pass changes it by no message from before it.
+/// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request. The replaced rule stated again is delivered again, and the next pass changes it by no message that an earlier pass covered.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence() {
     let rig = thursday_stated().await;
@@ -6114,16 +6114,17 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
     let attempts = detection_attempts(&rig);
     assert_eq!(attempts.len(), sent + 1, "the restated rule is read");
     let request: Value = serde_json::from_str(&attempts[sent].prompt).unwrap();
+    assert_eq!(request["messages"][0]["text"], later);
     assert_eq!(request["messages"][1]["text"], THURSDAY);
-    let statements = &attempts[sent].prompt;
-    assert!(
-        statements.contains(&stated(later)) && statements.contains(&stated(THURSDAY)),
-        "both rules are delivered ahead of the pass: {statements}"
-    );
+    let lists = |text: &str, from: &str| {
+        let mut entries = request["statements"].as_array().unwrap().iter();
+        entries.any(|entry| entry["text"] == stated(text) && entry["from"] == from)
+    };
+    assert!(lists(later, "m1") && lists(THURSDAY, "m2"), "{request}");
     let block = rig.block().await;
     assert!(
         block.contains(&stated(THURSDAY)) && !block.contains("; contested "),
-        "an earlier message changes no restated rule: {block}"
+        "a covered message changes no restated rule: {block}"
     );
 }
 
@@ -7140,6 +7141,7 @@ async fn every_change_the_pass_writes_keeps_the_row_on_search_with_its_state_and
                 dispose(&rig, cited, "explicit_reject").await;
                 let rejected = searched(&rig, later).await;
                 assert!(rejected.is_empty(), "{effect}: {rejected:?}");
+                assert_eq!(searched(&rig, THURSDAY).await, rows, "{effect}");
                 let block = rig.block().await;
                 assert!(!block.contains(THURSDAY), "{effect}: {block}");
                 rig.user_states_later("later-2", 1_700_000_100_000, THURSDAY)
@@ -7315,6 +7317,39 @@ async fn a_newer_session_lets_the_loop_read_the_session_before_it() {
         1,
         "a covered session is read once"
     );
+}
+
+/// A pass considers the project's four most recent sessions: the fifth is not read, although no pass covered it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_behind_the_four_most_recent_ones_is_not_read() {
+    let rig = thursday_stated().await;
+    for index in 1..=5u64 {
+        let (session, id) = (format!("t{index}"), format!("n{index}"));
+        let at_ms = 1_700_000_000_000 + index;
+        rig.publish(&session, &id, "user", at_ms, &format!("Note {index}."))
+            .await;
+    }
+    rig.settle_capture().await;
+    rig.answers(&[NO_CHANGES; 5]);
+    rig.drain().await;
+    let read = detection_messages(&rig).concat();
+    assert_eq!(read, ["Note 2.", "Note 3.", "Note 4.", "Note 5."]);
+}
+
+/// The rules that could enter the block go to the review model also where the user turned the block off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_rules_are_sent_to_the_review_with_the_block_turned_off() {
+    let rig = Rig::open_with(DaemonConfig {
+        memory_auto_inject: false,
+        ..detection_config()
+    })
+    .await;
+    rig.state_rules(&[THURSDAY]).await;
+    rig.answers(&[NO_CHANGES]);
+    rig.drain().await;
+    let request: Value = serde_json::from_str(&detection_attempts(&rig)[0].prompt).unwrap();
+    assert_eq!(request["statements"][0]["text"], stated(THURSDAY));
+    assert_eq!(rig.block().await, "");
 }
 
 /// The worker's own loop reads the newest session once its newest message is ten minutes old, with no drain.
@@ -7496,9 +7531,13 @@ async fn an_answer_that_is_malformed_or_cut_short_writes_nothing_and_is_asked_ag
     }
 }
 
-/// Three failures behind the send spend a frontier's attempts, a provider that could not be reached among them: the third records the messages covered with no answer, and no further request is sent until the session holds a newer message. A failure before the request left, as a connection that fails, waits without counting.
+/// Three failures behind the send spend a frontier's attempts, a provider that could not be reached among them: the third records the messages covered with no answer, and no further request is sent until the session holds a newer message. A failure that the host proves unsent, as its own connection that fails, waits without counting. A refusal of the command route is not proven unsent, so three of them cover the session with no run started.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_as_none() {
+    use crate::history_summarizer_producer::{
+        ErrorClass, ErrorClassification, host_terminal_for_test,
+    };
+    use host_runtime::model_execution::protocol::ErrorScope;
     let later = "Branches are cut on Tuesdays from now on.";
     let timed_out = |rig: &Rig| {
         rig.state
@@ -7511,20 +7550,24 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     let rig = thursday_stated().await;
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
     rig.settle_capture().await;
+    // The first failure is the host's of a provider that refused the connection. The two timeouts of the loop come behind it.
+    let unreached = HistorySummarizerProducerError::RunFailed {
+        run_id: "run".to_string(),
+        detail: "pi could not reach the provider".to_string(),
+        classification: Some(ErrorClassification {
+            class: ErrorClass::Permanent,
+            retry_after_secs: None,
+            scope: ErrorScope::Model,
+        }),
+        class_field_present: true,
+    };
+    let failed = Err(unreached);
+    rig.state.await_results.lock().unwrap().push_back(failed);
     for attempt in 1..=2 {
         timed_out(&rig);
         assert_eq!(rig.drain().await, 0, "attempt {attempt} covers nothing");
         rig.worker.end_detection_waits_for_test();
     }
-    // The host's words for a provider that refused the connection.
-    let unreached = HistorySummarizerProducerError::RunFailed {
-        run_id: "run".to_string(),
-        detail: "pi could not reach the provider".to_string(),
-        classification: None,
-        class_field_present: false,
-    };
-    let failed = Err(unreached);
-    rig.state.await_results.lock().unwrap().push_back(failed);
     assert_eq!(
         rig.drain().await,
         1,
@@ -7538,7 +7581,7 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         waits
             .iter()
             .all(|&wait| wait <= limit && wait + spent >= limit),
-        "each request waits what its start left of 90 seconds: {waits:?}, {spent:?}"
+        "each request waits up to 90 seconds for its answer: {waits:?}, {spent:?}"
     );
     rig.worker.end_detection_waits_for_test();
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
@@ -7559,9 +7602,10 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         5,
         "a newer message has the session read again"
     );
+    assert_eq!(detection_messages(&rig)[3], [later, LINTER]);
     let block = rig.block().await;
     assert!(
-        block.contains(&stated(THURSDAY)),
+        block.contains(&stated(THURSDAY)) && !block.contains("; contested "),
         "the missed message changes no rule: {block}"
     );
 
@@ -7589,6 +7633,19 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         "the session is still read after three unsent attempts"
     );
     assert!(rig.block().await.contains(&stated(later)));
+
+    let rig = thursday_stated().await;
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    for attempt in 1..=3 {
+        let refusal = Err(host_terminal_for_test("queue_full"));
+        rig.state.start_errors.lock().unwrap().push_back(refusal);
+        let covers = usize::from(attempt == 3);
+        assert_eq!(rig.drain().await, covers, "refused attempt {attempt}");
+        rig.worker.end_detection_waits_for_test();
+    }
+    let awaited = rig.state.await_timeouts.lock().unwrap().len();
+    assert_eq!(awaited, 1, "no refused attempt started a run");
 }
 
 /// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.
