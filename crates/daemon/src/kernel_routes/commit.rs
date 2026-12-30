@@ -54,15 +54,15 @@
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved or, from a
 //! route that names a principal, on any decision kept for the project, or a route of another harness
-//! than `cli` whose memory is off answers `admission_policy`; an identity reused with different bytes
-//! answers `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a
-//! decision whose text was erased since, because a replay would confirm a guess of that text; and any
-//! commit but the user's own mark and an erase, while the newest committed window of the session holds a
-//! transient result that no message answers, `unsupported_retention`, whatever it holds. Each refusal
-//! writes nothing, and a preview answers the same name its commit would. That last refusal and the one of
-//! a route whose memory is off come ahead of the receipt lookup. On a route of an archived project
-//! every harness, `cli` too, is refused with `admission_policy`, but for the operator's orders from
-//! `cli`: an erase of a record or of the project, and an `archive_project`.
+//! than `cli` whose memory is off, but to a commit of `mark_stale`, `explicit_reject` and `quarantine` alone
+//! that names no approval, answers `admission_policy`; an identity reused with different bytes answers
+//! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
+//! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
+//! erase, while the newest committed window of the session holds a transient result that no message answers,
+//! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
+//! commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt lookup.
+//! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
+//! operator's orders from `cli`: an erase of a record or of the project, and an `archive_project`.
 //! `admission_policy` also answers a replace and a retirement of a decision the user stated or
 //! approved and, from a route that names a principal, of one kept for the project whose lineage is
 //! not the memory tool's.
@@ -111,7 +111,7 @@ const RECEIPT_FAMILY: &str = "commit";
 /// behind the commit act on what the request names, or on the project, so no receipt of another operation may answer it.
 /// The daemon's own commits behind them, a project's batches and its archives, have namespaces of their own.
 const OPERATOR_FAMILY: &str = "erase";
-const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
+pub(super) const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
 /// The whole envelope runs inside one exclusive-writer transaction. `deadline_ms` bounds
 /// admission, including the blocking queue and SQLite's lock wait, not the admitted work;
@@ -1567,10 +1567,11 @@ fn run_and_settle(
     let receipt = run(store, &plan, budget)?;
     let project = &plan.project;
     let settled = match order {
-        // The commit or receipt is already applied. Settlement observes its existing deadline, not cancellation.
+        // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for
+        // the claim consumer alone.
         Order::EraseRecord(object_id) => {
             let record = (object_id, receipt.commit_seq);
-            super::erase::settle(store, project, record, waiting, data_home, deadline)
+            super::erase::settle(store, project, record, waiting, data_home, budget)
                 .map(|erase| ("erase", erase))
         }
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
@@ -1582,7 +1583,7 @@ fn run_and_settle(
         Order::SetArchived(archived) => {
             let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;
             let act = (operator_id, archived, may_restore);
-            super::archive::set(store, project, act, bindings, budget)
+            super::archive::set(store, project, act, waiting, bindings, budget)
                 .map(|archive| ("archive", archive))
         }
     };
@@ -1615,18 +1616,7 @@ impl HandlerCore {
         let named_root = (request.get("project_root").and_then(Value::as_str))
             .unwrap_or_default()
             .to_owned();
-        let (scope, mut parsed) = match self.kernel_request_behind_switch::<CommitRequest>(
-            channel,
-            request,
-            OPERATION,
-            |binding| {
-                // A `cli` route commits also here: the gateway's seeding mode binds with it and writes into a project
-                // whose memory may be off. `harness` is a claim and no authority, so this is no boundary. An archived
-                // project's route takes the operator's operations alone, which only the body tells.
-                (!binding.is_observational())
-                    .then(|| state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy)))
-            },
-        ) {
+        let (scope, mut parsed) = match self.commit_request(channel, request) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
@@ -1841,6 +1831,41 @@ pub(crate) fn reject_capture(
         None,
         CAPTURE_ADMISSION_REASON,
     )
+}
+
+impl HandlerCore {
+    /// The store and the parsed body of a commit, or its answer ahead of them. A route whose memory is off takes marks
+    /// alone ([`is_mark_where_off`]). It refuses every other commit in one form, which tells nothing of a body that does
+    /// not parse nor of the store. A `cli` route commits also there: the gateway's seeding mode binds with it and writes
+    /// into a project whose memory may be off. `harness` is a claim and no authority, so this is no boundary. An archived
+    /// project's route takes the operator's operations alone, which only the body tells.
+    fn commit_request(
+        &self,
+        channel: RouteHandle,
+        request: Value,
+    ) -> Result<(super::RouteScope, CommitRequest), PreparedOutcome> {
+        let binding = self.checked_binding(channel, &request, OPERATION)?;
+        let parse = |request| super::parse_request_body::<CommitRequest>(request, OPERATION);
+        if binding.memory_on() || binding.is_observational() {
+            return Ok((self.scope_of(channel, binding)?, parse(request)?));
+        }
+        let refused = || state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
+        let parsed = parse(request).map_err(|_| refused())?;
+        if parsed.operations.is_empty() || !parsed.operations.iter().all(is_mark_where_off) {
+            return Err(refused());
+        }
+        Ok((self.scope_of(channel, binding)?, parsed))
+    }
+}
+
+/// Whether a plugin's route takes `operation` also where its memory is off: a `mark_stale`, an `explicit_reject` or a
+/// `quarantine` that names no approval. The commit's `source_kind` is not asked: it is the caller's own word.
+fn is_mark_where_off(operation: &Operation) -> bool {
+    use DispositionEvent::{ExplicitReject, MarkStale, Quarantine};
+    operation.disposition().is_some_and(|mark| {
+        matches!(mark.event, MarkStale | ExplicitReject | Quarantine)
+            && mark.approval_object_id.is_none()
+    })
 }
 
 #[cfg(test)]

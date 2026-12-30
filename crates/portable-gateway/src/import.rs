@@ -18,7 +18,7 @@ use crate::find::Met;
 use crate::identity::{Identity, principal_term, tagged_digest};
 use crate::memory_file::{Revision, RevisionState, revisions};
 use crate::route::{Failure, Route, Wire, open_all_beside};
-use crate::seed::{Intent, LINEAGE, SOURCE_KIND, SeedError, commit, outcome_of, worded};
+use crate::seed::{Intent, LINEAGE, SOURCE_KIND, SeedError, commit_within, outcome_of, worded};
 use crate::{GatewayConfig, MEMORY_DOMAIN, show, word};
 
 const WORDS: Words = ("import", "workspace_import", ["add to", ""]);
@@ -263,7 +263,8 @@ impl WorkspaceImport {
                     cause: WORDS.1,
                 };
                 let route = person.map_or(route, |person| &routes[person]);
-                let answer = commit(route, &intent, source_kind, operation.clone()).await;
+                let answer =
+                    commit_within(route, &intent, source_kind, operation.clone(), None).await;
                 outcome_of(answer, id)
             };
             match send_as(person).await {

@@ -32,7 +32,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
-use super::broker::{check_render, check_whole_artifact};
+use super::broker::{check_json, check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
 use super::host_execution::{CHILD_SESSION_PREFIX, HostAnswer, HostExecution};
 use super::model_request::{ResponseAccounting, SendError};
@@ -42,7 +42,7 @@ use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handl
 use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::{ProjectBinding, archive};
-use crate::memory_capture::switch::CaptureWord;
+use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
 
@@ -597,6 +597,15 @@ pub fn request_json(
         })
         .collect();
     serde_json::json!({ "statements": listed, "messages": written }).to_string()
+}
+
+/// Whether the render check keeps `request` on the host. Where the scan of the whole JSON text refuses it, a refusal stands for the strings of the JSON ([`check_json`]), or for the user's messages read as one text, since a key's name can end one message and its value stand in the next. The scan cannot tell that value from a word, so a message that ends in a key's name and `=` can keep the request back for an ordinary word behind it. The statements stay out of that text, or a stored one with such an end would stop its project's review. A request that the whole-text scan passes is sent, so this check holds back no session that was sent without it: a name that no `=` follows and its value in the next message leave in one request.
+fn render_refuses(request: &str, read: &SessionRead) -> bool {
+    let said: Vec<&str> = (read.messages.iter())
+        .map(|message| message.text.as_str())
+        .collect();
+    let refuses = |text: &str| check_render(text.as_bytes(), None).is_err();
+    refuses(request) && (check_json(request).is_err() || refuses(&said.join("\n")))
 }
 
 /// The statements of `statements` split into requests: by section, in the block's order, each request at most [`MAX_STATEMENT_BYTES`] of statement text and at most 64 statements, and at most [`MAX_REQUESTS_PER_PASS`] requests. Returns the requests and how many statements they leave out: a statement larger than one request, and every statement past the last request.
@@ -1731,6 +1740,7 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
+    pub(crate) last_restore: &'a LastRestore,
     /// The user's switch of the review, asked ahead of `consent` each time. A `consent` that is still the one that the
     /// messages were chosen by shows that the file has not changed since, so this word is of the same file.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
@@ -1860,7 +1870,11 @@ pub async fn pass(
             return Ok(None);
         }
         match settings.consent.word() {
-            CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
+            // A restore's commit stands ahead of its time at the routes, and until they hold that nobody knows it here.
+            CaptureWord::Yes { read_from, .. } => {
+                let floor = settings.last_restore.floor(read_from);
+                floor.map(Some).ok_or("the project is archived")
+            }
             CaptureWord::No { .. } => Ok(None),
             CaptureWord::Unanswered => Err("the user's configuration did not answer"),
             CaptureWord::Failed => Err("the store does not say since when"),
@@ -1931,7 +1945,7 @@ pub async fn pass(
                 }
             }
             let prompt = request_json(&statements, &chunk, &read, &recorded);
-            if check_render(prompt.as_bytes(), None).is_err() {
+            if render_refuses(&prompt, &read) {
                 outcome.render_refused += 1;
                 continue;
             }
@@ -3337,6 +3351,57 @@ mod tests {
             omitted, 2,
             "the oversized statement and the one past the last request"
         );
+    }
+
+    /// A request that quotes a rule on where a key comes from is sent, also where a statement ahead of the rule ends in a key's name or in a quote left open. One with a text that holds a key or a redaction's mark is not, and neither is one whose key stands in two texts.
+    #[test]
+    fn a_request_is_refused_for_a_value_in_its_texts_and_not_for_its_escaped_quotes() {
+        let rule = r#"User stated: Keep UPLOAD_PASSWORD = "" in the committed settings."#;
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let held = format!("Set UPLOAD_PASSWORD = \"{value}\" first.");
+        let empty = "End the sample with UPLOAD_PASSWORD=";
+        let block = |edge: &str| format!("-----{edge} {} PRIVATE KEY-----", "RSA");
+        let body = "MIIEowIBAAKCAQEAx3Jq1v0kq9bN8Yd2Hk5mT7uVwXyZaBcDeFgHiJkLmNoPqRsT";
+        let tail = format!("{body}\n{body}\n{}", block("END"));
+        for (case, stated, said, passes) in [
+            (
+                "a rule",
+                empty,
+                [
+                    r#"It reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" now."#,
+                    "Thanks.",
+                ],
+                true,
+            ),
+            (
+                "an open quote",
+                "Write UPLOAD_PASSWORD=\"",
+                ["Thanks.", "Bye."],
+                true,
+            ),
+            ("a statement", &held, ["Thanks.", "Bye."], false),
+            ("a message", empty, [&held, "Thanks."], false),
+            (
+                "a mark",
+                "Ask <REDACTED:secret> first.",
+                ["Thanks.", "Bye."],
+                false,
+            ),
+            ("a key block", &tail, ["Thanks.", &block("BEGIN")], false),
+            ("two messages", "Use tabs.", [empty, &value], false),
+            ("a word", "Use tabs.", [empty, "Thanks for that."], false),
+            ("no name", "Use tabs.", ["Look at this:", &value], true),
+        ] {
+            let statements = vec![
+                statement("mem_a", stated, "PROJECT_RULES", 10),
+                statement("mem_b", rule, "PROJECT_RULES", 11),
+            ];
+            let messages = said.map(|text| message(text, text, 20));
+            let session = read(messages.into());
+            let request = request_json(&statements, &[0, 1], &session, &HashMap::new());
+            assert!(check_render(request.as_bytes(), None).is_err(), "{case}");
+            assert_eq!(render_refuses(&request, &session), !passes, "{case}");
+        }
     }
 
     #[test]
