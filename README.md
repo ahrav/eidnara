@@ -1805,16 +1805,16 @@ On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 a
 about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
 request guarantees that new memory is available.
 
-Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the calls Eidnara saw:
-summary calls for this session, and for the project the sorting and hosted review calls and the calls by which your
-harness read your messages for memory, as your harness reported them. There is no row for a kind it has not seen run.
+Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the summary calls
+counted for this session and, for the project, the sorting and hosted review calls and the calls that harnesses
+reported after reading messages for memory. There is no row for a kind with no counted call.
 These counts stay in the running daemon. The status does not count direct reviews under an owner's recorded approval
 or the other calls that your harness makes itself, such as `/eidnara-aug`. In Pi the status is a
 dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
 
 Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill
 in missing token counts with zeros. One call here can be several requests: where the provider refuses or cuts one, Pi
-can send it again, and the row then shows the tokens of the last one or none. Check your provider's usage or billing
+can send it again, and that call then adds the tokens of the last one or none. Check your provider's usage or billing
 records for charges to each account.
 
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a

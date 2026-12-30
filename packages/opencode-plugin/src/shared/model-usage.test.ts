@@ -49,7 +49,7 @@ describe("the model calls of Eidnara", () => {
         const row = { kind: "extraction", calls: 34, unreported: 0, refused: 0 };
         const tokens = { input: 128_229, output: 2_520, cache_read: 0, cache_write: 0 };
         const named =
-            "- Reading of your messages for memory, by your harness, for the whole project";
+            "- Reading of messages for memory, as reported by harnesses, for the whole project";
         const project = [{ ...row, ...tokens }];
         const lines = modelUsageLines({ model_usage: { session: [SUMMARIES], project } }, true);
         expect(lines.slice(-2)).toEqual([

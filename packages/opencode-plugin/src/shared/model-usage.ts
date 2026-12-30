@@ -27,7 +27,7 @@ const NAMES: ReadonlyMap<string, string> = new Map([
     ["summary", "Summaries"],
     ["sorting", "Sorting of memories"],
     ["review", "Review of memories"],
-    ["extraction", "Reading of your messages for memory, by your harness"],
+    ["extraction", "Reading of messages for memory, as reported by harnesses"],
 ]);
 
 /** A review by the owner's recorded approval is sent past the calls that the daemon counts. */
