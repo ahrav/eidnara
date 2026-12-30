@@ -557,7 +557,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ...(page > pages ? [missingPage(request.asked ?? String(page), pages)] : []),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
-        // OpenCode's `run` takes a bare number for no text and fails, and a leading zero keeps it a word.
+        // OpenCode's `run` takes a bare number behind `--` for no text and fails, and a leading zero keeps it a word.
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} 0${page + 1}`] : []),
         input.autoInject === false
             ? `"block": it can enter the block${BLOCK_OFF}`

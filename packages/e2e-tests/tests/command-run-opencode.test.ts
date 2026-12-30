@@ -113,8 +113,10 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         });
         const anchor = createdId(resultText);
         h.resetMock();
+        const number = "55007731";
         const seeded = ["c", "d", "e", "f"].map((digit) => `mem_${digit.repeat(32)}`);
-        for (const id of seeded) await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}.`);
+        for (const id of seeded)
+            await h.host.memorySeed(anchor, id, "PROJECT_RULES", `${id}: ${number}.`);
         const list = async (...words: string[]) =>
             (await runCommand("eidnara-memory-mark", "--", "list", ...words)).stderr;
         const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
@@ -122,9 +124,10 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         const first = await list();
         const next = /^\/eidnara-memory-mark list (0\d+)$/m.exec(first)?.[1] ?? "";
         expect(next, first).toBe("02");
-        // README says it of this version alone. A later one can take the bare number, and then its sentence goes.
+        // README says it of this version alone. A later one can take a bare number behind `--`, and then its sentence goes.
         const version = Bun.spawnSync(["opencode", "--version"]).stdout.toString().trim();
-        if (version === "1.19.6") expect(await list("2")).not.toContain("Eidnara Memory");
+        for (const words of version === "1.19.6" ? [["2"], ["--all", number]] : [])
+            expect(await list(...words)).not.toContain("Eidnara Memory");
         const second = await list(next);
         expect(second).toMatch(/, page 2 of \d+\.\n/);
         const all = idsOf(await list("--all"));
@@ -132,6 +135,9 @@ describe.skipIf(!prereqs.ok)("a command of Eidnara in a script", () => {
         expect(all.slice(0, 6)).toEqual([...idsOf(first), ...idsOf(second)]);
         // A page of two digits passes in the same form.
         expect(await list("010")).toContain("\nNo page 010: there are ");
+
+        const holding = await runCommand("eidnara-memory-mark", "list", number, "--", "--all");
+        expect(idsOf(holding.stderr)).toEqual([...seeded].reverse());
     }, 180_000);
 
     it("a mark in the form that its answer gives keeps each flag", async () => {
