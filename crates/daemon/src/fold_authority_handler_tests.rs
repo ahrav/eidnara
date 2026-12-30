@@ -1381,7 +1381,7 @@ async fn a_session_with_the_agents_drops_alone_stores_the_text_of_no_block() {
 const RULED_SENTENCES: [&str; 4] = [
     "Marking is NOT an immediate delete — it queues the content.",
     "A marked output stays in your requests until the session has paused for longer than the provider's cache lifetime; the next request behind such a pause leaves it out.",
-    "In a session that Eidnara summarized earlier, a full context window releases it too, as soon as the next request.",
+    "While a summary that Eidnara made of this session still stands, a full context window releases it too, as soon as the next request.",
     "So mark a tool output as soon as you're done with it rather than hoarding the call for the end of the turn.",
 ];
 
@@ -1428,7 +1428,7 @@ async fn the_guidance_promises_no_summary_and_no_release_by_pressure_with_edits_
             assert_eq!(text.contains("behind such a pause"), is_said, "{preset}");
         }
         // Sentences are gone, and none is added but the ruled ones: every other one stands in the folding text, in its
-        // order. A session that was summarized earlier is served the same text, and there a full window releases.
+        // order. A session whose summary still stands is served the same text, and there a full window releases.
         let (mut rest, mut ruled) = (folding.as_str(), Vec::new());
         let sentences = (alone.lines())
             .flat_map(|line| line.split_inclusive(". "))

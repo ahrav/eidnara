@@ -279,7 +279,7 @@ describe("createToolRegistry — compaction-off mode (#266 S4)", () => {
             expect(folding).not.toContain("behind such a pause");
             expect(alone).not.toContain(promise);
             const [before = "", behind = ""] = alone.split(
-                /A marked output stays .*? leaves it out\. In a session that Eidnara summarized earlier, a full context window releases it too, as soon as the next request\./,
+                /A marked output stays .*? leaves it out\. While a summary that Eidnara made of this session still stands, a full context window releases it too, as soon as the next request\./,
             );
             expect(folding.startsWith(before.replace(/\. $/, ""))).toBe(true);
             expect(behind.length).toBeGreaterThan(100);
