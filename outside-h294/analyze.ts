@@ -72,7 +72,8 @@ function differs(cut: Answers, finished: [string, Answers][], phase: string): st
 // The call at the cut point of a case, from its trace.
 function cutCall(name: string): string {
   const lines = text(name, "trace.log").split("\n");
-  const at = lines.findIndex((line) => line.startsWith("CUT") || line.startsWith("HELD"));
+  const cut = lines.findIndex((line) => line.startsWith("CUT"));
+  const at = cut >= 0 ? cut : lines.findIndex((line) => line.startsWith("HELD"));
   if (at < 0) return "(no cut: the run ended)";
   for (let i = at - 1; i >= 0; i--) {
     const fields = lines[i].split(" ");

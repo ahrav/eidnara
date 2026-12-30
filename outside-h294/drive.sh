@@ -13,7 +13,7 @@ export H294_CASE=$case H294_OPS=$ops H294_WAIT_MS=1500
 [ "$grant" = 1 ] && export H294_GRANT=1
 extra=("$@")
 case " $* " in *" --hold"*) extra+=(--held "$case/held" --release "$case/release" --hold-ms 9000);; esac
-timeout 180 "$S/cutter" --root "$case/d" --arm "$case/arm" --log "$case/trace.log" "${extra[@]}" -- "$BIN" --ignored --exact outside_h294_cuts::h294_run --nocapture > "$case/run.out" 2>&1
+timeout 180 "${H294_CUTTER:-$S/cutter}" --root "$case/d" --arm "$case/arm" --log "$case/trace.log" "${extra[@]}" -- "$BIN" --ignored --exact outside_h294_cuts::h294_run --nocapture > "$case/run.out" 2>&1
 echo $? > "$case/run.exit"
 if [ -n "$H294_KEEP" ]; then cp -a "$case/d" "$case/d.killed"; fi
 timeout 400 "$BIN" --ignored --exact outside_h294_cuts::h294_check --nocapture > "$case/check.out" 2>&1

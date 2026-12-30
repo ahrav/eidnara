@@ -1,0 +1,11 @@
+operation	a hundred days on: differs	cuts	rebuilt: a finished run's	rebuilt: mixed	rebuilt: third	second answered	second not begun	sent again: differs	started: a finished run's	started: mixed	started: third
+rebuild+grant	0	478	296	182	0	0	478	0	296	182	0
+cite+expiry	0	134	134	0	0	0	134	126	134	0	0
+project-erase+cite	244	574	492	82	0	4	570	244	492	82	0
+rebuild+cite	0	574	492	82	0	2	572	0	492	82	0
+rebuild+erase	0	528	405	123	0	0	528	0	405	123	0
+rebuild+session-delete	0	468	468	0	0	0	468	0	468	0	0
+revoke+grant	0	390	200	190	0	0	390	390	200	190	0
+session-delete+cite	0	574	487	87	0	0	574	0	487	87	0
+session-delete+expiry	0	134	134	0	0	58	76	0	134	0	0
+session-delete+rebuild	19	1120	1101	0	19	64	1056	19	1055	0	65

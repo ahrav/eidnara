@@ -1,0 +1,11 @@
+operation	cuts	whole behind the start	whole behind the rebuild	between two commits of the operation	an answer of no finished run	whole once sent again	whole behind the later passes	nothing repairs	(whole, and the second sending differs)	(whole, and 140 days on differs)	check failed
+rebuild+grant	478	296	0	182	0	182	0	0	0	0	0
+cite+expiry	134	134	0	0	0	0	0	0	126	0	0
+project-erase+cite	574	492	0	82	0	0	0	82	162	162	0
+rebuild+cite	574	492	0	82	0	82	0	0	0	0	0
+rebuild+erase	528	405	0	123	0	123	0	0	0	0	0
+rebuild+session-delete	468	468	0	0	0	0	0	0	0	0	0
+revoke+grant	390	200	0	190	0	0	190	0	200	0	0
+session-delete+cite	574	487	0	87	0	87	0	0	0	0	0
+session-delete+expiry	134	134	0	0	0	0	0	0	0	0	0
+session-delete+rebuild	1120	1055	46	0	19	0	0	19	0	0	0

@@ -1,0 +1,13 @@
+project-erase+cite	122	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=24
+project-erase+cite	120	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+project-erase+cite	2	pwrite64 /eidnara/context/kernel/acknowledged-commits len=16
+session-delete+rebuild	2	openat /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite
+session-delete+rebuild	2	write /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite len=131072
+session-delete+rebuild	2	write /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite len=45056
+session-delete+rebuild	2	openat /eidnara/lifecycle/generations/tmp-<hex>/manifest.json
+session-delete+rebuild	2	write /eidnara/lifecycle/generations/tmp-<hex>/manifest.json len=589
+session-delete+rebuild	2	openat /eidnara/lifecycle/generations/tmp-<hex>/seed-report.json
+session-delete+rebuild	1	write /eidnara/lifecycle/generations/tmp-<hex>/seed-report.json len=819
+session-delete+rebuild	2	unlinkat /eidnara/lifecycle/generations/<digest>/seed-report.json
+session-delete+rebuild	3	unlinkat /eidnara/lifecycle/generations/<digest>/manifest.json
+session-delete+rebuild	1	unlinkat /eidnara/lifecycle/generations/<digest>/search.sqlite

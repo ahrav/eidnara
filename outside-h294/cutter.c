@@ -9,7 +9,8 @@
 // truncate, fallocate), r (rename*), u (unlink*, rmdir), c (open* with O_CREAT or O_TRUNC, mkdir*, link*, symlink*)
 // change what a later process finds and are cut points; s (fsync, fdatasync, sync_file_range) is logged and is no cut
 // point, since a killed process leaves the page cache whole.
-// --cut N: behind the exit of cut point N the process group is killed. Exit status 3. --cut-match SUBSTR --nth K cuts
+// --cut N: behind the exit of cut point N the process group is killed. Exit status 3. With --hold K beside it, the
+// thread of point K is held and the kill comes behind point N of the other threads. --cut-match SUBSTR --nth K cuts
 // behind the K-th cut point whose path holds SUBSTR, and --hold-match SUBSTR --nth K holds there.
 // --hold N: the thread that made cut point N is kept stopped at the call's exit, FILE of --held is created, and the
 // other threads run on; once FILE of --release stands or MS have passed, the group is killed (exit 3), or with
@@ -201,7 +202,8 @@ static int handle_call(pid_t tid) {
     if (is_point && cut_match && (strstr(path, cut_match) || strstr(other, cut_match)) && ++matched == cut_nth) {
         if (hold_ms_given) hold_at = cutseq; else cut_at = cutseq;
     }
-    return is_point && ((cut_at && cutseq == cut_at) || (hold_at && cutseq == hold_at));
+    if (is_point && hold_at && cutseq == hold_at) return 2;
+    return is_point && cut_at && cutseq == cut_at;
 }
 
 int main(int argc, char **argv) {
@@ -253,6 +255,7 @@ int main(int argc, char **argv) {
     setitimer(ITIMER_REAL, &tick, NULL);
 
     pid_t followed = 0, held = 0;
+    int followed_holds = 0;
     long held_since = 0;
     int exit_status = -1;
     for (;;) {
@@ -285,7 +288,9 @@ int main(int argc, char **argv) {
         if (!WIFSTOPPED(status)) continue;
         int sig = WSTOPSIG(status), event = status >> 16;
         if (event == PTRACE_EVENT_SECCOMP) {
-            if (handle_call(tid)) {
+            int point = handle_call(tid);
+            if (point) {
+                followed_holds = point == 2;
                 followed = tid;
                 ptrace(PTRACE_SYSCALL, tid, 0, 0);
             } else {
@@ -298,7 +303,7 @@ int main(int argc, char **argv) {
                 followed = 0;
                 struct user_regs_struct regs;
                 long result = ptrace(PTRACE_GETREGS, tid, 0, &regs) ? -1 : (long)regs.rax;
-                if (cut_at) {
+                if (!followed_holds) {
                     fprintf(logf, "CUT behind point %ld result=%ld\n", cutseq, result);
                     fflush(logf);
                     kill_all();

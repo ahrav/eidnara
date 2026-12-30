@@ -6,8 +6,9 @@ of questions. The requests `OUTSIDE-explore-table-1` and `-2` hold the method, t
 
 - `cutter.c`: runs a command under seccomp and ptrace, counts the calls that change a file under a root from the
   instant a file `arm` stands, and kills the process group behind the N-th (`--cut N`, `--cut-match SUBSTR --nth K`),
-  or keeps the calling thread stopped there while the rest runs (`--hold N`, `--hold-match`, with `--resume` to let it
-  go on in place of the kill). `gcc -O2 -o cutter cutter.c`. Linux, x86_64.
+  or keeps the calling thread stopped there while the rest runs (`--hold N`, `--hold-match`; with `--cut M` beside it
+  the kill comes behind point M of the other threads, and with `--resume` the held thread is let
+  go on in place of a kill). `gcc -O2 -o cutter cutter.c`. Linux, x86_64.
 - The roles are ignored tests of `crates/daemon/tests/workspace_lifecycle/outside_h294_cuts.rs` that do nothing
   without `H294_CASE`: `h294_run` (seed, `arm`, the operations of `H294_OPS`), `h294_check` (the questions behind the
   start, a rebuild, the operations sent again, and a hundred and forty days of passes; writes `check.json`) and

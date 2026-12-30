@@ -1,0 +1,40 @@
+rebuild+expiry	4	rename /search-lifecycle/intent.json
+rebuild+expiry	2	mkdir /search-families/<digest>
+rebuild+expiry	1	write /search-families/<digest>/bootstrap.json len=3329
+rebuild+expiry	2	openat /search-families/<digest>/search/search.sqlite
+rebuild+expiry	1	write /search-families/<digest>/search/search.sqlite len=53248
+rebuild+expiry	2	openat /search-families/<digest>/search/.<id>.lease.<tmp>
+rebuild+expiry	2	renameat2 /search-families/<digest>/search/<id>.lease
+rebuild+expiry	2	write /search-families/<digest>/search/<id>.lease len=20
+rebuild+expiry	1	openat /search-families/<digest>/search/search.sqlite-wal
+rebuild+expiry	6	pwrite64 /search-families/<digest>/search/search.sqlite-shm len=1
+rebuild+expiry	2	write /search-families/<digest>/search/search.sqlite len=65536
+rebuild+expiry	4	mkdir /search-families/<digest>/search
+rebuild+expiry	4	pwrite64 /search-families/<digest>/search/search.sqlite-wal len=24
+rebuild+expiry	1	openat /eidnara/lifecycle/.current-profile.json.54bc9b388fbb5656.tmp
+rebuild+expiry	2	renameat /eidnara/lifecycle/search-profile.json
+rebuild+expiry	15	pwrite64 /search-families/<digest>/search/search.sqlite len=4096
+rebuild+expiry	1	openat /eidnara/lifecycle/.current-profile.json.45d59b44f64bfcde.tmp
+rebuild+expiry	1	write /eidnara/lifecycle/.current-profile.json.8c7dff97550e0292.tmp len=89
+rebuild+expiry	4	mkdirat /eidnara/lifecycle/generations
+rebuild+expiry	3	openat /search-lifecycle/intent.<n>.tmp
+rebuild+expiry	1	write /search-lifecycle/intent.<n>.tmp len=1567
+rebuild+expiry	1	unlink /search-families/<digest>/search/search.sqlite
+rebuild+expiry	3	mkdir /search-lifecycle
+rebuild+expiry	1	unlinkat /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite
+rebuild+expiry	10	pwrite64 /search-families/<digest>/search/search.sqlite-wal len=4096
+rebuild+expiry	1	openat /eidnara/lifecycle/.current-profile.json.bbfdfa6ae27017fd.tmp
+rebuild+expiry	3	unlink /search-families/<digest>/search/search.sqlite-wal
+rebuild+expiry	1	unlink /search-families/<digest>/search/search.sqlite-shm
+rebuild+expiry	1	unlink /search-families/<digest>/search/search.sqlite-journal
+rebuild+expiry	25	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+rebuild+expiry	30	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=24
+rebuild+expiry	2	unlinkat /eidnara/lifecycle/generations/tmp-<hex>/manifest.json
+rebuild+expiry	1	unlink /search-families/<digest>/bootstrap.json
+rebuild+expiry	2	pwrite64 /eidnara/context/kernel/acknowledged-commits len=16
+rebuild+expiry	1	mkdir /search-lifecycle/replacement/search
+rebuild+expiry	3	unlink /search-lifecycle/replacement/search/search.sqlite-wal
+rebuild+expiry	1	unlink /search-lifecycle/replacement/search/search.sqlite-shm
+rebuild+expiry	2	write /search-lifecycle/intent.<n>.tmp len=570
+rebuild+expiry	1	write /search-lifecycle/intent.<n>.tmp len=593
+rebuild+expiry	1	unlink /search-lifecycle/replacement/search/search.sqlite-journal
