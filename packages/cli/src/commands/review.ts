@@ -1,12 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
+import { eidnaraUserConfigBasePath, homeFault } from "@eidnara/opencode/config/config-paths";
 import {
-    eidnaraUserConfigBasePath,
     findTierFile,
-    homeFault,
-} from "@eidnara/opencode/config/config-paths";
-import {
     literalChainModel,
     normalizeSummarizerChain,
 } from "@eidnara/opencode/config/fold-authority";
@@ -79,8 +76,9 @@ export function defaultResolveProjectRoot(path: string): string {
 }
 
 export function defaultUserConfigFile(): string | undefined {
+    const before = homeFault();
     const base = eidnaraUserConfigBasePath();
-    return base === undefined || homeFault() ? undefined : findTierFile(base);
+    return base === undefined || before || homeFault() ? undefined : findTierFile(base);
 }
 
 const defaultDependencies: ReviewCommandDependencies = {
@@ -308,7 +306,7 @@ function sessionReviewLine(path: string | undefined): string {
     const file = `your file ${shownFilePath(path)}`;
     const { config, admission } = loadUserTierConfigDetailed(path);
     if (admission.status === "unresolved") {
-        return `Session review: not certain; ${file} is refused, so no new session starts by it, and the daemon may still review earlier sessions by it: ${printableLine(admission.reason, MAX_TEXT_BYTES)}`;
+        return `Session review: not certain; ${file} is refused by the plugins' reader, and the daemon may still review by it: ${printableLine(admission.reason, MAX_TEXT_BYTES)}`;
     }
     if (!config.memory_reviewer?.enabled) {
         return `Session review: off; ${file} does not turn it on.`;
@@ -326,7 +324,7 @@ function sessionReviewLine(path: string | undefined): string {
             return `${turnsOn} memory capture off, so no session is sent.`;
         }
         if (config.principal !== undefined) {
-            return `${turnsOn} names a principal, whose sessions are not reviewed.`;
+            return `Session review: not certain; ${file} turns the switch on and names a principal: sessions opened under it are not reviewed, and those of a harness that started before may still be.`;
         }
         const origin = named === undefined ? " (the first of your summarizer chain)" : "";
         return `Session review: on by ${file}; mode ${reviewer.apply}; model ${shown(model)}${origin}; it changes memory without asking.`;

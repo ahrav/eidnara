@@ -206,6 +206,9 @@ const TABLE: &[Row] = &[
     row(File::Own(r#"{"contradiction_candidates": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // It keeps the results of a tool from every model, and stops no caller.
     row(File::Own(r#"{"retention": {"transient_tools": ["bash"]}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // A name for the user holds for the sessions that a harness opens with it. The ones that are open have none, so it
+    // stops no caller there; `eidnara review status` calls such a file not certain.
+    row(File::Own(r#"{"principal": "a colleague"}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // A file that nobody can read, and keys that can be a misspelled no. The daemon has accepted a whole file before,
     // and what that one names stands in where a file is refused. One that is started behind such a file asks less, not
     // more.
