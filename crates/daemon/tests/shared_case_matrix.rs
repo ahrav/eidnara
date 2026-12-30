@@ -19,11 +19,15 @@ mod faults;
 #[allow(dead_code)]
 #[path = "support/gateway_process.rs"]
 mod gateway_process;
+#[path = "shared_case_matrix/listing.rs"]
+mod listing;
 #[path = "shared_case_matrix/mutants.rs"]
 mod mutants;
 #[allow(dead_code)]
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "shared_case_matrix/stating.rs"]
+mod stating;
 
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -84,6 +88,11 @@ impl Build {
             ],
         };
         BuildProvider::new(launch, &self.scratch.path().join("link")).expect("the provider")
+    }
+
+    /// The data root's real path.
+    fn data_root(&self) -> PathBuf {
+        std::fs::canonicalize(self.scratch.path().join("data")).expect("the data root resolves")
     }
 }
 
@@ -286,7 +295,11 @@ fn case_mutants_on_both_runners() {
     let began = Instant::now();
     let mut rows = Vec::new();
     let mut queued: Vec<(usize, Case, u8)> = Vec::new();
-    for original in &originals(&["shared-case-"]) {
+    // The shared files, or the files whose names open with the prefix that `SHARED_CASE_MATRIX_FILES` names; an empty
+    // prefix takes every file of both directories.
+    let prefix =
+        std::env::var("SHARED_CASE_MATRIX_FILES").unwrap_or_else(|_| "shared-case-".to_owned());
+    for original in &originals(&[prefix.as_str()]) {
         let mut changed = vec![mutants::Mutant::control(original)];
         changed.extend(mutants::of(original));
         for mutant in changed {
@@ -401,4 +414,139 @@ fn wrong_answers_on_both_runners() {
         began.elapsed().as_secs_f64(),
         out.join("wrong-answers.jsonl").display()
     );
+}
+#[test]
+#[ignore = "a prototype's record, which holds nothing"]
+fn the_joint_result_of_the_shared_cases() {
+    // One record of the shared files on both runners: the three names that the source's statement asks of a joint
+    // result, then each file with the versions its Binds offer, its result on the scripted provider, its result on a
+    // real build and the lane's word, and the files that one runner alone ran.
+    let out = out_dir();
+    let files = originals(&["shared-case-"]);
+    let cases: Vec<Case> = (files.iter())
+        .map(|original| {
+            let id = format!("joint-{}-{}", original.version, original.file);
+            loaded(&out, &id, &original.file, &original.value).expect("the file loads")
+        })
+        .collect();
+    let mut scripted = vec![Value::Null; cases.len()];
+    let mut scripted_identity = String::new();
+    for version in [1, 2] {
+        let of: Vec<usize> = (0..files.len())
+            .filter(|at| files[*at].version == version)
+            .collect();
+        let run_on: Vec<Case> = of.iter().map(|at| cases[*at].clone()).collect();
+        let report = run(&mut scripted_for(version), &run_on, HOST_REVISION);
+        scripted_identity.clone_from(&report.build);
+        for (at, result) in of.iter().zip(results(&report)) {
+            scripted[*at] = result;
+        }
+    }
+    let build = Build::new();
+    let mut real = build.provider();
+    let report = run(&mut real, &cases, HOST_REVISION);
+    let mut lanes = Vec::new();
+    for (seed, case) in (0..).zip(&cases) {
+        let mut first = ScriptedProvider::both_versions();
+        lanes.push(alike(seed, case, &mut first, &mut real));
+    }
+    real.stop().expect("the daemon stops");
+    let mut rows = Vec::new();
+    for (at, original) in files.iter().enumerate() {
+        let mut offered: Vec<u32> = (cases[at].steps.iter())
+            .filter_map(|step| match step {
+                Step::Bind(bind) => Some(bind.versions.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        offered.sort_unstable();
+        offered.dedup();
+        rows.push(json!({
+            "file": original.file, "versions_offered": offered, "scripted": scripted[at],
+            "real": said(&report.cases[at].result), "lane": lanes[at],
+        }));
+    }
+    let ran = |row: &Value, runner: &str| row[runner]["result"] == "pass";
+    let by_both = rows
+        .iter()
+        .filter(|row| ran(row, "scripted") && ran(row, "real"));
+    let by_both = by_both.count();
+    let by_one: Vec<&Value> = (rows.iter())
+        .filter(|row| ran(row, "scripted") != ran(row, "real"))
+        .map(|row| &row["file"])
+        .collect();
+    let joint = json!({
+        "host_revision": report.host_revision, "eidnara_build": report.build,
+        "contract_version": report.contract_version, "scripted_provider": scripted_identity,
+        "passed_on_both": by_both, "passed_on_one_alone": by_one, "files": rows.len(), "cases": rows,
+    });
+    let text = serde_json::to_string_pretty(&joint).expect("the record encodes");
+    std::fs::write(out.join("joint-result.json"), text).expect("the record is written");
+    println!(
+        "{by_both} of {} shared files passed on both runners; on one alone: {by_one:?}; record: {}",
+        rows.len(),
+        out.join("joint-result.json").display()
+    );
+}
+#[test]
+#[ignore = "a measurement of a prototype, which holds nothing"]
+fn the_files_of_a_caution_and_a_hide_on_a_real_build() {
+    // The release's four files that state a caution or hide a memory, and the variant of `hide.json` beside this
+    // prototype, on the scripted provider, on a real build as it stands, and on a real build whose provider states the
+    // caution and the hide through the product's commit route (`shared_case_matrix/stating.rs`) behind a Bind answer that
+    // lists the cautioned source (`shared_case_matrix/listing.rs`).
+    let out = out_dir();
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/shared_case_matrix");
+    let files = [
+        (fixtures_dir(), "hide.json"),
+        (fixtures_dir(), "host-records-beside-hidden.json"),
+        (fixtures_dir(), "label-cautioned.json"),
+        (fixtures_dir(), "shared-case-3-fresh-run-behind-a-hide.json"),
+        (own, "hide-neutral.json"),
+    ];
+    let cases: Vec<Case> = (files.iter())
+        .map(|(dir, file)| {
+            let text = std::fs::read_to_string(dir.join(file)).expect("a case file");
+            let value = serde_json::from_str(&text).expect("a case file's JSON");
+            loaded(&out, &format!("stated-{file}"), file, &value).expect("the file loads")
+        })
+        .collect();
+    let scripted = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
+    let build = Build::new();
+    let mut plain = build.provider();
+    let as_it_stands = run(&mut plain, &cases, HOST_REVISION);
+    plain.stop().expect("the daemon stops");
+    let build = Build::new();
+    let mut stating = listing::Listing(stating::Stating::new(build.provider(), &build.data_root()));
+    let stated = run(&mut stating, &cases, HOST_REVISION);
+    stating.0.stop().expect("the daemon stops");
+    let mut rows = Vec::new();
+    for (at, (_, file)) in files.iter().enumerate() {
+        let row = json!({
+            "file": file, "build": stated.build, "scripted": said(&scripted.cases[at].result),
+            "real_build_as_it_stands": said(&as_it_stands.cases[at].result),
+            "real_build_sent_the_statements": said(&stated.cases[at].result),
+        });
+        println!("{row}");
+        rows.push(row);
+    }
+    write_rows(&out, "real-build-unserved-files.jsonl", &rows);
+    // Further case files of the caller's, such as a changed copy of one of the four, on the same two providers.
+    if let Some(extra) = std::env::var_os("SHARED_CASE_MATRIX_EXTRA") {
+        let cases = load_cases(Path::new(&extra)).expect("the further files load");
+        let scripted = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
+        let build = Build::new();
+        let provider = stating::Stating::new(build.provider(), &build.data_root());
+        let mut provider = listing::Listing(provider);
+        let stated = run(&mut provider, &cases, HOST_REVISION);
+        provider.0.stop().expect("the daemon stops");
+        for (at, case) in cases.iter().enumerate() {
+            let row = json!({
+                "case": case.name, "scripted": said(&scripted.cases[at].result),
+                "real_build_sent_the_statements": said(&stated.cases[at].result),
+            });
+            println!("{row}");
+        }
+    }
 }

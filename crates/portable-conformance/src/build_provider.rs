@@ -432,6 +432,15 @@ impl BuildProvider {
         self.stopped().map(drop)
     }
 
+    /// The object id of the latest record that the open case stored under `key`, for a caller that files an event of
+    /// the product on that record; `None` where no statement of the case stored the key. An accessor of an outside
+    /// seat's prototype (h335), which states a caution and a hide to a real build through the product's commit route.
+    #[must_use]
+    pub fn head_object_id(&self, key: &str) -> Option<String> {
+        let kept = self.store.memories.get(key)?;
+        Some(kept.head.object_id.clone())
+    }
+
     /// Does what [`BuildProvider::stop`] does, and returns the record that the host command's `stop` printed, or null where
     /// no stop was owed.
     fn stopped(&mut self) -> Result<Value, ProviderError> {

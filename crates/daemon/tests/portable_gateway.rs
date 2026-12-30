@@ -34,6 +34,8 @@ mod held;
 mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "shared_case_matrix/listing.rs"]
+mod listing;
 #[path = "portable_gateway/masked.rs"]
 mod masked;
 #[path = "portable_gateway/matching.rs"]
