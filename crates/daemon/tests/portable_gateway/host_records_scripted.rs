@@ -5,15 +5,15 @@ use super::*;
 
 /// Binds a workspace that allows Find and Read on `sources`, with the calls of the Bind taken.
 async fn bound_to(sources: &[&str]) -> (Fixture, String) {
-    bound_for(sources, &["find", "read"]).await
+    bound_for(1, sources, &["find", "read"]).await
 }
 
-async fn bound_for(sources: &[&str], operations: &[&str]) -> (Fixture, String) {
+async fn bound_for(version: u32, sources: &[&str], operations: &[&str]) -> (Fixture, String) {
     let mut fixture = Fixture::new();
     let request = BindRequest {
         sources: sources.iter().map(|&source| source.to_owned()).collect(),
         operations: operations.iter().map(|&word| word.to_owned()).collect(),
-        ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+        ..bind_request("b-1", &[version], "ws-alpha", "p-1")
     };
     let handle = fixture.bind(&request).await;
     assert_eq!(fixture.calls(), [Call::Open]);
@@ -68,21 +68,38 @@ pub(super) fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
 /// that also reaches the memory and on one of `host_records` alone, where a Find that also asks `memory` makes none
 /// either. A gateway that scans for a Find whatever it asks, or that looks a host's key up, meets a script that orders
 /// no call. A binding that leaves the source out, or allows no Find, answers `denied` for it with no result and no call:
-/// a gateway that ranks candidates for every valid handle fails there.
+/// a gateway that ranks candidates for every valid handle fails there, and so does one that answers `unavailable` for want
+/// of the member ahead of the binding. Under version 2 a Find without the member reports the source `unavailable`, and one
+/// with an empty list `complete`, each with a term and with none; under version 1 both read `complete`.
 #[tokio::test]
 async fn a_find_of_candidates_alone_and_a_read_of_their_source_send_the_daemon_nothing() {
-    for sources in [&["memory", "host_records"][..], &["host_records"]] {
-        let (fixture, handle) = bound_to(sources).await;
+    for (version, sources) in [1, 2].into_iter().flat_map(|version| {
+        [&["memory", "host_records"][..], &["host_records"]].map(|sources| (version, sources))
+    }) {
+        let (fixture, handle) = bound_for(version, sources, &["find", "read"]).await;
         let carried = [("a", "alpha"), ("b", "beta")];
         let request = carrying(&handle, &["host_records"], "alpha", 5, &carried);
         let found = answers(vec![hosted("a")], &[of_host(complete())]);
         assert_eq!(fixture.find(&request).await, found, "{sources:?}");
-        let bare = FindRequest {
-            candidates: None,
-            ..request
+        let not_sent = if version == 1 {
+            complete()
+        } else {
+            outcome("unavailable")
         };
-        let nothing = answers(vec![], &[of_host(complete())]);
-        assert_eq!(fixture.find(&bare).await, nothing, "{sources:?}");
+        for (candidates, query, report) in [
+            (None, "alpha", &not_sent),
+            (None, "", &not_sent),
+            (Some(vec![]), "alpha", &complete()),
+            (Some(vec![]), "", &complete()),
+        ] {
+            let bare = FindRequest {
+                candidates,
+                query: query.to_owned(),
+                ..request.clone()
+            };
+            let nothing = answers(vec![], &[of_host(report.clone())]);
+            assert_eq!(fixture.find(&bare).await, nothing, "{version}: {bare:?}");
+        }
         let read = ReadRequest {
             source: "host_records".to_owned(),
             ..read_request(&handle, "a", 7, 1000)
@@ -103,15 +120,31 @@ async fn a_find_of_candidates_alone_and_a_read_of_their_source_send_the_daemon_n
         answers(vec![hosted("a")], &[denied("memory"), of_host(complete())])
     );
     assert_eq!(fixture.calls(), []);
-    for (sources, operations) in [
-        (&["memory"][..], &["find", "read"][..]),
-        (&["host_records"], &["read"]),
+    for (version, sources, operations) in [
+        (1, &["memory"][..], &["find", "read"][..]),
+        (1, &["host_records"], &["read"]),
+        (2, &["memory"], &["find", "read"]),
+        (2, &["host_records"], &["read"]),
     ] {
-        let (fixture, handle) = bound_for(sources, operations).await;
+        let (fixture, handle) = bound_for(version, sources, operations).await;
         let request = carrying(&handle, &["host_records"], "alpha", 5, &[("a", "alpha")]);
+        let bare = FindRequest {
+            candidates: None,
+            ..request.clone()
+        };
         let nothing = answers(vec![], &[denied("host_records")]);
-        assert_eq!(fixture.find(&request).await, nothing, "{sources:?}");
-        assert_eq!(fixture.calls(), [], "{sources:?}");
+        let no_term = FindRequest {
+            query: String::new(),
+            ..bare.clone()
+        };
+        for request in [request, bare, no_term] {
+            assert_eq!(
+                fixture.find(&request).await,
+                nothing,
+                "{version}: {request:?}"
+            );
+        }
+        assert_eq!(fixture.calls(), [], "{version}: {sources:?}");
     }
 }
 
@@ -182,16 +215,25 @@ async fn candidates_pass_the_ranges_step_only_where_each_source_named_takes_them
         || candidate("memory", "k", "alpha"),
     );
     for (sources, candidates, passes) in [
-        (&["host_records"][..], vec![], true),
-        (&["memory", "host_records"], vec![], true),
-        (&["memory", "host_records"], vec![host()], true),
-        (&["memory"], vec![], false),
-        (&["memory"], vec![memory()], false),
-        (&["memory", "host_records"], vec![host(), memory()], false),
-        (&["memory", "host_records"], vec![memory(), host()], false),
+        (&["memory", "host_records"][..], None, true),
+        (&["host_records"], Some(vec![]), true),
+        (&["memory", "host_records"], Some(vec![]), true),
+        (&["memory", "host_records"], Some(vec![host()]), true),
+        (&["memory"], Some(vec![]), false),
+        (&["memory"], Some(vec![memory()]), false),
+        (
+            &["memory", "host_records"],
+            Some(vec![host(), memory()]),
+            false,
+        ),
+        (
+            &["memory", "host_records"],
+            Some(vec![memory(), host()]),
+            false,
+        ),
     ] {
         let request = FindRequest {
-            candidates: Some(candidates),
+            candidates,
             ..carrying("no-binding", sources, "alpha", 5, &[])
         };
         let reports: Vec<Value> = sources.iter().map(|source| denied(source)).collect();
@@ -518,7 +560,8 @@ async fn a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leav
 /// A Find's line of the log holds the least coverage among the sources it searched, wherever each stands in the
 /// request, and no other member than a Find of `memory` has, with and without a candidate where the Find asks their
 /// source, also where the Find saw the daemon lost. A log of the memory's word alone, or of the first report's, fails,
-/// and so does a line that gains a member made from the candidates.
+/// and so does a line that gains a member made from the candidates. Under version 2 a Find that carries no `candidates`
+/// member is logged with the `unavailable` of its report.
 #[tokio::test]
 async fn the_log_holds_the_least_coverage_of_the_searched_sources() {
     let row = || vec![memory(9, "m-9", "alpha")];
@@ -549,11 +592,25 @@ async fn the_log_holds_the_least_coverage_of_the_searched_sources() {
             ),
         ]
     };
-    for (carries, (sources, script, outcome)) in [false, true]
+    let of_version_1 = [false, true]
         .into_iter()
-        .flat_map(|carries| rows().map(|row| (carries, row)))
-    {
-        let (mut fixture, handle) = bound_to(&["memory", "host_records"]).await;
+        .flat_map(|carries| rows().map(|row| (1, carries, row)));
+    let of_version_2 = [
+        (2, false, (&["host_records"][..], vec![], "unavailable")),
+        (2, true, (&["host_records"], vec![], "complete")),
+        (
+            2,
+            false,
+            (
+                &["host_records", "memory"],
+                scanned(row(), &["m-9"]),
+                "unavailable",
+            ),
+        ),
+    ];
+    for (version, carries, (sources, script, outcome)) in of_version_1.chain(of_version_2) {
+        let bound = bound_for(version, &["memory", "host_records"], &["find", "read"]);
+        let (mut fixture, handle) = bound.await;
         let lost = script.iter().any(|step| step.lost.is_some());
         fixture.script(script);
         // The ranges step takes a candidate only where the Find asks its source.
@@ -573,7 +630,7 @@ async fn the_log_holds_the_least_coverage_of_the_searched_sources() {
         assert_eq!(
             json_lines(log)[0],
             json!({"event": "answered", "request_id": "f-1", "outcome": outcome, "duration_us": 0, "wait_us": 0}),
-            "{sources:?}, with a candidate: {carried}"
+            "version {version}, {sources:?}, with a candidate: {carried}"
         );
     }
 }

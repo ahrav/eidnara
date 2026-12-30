@@ -925,7 +925,9 @@ impl<D: Daemon> Gateway<D> {
     /// searches a source of memory, and nothing at all where it searches none.
     ///
     /// The candidates are ranked first, from the request alone and against the terms the memory is searched with, and
-    /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
+    /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Under version 2 a
+    /// Find that carries no `candidates` member offers none to search, and their source reports `unavailable` whatever the
+    /// query holds; an empty list is the host's word that it has none. Their results
     /// and those of every source of memory are one list, cut once at the limit: more distinct terms first, then a memory
     /// ahead of a candidate, the newer memory first, and of two memories of one commit the one whose source stands earlier
     /// in the request's `sources`, or on version 2, of two of one source, the one of the lesser key. A memory within the cut
@@ -986,8 +988,11 @@ impl<D: Daemon> Gateway<D> {
         let memories: Vec<_> = (request.sources.iter())
             .filter_map(|source| binding?.source(source, Operation::Find))
             .collect();
-        let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
-            && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        let serves_host_records =
+            binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        let has_candidates = serves_host_records
+            && request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
+            && (version == CONTRACT_VERSION || request.candidates.is_some());
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let searched = find::search(
             &self.daemon,
@@ -1003,9 +1008,10 @@ impl<D: Daemon> Gateway<D> {
             let position = memories.iter().position(|memory| memory.name == source);
             let coverage = match position {
                 Some(position) => searched.coverages[position],
-                None => (searched.of_candidates)
-                    .filter(|_| source == HOST_RECORDS_SOURCE)
-                    .unwrap_or(Coverage::Denied),
+                None if source == HOST_RECORDS_SOURCE && serves_host_records => {
+                    searched.of_candidates.unwrap_or(Coverage::Unavailable)
+                }
+                None => Coverage::Denied,
             };
             let source = source.clone();
             SourceReport { source, coverage }
