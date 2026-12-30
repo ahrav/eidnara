@@ -41,7 +41,7 @@ definition.
   answer; the seeded model test checks this over interleaved citers
   (`crates/kernel/tests/kernel_slice.rs:2428`).
 - `apply` runs an envelope's operations in order in one transaction
-  (`commit.rs:917-1060`), so a citer inserted earlier in the envelope is
+  (`commit.rs#apply`), so a citer inserted earlier in the envelope is
   visible to the dispute's read.
 - Decision events reach the citing set through the review acceptance
   path: `append_decision_citations`

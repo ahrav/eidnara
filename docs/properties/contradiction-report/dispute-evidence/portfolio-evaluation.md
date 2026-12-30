@@ -121,7 +121,7 @@ consistently.
   The tests' `project_evidence` helper uses exactly this path to make
   evidence citable (`kernel_routes.rs:5686-5700`).
   - `apply` runs operations in order inside one transaction
-    (`commit.rs:917-1060`). I infer, without having tested it, that a
+    (`commit.rs#apply`). I infer, without having tested it, that a
     single envelope holding `insert_decision` citing E, then a dispute
     citing E, passes `require_visible_evidence`.
   - The insert also distinguishes a live id (`available`) from an unknown
