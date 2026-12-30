@@ -1617,8 +1617,9 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
         expect(h.calls).toEqual(["prompt native-child-1", "delete native-child-1"]);
         expect(h.disposed).toEqual([]);
         expect([there, made].map((directory) => existsSync(directory))).toEqual([true, false]);
-        const { projects } = __nativeCaptureTest.state;
-        expect([there, made].map((directory) => projects.has(directory))).toEqual([false, false]);
+        // A directory that it found stands in `state.found`, one that it made in `state.projects`.
+        expect(isNativeCaptureProject(there)).toBe(false);
+        expect(__nativeCaptureTest.state.projects.has(made)).toBe(false);
         const unmade = expect.stringMatching(/^delete: git is unavailable /);
         expect(warn.mock.calls).toEqual([[INCOMPLETE, [unmade, unmade]]]);
     });
