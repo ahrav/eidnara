@@ -7715,6 +7715,9 @@ fn apply_ingress_identities(
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
     for (mid, vector) in &projection.identity_by_mid {
+        if (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+            identities.delta.shown.insert(mid.clone());
+        }
         if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }

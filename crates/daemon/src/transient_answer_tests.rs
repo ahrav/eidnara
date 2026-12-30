@@ -1500,7 +1500,8 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
 
 /// A note of a turn that the user takes back behind a reset of the folds says so, also where it was written behind a
 /// transient answer. The row of the answer stays at a reset, and one that keeps its old place in the order of the passes looks
-/// older than the message that the undo left.
+/// older than the message that the undo left. So does one with the place of the next commit, where that is a flush or a pass
+/// that ends ahead of both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_note_behind_an_answer_is_undone_with_its_turn_behind_a_reset() {
     let shown = [
@@ -1510,27 +1511,53 @@ async fn a_note_behind_an_answer_is_undone_with_its_turn_behind_a_reset() {
         ("m3", "step, call vault"),
         ("m4", "step, say, call bash"),
     ];
-    for tools in [&[VAULT][..], &[]] {
+    for (tools, between) in [
+        (&[VAULT][..], ""),
+        (&[VAULT], "a flush"),
+        (&[VAULT], "a capped pass"),
+        (&[VAULT], "the undo at once"),
+        (&[], ""),
+    ] {
         let (handler, store, dir, _project) = bound(Arc::default(), "opencode", tools).await;
         pass(&handler, shown_as("opencode", &shown[..4])).await;
         pass(&handler, shown_as("opencode", &shown)).await;
         let write = json!({ "name": "eidnara_note", "arguments": { "content": "count again" } });
         let written = tool_body(handler.dispatch_value(test_route(7), write).await);
         assert_eq!(written["isError"], false, "{written}");
-        let anchor = || {
+        let asked = |sql: &str| {
             let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
-            let anchor = "SELECT anchor_block_id FROM notes";
             store
-                .query_row(anchor, [], |row| row.get::<_, String>(0))
+                .query_row(sql, [], |row| row.get::<_, String>(0))
                 .unwrap()
         };
+        let anchor = || asked("SELECT anchor_block_id FROM notes");
         assert!(anchor().starts_with("m4#"), "{}", anchor());
         let version = store.load(SESSION).unwrap().row_version;
         store.reset_session_for_recomp(SESSION, version).unwrap();
-        pass(&handler, shown_as("opencode", &shown)).await;
-        let undone = [&shown[..2], &[("m5", "ask")]].concat();
-        pass(&handler, shown_as("opencode", &undone)).await;
-        assert_eq!(anchor(), "undone", "{tools:?}");
+        if between == "a flush" {
+            let flush = json!({ "method": "session.flush", "session_id": SESSION });
+            let flushed = tool_body(handler.dispatch_value(test_route(7), flush).await);
+            assert_eq!(flushed["ok"], true, "{flushed}");
+        } else if between == "a capped pass" {
+            let mut capped = shown_as("opencode", &shown[..1]);
+            capped["suffix_follows"] = json!(true);
+            pass(&handler, capped).await;
+        }
+        let passed = async |rows: &[&[(&str, &str)]]| {
+            pass(&handler, shown_as("opencode", &rows.concat())).await;
+        };
+        // Where the undo comes at once no pass behind the reset shows the answer, and the next undo tells of it.
+        if between != "the undo at once" {
+            passed(&[&shown]).await;
+            // The row has its place again, or a fold of the message would read as an undo later.
+            let oldest = "SELECT CAST(MIN(scan_version) > 0 AS TEXT) FROM block_identities";
+            assert_eq!(asked(oldest), "1", "{tools:?} {between}");
+        }
+        passed(&[&shown[..2], &[("m5", "ask")]]).await;
+        if between == "the undo at once" {
+            passed(&[&shown[..2], &[("m6", "ask")]]).await;
+        }
+        assert_eq!(anchor(), "undone", "{tools:?} {between}");
     }
 }
 
