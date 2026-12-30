@@ -41,3 +41,11 @@ the request lines and the answer lines, `mine.ts` and `mine-answers.ts` give thi
 `verdicts` and `answer_verdicts` of `suite/tests/joint.rs` give the crate's (`H325_CORPUS` or `H325_ANSWERS` names the
 generated file, `H325_VERDICTS` the file to write). `decodability-before.tsv` holds the 305 answer rows on which the
 two readers parted at the host's first pass: this host's reading, the crate's, and the row's label.
+
+`joint/final/` holds the table's runs at one revision of the host (`final.sh`; `host_revision` in each report names
+the commit): `<road>-<provider>-<set>.json`, where the road is `iface` (the suite alone), `prog` (`ThroughProgram`),
+`form` (the seat's form), `place` (the program in the gateway's place) or `varied` (`ThroughProgram` under all ten
+variations), the provider is `scripted`, `pinned` (the release's pinned build) or `source` (a debug build of the
+release's source), and the set is `v1` (`fixtures/`) or `v2` (`fixtures-version-2/`). `answers-place-*.jsonl` are the
+answer lines that the real gateway wrote to the host in the `place` runs. `walk-*.json` are the host's own records.
+`joint/dev/` holds the runs that the seat's findings cite by name, made while the host was written.

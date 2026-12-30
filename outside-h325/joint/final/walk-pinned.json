@@ -1,0 +1,88 @@
+{
+  "host_revision": "eid-outside/eid-1/outside-h325-usability@d8e1b4dcf58ef0bb13a574eb9844dbb9068d7c9a",
+  "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "contract_versions_offered": [
+    2,
+    1
+  ],
+  "contract_version_bound": 1,
+  "gateway_exit_status": 0,
+  "answer_lines_discarded": 0,
+  "steps": [
+    {
+      "step": "bind",
+      "answer": {
+        "request_id": "h325-1",
+        "version": 1,
+        "handle": "(left out)",
+        "capabilities": [
+          {
+            "source": "memory",
+            "operations": [
+              "find",
+              "read"
+            ]
+          }
+        ],
+        "scope": {
+          "workspace": "ws-1",
+          "principal": "h325"
+        }
+      }
+    },
+    {
+      "step": "find harbor",
+      "answer": {
+        "request_id": "h325-2",
+        "results": [
+          {
+            "source": "memory",
+            "key": "mem_d811162c9a5405c613b8bfdc92466aaf",
+            "revision": 1,
+            "label": "inferred"
+          }
+        ],
+        "sources": [
+          {
+            "source": "memory",
+            "outcome": "complete",
+            "freshness": "current"
+          }
+        ]
+      }
+    },
+    {
+      "step": "read of the first result",
+      "answer": {
+        "request_id": "h325-3",
+        "outcome": "content",
+        "revision": 1,
+        "content": {
+          "category": "FACT",
+          "summary": "the harbor opens at six",
+          "rationale": ""
+        },
+        "provenance": {
+          "source_kind": "assistant",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "label": "inferred"
+        }
+      }
+    },
+    {
+      "step": "write",
+      "answer": {
+        "sent": false,
+        "why": "the client rules forbid it: version 1, memory lists [\"find\",\"read\"]"
+      }
+    },
+    {
+      "step": "probe: a write put sent all the same",
+      "answer": {
+        "refusal": "malformed_request",
+        "request_id": "h325-4"
+      }
+    }
+  ]
+}

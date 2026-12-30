@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"h325-1","outcome":"bound","duration_us":1937,"wait_us":339}
+{"event":"answered","request_id":"h325-2","outcome":"complete","duration_us":2820,"wait_us":8}
+{"event":"answered","request_id":"h325-3","outcome":"content","duration_us":391,"wait_us":11}
+{"event":"answered","request_id":"h325-4","outcome":"malformed_request","fault":{"what":"no_operation"},"duration_us":10,"wait_us":15}
+{"event":"input_ended"}
