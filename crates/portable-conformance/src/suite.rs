@@ -85,6 +85,11 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
+    /// The cases that failed at a step that judges no answer of the build: the provider could not open the case's store,
+    /// apply a setup statement or put the store into a state. Such a failure says that the run was not made there, and
+    /// nothing of the build's answers: a failed run whose failures all stand here is inconclusive, and the same host
+    /// revision, build and contract version can pass where the run can be made. A prototype of the outside seat h368.
+    pub inconclusive: Vec<Inconclusive>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -107,6 +112,15 @@ pub enum CaseResult {
     NotServed {
         capability: Needed,
     },
+}
+
+/// A case that failed where the provider could not make the run: the case's name, the step, `None` for the opening of
+/// its store, and the provider's words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Inconclusive {
+    pub case: String,
+    pub step: Option<usize>,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -158,6 +172,7 @@ fn report(
         bound: BTreeSet::new(),
         listed: HashSet::new(),
         lacking: Vec::new(),
+        unmade: Vec::new(),
         issued_handles: HashSet::new(),
         issued_work: HashSet::from([unleased().work_id]),
         classes: HashMap::new(),
@@ -192,6 +207,16 @@ fn report(
         && !cases
             .iter()
             .any(|case| matches!(case.result, CaseResult::Fail { .. }));
+    let inconclusive: Vec<Inconclusive> = (run.unmade.iter())
+        .filter_map(|&number| match &cases[number].result {
+            CaseResult::Fail { step, reason } => Some(Inconclusive {
+                case: cases[number].name.clone(),
+                step: *step,
+                reason: reason.clone(),
+            }),
+            _ => None,
+        })
+        .collect();
     Report {
         contract_version: CONTRACT_VERSION,
         bound_versions: run.bound,
@@ -202,6 +227,7 @@ fn report(
         listed_but_not_served,
         passed,
         passed_over: run.provider.passed_over(),
+        inconclusive,
     }
 }
 
@@ -217,6 +243,8 @@ struct Run<'p> {
     listed: HashSet<(u32, Needed)>,
     /// For each case that was not served, in the run's order, every capability its Bind answer lacked, with its version.
     lacking: Vec<Vec<(u32, Needed)>>,
+    /// The number of each case that failed where the provider could not make the run, in the run's order.
+    unmade: Vec<usize>,
     /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
     issued_handles: HashSet<String>,
     /// Every `work_id` that a `work` of the run was answered, which no later one, of any case, is answered again, and that
@@ -327,12 +355,15 @@ impl Remembered {
     }
 }
 
+/// How the words of a provider's own failure open.
+const PROVIDER_FAILED: &str = "the provider failed: ";
+
 /// The words of the report for a provider's failure, with its party first.
 pub(crate) fn failed(ProviderError(said): ProviderError) -> String {
     if said.starts_with(PROGRAM_FAILED) {
         said
     } else {
-        format!("the provider failed: {said}")
+        format!("{PROVIDER_FAILED}{said}")
     }
 }
 
@@ -419,8 +450,11 @@ impl Run<'_> {
         case: &Case,
         needs: Result<Vec<Needed>, String>,
     ) -> CaseResult {
+        let mut unmade = false;
         let opened = needs.and_then(|needs| {
-            let root = self.provider.open(case.scan_bound).map_err(failed)?.root;
+            let opened = self.provider.open(case.scan_bound);
+            unmade = opened.is_err();
+            let root = opened.map_err(failed)?.root;
             if !root.starts_with('/') {
                 Err("the provider's root is not an absolute path".to_owned())
             } else if root.len() > MAX_ROOT_BYTES {
@@ -435,7 +469,12 @@ impl Run<'_> {
         });
         let (root, needs) = match opened {
             Ok(opened) => opened,
-            Err(reason) => return CaseResult::Fail { step: None, reason },
+            Err(reason) => {
+                if unmade {
+                    self.unmade.push(number);
+                }
+                return CaseResult::Fail { step: None, reason };
+            }
         };
         let mut state = CaseState {
             number,
@@ -462,6 +501,24 @@ impl Run<'_> {
                 Ok(None) => {}
                 Ok(Some(capability)) => return CaseResult::NotServed { capability },
                 Err(reason) => {
+                    // A setup step judges no answer of the build, and `failed` alone opens a reason with a party.
+                    let is_setup = !matches!(
+                        step,
+                        Step::Bind(_)
+                            | Step::Reach(_)
+                            | Step::End(_)
+                            | Step::Write(_)
+                            | Step::Capture(_)
+                            | Step::Find(_)
+                            | Step::Read(_)
+                            | Step::Close(_)
+                    );
+                    if is_setup
+                        && (reason.starts_with(PROVIDER_FAILED)
+                            || reason.starts_with(PROGRAM_FAILED))
+                    {
+                        self.unmade.push(number);
+                    }
                     return CaseResult::Fail {
                         step: Some(index),
                         reason,
