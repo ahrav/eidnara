@@ -3694,7 +3694,7 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
 /// the fifth. The host writes the cause of a refusal there from a thread of its own and waits at most 100 ms for it, so a
 /// loaded machine can leave one run without the line; a build that never writes it gives none here either, and the
 /// caller's comparison fails. `launch` holds what each run prints on standard output.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn until_told<O>(launch: impl Fn() -> O, told: impl Fn(&O) -> bool) -> O {
     let mut out = launch();
     for _ in 1..5 {
@@ -3877,7 +3877,11 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
     let managed = janitor.root.join("eidnara");
     // Behind this marker the daemon takes a seeding, so one that is refused in words alone would reach it.
     std::fs::write(managed.join("portable-seeding.marker"), b"").expect("marker");
-    let observer = host_runtime::Client::connect(&managed.join("run/connection.json"))
+    // The observer's connect follows no link, so it takes the file by the root with its links followed.
+    let publication = host_runtime::runtime_dir_path(Some(&janitor.root))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let observer = host_runtime::Client::connect(&publication)
         .await
         .expect("the observer connects");
     let activated = activated_connections(&observer).await;
@@ -3959,10 +3963,11 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
 
     assert_still_empty(&unused);
     // Each refusal quoted its value. No file under the daemon's root holds one, and the look reads the files: it finds
-    // the plain spelling, which the connection file holds. That file holds the daemon's key too, so a failure names a
-    // file and prints none.
+    // the root with its links followed, which the connection file holds. That file holds the daemon's key too, so a
+    // failure names a file and prints none.
     let holding = |spelling: &Path| files_holding(&janitor.root, spelling.as_os_str().as_bytes());
-    assert_ne!(holding(&janitor.root), Vec::<PathBuf>::new());
+    let resolved = host_runtime::data_dir_path(Some(&janitor.root)).expect("data root");
+    assert_ne!(holding(&resolved), Vec::<PathBuf>::new());
     for (_, value, line) in climbing_roots(&home) {
         assert_eq!(holding(&value), Vec::<PathBuf>::new(), "{line}");
     }
