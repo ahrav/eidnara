@@ -893,8 +893,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
         // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
         captureOff: (projectRoot) => {
-            const loaded = projectDepsByDir.get(projectRoot);
-            return loaded && captureOffCause(loaded.config);
+            const deps = projectDepsByDir.get(projectRoot);
+            return deps && captureOffCause(deps.config);
         },
         namesPerson: loaded.person !== undefined,
     });

@@ -424,12 +424,13 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
 const ARCHIVE_NOTE =
     "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
 
-/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. Where capture is off, nothing reads a typed sentence, so a revise and a merge name the user's mark and a `create` as the one way. A `create` stores for the whole project at normal sensitivity, so where a target is kept for one person or is stricter, the mark stands alone and the user is asked first. */
+/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. Where capture is off, nothing reads a typed sentence, so a revise and a merge name the user's mark and a `create` as the one way. A `create` stores at normal sensitivity, for the whole project or, where the session's route names a person (`isNamed`), for that person alone unless its call says `forProject`. So the `create` is named with that argument there, and where a target is kept for one person or is stricter, the mark stands alone and the user is asked first. */
 function refusedRewriteText(
     action: EidnaraMemoryAction,
     state: MemoryState,
     targetRows: readonly ReadRow[],
     captureOff: ExecuteEidnaraMemoryArgs["captureOff"],
+    isNamed: boolean,
 ): string | undefined {
     if (stateKey(state) !== "invalid:admission_policy") return undefined;
     const ids = targetRows
@@ -447,8 +448,8 @@ function refusedRewriteText(
             object.sensitivity === "normal" && decision?.payload.applies_to === undefined,
     );
     const stored = isForEveryone
-        ? ", and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked."
-        : ". This tool's create would store the new rule for everyone in this project, so ask the user first.";
+        ? `, and then store the new rule with this tool's create${isNamed ? ", with forProject set to true" : ""}. A rule stored so is found by a search and is given to no session unasked.`
+        : `. This tool's create would store the new rule for ${isNamed ? "this user alone, or with forProject set to true for " : ""}everyone in this project, so ask the user first.`;
     const ways =
         action === "archive"
             ? `/${MEMORY_MARK_COMMAND} mark_stale ${ids[0]} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${ids[0]} hides it from every list and search. Its text stays in the store either way.`
@@ -500,11 +501,12 @@ function renderCommit(
     targetRows: readonly ReadRow[],
     written?: ReturnType<typeof writtenMemory>,
     captureOff?: ExecuteEidnaraMemoryArgs["captureOff"],
+    isNamed = false,
 ): string {
     const writtenObjectId = written?.objectId;
     if (!isAvailable(result)) {
         const text =
-            refusedRewriteText(action, result.state, targetRows, captureOff) ??
+            refusedRewriteText(action, result.state, targetRows, captureOff, isNamed) ??
             renderEidnaraMemoryStateText(
                 result.state,
                 targetRows.map((row) => row.object.object_id),
@@ -1053,6 +1055,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             predecessors,
             writtenMemory(client, spec),
             input.captureOff,
+            client.person() !== undefined,
         );
     }
 
@@ -1156,5 +1159,6 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         predecessors,
         writtenMemory(client, spec),
         input.captureOff,
+        person !== undefined,
     );
 }

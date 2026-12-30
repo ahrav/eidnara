@@ -2726,6 +2726,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         afterEach(() => {
             spyOn(HostModuleTransport.prototype, "canDemandStart").mockRestore();
             spyOn(HostModuleTransport.prototype, "call").mockRestore();
+            spyOn(HostModuleTransport.prototype, "personOf").mockRestore();
             spyOn(EidnaraRpcServer.prototype, "start").mockRestore();
             restoreEnv();
             rmSync(root, { recursive: true, force: true });
@@ -2764,14 +2765,16 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
                 named: new Map(named === "" ? [] : [[SESSION, named]]),
                 resolveSessionDirectory: async () => route,
             });
+            const execute = (args: Record<string, unknown>, callID = "call-refused") =>
+                eidnara_memory?.execute(
+                    args as never,
+                    { sessionID: SESSION, directory, callID } as never,
+                );
             const refused = (args: Record<string, unknown>) => {
                 kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
-                return eidnara_memory?.execute(
-                    args as never,
-                    { sessionID: SESSION, directory, callID: "call-refused" } as never,
-                );
+                return execute(args);
             };
-            return { kernel, transport, refused };
+            return { kernel, transport, refused, execute };
         }
 
         const revise = { action: "revise", objectId: "mem_a", ...written };
@@ -2903,7 +2906,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             }
         });
 
-        // Rejects a rule that one person alone reads, or a stricter one, handed to a `create`, which stores for the whole project at normal sensitivity.
+        // Rejects a rule that one person alone reads, or a stricter one, handed to a `create`, which stores for the whole project at normal sensitivity where the session's route names no person.
         test("a target that is not everyone's is not sent through a create", async () => {
             const cause = `memory.auto_capture = false in your own file ${shownFilePath(writeCapture("user"))}`;
             const { kernel, refused } = registered();
@@ -2929,6 +2932,45 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
                 alone(SEVERAL_RULES_CAPTURE_OFF("mem_a and --id=my%20rule", cause)),
             );
             expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
+        });
+
+        // Rejects a `create` named with no word of `forProject` where the session's route names a person, for whom alone it would keep the new rule, and "for everyone" said of that `create`.
+        test("where the route names a person, the create is named with forProject", async () => {
+            const cause = `memory.auto_capture = false in your own file ${shownFilePath(writeCapture("user"))}`;
+            const { kernel, transport, refused, execute } = registered();
+            const ada = { name: "ada", file: "/home/u/eidnara.jsonc", readAtMs: 0 };
+            spyOn(HostModuleTransport.prototype, "personOf").mockReturnValue(ada);
+            for (const [args, standing] of [
+                [revise, ONE_RULE_CAPTURE_OFF("mem_a", cause)],
+                [merge, SEVERAL_RULES_CAPTURE_OFF("mem_a and --id=my%20rule", cause)],
+            ] as const)
+                expect(await refused(args)).toBe(
+                    standing.replace(
+                        "this tool's create.",
+                        "this tool's create, with forProject set to true.",
+                    ),
+                );
+            // The `create` that the refusal names is kept for the whole project, and one without the argument for ada alone.
+            for (const [forProject, member] of [
+                [true, undefined],
+                [undefined, true],
+            ] as const) {
+                const create = { action: "create", ...written, forProject };
+                parseJson<CommitJson>((await execute(create, `call-${forProject}`)) as string);
+                const { operations } = transport.calls.at(-1)?.body as {
+                    operations: { spec: { principal_only?: boolean } }[];
+                };
+                expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
+            }
+            Object.assign(kernel.objects.get("my rule")?.decision?.payload ?? {}, {
+                applies_to: "ada",
+            });
+            expect(await refused({ ...revise, objectId: "my rule" })).toBe(
+                ONE_RULE_CAPTURE_OFF("--id=my%20rule", cause).replace(
+                    /, and then store the new rule .* unasked\./,
+                    ". This tool's create would store the new rule for this user alone, or with forProject set to true for everyone in this project, so ask the user first.",
+                ),
+            );
         });
 
         // Rejects a typed sentence as a way where the load takes another setting for capture that is off, and a file named for a `false` that it does not hold.
