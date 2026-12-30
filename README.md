@@ -452,7 +452,9 @@ To update Eidnara, Pi or OpenCode, with either harness:
    `npm install`: two builds can have the same version, and while either of the two is there npm can leave you the old
    packages with no error. `sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json` tells two builds
    apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
-   turned OpenCode's own compaction off, and without the package nothing folds a long session.
+   turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
+   either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
+   next opening.
 5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
    the old daemon again: close it first. Until the new build has started or stopped a daemon here, `eidnara daemon status`
    cannot tell whether the old one runs, and says so.
@@ -1300,6 +1302,13 @@ session file holds the summaries.
    plugins stored.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
+
+In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
+`eidnara_reduce` back at its next opening with Eidnara on, unless a tool of Pi's own went off at the opening without it;
+the first one in a Pi names them in a notice. One of these four that you switched off by itself in a session under way
+stays off, unless it was the last of Eidnara's tools that was on; `todowrite` comes back at each start, as before. The
+session's file does not say whether Eidnara was on at an opening: where you switched off every tool of Eidnara's that
+was on in one step, and none of Pi's own with them, they come back at the next opening as well.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
