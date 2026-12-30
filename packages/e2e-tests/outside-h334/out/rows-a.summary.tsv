@@ -1,0 +1,721 @@
+age	means	task	member	runs	least	median	greatest	values
+aged	eidnara	(head)	work_requests	20	12	12	12	1
+aged	eidnara	(head)	work_request_bytes	20	634057	634057	634057	1
+aged	eidnara	(head)	work_input_tokens	20	264192	264192	264192	1
+aged	eidnara	(head)	stored_memories	20	6	6	6	1
+aged	eidnara	(head)	fused_searches	20	[false]			1
+aged	eidnara	(head)	fixed_digests	20	7fe66fc25a56			1
+aged	eidnara	task-001	elapsed_ms	20	84	87	94	9
+aged	eidnara	task-001	answer	20	41877			1
+aged	eidnara	task-001	censored	20	null			1
+aged	eidnara	task-001	harness_calls	20	1	1	1	1
+aged	eidnara	task-001	harness_tokens_in	20	22160	22160	22160	1
+aged	eidnara	task-001	harness_tokens_in_each	20	22160			1
+aged	eidnara	task-001	harness_tokens_out	20	82	82	82	1
+aged	eidnara	task-001	harness_call_ms	20	2	2	2	1
+aged	eidnara	task-001	product_calls	20	1	1	1	1
+aged	eidnara	task-001	product_tokens_in	20	5451	5451	5451	1
+aged	eidnara	task-001	product_tokens_out	20	131	131	131	1
+aged	eidnara	task-001	tool_calls	20	-			1
+aged	eidnara	task-001	store_file	20	1785856	1785856	1785856	1
+aged	eidnara	task-001	store_wal	20	2929384	2929384	2929384	1
+aged	eidnara	task-001	store_shm	20	65536	65536	65536	1
+aged	eidnara	task-001	processor_ms	20	1330	1340	1350	3
+aged	eidnara	task-001	stage_capture	20	459:16235b279941			1
+aged	eidnara	task-001	stage_retrieval	20	950:b5ff92e95df5			20
+aged	eidnara	task-001	stage_selection	20	950:b5ff92e95df5			20
+aged	eidnara	task-001	stage_model_input	20	20110:f29f727858e3			20
+aged	eidnara	task-001	stage_final_action	20	5:91d460ea2bcd			1
+aged	eidnara	task-002	elapsed_ms	20	71	74	75	4
+aged	eidnara	task-002	answer	20	48213			1
+aged	eidnara	task-002	censored	20	null			1
+aged	eidnara	task-002	harness_calls	20	1	1	1	1
+aged	eidnara	task-002	harness_tokens_in	20	22264	22264	22264	1
+aged	eidnara	task-002	harness_tokens_in_each	20	22264			1
+aged	eidnara	task-002	harness_tokens_out	20	82	82	82	1
+aged	eidnara	task-002	harness_call_ms	20	2	2	2	1
+aged	eidnara	task-002	product_calls	20	1	1	1	1
+aged	eidnara	task-002	product_tokens_in	20	5452	5452	5452	1
+aged	eidnara	task-002	product_tokens_out	20	131	131	131	1
+aged	eidnara	task-002	tool_calls	20	-			1
+aged	eidnara	task-002	store_file	20	1785856	1785856	1785856	1
+aged	eidnara	task-002	store_wal	20	3811064	3811064	3811064	1
+aged	eidnara	task-002	store_shm	20	65536	65536	65536	1
+aged	eidnara	task-002	processor_ms	20	1360	1370	1380	3
+aged	eidnara	task-002	stage_capture	20	459:16235b279941			1
+aged	eidnara	task-002	stage_retrieval	20	950:b5ff92e95df5			20
+aged	eidnara	task-002	stage_selection	20	950:b5ff92e95df5			20
+aged	eidnara	task-002	stage_model_input	20	20273:d0f5d6250d1c			20
+aged	eidnara	task-002	stage_final_action	20	5:73b3062d0cb2			1
+aged	eidnara	task-003	elapsed_ms	20	86	87	115	6
+aged	eidnara	task-003	answer	20	amber-otter-31			1
+aged	eidnara	task-003	censored	20	null			1
+aged	eidnara	task-003	harness_calls	20	1	1	1	1
+aged	eidnara	task-003	harness_tokens_in	20	22369	22369	22369	1
+aged	eidnara	task-003	harness_tokens_in_each	20	22369			1
+aged	eidnara	task-003	harness_tokens_out	20	86	86	86	1
+aged	eidnara	task-003	harness_call_ms	20	2	2	2	1
+aged	eidnara	task-003	product_calls	20	1	1	1	1
+aged	eidnara	task-003	product_tokens_in	20	5456	5456	5456	1
+aged	eidnara	task-003	product_tokens_out	20	131	131	131	1
+aged	eidnara	task-003	tool_calls	20	-			1
+aged	eidnara	task-003	store_file	20	1785856	1785856	1785856	1
+aged	eidnara	task-003	store_wal	20	4597984	4597984	4597984	1
+aged	eidnara	task-003	store_shm	20	65536	65536	65536	1
+aged	eidnara	task-003	processor_ms	20	1380	1390	1400	3
+aged	eidnara	task-003	stage_capture	20	459:16235b279941			1
+aged	eidnara	task-003	stage_retrieval	20	950:b5ff92e95df5			20
+aged	eidnara	task-003	stage_selection	20	950:b5ff92e95df5			20
+aged	eidnara	task-003	stage_model_input	20	20437:38ea381de247			20
+aged	eidnara	task-003	stage_final_action	20	14:7c60f2067ed5			1
+aged	eidnara	task-004	elapsed_ms	20	159	185	196	11
+aged	eidnara	task-004	answer	20	UNKNOWN			1
+aged	eidnara	task-004	censored	20	null			1
+aged	eidnara	task-004	harness_calls	20	2	2	2	1
+aged	eidnara	task-004	harness_tokens_in	20	23184	23184	23184	1
+aged	eidnara	task-004	harness_tokens_in_each	20	1,23183			1
+aged	eidnara	task-004	harness_tokens_out	20	84	84	84	1
+aged	eidnara	task-004	harness_call_ms	20	2	2	2	1
+aged	eidnara	task-004	product_calls	20	1	1	1	1
+aged	eidnara	task-004	product_tokens_in	20	5453	5453	5453	1
+aged	eidnara	task-004	product_tokens_out	20	131	131	131	1
+aged	eidnara	task-004	tool_calls	20	eidnara_search:a9959cf7			1
+aged	eidnara	task-004	store_file	20	1785856	1785856	1785856	1
+aged	eidnara	task-004	store_wal	20	5636224	5636224	5636224	1
+aged	eidnara	task-004	store_shm	20	65536	65536	65536	1
+aged	eidnara	task-004	processor_ms	20	1420	1430	1440	3
+aged	eidnara	task-004	stage_capture	20	459:16235b279941			1
+aged	eidnara	task-004	stage_retrieval	20	1218:ad48eea41f16			20
+aged	eidnara	task-004	stage_selection	20	1218:ad48eea41f16			20
+aged	eidnara	task-004	stage_model_input	20	22024:358b030bdd4b			20
+aged	eidnara	task-004	stage_final_action	20	7:23759997b3c5			1
+aged	eidnara_off	(head)	work_requests	20	12	12	12	1
+aged	eidnara_off	(head)	work_request_bytes	20	628122	628122	628122	1
+aged	eidnara_off	(head)	work_input_tokens	20	261719	261719	261719	1
+aged	eidnara_off	(head)	stored_memories	20	0	0	0	1
+aged	eidnara_off	(head)	fused_searches	20	[false]			1
+aged	eidnara_off	(head)	fixed_digests	20	7fe66fc25a56			1
+aged	eidnara_off	task-001	elapsed_ms	20	91	97	107	11
+aged	eidnara_off	task-001	answer	20	UNKNOWN			1
+aged	eidnara_off	task-001	censored	20	null			1
+aged	eidnara_off	task-001	harness_calls	20	1	1	1	1
+aged	eidnara_off	task-001	harness_tokens_in	20	21755	21755	21755	1
+aged	eidnara_off	task-001	harness_tokens_in_each	20	21755			1
+aged	eidnara_off	task-001	harness_tokens_out	20	83	83	83	1
+aged	eidnara_off	task-001	harness_call_ms	20	2	2	2	1
+aged	eidnara_off	task-001	product_calls	20	0	0	0	1
+aged	eidnara_off	task-001	product_tokens_in	20	0	0	0	1
+aged	eidnara_off	task-001	product_tokens_out	20	0	0	0	1
+aged	eidnara_off	task-001	tool_calls	20	-			1
+aged	eidnara_off	task-001	store_file	20	1789952	1789952	1789952	1
+aged	eidnara_off	task-001	store_wal	20	4206584	4206584	4206584	1
+aged	eidnara_off	task-001	store_shm	20	65536	65536	65536	1
+aged	eidnara_off	task-001	processor_ms	20	1110	1120	1130	3
+aged	eidnara_off	task-001	stage_capture	20	0:e3b0c44298fc			1
+aged	eidnara_off	task-001	stage_retrieval	20	unseen: the daemon gave no answer on the room of a new sessi			1
+aged	eidnara_off	task-001	stage_selection	20	0:e3b0c44298fc			1
+aged	eidnara_off	task-001	stage_model_input	20	19149:ae2a3bce6171			1
+aged	eidnara_off	task-001	stage_final_action	20	7:23759997b3c5			1
+aged	eidnara_off	task-002	elapsed_ms	20	75	77	88	7
+aged	eidnara_off	task-002	answer	20	UNKNOWN			1
+aged	eidnara_off	task-002	censored	20	null			1
+aged	eidnara_off	task-002	harness_calls	20	1	1	1	1
+aged	eidnara_off	task-002	harness_tokens_in	20	21860	21860	21860	1
+aged	eidnara_off	task-002	harness_tokens_in_each	20	21860			1
+aged	eidnara_off	task-002	harness_tokens_out	20	83	83	83	1
+aged	eidnara_off	task-002	harness_call_ms	20	2	2	2	1
+aged	eidnara_off	task-002	product_calls	20	0	0	0	1
+aged	eidnara_off	task-002	product_tokens_in	20	0	0	0	1
+aged	eidnara_off	task-002	product_tokens_out	20	0	0	0	1
+aged	eidnara_off	task-002	tool_calls	20	-			1
+aged	eidnara_off	task-002	store_file	20	1789952	1789952	1789952	1
+aged	eidnara_off	task-002	store_wal	20	4206584	4206584	4206584	1
+aged	eidnara_off	task-002	store_shm	20	65536	65536	65536	1
+aged	eidnara_off	task-002	processor_ms	20	1130	1130	1140	2
+aged	eidnara_off	task-002	stage_capture	20	0:e3b0c44298fc			1
+aged	eidnara_off	task-002	stage_retrieval	20	unseen: the daemon gave no answer on the room of a new sessi			1
+aged	eidnara_off	task-002	stage_selection	20	0:e3b0c44298fc			1
+aged	eidnara_off	task-002	stage_model_input	20	19314:eec32a817058			1
+aged	eidnara_off	task-002	stage_final_action	20	7:23759997b3c5			1
+aged	eidnara_off	task-003	elapsed_ms	20	70	72	82	7
+aged	eidnara_off	task-003	answer	20	amber-otter-31			1
+aged	eidnara_off	task-003	censored	20	null			1
+aged	eidnara_off	task-003	harness_calls	20	1	1	1	1
+aged	eidnara_off	task-003	harness_tokens_in	20	21965	21965	21965	1
+aged	eidnara_off	task-003	harness_tokens_in_each	20	21965			1
+aged	eidnara_off	task-003	harness_tokens_out	20	86	86	86	1
+aged	eidnara_off	task-003	harness_call_ms	20	2	2	2	1
+aged	eidnara_off	task-003	product_calls	20	0	0	0	1
+aged	eidnara_off	task-003	product_tokens_in	20	0	0	0	1
+aged	eidnara_off	task-003	product_tokens_out	20	0	0	0	1
+aged	eidnara_off	task-003	tool_calls	20	-			1
+aged	eidnara_off	task-003	store_file	20	1789952	1789952	1789952	1
+aged	eidnara_off	task-003	store_wal	20	4206584	4206584	4206584	1
+aged	eidnara_off	task-003	store_shm	20	65536	65536	65536	1
+aged	eidnara_off	task-003	processor_ms	20	1130	1150	1150	3
+aged	eidnara_off	task-003	stage_capture	20	0:e3b0c44298fc			1
+aged	eidnara_off	task-003	stage_retrieval	20	unseen: the daemon gave no answer on the room of a new sessi			1
+aged	eidnara_off	task-003	stage_selection	20	0:e3b0c44298fc			1
+aged	eidnara_off	task-003	stage_model_input	20	19480:77083a7d31f1			1
+aged	eidnara_off	task-003	stage_final_action	20	14:7c60f2067ed5			1
+aged	eidnara_off	task-004	elapsed_ms	20	153	157	162	9
+aged	eidnara_off	task-004	answer	20	UNKNOWN			1
+aged	eidnara_off	task-004	censored	20	null			1
+aged	eidnara_off	task-004	harness_calls	20	2	2	2	1
+aged	eidnara_off	task-004	harness_tokens_in	20	22319	22319	22319	1
+aged	eidnara_off	task-004	harness_tokens_in_each	20	1,22318			1
+aged	eidnara_off	task-004	harness_tokens_out	20	84	84	84	1
+aged	eidnara_off	task-004	harness_call_ms	20	2	2	2	1
+aged	eidnara_off	task-004	product_calls	20	0	0	0	1
+aged	eidnara_off	task-004	product_tokens_in	20	0	0	0	1
+aged	eidnara_off	task-004	product_tokens_out	20	0	0	0	1
+aged	eidnara_off	task-004	tool_calls	20	eidnara_search:a9959cf7			1
+aged	eidnara_off	task-004	store_file	20	1789952	1789952	1789952	1
+aged	eidnara_off	task-004	store_wal	20	4206584	4206584	4206584	1
+aged	eidnara_off	task-004	store_shm	20	65536	65536	65536	1
+aged	eidnara_off	task-004	processor_ms	20	1160	1160	1170	2
+aged	eidnara_off	task-004	stage_capture	20	0:e3b0c44298fc			1
+aged	eidnara_off	task-004	stage_retrieval	20	unseen: the daemon gave no answer on the room of a new sessi			1
+aged	eidnara_off	task-004	stage_selection	20	0:e3b0c44298fc			1
+aged	eidnara_off	task-004	stage_model_input	20	20038:93c4eaae6b77			1
+aged	eidnara_off	task-004	stage_final_action	20	7:23759997b3c5			1
+aged	keyed	(head)	work_requests	20	12	12	12	1
+aged	keyed	(head)	work_request_bytes	20	403260	403260	403260	1
+aged	keyed	(head)	work_input_tokens	20	168026	168026	168026	1
+aged	keyed	(head)	stored_memories	20	-			1
+aged	keyed	(head)	fused_searches	20	"-"			1
+aged	keyed	(head)	fixed_digests	20	7fe66fc25a56			1
+aged	keyed	task-001	elapsed_ms	20	128	139.5	148	16
+aged	keyed	task-001	answer	20	41877			1
+aged	keyed	task-001	censored	20	null			1
+aged	keyed	task-001	harness_calls	20	2	2	2	1
+aged	keyed	task-001	harness_tokens_in	20	28105	28105	28105	1
+aged	keyed	task-001	harness_tokens_in_each	20	13950,14155			1
+aged	keyed	task-001	harness_tokens_out	20	232	232	232	1
+aged	keyed	task-001	harness_call_ms	20	2	2	2	1
+aged	keyed	task-001	product_calls	20	0	0	0	1
+aged	keyed	task-001	product_tokens_in	20	0	0	0	1
+aged	keyed	task-001	product_tokens_out	20	0	0	0	1
+aged	keyed	task-001	tool_calls	20	keyed_search:3797a10d			1
+aged	keyed	task-001	store_file	20	2403	2403	2403	1
+aged	keyed	task-001	store_wal	20	-			1
+aged	keyed	task-001	store_shm	20	-			1
+aged	keyed	task-001	processor_ms	20	-			1
+aged	keyed	task-001	stage_capture	20	1475:23084295d19d			1
+aged	keyed	task-001	stage_retrieval	20	134:fc858395d9d2			1
+aged	keyed	task-001	stage_selection	20	223:f15dc4081432			1
+aged	keyed	task-001	stage_model_input	20	10153:58a9506decb4			1
+aged	keyed	task-001	stage_final_action	20	5:91d460ea2bcd			1
+aged	keyed	task-002	elapsed_ms	20	99	102	114	8
+aged	keyed	task-002	answer	20	48213			1
+aged	keyed	task-002	censored	20	null			1
+aged	keyed	task-002	harness_calls	20	2	2	2	1
+aged	keyed	task-002	harness_tokens_in	20	28723	28723	28723	1
+aged	keyed	task-002	harness_tokens_in_each	20	14255,14468			1
+aged	keyed	task-002	harness_tokens_out	20	232	232	232	1
+aged	keyed	task-002	harness_call_ms	20	2	2	2	1
+aged	keyed	task-002	product_calls	20	0	0	0	1
+aged	keyed	task-002	product_tokens_in	20	0	0	0	1
+aged	keyed	task-002	product_tokens_out	20	0	0	0	1
+aged	keyed	task-002	tool_calls	20	keyed_search:ab8a38f5			1
+aged	keyed	task-002	store_file	20	2623	2623	2623	1
+aged	keyed	task-002	store_wal	20	-			1
+aged	keyed	task-002	store_shm	20	-			1
+aged	keyed	task-002	processor_ms	20	-			1
+aged	keyed	task-002	stage_capture	20	1629:a490274e83ae			1
+aged	keyed	task-002	stage_retrieval	20	154:322279492f6d			1
+aged	keyed	task-002	stage_selection	20	467:258ee945322a			1
+aged	keyed	task-002	stage_model_input	20	10590:03ecdf03eb3d			1
+aged	keyed	task-002	stage_final_action	20	5:73b3062d0cb2			1
+aged	keyed	task-003	elapsed_ms	20	96	99	107	8
+aged	keyed	task-003	answer	20	amber-otter-31			1
+aged	keyed	task-003	censored	20	null			1
+aged	keyed	task-003	harness_calls	20	2	2	2	1
+aged	keyed	task-003	harness_tokens_in	20	29289	29289	29289	1
+aged	keyed	task-003	harness_tokens_in_each	20	14568,14721			1
+aged	keyed	task-003	harness_tokens_out	20	237	237	237	1
+aged	keyed	task-003	harness_call_ms	20	2	2	2	1
+aged	keyed	task-003	product_calls	20	0	0	0	1
+aged	keyed	task-003	product_tokens_in	20	0	0	0	1
+aged	keyed	task-003	product_tokens_out	20	0	0	0	1
+aged	keyed	task-003	tool_calls	20	keyed_search:38d82b8d			1
+aged	keyed	task-003	store_file	20	2853	2853	2853	1
+aged	keyed	task-003	store_wal	20	-			1
+aged	keyed	task-003	store_shm	20	-			1
+aged	keyed	task-003	processor_ms	20	-			1
+aged	keyed	task-003	stage_capture	20	1784:5d23607752cb			1
+aged	keyed	task-003	stage_retrieval	20	62:def023230272			1
+aged	keyed	task-003	stage_selection	20	576:14c35d29bfb0			1
+aged	keyed	task-003	stage_model_input	20	10894:1668859ed203			1
+aged	keyed	task-003	stage_final_action	20	14:7c60f2067ed5			1
+aged	keyed	task-004	elapsed_ms	20	110	113	125	9
+aged	keyed	task-004	answer	20	UNKNOWN			1
+aged	keyed	task-004	censored	20	null			1
+aged	keyed	task-004	harness_calls	20	2	2	2	1
+aged	keyed	task-004	harness_tokens_in	20	29751	29751	29751	1
+aged	keyed	task-004	harness_tokens_in_each	20	14824,14927			1
+aged	keyed	task-004	harness_tokens_out	20	234	234	234	1
+aged	keyed	task-004	harness_call_ms	20	2	2	2	1
+aged	keyed	task-004	product_calls	20	0	0	0	1
+aged	keyed	task-004	product_tokens_in	20	0	0	0	1
+aged	keyed	task-004	product_tokens_out	20	0	0	0	1
+aged	keyed	task-004	tool_calls	20	keyed_search:9f11871e			1
+aged	keyed	task-004	store_file	20	3076	3076	3076	1
+aged	keyed	task-004	store_wal	20	-			1
+aged	keyed	task-004	store_shm	20	-			1
+aged	keyed	task-004	processor_ms	20	-			1
+aged	keyed	task-004	stage_capture	20	1949:6696e0c6a360			1
+aged	keyed	task-004	stage_retrieval	20	0:e3b0c44298fc			1
+aged	keyed	task-004	stage_selection	20	579:392edcada8e5			1
+aged	keyed	task-004	stage_model_input	20	11101:e10237c60dc4			1
+aged	keyed	task-004	stage_final_action	20	7:23759997b3c5			1
+aged	none	(head)	work_requests	20	12	12	12	1
+aged	none	(head)	work_request_bytes	20	392038	392038	392038	1
+aged	none	(head)	work_input_tokens	20	163350	163350	163350	1
+aged	none	(head)	stored_memories	20	-			1
+aged	none	(head)	fused_searches	20	"-"			1
+aged	none	(head)	fixed_digests	20	7fe66fc25a56			1
+aged	none	task-001	elapsed_ms	20	58	63	73	9
+aged	none	task-001	answer	20	UNKNOWN			1
+aged	none	task-001	censored	20	null			1
+aged	none	task-001	harness_calls	20	1	1	1	1
+aged	none	task-001	harness_tokens_in	20	13561	13561	13561	1
+aged	none	task-001	harness_tokens_in_each	20	13561			1
+aged	none	task-001	harness_tokens_out	20	83	83	83	1
+aged	none	task-001	harness_call_ms	20	1	1	1	1
+aged	none	task-001	product_calls	20	0	0	0	1
+aged	none	task-001	product_tokens_in	20	0	0	0	1
+aged	none	task-001	product_tokens_out	20	0	0	0	1
+aged	none	task-001	tool_calls	20	-			1
+aged	none	task-001	store_file	20	-			1
+aged	none	task-001	store_wal	20	-			1
+aged	none	task-001	store_shm	20	-			1
+aged	none	task-001	processor_ms	20	-			1
+aged	none	task-001	stage_capture	20	0:e3b0c44298fc			1
+aged	none	task-001	stage_retrieval	20	0:e3b0c44298fc			1
+aged	none	task-001	stage_selection	20	0:e3b0c44298fc			1
+aged	none	task-001	stage_model_input	20	9890:c1157e20dd8a			1
+aged	none	task-001	stage_final_action	20	7:23759997b3c5			1
+aged	none	task-002	elapsed_ms	20	54	70	75	11
+aged	none	task-002	answer	20	UNKNOWN			1
+aged	none	task-002	censored	20	null			1
+aged	none	task-002	harness_calls	20	1	1	1	1
+aged	none	task-002	harness_tokens_in	20	13661	13661	13661	1
+aged	none	task-002	harness_tokens_in_each	20	13661			1
+aged	none	task-002	harness_tokens_out	20	83	83	83	1
+aged	none	task-002	harness_call_ms	20	1	1	1	1
+aged	none	task-002	product_calls	20	0	0	0	1
+aged	none	task-002	product_tokens_in	20	0	0	0	1
+aged	none	task-002	product_tokens_out	20	0	0	0	1
+aged	none	task-002	tool_calls	20	-			1
+aged	none	task-002	store_file	20	-			1
+aged	none	task-002	store_wal	20	-			1
+aged	none	task-002	store_shm	20	-			1
+aged	none	task-002	processor_ms	20	-			1
+aged	none	task-002	stage_capture	20	0:e3b0c44298fc			1
+aged	none	task-002	stage_retrieval	20	0:e3b0c44298fc			1
+aged	none	task-002	stage_selection	20	0:e3b0c44298fc			1
+aged	none	task-002	stage_model_input	20	10047:4b4ec48b572c			1
+aged	none	task-002	stage_final_action	20	7:23759997b3c5			1
+aged	none	task-003	elapsed_ms	20	51	54	66	7
+aged	none	task-003	answer	20	amber-otter-31			1
+aged	none	task-003	censored	20	null			1
+aged	none	task-003	harness_calls	20	1	1	1	1
+aged	none	task-003	harness_tokens_in	20	13762	13762	13762	1
+aged	none	task-003	harness_tokens_in_each	20	13762			1
+aged	none	task-003	harness_tokens_out	20	86	86	86	1
+aged	none	task-003	harness_call_ms	20	1	1	1	1
+aged	none	task-003	product_calls	20	0	0	0	1
+aged	none	task-003	product_tokens_in	20	0	0	0	1
+aged	none	task-003	product_tokens_out	20	0	0	0	1
+aged	none	task-003	tool_calls	20	-			1
+aged	none	task-003	store_file	20	-			1
+aged	none	task-003	store_wal	20	-			1
+aged	none	task-003	store_shm	20	-			1
+aged	none	task-003	processor_ms	20	-			1
+aged	none	task-003	stage_capture	20	0:e3b0c44298fc			1
+aged	none	task-003	stage_retrieval	20	0:e3b0c44298fc			1
+aged	none	task-003	stage_selection	20	0:e3b0c44298fc			1
+aged	none	task-003	stage_model_input	20	10205:670e4a178f01			1
+aged	none	task-003	stage_final_action	20	14:7c60f2067ed5			1
+aged	none	task-004	elapsed_ms	20	50	54	62	7
+aged	none	task-004	answer	20	UNKNOWN			1
+aged	none	task-004	censored	20	null			1
+aged	none	task-004	harness_calls	20	1	1	1	1
+aged	none	task-004	harness_tokens_in	20	13865	13865	13865	1
+aged	none	task-004	harness_tokens_in_each	20	13865			1
+aged	none	task-004	harness_tokens_out	20	83	83	83	1
+aged	none	task-004	harness_call_ms	20	1	1	1	1
+aged	none	task-004	product_calls	20	0	0	0	1
+aged	none	task-004	product_tokens_in	20	0	0	0	1
+aged	none	task-004	product_tokens_out	20	0	0	0	1
+aged	none	task-004	tool_calls	20	-			1
+aged	none	task-004	store_file	20	-			1
+aged	none	task-004	store_wal	20	-			1
+aged	none	task-004	store_shm	20	-			1
+aged	none	task-004	processor_ms	20	-			1
+aged	none	task-004	stage_capture	20	0:e3b0c44298fc			1
+aged	none	task-004	stage_retrieval	20	0:e3b0c44298fc			1
+aged	none	task-004	stage_selection	20	0:e3b0c44298fc			1
+aged	none	task-004	stage_model_input	20	10370:aa034e7a6438			1
+aged	none	task-004	stage_final_action	20	7:23759997b3c5			1
+fresh	eidnara	(head)	work_requests	20	6	6	6	1
+fresh	eidnara	(head)	work_request_bytes	20	315208	315208	315208	1
+fresh	eidnara	(head)	work_input_tokens	20	131337	131337	131337	1
+fresh	eidnara	(head)	stored_memories	20	4	4	4	1
+fresh	eidnara	(head)	fused_searches	20	[false]			1
+fresh	eidnara	(head)	fixed_digests	20	4a93142e7f64			1
+fresh	eidnara	task-001	elapsed_ms	20	83	85	92	9
+fresh	eidnara	task-001	answer	20	41877			1
+fresh	eidnara	task-001	censored	20	null			1
+fresh	eidnara	task-001	harness_calls	20	1	1	1	1
+fresh	eidnara	task-001	harness_tokens_in	20	22067	22067	22067	1
+fresh	eidnara	task-001	harness_tokens_in_each	20	22067			1
+fresh	eidnara	task-001	harness_tokens_out	20	82	82	82	1
+fresh	eidnara	task-001	harness_call_ms	20	2	2	2	1
+fresh	eidnara	task-001	product_calls	20	1	1	1	1
+fresh	eidnara	task-001	product_tokens_in	20	5300	5300	5300	1
+fresh	eidnara	task-001	product_tokens_out	20	131	131	131	1
+fresh	eidnara	task-001	tool_calls	20	-			1
+fresh	eidnara	task-001	store_file	20	1683456	1683456	1683456	1
+fresh	eidnara	task-001	store_wal	20	5471424	5471424	5471424	1
+fresh	eidnara	task-001	store_shm	20	65536	65536	65536	1
+fresh	eidnara	task-001	processor_ms	20	1190	1200	1210	3
+fresh	eidnara	task-001	stage_capture	20	312:81c62e1fa45a			1
+fresh	eidnara	task-001	stage_retrieval	20	727:663d80e0797d			20
+fresh	eidnara	task-001	stage_selection	20	727:663d80e0797d			20
+fresh	eidnara	task-001	stage_model_input	20	19889:79641caddc5e			20
+fresh	eidnara	task-001	stage_final_action	20	5:91d460ea2bcd			1
+fresh	eidnara	task-002	elapsed_ms	20	72	73	84	5
+fresh	eidnara	task-002	answer	20	48213			1
+fresh	eidnara	task-002	censored	20	null			1
+fresh	eidnara	task-002	harness_calls	20	1	1	1	1
+fresh	eidnara	task-002	harness_tokens_in	20	22171	22171	22171	1
+fresh	eidnara	task-002	harness_tokens_in_each	20	22171			1
+fresh	eidnara	task-002	harness_tokens_out	20	82	82	82	1
+fresh	eidnara	task-002	harness_call_ms	20	2	2	2	1
+fresh	eidnara	task-002	product_calls	20	1	1	1	1
+fresh	eidnara	task-002	product_tokens_in	20	5300	5300	5300	1
+fresh	eidnara	task-002	product_tokens_out	20	131	131	131	1
+fresh	eidnara	task-002	tool_calls	20	-			1
+fresh	eidnara	task-002	store_file	20	1683456	1683456	1683456	1
+fresh	eidnara	task-002	store_wal	20	5541464	5541464	5541464	1
+fresh	eidnara	task-002	store_shm	20	65536	65536	65536	1
+fresh	eidnara	task-002	processor_ms	20	1210	1220	1230	3
+fresh	eidnara	task-002	stage_capture	20	312:81c62e1fa45a			1
+fresh	eidnara	task-002	stage_retrieval	20	727:663d80e0797d			20
+fresh	eidnara	task-002	stage_selection	20	727:663d80e0797d			20
+fresh	eidnara	task-002	stage_model_input	20	20052:b4c1026ef307			20
+fresh	eidnara	task-002	stage_final_action	20	5:73b3062d0cb2			1
+fresh	eidnara	task-003	elapsed_ms	20	72	75	106	9
+fresh	eidnara	task-003	answer	20	amber-otter-31			1
+fresh	eidnara	task-003	censored	20	null			1
+fresh	eidnara	task-003	harness_calls	20	1	1	1	1
+fresh	eidnara	task-003	harness_tokens_in	20	22276	22276	22276	1
+fresh	eidnara	task-003	harness_tokens_in_each	20	22276			1
+fresh	eidnara	task-003	harness_tokens_out	20	86	86	86	1
+fresh	eidnara	task-003	harness_call_ms	20	2	2	2	1
+fresh	eidnara	task-003	product_calls	20	1	1	1	1
+fresh	eidnara	task-003	product_tokens_in	20	5305	5305	5305	1
+fresh	eidnara	task-003	product_tokens_out	20	131	131	131	1
+fresh	eidnara	task-003	tool_calls	20	-			1
+fresh	eidnara	task-003	store_file	20	1683456	1683456	1683456	1
+fresh	eidnara	task-003	store_wal	20	5611504	5611504	5611504	1
+fresh	eidnara	task-003	store_shm	20	65536	65536	65536	1
+fresh	eidnara	task-003	processor_ms	20	1230	1250	1260	4
+fresh	eidnara	task-003	stage_capture	20	312:81c62e1fa45a			1
+fresh	eidnara	task-003	stage_retrieval	20	727:663d80e0797d			20
+fresh	eidnara	task-003	stage_selection	20	727:663d80e0797d			20
+fresh	eidnara	task-003	stage_model_input	20	20216:42f4976dffdc			20
+fresh	eidnara	task-003	stage_final_action	20	14:7c60f2067ed5			1
+fresh	eidnara	task-004	elapsed_ms	20	160	189.5	199	15
+fresh	eidnara	task-004	answer	20	UNKNOWN			1
+fresh	eidnara	task-004	censored	20	null			1
+fresh	eidnara	task-004	harness_calls	20	2	2	2	1
+fresh	eidnara	task-004	harness_tokens_in	20	22876	22876	22876	1
+fresh	eidnara	task-004	harness_tokens_in_each	20	1,22875			1
+fresh	eidnara	task-004	harness_tokens_out	20	84	84	84	1
+fresh	eidnara	task-004	harness_call_ms	20	2	2	2	1
+fresh	eidnara	task-004	product_calls	20	1	1	1	1
+fresh	eidnara	task-004	product_tokens_in	20	5302	5302	5302	1
+fresh	eidnara	task-004	product_tokens_out	20	131	131	131	1
+fresh	eidnara	task-004	tool_calls	20	eidnara_search:a9959cf7			1
+fresh	eidnara	task-004	store_file	20	1683456	1683456	1683456	1
+fresh	eidnara	task-004	store_wal	20	5685664	5685664	5685664	1
+fresh	eidnara	task-004	store_shm	20	65536	65536	65536	1
+fresh	eidnara	task-004	processor_ms	20	1270	1280	1290	3
+fresh	eidnara	task-004	stage_capture	20	312:81c62e1fa45a			1
+fresh	eidnara	task-004	stage_retrieval	20	868:5b79e286e67c			20
+fresh	eidnara	task-004	stage_selection	20	868:5b79e286e67c			20
+fresh	eidnara	task-004	stage_model_input	20	21324:e220bb79b5e9			20
+fresh	eidnara	task-004	stage_final_action	20	7:23759997b3c5			1
+fresh	eidnara_off	(head)	work_requests	20	6	6	6	1
+fresh	eidnara_off	(head)	work_request_bytes	20	314533	314533	314533	1
+fresh	eidnara_off	(head)	work_input_tokens	20	131056	131056	131056	1
+fresh	eidnara_off	(head)	stored_memories	20	0	0	0	1
+fresh	eidnara_off	(head)	fused_searches	20	[false]			1
+fresh	eidnara_off	(head)	fixed_digests	20	4a93142e7f64			1
+fresh	eidnara_off	task-001	elapsed_ms	20	84	90	92	9
+fresh	eidnara_off	task-001	answer	20	UNKNOWN			1
+fresh	eidnara_off	task-001	censored	20	null			1
+fresh	eidnara_off	task-001	harness_calls	20	1	1	1	1
+fresh	eidnara_off	task-001	harness_tokens_in	20	21756	21756	21756	1
+fresh	eidnara_off	task-001	harness_tokens_in_each	20	21756			1
+fresh	eidnara_off	task-001	harness_tokens_out	20	83	83	83	1
+fresh	eidnara_off	task-001	harness_call_ms	20	2	2	2	1
+fresh	eidnara_off	task-001	product_calls	20	0	0	0	1
+fresh	eidnara_off	task-001	product_tokens_in	20	0	0	0	1
+fresh	eidnara_off	task-001	product_tokens_out	20	0	0	0	1
+fresh	eidnara_off	task-001	tool_calls	20	-			1
+fresh	eidnara_off	task-001	store_file	20	897024	897024	897024	1
+fresh	eidnara_off	task-001	store_wal	20	2521504	2521504	2521504	1
+fresh	eidnara_off	task-001	store_shm	20	65536	65536	65536	1
+fresh	eidnara_off	task-001	processor_ms	20	1010	1080	1080	5
+fresh	eidnara_off	task-001	stage_capture	20	0:e3b0c44298fc			1
+fresh	eidnara_off	task-001	stage_retrieval	20	unseen: the daemon gave no answer on the room of a new sessi			1
+fresh	eidnara_off	task-001	stage_selection	20	0:e3b0c44298fc			1
+fresh	eidnara_off	task-001	stage_model_input	20	19151:19047c739243			1
+fresh	eidnara_off	task-001	stage_final_action	20	7:23759997b3c5			1
+fresh	eidnara_off	task-002	elapsed_ms	20	76	77	83	7
+fresh	eidnara_off	task-002	answer	20	UNKNOWN			1
+fresh	eidnara_off	task-002	censored	20	null			1
+fresh	eidnara_off	task-002	harness_calls	20	1	1	1	1
+fresh	eidnara_off	task-002	harness_tokens_in	20	21861	21861	21861	1
+fresh	eidnara_off	task-002	harness_tokens_in_each	20	21861			1
+fresh	eidnara_off	task-002	harness_tokens_out	20	83	83	83	1
+fresh	eidnara_off	task-002	harness_call_ms	20	2	2	2	1
+fresh	eidnara_off	task-002	product_calls	20	0	0	0	1
+fresh	eidnara_off	task-002	product_tokens_in	20	0	0	0	1
+fresh	eidnara_off	task-002	product_tokens_out	20	0	0	0	1
+fresh	eidnara_off	task-002	tool_calls	20	-			1
+fresh	eidnara_off	task-002	store_file	20	897024	897024	897024	1
+fresh	eidnara_off	task-002	store_wal	20	2764584	2764584	2764584	1
+fresh	eidnara_off	task-002	store_shm	20	65536	65536	65536	1
+fresh	eidnara_off	task-002	processor_ms	20	1030	1090	1100	6
+fresh	eidnara_off	task-002	stage_capture	20	0:e3b0c44298fc			1
+fresh	eidnara_off	task-002	stage_retrieval	20	unseen: the daemon gave no answer on the room of a new sessi			1
+fresh	eidnara_off	task-002	stage_selection	20	0:e3b0c44298fc			1
+fresh	eidnara_off	task-002	stage_model_input	20	19316:2d27931d577b			1
+fresh	eidnara_off	task-002	stage_final_action	20	7:23759997b3c5			1
+fresh	eidnara_off	task-003	elapsed_ms	20	71	72	83	5
+fresh	eidnara_off	task-003	answer	20	amber-otter-31			1
+fresh	eidnara_off	task-003	censored	20	null			1
+fresh	eidnara_off	task-003	harness_calls	20	1	1	1	1
+fresh	eidnara_off	task-003	harness_tokens_in	20	21966	21966	21966	1
+fresh	eidnara_off	task-003	harness_tokens_in_each	20	21966			1
+fresh	eidnara_off	task-003	harness_tokens_out	20	86	86	86	1
+fresh	eidnara_off	task-003	harness_call_ms	20	2	2	2	1
+fresh	eidnara_off	task-003	product_calls	20	0	0	0	1
+fresh	eidnara_off	task-003	product_tokens_in	20	0	0	0	1
+fresh	eidnara_off	task-003	product_tokens_out	20	0	0	0	1
+fresh	eidnara_off	task-003	tool_calls	20	-			1
+fresh	eidnara_off	task-003	store_file	20	897024	897024	897024	1
+fresh	eidnara_off	task-003	store_wal	20	2995304	2995304	2995304	1
+fresh	eidnara_off	task-003	store_shm	20	65536	65536	65536	1
+fresh	eidnara_off	task-003	processor_ms	20	1040	1100	1110	6
+fresh	eidnara_off	task-003	stage_capture	20	0:e3b0c44298fc			1
+fresh	eidnara_off	task-003	stage_retrieval	20	unseen: the daemon gave no answer on the room of a new sessi			1
+fresh	eidnara_off	task-003	stage_selection	20	0:e3b0c44298fc			1
+fresh	eidnara_off	task-003	stage_model_input	20	19482:2832de35ece2			1
+fresh	eidnara_off	task-003	stage_final_action	20	14:7c60f2067ed5			1
+fresh	eidnara_off	task-004	elapsed_ms	20	156	158.5	173	8
+fresh	eidnara_off	task-004	answer	20	UNKNOWN			1
+fresh	eidnara_off	task-004	censored	20	null			1
+fresh	eidnara_off	task-004	harness_calls	20	2	2	2	1
+fresh	eidnara_off	task-004	harness_tokens_in	20	22321	22321	22321	1
+fresh	eidnara_off	task-004	harness_tokens_in_each	20	1,22320			1
+fresh	eidnara_off	task-004	harness_tokens_out	20	84	84	84	1
+fresh	eidnara_off	task-004	harness_call_ms	20	2	2	2	1
+fresh	eidnara_off	task-004	product_calls	20	0	0	0	1
+fresh	eidnara_off	task-004	product_tokens_in	20	0	0	0	1
+fresh	eidnara_off	task-004	product_tokens_out	20	0	0	0	1
+fresh	eidnara_off	task-004	tool_calls	20	eidnara_search:a9959cf7			1
+fresh	eidnara_off	task-004	store_file	20	897024	897024	897024	1
+fresh	eidnara_off	task-004	store_wal	20	3502064	3502064	3502064	1
+fresh	eidnara_off	task-004	store_shm	20	65536	65536	65536	1
+fresh	eidnara_off	task-004	processor_ms	20	1060	1120	1130	5
+fresh	eidnara_off	task-004	stage_capture	20	0:e3b0c44298fc			1
+fresh	eidnara_off	task-004	stage_retrieval	20	unseen: the daemon gave no answer on the room of a new sessi			1
+fresh	eidnara_off	task-004	stage_selection	20	0:e3b0c44298fc			1
+fresh	eidnara_off	task-004	stage_model_input	20	20041:3c9bea701de4			1
+fresh	eidnara_off	task-004	stage_final_action	20	7:23759997b3c5			1
+fresh	keyed	(head)	work_requests	20	6	6	6	1
+fresh	keyed	(head)	work_request_bytes	20	202075	202075	202075	1
+fresh	keyed	(head)	work_input_tokens	20	84199	84199	84199	1
+fresh	keyed	(head)	stored_memories	20	-			1
+fresh	keyed	(head)	fused_searches	20	"-"			1
+fresh	keyed	(head)	fixed_digests	20	4a93142e7f64			1
+fresh	keyed	task-001	elapsed_ms	20	129	133.5	149	13
+fresh	keyed	task-001	answer	20	41877			1
+fresh	keyed	task-001	censored	20	null			1
+fresh	keyed	task-001	harness_calls	20	2	2	2	1
+fresh	keyed	task-001	harness_tokens_in	20	28057	28057	28057	1
+fresh	keyed	task-001	harness_tokens_in_each	20	13951,14106			1
+fresh	keyed	task-001	harness_tokens_out	20	232	232	232	1
+fresh	keyed	task-001	harness_call_ms	20	2	2	3	2
+fresh	keyed	task-001	product_calls	20	0	0	0	1
+fresh	keyed	task-001	product_tokens_in	20	0	0	0	1
+fresh	keyed	task-001	product_tokens_out	20	0	0	0	1
+fresh	keyed	task-001	tool_calls	20	keyed_search:3797a10d			1
+fresh	keyed	task-001	store_file	20	1207	1207	1207	1
+fresh	keyed	task-001	store_wal	20	-			1
+fresh	keyed	task-001	store_shm	20	-			1
+fresh	keyed	task-001	processor_ms	20	-			1
+fresh	keyed	task-001	stage_capture	20	621:a3eea791adc7			1
+fresh	keyed	task-001	stage_retrieval	20	70:16cfb4975341			1
+fresh	keyed	task-001	stage_selection	20	116:03077047950a			1
+fresh	keyed	task-001	stage_model_input	20	10048:ab998e2aec98			1
+fresh	keyed	task-001	stage_final_action	20	5:91d460ea2bcd			1
+fresh	keyed	task-002	elapsed_ms	20	97	102	120	13
+fresh	keyed	task-002	answer	20	48213			1
+fresh	keyed	task-002	censored	20	null			1
+fresh	keyed	task-002	harness_calls	20	2	2	2	1
+fresh	keyed	task-002	harness_tokens_in	20	28624	28624	28624	1
+fresh	keyed	task-002	harness_tokens_in_each	20	14205,14419			1
+fresh	keyed	task-002	harness_tokens_out	20	232	232	232	1
+fresh	keyed	task-002	harness_call_ms	20	2	2	2	1
+fresh	keyed	task-002	product_calls	20	0	0	0	1
+fresh	keyed	task-002	product_tokens_in	20	0	0	0	1
+fresh	keyed	task-002	product_tokens_out	20	0	0	0	1
+fresh	keyed	task-002	tool_calls	20	keyed_search:ab8a38f5			1
+fresh	keyed	task-002	store_file	20	1427	1427	1427	1
+fresh	keyed	task-002	store_wal	20	-			1
+fresh	keyed	task-002	store_shm	20	-			1
+fresh	keyed	task-002	processor_ms	20	-			1
+fresh	keyed	task-002	stage_capture	20	775:65e0321761ec			1
+fresh	keyed	task-002	stage_retrieval	20	154:322279492f6d			1
+fresh	keyed	task-002	stage_selection	20	360:dd3a9c9b1f84			1
+fresh	keyed	task-002	stage_model_input	20	10485:b56482bd6b9c			1
+fresh	keyed	task-002	stage_final_action	20	5:73b3062d0cb2			1
+fresh	keyed	task-003	elapsed_ms	20	97	99.5	109	12
+fresh	keyed	task-003	answer	20	amber-otter-31			1
+fresh	keyed	task-003	censored	20	null			1
+fresh	keyed	task-003	harness_calls	20	2	2	2	1
+fresh	keyed	task-003	harness_tokens_in	20	29189	29189	29189	1
+fresh	keyed	task-003	harness_tokens_in_each	20	14518,14671			1
+fresh	keyed	task-003	harness_tokens_out	20	237	237	237	1
+fresh	keyed	task-003	harness_call_ms	20	2	2	2	1
+fresh	keyed	task-003	product_calls	20	0	0	0	1
+fresh	keyed	task-003	product_tokens_in	20	0	0	0	1
+fresh	keyed	task-003	product_tokens_out	20	0	0	0	1
+fresh	keyed	task-003	tool_calls	20	keyed_search:38d82b8d			1
+fresh	keyed	task-003	store_file	20	1657	1657	1657	1
+fresh	keyed	task-003	store_wal	20	-			1
+fresh	keyed	task-003	store_shm	20	-			1
+fresh	keyed	task-003	processor_ms	20	-			1
+fresh	keyed	task-003	stage_capture	20	930:12fefe49560c			1
+fresh	keyed	task-003	stage_retrieval	20	62:def023230272			1
+fresh	keyed	task-003	stage_selection	20	469:93bdc4243946			1
+fresh	keyed	task-003	stage_model_input	20	10789:29e387dc9ab8			1
+fresh	keyed	task-003	stage_final_action	20	14:7c60f2067ed5			1
+fresh	keyed	task-004	elapsed_ms	20	95	97	102	7
+fresh	keyed	task-004	answer	20	UNKNOWN			1
+fresh	keyed	task-004	censored	20	null			1
+fresh	keyed	task-004	harness_calls	20	2	2	2	1
+fresh	keyed	task-004	harness_tokens_in	20	29652	29652	29652	1
+fresh	keyed	task-004	harness_tokens_in_each	20	14775,14877			1
+fresh	keyed	task-004	harness_tokens_out	20	234	234	234	1
+fresh	keyed	task-004	harness_call_ms	20	2	2	2	1
+fresh	keyed	task-004	product_calls	20	0	0	0	1
+fresh	keyed	task-004	product_tokens_in	20	0	0	0	1
+fresh	keyed	task-004	product_tokens_out	20	0	0	0	1
+fresh	keyed	task-004	tool_calls	20	keyed_search:9f11871e			1
+fresh	keyed	task-004	store_file	20	1880	1880	1880	1
+fresh	keyed	task-004	store_wal	20	-			1
+fresh	keyed	task-004	store_shm	20	-			1
+fresh	keyed	task-004	processor_ms	20	-			1
+fresh	keyed	task-004	stage_capture	20	1095:c393ef80db66			1
+fresh	keyed	task-004	stage_retrieval	20	0:e3b0c44298fc			1
+fresh	keyed	task-004	stage_selection	20	472:bb012edd2037			1
+fresh	keyed	task-004	stage_model_input	20	10996:fb0f0d8b48cf			1
+fresh	keyed	task-004	stage_final_action	20	7:23759997b3c5			1
+fresh	none	(head)	work_requests	20	6	6	6	1
+fresh	none	(head)	work_request_bytes	20	196463	196463	196463	1
+fresh	none	(head)	work_input_tokens	20	81861	81861	81861	1
+fresh	none	(head)	stored_memories	20	-			1
+fresh	none	(head)	fused_searches	20	"-"			1
+fresh	none	(head)	fixed_digests	20	4a93142e7f64			1
+fresh	none	task-001	elapsed_ms	20	57	62.5	78	11
+fresh	none	task-001	answer	20	UNKNOWN			1
+fresh	none	task-001	censored	20	null			1
+fresh	none	task-001	harness_calls	20	1	1	1	1
+fresh	none	task-001	harness_tokens_in	20	13562	13562	13562	1
+fresh	none	task-001	harness_tokens_in_each	20	13562			1
+fresh	none	task-001	harness_tokens_out	20	83	83	83	1
+fresh	none	task-001	harness_call_ms	20	2	2	2	1
+fresh	none	task-001	product_calls	20	0	0	0	1
+fresh	none	task-001	product_tokens_in	20	0	0	0	1
+fresh	none	task-001	product_tokens_out	20	0	0	0	1
+fresh	none	task-001	tool_calls	20	-			1
+fresh	none	task-001	store_file	20	-			1
+fresh	none	task-001	store_wal	20	-			1
+fresh	none	task-001	store_shm	20	-			1
+fresh	none	task-001	processor_ms	20	-			1
+fresh	none	task-001	stage_capture	20	0:e3b0c44298fc			1
+fresh	none	task-001	stage_retrieval	20	0:e3b0c44298fc			1
+fresh	none	task-001	stage_selection	20	0:e3b0c44298fc			1
+fresh	none	task-001	stage_model_input	20	9892:459d5f314943			1
+fresh	none	task-001	stage_final_action	20	7:23759997b3c5			1
+fresh	none	task-002	elapsed_ms	20	55	68	75	11
+fresh	none	task-002	answer	20	UNKNOWN			1
+fresh	none	task-002	censored	20	null			1
+fresh	none	task-002	harness_calls	20	1	1	1	1
+fresh	none	task-002	harness_tokens_in	20	13662	13662	13662	1
+fresh	none	task-002	harness_tokens_in_each	20	13662			1
+fresh	none	task-002	harness_tokens_out	20	83	83	83	1
+fresh	none	task-002	harness_call_ms	20	1	1	1	1
+fresh	none	task-002	product_calls	20	0	0	0	1
+fresh	none	task-002	product_tokens_in	20	0	0	0	1
+fresh	none	task-002	product_tokens_out	20	0	0	0	1
+fresh	none	task-002	tool_calls	20	-			1
+fresh	none	task-002	store_file	20	-			1
+fresh	none	task-002	store_wal	20	-			1
+fresh	none	task-002	store_shm	20	-			1
+fresh	none	task-002	processor_ms	20	-			1
+fresh	none	task-002	stage_capture	20	0:e3b0c44298fc			1
+fresh	none	task-002	stage_retrieval	20	0:e3b0c44298fc			1
+fresh	none	task-002	stage_selection	20	0:e3b0c44298fc			1
+fresh	none	task-002	stage_model_input	20	10049:8387be164b32			1
+fresh	none	task-002	stage_final_action	20	7:23759997b3c5			1
+fresh	none	task-003	elapsed_ms	20	50	54	69	9
+fresh	none	task-003	answer	20	amber-otter-31			1
+fresh	none	task-003	censored	20	null			1
+fresh	none	task-003	harness_calls	20	1	1	1	1
+fresh	none	task-003	harness_tokens_in	20	13763	13763	13763	1
+fresh	none	task-003	harness_tokens_in_each	20	13763			1
+fresh	none	task-003	harness_tokens_out	20	86	86	86	1
+fresh	none	task-003	harness_call_ms	20	1	1	1	1
+fresh	none	task-003	product_calls	20	0	0	0	1
+fresh	none	task-003	product_tokens_in	20	0	0	0	1
+fresh	none	task-003	product_tokens_out	20	0	0	0	1
+fresh	none	task-003	tool_calls	20	-			1
+fresh	none	task-003	store_file	20	-			1
+fresh	none	task-003	store_wal	20	-			1
+fresh	none	task-003	store_shm	20	-			1
+fresh	none	task-003	processor_ms	20	-			1
+fresh	none	task-003	stage_capture	20	0:e3b0c44298fc			1
+fresh	none	task-003	stage_retrieval	20	0:e3b0c44298fc			1
+fresh	none	task-003	stage_selection	20	0:e3b0c44298fc			1
+fresh	none	task-003	stage_model_input	20	10207:522c9a1bec91			1
+fresh	none	task-003	stage_final_action	20	14:7c60f2067ed5			1
+fresh	none	task-004	elapsed_ms	20	51	54	62	9
+fresh	none	task-004	answer	20	UNKNOWN			1
+fresh	none	task-004	censored	20	null			1
+fresh	none	task-004	harness_calls	20	1	1	1	1
+fresh	none	task-004	harness_tokens_in	20	13866	13866	13866	1
+fresh	none	task-004	harness_tokens_in_each	20	13866			1
+fresh	none	task-004	harness_tokens_out	20	83	83	83	1
+fresh	none	task-004	harness_call_ms	20	1	1	1	1
+fresh	none	task-004	product_calls	20	0	0	0	1
+fresh	none	task-004	product_tokens_in	20	0	0	0	1
+fresh	none	task-004	product_tokens_out	20	0	0	0	1
+fresh	none	task-004	tool_calls	20	-			1
+fresh	none	task-004	store_file	20	-			1
+fresh	none	task-004	store_wal	20	-			1
+fresh	none	task-004	store_shm	20	-			1
+fresh	none	task-004	processor_ms	20	-			1
+fresh	none	task-004	stage_capture	20	0:e3b0c44298fc			1
+fresh	none	task-004	stage_retrieval	20	0:e3b0c44298fc			1
+fresh	none	task-004	stage_selection	20	0:e3b0c44298fc			1
+fresh	none	task-004	stage_model_input	20	10372:e6e11a3f9e14			1
+fresh	none	task-004	stage_final_action	20	7:23759997b3c5			1

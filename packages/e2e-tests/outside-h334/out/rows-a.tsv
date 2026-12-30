@@ -1,0 +1,801 @@
+run	age	means	task	work_requests	work_request_bytes	work_input_tokens	stored_memories	fused_searches	fixed_digests	elapsed_ms	answer	censored	harness_calls	harness_tokens_in	harness_tokens_in_each	harness_tokens_out	harness_call_ms	product_calls	product_tokens_in	product_tokens_out	tool_calls	store_file	store_wal	store_shm	processor_ms	stage_capture	stage_retrieval	stage_selection	stage_model_input	stage_final_action
+a01	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a01	aged	eidnara	task-001							91	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:b5ff92e95df5	950:b5ff92e95df5	20110:f29f727858e3	5:91d460ea2bcd
+a01	aged	eidnara	task-002							73	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:b5ff92e95df5	950:b5ff92e95df5	20273:d0f5d6250d1c	5:73b3062d0cb2
+a01	aged	eidnara	task-003							86	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:b5ff92e95df5	950:b5ff92e95df5	20437:38ea381de247	14:7c60f2067ed5
+a01	aged	eidnara	task-004							159	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1440	459:16235b279941	1218:ad48eea41f16	1218:ad48eea41f16	22024:358b030bdd4b	7:23759997b3c5
+a01	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a01	aged	eidnara_off	task-001							103	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a01	aged	eidnara_off	task-002							77	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a01	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a01	aged	eidnara_off	task-004							154	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a01	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a01	aged	keyed	task-001							131	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a01	aged	keyed	task-002							114	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a01	aged	keyed	task-003							103	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a01	aged	keyed	task-004							113	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a01	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a01	aged	none	task-001							62	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a01	aged	none	task-002							75	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a01	aged	none	task-003							51	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a01	aged	none	task-004							50	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a01	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a01	fresh	eidnara	task-001							83	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:663d80e0797d	727:663d80e0797d	19889:79641caddc5e	5:91d460ea2bcd
+a01	fresh	eidnara	task-002							72	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:663d80e0797d	727:663d80e0797d	20052:b4c1026ef307	5:73b3062d0cb2
+a01	fresh	eidnara	task-003							75	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:663d80e0797d	727:663d80e0797d	20216:42f4976dffdc	14:7c60f2067ed5
+a01	fresh	eidnara	task-004							196	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:5b79e286e67c	868:5b79e286e67c	21324:e220bb79b5e9	7:23759997b3c5
+a01	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a01	fresh	eidnara_off	task-001							92	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a01	fresh	eidnara_off	task-002							76	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a01	fresh	eidnara_off	task-003							71	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1110	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a01	fresh	eidnara_off	task-004							160	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a01	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a01	fresh	keyed	task-001							129	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a01	fresh	keyed	task-002							102	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a01	fresh	keyed	task-003							105	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a01	fresh	keyed	task-004							97	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a01	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a01	fresh	none	task-001							75	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a01	fresh	none	task-002							60	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a01	fresh	none	task-003							56	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a01	fresh	none	task-004							53	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a02	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a02	aged	eidnara	task-001							92	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1350	459:16235b279941	950:50a4bd5e7cfe	950:50a4bd5e7cfe	20110:028c5a336ec4	5:91d460ea2bcd
+a02	aged	eidnara	task-002							74	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:50a4bd5e7cfe	950:50a4bd5e7cfe	20273:be4438efd9cb	5:73b3062d0cb2
+a02	aged	eidnara	task-003							87	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1400	459:16235b279941	950:50a4bd5e7cfe	950:50a4bd5e7cfe	20437:ea45402ccd85	14:7c60f2067ed5
+a02	aged	eidnara	task-004							191	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:3efd6589aa75	1218:3efd6589aa75	22024:f102b7a7e7b4	7:23759997b3c5
+a02	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a02	aged	eidnara_off	task-001							96	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a02	aged	eidnara_off	task-002							76	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a02	aged	eidnara_off	task-003							73	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a02	aged	eidnara_off	task-004							161	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a02	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a02	aged	keyed	task-001							128	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a02	aged	keyed	task-002							103	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a02	aged	keyed	task-003							103	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a02	aged	keyed	task-004							114	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a02	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a02	aged	none	task-001							64	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a02	aged	none	task-002							75	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a02	aged	none	task-003							51	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a02	aged	none	task-004							52	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a02	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a02	fresh	eidnara	task-001							84	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:9f7e6fe6f001	727:9f7e6fe6f001	19889:2fd091650e39	5:91d460ea2bcd
+a02	fresh	eidnara	task-002							72	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:9f7e6fe6f001	727:9f7e6fe6f001	20052:77713e0694b4	5:73b3062d0cb2
+a02	fresh	eidnara	task-003							85	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:9f7e6fe6f001	727:9f7e6fe6f001	20216:5b77231e746b	14:7c60f2067ed5
+a02	fresh	eidnara	task-004							181	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1290	312:81c62e1fa45a	868:ea923503fe10	868:ea923503fe10	21324:87ec7008d4b8	7:23759997b3c5
+a02	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a02	fresh	eidnara_off	task-001							88	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a02	fresh	eidnara_off	task-002							77	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a02	fresh	eidnara_off	task-003							71	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a02	fresh	eidnara_off	task-004							158	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a02	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a02	fresh	keyed	task-001							133	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a02	fresh	keyed	task-002							102	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a02	fresh	keyed	task-003							99	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a02	fresh	keyed	task-004							95	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a02	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a02	fresh	none	task-001							60	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a02	fresh	none	task-002							68	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a02	fresh	none	task-003							52	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a02	fresh	none	task-004							62	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a03	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a03	aged	eidnara	task-001							85	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:0ca962c337ee	950:0ca962c337ee	20110:d55121a355ee	5:91d460ea2bcd
+a03	aged	eidnara	task-002							75	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:0ca962c337ee	950:0ca962c337ee	20273:d4bada34132c	5:73b3062d0cb2
+a03	aged	eidnara	task-003							88	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:0ca962c337ee	950:0ca962c337ee	20437:3ffeae96fbe3	14:7c60f2067ed5
+a03	aged	eidnara	task-004							161	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1440	459:16235b279941	1218:9b4ee41202c6	1218:9b4ee41202c6	22024:2ea5ee7f2ace	7:23759997b3c5
+a03	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a03	aged	eidnara_off	task-001							94	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a03	aged	eidnara_off	task-002							77	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a03	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a03	aged	eidnara_off	task-004							156	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a03	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a03	aged	keyed	task-001							139	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a03	aged	keyed	task-002							104	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a03	aged	keyed	task-003							104	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a03	aged	keyed	task-004							123	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a03	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a03	aged	none	task-001							63	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a03	aged	none	task-002							70	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a03	aged	none	task-003							54	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a03	aged	none	task-004							54	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a03	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a03	fresh	eidnara	task-001							90	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:8e7f1cc78046	727:8e7f1cc78046	19889:89bcc98bae76	5:91d460ea2bcd
+a03	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:8e7f1cc78046	727:8e7f1cc78046	20052:3636d2287b28	5:73b3062d0cb2
+a03	fresh	eidnara	task-003							76	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:8e7f1cc78046	727:8e7f1cc78046	20216:b1ac18cf4ee5	14:7c60f2067ed5
+a03	fresh	eidnara	task-004							190	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:ed841c6db483	868:ed841c6db483	21324:a310b2a58936	7:23759997b3c5
+a03	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a03	fresh	eidnara_off	task-001							92	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1070	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a03	fresh	eidnara_off	task-002							76	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a03	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a03	fresh	eidnara_off	task-004							157	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a03	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a03	fresh	keyed	task-001							140	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a03	fresh	keyed	task-002							102	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a03	fresh	keyed	task-003							98	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a03	fresh	keyed	task-004							98	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a03	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a03	fresh	none	task-001							59	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a03	fresh	none	task-002							70	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a03	fresh	none	task-003							52	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a03	fresh	none	task-004							51	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a04	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a04	aged	eidnara	task-001							86	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:ed9f694d4dac	950:ed9f694d4dac	20110:8df4fead435d	5:91d460ea2bcd
+a04	aged	eidnara	task-002							73	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1360	459:16235b279941	950:ed9f694d4dac	950:ed9f694d4dac	20273:d31759a2bf17	5:73b3062d0cb2
+a04	aged	eidnara	task-003							88	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:ed9f694d4dac	950:ed9f694d4dac	20437:7a58bb629162	14:7c60f2067ed5
+a04	aged	eidnara	task-004							185	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:0698ef4be216	1218:0698ef4be216	22024:34db70485986	7:23759997b3c5
+a04	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a04	aged	eidnara_off	task-001							107	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a04	aged	eidnara_off	task-002							86	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a04	aged	eidnara_off	task-003							75	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a04	aged	eidnara_off	task-004							159	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a04	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a04	aged	keyed	task-001							137	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a04	aged	keyed	task-002							102	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a04	aged	keyed	task-003							98	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a04	aged	keyed	task-004							112	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a04	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a04	aged	none	task-001							67	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a04	aged	none	task-002							75	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a04	aged	none	task-003							57	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a04	aged	none	task-004							52	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a04	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a04	fresh	eidnara	task-001							84	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:50bbd916e81a	727:50bbd916e81a	19889:f94c1371acfb	5:91d460ea2bcd
+a04	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1230	312:81c62e1fa45a	727:50bbd916e81a	727:50bbd916e81a	20052:971e08981500	5:73b3062d0cb2
+a04	fresh	eidnara	task-003							83	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:50bbd916e81a	727:50bbd916e81a	20216:b368e344455b	14:7c60f2067ed5
+a04	fresh	eidnara	task-004							175	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:900bae719c43	868:900bae719c43	21324:660250f33756	7:23759997b3c5
+a04	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a04	fresh	eidnara_off	task-001							84	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a04	fresh	eidnara_off	task-002							77	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a04	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a04	fresh	eidnara_off	task-004							159	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a04	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a04	fresh	keyed	task-001							130	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a04	fresh	keyed	task-002							107	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a04	fresh	keyed	task-003							98	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a04	fresh	keyed	task-004							98	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a04	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a04	fresh	none	task-001							63	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a04	fresh	none	task-002							68	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a04	fresh	none	task-003							55	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a04	fresh	none	task-004							52	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a05	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a05	aged	eidnara	task-001							85	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:f4129782ad09	950:f4129782ad09	20110:aedfabf27af3	5:91d460ea2bcd
+a05	aged	eidnara	task-002							73	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1380	459:16235b279941	950:f4129782ad09	950:f4129782ad09	20273:2c4567d42113	5:73b3062d0cb2
+a05	aged	eidnara	task-003							86	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1400	459:16235b279941	950:f4129782ad09	950:f4129782ad09	20437:a508dc9897c4	14:7c60f2067ed5
+a05	aged	eidnara	task-004							185	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1440	459:16235b279941	1218:39f1123f6a37	1218:39f1123f6a37	22024:7a612dca8052	7:23759997b3c5
+a05	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a05	aged	eidnara_off	task-001							98	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a05	aged	eidnara_off	task-002							78	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a05	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a05	aged	eidnara_off	task-004							156	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a05	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a05	aged	keyed	task-001							147	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a05	aged	keyed	task-002							103	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a05	aged	keyed	task-003							97	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a05	aged	keyed	task-004							122	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a05	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a05	aged	none	task-001							62	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a05	aged	none	task-002							70	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a05	aged	none	task-003							54	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a05	aged	none	task-004							54	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a05	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a05	fresh	eidnara	task-001							84	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:6950ad8237e2	727:6950ad8237e2	19889:e66766963215	5:91d460ea2bcd
+a05	fresh	eidnara	task-002							74	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:6950ad8237e2	727:6950ad8237e2	20052:e9ebdd02b071	5:73b3062d0cb2
+a05	fresh	eidnara	task-003							84	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1260	312:81c62e1fa45a	727:6950ad8237e2	727:6950ad8237e2	20216:a5d64b5fd361	14:7c60f2067ed5
+a05	fresh	eidnara	task-004							191	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1290	312:81c62e1fa45a	868:9eeab360a4a0	868:9eeab360a4a0	21324:35b1204dfeaa	7:23759997b3c5
+a05	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a05	fresh	eidnara_off	task-001							91	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a05	fresh	eidnara_off	task-002							77	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a05	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a05	fresh	eidnara_off	task-004							158	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a05	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a05	fresh	keyed	task-001							140	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a05	fresh	keyed	task-002							105	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a05	fresh	keyed	task-003							99	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a05	fresh	keyed	task-004							97	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a05	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a05	fresh	none	task-001							63	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a05	fresh	none	task-002							71	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a05	fresh	none	task-003							52	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a05	fresh	none	task-004							56	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a06	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a06	aged	eidnara	task-001							94	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:68ff991f5979	950:68ff991f5979	20110:dc6015dd644b	5:91d460ea2bcd
+a06	aged	eidnara	task-002							75	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:68ff991f5979	950:68ff991f5979	20273:39d47e98c29a	5:73b3062d0cb2
+a06	aged	eidnara	task-003							88	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1400	459:16235b279941	950:68ff991f5979	950:68ff991f5979	20437:86d24ac476c2	14:7c60f2067ed5
+a06	aged	eidnara	task-004							191	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:70960ad22f61	1218:70960ad22f61	22024:69915ae02c44	7:23759997b3c5
+a06	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a06	aged	eidnara_off	task-001							103	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a06	aged	eidnara_off	task-002							88	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a06	aged	eidnara_off	task-003							80	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a06	aged	eidnara_off	task-004							153	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a06	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a06	aged	keyed	task-001							142	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a06	aged	keyed	task-002							107	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a06	aged	keyed	task-003							100	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a06	aged	keyed	task-004							110	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a06	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a06	aged	none	task-001							68	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a06	aged	none	task-002							60	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a06	aged	none	task-003							53	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a06	aged	none	task-004							53	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a06	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a06	fresh	eidnara	task-001							86	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:f0c09f704776	727:f0c09f704776	19889:1c174a02f957	5:91d460ea2bcd
+a06	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:f0c09f704776	727:f0c09f704776	20052:a337599dd2b0	5:73b3062d0cb2
+a06	fresh	eidnara	task-003							85	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:f0c09f704776	727:f0c09f704776	20216:6abc9fed602e	14:7c60f2067ed5
+a06	fresh	eidnara	task-004							195	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1290	312:81c62e1fa45a	868:a115977e5137	868:a115977e5137	21324:5caf797fc551	7:23759997b3c5
+a06	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a06	fresh	eidnara_off	task-001							90	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a06	fresh	eidnara_off	task-002							82	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a06	fresh	eidnara_off	task-003							73	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a06	fresh	eidnara_off	task-004							159	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a06	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a06	fresh	keyed	task-001							143	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a06	fresh	keyed	task-002							100	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a06	fresh	keyed	task-003							101	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a06	fresh	keyed	task-004							96	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a06	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a06	fresh	none	task-001							63	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a06	fresh	none	task-002							70	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a06	fresh	none	task-003							53	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a06	fresh	none	task-004							51	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a07	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a07	aged	eidnara	task-001							84	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:73707815ad41	950:73707815ad41	20110:093645a670b4	5:91d460ea2bcd
+a07	aged	eidnara	task-002							74	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:73707815ad41	950:73707815ad41	20273:d56a897d105f	5:73b3062d0cb2
+a07	aged	eidnara	task-003							95	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:73707815ad41	950:73707815ad41	20437:123c6401b021	14:7c60f2067ed5
+a07	aged	eidnara	task-004							193	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1440	459:16235b279941	1218:0e0a41067b60	1218:0e0a41067b60	22024:f877814069cc	7:23759997b3c5
+a07	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a07	aged	eidnara_off	task-001							92	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a07	aged	eidnara_off	task-002							76	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a07	aged	eidnara_off	task-003							73	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a07	aged	eidnara_off	task-004							156	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a07	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a07	aged	keyed	task-001							136	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a07	aged	keyed	task-002							101	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a07	aged	keyed	task-003							98	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a07	aged	keyed	task-004							112	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a07	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a07	aged	none	task-001							63	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a07	aged	none	task-002							73	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a07	aged	none	task-003							56	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a07	aged	none	task-004							54	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a07	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a07	fresh	eidnara	task-001							88	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:310b7a7b12d0	727:310b7a7b12d0	19889:47408e48b996	5:91d460ea2bcd
+a07	fresh	eidnara	task-002							74	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:310b7a7b12d0	727:310b7a7b12d0	20052:b638bf81681b	5:73b3062d0cb2
+a07	fresh	eidnara	task-003							75	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:310b7a7b12d0	727:310b7a7b12d0	20216:5301c4a46da0	14:7c60f2067ed5
+a07	fresh	eidnara	task-004							186	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1290	312:81c62e1fa45a	868:05026355dc05	868:05026355dc05	21324:5911871d9cd0	7:23759997b3c5
+a07	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a07	fresh	eidnara_off	task-001							92	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1040	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a07	fresh	eidnara_off	task-002							78	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1050	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a07	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1060	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a07	fresh	eidnara_off	task-004							159	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a07	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a07	fresh	keyed	task-001							130	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a07	fresh	keyed	task-002							100	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a07	fresh	keyed	task-003							107	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a07	fresh	keyed	task-004							97	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a07	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a07	fresh	none	task-001							63	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a07	fresh	none	task-002							70	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a07	fresh	none	task-003							55	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a07	fresh	none	task-004							52	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a08	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a08	aged	eidnara	task-001							93	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:323809a95ec8	950:323809a95ec8	20110:e6aefe188b94	5:91d460ea2bcd
+a08	aged	eidnara	task-002							75	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1360	459:16235b279941	950:323809a95ec8	950:323809a95ec8	20273:81d33dd92926	5:73b3062d0cb2
+a08	aged	eidnara	task-003							86	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1400	459:16235b279941	950:323809a95ec8	950:323809a95ec8	20437:5c4dd522faf3	14:7c60f2067ed5
+a08	aged	eidnara	task-004							191	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:81549069cc5a	1218:81549069cc5a	22024:8e2e05088ce7	7:23759997b3c5
+a08	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a08	aged	eidnara_off	task-001							99	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a08	aged	eidnara_off	task-002							77	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a08	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a08	aged	eidnara_off	task-004							157	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a08	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a08	aged	keyed	task-001							148	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a08	aged	keyed	task-002							102	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a08	aged	keyed	task-003							99	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a08	aged	keyed	task-004							125	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a08	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a08	aged	none	task-001							61	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a08	aged	none	task-002							65	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a08	aged	none	task-003							54	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a08	aged	none	task-004							52	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a08	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a08	fresh	eidnara	task-001							85	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:01fed9d2d639	727:01fed9d2d639	19889:a057064a8dec	5:91d460ea2bcd
+a08	fresh	eidnara	task-002							74	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:01fed9d2d639	727:01fed9d2d639	20052:5ab00b100e03	5:73b3062d0cb2
+a08	fresh	eidnara	task-003							74	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:01fed9d2d639	727:01fed9d2d639	20216:c5569b3f0b97	14:7c60f2067ed5
+a08	fresh	eidnara	task-004							185	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:92da6165fd72	868:92da6165fd72	21324:18a67c1db10d	7:23759997b3c5
+a08	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a08	fresh	eidnara_off	task-001							91	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1070	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a08	fresh	eidnara_off	task-002							76	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a08	fresh	eidnara_off	task-003							71	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a08	fresh	eidnara_off	task-004							157	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a08	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a08	fresh	keyed	task-001							136	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a08	fresh	keyed	task-002							102	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a08	fresh	keyed	task-003							103	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a08	fresh	keyed	task-004							97	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a08	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a08	fresh	none	task-001							70	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a08	fresh	none	task-002							57	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a08	fresh	none	task-003							69	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a08	fresh	none	task-004							61	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a09	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a09	aged	eidnara	task-001							84	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:daad46807fa2	950:daad46807fa2	20110:61b798b42b45	5:91d460ea2bcd
+a09	aged	eidnara	task-002							74	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1360	459:16235b279941	950:daad46807fa2	950:daad46807fa2	20273:d1ba8544fcbd	5:73b3062d0cb2
+a09	aged	eidnara	task-003							86	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1380	459:16235b279941	950:daad46807fa2	950:daad46807fa2	20437:0266811b0eab	14:7c60f2067ed5
+a09	aged	eidnara	task-004							185	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:7b8cc934ea56	1218:7b8cc934ea56	22024:992e0722c189	7:23759997b3c5
+a09	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a09	aged	eidnara_off	task-001							98	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a09	aged	eidnara_off	task-002							76	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a09	aged	eidnara_off	task-003							71	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a09	aged	eidnara_off	task-004							162	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a09	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a09	aged	keyed	task-001							142	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a09	aged	keyed	task-002							104	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a09	aged	keyed	task-003							96	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a09	aged	keyed	task-004							112	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a09	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a09	aged	none	task-001							63	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a09	aged	none	task-002							68	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a09	aged	none	task-003							56	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a09	aged	none	task-004							52	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a09	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a09	fresh	eidnara	task-001							91	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:2f4fefea11a7	727:2f4fefea11a7	19889:47f53a57eebe	5:91d460ea2bcd
+a09	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1230	312:81c62e1fa45a	727:2f4fefea11a7	727:2f4fefea11a7	20052:2bf43c9c4b03	5:73b3062d0cb2
+a09	fresh	eidnara	task-003							75	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:2f4fefea11a7	727:2f4fefea11a7	20216:5738fc58f28a	14:7c60f2067ed5
+a09	fresh	eidnara	task-004							191	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1290	312:81c62e1fa45a	868:d8dcde55e5ac	868:d8dcde55e5ac	21324:9075c1a6efbf	7:23759997b3c5
+a09	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a09	fresh	eidnara_off	task-001							91	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a09	fresh	eidnara_off	task-002							77	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a09	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a09	fresh	eidnara_off	task-004							169	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a09	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a09	fresh	keyed	task-001							132	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a09	fresh	keyed	task-002							102	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a09	fresh	keyed	task-003							100	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a09	fresh	keyed	task-004							98	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a09	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a09	fresh	none	task-001							61	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a09	fresh	none	task-002							71	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a09	fresh	none	task-003							54	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a09	fresh	none	task-004							54	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a10	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a10	aged	eidnara	task-001							86	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:34a90128b11e	950:34a90128b11e	20110:51146c06acc1	5:91d460ea2bcd
+a10	aged	eidnara	task-002							75	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:34a90128b11e	950:34a90128b11e	20273:90273d56aaa3	5:73b3062d0cb2
+a10	aged	eidnara	task-003							87	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:34a90128b11e	950:34a90128b11e	20437:cbe117b4826d	14:7c60f2067ed5
+a10	aged	eidnara	task-004							192	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:db50f076ad7e	1218:db50f076ad7e	22024:d840a417329a	7:23759997b3c5
+a10	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a10	aged	eidnara_off	task-001							93	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a10	aged	eidnara_off	task-002							77	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a10	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a10	aged	eidnara_off	task-004							157	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a10	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a10	aged	keyed	task-001							130	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a10	aged	keyed	task-002							107	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a10	aged	keyed	task-003							107	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a10	aged	keyed	task-004							113	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a10	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a10	aged	none	task-001							58	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a10	aged	none	task-002							68	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a10	aged	none	task-003							51	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a10	aged	none	task-004							54	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a10	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a10	fresh	eidnara	task-001							92	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:ac07c90bc30c	727:ac07c90bc30c	19889:9a2d372d3bcb	5:91d460ea2bcd
+a10	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:ac07c90bc30c	727:ac07c90bc30c	20052:10a22ba715f7	5:73b3062d0cb2
+a10	fresh	eidnara	task-003							74	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:ac07c90bc30c	727:ac07c90bc30c	20216:211790064515	14:7c60f2067ed5
+a10	fresh	eidnara	task-004							194	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:dad780642b74	868:dad780642b74	21324:e0e992f8d0d1	7:23759997b3c5
+a10	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a10	fresh	eidnara_off	task-001							85	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1010	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a10	fresh	eidnara_off	task-002							78	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1030	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a10	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1040	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a10	fresh	eidnara_off	task-004							157	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1060	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a10	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a10	fresh	keyed	task-001							149	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a10	fresh	keyed	task-002							100	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a10	fresh	keyed	task-003							99	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a10	fresh	keyed	task-004							98	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a10	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a10	fresh	none	task-001							62	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a10	fresh	none	task-002							75	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a10	fresh	none	task-003							54	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a10	fresh	none	task-004							54	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a11	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a11	aged	eidnara	task-001							90	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:126884f4145e	950:126884f4145e	20110:14a07adc3020	5:91d460ea2bcd
+a11	aged	eidnara	task-002							74	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1360	459:16235b279941	950:126884f4145e	950:126884f4145e	20273:ea1dec0f6298	5:73b3062d0cb2
+a11	aged	eidnara	task-003							87	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1400	459:16235b279941	950:126884f4145e	950:126884f4145e	20437:c3900322012d	14:7c60f2067ed5
+a11	aged	eidnara	task-004							162	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:e0b676bf6a1e	1218:e0b676bf6a1e	22024:42a2895f7a10	7:23759997b3c5
+a11	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a11	aged	eidnara_off	task-001							92	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a11	aged	eidnara_off	task-002							76	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a11	aged	eidnara_off	task-003							71	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a11	aged	eidnara_off	task-004							156	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a11	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a11	aged	keyed	task-001							146	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a11	aged	keyed	task-002							102	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a11	aged	keyed	task-003							100	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a11	aged	keyed	task-004							113	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a11	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a11	aged	none	task-001							62	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a11	aged	none	task-002							72	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a11	aged	none	task-003							56	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a11	aged	none	task-004							54	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a11	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a11	fresh	eidnara	task-001							86	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:191adce45f0d	727:191adce45f0d	19889:d287113e5de5	5:91d460ea2bcd
+a11	fresh	eidnara	task-002							72	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1210	312:81c62e1fa45a	727:191adce45f0d	727:191adce45f0d	20052:a633f17966ac	5:73b3062d0cb2
+a11	fresh	eidnara	task-003							75	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1230	312:81c62e1fa45a	727:191adce45f0d	727:191adce45f0d	20216:6e5f9ef547ea	14:7c60f2067ed5
+a11	fresh	eidnara	task-004							189	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1270	312:81c62e1fa45a	868:3767915ad019	868:3767915ad019	21324:eb5323eecb8c	7:23759997b3c5
+a11	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a11	fresh	eidnara_off	task-001							86	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1070	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a11	fresh	eidnara_off	task-002							77	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a11	fresh	eidnara_off	task-003							71	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a11	fresh	eidnara_off	task-004							158	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1110	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a11	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a11	fresh	keyed	task-001							146	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a11	fresh	keyed	task-002							97	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a11	fresh	keyed	task-003							99	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a11	fresh	keyed	task-004							96	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a11	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a11	fresh	none	task-001							62	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a11	fresh	none	task-002							67	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a11	fresh	none	task-003							54	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a11	fresh	none	task-004							56	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a12	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a12	aged	eidnara	task-001							87	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1350	459:16235b279941	950:72103648ddce	950:72103648ddce	20110:66f5afdb9a28	5:91d460ea2bcd
+a12	aged	eidnara	task-002							73	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:72103648ddce	950:72103648ddce	20273:bf83b2f42e0f	5:73b3062d0cb2
+a12	aged	eidnara	task-003							86	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1400	459:16235b279941	950:72103648ddce	950:72103648ddce	20437:c1cb8126adec	14:7c60f2067ed5
+a12	aged	eidnara	task-004							192	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1440	459:16235b279941	1218:b5f09b1d5aa5	1218:b5f09b1d5aa5	22024:aab5c63edad6	7:23759997b3c5
+a12	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a12	aged	eidnara_off	task-001							99	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1110	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a12	aged	eidnara_off	task-002							77	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a12	aged	eidnara_off	task-003							71	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a12	aged	eidnara_off	task-004							157	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a12	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a12	aged	keyed	task-001							140	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a12	aged	keyed	task-002							102	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a12	aged	keyed	task-003							100	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a12	aged	keyed	task-004							111	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a12	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a12	aged	none	task-001							61	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a12	aged	none	task-002							74	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a12	aged	none	task-003							52	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a12	aged	none	task-004							53	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a12	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a12	fresh	eidnara	task-001							86	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:b49e13a71432	727:b49e13a71432	19889:860d0ade4a9c	5:91d460ea2bcd
+a12	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1230	312:81c62e1fa45a	727:b49e13a71432	727:b49e13a71432	20052:c6b13b9360da	5:73b3062d0cb2
+a12	fresh	eidnara	task-003							106	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:b49e13a71432	727:b49e13a71432	20216:35d30b667471	14:7c60f2067ed5
+a12	fresh	eidnara	task-004							162	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1290	312:81c62e1fa45a	868:938838b3ba6a	868:938838b3ba6a	21324:9ed562f36282	7:23759997b3c5
+a12	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a12	fresh	eidnara_off	task-001							87	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a12	fresh	eidnara_off	task-002							78	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a12	fresh	eidnara_off	task-003							73	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a12	fresh	eidnara_off	task-004							157	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a12	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a12	fresh	keyed	task-001							131	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a12	fresh	keyed	task-002							101	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a12	fresh	keyed	task-003							104	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a12	fresh	keyed	task-004							102	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a12	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a12	fresh	none	task-001							61	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a12	fresh	none	task-002							67	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a12	fresh	none	task-003							50	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a12	fresh	none	task-004							62	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a13	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a13	aged	eidnara	task-001							85	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:69985c7a16a5	950:69985c7a16a5	20110:ee8f6ed28665	5:91d460ea2bcd
+a13	aged	eidnara	task-002							74	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:69985c7a16a5	950:69985c7a16a5	20273:742934a2d883	5:73b3062d0cb2
+a13	aged	eidnara	task-003							87	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1400	459:16235b279941	950:69985c7a16a5	950:69985c7a16a5	20437:9dca122c4828	14:7c60f2067ed5
+a13	aged	eidnara	task-004							180	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1440	459:16235b279941	1218:5f775c8c8a89	1218:5f775c8c8a89	22024:77046e7d762e	7:23759997b3c5
+a13	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a13	aged	eidnara_off	task-001							98	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a13	aged	eidnara_off	task-002							83	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a13	aged	eidnara_off	task-003							82	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a13	aged	eidnara_off	task-004							158	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a13	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a13	aged	keyed	task-001							140	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a13	aged	keyed	task-002							101	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a13	aged	keyed	task-003							99	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a13	aged	keyed	task-004							113	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a13	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a13	aged	none	task-001							61	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a13	aged	none	task-002							73	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a13	aged	none	task-003							54	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a13	aged	none	task-004							53	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a13	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a13	fresh	eidnara	task-001							84	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:762c9be1a562	727:762c9be1a562	19889:d3a16bfb90c1	5:91d460ea2bcd
+a13	fresh	eidnara	task-002							74	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1230	312:81c62e1fa45a	727:762c9be1a562	727:762c9be1a562	20052:fdce6e1d7b28	5:73b3062d0cb2
+a13	fresh	eidnara	task-003							72	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:762c9be1a562	727:762c9be1a562	20216:b9b1a0f82b41	14:7c60f2067ed5
+a13	fresh	eidnara	task-004							196	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:5306285124cd	868:5306285124cd	21324:11892b5e2147	7:23759997b3c5
+a13	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a13	fresh	eidnara_off	task-001							90	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a13	fresh	eidnara_off	task-002							81	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a13	fresh	eidnara_off	task-003							83	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a13	fresh	eidnara_off	task-004							165	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a13	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a13	fresh	keyed	task-001							135	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a13	fresh	keyed	task-002							101	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a13	fresh	keyed	task-003							97	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a13	fresh	keyed	task-004							98	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a13	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a13	fresh	none	task-001							60	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a13	fresh	none	task-002							67	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a13	fresh	none	task-003							55	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a13	fresh	none	task-004							56	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a14	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a14	aged	eidnara	task-001							87	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:d4fa700790f2	950:d4fa700790f2	20110:3b2299328adb	5:91d460ea2bcd
+a14	aged	eidnara	task-002							73	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:d4fa700790f2	950:d4fa700790f2	20273:1a874332d557	5:73b3062d0cb2
+a14	aged	eidnara	task-003							87	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:d4fa700790f2	950:d4fa700790f2	20437:3af8a5962d92	14:7c60f2067ed5
+a14	aged	eidnara	task-004							194	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:1bd036cd8c12	1218:1bd036cd8c12	22024:84d1308e8eee	7:23759997b3c5
+a14	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a14	aged	eidnara_off	task-001							100	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a14	aged	eidnara_off	task-002							75	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a14	aged	eidnara_off	task-003							73	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a14	aged	eidnara_off	task-004							157	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a14	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a14	aged	keyed	task-001							138	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a14	aged	keyed	task-002							103	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a14	aged	keyed	task-003							100	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a14	aged	keyed	task-004							110	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a14	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a14	aged	none	task-001							70	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a14	aged	none	task-002							54	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a14	aged	none	task-003							66	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a14	aged	none	task-004							58	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a14	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a14	fresh	eidnara	task-001							84	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1210	312:81c62e1fa45a	727:e929e44ec02f	727:e929e44ec02f	19889:ffa1a8de1e5f	5:91d460ea2bcd
+a14	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1230	312:81c62e1fa45a	727:e929e44ec02f	727:e929e44ec02f	20052:4bf623975508	5:73b3062d0cb2
+a14	fresh	eidnara	task-003							74	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1260	312:81c62e1fa45a	727:e929e44ec02f	727:e929e44ec02f	20216:81ce1e25bb93	14:7c60f2067ed5
+a14	fresh	eidnara	task-004							190	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1290	312:81c62e1fa45a	868:1ebc5d7c21ea	868:1ebc5d7c21ea	21324:b3f51dff290f	7:23759997b3c5
+a14	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a14	fresh	eidnara_off	task-001							90	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1070	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a14	fresh	eidnara_off	task-002							78	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a14	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a14	fresh	eidnara_off	task-004							159	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1110	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a14	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a14	fresh	keyed	task-001							140	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a14	fresh	keyed	task-002							103	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a14	fresh	keyed	task-003							106	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a14	fresh	keyed	task-004							97	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a14	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a14	fresh	none	task-001							62	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a14	fresh	none	task-002							69	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a14	fresh	none	task-003							56	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a14	fresh	none	task-004							54	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a15	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a15	aged	eidnara	task-001							85	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1330	459:16235b279941	950:5838107e4ab1	950:5838107e4ab1	20110:7072699bd33b	5:91d460ea2bcd
+a15	aged	eidnara	task-002							73	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1360	459:16235b279941	950:5838107e4ab1	950:5838107e4ab1	20273:ebda0eff4d18	5:73b3062d0cb2
+a15	aged	eidnara	task-003							88	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:5838107e4ab1	950:5838107e4ab1	20437:a746e5efcc52	14:7c60f2067ed5
+a15	aged	eidnara	task-004							161	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1420	459:16235b279941	1218:bd9346e234a2	1218:bd9346e234a2	22024:1da0fbfddb5d	7:23759997b3c5
+a15	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a15	aged	eidnara_off	task-001							91	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a15	aged	eidnara_off	task-002							75	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a15	aged	eidnara_off	task-003							71	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a15	aged	eidnara_off	task-004							158	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a15	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a15	aged	keyed	task-001							134	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a15	aged	keyed	task-002							112	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a15	aged	keyed	task-003							100	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a15	aged	keyed	task-004							113	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a15	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a15	aged	none	task-001							73	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a15	aged	none	task-002							61	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a15	aged	none	task-003							57	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a15	aged	none	task-004							52	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a15	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a15	fresh	eidnara	task-001							92	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:d293f01421bc	727:d293f01421bc	19889:59b34c7169ac	5:91d460ea2bcd
+a15	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1230	312:81c62e1fa45a	727:d293f01421bc	727:d293f01421bc	20052:12aca11ff444	5:73b3062d0cb2
+a15	fresh	eidnara	task-003							81	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:d293f01421bc	727:d293f01421bc	20216:ba64a917e909	14:7c60f2067ed5
+a15	fresh	eidnara	task-004							189	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:63bf6f01b80a	868:63bf6f01b80a	21324:f32c3b485110	7:23759997b3c5
+a15	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a15	fresh	eidnara_off	task-001							89	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a15	fresh	eidnara_off	task-002							79	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a15	fresh	eidnara_off	task-003							81	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1110	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a15	fresh	eidnara_off	task-004							173	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a15	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a15	fresh	keyed	task-001							132	41877	null	2	28057	13951,14106	232	3	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a15	fresh	keyed	task-002							110	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a15	fresh	keyed	task-003							98	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a15	fresh	keyed	task-004							100	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a15	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a15	fresh	none	task-001							57	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a15	fresh	none	task-002							67	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a15	fresh	none	task-003							52	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a15	fresh	none	task-004							59	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a16	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a16	aged	eidnara	task-001							91	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1330	459:16235b279941	950:55c345e0b885	950:55c345e0b885	20110:c07951d01d82	5:91d460ea2bcd
+a16	aged	eidnara	task-002							75	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1360	459:16235b279941	950:55c345e0b885	950:55c345e0b885	20273:01e0170957db	5:73b3062d0cb2
+a16	aged	eidnara	task-003							87	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:55c345e0b885	950:55c345e0b885	20437:6649df5a3c4d	14:7c60f2067ed5
+a16	aged	eidnara	task-004							196	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1420	459:16235b279941	1218:54f3a4667d7a	1218:54f3a4667d7a	22024:28eae238c9ee	7:23759997b3c5
+a16	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a16	aged	eidnara_off	task-001							93	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a16	aged	eidnara_off	task-002							78	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a16	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a16	aged	eidnara_off	task-004							158	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a16	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a16	aged	keyed	task-001							136	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a16	aged	keyed	task-002							102	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a16	aged	keyed	task-003							99	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a16	aged	keyed	task-004							110	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a16	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a16	aged	none	task-001							63	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a16	aged	none	task-002							75	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a16	aged	none	task-003							51	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a16	aged	none	task-004							54	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a16	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a16	fresh	eidnara	task-001							87	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:37a2f4a10049	727:37a2f4a10049	19889:2b71e717ff91	5:91d460ea2bcd
+a16	fresh	eidnara	task-002							84	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:37a2f4a10049	727:37a2f4a10049	20052:cb4fc7eebbca	5:73b3062d0cb2
+a16	fresh	eidnara	task-003							75	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1260	312:81c62e1fa45a	727:37a2f4a10049	727:37a2f4a10049	20216:bf3fd00ed397	14:7c60f2067ed5
+a16	fresh	eidnara	task-004							166	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:54e78228c4fb	868:54e78228c4fb	21324:49b5e9472f85	7:23759997b3c5
+a16	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a16	fresh	eidnara_off	task-001							91	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a16	fresh	eidnara_off	task-002							76	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a16	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a16	fresh	eidnara_off	task-004							160	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a16	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a16	fresh	keyed	task-001							130	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a16	fresh	keyed	task-002							120	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a16	fresh	keyed	task-003							101	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a16	fresh	keyed	task-004							99	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a16	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a16	fresh	none	task-001							65	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a16	fresh	none	task-002							70	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a16	fresh	none	task-003							56	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a16	fresh	none	task-004							54	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a17	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a17	aged	eidnara	task-001							85	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:2c71ceafce29	950:2c71ceafce29	20110:fd09e1a52954	5:91d460ea2bcd
+a17	aged	eidnara	task-002							75	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:2c71ceafce29	950:2c71ceafce29	20273:429bfe253f63	5:73b3062d0cb2
+a17	aged	eidnara	task-003							115	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:2c71ceafce29	950:2c71ceafce29	20437:c1ecf448dddc	14:7c60f2067ed5
+a17	aged	eidnara	task-004							162	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:c3417038efa2	1218:c3417038efa2	22024:17b7d051ad7f	7:23759997b3c5
+a17	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a17	aged	eidnara_off	task-001							94	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a17	aged	eidnara_off	task-002							77	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a17	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a17	aged	eidnara_off	task-004							155	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a17	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a17	aged	keyed	task-001							135	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a17	aged	keyed	task-002							102	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a17	aged	keyed	task-003							98	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a17	aged	keyed	task-004							113	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a17	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a17	aged	none	task-001							63	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a17	aged	none	task-002							67	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a17	aged	none	task-003							57	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a17	aged	none	task-004							54	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a17	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a17	fresh	eidnara	task-001							84	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1200	312:81c62e1fa45a	727:6057edee2b28	727:6057edee2b28	19889:1e555b625fd8	5:91d460ea2bcd
+a17	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:6057edee2b28	727:6057edee2b28	20052:178eea3c162f	5:73b3062d0cb2
+a17	fresh	eidnara	task-003							74	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:6057edee2b28	727:6057edee2b28	20216:9bbd09f3932f	14:7c60f2067ed5
+a17	fresh	eidnara	task-004							188	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:9b4b8eaf3991	868:9b4b8eaf3991	21324:ec56c714fa62	7:23759997b3c5
+a17	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a17	fresh	eidnara_off	task-001							91	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1070	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a17	fresh	eidnara_off	task-002							77	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a17	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a17	fresh	eidnara_off	task-004							160	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1110	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a17	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a17	fresh	keyed	task-001							129	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a17	fresh	keyed	task-002							104	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a17	fresh	keyed	task-003							108	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a17	fresh	keyed	task-004							97	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a17	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a17	fresh	none	task-001							60	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a17	fresh	none	task-002							67	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a17	fresh	none	task-003							53	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a17	fresh	none	task-004							56	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a18	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a18	aged	eidnara	task-001							87	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:773343d4fba7	950:773343d4fba7	20110:28269327942a	5:91d460ea2bcd
+a18	aged	eidnara	task-002							73	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1360	459:16235b279941	950:773343d4fba7	950:773343d4fba7	20273:b1342c6ce786	5:73b3062d0cb2
+a18	aged	eidnara	task-003							87	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1390	459:16235b279941	950:773343d4fba7	950:773343d4fba7	20437:dae317d019f7	14:7c60f2067ed5
+a18	aged	eidnara	task-004							162	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:e7af69c9cac3	1218:e7af69c9cac3	22024:8ec4c7ab20d4	7:23759997b3c5
+a18	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a18	aged	eidnara_off	task-001							97	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a18	aged	eidnara_off	task-002							76	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a18	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a18	aged	eidnara_off	task-004							158	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a18	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a18	aged	keyed	task-001							144	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a18	aged	keyed	task-002							99	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a18	aged	keyed	task-003							99	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a18	aged	keyed	task-004							114	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a18	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a18	aged	none	task-001							61	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a18	aged	none	task-002							72	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a18	aged	none	task-003							54	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a18	aged	none	task-004							54	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a18	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a18	fresh	eidnara	task-001							85	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:410836b0f06b	727:410836b0f06b	19889:4e9263553f22	5:91d460ea2bcd
+a18	fresh	eidnara	task-002							74	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:410836b0f06b	727:410836b0f06b	20052:592c99923293	5:73b3062d0cb2
+a18	fresh	eidnara	task-003							75	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1250	312:81c62e1fa45a	727:410836b0f06b	727:410836b0f06b	20216:dc00a8ef89f2	14:7c60f2067ed5
+a18	fresh	eidnara	task-004							160	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:a44a59d3513f	868:a44a59d3513f	21324:1da4ef07effb	7:23759997b3c5
+a18	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a18	fresh	eidnara_off	task-001							87	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a18	fresh	eidnara_off	task-002							83	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a18	fresh	eidnara_off	task-003							72	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a18	fresh	eidnara_off	task-004							157	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1110	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a18	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a18	fresh	keyed	task-001							130	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a18	fresh	keyed	task-002							99	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a18	fresh	keyed	task-003							109	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a18	fresh	keyed	task-004							97	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a18	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a18	fresh	none	task-001							70	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a18	fresh	none	task-002							55	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a18	fresh	none	task-003							66	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a18	fresh	none	task-004							58	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a19	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a19	aged	eidnara	task-001							94	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:d2b9dc71c9c0	950:d2b9dc71c9c0	20110:93f1e9e96fdc	5:91d460ea2bcd
+a19	aged	eidnara	task-002							71	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1370	459:16235b279941	950:d2b9dc71c9c0	950:d2b9dc71c9c0	20273:3aa5921ad208	5:73b3062d0cb2
+a19	aged	eidnara	task-003							88	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1400	459:16235b279941	950:d2b9dc71c9c0	950:d2b9dc71c9c0	20437:11f9f0397075	14:7c60f2067ed5
+a19	aged	eidnara	task-004							180	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:06bc80f6b479	1218:06bc80f6b479	22024:bdf6ab146d13	7:23759997b3c5
+a19	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a19	aged	eidnara_off	task-001							97	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a19	aged	eidnara_off	task-002							77	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a19	aged	eidnara_off	task-003							70	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1150	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a19	aged	eidnara_off	task-004							157	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1160	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a19	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a19	aged	keyed	task-001							143	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a19	aged	keyed	task-002							101	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a19	aged	keyed	task-003							98	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a19	aged	keyed	task-004							110	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a19	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a19	aged	none	task-001							64	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a19	aged	none	task-002							68	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a19	aged	none	task-003							56	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a19	aged	none	task-004							62	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a19	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a19	fresh	eidnara	task-001							84	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:c2d87966f40a	727:c2d87966f40a	19889:fbff1eee9407	5:91d460ea2bcd
+a19	fresh	eidnara	task-002							81	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1210	312:81c62e1fa45a	727:c2d87966f40a	727:c2d87966f40a	20052:8eeac32ca8df	5:73b3062d0cb2
+a19	fresh	eidnara	task-003							76	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1240	312:81c62e1fa45a	727:c2d87966f40a	727:c2d87966f40a	20216:72a8ba401275	14:7c60f2067ed5
+a19	fresh	eidnara	task-004							191	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:443672f0cc23	868:443672f0cc23	21324:694a88b2163a	7:23759997b3c5
+a19	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a19	fresh	eidnara_off	task-001							86	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1030	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a19	fresh	eidnara_off	task-002							76	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1040	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a19	fresh	eidnara_off	task-003							71	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1050	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a19	fresh	eidnara_off	task-004							157	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1080	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a19	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a19	fresh	keyed	task-001							134	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a19	fresh	keyed	task-002							116	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a19	fresh	keyed	task-003							99	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a19	fresh	keyed	task-004							96	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a19	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a19	fresh	none	task-001							78	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a19	fresh	none	task-002							59	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a19	fresh	none	task-003							58	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a19	fresh	none	task-004							54	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5
+a20	aged	eidnara	(head)	12	634057	264192	6	[false]	7fe66fc25a56																					
+a20	aged	eidnara	task-001							91	41877	null	1	22160	22160	82	2	1	5451	131	-	1785856	2929384	65536	1340	459:16235b279941	950:a4c39ae6a4cb	950:a4c39ae6a4cb	20110:da27a7ee89ad	5:91d460ea2bcd
+a20	aged	eidnara	task-002							73	48213	null	1	22264	22264	82	2	1	5452	131	-	1785856	3811064	65536	1360	459:16235b279941	950:a4c39ae6a4cb	950:a4c39ae6a4cb	20273:3f830bbdf1d7	5:73b3062d0cb2
+a20	aged	eidnara	task-003							91	amber-otter-31	null	1	22369	22369	86	2	1	5456	131	-	1785856	4597984	65536	1380	459:16235b279941	950:a4c39ae6a4cb	950:a4c39ae6a4cb	20437:740d97764b48	14:7c60f2067ed5
+a20	aged	eidnara	task-004							166	UNKNOWN	null	2	23184	1,23183	84	2	1	5453	131	eidnara_search:a9959cf7	1785856	5636224	65536	1430	459:16235b279941	1218:8d8f50ebdcd5	1218:8d8f50ebdcd5	22024:bb8e1eef9ed4	7:23759997b3c5
+a20	aged	eidnara_off	(head)	12	628122	261719	0	[false]	7fe66fc25a56																					
+a20	aged	eidnara_off	task-001							91	UNKNOWN	null	1	21755	21755	83	2	0	0	0	-	1789952	4206584	65536	1120	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19149:ae2a3bce6171	7:23759997b3c5
+a20	aged	eidnara_off	task-002							75	UNKNOWN	null	1	21860	21860	83	2	0	0	0	-	1789952	4206584	65536	1130	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19314:eec32a817058	7:23759997b3c5
+a20	aged	eidnara_off	task-003							72	amber-otter-31	null	1	21965	21965	86	2	0	0	0	-	1789952	4206584	65536	1140	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19480:77083a7d31f1	14:7c60f2067ed5
+a20	aged	eidnara_off	task-004							156	UNKNOWN	null	2	22319	1,22318	84	2	0	0	0	eidnara_search:a9959cf7	1789952	4206584	65536	1170	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20038:93c4eaae6b77	7:23759997b3c5
+a20	aged	keyed	(head)	12	403260	168026	-	"-"	7fe66fc25a56																					
+a20	aged	keyed	task-001							144	41877	null	2	28105	13950,14155	232	2	0	0	0	keyed_search:3797a10d	2403	-	-	-	1475:23084295d19d	134:fc858395d9d2	223:f15dc4081432	10153:58a9506decb4	5:91d460ea2bcd
+a20	aged	keyed	task-002							101	48213	null	2	28723	14255,14468	232	2	0	0	0	keyed_search:ab8a38f5	2623	-	-	-	1629:a490274e83ae	154:322279492f6d	467:258ee945322a	10590:03ecdf03eb3d	5:73b3062d0cb2
+a20	aged	keyed	task-003							99	amber-otter-31	null	2	29289	14568,14721	237	2	0	0	0	keyed_search:38d82b8d	2853	-	-	-	1784:5d23607752cb	62:def023230272	576:14c35d29bfb0	10894:1668859ed203	14:7c60f2067ed5
+a20	aged	keyed	task-004							124	UNKNOWN	null	2	29751	14824,14927	234	2	0	0	0	keyed_search:9f11871e	3076	-	-	-	1949:6696e0c6a360	0:e3b0c44298fc	579:392edcada8e5	11101:e10237c60dc4	7:23759997b3c5
+a20	aged	none	(head)	12	392038	163350	-	"-"	7fe66fc25a56																					
+a20	aged	none	task-001							63	UNKNOWN	null	1	13561	13561	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9890:c1157e20dd8a	7:23759997b3c5
+a20	aged	none	task-002							70	UNKNOWN	null	1	13661	13661	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10047:4b4ec48b572c	7:23759997b3c5
+a20	aged	none	task-003							54	amber-otter-31	null	1	13762	13762	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10205:670e4a178f01	14:7c60f2067ed5
+a20	aged	none	task-004							55	UNKNOWN	null	1	13865	13865	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10370:aa034e7a6438	7:23759997b3c5
+a20	fresh	eidnara	(head)	6	315208	131337	4	[false]	4a93142e7f64																					
+a20	fresh	eidnara	task-001							84	41877	null	1	22067	22067	82	2	1	5300	131	-	1683456	5471424	65536	1190	312:81c62e1fa45a	727:476bf1c68e6c	727:476bf1c68e6c	19889:21ea5873795b	5:91d460ea2bcd
+a20	fresh	eidnara	task-002							73	48213	null	1	22171	22171	82	2	1	5300	131	-	1683456	5541464	65536	1220	312:81c62e1fa45a	727:476bf1c68e6c	727:476bf1c68e6c	20052:497c48f523e4	5:73b3062d0cb2
+a20	fresh	eidnara	task-003							75	amber-otter-31	null	1	22276	22276	86	2	1	5305	131	-	1683456	5611504	65536	1240	312:81c62e1fa45a	727:476bf1c68e6c	727:476bf1c68e6c	20216:0fcaf41d3cb4	14:7c60f2067ed5
+a20	fresh	eidnara	task-004							199	UNKNOWN	null	2	22876	1,22875	84	2	1	5302	131	eidnara_search:a9959cf7	1683456	5685664	65536	1280	312:81c62e1fa45a	868:51f85a12234e	868:51f85a12234e	21324:0a35d73f1910	7:23759997b3c5
+a20	fresh	eidnara_off	(head)	6	314533	131056	0	[false]	4a93142e7f64																					
+a20	fresh	eidnara_off	task-001							90	UNKNOWN	null	1	21756	21756	83	2	0	0	0	-	897024	2521504	65536	1070	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19151:19047c739243	7:23759997b3c5
+a20	fresh	eidnara_off	task-002							76	UNKNOWN	null	1	21861	21861	83	2	0	0	0	-	897024	2764584	65536	1090	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19316:2d27931d577b	7:23759997b3c5
+a20	fresh	eidnara_off	task-003							71	amber-otter-31	null	1	21966	21966	86	2	0	0	0	-	897024	2995304	65536	1100	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	19482:2832de35ece2	14:7c60f2067ed5
+a20	fresh	eidnara_off	task-004							156	UNKNOWN	null	2	22321	1,22320	84	2	0	0	0	eidnara_search:a9959cf7	897024	3502064	65536	1110	0:e3b0c44298fc	unseen: the daemon gave no answer on the room of a new session's block in 20 asks	0:e3b0c44298fc	20041:3c9bea701de4	7:23759997b3c5
+a20	fresh	keyed	(head)	6	202075	84199	-	"-"	4a93142e7f64																					
+a20	fresh	keyed	task-001							144	41877	null	2	28057	13951,14106	232	2	0	0	0	keyed_search:3797a10d	1207	-	-	-	621:a3eea791adc7	70:16cfb4975341	116:03077047950a	10048:ab998e2aec98	5:91d460ea2bcd
+a20	fresh	keyed	task-002							98	48213	null	2	28624	14205,14419	232	2	0	0	0	keyed_search:ab8a38f5	1427	-	-	-	775:65e0321761ec	154:322279492f6d	360:dd3a9c9b1f84	10485:b56482bd6b9c	5:73b3062d0cb2
+a20	fresh	keyed	task-003							99	amber-otter-31	null	2	29189	14518,14671	237	2	0	0	0	keyed_search:38d82b8d	1657	-	-	-	930:12fefe49560c	62:def023230272	469:93bdc4243946	10789:29e387dc9ab8	14:7c60f2067ed5
+a20	fresh	keyed	task-004							97	UNKNOWN	null	2	29652	14775,14877	234	2	0	0	0	keyed_search:9f11871e	1880	-	-	-	1095:c393ef80db66	0:e3b0c44298fc	472:bb012edd2037	10996:fb0f0d8b48cf	7:23759997b3c5
+a20	fresh	none	(head)	6	196463	81861	-	"-"	4a93142e7f64																					
+a20	fresh	none	task-001							64	UNKNOWN	null	1	13562	13562	83	2	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	9892:459d5f314943	7:23759997b3c5
+a20	fresh	none	task-002							74	UNKNOWN	null	1	13662	13662	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10049:8387be164b32	7:23759997b3c5
+a20	fresh	none	task-003							53	amber-otter-31	null	1	13763	13763	86	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10207:522c9a1bec91	14:7c60f2067ed5
+a20	fresh	none	task-004							51	UNKNOWN	null	1	13866	13866	83	1	0	0	0	-	-	-	-	-	0:e3b0c44298fc	0:e3b0c44298fc	0:e3b0c44298fc	10372:e6e11a3f9e14	7:23759997b3c5

@@ -1,0 +1,9 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "paths": {
+            "@eidnara/opencode/*": ["../../opencode-plugin/src/*"]
+        }
+    },
+    "include": ["./*.ts"]
+}

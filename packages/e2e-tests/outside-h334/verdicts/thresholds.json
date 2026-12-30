@@ -1,0 +1,140 @@
+{
+  "quality": {
+    "answers": {
+      "score": "correctness",
+      "means": "eidnara",
+      "age": "fresh",
+      "direction": "at_least",
+      "value": {
+        "numerator": 1,
+        "denominator": 1
+      }
+    }
+  },
+  "cost": {
+    "latency_at_most_the_first_runs_own_fresh_eidnara": {
+      "score": "latency",
+      "means": "eidnara",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 75,
+        "denominator": 1
+      }
+    },
+    "latency_at_most_the_first_runs_own_fresh_eidnara_off": {
+      "score": "latency",
+      "means": "eidnara_off",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 76,
+        "denominator": 1
+      }
+    },
+    "latency_at_most_the_first_runs_own_fresh_keyed": {
+      "score": "latency",
+      "means": "keyed",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 102,
+        "denominator": 1
+      }
+    },
+    "latency_at_most_the_first_runs_own_fresh_none": {
+      "score": "latency",
+      "means": "none",
+      "age": "fresh",
+      "direction": "at_most",
+      "value": {
+        "numerator": 56,
+        "denominator": 1
+      }
+    },
+    "latency_at_most_the_first_runs_own_aged_eidnara": {
+      "score": "latency",
+      "means": "eidnara",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 86,
+        "denominator": 1
+      }
+    },
+    "latency_at_most_the_first_runs_own_aged_eidnara_off": {
+      "score": "latency",
+      "means": "eidnara_off",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 77,
+        "denominator": 1
+      }
+    },
+    "latency_at_most_the_first_runs_own_aged_keyed": {
+      "score": "latency",
+      "means": "keyed",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 113,
+        "denominator": 1
+      }
+    },
+    "latency_at_most_the_first_runs_own_aged_none": {
+      "score": "latency",
+      "means": "none",
+      "age": "aged",
+      "direction": "at_most",
+      "value": {
+        "numerator": 51,
+        "denominator": 1
+      }
+    },
+    "memory_adds_no_latency_fresh": {
+      "score": "latency",
+      "means": "eidnara",
+      "age": "fresh",
+      "against": "eidnara_off",
+      "direction": "at_most",
+      "value": {
+        "numerator": 0,
+        "denominator": 1
+      }
+    },
+    "memory_adds_at_most_5_ms_fresh": {
+      "score": "latency",
+      "means": "eidnara",
+      "age": "fresh",
+      "against": "eidnara_off",
+      "direction": "at_most",
+      "value": {
+        "numerator": 5,
+        "denominator": 1
+      }
+    },
+    "memory_adds_no_latency_aged": {
+      "score": "latency",
+      "means": "eidnara",
+      "age": "aged",
+      "against": "eidnara_off",
+      "direction": "at_most",
+      "value": {
+        "numerator": 0,
+        "denominator": 1
+      }
+    },
+    "memory_adds_at_most_5_ms_aged": {
+      "score": "latency",
+      "means": "eidnara",
+      "age": "aged",
+      "against": "eidnara_off",
+      "direction": "at_most",
+      "value": {
+        "numerator": 5,
+        "denominator": 1
+      }
+    }
+  }
+}

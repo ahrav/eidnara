@@ -1,0 +1,161 @@
+age	means	figure	runs	least	median	greatest	differ from the first	values	range, % of median
+fresh	none	correctness	20	2/4	2/4	2/4	0	1	
+fresh	none	missed_evidence	20	2/3	2/3	2/3	0	1	
+fresh	none	unseen_inputs	20	0	0	0	0	1	
+fresh	none	stale_answers	20	0/1	0/1	0/1	0	1	
+fresh	none	duplicate_actions	20	0	0	0	0	1	
+fresh	none	lost	20	capture 2	capture 2	capture 2	0	1	
+fresh	none	replaced_entered	20	none	none	none	0	1	
+fresh	none	latency.p50	20	52	56	61	13	9	16.1
+fresh	none	latency.p95	20	67	70	78	18	8	15.7
+fresh	none	latency.censored	20	0	0	0	0	1	
+fresh	none	calls.model_calls	20	4	4	4	0	1	0.0
+fresh	none	calls.tool_calls	20	0	0	0	0	1	
+fresh	none	tokens.tokens_in	20	54853	54853	54853	0	1	0.0
+fresh	none	tokens.tokens_out	20	335	335	335	0	1	0.0
+fresh	none	tokens.lower_bound	20	false	false	false	0	1	
+fresh	none	index_upkeep	20	none	none	none	0	1	
+fresh	keyed	correctness	20	4/4	4/4	4/4	0	1	
+fresh	keyed	missed_evidence	20	0/3	0/3	0/3	0	1	
+fresh	keyed	unseen_inputs	20	0	0	0	0	1	
+fresh	keyed	stale_answers	20	0/1	0/1	0/1	0	1	
+fresh	keyed	duplicate_actions	20	0	0	0	0	1	
+fresh	keyed	lost	20	none	none	none	0	1	
+fresh	keyed	replaced_entered	20	none	none	none	0	1	
+fresh	keyed	latency.p50	20	97	99.5	104	17	8	7.0
+fresh	keyed	latency.p95	20	129	133.5	149	18	13	15.0
+fresh	keyed	latency.censored	20	0	0	0	0	1	
+fresh	keyed	calls.model_calls	20	8	8	8	0	1	0.0
+fresh	keyed	calls.tool_calls	20	4	4	4	0	1	0.0
+fresh	keyed	tokens.tokens_in	20	115522	115522	115522	0	1	0.0
+fresh	keyed	tokens.tokens_out	20	935	935	935	0	1	0.0
+fresh	keyed	tokens.lower_bound	20	false	false	false	0	1	
+fresh	keyed	upkeep_tokens.tokens_in	20	0	0	0	0	1	
+fresh	keyed	upkeep_tokens.tokens_out	20	0	0	0	0	1	
+fresh	keyed	index_upkeep.log.bytes	20	1880	1880	1880	0	1	0.0
+fresh	eidnara	correctness	20	4/4	4/4	4/4	0	1	
+fresh	eidnara	missed_evidence	20	0/3	0/3	0/3	0	1	
+fresh	eidnara	unseen_inputs	20	0	0	0	0	1	
+fresh	eidnara	stale_answers	20	0/1	0/1	0/1	0	1	
+fresh	eidnara	duplicate_actions	20	0	0	0	0	1	
+fresh	eidnara	lost	20	none	none	none	0	1	
+fresh	eidnara	replaced_entered	20	none	none	none	0	1	
+fresh	eidnara	latency.p50	20	74	75	86	14	8	16.0
+fresh	eidnara	latency.p95	20	160	189.5	199	18	15	20.6
+fresh	eidnara	latency.censored	20	0	0	0	0	1	
+fresh	eidnara	calls.model_calls	20	5	5	5	0	1	0.0
+fresh	eidnara	calls.tool_calls	20	1	1	1	0	1	0.0
+fresh	eidnara	tokens.tokens_in	20	89390	89390	89390	0	1	0.0
+fresh	eidnara	tokens.tokens_out	20	334	334	334	0	1	0.0
+fresh	eidnara	tokens.lower_bound	20	false	false	false	0	1	
+fresh	eidnara	upkeep_tokens.tokens_in	20	21207	21207	21207	0	1	0.0
+fresh	eidnara	upkeep_tokens.tokens_out	20	524	524	524	0	1	0.0
+fresh	eidnara	index_upkeep.store.file	20	1683456	1683456	1683456	0	1	0.0
+fresh	eidnara	index_upkeep.store.wal	20	5685664	5685664	5685664	0	1	0.0
+fresh	eidnara	index_upkeep.store.shm	20	65536	65536	65536	0	1	0.0
+fresh	eidnara	index_upkeep.store (the bound's figure)	20	7434656	7434656	7434656	0	1	0.0
+fresh	eidnara	index_upkeep.processor_ms	20	1270	1280	1290	8	3	1.6
+fresh	eidnara	index_upkeep.product_calls	20	4	4	4	0	1	0.0
+fresh	eidnara_off	correctness	20	2/4	2/4	2/4	0	1	
+fresh	eidnara_off	missed_evidence	20	2/3	2/3	2/3	0	1	
+fresh	eidnara_off	unseen_inputs	20	0	0	0	0	1	
+fresh	eidnara_off	stale_answers	20	0/1	0/1	0/1	0	1	
+fresh	eidnara_off	duplicate_actions	20	0	0	0	0	1	
+fresh	eidnara_off	lost	20	capture 2	capture 2	capture 2	0	1	
+fresh	eidnara_off	replaced_entered	20	none	none	none	0	1	
+fresh	eidnara_off	latency.p50	20	76	77	83	14	6	9.1
+fresh	eidnara_off	latency.p95	20	156	158.5	173	17	8	10.7
+fresh	eidnara_off	latency.censored	20	0	0	0	0	1	
+fresh	eidnara_off	calls.model_calls	20	5	5	5	0	1	0.0
+fresh	eidnara_off	calls.tool_calls	20	1	1	1	0	1	0.0
+fresh	eidnara_off	tokens.tokens_in	20	87904	87904	87904	0	1	0.0
+fresh	eidnara_off	tokens.tokens_out	20	336	336	336	0	1	0.0
+fresh	eidnara_off	tokens.lower_bound	20	false	false	false	0	1	
+fresh	eidnara_off	upkeep_tokens.tokens_in	20	0	0	0	0	1	
+fresh	eidnara_off	upkeep_tokens.tokens_out	20	0	0	0	0	1	
+fresh	eidnara_off	index_upkeep.store.file	20	897024	897024	897024	0	1	0.0
+fresh	eidnara_off	index_upkeep.store.wal	20	3502064	3502064	3502064	0	1	0.0
+fresh	eidnara_off	index_upkeep.store.shm	20	65536	65536	65536	0	1	0.0
+fresh	eidnara_off	index_upkeep.store (the bound's figure)	20	4464624	4464624	4464624	0	1	0.0
+fresh	eidnara_off	index_upkeep.processor_ms	20	1060	1120	1130	10	5	6.3
+fresh	eidnara_off	index_upkeep.product_calls	20	0	0	0	0	1	
+aged	none	correctness	20	2/4	2/4	2/4	0	1	
+aged	none	missed_evidence	20	2/3	2/3	2/3	0	1	
+aged	none	unseen_inputs	20	0	0	0	0	1	
+aged	none	stale_answers	20	0/2	0/2	0/2	0	1	
+aged	none	duplicate_actions	20	0	0	0	0	1	
+aged	none	lost	20	capture 2	capture 2	capture 2	0	1	
+aged	none	replaced_entered	20	none	none	none	0	1	
+aged	none	latency.p50	20	51	54	62	19	9	20.4
+aged	none	latency.p95	20	65	71	75	16	8	14.1
+aged	none	latency.censored	20	0	0	0	0	1	
+aged	none	calls.model_calls	20	4	4	4	0	1	0.0
+aged	none	calls.tool_calls	20	0	0	0	0	1	
+aged	none	tokens.tokens_in	20	54849	54849	54849	0	1	0.0
+aged	none	tokens.tokens_out	20	335	335	335	0	1	0.0
+aged	none	tokens.lower_bound	20	false	false	false	0	1	
+aged	none	index_upkeep	20	none	none	none	0	1	
+aged	keyed	correctness	20	4/4	4/4	4/4	0	1	
+aged	keyed	missed_evidence	20	0/3	0/3	0/3	0	1	
+aged	keyed	unseen_inputs	20	0	0	0	0	1	
+aged	keyed	stale_answers	20	0/2	0/2	0/2	0	1	
+aged	keyed	duplicate_actions	20	0	0	0	0	1	
+aged	keyed	lost	20	none	none	none	0	1	
+aged	keyed	replaced_entered	20	none	none	none	0	1	
+aged	keyed	latency.p50	20	99	102	113	19	8	13.7
+aged	keyed	latency.p95	20	128	139.5	148	19	16	14.3
+aged	keyed	latency.censored	20	0	0	0	0	1	
+aged	keyed	calls.model_calls	20	8	8	8	0	1	0.0
+aged	keyed	calls.tool_calls	20	4	4	4	0	1	0.0
+aged	keyed	tokens.tokens_in	20	115868	115868	115868	0	1	0.0
+aged	keyed	tokens.tokens_out	20	935	935	935	0	1	0.0
+aged	keyed	tokens.lower_bound	20	false	false	false	0	1	
+aged	keyed	upkeep_tokens.tokens_in	20	0	0	0	0	1	
+aged	keyed	upkeep_tokens.tokens_out	20	0	0	0	0	1	
+aged	keyed	index_upkeep.log.bytes	20	3076	3076	3076	0	1	0.0
+aged	eidnara	correctness	20	4/4	4/4	4/4	0	1	
+aged	eidnara	missed_evidence	20	0/3	0/3	0/3	0	1	
+aged	eidnara	unseen_inputs	20	0	0	0	0	1	
+aged	eidnara	stale_answers	20	0/2	0/2	0/2	0	1	
+aged	eidnara	duplicate_actions	20	0	0	0	0	1	
+aged	eidnara	lost	20	none	none	none	0	1	
+aged	eidnara	replaced_entered	20	none	none	none	0	1	
+aged	eidnara	latency.p50	20	84	86	91	15	6	8.1
+aged	eidnara	latency.p95	20	159	185	196	19	11	20.0
+aged	eidnara	latency.censored	20	0	0	0	0	1	
+aged	eidnara	calls.model_calls	20	5	5	5	0	1	0.0
+aged	eidnara	calls.tool_calls	20	1	1	1	0	1	0.0
+aged	eidnara	tokens.tokens_in	20	89977	89977	89977	0	1	0.0
+aged	eidnara	tokens.tokens_out	20	334	334	334	0	1	0.0
+aged	eidnara	tokens.lower_bound	20	false	false	false	0	1	
+aged	eidnara	upkeep_tokens.tokens_in	20	21812	21812	21812	0	1	0.0
+aged	eidnara	upkeep_tokens.tokens_out	20	524	524	524	0	1	0.0
+aged	eidnara	index_upkeep.store.file	20	1785856	1785856	1785856	0	1	0.0
+aged	eidnara	index_upkeep.store.wal	20	5636224	5636224	5636224	0	1	0.0
+aged	eidnara	index_upkeep.store.shm	20	65536	65536	65536	0	1	0.0
+aged	eidnara	index_upkeep.store (the bound's figure)	20	7487616	7487616	7487616	0	1	0.0
+aged	eidnara	index_upkeep.processor_ms	20	1420	1430	1440	14	3	1.4
+aged	eidnara	index_upkeep.product_calls	20	4	4	4	0	1	0.0
+aged	eidnara_off	correctness	20	2/4	2/4	2/4	0	1	
+aged	eidnara_off	missed_evidence	20	2/3	2/3	2/3	0	1	
+aged	eidnara_off	unseen_inputs	20	0	0	0	0	1	
+aged	eidnara_off	stale_answers	20	0/2	0/2	0/2	0	1	
+aged	eidnara_off	duplicate_actions	20	0	0	0	0	1	
+aged	eidnara_off	lost	20	capture 2	capture 2	capture 2	0	1	
+aged	eidnara_off	replaced_entered	20	none	none	none	0	1	
+aged	eidnara_off	latency.p50	20	75	77	88	13	7	16.9
+aged	eidnara_off	latency.p95	20	153	157	162	19	9	5.7
+aged	eidnara_off	latency.censored	20	0	0	0	0	1	
+aged	eidnara_off	calls.model_calls	20	5	5	5	0	1	0.0
+aged	eidnara_off	calls.tool_calls	20	1	1	1	0	1	0.0
+aged	eidnara_off	tokens.tokens_in	20	87899	87899	87899	0	1	0.0
+aged	eidnara_off	tokens.tokens_out	20	336	336	336	0	1	0.0
+aged	eidnara_off	tokens.lower_bound	20	false	false	false	0	1	
+aged	eidnara_off	upkeep_tokens.tokens_in	20	0	0	0	0	1	
+aged	eidnara_off	upkeep_tokens.tokens_out	20	0	0	0	0	1	
+aged	eidnara_off	index_upkeep.store.file	20	1789952	1789952	1789952	0	1	0.0
+aged	eidnara_off	index_upkeep.store.wal	20	4206584	4206584	4206584	0	1	0.0
+aged	eidnara_off	index_upkeep.store.shm	20	65536	65536	65536	0	1	0.0
+aged	eidnara_off	index_upkeep.store (the bound's figure)	20	6062072	6062072	6062072	0	1	0.0
+aged	eidnara_off	index_upkeep.processor_ms	20	1160	1160	1170	9	2	0.9
+aged	eidnara_off	index_upkeep.product_calls	20	0	0	0	0	1	
