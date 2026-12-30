@@ -862,3 +862,196 @@ async fn h379_table_e_the_cut_named_beside_the_text() {
         }
     }
 }
+
+/// A fresh handler with one piece of `turns` turns of two rules each offered and leased.
+async fn leased(
+    arm: Arm,
+    turns: usize,
+) -> (
+    Handler,
+    Arc<MemoryStore>,
+    tempfile::TempDir,
+    PathBuf,
+    Rules,
+    Value,
+) {
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+    set_arm(&handler, arm);
+    let shape = Shape {
+        turns,
+        rules: 2,
+        reply_bytes: 200,
+    };
+    let mut rules = Rules::new();
+    let work = {
+        let host = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+        for i in 0..turns {
+            host.offer(&turn(shape, i, &mut rules)).await;
+        }
+        host.next().await
+    };
+    assert_eq!(work["state"], "work", "{work}");
+    (handler, store, dir, project, rules, work)
+}
+
+/// The kept decisions of a cut answer can be no document where the whole answer is one: a whole answer that holds a
+/// decision for each source once is forgiven a further row that names none of them, and a cut one cannot show that
+/// it would have held them all. Such a kept part records no failure of the model, where the tip, handed the same
+/// text, records one for each source.
+#[tokio::test(flavor = "multi_thread")]
+async fn h379_kept_decisions_that_are_no_document_record_no_failure() {
+    let stray = "{\"message_id\":\"nobody\",\"memories\":[]},";
+    let failures = |store: &MemoryStore| {
+        count(
+            store,
+            "SELECT COALESCE(SUM(failures),0) FROM memory_capture_jobs",
+        )
+    };
+    for (arm, expected) in [(Arm::Text, 4), (Arm::Keep, 0)] {
+        // The whole answer with the stray row ahead of its decisions is taken whole.
+        let (handler, store, _dir, project, rules, work) = leased(arm, 2).await;
+        let host = Host::bind(&handler, 8, binding_of(&project, "pi", "ses"));
+        let (answer, edges) = scripted(&work, &rules);
+        let whole = format!("{}{stray}{}", &answer[..HEAD], &answer[HEAD..]);
+        let told = host.submit(&work, json!({"output": whole})).await;
+        assert_eq!(told["state"], "processed", "{told}");
+        assert_eq!((taken(&store), failures(&store)), (4, 0));
+        // Cut behind its first decision of a source, the stray row stands among what closed.
+        let (handler, store, _dir, project, rules, work) = leased(arm, 2).await;
+        let host = Host::bind(&handler, 8, binding_of(&project, "pi", "ses"));
+        let cut = &whole[..edges[0] + stray.len()];
+        let told = host.submit(&work, json!({"output": cut})).await;
+        assert_eq!(told["state"], "processed", "{told}");
+        assert_eq!((taken(&store), failures(&store)), (0, expected), "{arm:?}");
+        // The sources are asked again, and whole answers store what the uncut answer stores.
+        let mut calls = 0;
+        loop {
+            end_waits(&store);
+            let work = host.next().await;
+            if work["state"] != "work" {
+                break;
+            }
+            calls += 1;
+            let (answer, _) = scripted(&work, &rules);
+            let told = host.submit(&work, json!({"output": answer})).await;
+            assert_eq!(told["state"], "processed", "{told}");
+        }
+        assert_eq!(summaries(&handler, &project).len(), 4, "{arm:?}");
+        // Behind the tip's failures each source goes out alone; behind an outcome that is not known, together.
+        assert_eq!(calls, if arm == Arm::Keep { 1 } else { 4 }, "{arm:?}");
+    }
+}
+
+/// A correction whose decision closed ahead of a cut replaces its target as it does in a whole answer, and the
+/// sources behind the cut are asked again beside the corrected row: the store ends with the memories of the uncut
+/// answer wherever the cut falls, and serves the old value at none.
+#[tokio::test(flavor = "multi_thread")]
+async fn h379_a_correction_ahead_of_a_cut_replaces_its_target_once() {
+    let old = rule(0);
+    let new = "Use port 5000 for the billing0 service in staging, not port 4000.".to_owned();
+    // The scripted extractor: the correction names the stored row that holds the old value, where its request
+    // offers that row, and every other typed message states its own rules.
+    let answer_of = |work: &Value, rules: &Rules| {
+        let prompt = prompt_of(work);
+        let target = prompt["existing_memories"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|row| {
+                row["content"]
+                    .as_str()
+                    .is_some_and(|text| text.contains(&old))
+            })
+            .map(|row| row["id"].clone());
+        let mut answer = String::from("{\"version\":1,\"decisions\":[");
+        let mut edges = Vec::new();
+        for (index, message) in prompt["messages"].as_array().unwrap().iter().enumerate() {
+            let text = message["text"].as_str().unwrap();
+            let memories: Vec<Value> = if text == new {
+                let mut memory = json!({"category": "CONFIG_VALUES", "content": new, "quote": new, "speaker": "user"});
+                if let Some(target) = &target {
+                    memory["replaces"] = target.clone();
+                }
+                vec![memory]
+            } else {
+                let stated = rules.get(text).filter(|_| message["role"] == "user");
+                stated
+                    .into_iter()
+                    .flatten()
+                    .map(|rule| json!({"category": "CONFIG_VALUES", "content": rule, "quote": rule, "speaker": "user"}))
+                    .collect()
+            };
+            if index > 0 {
+                answer.push(',');
+            }
+            answer
+                .push_str(&json!({"message_id": message["id"], "memories": memories}).to_string());
+            edges.push(answer.len());
+        }
+        answer.push_str("]}");
+        (answer, edges)
+    };
+    // Which decisions of the first answer close ahead of its cut: all, none, the correction alone, and three.
+    let mut stored = Vec::new();
+    for whole in [usize::MAX, 0, 1, 3] {
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+        set_arm(&handler, Arm::Keep);
+        let host = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+        let mut rules = Rules::new();
+        rules.insert(old.clone(), vec![old.clone()]);
+        host.offer(&[("seed-0".to_owned(), "user", old.clone())])
+            .await;
+        let seed = host.next().await;
+        let (answer, _) = answer_of(&seed, &rules);
+        let told = host.submit(&seed, json!({"output": answer})).await;
+        assert_eq!(told["state"], "processed", "{told}");
+        assert_eq!(summaries(&handler, &project).len(), 1);
+        let shape = Shape {
+            turns: 3,
+            rules: 2,
+            reply_bytes: 200,
+        };
+        host.offer(&[
+            ("ses-c".to_owned(), "user", new.clone()),
+            ("ses-r".to_owned(), "assistant", reply(0, 200)),
+        ])
+        .await;
+        for i in 1..shape.turns {
+            host.offer(&turn(shape, i, &mut rules)).await;
+        }
+        let mut first = true;
+        loop {
+            end_waits(&store);
+            let work = host.next().await;
+            if work["state"] != "work" {
+                break;
+            }
+            let (answer, edges) = answer_of(&work, &rules);
+            let text = match (first, whole) {
+                (true, 0) => &answer[..edges[0] - 1],
+                (true, whole) if whole < edges.len() => &answer[..edges[whole - 1]],
+                _ => &answer[..],
+            };
+            first = false;
+            let told = host.submit(&work, json!({"output": text})).await;
+            assert_eq!(told["state"], "processed", "{told}");
+        }
+        let served = summaries(&handler, &project);
+        assert!(
+            served.iter().any(|text| text.contains(&new)),
+            "{whole}: {served:?}"
+        );
+        assert!(
+            !served.iter().any(|text| text.contains(&old)),
+            "{whole}: {served:?}"
+        );
+        stored.push(served);
+    }
+    assert_eq!(stored[0].len(), 5);
+    assert!(
+        stored.iter().all(|served| *served == stored[0]),
+        "{stored:?}"
+    );
+}

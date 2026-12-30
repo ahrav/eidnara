@@ -2514,7 +2514,15 @@ impl CaptureWork {
             Err(reason) => {
                 refuse(counted);
                 reportln!("daemon: native memory capture output rejected: {reason}");
-                self.failed(&plan.jobs, "extraction_failed", now)?;
+                // The decisions kept of a cut answer can be no document where the whole answer would have been one,
+                // as where one of them names no source of the batch, which a whole answer is forgiven. So such a
+                // refusal is an outcome that is not known, and no failure of the model (outside seat h379,
+                // prototype).
+                let code = match kept {
+                    Some(_) => "transport_unknown",
+                    None => "extraction_failed",
+                };
+                self.failed(&plan.jobs, code, now)?;
                 return Ok(Vec::new());
             }
         };
