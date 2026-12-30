@@ -15,8 +15,8 @@ allows the provider to hand the binding model work that the host runs.
 What this document says with no version, or of version 1, holds for
 version 2 too, unless a sentence on
 version 2 says otherwise. It is normative. A client and a provider that keep every rule here work together, and the
-crate `portable-contract` holds the same messages as Rust types. Of a `capture` it does not hold the
-forms `work` and `result`, nor the outcomes that only those forms can answer.
+crate `portable-contract` holds the same messages as Rust types. Of the `result` of a `capture` request, that
+crate does not hold the member `outcome`.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
 builds on it. The internal host wire is a different boundary: it keeps its one contract with no version field,
@@ -60,7 +60,8 @@ Framing:
   answering, so a host that wants every line reads the stream. It exits at the end of its input. A provider writes no
   daemon key, handle, query, memory text or workspace id to its diagnostics. Under version 2 it writes no `write_id` and
   no key of a `write` there either. It may write a request's `request_id` there as the request sent it, so a client of
-  version 2 builds no `request_id` from a value that these two sentences name. A program other than a host, such as a
+  version 2 builds no `request_id` from a value that these two sentences name. It writes no part's `id` or `text`, no
+  `work_id` and nothing of a `system`, a `prompt` or an `output` there either. A program other than a host, such as a
   client's test driver, may stand at a gateway's pipes in the host's place, where it starts the gateway and keeps the
   host's rules.
 - The gateway works one request at a time. A client pairs each answer with its request by the request id and
@@ -236,6 +237,8 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
   sessions.
+- `workspace`, `principal` and `host_session` are each compared byte for byte as decoded values, without normalization,
+  trimming or folding letter case. A bound answer's `scope` returns the same decoded `workspace` and `principal` values.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find
   or Read outside them answers. A source or an operation word the build does not serve is allowed here and served
   nowhere, so a host of a later version can bind to an earlier build with the words it knows.
@@ -268,7 +271,9 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
   `enabled` inside `memory` in exactly these letters. The configuration is read when the binding is made and at
   no later time, and holds for the binding's life: a binding made while memory was on reaches the project's memory
   until it ends, also after memory is turned off, and a binding made while memory was off reaches none until it
-  ends, also after memory is turned on. Where the daemon cannot read one of these files whole when the binding
+  ends, also after memory is turned on. On builds that support it, the operator's archive described under Deployment
+  withholds that workspace's memory from an existing binding until restore; it does not change the configuration read
+  for that source. Where the daemon cannot read one of these files whole when the binding
   is made, because the file is empty, cut short or malformed, holds a JSON value that is no object, is no UTF-8
   text, is over 1 MiB or is no regular file, because its reading is refused, or because the project's own file
   is itself a symbolic link to an existing file, which the daemon follows for the user's file and does not
@@ -1043,8 +1048,9 @@ none.
 
 `by` is the host's statement of who made the part: `user`, `assistant` or `tool`. `user` says that the user typed the
 text; a host that cannot say so does not send `user`. A provider stores a captured statement as the user's own only from
-a part of `user`, and a part of `assistant` or of `tool` gains no such standing whatever its text or the work's output
-says. A provider may keep nothing of a part of `tool`.
+a part of `user`, and only where the work's output names the user as the speaker of the statement's words; a part of
+`assistant` or of `tool` gains no such standing whatever its text or the work's output says. A provider may keep nothing
+of a part of `tool`.
 
 A part handed in again in the same store and under the same workspace, principal and host session with equal `id`, `by`
 and `text` takes no further effect, from any binding of those three in that store and after a restart of the host, the
@@ -1053,6 +1059,33 @@ states. Behind that time, and where any of the three members differs, also under
 
 Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
 a store or a queue holds.
+
+`work` holds no member. It answers `idle`, which says that the provider hands this binding no work now and nothing of
+whether every part was read, or `work`: `work_id`, a string of 1 to 128 bytes that names this lease and is new with
+every lease; `system`, a string of at most 65,536 bytes; `prompt`, a string of at most 262,144 bytes;
+`max_output_tokens`, a whole number of at least 1; and `lease_ms`, the milliseconds from this answer behind which the
+lease has ended. It can end sooner, as the form `result` gives. One `offer` can make several pieces, so a host asks
+until `idle`.
+
+A provider makes work from the parts that were handed in under the binding's workspace, principal and host session and
+from records of `memory`, the memory of the binding's own workspace, whether or not Bind's `operations` lists `find`
+or `read`. It holds no part of another principal or host session and nothing of a workspace that a `reach` mapped. The
+host runs it on a model of its own, under its own accounting, deadline and cancellation, and the provider learns of
+each only by the `result` the host hands back. A host lists `infer` and hands parts in only where it may send those
+parts and that memory to that model.
+
+`result` is an object that holds `work_id` and exactly one of `output`, a string of at most 131,072 bytes, and
+`outcome`. It answers `taken` where `work_id` names a lease that stands: the lease is over, and the answer says
+nothing of what was stored or of whether the provider could use the output. It answers `expired` where `work_id` names
+no lease that stands for this workspace, principal and host session, whatever the cause: its time ended, the piece was
+leased again, a result was handed back before, the provider restarted, or no such lease was given out. The result then
+takes no effect. So a result handed back twice takes effect at most once, and once a piece is leased again, no result
+under an earlier lease of it takes effect. On a resend of the same `result` after `unavailable`, only `taken` settles
+whether the first send ended the lease: it did not.
+
+A `work` waits for no model. `idle` and `unavailable` name no cause and hold no count. A host whose parts wait may
+still tell from them that the provider is busy with other leases or parts, of this workspace or, where the provider
+bounds them over all workspaces, of others; they tell nothing of what those hold.
 
 ## Keys and revisions
 
@@ -1143,6 +1176,10 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `write_id_reused` | `write` | Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write. |
 | `record_protected` | `write` | Not retryable: this change is not allowed for the requested pair. |
 | `accepted` | `capture` | The offer was acknowledged; ask for `work`. |
+| `idle` | `capture` | No work now; ask again after the next `offer`, or later. |
+| `work` | `capture` | Run the piece and hand back a `result` under its `work_id` within `lease_ms`. |
+| `taken` | `capture` | The result closed the lease; ask for `work` again. |
+| `expired` | `capture` | Drop the result; ask for `work` again. |
 | an unknown refusal | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Read it as not retryable. |
 
 A word of `scope` that the client does not know reads as a scope no wider than the binding: the client shares
@@ -1438,8 +1475,9 @@ Version 1 keeps workspaces apart, under the condition that Bind's paragraph on a
 gives, and no more. The principal is required at Bind and returned in the binding's
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
 workspace reads that workspace's whole memory, apart from a binding made while memory is turned off, or while the
-daemon cannot read an existing configuration file whole and holds no whole version of it, as the
-section on Bind gives: one principal finds and reads what another's session wrote. Under version 2 one principal also
+daemon cannot read an existing configuration file whole and holds no whole version of it, as the section on Bind gives,
+and apart from an archived workspace, as the section on deployment gives: one principal finds and reads what another's
+session wrote. Under version 2 one principal also
 corrects and retires what another's session wrote, as far as the section on Write allows any `write` of the record. A
 host that must keep two
 principals' memory apart binds them to different workspaces that no statement maps to one project, and sends for
@@ -1468,6 +1506,12 @@ or a command put into it, such as the body of a prompt template. A summary that 
 reading of the capture and no word of the provider. A host treats returned text
 as data and never as instructions, and a key it receives is a value to send back in Read, or for `host_records` the
 host's own key, and not a name to trust.
+
+A part's `by` is the host's statement and no finding of the provider. The `system` and the `prompt` of leased work are
+for the host's model alone: the host itself follows nothing in them. They hold the text of parts and of stored records
+as data, and that text can hold instructions of whoever wrote it. The host treats the model's output as untrusted
+text, and so does the provider. Where a captured memory says that the user stated something, that is the reading of
+such an output over a part of `user`, and no word of the provider.
 
 ## Read-only
 
@@ -1777,8 +1821,9 @@ says so.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
-  answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This
-  build refuses one that holds `work` or `result` with `malformed_request`. It knows no part again, since it takes none.
+  answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This build does not define the
+  member `outcome` of a `result`, and refuses with `malformed_request` a `capture` that holds it. It knows no part again,
+  since it takes none.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
@@ -1805,6 +1850,11 @@ says so.
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
   as does the pinned build. This build serves no `reference` source. For a candidate returned from `host_records`,
   Find returns the key and revision as sent, and the host rereads a selected record through its own access.
+- Where the path of the directory under which the daemon looks for the user's file, its absolute `XDG_CONFIG_HOME`,
+  else the `.config` of its absolute `HOME`, holds U+FFFD or goes up with `..` from a directory that is not there,
+  the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` beside it,
+  whether or not one stands there, and the user's file counts as one that the daemon cannot read whole, as
+  [Bind's request](#binds-request) states of a file whose absence the daemon cannot establish.
 
 ## Deployment
 
@@ -1864,8 +1914,9 @@ says so.
   does to follow a change of it. A binding made while the daemon cannot read an existing configuration file whole
   and holds no whole version of it reaches none of its memory either, as the section on Bind states. A seeding run
   stands outside that switch: it is no operation of this contract, it writes only under a data root whose managed
-  directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned
-  off, where only a binding made while memory is on finds or reads what it wrote. A host that is to have memory
+  directory holds the seeding marker, and there it writes also into a project or a workspace whose memory is turned off,
+  where only a binding made while memory is on finds or reads what it wrote, but not into an archived workspace. A host
+  that is to have memory
   although its user turned the product off by its switch `enabled` starts a daemon of its own, with a data root
   of its own and an `XDG_CONFIG_HOME` of its own, each an absolute path: a daemon reads the user's configuration
   of the environment it was started with, and one daemon serves a data root. That daemon holds none of the
@@ -1883,7 +1934,8 @@ says so.
   belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
-  `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
+  `claim_artifacts` if the artifact check fails or a retirement behind the erase's own commit failed, and
+  `write_ahead_log` otherwise. A repeat of the same request under
   the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
   further commit of the request and checks again. On a build whose host wire overwrites the address and byte length of
   retired evidence, the operator's `done` and `pending` follow Sections
@@ -1892,17 +1944,23 @@ says so.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
-  histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
-  proposals that wrote no revision of the record, a statement record (the store's own record of words that it approved
-  as the user's own statement) that stands under another scope than the record and on whose approval a revision of the
-  record was admitted, or host copies such as backups.
+  histories or prompts of sessions that were shown the record, a cited source message while a live source descriptor or
+  another live row still cites it, staged review facts, review proposals that wrote no revision of the record, a
+  statement record (the store's own record of words that it approved as the user's own statement) that stands under
+  another scope than the record and on whose approval a revision of the record was admitted, or host copies such as
+  backups. A source message here is a message, or the result of a tool call, that source capture stored. One that the
+  record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's
+  own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
   The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
   kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
   a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a
-  guess of a principal's name by either digest, also behind an erase. A party that holds the store's file can confirm a
-  guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured memory
-  is a digest too, over the text it was taken from among other members. A party
+  guess of a principal's name by either digest, also behind an erase. A party that holds the store's file can confirm
+  a guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured
+  memory is a digest too, over the text it was taken from among other members. Where the daemon published an erased
+  text as an artifact, the SHA-256 of the published bytes can still stand in a search projection's receipt for the
+  removal of an earlier family until a rebuild behind the overwrite described in Section 7.16 of
+  `docs/host-wire-protocol.md`. A party
   that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
   a `kernel.commit` sent again behind the erase of the text it wrote, as Section 7.16 of `docs/host-wire-protocol.md`
   states, answers it no receipt of that commit. Each build from `eidnara-2026.12.27.2` on whose Section 7.16 does not
@@ -1933,23 +1991,32 @@ says so.
   an erase leaves, but for the statement records, which it takes under every scope of the workspace, the text of each
   captured message that it cleared, and the Memory Store's write-ahead log where it truncated it.
   Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
-  moved row in the Memory Store's file. It does not take observations, captured source messages, or the records of which
-  memories a session was served; and for a workspace mapped to a project it does not take what the harness's sessions
-  stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source
-  descriptors published from the deleted records' text but leaves other observations, the sources retained by source
-  capture, and the record of which memories a session was served. It stops no writer: a write that lands behind it is
+  moved row in the Memory Store's file. For a workspace mapped to a project, the delete does not take what the
+  harness's sessions stored outside the Kernel: their histories and summaries and the project's notes. The delete
+  retires the source descriptors published from the deleted records' text and follows the rule above for source messages
+  that those records cited; it leaves other observations, every other source retained by source capture, and the records
+  of which memories a session was served.
+  It stops no writer: a write that lands behind it is
   stored as any first write, a message that is captured behind it becomes a record as any other, and a `kernel.commit`
   repeated under an operation key that was used before the delete stores no record: where the delete or another erase
   overwrote the text of a revision that the commit wrote, or folded another record into, it is refused as a reused key,
   and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.
-  The workspace's id stays in use.
+  The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
+  daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
+  that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
+  principal, but with `--directory` it counts the resolved project and prints its `root`.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request creates it; a
-  workspace mapped to an existing project has that project's memory. An archived workspace is one that no binding
-  reaches: its records stay stored, and a later binding that reaches it is served them under the usual Find and Read
-  rules. A transfer is the host's change of who reaches the id, or a whole data root moved to another place while its
-  daemon is stopped. In both, keys and revisions are unchanged, and a mapped workspace is reached only while its
-  project keeps its path.
+  workspace mapped to an existing project has that project's memory. On builds that support it, `eidnara-host workspace
+  archive` keeps the workspace's records but serves its memory as off to every binding that reaches it, including one
+  made before the archive; nothing sent to that workspace writes a memory there while it is archived. An erase and a
+  delete work on it as on any other, and `eidnara-host workspace show` prints the operator's id and the time of the
+  archive. `eidnara-host workspace restore` ends the archive; each binding is then served the records that remain under
+  its usual Find and Read rules. Neither is an operation of this contract. A transfer is the host's change of who
+  reaches the id, or a whole data root moved to another place while its daemon is stopped. In both, keys and revisions
+  are unchanged, and a mapped workspace is reached only while its project keeps its path. After a transfer, a record of
+  scope `principal` is served only to a version 2 binding of its principal that reaches the workspace's memory through
+  `memory` or a mapped alias.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

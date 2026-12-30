@@ -180,7 +180,7 @@ describe("forwarding a call", () => {
             stripTemperature: false,
             onCall: (record) => records.push(record),
         });
-        (gateway as unknown as { client: { send: unknown } }).client.send = async () => ({
+        (gateway as unknown as { upstream: unknown }).upstream = async () => ({
             stream: (async function* () {
                 yield { messageStart: { role: "assistant" } };
                 yield { metadata: { usage: { inputTokens: 1, outputTokens: 1 } } };
@@ -240,7 +240,7 @@ describe("forwarding a call", () => {
             stripTemperature,
             onCall: () => {},
         });
-        (gateway as unknown as { client: { send: unknown } }).client.send = async (
+        (gateway as unknown as { upstream: unknown }).upstream = async (
             command: (typeof sent)[number],
         ) => {
             sent.push(structuredClone({ input: command.input }));
@@ -294,7 +294,7 @@ describe("forwarding a call", () => {
             stripTemperature: false,
             onCall: (record) => records.push(record),
         });
-        (gateway as unknown as { client: { send: unknown } }).client.send = async () => ({
+        (gateway as unknown as { upstream: unknown }).upstream = async () => ({
             stream: (async function* () {
                 yield { messageStart: { role: "assistant" } };
                 yield { messageStop: { stopReason: "end_turn" } };
@@ -345,7 +345,7 @@ describe("forwarding a call", () => {
             stripTemperature: false,
             onCall: (record) => records.push(record),
         });
-        (gateway as unknown as { client: { send: unknown } }).client.send = async () => ({
+        (gateway as unknown as { upstream: unknown }).upstream = async () => ({
             stream: (async function* () {
                 yield { messageStart: { role: "assistant" } };
                 yield { contentBlockDelta: { contentBlockIndex: 0, delta: { text: "partial" } } };
@@ -399,7 +399,7 @@ describe("forwarding a call", () => {
         // The harness drops the connection after the only event, before the provider ends the
         // stream with messageStop.
         const disconnected = new AbortController();
-        (gateway as unknown as { client: { send: unknown } }).client.send = async () => ({
+        (gateway as unknown as { upstream: unknown }).upstream = async () => ({
             stream: (async function* () {
                 yield { messageStart: { role: "assistant" } };
                 disconnected.abort();
@@ -451,7 +451,7 @@ describe("forwarding a call", () => {
         });
         // The harness drops the connection after the first event reaches it.
         const disconnected = new AbortController();
-        (gateway as unknown as { client: { send: unknown } }).client.send = async () => ({
+        (gateway as unknown as { upstream: unknown }).upstream = async () => ({
             stream: (async function* () {
                 yield { messageStart: { role: "assistant" } };
                 disconnected.abort();
@@ -507,7 +507,7 @@ describe("forwarding a call", () => {
             { messageStart: { role: "assistant" } },
             { throttlingException: { message: "Too many requests" } },
         ];
-        (gateway as unknown as { client: { send: unknown } }).client.send = async () => ({
+        (gateway as unknown as { upstream: unknown }).upstream = async () => ({
             stream: (async function* () {
                 for (const event of events) yield event;
             })(),

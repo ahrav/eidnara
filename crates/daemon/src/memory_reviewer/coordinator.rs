@@ -261,6 +261,9 @@ pub enum InvestigationError {
     /// [`Coordinator::admits`] refused the next request, and the run leaves its receipt in progress. The worker gives the claim back, so a later pass takes the receipt over at the next generation and runs the job again, until the earlier of the run's execution cutoff and the job's queue deadline.
     #[error("withdrawn")]
     Withdrawn,
+    /// The job's own root is archived, or its archive could not be read, and the log says which. Nothing was sent, and the worker gives the claim back as for [`Self::Withdrawn`].
+    #[error("archive")]
+    Archive,
     /// No startup approval covers the sender; nothing was sent.
     #[error("unavailable")]
     Unavailable,
@@ -1418,6 +1421,9 @@ impl Run<'_> {
             (InternalOutcome::Cutoff, Some(Err(DisclosureRefusal::Withdrawn))) => {
                 Err(InvestigationError::Withdrawn)
             }
+            (InternalOutcome::Cutoff, Some(Err(DisclosureRefusal::Archive))) => {
+                Err(InvestigationError::Archive)
+            }
             (InternalOutcome::Cutoff, _) => Ok(Attempt::Exhausted),
             (InternalOutcome::Shutdown | InternalOutcome::Cancelled, _) => {
                 Err(InvestigationError::Cancelled)
@@ -1454,6 +1460,7 @@ impl Run<'_> {
                 DisclosureRefusal::Unavailable => return Err(InvestigationError::Unavailable),
                 DisclosureRefusal::Cancelled => return Err(InvestigationError::Cancelled),
                 DisclosureRefusal::Withdrawn => return Err(InvestigationError::Withdrawn),
+                DisclosureRefusal::Archive => return Err(InvestigationError::Archive),
                 // A disclosed input no longer stands, or the hold is gone: another request would refuse the same way.
                 DisclosureRefusal::Revalidation(refusal) => Attempt::Refused(refusal.code),
                 DisclosureRefusal::Hold(code) => Attempt::Refused(code),

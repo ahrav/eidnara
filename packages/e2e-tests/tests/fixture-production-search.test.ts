@@ -18,6 +18,7 @@ const SUITE_TIMEOUT_MS = 1_500_000;
 const ADMISSION_TIMEOUT_MS = 300_000;
 const CATCH_UP_TIMEOUT_MS = 300_000;
 const FALLBACK = "results come from the legacy snapshot scan";
+const NOT_SET_UP = "ranked search is not set up on this installation";
 const ROUTE_LINE = "direct_host_fixture: search route production";
 
 /**
@@ -253,6 +254,7 @@ describe.skipIf(!PAYLOAD_DIR)("direct-host fixture with the production search ro
             const [question] = QUESTIONS[0] as readonly [string, number];
             const routed = await search(routedArm, question);
             expect(routed).not.toContain(FALLBACK);
+            expect(routed).not.toContain(NOT_SET_UP);
             const ranked = rankedIds(routed);
             expect(ranked.length).toBeGreaterThan(0);
             for (const id of ranked) {
@@ -279,6 +281,7 @@ describe.skipIf(!PAYLOAD_DIR)("direct-host fixture with the production search ro
                     const arm = arms[name];
                     const result = await search(arm, question);
                     expect(result.includes(FALLBACK)).toBe(name === "legacy");
+                    expect(result).not.toContain(NOT_SET_UP);
                     const rank = rankedIds(result).indexOf(arm.ids[target] as string);
                     ranks[name].push(rank < 0 ? null : rank + 1);
                     const targetHeader = headerFor(result, arm.ids[target] as string);

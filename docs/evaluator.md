@@ -1292,7 +1292,7 @@ untransformed, such as a child session's, carries no ledger.
 `lane_gate_and_decode_us` holds the session lane wait and the unit-permit wait
 beside the decode, near zero in a closed-loop single-session run and a
 confounded figure under concurrency. A pass whose session no live transform route proves on
-its root also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
+its root, or whose route names a person with no accepted pass that this process holds there, also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
 Emergency95 fold, the native encode runs beside the summarizer step, so its time
 falls in `transform_core_us` and `native_attach_us` holds the native output
 store and the recipe inputs; an Emergency95 pass encodes inside
@@ -3114,8 +3114,9 @@ id; `accept`'s own `ForeignIncarnation` check stands behind it.
 The search projection is the repository correction Phase 4 records. Its
 catch-up runs under a source hold bound to the kernel's lease epoch, and the
 lease epoch advances on every kernel open; after a restart the hold is dead
-(`BindingMismatch`) and the daemon's lifecycle owner serves the family as it
-is until it trails the tip, then rebuilds. The plan assumed a projection could
+(`BindingMismatch`), and in its first slice over the family the daemon's
+lifecycle owner asks for a rebuild; the family serves within the
+freshness limit until its replacement is selected. The plan assumed a projection could
 resume catch-up across a restart; it cannot in this repository. The resumed
 life therefore verifies the copied projection (it opens, its connection
 verifies, integrity is `ok`) and then rebuilds it at the checkpoint commit
@@ -4761,6 +4762,34 @@ A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
 nothing.
+
+For the means `eidnara` a writer states in `retrieval` what the task could be
+given: the text of the block in the task's request, behind it the stored text of
+each memory that the daemon names in `block_left_out` (`kernel.read` with
+`block_room`, `docs/host-wire-protocol.md`), asked once that work is finished,
+and behind these what `eidnara_search`, `eidnara_memory` with the action `get`,
+and the search hints gave in the task, as its last request shows it. `selection`
+holds the block and each such result that the request shows, one of an earlier
+task among them. Of an answer they hold the texts of the memories and the
+summaries, and neither the query that it repeats nor the names, the categories
+and the marks beside a text. So a value that one of these gave and the last
+request shows counts at the same stage as for the means `keyed`. Where that
+request does not show the result, or the search failed or its output was cut
+ahead of the value, the miss counts at `retrieval`, though the log of the
+`keyed` server can place the same event at `selection`, or as `indeterminate`
+where every search failed. Neither text says what it is, since a score looks for
+a label's value in all of it. The daemon fits a new session's block for the
+answer and keeps no record of what a pass's read left out, so `retrieval` is no
+record of the task's own pass, and a memory that was stored or changed in
+between is judged as it stands then. A memory that has room in that fit, is
+missing from the request's block, for whatever cause, and was given by none of
+these stands in neither text and counts at `retrieval`. Where the answer holds
+no `block_left_out`, the writer asks up to 20 times in all and then states
+`unseen` with that reason and the count of its asks, and never an empty text.
+Where the task's request was not seen, `retrieval` holds the reason of
+`selection`. The driver's asks for `retrieval` count in the daemon's
+`processor_ms`: up to 20 behind a task of `eidnara`, and 20 behind each task of
+`eidnara_off`, whose answers never hold `block_left_out`.
 
 A null `answer`, `censored`, or token figure is written out, and an optional
 member that has no value is left out: a line whose members and values are not
