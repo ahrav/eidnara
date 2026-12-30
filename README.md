@@ -82,9 +82,9 @@ sessions, and a long session keeps working inside its context window where the h
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
   a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
-  rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message or
-  the time at which you typed it, the daemon was not started again since you stated that rule and no clock was set
-  back: it is kept for search, and the list says that it was typed before the rule that stands.
+  rule with which it shares a content word, but the rule counts as the later statement under the [capture ordering
+  rules](docs/host-wire-protocol.md#79-native-automatic-memory-capture), the statement replaces nothing: it is kept for
+  search, and the list says that it was typed before the rule that stands.
   A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
