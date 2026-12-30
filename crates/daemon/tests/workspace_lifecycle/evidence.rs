@@ -1879,18 +1879,19 @@ mod twins_h343 {
 
     /// A hold that pins one workspace's evidence of the words, taken while that workspace alone held them, keeps the
     /// other workspace's erase of the same words at `pending` once both have erased: the files stand under the pin, no
-    /// live evidence names them, and nothing of the second workspace is in the hold. A source hold stands here for any
-    /// hold that is one workspace's, as a memory review's is. The wait ends with the hold's release. The control has
-    /// no hold, and both erases are `done` at their second call.
+    /// live evidence names them, and nothing of the second workspace is in the hold. The hold is a source hold in one
+    /// arm and a memory review's execution hold under our project's binding in the next, each taken on the daemon's
+    /// own Kernel store; no review runs. The wait ends with the hold's release. The control has no hold, and both
+    /// erases are `done` at their second call.
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
     async fn a_hold_on_one_workspaces_ended_evidence_keeps_the_other_workspaces_erase_pending() {
         use std::num::{NonZeroU64, NonZeroUsize};
-        for held in [true, false] {
+        for pin in ["a source hold", "a review's execution hold", "no hold"] {
             let daemon = start_opencode().await;
             let store = daemon.store();
             write(&daemon, "ours", vec![insert("ours", "same")]).await;
             materialize(&store);
-            let binding = kernel::SourceHoldBinding {
+            let source = kernel::SourceHoldBinding {
                 consumer_id: daemon::claim_sources::CLAIM_CONSUMER.to_owned(),
                 lease_epoch: store.lease_epoch(),
                 source_policy_version: "source-policy.v1".to_owned(),
@@ -1903,7 +1904,49 @@ mod twins_h343 {
                 max_descriptor_rows: NonZeroUsize::new(1024).unwrap(),
                 expiry_ms: NonZeroU64::new(60 * 60 * 1000).unwrap(),
             };
-            let hold = held.then(|| store.capture_source_hold(&binding, bounds).unwrap());
+            let incarnation = "SELECT database_incarnation_id FROM kernel_format_marker";
+            let incarnation =
+                kernel(daemon.data_home()).query_row(incarnation, [], |row| row.get(0));
+            let review = kernel::MemoryReviewerHoldBinding {
+                project_digest: daemon.project_digest(),
+                kernel_incarnation: incarnation.unwrap(),
+                memstore_incarnation: "m".repeat(32),
+                subject: "job-of-ours".to_owned(),
+                generation: 1,
+            };
+            // Our two published rows, the only evidence that stands so far.
+            let ours: Vec<String> = {
+                let store = kernel(daemon.data_home());
+                let rows =
+                    "SELECT evidence_id FROM evidence_meta WHERE invalidated_commit_seq IS NULL";
+                let mut rows = store.prepare(rows).unwrap();
+                let rows = rows.query_map([], |row| row.get(0)).unwrap();
+                rows.map(Result::unwrap).collect()
+            };
+            assert_eq!(ours.len(), 2);
+            let held = pin != "no hold";
+            let release: Box<dyn Fn()> = match pin {
+                "a source hold" => {
+                    let hold = store.capture_source_hold(&source, bounds).unwrap();
+                    let store = daemon.store();
+                    Box::new(move || {
+                        (store.release_source_hold(&source, &hold.hold_id, now_ms())).unwrap();
+                    })
+                }
+                "a review's execution hold" => {
+                    let an_hour = now_ms() + 60 * 60 * 1000;
+                    let hold = store
+                        .acquire_execution_hold(&review, &ours, an_hour)
+                        .unwrap();
+                    let store = daemon.store();
+                    Box::new(move || {
+                        store
+                            .release_execution_hold(&hold.hold_id, &review)
+                            .unwrap()
+                    })
+                }
+                _ => Box::new(|| ()),
+            };
             let elsewhere = tempfile::tempdir().unwrap();
             let there = elsewhere.path();
             let route = daemon.bind_root_as(9, there, "opencode").await;
@@ -1922,31 +1965,46 @@ mod twins_h343 {
             let pinned = "SELECT COUNT(*) FROM capture_pin_refs WHERE released_at IS NULL";
             let live = "SELECT COUNT(*) FROM evidence_meta WHERE invalidated_commit_seq IS NULL";
             let rows = [pinned, live].map(|sql| count(daemon.data_home(), sql));
-            assert_eq!(rows, [if held { 2 } else { 0 }, 4]);
+            assert_eq!(rows, [if held { 2 } else { 0 }, 4], "{pin}");
 
             // Ours erases first. Its own rows are in the hold, and the other workspace's live rows name the files.
             write(&daemon, "erase-ours", vec![erase("ours")]).await;
             materialize(&store);
             let ours = write(&daemon, "erase-ours", vec![erase("ours")]).await;
-            assert_eq!(ours["erase"], if held { waits.clone() } else { done() });
+            assert_eq!(
+                ours["erase"],
+                if held { waits.clone() } else { done() },
+                "{pin}"
+            );
             assert_eq!(stand(), (true, true));
             // Theirs erases. None of its rows is in the hold.
             assert_eq!(send("erase-theirs", vec![erase("theirs")]).await, waits);
             materialize(&store);
             maintain(&daemon);
             let theirs = send("erase-theirs", vec![erase("theirs")]).await;
-            assert_eq!(theirs, if held { waits.clone() } else { done() });
+            assert_eq!(theirs, if held { waits.clone() } else { done() }, "{pin}");
             assert_eq!(
                 stand(),
                 (held, held),
-                "the erased words stand for the hold alone"
+                "{pin}: the erased words stand for the hold alone"
             );
-            let Some(hold) = hold else { continue };
-            (store.release_source_hold(&binding, &hold.hold_id, now_ms())).unwrap();
-            assert_eq!(send("erase-theirs", vec![erase("theirs")]).await, done());
+            println!(
+                "{pin}: the other workspace's erase at its second call: {theirs}; the files stand: {:?}",
+                stand()
+            );
+            if !held {
+                continue;
+            }
+            release();
+            assert_eq!(
+                send("erase-theirs", vec![erase("theirs")]).await,
+                done(),
+                "{pin}"
+            );
             let ours = write(&daemon, "erase-ours", vec![erase("ours")]).await;
-            assert_eq!(ours["erase"], done());
-            assert_eq!(stand(), (false, false));
+            assert_eq!(ours["erase"], done(), "{pin}");
+            assert_eq!(stand(), (false, false), "{pin}");
+            println!("{pin}: behind the release both erases answer done, and the files are gone");
         }
     }
 }
