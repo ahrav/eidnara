@@ -161,6 +161,41 @@ describe("daemon command contract", () => {
         });
     });
 
+    test("status alone names the data root it used, on the line behind its first, and its JSON object names none", async () => {
+        const stopped = { ok: false, state: "stopped", reason: "not_running" } as const;
+        const ends = { running: result("status"), stopped: result("status", stopped) };
+        const shown = async (env: Record<string, string>, args: string[], end = ends.running) => {
+            const h = harness((command) => ({ ...end, command }));
+            h.dependencies.env = env;
+            await runDaemonCommand(args, h.dependencies);
+            expect(h.stderr).toEqual([]);
+            return h.stdout.join("\n");
+        };
+        const given = { XDG_DATA_HOME: "/srv/customer-b", HOME: "/home/u" };
+        // The first of these is the case that matters: the variable is left out.
+        for (const [env, root] of [
+            [{ HOME: "/home/u" }, "/home/u/.local/share"],
+            [given, "/srv/customer-b"],
+            [{ ...given, XDG_DATA_HOME: "/srv/a\n\u001b[2Kb" }, "/srv/a\\u000a\\u001b[2Kb"],
+        ] as const) {
+            for (const end of [ends.running, ends.stopped]) {
+                const lines = (await shown(env, ["status"], end)).split("\n");
+                expect(lines[0]).toStartWith(`Daemon status: ${end.state} (`);
+                expect(lines[1]).toBe(`Data root: ${root}`);
+                expect(lines.filter((line) => line.includes("Data root"))).toHaveLength(1);
+            }
+        }
+        const json = await shown(given, ["status", "--json"]);
+        expect(JSON.parse(json)).toEqual(ends.running);
+        for (const action of ["start", "stop", "restart", "doctor"]) {
+            expect(await shown(given, [action])).not.toContain("Data root");
+        }
+        // Where no root resolves there is none to name.
+        for (const env of [{ HOME: "relative" }, { ...given, XDG_DATA_HOME: "/srv/a/../b" }]) {
+            expect(await shown(env, ["status"])).not.toContain("Data root");
+        }
+    });
+
     test("default human output reports an operational failure and exits 1", async () => {
         const h = harness((command) =>
             result(command, {
