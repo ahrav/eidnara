@@ -26,8 +26,8 @@ export const FOLDER_ASK_BRIEFLY_MS = 1_000;
 const STORE_OPENS = ["store_starting", "store_busy"];
 /** What the daemon answers for a session that keeps its history under another root alone, which so has no note here. */
 const ELSEWHERE = "session_unresolved";
-/** The note tool's answer where no note stands. */
-const NOTE_READ = { name: "eidnara_note", arguments: { action: "read" } };
+/** The note tool's read of every note, a dismissed one or one whose condition waits too, and its answer where none stands. */
+const NOTE_READ = { name: "eidnara_note", arguments: { action: "read", filter: "all" } };
 const NO_NOTES = "## Notes\n\nNo session notes or conditional notes.";
 /** The open question of each session, by the client that asks it: a session's hooks and a poll of its status share it.
  * Its end only moves later, never past five seconds from its first ask, and each caller waits no longer than its own wait. */

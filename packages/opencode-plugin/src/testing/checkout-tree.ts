@@ -32,7 +32,7 @@ export const asksOfFolder = (method: string, body: unknown) =>
     method === "kernel.project.show" ||
     method === "memory.capture.status" ||
     (method === "eidnara_note" &&
-        Object.keys((body as { arguments: object }).arguments).join() === "action");
+        Object.keys((body as { arguments: object }).arguments).join() === "action,filter");
 
 /** What the memory surfaces say of a checkout made `age` whose project has a memory for the block, word for word. */
 export const youngCheckoutSentence = (age: string) =>

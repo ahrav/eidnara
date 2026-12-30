@@ -197,7 +197,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         300_000,
     );
 
-    it("goes on by the folder in a session that keeps a note alone there, and reads it", async () => {
+    it("goes on by the folder in a session that keeps a note alone there, a dismissed one too, and reads it", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "noted");
         const folder = join(root, "docs");
         mkdirSync(join(folder, ".git"), { recursive: true });
@@ -208,11 +208,14 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
             const call = { tool: "eidnara_note", input, prompt: "Go on." };
             return (await runScriptedToolCall(h, sessionId, call)).resultText;
         };
-        await note({ action: "write", content: "Ask about the crane first." });
+        const written = await note({ action: "write", content: "Ask about the crane first." });
         rmSync(join(folder, ".git"), { recursive: true });
         mkdirSync(join(root, ".git"));
         await h.restart(off);
         expect(await note({ action: "read" })).toContain("Ask about the crane first.");
+        await note({ action: "dismiss", note_id: Number(/#(\d+)/.exec(written)?.[1]) });
+        await h.restart(off);
+        expect(await note({ action: "read", filter: "dismissed" })).toContain("the crane first.");
         expect(rootsOf(sessionId)).toEqual([folder]);
     }, 300_000);
 
