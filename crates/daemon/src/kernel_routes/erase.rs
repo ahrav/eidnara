@@ -33,7 +33,7 @@ pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 pub(crate) const CLAIMS: &str = "claims";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
 /// stands, and its answer needs them. The repeated looks of [`await_consumer`] have the end of its wait instead.
-const READ_WAIT: Duration = Duration::from_secs(5);
+pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
 /// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole, and
@@ -352,12 +352,13 @@ fn await_consumer(
     Some(if is_first(&last) { last } else { first })
 }
 
-/// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
-/// the messages for the sessions they came from.
+/// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
+/// the messages for the sessions they came from, and the routes, which hold those that no pass has shown.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
     pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
+    pub(super) routes: Arc<Mutex<crate::RouteBindings>>,
 }
 
 impl WaitingMessages {
@@ -381,6 +382,9 @@ impl WaitingMessages {
                 Err(TryLockError::WouldBlock) => None,
             })?;
             let deadline = budget.deadline();
+            let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
+            routes.drop_held_of(project);
+            drop(routes);
             store
                 .abandon_captures_of_project(project, crate::now_ms(), deadline, &stopped)
                 .ok()?
@@ -1017,6 +1021,7 @@ mod tests {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
                 held: Arc::default(),
+                routes: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -1216,6 +1221,7 @@ mod tests {
             store: None,
             gate: Arc::default(),
             held: Arc::default(),
+            routes: Arc::default(),
         };
         let other = ProjectBinding::new(&dir.path().join("kernel"));
         std::thread::scope(|scope| {
