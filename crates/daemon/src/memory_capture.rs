@@ -6168,7 +6168,7 @@ pub(crate) struct CaptureRationale {
     /// The writer of the row: capture's own source id on a capture row.
     #[serde(default)]
     source: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "wire_name")]
     lifetime: Option<Lifetime>,
     /// The span of the source message delivery shows before the statement.
     #[serde(default)]
@@ -8097,6 +8097,7 @@ fn write_captured_memories(
         // the admission that rests on it.
         let attributed = stated && has_eligible_lifetime(memory);
         let standing = stated && outlives_its_task(memory);
+        let states_plan = attributed && memory.lifetime == Some(Lifetime::CurrentWork);
         // Validation at extraction refuses a duplicate that also replaces
         // and further targets beside no replacement; a stored plan of either
         // shape is refused here the same way.
@@ -8179,9 +8180,10 @@ fn write_captured_memories(
         // rejected, and words no scan could tell from those, contest nothing and
         // are not approved.
         let cleared = rejected.is_none() && !unread;
+        let approves = attributed && cleared;
         // Each target with the live work in progress it names, which only a
-        // whole statement may supersede or end. Every target is judged
-        // before any is written.
+        // whole statement may supersede, retire, or end. Every target is
+        // judged before any is written.
         let mut named = Vec::new();
         for (target, primary) in memory
             .replaces
@@ -8205,7 +8207,7 @@ fn write_captured_memories(
         // An approved statement classed `current_work` is a newer plan of the
         // work it names and replaces it as a correction replaces a rule, so
         // the earlier plan keeps no row that explicit search serves.
-        let newer_plan = attributed && !labeled && memory.lifetime == Some(Lifetime::CurrentWork);
+        let newer_plan = states_plan && approves && approval == Approval::Record;
         // The approved targets a labeled correction leaves live. Each is
         // contested by the correction, so its line shows the user's newer
         // words.
@@ -8384,7 +8386,6 @@ fn write_captured_memories(
             approval_refused.set(error == kernel::KernelError::AdmissionPolicy);
             error
         };
-        let approves = attributed && cleared;
         let statement = if approves && approval == Approval::Record {
             Some(
                 record_statement(envelope, project, job, memory, id, &mut domains)
@@ -8397,11 +8398,19 @@ fn write_captured_memories(
             None
         };
         match &statement {
+            // The Kernel can also deny the approval without an error, under
+            // a mark on the record's source. The row would then be served
+            // labeled in the place of what it replaces.
             Some(statement) => {
-                kernel_routes::commit::admit_capture(envelope, id, Some(statement))
+                let outcome = kernel_routes::commit::admit_capture(envelope, id, Some(statement))
                     .map_err(on_approval)?;
+                if outcome == kernel::Outcome::Deny {
+                    return Err(on_approval(kernel::KernelError::AdmissionPolicy));
+                }
             }
-            None => kernel_routes::commit::admit_capture(envelope, id, None)?,
+            None => {
+                kernel_routes::commit::admit_capture(envelope, id, None)?;
+            }
         }
         if let Some(row) = &rejected {
             kernel_routes::commit::reject_capture(envelope, id)?;
@@ -8508,6 +8517,37 @@ mod tests {
         }));
         assert!(is_contested(&contested));
         assert!(!is_settled(&contested));
+    }
+
+    /// The class of a stored record is one of the wire names as a string, or
+    /// absent. An object that holds a name as its key, which the derived reader
+    /// of the class takes for it, is no live work in progress, so no newer plan
+    /// supersedes the row and no remark ends it.
+    #[test]
+    fn a_stored_class_of_another_type_is_no_live_work_in_progress() {
+        let stored = |rationale: Value| kernel::DecisionRow {
+            decision_id: "decision".to_string(),
+            object_id: "memory".to_string(),
+            proposition_id: None,
+            scope_id: None,
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "PROJECT_RULES".to_string(),
+            payload: kernel::DecisionPayload {
+                summary: "User stated: Deploy from main.".to_string(),
+                rationale: rationale.to_string(),
+            },
+            attribution: Default::default(),
+            created_commit_seq: 9,
+            sensitivity: kernel::Sensitivity::Normal,
+        };
+        let class = |rationale: Value| capture_rationale(&stored(rationale)).lifetime;
+        let named = json!({"lifetime": "current_work"});
+        assert!(states_current_work(&stored(named)));
+        let keyed = json!({"lifetime": {"current_work": null}});
+        assert!(!states_current_work(&stored(keyed)));
+        assert_eq!(class(json!({})), None);
+        assert_eq!(class(json!({"lifetime": null})), None);
     }
 
     /// A parse in which every user quotation counts as a statement.
@@ -12144,8 +12184,8 @@ mod tests {
                 replaced("mem_plan", &[], &[]),
                 "{lifetime:?}"
             );
-            // A further target that is live work in progress ends with a
-            // replacement the statement keeps.
+            // A further target that is live work in progress stays named
+            // beside a replacement the statement keeps.
             assert_eq!(
                 parse(lifetime, "mem_plan", &["mem_plan_copy"], true),
                 replaced("mem_plan", &["mem_plan_copy"], &[]),
@@ -12179,7 +12219,7 @@ mod tests {
 
     /// Work in progress whose settled links contest a memory served
     /// automatically is an instruction for one occasion and takes the class
-    /// `request`, whatever else it names. Work in progress that ends a
+    /// `request`, whatever else it names. Work in progress that replaces a
     /// plan, contests only labeled memories, or names nothing keeps its
     /// class, and so does a statement of another class.
     #[test]
@@ -18820,7 +18860,7 @@ mod tests {
     /// that names live work in progress ends it, also with a line appended
     /// to its text, and a clause cut out of a sentence meets a conflict. A
     /// newer plan with such a line is no approved statement, so it ends the
-    /// plan it names and supersedes nothing.
+    /// live plan it names and does not supersede it.
     #[test]
     fn a_stored_plan_ends_work_in_progress_and_conflicts_on_a_standing_statement() {
         let dir = tempfile::tempdir().unwrap();

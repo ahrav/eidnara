@@ -2757,14 +2757,15 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
         return;
     }
     const OLDER: &str = "Next, move the retry budget into the client config.";
-    const NEWER: &str = "Next, move the retry budget into the server config instead.";
+    const NEWER: &str = "Put the retry budget in the server config instead.";
     let daemon = start().await;
     let opencode = (bind_opencode(&daemon).await, SECOND);
     offer_on(&daemon, PI_SESSION, ("typed-1", "user", OLDER)).await;
     offer_on(&daemon, opencode, ("typed-2", "user", NEWER)).await;
     let plan = |_: &Value| json!({"lifetime": "current_work"});
     extract_on(&daemon, opencode, plan).await;
-    // The row but for its read token, which names the commit that the read saw.
+    // What the row holds, its record and how it is served. Its read token names the commit that the read saw, so it is
+    // left out.
     let served = |rows: Vec<Value>| {
         let [row] = rows.as_slice() else {
             panic!("one memory holds the newer plan: {rows:?}");
@@ -2784,7 +2785,14 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
         "the newer plan keeps its id, its revision, its approval and its record"
     );
     let older = memories_of(&daemon, "explicit_search", OLDER).await;
-    assert_eq!(older[0]["visibility"], "labeled", "{older:?}");
+    assert_eq!(
+        (
+            &older[0]["visibility"],
+            &older[0]["decision"]["payload"]["summary"]
+        ),
+        (&json!("labeled"), &json!(format!("User stated: {OLDER}"))),
+        "{older:?}"
+    );
     let (_, record) = record_of(&daemon, OLDER).await;
     assert_eq!(
         (&record["typed_before"], &record["lifetime"]),
