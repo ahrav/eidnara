@@ -1,0 +1,50 @@
+
+
+                                                                                                                      ┃                                                          ┃
+                                                                                                                      ┃  Eidnara config warning:                                 ┃
+                                                                                                                      ┃  Run `eidnara doctor --harness opencode` from this       ┃
+                                                                                                                      ┃  project to find its config files and the plugin log,    ┃
+                                                                                                                      ┃  then fix the settings and restart OpenCode.             ┃
+                                                                                                                      ┃  - [user config] /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/  ┃
+                                                                                                                      ┃  eidnara.jsonc: retention stands more than once. Only    ┃
+                                                                                                                      ┃  the last one counts, and nothing of the others does.    ┃
+                                                                                                                      ┃                                                          ┃
+
+
+
+
+
+
+                                                                                                        ▄
+                                                                       █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                                       █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                                       ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+                                                                         /update to upgrade to OpenCode 2.0
+
+                                                     ┃
+                                                     ┃  Ask anything… "Fix broken tests"
+                                                     ┃
+                                                     ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock
+                                                     ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                                     tab agents  ctrl+p commands
+
+
+
+                                                                       ● Tip Use /help to show the help dialog
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  /data/tsw/tmp/h348.aQ8yDF/r/w:master                                                                                                                                      1.19.6
+

@@ -1,0 +1,44 @@
+#### W17a q: the daemon's file is good and lists bash; the harness's own file cannot be read
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+== q71aA: lines that name the list, in order (status lines among them):
+[0.4s] PI-OPEN session=01a2c7ba-576a-71ed-94ca-3e93d09cfe7c file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-13-27-787Z_01a2c7ba-576a-71ed-94ca-3e93d09cfe7c.jsonl
+[0.4s] YOU: Good morning.
+[2.8s] YOU: Now the file.
+[4.4s] YOU: /eidnara-status
+tool calls run: 1
+  zqq71a1  under the data root: eidnara/context/store.db-wal 
+== q71aB: lines that name the list, in order (status lines among them):
+[0.4s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/q/c2/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+[0.4s] PI-OPEN session=01a2c7ba-8707-772f-b92e-7c189853ed4e file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-13-39-976Z_01a2c7ba-8707-772f-b92e-7c189853ed4e.jsonl
+[0.4s] YOU: Good morning.
+[2.3s] YOU: Now the shell.
+[3.8s] YOU: Now the file.
+[5.4s] YOU: /eidnara-status
+[5.4s] PI-UI notify(info): "STATUS … eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+tool calls run: 2
+  zqq71b2  under the data root: NONE
+  zqq71r2  under the data root: eidnara/context/store.db eidnara/context/store.db-wal 
+▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/q/c2/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+│  Summary: PASS 8 / WARN 1 / FAIL 0
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+#### W17b q: the daemon's file cannot be read; the harness's own file is good and lists bash
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+== q71bA: lines that name the list, in order (status lines among them):
+[0.4s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/q/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+[0.4s] PI-OPEN session=01a2c7ba-c0d4-75a6-b312-e05127bdeb43 file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-13-54-773Z_01a2c7ba-c0d4-75a6-b312-e05127bdeb43.jsonl
+[0.4s] YOU: Good morning.
+[2.8s] YOU: Now the file.
+[4.4s] YOU: /eidnara-status
+[4.4s] PI-UI notify(info): "STATUS … eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+tool calls run: 1
+  zqq71a3  under the data root: NONE
+== q71bB: lines that name the list, in order (status lines among them):
+[0.4s] PI-OPEN session=01a2c7ba-f03f-7313-9f28-3f83cc96deff file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-14-06-912Z_01a2c7ba-f03f-7313-9f28-3f83cc96deff.jsonl
+[0.4s] YOU: Good morning.
+[2.3s] YOU: Now the shell.
+[3.9s] YOU: Now the file.
+[5.4s] YOU: /eidnara-status
+tool calls run: 2
+  zqq71b4  under the data root: NONE
+  zqq71r4  under the data root: NONE
+│  Summary: PASS 9 / WARN 0 / FAIL 0

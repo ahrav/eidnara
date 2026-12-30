@@ -1,0 +1,50 @@
+
+  ┃                                                                                                                                         walk session
+  ┃  Now the file.
+  ┃  CALL read {"filePath": "/data/tsw/tmp/h348.aQ8yDF/r/w/pf/d3iutrqz.txt"}                                                                Context
+  ┃                                                                                                                                         3,010 tokens
+                                                                                                                                            0% used
+     → Read pf/d3iutrqz.txt                                                                                                                 $0.02 spent
+
+     The tool ran. I have noted its result.
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+     ▣  Build · Claude Sonnet 4.6 (US) · 166ms
+                                                                                                                                             0.3% / 65%                3K / 872K
+
+                                                                                                                                             HistorySegments              9 (0%)
+                                                                                                                                             Everything else*          3K (100%)
+                                                                                                                                             * System prompt, tools, memory and
+                                                                                                                                             conversation, not measured apart.
+                                                                                                                                             Hygiene excludes reasoning.
+                                                                                                                                             Hygiene          0.0% · 0 / 152 tok
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+
+                                                                                                                                             Memory
+                                                                                                                                             Memories                          0
+                                                                                                                                             Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+
+                                                                                                                                             Stats
+                                                                                                                                             Total tokens                     3K
+
+
+                                                                                                                                            LSP
+                                                                                                                                            LSPs are disabled
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock                                                                                          /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                                                                      3.0K (0%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

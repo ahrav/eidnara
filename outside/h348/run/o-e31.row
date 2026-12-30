@@ -1,0 +1,11 @@
+ROW o e31 warm
+  broken start : shell word in 0 files, read word in 1 files; tool calls run: 2
+  session lines that name the list: 0
+  other notices of the broken start:
+  status of the broken start, lines with config or warning:
+    | - Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc; session ses_d38315e6 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+    | - User config: daemon /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc
+    | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  doctor: Summary: PASS 11 / WARN 0 / FAIL 0
+  daemon log, lines of this way that name the list or the file: 0
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

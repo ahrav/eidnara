@@ -1,0 +1,46 @@
+proj () 
+{ 
+    U=$1;
+    K=$2;
+    H=$3;
+    T=$4;
+    E=$S/${U}env.sh;
+    P=$S/$U/w/.eidnara;
+    echo "#### W41 $U: the user's file is whole and lists bash; the project's file is in a state of its own";
+    ( cd $S/$U/w && $E eidnara daemon stop 2>&1 | tail -1 | cut -c1-100 );
+    rm -f $S/$U/c/eidnara/eidnara.jsonc;
+    $S/rig/cfg.sh $K $S/$U/c good-list '["bash"]';
+    mkdir -p $P;
+    i=0;
+    for state in noparse array emptylist starlist link notutf8;
+    do
+        i=$((i+1));
+        rm -f $P/eidnara.jsonc;
+        case $state in 
+            noparse)
+                printf '{ "memory": { "auto_capture": true }\n' > $P/eidnara.jsonc
+            ;;
+            array)
+                printf '[]\n' > $P/eidnara.jsonc
+            ;;
+            emptylist)
+                printf '{ "retention": { "transient_tools": [] } }\n' > $P/eidnara.jsonc
+            ;;
+            starlist)
+                printf '{ "retention": { "transient_tools": "none" } }\n' > $P/eidnara.jsonc
+            ;;
+            link)
+                printf '{ }\n' > $P/other.jsonc;
+                ln -s $P/other.jsonc $P/eidnara.jsonc
+            ;;
+            notutf8)
+                printf '{ } // caf\xe9\n' > $P/eidnara.jsonc
+            ;;
+        esac;
+        sleep 2;
+        echo "## project file: $state";
+        $S/rig/steps.sh $U ${T}$i $(mk shell-read $U zq${U}${T}b$i zq${U}${T}r$i ${T}$i) zq${U}${T}b$i zq${U}${T}r$i | grep -a 'under the data root\|transient\|TOAST' | cut -c1-400;
+        grep -a 'notify(warning)\|TOAST' $S/run/$U${T}$i.out | cut -c1-330;
+    done;
+    rm -rf $P
+}

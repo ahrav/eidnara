@@ -1,0 +1,17 @@
+home () 
+{ 
+    U=$1;
+    K=$2;
+    H=$3;
+    T=$4;
+    E=$S/${U}env.sh;
+    echo "#### W10 $U: a configuration home that goes up with .. from a directory that is not there; the file under it is whole and lists bash";
+    ( cd $S/$U/w && $E eidnara daemon stop 2>&1 | tail -1 | cut -c1-100 );
+    $S/rig/cfg.sh $K $S/$U/c good-list '["bash"]';
+    X="XDG_CONFIG_HOME=$S/$U/gone/../c";
+    [ $U = r ] && X="$X OPENCODE_CONFIG_DIR=$S/r/c/opencode";
+    H348_EXTRA="$X" $S/rig/steps.sh $U ${T}w10 $(mk shell-read $U zq${U}${T}b1 zq${U}${T}r1 ${T}w10) zq${U}${T}b1 zq${U}${T}r1;
+    grep -a 'notify\|TOAST' $S/run/$U${T}w10.out | grep -a -v 'Eidnara Status' | cut -c1-700;
+    ( cd $S/$U/w && $E $X eidnara doctor --harness $H 2>&1 | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -a 'WARN\|FAIL\|Summary' | cut -c1-600 );
+    ( cd $S/$U/w && $E $X eidnara daemon stop 2>&1 | tail -1 | cut -c1-100 )
+}

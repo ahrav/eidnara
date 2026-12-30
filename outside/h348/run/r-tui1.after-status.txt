@@ -1,0 +1,50 @@
+
+                                                                                                                                            New session - 2026-12-30T16:31:05.
+                                                                                                                                            368Z
+
+                                                                                                                                            Context
+                                                                                                                                            0 tokens
+                                                                                                                                            0% used
+                                                                                                                                            $0.00 spent
+
+
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+                                                              ⚡ Eidnara Status v0.1.0
+                                                                                                                                             Memory
+                                                              Capture is on: Eidnara takes in what you say in this   █                       Memories                          0
+                                                              session for memory.                                    █                       Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+                                                                                                                     █
+                                                              0.0% / 65%                                0 / ? tokens █                       Stats
+                                                                                                                     █                       Total tokens                      0
+                                                              * System prompt, tools, memory and conversation, not   █
+                                                              measured apart. Hygiene excludes reasoning.            █
+                                                              HistorySummarizer                                 idle █                      LSP
+                                                                                                                     █                      LSPs are disabled
+                                                              Tags                         Reductions                █
+                                                              Total                   0    Execute threshold     65% █
+                                                                                                                     █
+                                                              Pending Queue                Context Details           █
+                                                              Drops                   0    Protected tags         20 █
+                                                                                           Subagent               no █
+                                                              Cache TTL                                              ▀
+                                                              Configured             5m    History Compression
+                                                              Last response       never    Boundary           absent
+                                                              Remaining              0s    Coverage ordinal     none
+                                                              Auto-execute at TTL or       HistorySegments         0
+                                                                           ≥65%            History block      ~0 tok
+
+                                                              Memory
+                                                              Memories                0
+                                                              Count of …/tsw/tmp/h348.
+                                                                       aQ8yDF/r/w
+
+  ┃                                                           Name: none
+  ┃
+  ┃                                                           Compaction Timing
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock            Firings 0, published 0, superseded before activation 0                        /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                              ↑/↓ scroll · enter or esc close                            ctrl+p commands    • OpenCode 1.19.6
+

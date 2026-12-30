@@ -1,0 +1,14 @@
+mid () 
+{ 
+    U=$1;
+    T=$2;
+    E=$S/${U}env.sh;
+    ( cd $S/$U/w && $E eidnara daemon stop 2>&1 | tail -1 | cut -c1-100 );
+    $S/rig/fix-$U.sh;
+    echo "#### W18 $U: a good file with the list [bash]; the file is broken while the session is open";
+    sed -e "s|M1|zq${U}${T}a1|; s|M2|zq${U}${T}a2|; s|M3|zq${U}${T}a3|; s|M4|zq${U}${T}a4|" $S/rig/steps/w18.$U.json > $S/rig/steps/tmp-$U-w18.json;
+    $S/rig/steps.sh $U ${T}w18 $S/rig/steps/tmp-$U-w18.json zq${U}${T}a1 zq${U}${T}a2 zq${U}${T}a3 zq${U}${T}a4;
+    echo "#### W19 $U: the file as W18 left it, unread; it is repaired while the session is open";
+    sed -e "s|M1|zq${U}${T}b1|; s|M2|zq${U}${T}b2|; s|M3|zq${U}${T}b3|; s|M4|zq${U}${T}b4|" $S/rig/steps/w19.$U.json > $S/rig/steps/tmp-$U-w19.json;
+    $S/rig/steps.sh $U ${T}w19 $S/rig/steps/tmp-$U-w19.json zq${U}${T}b1 zq${U}${T}b2 zq${U}${T}b3 zq${U}${T}b4
+}

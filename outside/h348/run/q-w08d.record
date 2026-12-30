@@ -1,0 +1,7 @@
+3:  "retention": { "transient_tools": ["bash"] },
+4:  "retention": { "transient_tools": ["read"] },
+  zqq08db1  under the data root: eidnara/context/store.db-wal 
+  zqq08dr1  under the data root: NONE
+▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/q/c/eidnara/eidnara.jsonc: retention stands more than once. Only the last one counts, and nothing of the others does.
+│  Summary: PASS 8 / WARN 1 / FAIL 0
+└  Nothing failed, but 1 warning stands above. Look for WARN.

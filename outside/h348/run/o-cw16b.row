@@ -1,0 +1,16 @@
+ROW o w16b cold
+  broken start : shell word in 0 files, read word in 0 files; tool calls run: 2
+  session lines that name the list: 0
+  other notices of the broken start:
+  status of the broken start, lines with config or warning:
+    | - Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc; session ses_d3826060 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+    | - User config: daemon /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc
+    | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+  doctor: Summary: PASS 10 / WARN 1 / FAIL 0
+    | ▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: /retention is not an object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+  daemon log, lines of this way that name the list or the file: 7
+    |       2 2026-12-30T16:48:02Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: /retention is not an object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    |       1 2026-12-30T16:48:02Z daemon: the user's configuration file /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+    |       2 2026-12-30T16:48:04Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: /retention is not an object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    |       2 2026-12-30T16:48:06Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: /retention is not an object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

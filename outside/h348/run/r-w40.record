@@ -1,0 +1,18 @@
+#### W40 r: the user's file is a symbolic link into a directory of settings, as the README allows; the target is changed
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+lrwxrwxrwx. 1 tsw tsw 53 Dec 30 16:24 eidnara.jsonc -> /data/tsw/tmp/h348.aQ8yDF/r/dot/eidnara/eidnara.jsonc
+## A: the target names no list
+  zqr40b1  under the data root: eidnara/context/store.db-wal 
+  zqr40r1  under the data root: eidnara/context/store.db-wal 
+## B: the target is written anew in place, with the list [bash]; the harness is started again
+  zqr40b2  under the data root: NONE
+  zqr40r2  under the data root: eidnara/context/store.db 
+## C: the target is replaced by a new file (a rename over it), with the list [bash, read]; the harness is started again
+  zqr40b3  under the data root: NONE
+  zqr40r3  under the data root: NONE
+## D: the link is pointed at another file (a second profile), which lists nothing; the harness is started again
+  zqr40b4  under the data root: eidnara/context/store.db-wal 
+  zqr40r4  under the data root: eidnara/context/store.db-wal 
+## E: the link is pointed back at the file that lists [bash, read]; the harness is started again
+  zqr40b5  under the data root: NONE
+  zqr40r5  under the data root: NONE

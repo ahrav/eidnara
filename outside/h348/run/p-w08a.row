@@ -1,0 +1,14 @@
+ROW p w08a warm
+  broken start : shell word in 1 files, read word in 1 files; tool calls run: 2
+  session lines that name the list: 0
+  other notices of the broken start:
+  status of the broken start, lines with config or warning:
+    | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  doctor: Summary: PASS 8 / WARN 1 / FAIL 0
+    | ▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: retention stands more than once. Only the last one counts, and nothing of the others does.
+  daemon log, lines of this way that name the list or the file: 7
+    |       2 2026-12-30T16:10:56Z daemon: config warning: config file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once. Only the last one counts, and nothing of the others does.
+    |       2 2026-12-30T16:10:58Z daemon: config warning: config file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once. Only the last one counts, and nothing of the others does.
+    |       2 2026-12-30T16:11:00Z daemon: config warning: config file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once. Only the last one counts, and nothing of the others does.
+    |       1 2026-12-30T16:11:01Z daemon: config warning: config file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once. Only the last one counts, and nothing of the others does.
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

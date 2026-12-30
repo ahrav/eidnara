@@ -1,0 +1,9 @@
+ROW p e02 warm
+  broken start : shell word in 0 files, read word in 1 files; tool calls run: 2
+  session lines that name the list: 0
+  other notices of the broken start:
+  status of the broken start, lines with config or warning:
+    | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  doctor: Summary: PASS 9 / WARN 0 / FAIL 0
+  daemon log, lines of this way that name the list or the file: 0
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

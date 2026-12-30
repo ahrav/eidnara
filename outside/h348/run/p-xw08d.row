@@ -1,0 +1,16 @@
+ROW p w08d proto
+  broken start : shell word in 0 files, read word in 0 files; tool calls run: 2
+  session lines that name the list: 1
+    | [0.4s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+  other notices of the broken start:
+  status of the broken start, lines with config or warning:
+    | **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+    | eidnara.jsonc: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+  doctor: Summary: PASS 8 / WARN 1 / FAIL 0
+    | ▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+  daemon log, lines of this way that name the list or the file: 7
+    |       2 2026-12-30T17:08:05Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    |       2 2026-12-30T17:08:06Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    |       2 2026-12-30T17:08:08Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    |       1 2026-12-30T17:08:09Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

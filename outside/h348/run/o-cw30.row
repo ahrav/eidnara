@@ -1,0 +1,12 @@
+ROW o w30 cold
+  broken start : shell word in 0 files, read word in 0 files; tool calls run: 2
+  session lines that name the list: 0
+  other notices of the broken start:
+  status of the broken start, lines with config or warning:
+  doctor: Summary: PASS 8 / WARN 1 / FAIL 2
+    | ■  FAIL Could not load Eidnara config: Unknown Eidnara configuration key "retention.Transient_Tools" in /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+    | ■  FAIL The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: Unknown Eidnara configuration key "retention.Transient_Tools" in /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+    | ▲  WARN OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew
+  daemon log, lines of this way that name the list or the file: 1
+    |       1 2026-12-30T16:53:57Z daemon: the user's configuration file /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

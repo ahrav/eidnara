@@ -1,0 +1,24 @@
+#### W41 q: the user's file is whole and lists bash; the project's file is in a state of its own
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+## project file: noparse
+  zqq41b1  under the data root: NONE
+  zqq41r1  under the data root: NONE
+[0.4s] PI-UI notify(warning): "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h348.aQ8yDF/q/w/.ei
+## project file: array
+  zqq41b2  under the data root: NONE
+  zqq41r2  under the data root: NONE
+[0.4s] PI-UI notify(warning): "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h348.aQ8yDF/q/w/.ei
+## project file: emptylist
+  zqq41b3  under the data root: NONE
+  zqq41r3  under the data root: eidnara/context/store.db eidnara/context/store.db-wal 
+## project file: starlist
+  zqq41b4  under the data root: NONE
+  zqq41r4  under the data root: eidnara/context/store.db-wal 
+## project file: link
+  zqq41b5  under the data root: NONE
+  zqq41r5  under the data root: NONE
+[0.4s] PI-UI notify(warning): "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h348.aQ8yDF/q/w/.ei
+## project file: notutf8
+  zqq41b6  under the data root: NONE
+  zqq41r6  under the data root: NONE
+[0.4s] PI-UI notify(warning): "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h348.aQ8yDF/q/w/.ei

@@ -1,0 +1,56 @@
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+#### W18 r: a good file with the list [bash]; the file is broken while the session is open
+== r81w18: lines that name the list, in order (status lines among them):
+[5.0s] OC-OPEN session=ses_d38436cd6ffegVBzvdFhDNZkBa port=20178
+[5.0s] YOU: Good morning.
+[8.4s] YOU: Now the file.
+[10.0s] SHELL: /data/tsw/tmp/h348.aQ8yDF/rig/brk-r.sh
+[11.5s] YOU: Again the file.
+[13.2s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d38436cd (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+[15.2s] OC-NEW session=ses_d384344f4ffeHtm5GV7H2XmgCr
+[15.2s] YOU: Good morning.
+[16.8s] YOU: Now the file.
+[18.4s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d384344f (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+[27.0s] OC-OPEN session=ses_d384344f4ffeHtm5GV7H2XmgCr port=32033
+[27.0s] YOU: Once more the file.
+[29.7s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d384344f (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+tool calls run: 4
+  zqr81a1  under the data root: eidnara/context/store.db 
+  zqr81a2  under the data root: eidnara/context/store.db 
+  zqr81a3  under the data root: NONE
+  zqr81a4  under the data root: NONE
+#### W19 r: the file as W18 left it, unread; it is repaired while the session is open
+== r81w19: lines that name the list, in order (status lines among them):
+[5.0s] OC-OPEN session=ses_d3842da51ffeoq4kcs6yFncXqK port=37970
+[5.0s] YOU: Good morning.
+[7.7s] YOU: Now the file.
+[9.3s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d3842da5 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+[11.3s] SHELL: /data/tsw/tmp/h348.aQ8yDF/rig/fix-r.sh
+[12.9s] YOU: Again the file.
+[14.5s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d3842da5 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+[16.5s] OC-NEW session=ses_d3842ad3dffe6LrHfhhovk4gBD
+[16.5s] YOU: Good morning.
+[18.1s] YOU: Now the file.
+[19.8s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d3842ad3 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+[28.3s] OC-OPEN session=ses_d3842ad3dffe6LrHfhhovk4gBD port=21257
+[28.3s] YOU: Once more the file.
+[31.1s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d3842ad3 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+tool calls run: 4
+  zqr81b1  under the data root: NONE
+  zqr81b2  under the data root: NONE
+  zqr81b3  under the data root: eidnara/context/store.db eidnara/context/store.db-wal 
+  zqr81b4  under the data root: eidnara/context/store.db-wal 

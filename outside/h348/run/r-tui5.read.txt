@@ -1,0 +1,50 @@
+
+  ┃                                                                                                                                         walk session
+  ┃  Now the file.                                                          ┃                                                          ┃
+  ┃  CALL read {"filePath": "/data/tsw/tmp/h348.aQ8yDF/r/w/pf/b1strqz.txt"} ┃  Eidnara memory capture                                  ┃    Context
+  ┃                                                                         ┃                                                          ┃    3,010 tokens
+                                                                            ┃  Eidnara takes what you say into memory again. It was    ┃    0% used
+     → Read pf/b1strqz.txt                                                  ┃  off, and your configuration file (most likely /data/    ┃    $0.02 spent
+                                                                            ┃  tsw/tmp/h348.aQ8yDF/r/c2/eidnara/eidnara.jsonc) turns   ┃
+     The tool ran. I have noted its result.                                 ┃  it off no longer. Capture passes over what you said     ┃
+                                                                            ┃  while it was off. If you want it off, set memory.       ┃      ▼ Eidnara                   v0.1.0
+     ▣  Build · Claude Sonnet 4.6 (US) · 1.3s                               ┃  auto_capture to false in that file.                     ┃
+                                                                            ┃                                                          ┃     ⚠ configuration root mismatch: run
+  ┃                                                                                                                                          `eidnara daemon restart`
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                                                          0.3% / 65%                3K / 872K
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc and this plugin reads /data/
+  ┃  tsw/tmp/h348.aQ8yDF/r/c2/eidnara/eidnara.jsonc; run `eidnara daemon restart`.                                                           HistorySegments              9 (0%)
+  ┃                                                                                                                                          Everything else*          3K (100%)
+  ┃  Fix: run `eidnara doctor`                                                                                                               * System prompt, tools, memory and
+  ┃                                                                                                                                          conversation, not measured apart.
+                                                                                                                                             Hygiene excludes reasoning.
+                                                                                                                                             Hygiene          0.0% · 0 / 145 tok
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+
+                                                                                                                                             Memory
+                                                                                                                                             Memories                          0
+                                                                                                                                             Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+
+                                                                                                                                             Stats
+                                                                                                                                             Total tokens                     3K
+
+
+                                                                                                                                            LSP
+                                                                                                                                            LSPs are disabled
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock                                                                                          /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                                                                      3.0K (0%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

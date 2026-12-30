@@ -1,0 +1,50 @@
+
+
+                                                                                                                      ┃                                                          ┃
+                                                                                                                      ┃  Eidnara config warning:                                 ┃
+                                                                                                                      ┃  Run `eidnara doctor --harness opencode` from this       ┃
+                                                                                                                      ┃  project to find its config files and the plugin log,    ┃
+                                                                                                                      ┃  then fix the settings and restart OpenCode.             ┃
+                                                                                                                      ┃  - [user config] /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/  ┃
+                                                                                                                      ┃  eidnara.jsonc: /retention/transient_tools is not an     ┃
+                                                                                                                      ┃  array, so retention.transient_tools cannot be read      ┃
+                                                                                                                      ┃  and every tool's result is transient: Eidnara keeps,    ┃
+                                                                                                                      ┃  summarizes and captures none until you repair the       ┃
+                                                                                                                      ┃  file and start your harness again                       ┃
+                                                                                                                      ┃                                                          ┃
+
+
+
+                                                                                                        ▄
+                                                                       █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                                       █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                                       ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+                                                                         /update to upgrade to OpenCode 2.0
+
+                                                     ┃
+                                                     ┃  Ask anything… "Fix a TODO in the codebase"
+                                                     ┃
+                                                     ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock
+                                                     ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                                     tab agents  ctrl+p commands
+
+
+
+                                                               ● Tip Press ctrl+c when typing to clear the input field
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  /data/tsw/tmp/h348.aQ8yDF/r/w:master                                                                                                                                      1.19.6
+

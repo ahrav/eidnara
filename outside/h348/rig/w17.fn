@@ -1,0 +1,27 @@
+mk () 
+{ 
+    sed -e "s|M1|$3|" -e "s|M2|$4|" $S/rig/steps/$1.$2.json > $S/rig/steps/tmp-$2-$5.json;
+    echo $S/rig/steps/tmp-$2-$5.json
+}
+w17 () 
+{ 
+    U=$1;
+    K=$2;
+    E=$S/${U}env.sh;
+    H=$3;
+    T=$4;
+    echo "#### W17a $U: the daemon's file is good and lists bash; the harness's own file cannot be read";
+    ( cd $S/$U/w && $E eidnara daemon stop 2>&1 | tail -1 | cut -c1-200 );
+    $S/rig/cfg.sh $K $S/$U/c good-list '["bash"]';
+    $S/rig/cfg.sh $K $S/$U/c2 noarray;
+    $S/rig/steps.sh $U ${T}aA $(mk one-read $U zq${U}${T}a1 x ${T}aA) zq${U}${T}a1;
+    H348_EXTRA="XDG_CONFIG_HOME=$S/$U/c2" $S/rig/steps.sh $U ${T}aB $(mk shell-read $U zq${U}${T}b2 zq${U}${T}r2 ${T}aB) zq${U}${T}b2 zq${U}${T}r2;
+    ( cd $S/$U/w && $E XDG_CONFIG_HOME=$S/$U/c2 eidnara doctor --harness $H 2>&1 | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -a 'WARN\|FAIL\|Summary' | cut -c1-500 );
+    echo "#### W17b $U: the daemon's file cannot be read; the harness's own file is good and lists bash";
+    ( cd $S/$U/w && $E eidnara daemon stop 2>&1 | tail -1 | cut -c1-200 );
+    $S/rig/cfg.sh $K $S/$U/c noarray;
+    $S/rig/cfg.sh $K $S/$U/c2 good-list '["bash"]';
+    $S/rig/steps.sh $U ${T}bA $(mk one-read $U zq${U}${T}a3 x ${T}bA) zq${U}${T}a3;
+    H348_EXTRA="XDG_CONFIG_HOME=$S/$U/c2" $S/rig/steps.sh $U ${T}bB $(mk shell-read $U zq${U}${T}b4 zq${U}${T}r4 ${T}bB) zq${U}${T}b4 zq${U}${T}r4;
+    ( cd $S/$U/w && $E XDG_CONFIG_HOME=$S/$U/c2 eidnara doctor --harness $H 2>&1 | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -a 'WARN\|FAIL\|Summary' | cut -c1-500 )
+}

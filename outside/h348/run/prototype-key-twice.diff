@@ -1,0 +1,244 @@
+diff --git a/crates/daemon/src/config.rs b/crates/daemon/src/config.rs
+index e64541baa..0dceafd12 100644
+--- a/crates/daemon/src/config.rs
++++ b/crates/daemon/src/config.rs
+@@ -666,6 +666,9 @@ pub struct TierConfig {
+     warning: Option<String>,
+     /// A warning for each key that `value` held more than once, up to [`TOLD_REPEATS`].
+     repeated_keys: Vec<String>,
++    /// `/retention` or `/retention/transient_tools` where a user's file holds that key more than once ([`list_twice`]):
++    /// its list cannot be read as the user wrote it, and the line on that takes the place of the key's own warning.
++    list_twice: Option<&'static str>,
+     /// On a held document, when the lookup by which a route's load first found its file gone began and ended; see [`Admitted::misses_file`]. On the tier a load answers with, any value only keeps that tier from replacing an admission: it is a held document that stands in for its file, or a file found ahead of a miss. Whatever sets this clears `settled`, so the next load reads the file again.
+     missed: Option<(Instant, Instant)>,
+ }
+@@ -685,7 +688,12 @@ impl TierConfig {
+             return Ok(TransientTools::default());
+         }
+         // A file that could not be looked up can have a value that a file beside it gave.
+-        TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
++        let tier = self.value.as_ref().filter(|_| self.warning.is_none());
++        // The last block alone would stand, and the tools that an earlier one lists would be kept.
++        if let (Some(key), true) = (self.list_twice, tier.is_some_and(Value::is_object)) {
++            return Err(format!("{key} stands more than once"));
++        }
++        TransientTools::read(tier)
+     }
+ 
+     /// Adds the tools that this read of the user's file lists to `effective`, or lists every tool, with the warning, where the list cannot be read.
+@@ -2399,6 +2407,7 @@ fn read_tier_cached(
+     cache.path = path.to_path_buf();
+     cache.shown = shown.to_string();
+     cache.repeated_keys.clear();
++    cache.list_twice = None;
+     (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path, link) {
+         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
+             Ok(TierDocument(value, repeated)) => {
+@@ -2407,7 +2416,14 @@ fn read_tier_cached(
+                         "config file {shown}: {key} stands more than once. Only the last one counts, and nothing of the others does."
+                     )
+                 };
+-                cache.repeated_keys = repeated.into_iter().map(told).collect();
++                // The user's list is the one key whose repeat costs more than its earlier values.
++                if link == FinalLink::Followed {
++                    cache.list_twice = list_twice(&strip_jsonc(&raw));
++                }
++                let twice = cache.list_twice.is_some();
++                let of_the_list = |key: &String| twice && LIST_POINTERS.contains(&key.as_str());
++                let repeated = repeated.into_iter().filter(|key| !of_the_list(key));
++                cache.repeated_keys = repeated.map(told).collect();
+                 (Some(value), Some(stamp), None)
+             }
+             Err(error) => (
+@@ -3684,6 +3700,75 @@ fn below(name: impl ToString, keys: Vec<String>) -> impl Iterator<Item = String>
+ 
+ /// Budget range checks use the nearest binary64 value of each numeric budget literal, the value
+ /// JavaScript `Number` gives.
++/// The pointers of the user's list of transient tools and of its block.
++const LIST_POINTERS: [&str; 2] = ["/retention", "/retention/transient_tools"];
++
++/// The first of [`LIST_POINTERS`] whose key the document `json` holds more than once, the block's ahead of the list's.
++/// [`TierDocument`] tells of the first [`TOLD_REPEATS`] keys alone, so this reads the two by itself. Of a block that
++/// stands once it reads the list; the plugins find the same in `listTwice` of `config/transient-tools.ts`.
++fn list_twice(json: &str) -> Option<&'static str> {
++    use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, Visitor};
++    /// The document's own object where `0` is `true`, and a `retention` block of it otherwise.
++    struct Block(bool);
++    impl<'de> DeserializeSeed<'de> for Block {
++        type Value = Option<&'static str>;
++        fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<Self::Value, D::Error> {
++            from.deserialize_any(self)
++        }
++    }
++    impl<'de> Visitor<'de> for Block {
++        type Value = Option<&'static str>;
++        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
++            formatter.write_str("a JSON value")
++        }
++        fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
++            Ok(None)
++        }
++        fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
++            Ok(None)
++        }
++        fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
++            Ok(None)
++        }
++        fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
++            Ok(None)
++        }
++        fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
++            Ok(None)
++        }
++        fn visit_unit<E>(self) -> Result<Self::Value, E> {
++            Ok(None)
++        }
++        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
++            while seq.next_element::<IgnoredAny>()?.is_some() {}
++            Ok(None)
++        }
++        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
++            let [block, list] = LIST_POINTERS;
++            let (name, own) = match self.0 {
++                true => ("retention", block),
++                false => ("transient_tools", list),
++            };
++            let (mut seen, mut inside) = (0, None);
++            while let Some(key) = map.next_key::<String>()? {
++                if key != name {
++                    map.next_value::<IgnoredAny>()?;
++                    continue;
++                }
++                seen += 1;
++                if self.0 {
++                    inside = map.next_value_seed(Block(false))?;
++                } else {
++                    map.next_value::<IgnoredAny>()?;
++                }
++            }
++            Ok(if seen > 1 { Some(own) } else { inside })
++        }
++    }
++    let mut document = serde_json::Deserializer::from_str(json);
++    Block(true).deserialize(&mut document).ok().flatten()
++}
++
+ fn parse_tier(json: &str) -> serde_json::Result<TierDocument> {
+     let mut tier: TierDocument = serde_json::from_str(json)?;
+     let key = ConfigKey::MemoryInjectionBudgetTokens;
+diff --git a/packages/opencode-plugin/src/config/__fixtures__/transient-tools.json b/packages/opencode-plugin/src/config/__fixtures__/transient-tools.json
+index 7f3c44a70..376d3e9ed 100644
+--- a/packages/opencode-plugin/src/config/__fixtures__/transient-tools.json
++++ b/packages/opencode-plugin/src/config/__fixtures__/transient-tools.json
+@@ -202,6 +202,31 @@
+             "name": "a key in the block that no plugin's parser hands on",
+             "user": "{\"retention\":{\"__proto__\":1,\"transient_tools\":[\"vault\"]}}",
+             "cause": "/retention holds a key that the schema does not hold"
++        },
++        {
++            "name": "the block twice, each with a list, so that the last alone would keep the first one's tool",
++            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"]}}",
++            "cause": "/retention stands more than once"
++        },
++        {
++            "name": "the block twice, the list in the first",
++            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{}}",
++            "cause": "/retention stands more than once"
++        },
++        {
++            "name": "the list twice in one block",
++            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_tools\":[]}}",
++            "cause": "/retention/transient_tools stands more than once"
++        },
++        {
++            "name": "another key twice beside a list that stands once",
++            "user": "{\"language\":\"a\",\"language\":\"b\",\"retention\":{\"transient_tools\":[\"vault\"]}}",
++            "transient": [
++                "vault"
++            ],
++            "kept": [
++                "other"
++            ]
+         }
+     ]
+ }
+diff --git a/packages/opencode-plugin/src/config/fold-authority.ts b/packages/opencode-plugin/src/config/fold-authority.ts
+index 46518706d..e524d5a12 100644
+--- a/packages/opencode-plugin/src/config/fold-authority.ts
++++ b/packages/opencode-plugin/src/config/fold-authority.ts
+@@ -236,11 +236,27 @@ export function readTierFile(
+ /** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */
+ const TOLD_REPEATS = 8;
+ 
++/** The pointers of the user's list of transient tools and of its block, the block's first, as the daemon has them (`LIST_POINTERS`). */
++const LIST_POINTERS = ["/retention", "/retention/transient_tools"];
++const pointerOf = (path: readonly (string | number)[]): string => `/${path.join("/")}`;
++
++/**
++ * The first of {@link LIST_POINTERS} whose key `writtenText`, a JSONC document, holds more than once. The last block
++ * alone would stand, and the tools that an earlier one lists would be kept, so `takeUnreadTransientTools` takes such a
++ * list for one that cannot be read. The daemon finds the same in `list_twice`.
++ */
++export function listTwice(writtenText: string): string | undefined {
++    const repeated = new Set(repeatedKeyPaths(parseJsoncTree(writtenText)).map(pointerOf));
++    return LIST_POINTERS.find((pointer) => repeated.has(pointer));
++}
++
+ /** Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. */
+-function repeatedKeyWarnings(rawText: string): string[] {
+-    const keys = repeatedKeyPaths(parseJsoncTree(rawText)).map((path) =>
+-        redactConfigIssuePath(path).join("."),
+-    );
++function repeatedKeyWarnings(rawText: string, tier: "user" | "project"): string[] {
++    // The line on a user's list that stands twice takes the place of the key's own warning.
++    const ofTheList = tier === "user" && listTwice(rawText) !== undefined;
++    const keys = repeatedKeyPaths(parseJsoncTree(rawText))
++        .filter((path) => !(ofTheList && LIST_POINTERS.includes(pointerOf(path))))
++        .map((path) => redactConfigIssuePath(path).join("."));
+     return [...new Set(keys)]
+         .slice(0, TOLD_REPEATS)
+         .map(
+@@ -251,7 +267,12 @@ function repeatedKeyWarnings(rawText: string): string[] {
+ 
+ /** Throws where the text is no JSONC, as its parse behind this does. */
+ export function screenProjectTier(rawText: string): ReturnType<typeof screenUserTier> {
+-    return { text: rawText, unread: false, rejections: [], warnings: repeatedKeyWarnings(rawText) };
++    return {
++        text: rawText,
++        unread: false,
++        rejections: [],
++        warnings: repeatedKeyWarnings(rawText, "project"),
++    };
+ }
+ 
+ /** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
+@@ -293,7 +314,7 @@ export function screenUserTier(rawText: string): {
+         };
+     }
+     let text = rawText;
+-    const warnings = repeatedKeyWarnings(rawText);
++    const warnings = repeatedKeyWarnings(rawText, "user");
+     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
+         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
+         if (warning !== undefined) warnings.push(warning);
+diff --git a/packages/opencode-plugin/src/config/transient-tools.ts b/packages/opencode-plugin/src/config/transient-tools.ts
+index 9bb0fbd2e..15787f078 100644
+--- a/packages/opencode-plugin/src/config/transient-tools.ts
++++ b/packages/opencode-plugin/src/config/transient-tools.ts
+@@ -1,6 +1,6 @@
+ import { parseConfigJsonc } from "../shared/jsonc-parser";
+ import { isRecord } from "../shared/record-type-guard";
+-import { checkNesting, hasVariableReference } from "./fold-authority";
++import { checkNesting, hasVariableReference, listTwice } from "./fold-authority";
+ import { MAX_TRANSIENT_TOOL_BYTES, MAX_TRANSIENT_TOOLS } from "./schema/eidnara";
+ 
+ /** A tool's name, or the beginning of one with a single `*` behind it, without control characters. */
+@@ -25,6 +25,8 @@ function faultOf(writtenText: string | undefined): string | undefined {
+         // No object, as below.
+     }
+     if (!isRecord(written)) return "the file does not read as a JSON object";
++    const twice = listTwice(writtenText ?? "");
++    if (twice !== undefined) return `${twice} stands more than once`;
+     if (!Object.hasOwn(written, "retention")) return undefined;
+     const retention = written.retention;
+     if (!isRecord(retention)) return "/retention is not an object";

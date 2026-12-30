@@ -1,0 +1,36 @@
+link () 
+{ 
+    U=$1;
+    K=$2;
+    H=$3;
+    T=$4;
+    E=$S/${U}env.sh;
+    echo "#### W40 $U: the user's file is a symbolic link into a directory of settings, as the README allows; the target is changed";
+    ( cd $S/$U/w && $E eidnara daemon stop 2>&1 | tail -1 | cut -c1-100 );
+    rm -rf $S/$U/dot;
+    rm -f $S/$U/c/eidnara/eidnara.jsonc;
+    $S/rig/cfg.sh $K $S/$U/dot good-nolist;
+    ln -s $S/$U/dot/eidnara/eidnara.jsonc $S/$U/c/eidnara/eidnara.jsonc;
+    ls -la $S/$U/c/eidnara/ | tail -1;
+    echo "## A: the target names no list";
+    $S/rig/steps.sh $U ${T}A $(mk shell-read $U zq${U}${T}b1 zq${U}${T}r1 ${T}A) zq${U}${T}b1 zq${U}${T}r1 | grep -a 'under the data root\|transient';
+    echo "## B: the target is written anew in place, with the list [bash]; the harness is started again";
+    $S/rig/cfg.sh $K $S/$U/dot good-list '["bash"]';
+    sleep 2;
+    $S/rig/steps.sh $U ${T}B $(mk shell-read $U zq${U}${T}b2 zq${U}${T}r2 ${T}B) zq${U}${T}b2 zq${U}${T}r2 | grep -a 'under the data root\|transient';
+    echo "## C: the target is replaced by a new file (a rename over it), with the list [bash, read]; the harness is started again";
+    $S/rig/cfg.sh $K $S/$U/dot2 good-list '["bash", "read"]';
+    mv $S/$U/dot2/eidnara/eidnara.jsonc $S/$U/dot/eidnara/eidnara.jsonc;
+    sleep 2;
+    $S/rig/steps.sh $U ${T}C $(mk shell-read $U zq${U}${T}b3 zq${U}${T}r3 ${T}C) zq${U}${T}b3 zq${U}${T}r3 | grep -a 'under the data root\|transient';
+    echo "## D: the link is pointed at another file (a second profile), which lists nothing; the harness is started again";
+    $S/rig/cfg.sh $K $S/$U/dot3 good-nolist;
+    ln -sfn $S/$U/dot3/eidnara/eidnara.jsonc $S/$U/c/eidnara/eidnara.jsonc;
+    sleep 2;
+    $S/rig/steps.sh $U ${T}D $(mk shell-read $U zq${U}${T}b4 zq${U}${T}r4 ${T}D) zq${U}${T}b4 zq${U}${T}r4 | grep -a 'under the data root\|transient';
+    echo "## E: the link is pointed back at the file that lists [bash, read]; the harness is started again";
+    ln -sfn $S/$U/dot/eidnara/eidnara.jsonc $S/$U/c/eidnara/eidnara.jsonc;
+    sleep 2;
+    $S/rig/steps.sh $U ${T}E $(mk shell-read $U zq${U}${T}b5 zq${U}${T}r5 ${T}E) zq${U}${T}b5 zq${U}${T}r5 | grep -a 'under the data root\|transient';
+    rm -f $S/$U/c/eidnara/eidnara.jsonc
+}

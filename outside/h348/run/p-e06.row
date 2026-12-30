@@ -1,0 +1,23 @@
+ROW p e06 warm
+  broken start : shell word in 0 files, read word in 0 files; tool calls run: 2
+  session lines that name the list: 1
+    | [0.4s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+  other notices of the broken start:
+    | [0.4s] PI-UI notify(warning): "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: failed to load config: Invalid JSONC; using defaults for this file.) Run `eidnara doctor` for details. Restart Pi after fixing the file to retry loading it."
+  status of the broken start, lines with config or warning:
+    | **Compaction:** disabled (the configuration is refused; see `eidnara doctor`). Pi's own compaction, if it is on, owns the context window.
+    | **Memory:** Memory is off (Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now.
+    | eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+  doctor: Summary: PASS 7 / WARN 4 / FAIL 1
+    | FAIL user eidnara.jsonc is invalid JSONC: Refusing to overwrite unparseable config /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc at line 2, column 1: Line 2: Unexpected token ILLEGAL
+    | ▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    | ▲  WARN [config] configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: failed to load config: Invalid JSONC; using defaults for this file.)
+    | ▲  WARN [merged config] /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc gives no JSON object and may turn memory off, so memory is off.
+    | ▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: failed to load config: Invalid JSONC; using defaults for this file.
+  daemon log, lines of this way that name the list or the file: 5
+    |       1 2026-12-30T16:36:42Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    |       1 2026-12-30T16:36:42Z daemon: config warning: config file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc is not valid JSONC (key must be a string at line 2 column 3); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it
+    |       1 2026-12-30T16:36:42Z daemon: config warning: configuration unresolved (config file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc is not valid JSONC (key must be a string at line 2 column 3); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it); the last admitted document of the user tier stays in effect; no session newly takes Eidnara's folding
+    |       1 2026-12-30T16:36:42Z daemon: the user's configuration file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc was not read whole; the configuration accepted before it stands in and leaves memory on
+    |       1 2026-12-30T16:36:57Z daemon: the user's configuration file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

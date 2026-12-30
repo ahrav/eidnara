@@ -1,0 +1,27 @@
+ROW o w05 cold
+  broken start : shell word in 0 files, read word in 0 files; tool calls run: 2
+  session lines that name the list: 0
+  other notices of the broken start:
+  status of the broken start, lines with config or warning:
+    | **Compaction:** disabled at plugin startup (the configuration is refused; see `eidnara doctor`) — the Fold Authority section shows the authority the daemon applies.
+    | - Daemon: fold authority unadopted (intent native); user config encoded:/data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc; session ses_d382c6ce (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive
+    | - On disk: ` unresolved (/data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: failed to read config: not a regular file: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc) `
+    | - Plugin startup: unresolved (/data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: failed to read config: not a regular file: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc)
+    | - User config: daemon /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc
+    | **Memory:** Memory is off (Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why), and nothing you say in this session is stored as a memory while it is off. Automatic capture is off: it takes nothing from what you say in this session now.
+  doctor: Summary: PASS 8 / WARN 5 / FAIL 2
+    | ■  FAIL Eidnara user eidnara.jsonc cannot be read: not a regular file: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc
+    | ▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    | ▲  WARN [config] configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (/data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: failed to read config: not a regular file: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc)
+    | ▲  WARN [config] /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc gives no JSON object and may turn memory off, so memory is off.
+    | ▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: failed to read config: not a regular file: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc
+    | ■  FAIL The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: failed to read config: not a regular file: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc
+    | ▲  WARN OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew
+  daemon log, lines of this way that name the list or the file: 6
+    |       1 2026-12-30T16:41:02Z daemon: config warning: /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    |       1 2026-12-30T16:41:02Z daemon: config warning: config file /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc could not be read (not a regular file); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it
+    |       1 2026-12-30T16:41:02Z daemon: config warning: configuration unresolved (config file /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc could not be read (not a regular file); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+    |       1 2026-12-30T16:41:02Z daemon: config warning: the user tier (/data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads
+    |       1 2026-12-30T16:41:02Z daemon: the user's configuration file /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc was not read whole and turns memory off
+    |       1 2026-12-30T16:41:23Z daemon: the user's configuration file /data/tsw/tmp/h348.aQ8yDF/o/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

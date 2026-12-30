@@ -1,0 +1,49 @@
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+#### W18 q: a good file with the list [bash]; the file is broken while the session is open
+== q81w18: lines that name the list, in order (status lines among them):
+[0.4s] PI-OPEN session=01a2c7bc-805e-75a4-899c-327b31ca9dfe file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-15-49-342Z_01a2c7bc-805e-75a4-899c-327b31ca9dfe.jsonl
+[0.4s] YOU: Good morning.
+[2.8s] YOU: Now the file.
+[4.4s] SHELL: /data/tsw/tmp/h348.aQ8yDF/rig/brk-q.sh
+[5.9s] YOU: Again the file.
+[7.5s] YOU: /eidnara-status
+[11.5s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/q/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+[11.5s] PI-NEW-IN-PROCESS {"cancelled":false}
+[11.5s] YOU: Good morning.
+[13.2s] YOU: Now the file.
+[14.8s] YOU: /eidnara-status
+[14.8s] PI-UI notify(info): "STATUS … eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+[19.2s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/q/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+[19.2s] PI-OPEN session=01a2c7bc-805e-75a4-899c-327b31ca9dfe file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-15-49-342Z_01a2c7bc-805e-75a4-899c-327b31ca9dfe.jsonl
+[19.2s] YOU: Once more the file.
+[21.1s] YOU: /eidnara-status
+[21.1s] PI-UI notify(info): "STATUS … eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+tool calls run: 4
+  zqq81a1  under the data root: eidnara/context/store.db eidnara/context/store.db-wal 
+  zqq81a2  under the data root: eidnara/context/store.db eidnara/context/store.db-wal 
+  zqq81a3  under the data root: NONE
+  zqq81a4  under the data root: NONE
+#### W19 q: the file as W18 left it, unread; it is repaired while the session is open
+== q81w19: lines that name the list, in order (status lines among them):
+[0.4s] PI-UI notify(warning): "Eidnara config warning: /data/tsw/tmp/h348.aQ8yDF/q/c/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+[0.4s] PI-OPEN session=01a2c7bc-f30f-77c4-81aa-ef8ea49fd509 file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-16-18-704Z_01a2c7bc-f30f-77c4-81aa-ef8ea49fd509.jsonl
+[0.4s] YOU: Good morning.
+[2.3s] YOU: Now the file.
+[3.8s] YOU: /eidnara-status
+[3.9s] PI-UI notify(info): "STATUS … eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+[7.9s] SHELL: /data/tsw/tmp/h348.aQ8yDF/rig/fix-q.sh
+[9.4s] YOU: Again the file.
+[10.9s] YOU: /eidnara-status
+[11.0s] PI-UI notify(info): "STATUS … eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+[15.0s] PI-NEW-IN-PROCESS {"cancelled":false}
+[15.0s] YOU: Good morning.
+[16.7s] YOU: Now the file.
+[18.2s] YOU: /eidnara-status
+[22.7s] PI-OPEN session=01a2c7bc-f30f-77c4-81aa-ef8ea49fd509 file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-16-18-704Z_01a2c7bc-f30f-77c4-81aa-ef8ea49fd509.jsonl
+[22.7s] YOU: Once more the file.
+[24.6s] YOU: /eidnara-status
+tool calls run: 4
+  zqq81b1  under the data root: NONE
+  zqq81b2  under the data root: NONE
+  zqq81b3  under the data root: eidnara/context/store.db 
+  zqq81b4  under the data root: eidnara/context/store.db 

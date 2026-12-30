@@ -1,0 +1,38 @@
+#### W10 q: a configuration home that goes up with .. from a directory that is not there; the file under it is whole and lists bash
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+== q91w10: lines that name the list, in order (status lines among them):
+[0.4s] PI-UI notify(warning): "Eidnara config warning: $XDG_CONFIG_HOME/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+[0.4s] PI-OPEN session=01a2c7c0-2f40-7037-98ce-05441365484c file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-19-50-720Z_01a2c7c0-2f40-7037-98ce-05441365484c.jsonl
+[0.4s] YOU: Good morning.
+[2.7s] YOU: Now the shell.
+[4.3s] YOU: Now the file.
+[5.8s] YOU: /eidnara-status
+[5.9s] PI-UI notify(info): "STATUS … eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+tool calls run: 2
+  zqq91b1  under the data root: NONE
+  zqq91r1  under the data root: NONE
+[0.4s] PI-UI notify(warning): "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (Eidnara did not read your configuration: the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.) Run `eidnara doctor` for details. Restart Pi after fixing the file to retry loading it."
+[0.4s] PI-UI notify(warning): "Eidnara config warning: $XDG_CONFIG_HOME/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
+▲  WARN [user config] $XDG_CONFIG_HOME/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+▲  WARN [config] configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for new sessions. (Eidnara did not read your configuration: the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.)
+▲  WARN [merged config] $XDG_CONFIG_HOME/eidnara/eidnara.jsonc gives no JSON object and may turn memory off, so memory is off.
+│  Summary: PASS 7 / WARN 3 / FAIL 0
+└  Nothing failed, but 3 warnings stand above. Look for WARN.
+#### W09 q: a configuration home that is no absolute path (relcfg, below the project); the file under it is whole and lists bash; HOME has no file
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+== q91w09: lines that name the list, in order (status lines among them):
+[0.4s] PI-OPEN session=01a2c7c0-6adb-760a-9a39-d3ae2268b4c3 file=/data/tsw/tmp/h348.aQ8yDF/q/h/.pi/agent/sessions/--data-tsw-tmp-h348.aQ8yDF-q-w--/2026-12-30T16-20-05-980Z_01a2c7c0-6adb-760a-9a39-d3ae2268b4c3.jsonl
+[0.4s] YOU: Good morning.
+[2.8s] YOU: Now the shell.
+[4.4s] YOU: Now the file.
+[5.9s] YOU: /eidnara-status
+tool calls run: 2
+  zqq91b2  under the data root: NONE
+  zqq91r2  under the data root: NONE
+[1.2s] PI-UI notify(warning): "Eidnara takes what you say into memory again. It was off, and your configuration file (most likely /data/tsw/tmp/h348.aQ8yDF/q/h/.config/eidnara/eidnara.jsonc) is not there, and without one it is on. Capture passes over what you said while it was off. If you want it off, set memory.auto_capture to false in that file."
+▲  WARN No user eidnara.jsonc found at /data/tsw/tmp/h348.aQ8yDF/q/h/.config/eidnara/eidnara.jsonc
+●  INFO No project Eidnara config found at /data/tsw/tmp/h348.aQ8yDF/q/w/.eidnara/eidnara.jsonc
+▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.
+│  Summary: PASS 8 / WARN 2 / FAIL 0
+└  Nothing failed, but 2 warnings stand above. Look for WARN.
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

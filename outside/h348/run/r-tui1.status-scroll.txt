@@ -1,0 +1,300 @@
+
+                                                                                                                                            New session - 2026-12-30T16:31:05.
+                                                                                                                                            368Z
+
+                                                                                                                                            Context
+                                                                                                                                            0 tokens
+                                                                                                                                            0% used
+                                                                                                                                            $0.00 spent
+
+
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+                                                              ⚡ Eidnara Status v0.1.0
+                                                                                                                                             Memory
+                                                                                                                                             Memories                          0
+                                                              Memory                                                                         Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+                                                              Memories                0
+                                                              Count of …/tsw/tmp/h348.                                                       Stats
+                                                                       aQ8yDF/r/w                                                            Total tokens                      0
+
+                                                              Name: none
+                                                                                                                                            LSP
+                                                              Compaction Timing                                                             LSPs are disabled
+                                                              Firings 0, published 0, superseded before activation 0
+                                                              Best effort: validation rejected 0, invalidated 0,
+                                                              connect failed 0
+
+                                                              Fold Authority
+                                                              On disk: Eidnara folds (summarizer chain: amazon-
+                                                              bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)   ▄
+                                                              Plugin startup: Eidnara folds (summarizer chain:       █
+                                                              amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001- █
+                                                              v1:0)                                                  █
+                                                              Daemon applied (session.status): not adopted yet; the  █
+                                                              session's first committed pass adopts it               █
+                                                              User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/     █
+                                                              eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.      █
+                                                              aQ8yDF/r/c/eidnara/eidnara.jsonc                       █
+                                                                                                                     █
+                                                              Model Execution                                        █
+                                                              AWS credentials                      environment ready █
+  ┃                                                           Search admission                 refused (no_manifest) █
+  ┃                                                                                                                  █
+  ┃                                                           Logger                                                 █
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock            Swallowed writes                                     0 █                      /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                              ↑/↓ scroll · enter or esc close                            ctrl+p commands    • OpenCode 1.19.6
+
+
+                                                                                                                                            New session - 2026-12-30T16:31:05.
+                                                                                                                                            368Z
+
+                                                                                                                                            Context
+                                                                                                                                            0 tokens
+                                                                                                                                            0% used
+                                                                                                                                            $0.00 spent
+
+
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+                                                              ⚡ Eidnara Status v0.1.0
+                                                                                                                                             Memory
+                                                                                                                                             Memories                          0
+                                                              Memory                                                                         Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+                                                              Memories                0
+                                                              Count of …/tsw/tmp/h348.                                                       Stats
+                                                                       aQ8yDF/r/w                                                            Total tokens                      0
+
+                                                              Name: none
+                                                                                                                                            LSP
+                                                              Compaction Timing                                                             LSPs are disabled
+                                                              Firings 0, published 0, superseded before activation 0
+                                                              Best effort: validation rejected 0, invalidated 0,
+                                                              connect failed 0
+
+                                                              Fold Authority
+                                                              On disk: Eidnara folds (summarizer chain: amazon-
+                                                              bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)   ▄
+                                                              Plugin startup: Eidnara folds (summarizer chain:       █
+                                                              amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001- █
+                                                              v1:0)                                                  █
+                                                              Daemon applied (session.status): not adopted yet; the  █
+                                                              session's first committed pass adopts it               █
+                                                              User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/     █
+                                                              eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.      █
+                                                              aQ8yDF/r/c/eidnara/eidnara.jsonc                       █
+                                                                                                                     █
+                                                              Model Execution                                        █
+                                                              AWS credentials                      environment ready █
+  ┃                                                           Search admission                 refused (no_manifest) █
+  ┃                                                                                                                  █
+  ┃                                                           Logger                                                 █
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock            Swallowed writes                                     0 █                      /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                              ↑/↓ scroll · enter or esc close                            ctrl+p commands    • OpenCode 1.19.6
+
+
+                                                                                                                                            New session - 2026-12-30T16:31:05.
+                                                                                                                                            368Z
+
+                                                                                                                                            Context
+                                                                                                                                            0 tokens
+                                                                                                                                            0% used
+                                                                                                                                            $0.00 spent
+
+
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+                                                              ⚡ Eidnara Status v0.1.0
+                                                                                                                                             Memory
+                                                                                                                                             Memories                          0
+                                                              Memory                                                                         Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+                                                              Memories                0
+                                                              Count of …/tsw/tmp/h348.                                                       Stats
+                                                                       aQ8yDF/r/w                                                            Total tokens                      0
+
+                                                              Name: none
+                                                                                                                                            LSP
+                                                              Compaction Timing                                                             LSPs are disabled
+                                                              Firings 0, published 0, superseded before activation 0
+                                                              Best effort: validation rejected 0, invalidated 0,
+                                                              connect failed 0
+
+                                                              Fold Authority
+                                                              On disk: Eidnara folds (summarizer chain: amazon-
+                                                              bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)   ▄
+                                                              Plugin startup: Eidnara folds (summarizer chain:       █
+                                                              amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001- █
+                                                              v1:0)                                                  █
+                                                              Daemon applied (session.status): not adopted yet; the  █
+                                                              session's first committed pass adopts it               █
+                                                              User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/     █
+                                                              eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.      █
+                                                              aQ8yDF/r/c/eidnara/eidnara.jsonc                       █
+                                                                                                                     █
+                                                              Model Execution                                        █
+                                                              AWS credentials                      environment ready █
+  ┃                                                           Search admission                 refused (no_manifest) █
+  ┃                                                                                                                  █
+  ┃                                                           Logger                                                 █
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock            Swallowed writes                                     0 █                      /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                              ↑/↓ scroll · enter or esc close                            ctrl+p commands    • OpenCode 1.19.6
+
+
+                                                                                                                                            New session - 2026-12-30T16:31:05.
+                                                                                                                                            368Z
+
+                                                                                                                                            Context
+                                                                                                                                            0 tokens
+                                                                                                                                            0% used
+                                                                                                                                            $0.00 spent
+
+
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+                                                              ⚡ Eidnara Status v0.1.0
+                                                                                                                                             Memory
+                                                                                                                                             Memories                          0
+                                                              Memory                                                                         Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+                                                              Memories                0
+                                                              Count of …/tsw/tmp/h348.                                                       Stats
+                                                                       aQ8yDF/r/w                                                            Total tokens                      0
+
+                                                              Name: none
+                                                                                                                                            LSP
+                                                              Compaction Timing                                                             LSPs are disabled
+                                                              Firings 0, published 0, superseded before activation 0
+                                                              Best effort: validation rejected 0, invalidated 0,
+                                                              connect failed 0
+
+                                                              Fold Authority
+                                                              On disk: Eidnara folds (summarizer chain: amazon-
+                                                              bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)   ▄
+                                                              Plugin startup: Eidnara folds (summarizer chain:       █
+                                                              amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001- █
+                                                              v1:0)                                                  █
+                                                              Daemon applied (session.status): not adopted yet; the  █
+                                                              session's first committed pass adopts it               █
+                                                              User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/     █
+                                                              eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.      █
+                                                              aQ8yDF/r/c/eidnara/eidnara.jsonc                       █
+                                                                                                                     █
+                                                              Model Execution                                        █
+                                                              AWS credentials                      environment ready █
+  ┃                                                           Search admission                 refused (no_manifest) █
+  ┃                                                                                                                  █
+  ┃                                                           Logger                                                 █
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock            Swallowed writes                                     0 █                      /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                              ↑/↓ scroll · enter or esc close                            ctrl+p commands    • OpenCode 1.19.6
+
+
+                                                                                                                                            New session - 2026-12-30T16:31:05.
+                                                                                                                                            368Z
+
+                                                                                                                                            Context
+                                                                                                                                            0 tokens
+                                                                                                                                            0% used
+                                                                                                                                            $0.00 spent
+
+
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+                                                              ⚡ Eidnara Status v0.1.0
+                                                                                                                                             Memory
+                                                                                                                                             Memories                          0
+                                                              Memory                                                                         Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+                                                              Memories                0
+                                                              Count of …/tsw/tmp/h348.                                                       Stats
+                                                                       aQ8yDF/r/w                                                            Total tokens                      0
+
+                                                              Name: none
+                                                                                                                                            LSP
+                                                              Compaction Timing                                                             LSPs are disabled
+                                                              Firings 0, published 0, superseded before activation 0
+                                                              Best effort: validation rejected 0, invalidated 0,
+                                                              connect failed 0
+
+                                                              Fold Authority
+                                                              On disk: Eidnara folds (summarizer chain: amazon-
+                                                              bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)   ▄
+                                                              Plugin startup: Eidnara folds (summarizer chain:       █
+                                                              amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001- █
+                                                              v1:0)                                                  █
+                                                              Daemon applied (session.status): not adopted yet; the  █
+                                                              session's first committed pass adopts it               █
+                                                              User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/     █
+                                                              eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.      █
+                                                              aQ8yDF/r/c/eidnara/eidnara.jsonc                       █
+                                                                                                                     █
+                                                              Model Execution                                        █
+                                                              AWS credentials                      environment ready █
+  ┃                                                           Search admission                 refused (no_manifest) █
+  ┃                                                                                                                  █
+  ┃                                                           Logger                                                 █
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock            Swallowed writes                                     0 █                      /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                              ↑/↓ scroll · enter or esc close                            ctrl+p commands    • OpenCode 1.19.6
+
+
+                                                                                                                                            New session - 2026-12-30T16:31:05.
+                                                                                                                                            368Z
+
+                                                                                                                                            Context
+                                                                                                                                            0 tokens
+                                                                                                                                            0% used
+                                                                                                                                            $0.00 spent
+
+
+                                                                                                                                              ▼ Eidnara                   v0.1.0
+
+                                                                                                                                             HistorySummarizer              idle
+                                                                                                                                             HistorySegments                   0
+                                                              ⚡ Eidnara Status v0.1.0
+                                                                                                                                             Memory
+                                                                                                                                             Memories                          0
+                                                              Memory                                                                         Count of  …/tsw/tmp/h348.aQ8yDF/r/w
+                                                              Memories                0
+                                                              Count of …/tsw/tmp/h348.                                                       Stats
+                                                                       aQ8yDF/r/w                                                            Total tokens                      0
+
+                                                              Name: none
+                                                                                                                                            LSP
+                                                              Compaction Timing                                                             LSPs are disabled
+                                                              Firings 0, published 0, superseded before activation 0
+                                                              Best effort: validation rejected 0, invalidated 0,
+                                                              connect failed 0
+
+                                                              Fold Authority
+                                                              On disk: Eidnara folds (summarizer chain: amazon-
+                                                              bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)   ▄
+                                                              Plugin startup: Eidnara folds (summarizer chain:       █
+                                                              amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001- █
+                                                              v1:0)                                                  █
+                                                              Daemon applied (session.status): not adopted yet; the  █
+                                                              session's first committed pass adopts it               █
+                                                              User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/     █
+                                                              eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.      █
+                                                              aQ8yDF/r/c/eidnara/eidnara.jsonc                       █
+                                                                                                                     █
+                                                              Model Execution                                        █
+                                                              AWS credentials                      environment ready █
+  ┃                                                           Search admission                 refused (no_manifest) █
+  ┃                                                                                                                  █
+  ┃                                                           Logger                                                 █
+  ┃  Build · Claude Sonnet 4.6 (US) Amazon Bedrock            Swallowed writes                                     0 █                      /data/tsw/tmp/h348.aQ8yDF/r/w:master
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h348.aQ8yDF/r/w                              ↑/↓ scroll · enter or esc close                            ctrl+p commands    • OpenCode 1.19.6
+

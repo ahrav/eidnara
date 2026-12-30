@@ -1,0 +1,11 @@
+ROW p w29 cold
+  broken start : shell word in 0 files, read word in 0 files; tool calls run: 2
+  session lines that name the list: 0
+  other notices of the broken start:
+    | [0.4s] PI-UI notify(warning): "Eidnara is off: Unknown Eidnara configuration key \"retention.note\" in /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Restart Pi after fixing the file to retry loading it."
+  status of the broken start, lines with config or warning:
+  doctor: Summary: PASS 7 / WARN 0 / FAIL 1
+    | FAIL Pi Eidnara config does not load: Unknown Eidnara configuration key "retention.note" in /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it.
+  daemon log, lines of this way that name the list or the file: 1
+    |       1 2026-12-30T16:30:22Z daemon: the user's configuration file /data/tsw/tmp/h348.aQ8yDF/p/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+  repaired     : shell word in 0 files, read word in 1 files, after 1 start(s); session lines that name the list at the first start behind the repair: 0

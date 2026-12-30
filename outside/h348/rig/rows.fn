@@ -1,0 +1,9 @@
+rows () 
+{ 
+    for f in "$@";
+    do
+        [ -f $f ] || continue;
+        b=$(basename $f .row);
+        printf '%-8s %s | lines:%s | %s | %s\n' "$b" "$(sed -n 2p $f | sed 's/  broken start : //; s/; tool calls run: / tc=/; s/shell word in /b=/; s/ files, read word in / r=/; s/ files//')" "$(sed -n 3p $f | sed 's/.*: //')" "$(grep -a '  doctor:' $f | sed 's/  doctor: Summary: //')" "$(grep -a '  repaired' $f | sed 's/  repaired     : //; s/; session lines.*//; s/shell word in /b=/; s/ files, read word in / r=/; s/ files//')";
+    done
+}

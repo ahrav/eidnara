@@ -1,0 +1,48 @@
+#### W17a r: the daemon's file is good and lists bash; the harness's own file cannot be read
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+== r71aA: lines that name the list, in order (status lines among them):
+[5.0s] OC-OPEN session=ses_d384595d5ffeAXVUhT7d1915iH port=21340
+[5.0s] YOU: Good morning.
+[8.3s] YOU: Now the file.
+[10.0s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d384595d (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+tool calls run: 1
+  zqr71a1  under the data root: eidnara/context/store.db-wal 
+== r71aB: lines that name the list, in order (status lines among them):
+[5.0s] OC-OPEN session=ses_d3845522dffebKRkislRgQyMRC port=32861
+[5.0s] YOU: Good morning.
+[7.7s] YOU: Now the shell.
+[9.4s] YOU: Now the file.
+[11.0s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d3845522 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c2/eidnara/eidnara.jsonc
+tool calls run: 2
+  zqr71b2  under the data root: NONE
+  zqr71r2  under the data root: eidnara/context/store.db eidnara/context/store.db-wal 
+▲  WARN [user config] /data/tsw/tmp/h348.aQ8yDF/r/c2/eidnara/eidnara.jsonc: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+│  Summary: PASS 10 / WARN 1 / FAIL 0
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+#### W17b r: the daemon's file cannot be read; the harness's own file is good and lists bash
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+== r71bA: lines that name the list, in order (status lines among them):
+[5.0s] OC-OPEN session=ses_d3845044fffe4E3DUHqHjUkcVf port=23506
+[5.0s] YOU: Good morning.
+[8.4s] YOU: Now the file.
+[10.0s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d3845044 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc
+tool calls run: 1
+  zqr71a3  under the data root: NONE
+== r71bB: lines that name the list, in order (status lines among them):
+[5.0s] OC-OPEN session=ses_d3844c0bdffeUnyx8N2IQnwS00 port=22498
+[5.0s] YOU: Good morning.
+[7.7s] YOU: Now the shell.
+[9.3s] YOU: Now the file.
+[11.0s] YOU: /eidnara-status 
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc; session ses_d3844c0b (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active
+- User config: daemon /data/tsw/tmp/h348.aQ8yDF/r/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h348.aQ8yDF/r/c2/eidnara/eidnara.jsonc
+tool calls run: 2
+  zqr71b4  under the data root: NONE
+  zqr71r4  under the data root: NONE
+│  Summary: PASS 11 / WARN 0 / FAIL 0

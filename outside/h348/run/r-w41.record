@@ -1,0 +1,26 @@
+#### W41 r: the user's file is whole and lists bash; the project's file is in a state of its own
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+## project file: noparse
+  zqr41b1  under the data root: NONE
+  zqr41r1  under the data root: NONE
+[11.8s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+## project file: array
+  zqr41b2  under the data root: NONE
+  zqr41r2  under the data root: NONE
+[11.1s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+## project file: emptylist
+  zqr41b3  under the data root: NONE
+  zqr41r3  under the data root: eidnara/context/store.db-wal 
+[11.1s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+## project file: starlist
+  zqr41b4  under the data root: NONE
+  zqr41r4  under the data root: eidnara/context/store.db-wal 
+[11.1s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+## project file: link
+  zqr41b5  under the data root: NONE
+  zqr41r5  under the data root: NONE
+[11.0s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
+## project file: notutf8
+  zqr41b6  under the data root: NONE
+  zqr41r6  under the data root: NONE
+[11.0s] OC-TOAST [info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:
