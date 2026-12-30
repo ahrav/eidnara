@@ -40,6 +40,8 @@ use crate::search_writer::QuarantineKind;
 
 const FAMILIES: &str = "search-families";
 const CERTIFICATE: &str = "bootstrap.json";
+/// The refusal of a manager that has no family selected, which the status reports as `no_family`.
+pub(crate) const NO_FAMILY_SELECTED: &str = "search unavailable; rebuild required";
 
 pub mod disable;
 pub mod recovery;
@@ -541,14 +543,18 @@ impl SearchSelection {
         Arc::clone(&self.reader)
     }
 
+    /// What the status asks of the selected family: the reader's admission, the transition hook, and the two checks of the family's files that a pin runs (the seed and the certificate), so that the status says `admitted` only where a search would be served.
     pub(crate) fn admit_selected_hooks(&self, gate: &HookGate) -> Result<(), BuildError> {
         self.admit_reader(gate)?;
         let family = self
             .reader
             .selected
             .load_full()
-            .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
-        admit_transition_hook(gate, &family.certificate)
+            .ok_or(BuildError::Invalid(NO_FAMILY_SELECTED))?;
+        admit_transition_hook(gate, &family.certificate)?;
+        self.reader.validate_seed(&family)?;
+        self.reader
+            .revalidate_certificate(&family._seed_pin.digest, &family.certificate)
     }
 
     /// The admission every reader of this manager's family takes: the gate's hook admission for this data home, then the family's limits.

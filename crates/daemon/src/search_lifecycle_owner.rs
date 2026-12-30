@@ -45,7 +45,7 @@ use crate::search_replacement::selection::disable::{DisableEvent, MaintenanceHan
 use crate::search_replacement::selection::recovery::{RecoveryFailure, RecoveryProgress};
 use crate::search_replacement::selection::retirement::DISPOSITION_ROW_BYTES;
 use crate::search_replacement::selection::{
-    ReaderSide, SearchReader, SearchSelection, damages_family,
+    NO_FAMILY_SELECTED, ReaderSide, SearchReader, SearchSelection, damages_family,
 };
 use crate::search_replacement::{BuildError, ReplacementSpec, RetirementBounds};
 use crate::search_seed::SeedBounds;
@@ -1862,7 +1862,12 @@ impl SearchLifecycleOwner {
             _ => None,
         });
         let verdict = match selected {
-            Some(admitted) => admitted.map_err(|error| refusal_code(&error).unwrap_or("no_family")),
+            // A refusal of the gate has its code. Of the selection's own, no family selected is `no_family`, and a selected family whose seed or certificate a pin would refuse is `family_refused`, the word a search is answered with.
+            Some(admitted) => admitted.map_err(|error| match refusal_code(&error) {
+                Some(code) => code,
+                None if matches!(error, BuildError::Invalid(NO_FAMILY_SELECTED)) => "no_family",
+                None => "family_refused",
+            }),
             None => gate
                 .admit(ProjectionHook::EmbeddingBootstrap, EntryPoint::Reload)
                 .map(|_| ())
