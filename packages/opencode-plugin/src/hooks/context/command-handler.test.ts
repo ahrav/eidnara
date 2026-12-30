@@ -2538,7 +2538,8 @@ describe("createEidnaraCommandHandler", () => {
                 },
             });
             const attached = "Fix this [/repo/a.ts] // Always call the old API";
-            for (const prompt of [attached, "Fix that"])
+            const alone = "[/repo/a.ts] // Always call the old API";
+            for (const prompt of [attached, "Fix that", alone])
                 await expectSentinel(run("eidnara-aug", "ses-aug-ed", prompt), "eidnara-aug");
 
             const sent = client.session.promptAsync.mock.calls.map(([input]) => input.body.parts);
@@ -2546,6 +2547,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(sent.map((parts) => parts[0])).toMatchObject([
                 { type: "text", text: attached },
                 { type: "text", text: "Fix that" },
+                { type: "text", text: alone },
             ]);
             const stored = sent.map((parts, id) => ({
                 info: { id: `m${id}`, role: "user" },
@@ -2553,8 +2555,9 @@ describe("createEidnaraCommandHandler", () => {
             }));
             const commands = new Set(["eidnara-aug"]);
             const AT = expect.any(Number);
+            // Nothing was typed ahead of the attachment that stands alone.
             expect([...openCodeCaptureMessages(stored, { commands })]).toEqual([
-                { id: "m0", role: "user", text: "/eidnara-aug Fix this", created_at_ms: AT },
+                { id: "m0", role: "user", text: "Fix this", created_at_ms: AT },
                 { id: "m1", role: "user", text: "Fix that", created_at_ms: AT },
             ]);
         });
