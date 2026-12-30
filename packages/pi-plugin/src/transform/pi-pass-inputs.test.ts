@@ -178,6 +178,18 @@ describe("Pi pass working directory", () => {
 });
 
 describe("Pi pass capability fields", () => {
+    it("states the usable tokens of a small window and the summaries' share of them in one pass", () => {
+        // An output reserve of 4,000 leaves 12,000, a session fills 65 percent of those, and the summaries take 15
+        // percent of the 7,800. The daemon bounds its memory block by the two.
+        const small = resolvePiWindowGeometry({
+            model: { provider: "faux", id: "faux-model", contextWindow: 16_000, maxTokens: 4_000 },
+        });
+        expect(fields([], undefined, { geometry: small })).toMatchObject({
+            geometry: { usable_soft: 12_000 },
+            history_budget_tokens: 1_170,
+        });
+    });
+
     it("sends memory as off where the configuration says so and not where it says nothing", () => {
         const sent = (memory: unknown) =>
             fields([], undefined, { config: { ...config, memory } as typeof config })
