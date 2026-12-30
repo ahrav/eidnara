@@ -244,6 +244,17 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
         }
     });
 
+    // Rejects a start that leaves the tool without the name of the user's file.
+    it("shows forProject in the description and the schema where the user's file names a person", async () => {
+        for (const config of [{ principal: "alice" }, {}]) {
+            const { registrations } = await registeredHandlers(config);
+            const tool = registrations.toolDefinitions.get("eidnara_memory");
+            const surface = [String(tool?.description), JSON.stringify(tool?.parameters)];
+            const isNamed = "principal" in config;
+            expect(surface.map((text) => text.includes("forProject"))).toEqual([isNamed, isNamed]);
+        }
+    });
+
     it("says in an empty list when what waits can be dropped, where the user's file names no model", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-empty-"));
         tempRoots.push(root);

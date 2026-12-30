@@ -8,6 +8,8 @@ import {
 } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import type { NamedPerson } from "../../shared/named-person";
+import { ALICE, aliceScopeId } from "../../testing/named-person";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
 import {
     EIDNARA_MEMORY_ACTOR,
@@ -54,6 +56,7 @@ function run(
     toolCallId: string,
     signal?: AbortSignal,
     sessionId = SESSION,
+    actor = EIDNARA_MEMORY_ACTOR,
 ): Promise<string> {
     return executeEidnaraMemory({
         client,
@@ -61,7 +64,7 @@ function run(
         args: { ...args, action },
         action,
         identity: { sessionId, toolCallId },
-        actor: EIDNARA_MEMORY_ACTOR,
+        actor,
         disputeAdmitted: false,
     });
 }
@@ -320,24 +323,36 @@ describe("executeEidnaraMemory", () => {
             }
         });
 
-        // Rejects a check of the text that a revise inherits.
-        test("a revise of the category alone keeps the text that capture wrote", async () => {
+        // Rejects a check of the text that a revise inherits, a refusal of every revise of a captured memory, and one that takes `null` or a blank `evidence` as stated. The last row is a pasted block that an earlier build filed under another category: rejects one that knows such a block by its text's label too.
+        test.each([
+            ["Assistant reported:", {}],
+            ["Assistant reported:", { content: null, reason: null, evidence: null }],
+            ["Assistant reported:", { evidence: " \n" }],
+            ["From a user message:", {}],
+        ])("a revise of the category alone keeps the text that capture wrote: %s %j", async (label, omitted) => {
             const { kernel, client } = harness();
-            const summary = `Assistant reported: ${FACT}`;
+            const payload = {
+                summary: `${label} ${FACT}`,
+                rationale: `{"quote":"${FACT}"}`,
+            };
             kernel.seedDecision({
                 object_id: "mem_captured",
                 decision_kind: "NAMING",
-                summary,
+                ...payload,
                 source_id: "memory_capture",
             });
-            const args = { objectId: "mem_captured", category: "CONSTRAINTS" };
+            const args = rawArgs({
+                objectId: "mem_captured",
+                category: "CONSTRAINTS",
+                ...omitted,
+            });
             const reply = JSON.parse(await run(client, "revise", args, "call-kept")) as CommitReply;
             expect(reply.outcome).toBe("applied");
             expect(kernel.liveRows()).toMatchObject([
                 {
                     object_id: reply.objectId,
                     source_id: "memory_capture",
-                    decision: { decision_kind: "CONSTRAINTS", payload: { summary } },
+                    decision: { decision_kind: "CONSTRAINTS", payload },
                 },
             ]);
         });
@@ -1088,6 +1103,149 @@ describe("executeEidnaraMemory", () => {
     });
 });
 
+describe("a memory that capture recorded and keeps for search", () => {
+    const TEXT = "Ferry data is imported by a script on Mondays.";
+    const REVISE =
+        "memory capture recorded mem_a from what was said in a session, and this tool does not rewrite its text or its record; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of mem_a, and, in a session that names no person, a revise that states its category alone, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.";
+    const MERGE = (ids: string) =>
+        `memory capture recorded ${ids} from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`;
+
+    /**
+     * Three memories of capture's and two of the tool's. `mem_a` holds an agent's words, as an earlier build's rewrite
+     * left it; `my report` is a pasted block that an earlier build filed under another category, is sensitive, names
+     * the person who spoke, and has an id that the list prints encoded; `mem_paste` is a pasted block by its category,
+     * whose text does not say so. A label of capture's stands ahead of the tool's texts too, and one of them,
+     * `mem_tool`, is served with no label, so neither tells whose memory it is.
+     */
+    function project() {
+        const h = harness();
+        const seeds = [
+            { object_id: "mem_a", source_revision: 2, summary: "Ferry data is imported by hand." },
+            {
+                object_id: "my report",
+                source_revision: 2,
+                sensitivity: "sensitive",
+                summary: "From a user message: a log.",
+            },
+            { object_id: "mem_paste", decision_kind: "PASTED_TEXT" },
+            { object_id: "mem_note", source_id: "eidnara_memory" },
+            { object_id: "mem_tool", source_id: "eidnara_memory", labeled: false },
+        ] as const;
+        for (const seed of seeds) {
+            h.kernel.seedDecision({
+                decision_kind: "NAMING",
+                summary: `Assistant reported: ${seed.object_id}.`,
+                rationale: "{}",
+                source_id: "memory_capture",
+                ...seed,
+            });
+        }
+        const report = h.kernel.objects.get("my report") as { decision: { payload: object } };
+        Object.assign(report.decision.payload, { author: "vadu" });
+        return h;
+    }
+
+    const ANTI = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+    // Rejects no check; a check of `content` alone, of a text that is not empty, of a revise alone, or of what a merge states; one that a category, a stricter sensitivity, a later revision, a text with no label of capture's, a pasted block, or a row of the tool's own beside the captured one passes; one behind a merge's check of the categories; one that asks which harness calls; and a refusal that names the tool's row, an id as it is stored, or the ids in another order than the caller's.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
+        ["revise", { objectId: "mem_a", content: "" }, REVISE],
+        ["revise", { objectId: "mem_a", content: TEXT, category: "CONSTRAINTS" }, REVISE],
+        ["revise", { objectId: "mem_a", reason: "A later look." }, REVISE],
+        ["revise", { objectId: "mem_a", reason: "" }, REVISE],
+        ["revise", { objectId: "mem_a", evidence: "src/ferry.rs:41" }, REVISE],
+        [
+            "merge",
+            { objectIds: ["mem_a", "my report"], content: TEXT },
+            MERGE("mem_a and --id=my%20report"),
+        ],
+        ["merge", { objectIds: ["mem_note", "mem_a"], content: TEXT }, MERGE("mem_a")],
+        [
+            "merge",
+            { objectIds: ["mem_paste", "mem_a"], content: TEXT },
+            MERGE("mem_paste and mem_a"),
+        ],
+        ["merge", { objectIds: ["mem_tool", "my report"], ...ANTI }, MERGE("--id=my%20report")],
+        // A pasted block takes no new category either, so its refusal names none.
+        ["revise", { objectId: "mem_paste", category: "NAMING" }, MERGE("mem_paste")],
+        ["revise", { objectId: "mem_paste", content: TEXT }, MERGE("mem_paste")],
+        // These two keep the answers they had: a payload states none of the three texts, and an id that is not served comes first.
+        [
+            "revise",
+            { objectId: "mem_a", ...ANTI },
+            "revise cannot convert a positive memory into a REJECTED_APPROACH memory; archive it and create the anti-memory instead",
+        ],
+        [
+            "merge",
+            { objectIds: ["mem_a", "mem_gone"], content: TEXT },
+            "memory not found or not visible from this project: mem_gone",
+        ],
+    ] as const)("a %s that states %j is refused and nothing is written", async (action, args, refusal) => {
+        const { kernel, transport, client } = project();
+        const store = () => structuredClone([kernel.tip, kernel.receipts, kernel.liveRows()]);
+        const before = store();
+        for (const actor of [EIDNARA_MEMORY_ACTOR, "agent:pi", "agent:third"]) {
+            const sent = rawArgs({ ...args });
+            const call = run(client, action, sent, "call-rewrite", undefined, SESSION, actor);
+            const refused = await call.catch((error: unknown) => error);
+            expect(refused).toBeInstanceOf(MemoryInputError);
+            expect((refused as MemoryInputError).message).toBe(refusal);
+        }
+        expect(transport.methods()).not.toContain("kernel.commit");
+        expect(store()).toEqual(before);
+    });
+
+    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project; and a merge that is judged by its first target or by all of them. The table above rejects a judgment by who wrote a memory.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
+        [
+            "merge",
+            { objectIds: ["my report", "mem_a"], content: TEXT },
+            MERGE("--id=my%20report and mem_a"),
+        ],
+    ] as const)("a %s that names a memory kept for one person is advised no note", async (action, args, refusal) => {
+        const { kernel, client } = project();
+        const row = kernel.objects.get("mem_a") as { decision: { payload: object } };
+        Object.assign(row.decision.payload, { author: "vadu", applies_to: "vadu" });
+        const advice =
+            " To correct it, create a memory of your own, unless one with those words stands already.";
+        expect(refusal).toContain(advice);
+        const call = run(client, action, rawArgs({ ...args }), "call-hers");
+        const refused = await call.catch((error: unknown) => error);
+        expect((refused as MemoryInputError).message).toBe(refusal.replace(advice, ""));
+    });
+
+    // Rejects a check of capture's source id alone: a row of capture's has its source kind as well (`isCaptureRow`).
+    test("a row under capture's source id of another source kind takes a revise", async () => {
+        const { kernel, client } = project();
+        Object.assign(kernel.objects.get("mem_a") as object, { source_kind: "user" });
+        const args = { objectId: "mem_a", content: TEXT };
+        const reply = JSON.parse(await run(client, "revise", args, "call-other")) as CommitReply;
+        expect(reply.outcome).toBe("applied");
+    });
+
+    // Rejects a check ahead of the replay probes, since what the call wrote is a captured row itself, and one that refuses a sensitive row served with no label.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }],
+        ["merge", { objectIds: ["mem_a", "my report"], content: TEXT }],
+    ] as const)("a %s that was committed answers as already applied", async (action, args) => {
+        const { kernel, client } = project();
+        // The tool sends a rewrite of an approved rule to the daemon, and the fake one takes it, so the commit stands as an earlier build's would.
+        Object.assign(kernel.objects.get("mem_a") as object, {
+            labeled: false,
+            sensitivity: "sensitive",
+        });
+        const call = () => run(client, action, rawArgs({ ...args }), "call-committed");
+        const first = JSON.parse(await call()) as CommitReply;
+        expect(first.outcome).toBe("applied");
+        expect(kernel.objects.get(first.objectId)).toMatchObject({
+            source_id: "memory_capture",
+            labeled: true,
+        });
+        expect(JSON.parse(await call())).toEqual({ ...first, outcome: "already applied" });
+    });
+});
+
 describe("executeEidnaraMemory evidence", () => {
     const NEEDS_EVIDENCE =
         "a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
@@ -1616,5 +1774,324 @@ describe("executeEidnaraMemory get on a truncated read", () => {
         } finally {
             setSystemTime();
         }
+    });
+});
+
+describe("executeEidnaraMemory on a route that names a person", () => {
+    const NOTE = { category: "PROJECT_RULES", content: "Made up: use tabs." };
+    /** The answers' notes, in the ruled words of ticket #2299. */
+    const FOR_ALICE =
+        "Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
+    const FOR_PROJECT =
+        "Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
+
+    /** Two notes of the tool's, `mem_a` and `mem_b`, of which the daemon keeps those of `own` for alice, on a route that names `person`. */
+    function route({ own = [], person = ALICE }: { own?: string[]; person?: NamedPerson | null }) {
+        const { kernel, transport, client } = harness();
+        transport.person = person ?? undefined;
+        for (const object_id of ["mem_a", "mem_b"]) {
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        }
+        const keepForAlice = (objectId: string) =>
+            kernel.scopeIds.set(objectId, aliceScopeId(PROJECT));
+        own.forEach(keepForAlice);
+        const answer = async (
+            action: EidnaraMemoryAction,
+            args: EidnaraMemoryArgs,
+            call = "call-1",
+        ) => JSON.parse(await run(client, action, args, call)) as Record<string, string>;
+        /** The `principal_only` that each `spec` sent so far holds, and `"none"` for one without the member. */
+        const members = () =>
+            transport.calls
+                .filter(({ method }) => method === "kernel.commit")
+                .flatMap(({ body }) => (body as Commit).operations)
+                .map(({ spec }) => ("principal_only" in spec ? spec.principal_only : "none"));
+        return { kernel, transport, client, keepForAlice, answer, members };
+    }
+
+    // Rejects the starting head, which sends no member, the member on every route, and a `forProject` other than `true` read as one.
+    test("a create is kept for that person unless the call says that it is for the project", async () => {
+        // A generated expiry could fall on two days in the two calls that are compared.
+        const antiMemory = { ...ANTI_MEMORY, expiresAt: 4_102_444_800_000 };
+        const anti = { category: "REJECTED_APPROACH", antiMemory };
+        for (const args of [
+            NOTE,
+            anti,
+            { ...NOTE, forProject: false },
+            rawArgs({ ...NOTE, forProject: null }),
+            rawArgs({ ...NOTE, forProject: "true" }),
+        ]) {
+            const named = route({});
+            expect((await named.answer("create", args)).outcome).toBe("applied");
+            expect(named.members()).toEqual([true]);
+            const nameless = route({ person: null });
+            await nameless.answer("create", args);
+            expect(nameless.members()).toEqual(["none"]);
+            // Nothing but the member and the digest over it differs: an own note keeps its lineage and its source kind.
+            const [hers, everybodys] = [named, nameless].map(({ transport }) => {
+                const body = structuredClone(transport.calls[0]?.body) as Commit;
+                const { request_digest: _, ...intent } = body.intent as Record<string, unknown>;
+                return { ...body, intent };
+            });
+            const [operation] = everybodys?.operations ?? [];
+            Object.assign(operation?.spec ?? {}, { principal_only: true });
+            expect(hers).toEqual(everybodys);
+        }
+    });
+
+    /** The requests that each call below sent at `f21e26f50`, the head that ticket #2299 starts from, and its answer; the archive's has the note that the default branch gave it since. A change that sends another request takes its bytes from its own starting head. */
+    const BEFORE: [EidnaraMemoryAction, EidnaraMemoryArgs, string, string][] = [
+        [
+            "create",
+            NOTE,
+            '[["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"835994487ca6065199755155adf41e14e28039c724045fe3dbda5c4f5ea06063","actor":"agent:opencode","cause":"call-1"},"tokens":[],"operations":[{"op":"insert_decision","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"PROJECT_RULES","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":1}}],"source_kind":"assistant"}]]',
+            '{"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e609cdb2b2ea179231f1b66430647244","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e609cdb2b2ea179231f1b66430647244"]}',
+        ],
+        [
+            "revise",
+            { ...NOTE, objectId: "mem_a" },
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_e609cdb2b2ea179231f1b66430647244"]}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"1ac4509f46c36c1f16386c41e5bd14dfc066b93e301d65b97ab5822e7b69a428","actor":"agent:opencode","cause":"call-1"},"tokens":[{"object_id":"mem_a","known_as_of":2}],"operations":[{"op":"supersede_decision","replaced_object_id":"mem_a","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"PROJECT_RULES","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":2,"sensitivity":"normal"}}],"source_kind":"assistant"}]]',
+            '{"action":"revise","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e609cdb2b2ea179231f1b66430647244","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a","mem_e609cdb2b2ea179231f1b66430647244"]}',
+        ],
+        [
+            "merge",
+            { ...NOTE, objectIds: ["mem_a", "mem_b"], category: "NAMING" },
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b","mem_e609cdb2b2ea179231f1b66430647244"]}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"2e795250b3006ffa46cda61b96edae33aaab8ad5bd91b93dc0d492d1b7b1f03d","actor":"agent:opencode","cause":"call-1"},"tokens":[{"object_id":"mem_a","known_as_of":2},{"object_id":"mem_b","known_as_of":2}],"operations":[{"op":"supersede_decision","replaced_object_id":"mem_a","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"NAMING","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":2,"sensitivity":"normal"}},{"op":"supersede_decision","replaced_object_id":"mem_b","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"NAMING","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":2,"sensitivity":"normal"}}],"source_kind":"assistant"}]]',
+            '{"action":"merge","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e609cdb2b2ea179231f1b66430647244","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a","mem_b","mem_e609cdb2b2ea179231f1b66430647244"]}',
+        ],
+        [
+            "archive",
+            { objectId: "mem_a" },
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a"]}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"a6fc9c90fe60fd7fc76a15a699efccde81de6f3b04035e967c083ddcebe07600","actor":"agent:opencode","cause":"call-1"},"tokens":[{"object_id":"mem_a","known_as_of":2}],"operations":[{"op":"retire_decision","object_id":"mem_a"}],"source_kind":"assistant"}]]',
+            '{"action":"archive","outcome":"applied","commitSeq":3,"knownAsOf":3,"note":"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.","objects":["mem_a"]}',
+        ],
+        [
+            "get",
+            { objectIds: ["mem_a", "mem_b"] },
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b"]}]]',
+            '{"action":"get","knownAsOf":2,"memories":[{"objectId":"mem_b","category":"NAMING","content":"mem_b","labeled":true,"sensitivity":"normal","knownAsOf":2},{"objectId":"mem_a","category":"NAMING","content":"mem_a","labeled":true,"sensitivity":"normal","knownAsOf":2}],"missingObjectIds":[]}',
+        ],
+    ];
+    const sentBytes = ({ calls }: FakeKernelTransport) =>
+        JSON.stringify(calls.map(({ method, body }) => [method, body]));
+
+    // Rejects an argument that is passed over, and a `principal_only: false`, which changes the digest of a write sent again.
+    test("a create for the project sends the bytes that it sent before", async () => {
+        const { transport, answer, members } = route({});
+        await answer("create", { ...NOTE, forProject: true });
+        expect([sentBytes(transport), members()]).toEqual([BEFORE[0]?.[2] ?? "", ["none"]]);
+    });
+
+    // Rejects the argument read, or passed on, where the route names nobody.
+    test.each(
+        BEFORE,
+    )("a %s on a route that names nobody sends and answers what it did before, whatever the call says", async (action, args, sent, said) => {
+        for (const forProject of [undefined, true, false]) {
+            const { transport, client } = route({ person: null });
+            const answer = await run(client, action, { ...args, forProject }, "call-1");
+            expect([sentBytes(transport), answer]).toEqual([sent, said]);
+        }
+    });
+
+    // Rejects a successor that takes the route's default, and one that goes by the argument.
+    test("a revise and a merge leave each memory with the reader that it has", async () => {
+        const both = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
+        for (const [own, member, note] of [
+            [["mem_a", "mem_b"], true, FOR_ALICE],
+            [[], "none", FOR_PROJECT],
+        ] as const) {
+            for (const forProject of [undefined, true, false]) {
+                for (const [action, args, count] of [
+                    ["revise", { objectId: "mem_a", content: "A2." }, 1],
+                    ["merge", both, 2],
+                ] as const) {
+                    const { answer, members } = route({ own: [...own] });
+                    const said = await answer(action, {
+                        ...(args as EidnaraMemoryArgs),
+                        ...(forProject === undefined ? {} : { forProject }),
+                    });
+                    expect(said).toMatchObject({ outcome: "applied", note });
+                    expect(members()).toEqual(Array(count).fill(member));
+                }
+            }
+        }
+    });
+
+    // Rejects a merge that the daemon alone refuses, and one judged by some of its targets.
+    test("a merge of a memory of each kind is refused in words and sends no commit", async () => {
+        const objectIds = ["mem_a", "mem_b", "mem_c"];
+        const args = { objectIds, category: "NAMING", content: "All." };
+        const person = { ...ALICE, name: "bo\nb" };
+        for (const own of objectIds) {
+            const { client, kernel, transport } = route({ own: [own], person });
+            kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
+            await expect(run(client, "merge", args, "call-mixed")).rejects.toThrow(
+                new MemoryInputError(
+                    "merge targets are kept for different readers (for bo\\u000ab alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.",
+                ),
+            );
+            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(kernel.liveRows()).toHaveLength(3);
+        }
+    });
+
+    // Rejects a probe that rebuilds the `spec` without the member or with the route's default, and a replayed answer that prints another note.
+    test("a write delivered twice takes effect once and says the same of its reader", async () => {
+        const both = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
+        const revised = { objectId: "mem_a", content: "A2." };
+        for (const [action, args, live, isOwn] of [
+            ["create", NOTE, 3, true],
+            ["create", { ...NOTE, forProject: true }, 3, false],
+            ["revise", revised, 2, true],
+            ["revise", revised, 2, false],
+            ["merge", both, 1, true],
+            ["merge", both, 1, false],
+        ] as [EidnaraMemoryAction, EidnaraMemoryArgs, number, boolean][]) {
+            const { kernel, keepForAlice, answer } = route({ own: isOwn ? both.objectIds : [] });
+            const first = await answer(action, args);
+            if (isOwn) keepForAlice(first.objectId ?? "");
+            expect(first).toMatchObject({
+                outcome: "applied",
+                note: isOwn ? FOR_ALICE : FOR_PROJECT,
+            });
+            expect(await answer(action, args)).toEqual({ ...first, outcome: "already applied" });
+            expect(kernel.liveRows()).toHaveLength(live);
+        }
+    });
+
+    // Rejects a create whose digest leaves the reader out.
+    test("a create sent again for another reader is refused as a used key", async () => {
+        for (const forProject of [true, false]) {
+            const { client, kernel, answer } = route({});
+            await answer("create", { ...NOTE, forProject });
+            const other = { ...NOTE, forProject: !forProject };
+            expect(await run(client, "create", other, "call-1")).toStartWith(
+                "Error: The operation key was already used.",
+            );
+            expect(kernel.liveRows()).toHaveLength(3);
+        }
+    });
+
+    // Rejects a row probe that passes over the reader. A generated expiry drifts, so the stored row alone tells a second delivery.
+    test("a create recovered from its row is the same write for the same reader alone", async () => {
+        const args = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+        try {
+            for (const forProject of [true, false]) {
+                setSystemTime(new Date("2026-01-01T12:00:00Z"));
+                const { client, keepForAlice, answer } = route({});
+                const first = await answer("create", { ...args, forProject });
+                if (!forProject) keepForAlice(first.objectId ?? "");
+                setSystemTime(new Date("2026-01-03T12:00:00Z"));
+                expect(await answer("create", { ...args, forProject })).toEqual({
+                    ...first,
+                    outcome: "already applied",
+                    note: forProject ? FOR_PROJECT : FOR_ALICE,
+                });
+                const other = { ...args, forProject: !forProject };
+                expect(await run(client, "create", other, "call-1")).toStartWith(
+                    `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}.`,
+                );
+            }
+        } finally {
+            setSystemTime();
+        }
+    });
+
+    // Rejects an answer that leaves the agent to search for a note which a ranked search shows to nobody, and one that tells an own create of an earlier delivery where this call may have been stored.
+    test("a create whose answers were both lost names its id, which reads the note back, for each reader", async () => {
+        const unknown =
+            "Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.";
+        for (const [person, forProject] of [
+            [ALICE, false],
+            [ALICE, true],
+            [null, false],
+        ] as const) {
+            const { client, kernel, transport, answer } = route({ person });
+            const send = transport.call.bind(transport);
+            let lost = 0;
+            transport.call = async (call) => {
+                const reply = await send(call);
+                if (call.method !== "kernel.commit") return reply;
+                lost += 1;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            const said = await run(client, "create", { ...NOTE, forProject }, "call-1");
+            const objectId = "mem_e609cdb2b2ea179231f1b66430647244";
+            const reading = ` If this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`;
+            expect([lost, said]).toEqual([2, `${unknown}${reading}`]);
+            const { memories } = await answer("get", { objectIds: [objectId] });
+            expect(memories).toMatchObject([{ objectId, content: NOTE.content }]);
+            expect(kernel.liveRows()).toHaveLength(3);
+        }
+    });
+
+    // Rejects an answer that says of memory alone that it is unavailable and hides that the first send, whose answer was lost, stored the note.
+    test.each([
+        "store_busy",
+        "store_starting",
+        "store_unavailable",
+        "store_unsupported",
+        "queue_full",
+    ])("an own create that meets %s behind a lost answer names its id, which reads it back", async (reason) => {
+        const { client, kernel, transport, answer } = route({});
+        const send = transport.call.bind(transport);
+        let commits = 0;
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            commits += 1;
+            if (commits > 1) return { state: { kind: "unavailable", reason } };
+            await send(call);
+            throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        };
+        const said = await run(client, "create", NOTE, "call-1");
+        const objectId = "mem_e609cdb2b2ea179231f1b66430647244";
+        expect(commits).toBe(2);
+        expect(said).toStartWith("Error: ");
+        expect(said).toEndWith(
+            ` If an earlier delivery of this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`,
+        );
+        const { memories } = await answer("get", { objectIds: [objectId] });
+        expect(memories).toMatchObject([{ objectId, content: NOTE.content }]);
+        expect(kernel.liveRows()).toHaveLength(3);
+    });
+
+    // Rejects an own note's answer that has the sentence for a lost answer in place of the one for a call that found no place.
+    test("the busy answer of an own create names its id", async () => {
+        const { client, transport } = route({});
+        transport.call = async () => {
+            throw new LaneFullError();
+        };
+        expect(await run(client, "create", NOTE, "call-1")).toBe(
+            "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself. If an earlier delivery of this call was stored, its memory is `mem_e609cdb2b2ea179231f1b66430647244`: read it before you send the call again.",
+        );
+    });
+
+    // Rejects an answer read from the text or from the argument as it came.
+    test("the answer says whom the memory is kept for by what was written", async () => {
+        const claims = { ...NOTE, content: "Made up: kept for the project, for every session." };
+        const { answer } = route({});
+        expect((await answer("create", claims)).note).toBe(FOR_ALICE);
+        const shared = { ...NOTE, content: "Made up: for alice alone.", forProject: true };
+        expect((await answer("create", shared, "call-2")).note).toBe(FOR_PROJECT);
+    });
+
+    // Rejects a person read ahead of the commit alone, and a name printed as the file holds it.
+    test("the answer goes by the person whose name the commit opened the route with", async () => {
+        const opensWith = (transport: FakeKernelTransport, person: NamedPerson) => {
+            const send = transport.call.bind(transport);
+            transport.call = async (call) => {
+                transport.person = person;
+                return send(call);
+            };
+        };
+        const late = route({ person: null });
+        opensWith(late.transport, ALICE);
+        expect((await late.answer("create", NOTE)).note).toBe(FOR_PROJECT);
+        expect(late.members()).toEqual(["none"]);
+        const renamed = route({});
+        opensWith(renamed.transport, { ...ALICE, name: "bo\nb" });
+        expect((await renamed.answer("create", NOTE)).note).toStartWith(
+            "Kept for bo\\u000ab alone:",
+        );
     });
 });

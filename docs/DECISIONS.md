@@ -437,7 +437,7 @@ repository.
   decode, a live row with no served row or no decision row, a capture row whose rationale does not decode, or an
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
   such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in
-  prose, which a revision by the agent's memory tool leaves, is no such row for an agent's report or a relayed text
+  prose, which a revision by the agent's memory tool left in builds without that tool's refusal to rewrite what capture recorded (ticket #2316), is no such row for an agent's report or a relayed text
   that asks with no lead, unless the reason, white space ahead of it aside, opens with `{` and does not decode as a
   record.
 - Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's
@@ -1188,9 +1188,10 @@ repository.
   that wait in the queue when the user changes their key go out under the new one. The keys are compared when a session
   opens, for the models named then. So what was kept until the configuration names a model of another provider, or turns
   the review on, can go to it under the key of any session of the project. A memory that such a session creates by its
-  tool is the project's, and a review may read it. The rule goes by the keys that a session has while it is open:
-  resumed with the daemon's keys, it offers its earlier messages again and they are learned from, as the harness then
-  sends the conversation under those keys itself.
+  tool is the project's, and a review may read it, unless the session names a person and the call leaves `forProject`
+  out, when it is that person's. The rule goes by the keys that a session has while it is open: resumed with the
+  daemon's keys, it offers its earlier messages again and they are learned from, as the harness then sends the
+  conversation under those keys itself.
 - Evidence: `a_session_with_other_keys_gives_no_text_to_a_model_and_takes_none` in
   `crates/daemon/src/memory_auto_delivery_tests.rs`, and there
   `a_session_with_other_keys_leaves_nothing_for_a_model_that_is_named_later` and
