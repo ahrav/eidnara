@@ -43,7 +43,8 @@ describe("sandbox masking plan", () => {
         expect(maskedPaths("/dev/shm/ab-run").sort()).toEqual(masked.sort());
     });
 
-    it("folds a run root under /tmp into the /tmp mask", () => {
+    // A home of `/` is the one mask of all, and `/tmp` is then no mask of its own.
+    it.skipIf(homedir() === "/")("folds a run root under /tmp into the /tmp mask", () => {
         expect(maskedPaths("/tmp/ab-eval/runs/x").filter((p) => p.startsWith("/tmp"))).toEqual([
             "/tmp",
         ]);

@@ -18,6 +18,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
@@ -319,52 +320,61 @@ describe("eval:compare", () => {
         expectUntouched();
     });
 
-    it("refuses a run of record whose labels or workflow an arm could read, ahead of its claim", async () => {
-        const refusal = (path: string) =>
-            `eval:compare: a run of record needs ${path} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout). Nothing was started.`;
-        // The program's own directory is kept for the arms, and /dev/shm is no place that the sandbox hides.
-        const beside = mkdtempSync("/dev/shm/eval-compare-");
-        try {
-            for (const [flag, name] of [
-                ["--labels", "labels"],
-                ["--workflow", "workflow"],
-                ["--thresholds", "labels"],
-            ] as const)
-                for (const place of ["kept", "beside", "linked"]) {
-                    const dir = place === "kept" ? join(root, "bin") : beside;
-                    const file = join(dir, `${name}.json`);
-                    writeFileSync(file, readFileSync(given.files[name]));
-                    // A link that stands in a hidden place hides nothing of the file that it names.
-                    const moved = place === "linked" ? join(root, `${flag}.json`) : file;
-                    if (place === "linked") symlinkSync(file, moved);
-                    const own = [...given.argv];
-                    if (flag === "--thresholds") given.argv.push(flag, moved);
-                    else given.argv[given.argv.indexOf(flag) + 1] = moved;
-                    heard.length = 0;
-                    expect(await command(ofRecord())).toBe(1);
-                    expect(heard).toEqual([refusal(moved)]);
-                    expectUntouched();
-                    given.argv = own;
-                }
-        } finally {
-            rmSync(beside, { recursive: true, force: true });
-        }
-    });
+    // A home of `/` is the one mask of all, so no place stands outside the masks and these refusals have no case.
+    const outsideHome = it.skipIf(homedir() === "/");
 
-    it("refuses a run of record in a place where the arms could read it or an earlier one, ahead of its claim", async () => {
-        // The program's own directory is kept for the arms.
-        out = join(root, "bin/run");
-        expect(await command(ofRecord())).toBe(1);
-        expect(heard.join()).toContain("which every sandboxed arm can read");
-        expectUntouched();
-        heard.length = 0;
-        out = join("/dev/shm", basename(root), "run");
-        expect(await command(ofRecord())).toBe(1);
-        expect(heard).toEqual([
-            "eval:compare: a run of record needs --out below `/tmp` or the home directory, where the sandbox hides earlier runs. Nothing was started.",
-        ]);
-        expectUntouched();
-    });
+    outsideHome(
+        "refuses a run of record whose labels or workflow an arm could read, ahead of its claim",
+        async () => {
+            const refusal = (path: string) =>
+                `eval:compare: a run of record needs ${path} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout). Nothing was started.`;
+            // The program's own directory is kept for the arms, and /dev/shm is no place that the sandbox hides.
+            const beside = mkdtempSync("/dev/shm/eval-compare-");
+            try {
+                for (const [flag, name] of [
+                    ["--labels", "labels"],
+                    ["--workflow", "workflow"],
+                    ["--thresholds", "labels"],
+                ] as const)
+                    for (const place of ["kept", "beside", "linked"]) {
+                        const dir = place === "kept" ? join(root, "bin") : beside;
+                        const file = join(dir, `${name}.json`);
+                        writeFileSync(file, readFileSync(given.files[name]));
+                        // A link that stands in a hidden place hides nothing of the file that it names.
+                        const moved = place === "linked" ? join(root, `${flag}.json`) : file;
+                        if (place === "linked") symlinkSync(file, moved);
+                        const own = [...given.argv];
+                        if (flag === "--thresholds") given.argv.push(flag, moved);
+                        else given.argv[given.argv.indexOf(flag) + 1] = moved;
+                        heard.length = 0;
+                        expect(await command(ofRecord())).toBe(1);
+                        expect(heard).toEqual([refusal(moved)]);
+                        expectUntouched();
+                        given.argv = own;
+                    }
+            } finally {
+                rmSync(beside, { recursive: true, force: true });
+            }
+        },
+    );
+
+    outsideHome(
+        "refuses a run of record in a place where the arms could read it or an earlier one, ahead of its claim",
+        async () => {
+            // The program's own directory is kept for the arms.
+            out = join(root, "bin/run");
+            expect(await command(ofRecord())).toBe(1);
+            expect(heard.join()).toContain("which every sandboxed arm can read");
+            expectUntouched();
+            heard.length = 0;
+            out = join("/dev/shm", basename(root), "run");
+            expect(await command(ofRecord())).toBe(1);
+            expect(heard).toEqual([
+                "eval:compare: a run of record needs --out below `/tmp` or the home directory, where the sandbox hides earlier runs. Nothing was started.",
+            ]);
+            expectUntouched();
+        },
+    );
 
     it("launches each arm of a run of record in the sandbox and states that it did", async () => {
         // Programs of these names on the harness's own PATH are the arm's, and the launcher starts none of them.
@@ -836,7 +846,7 @@ describe("eval:compare", () => {
             const asked = { AWS_CONFIG_FILE: config, EIDNARA_E2E_EVAL_RUNNER_BIN: given.program };
             const ended = inProcess(asked);
             // The command may end ahead of the program's first line, and a file that is made holds no number yet.
-            // Where none comes the program was never started, and nothing is said of it.
+            // Where no number comes within five seconds of the command's end, the test ends no program.
             let child = 0;
             for (let waited = 0; !(child > 0) && waited < 5_000; waited += 50) {
                 child = existsSync(pid) ? Number(readFileSync(pid, "utf8")) : 0;
