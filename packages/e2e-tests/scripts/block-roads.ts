@@ -74,6 +74,8 @@ const ROADS = [
     "awayreopen",
     "child",
     "childaway",
+    "childreopen",
+    "childrestart",
     "forkfirst",
     "awaylong",
     "revert",
@@ -474,6 +476,18 @@ async function drive(road: Road, world: World, run: Run, note: (what: string) =>
         return typeTurns(run, a, "awayreopen", 2);
     }
     if (oc && road === "child") return typeTurns(run, a, "child", 3);
+    if (oc && road === "childreopen") {
+        await oc.restart({ eidnaraConfig: sessionConfig(world.mode) });
+        note("OpenCode ended and started again, and the subagent's session goes on");
+        return typeTurns(run, a, "childreopen", 3);
+    }
+    if (oc && road === "childrestart") {
+        await stack.restartHost();
+        note("daemon restarted (SIGKILL and start)");
+        await awaitStore(stack, world.workdir);
+        note("stores open");
+        return spacedTurns(run, a, "childrestart", Date.now(), [0, 2_000, 6_000, 16_000]);
+    }
     if (oc && road === "childaway") {
         await stack.terminateHost();
         note("daemon ended (SIGTERM)");
@@ -578,6 +592,23 @@ async function measure(
         };
         const made = await typeTurn(run as never, b as never, "eidnara_memory", anchorNote);
         const anchor = createdId(made);
+        // With `--many <n>` the project holds n rules more, older than the two, as a project of a long life does.
+        const many = Number(process.env.BR_MANY ?? "0");
+        if (many > 0) {
+            const begun = Date.now();
+            for (let at = 0; at < many; at += 1) {
+                const text = `Filler rule ${at}: crate ${at} of the north quay is counted before the tide turns.`;
+                const seed = await stack.memorySeed(
+                    anchor,
+                    memoryId(`block-roads-filler-${at}`),
+                    CATEGORY,
+                    text,
+                );
+                if (seed.visibility !== "automatic")
+                    throw new Error(`filler ${at} is ${seed.visibility}`);
+            }
+            note(`${many} filler rules are stored in ${Date.now() - begun} ms`);
+        }
         await admit(world, anchor, TARGET);
         await admit(world, anchor, BYSTANDER);
         note("the rules are stored");
@@ -601,7 +632,7 @@ async function measure(
             note("A's history is folded");
         }
         // A subagent's block is chosen at its first request, so the subagent asks ahead of the act.
-        if (world.oc && (road === "child" || road === "childaway")) {
+        if (world.oc && road.startsWith("child")) {
             a.id = await childSession(world.oc, a.id);
             a.sent = [];
             note(`OpenCode made a subagent's session: ${a.id}`);
