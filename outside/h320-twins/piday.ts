@@ -19,7 +19,7 @@ const configHome = join(work, "config");
 mkdirSync(join(configHome, "eidnara"), { recursive: true });
 writeFileSync(
     join(configHome, "eidnara", "eidnara.jsonc"),
-    JSON.stringify({ host: { connection_file: connectionFile }, source_capture: { enabled: process.env.H287_NO_SOURCE_CAPTURE !== "1" }, history_summarizer: { model: "faux/faux-model" }, ...(process.env.H320_PRINCIPAL ? { principal: process.env.H320_PRINCIPAL } : {}) }),
+    JSON.stringify({ host: { connection_file: connectionFile }, source_capture: { enabled: process.env.H287_NO_SOURCE_CAPTURE !== "1" }, history_summarizer: { model: process.env.H320_SUMMARIZER ?? "faux/faux-model" }, ...(JSON.parse(process.env.H320_CONFIG ?? "{}") as Record<string, unknown>), ...(process.env.H320_PRINCIPAL ? { principal: process.env.H320_PRINCIPAL } : {}) }),
 );
 process.env.XDG_CONFIG_HOME = configHome;
 if (process.env.H320_PIDFILE) writeFileSync(process.env.H320_PIDFILE, `${process.pid}\n`);
@@ -39,7 +39,7 @@ const harness = await agent.createTestAgentSession({
     cwd: project,
     extensionFactories: [extension.default],
     sessionManager: agent.openSessionFile(file, project),
-    contextWindow: 1_000_000,
+    contextWindow: Number(process.env.H320_WINDOW ?? 1_000_000),
     tools: ["eidnara_memory", "eidnara_note", "eidnara_search", "todowrite", "read"],
     ui: { notify: (message: string, kind?: string) => void notices.push(`${kind ?? "info"}: ${message}`) },
 });

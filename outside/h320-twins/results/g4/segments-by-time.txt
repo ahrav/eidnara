@@ -1,0 +1,6 @@
+06:46:08.455 twin-9 seq=1 1-5 text-of=A;
+06:46:11.051 twin-9 seq=1 1-4 text-of=B;
+06:46:13.322 twin-9 seq=1 1-6 text-of=A;
+06:46:15.628 twin-9 seq=1 1-5 text-of=B;
+06:46:17.914 twin-9 seq=1 1-6 text-of=A;
+06:46:18.306 twin-9 seq=1 1-5 text-of=B;

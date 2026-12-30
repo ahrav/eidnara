@@ -1,0 +1,8 @@
+# a folded history and a second user of its session id who sends no pass of its own (compaction off in its
+# configuration) and searches: A types, B searches, A types, B searches
+open
+go a 1
+go b 1
+go a 2
+go b 2
+end

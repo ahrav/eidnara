@@ -1,0 +1,26 @@
+[
+ {
+  "say": "dovo 51 body"
+ },
+ {
+  "say": "dovo 53 body"
+ },
+ {
+  "tool": "eidnara_search",
+  "args": {
+   "query": "message body dovo"
+  },
+  "result": "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"message body dovo\" in the memories of <scratch>/fx-f1own/proj."
+ },
+ {
+  "say": "dovo 57 body"
+ },
+ {
+  "requests": 5,
+  "last_system_prompt_bytes": 2810,
+  "notices": [],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent"
+  ]
+ }
+]

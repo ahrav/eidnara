@@ -1,0 +1,11 @@
+twin	n	kind	last user text	first message is the history	segments	A messages in the raw	B messages in the raw
+a	1	turn	message 51 body 	yes	20	11	0
+a	2	turn	message 53 body 	yes	20	12	0
+a	3	turn	Use the tool. 	yes	20	12	0
+a	4	turn	Use the tool. 	yes	20	12	0
+a	5	turn	message 57 body 	yes	20	13	0
+b	1	turn	dovo 51 body 	yes	0	0	51
+b	2	turn	dovo 53 body 	yes	0	0	52
+b	3	turn	Use the tool. 	yes	0	0	52
+b	4	turn	Use the tool. 	yes	0	0	52
+b	5	turn	dovo 57 body 	yes	0	0	53

@@ -1,0 +1,2 @@
+segments in the store afterwards, by session: twin-8:4 twin-9:4
+segments that hold a text of A: 4; of B: 4

@@ -1,0 +1,13 @@
+# two folds: both twins type in the same instant, four times, each with a history that is over the fold's threshold
+open
+ctl echo
+both 1
+sleep 3
+ctl live
+both 2
+sleep 3
+both 3
+sleep 3
+both 4
+ctl count
+end

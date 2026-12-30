@@ -1,0 +1,9 @@
+twin	n	last user text	segments	A texts in the history	B texts in the history	A texts in the request	B texts in the request
+a	1	mirk 31 body 	-	1	0	31	0
+a	2	mirk 32 body 	1	0	0	23	0
+a	3	mirk 33 body 	1	0	0	24	0
+a	4	mirk 34 body 	1	0	0	20	0
+b	1	dovo 31 body 	-	0	1	0	31
+b	2	dovo 32 body 	1	0	0	0	23
+b	3	dovo 33 body 	1	0	0	0	24
+b	4	dovo 34 body 	1	0	0	0	20

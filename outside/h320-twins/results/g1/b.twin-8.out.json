@@ -1,0 +1,24 @@
+[
+ {
+  "say": "dovo 31 body"
+ },
+ {
+  "say": "dovo 32 body"
+ },
+ {
+  "say": "dovo 33 body"
+ },
+ {
+  "say": "dovo 34 body"
+ },
+ {
+  "requests": 4,
+  "last_system_prompt_bytes": 2807,
+  "notices": [
+   "warning: Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 33,939 tokens, and the model can use 22,500, so its requests go out without them. They come back with a later message that leaves room, or once a summary or a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it."
+  ],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent"
+  ]
+ }
+]

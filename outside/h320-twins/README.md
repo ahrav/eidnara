@@ -33,7 +33,9 @@ under `strace -f`, and `results/keys-by-reading.md` holds the keys of the daemon
 | `org.sh`, `shared.sh` | two data roots with a daemon each under `strace -f`, and the places both named |
 | `gwrace.sh` | two seeding puts under one name started by one file, round after round |
 | `ocduo.ts` | two real OpenCode servers (the repository's end-to-end harness) with a counting mock provider each, on one daemon |
-| `repeat.sh` | the three meetings behind the findings, three times each |
+| `foldreal.sh` | a folded history (twenty segments seeded with the repository's `eval_runner scale-seed`, served by the release build) and a second user of its session id |
+| `fold.sh`, `fold2.sh`, `fixture.ts`, `mksession.ts` | the same on the repository's direct-host fixture, and two folds that its scripted summarizer makes while both users are in flight |
+| `repeat.sh`, `rootsrace.sh` | the three meetings behind the first findings, three times each; two roots under one session id in the same instant, twenty times |
 | `collect.sh` | the small records of each run as they stand under `results/` |
 | `results/` | one directory a run; `repeat/facts.txt`; the two readings of the sources |
 
@@ -67,7 +69,15 @@ H320_ASK=0 m big1 big big                                       # the twins' fil
 ./org.sh org1                                                   # two data roots under strace
 ./gwrace.sh <a running root> 40 $S/ans/gwrace                   # two writes under one key, 40 rounds
 (cd $R && HOME=$S/home bun $T/ocduo.ts $S/<root>/eidnara/run/connection.json $S/w/acme/app $S/ans/oc1)
-./repeat.sh 3; ./collect.sh $T/results
+./repeat.sh 3; ./rootsrace.sh 20
+# the folded history: two examples of the daemon crate, built from the same commit, seed the store and are the fixture
+(cd $R && cargo build --locked -p daemon --features direct-host-fixture,eval-runner --example direct_host_fixture --example eval_runner)
+for s in "fr1 own ab twin-1" "fr1own own ab twin-2" "fr1copy copy ab twin-1" "fr1ba own ba twin-1"; do ./foldreal.sh $s; done   # the release build
+H320_PA=- H320_PB=- ./foldreal.sh fr-noname own ab twin-1
+for s in "f1 own ab twin-1" "f1own own ab twin-2" "f1copy copy ab twin-1" "f1ba own ba twin-1"; do ./fold.sh $s; done              # the fixture
+./fold2.sh g1 fold-both twin-8; ./fold2.sh g2 fold-both; ./fold2.sh g3 fold-flight                                              # two folds
+H320_PAD_B=480 ./fold2.sh g4own fold-flight twin-8; H320_PAD_B=480 ./fold2.sh g4 fold-flight
+./collect.sh $T/results
 # the prototype: this branch's two commits built and staged beside the tip's, and the meetings again
 (cd $R && cargo build --locked --release -p daemon --bin eidnara-host && bun $T/stage-payload.ts $R target/release/eidnara-host $S/build-proto)
 export H320_BUILD=$S/build-proto   # then note, del1, del1own, delete-self, the same without a principal, and meet1.sh, as p-*
@@ -79,7 +89,8 @@ export H320_BUILD=$S/build-proto   # then note, del1, del1own, delete-self, the 
 ## What a pass leaves unestablished
 
 One host. Each meeting ran once unless `results/repeat/facts.txt` or the request table says more. The model is
-scripted: it answers capture's request in capture's own form and nothing else, so no fold, no summary and no review
-ran, and what those hand a second user of a session id is not measured. OpenCode ran with its own session ids alone,
+scripted: it answers capture's request in capture's own form and nothing else. On the release build no summarizer and
+no review ran: its folded history is seeded. The two folds ran on the fixture, whose summarizer is scripted and writes
+no text of the messages into the block. OpenCode ran with its own session ids alone,
 and capture did not run on that road. A mark is searched as plain bytes. The census sees the places that these lives
 touched.

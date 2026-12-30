@@ -1,0 +1,8 @@
+06:45:45.657 twin-8 seq=1 1-2 text-of=B;
+06:45:46.024 twin-8 seq=1 1-2 text-of=B; twin-9 seq=1 1-4 text-of=A;
+06:45:49.526 twin-8 seq=1 1-2 text-of=B; twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A;
+06:45:51.976 twin-8 seq=1 1-2 text-of=B; twin-8 seq=2 3-6 text-of=B; twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A;
+06:45:54.286 twin-8 seq=1 1-2 text-of=B; twin-8 seq=2 3-6 text-of=B; twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A; twin-9 seq=3 10-14 text-of=A;
+06:45:56.612 twin-8 seq=1 1-2 text-of=B; twin-8 seq=2 3-6 text-of=B; twin-8 seq=3 7-10 text-of=B; twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A; twin-9 seq=3 10-14 text-of=A;
+06:45:58.990 twin-8 seq=1 1-2 text-of=B; twin-8 seq=2 3-6 text-of=B; twin-8 seq=3 7-10 text-of=B; twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A; twin-9 seq=3 10-14 text-of=A; twin-9 seq=4 15-19 text-of=A;
+06:45:59.192 twin-8 seq=1 1-2 text-of=B; twin-8 seq=2 3-6 text-of=B; twin-8 seq=3 7-10 text-of=B; twin-8 seq=4 11-14 text-of=B; twin-9 seq=1 1-4 text-of=A; twin-9 seq=2 5-9 text-of=A; twin-9 seq=3 10-14 text-of=A; twin-9 seq=4 15-19 text-of=A;

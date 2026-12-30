@@ -1,0 +1,17 @@
+06:43:28.885 both open
+06:43:29.093 fixture echo: null
+06:43:29.301 fixture block: null
+06:43:29.709 a did segment 1
+06:43:30.918 fixture live: true
+06:43:31.124 b did segment 1
+06:43:31.332 fixture live: true
+06:43:31.540 fixture release: true
+06:43:34.750 fixture live: false
+06:43:35.158 a did segment 2
+06:43:37.566 b did segment 2
+06:43:39.975 a did segment 3
+06:43:42.383 b did segment 3
+06:43:44.590 a did segment 4
+06:43:44.795 b did segment 4
+06:43:45.002 fixture count: 7
+06:43:45.107 both ended

@@ -1,0 +1,9 @@
+06:42:09.151 both open
+06:42:09.359 fixture echo: null
+06:42:09.968 both did segment 1
+06:42:13.178 fixture live: false
+06:42:13.586 both did segment 2
+06:42:16.994 both did segment 3
+06:42:20.403 both did segment 4
+06:42:20.611 fixture count: 6
+06:42:20.750 both ended

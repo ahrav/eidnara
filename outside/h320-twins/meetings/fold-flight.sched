@@ -1,0 +1,25 @@
+# a fold in flight and the other user: A's pass starts a fold and the summarizer's call is held; B types under the same
+# session id; the call is let go; then both type on
+open
+ctl echo
+ctl block
+go a 1
+sleep 1
+ctl live
+go b 1
+ctl live
+ctl release
+sleep 3
+ctl live
+go a 2
+sleep 2
+go b 2
+sleep 2
+go a 3
+sleep 2
+go b 3
+sleep 2
+go a 4
+go b 4
+ctl count
+end

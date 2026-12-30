@@ -18,6 +18,7 @@
 #   rows <name>          the rows of the two stores that hold a mark, into rows-<name>.txt
 #   wire <x> <session> <json>   one request of a plugin's kind as twin <x> (its principal and directory), into wire.log
 #   host <x> <args...>   the launcher's command under twin <x>'s data root, into host.log
+#   ctl <word>           a command to fold.sh's fixture (echo, block, release, live, count), through the directory H320_CTL
 #   end                  let both twins finish
 # The twins (environment, with the defaults): H320_PA=ann H320_PB=bob (principals; `-` for none), H320_SA=main1
 # H320_SB=main1 (session ids), H320_DA, H320_DB (project directories, default $SCR/w/acme/app), H320_RA, H320_RB (data
@@ -28,18 +29,22 @@ tag="$1"; asteps="$2"; bsteps="$3"; schedule="$4"
 PA="${H320_PA:-ann}"; PB="${H320_PB:-bob}"; SA="${H320_SA:-main1}"; SB="${H320_SB:-main1}"
 DA="${H320_DA:-$SCR/w/acme/app}"; DB="${H320_DB:-$SCR/w/acme/app}"; RA="${H320_RA:-$tag}"; RB="${H320_RB:-$RA}"
 out="$SCR/ans/$tag"; rm -rf "$out"; mkdir -p "$out/g"; g="$out/g"
-for r in "$RA" "$RB"; do [ -d "$SCR/$r" ] || { mkdir -m 700 "$SCR/$r"; }; host "$r" status 2>/dev/null | grep -q '"state":"running"' || hstart "$r"; done; sleep 1
+# H320_NO_START=1: the daemon behind the root runs already and is not this script's to start or stop (fold.sh's fixture).
+if [ "${H320_NO_START:-0}" != 1 ]; then for r in "$RA" "$RB"; do [ -d "$SCR/$r" ] || { mkdir -m 700 "$SCR/$r"; }; host "$r" status 2>/dev/null | grep -q '"state":"running"' || hstart "$r"; done; sleep 1; fi
 t() { printf '%s %s\n' "$(date -u +%H:%M:%S.%3N)" "$*" >> "$out/order.log"; }
 flat() { # <segments file> <letter>
   jq --arg x "$2" --arg g "$g" '[{touch: "\($g)/\($x).open"}, {hold: "\($g)/G1.\($x)"}] + ([to_entries[] | .value + [{touch: "\($g)/\($x).\(.key + 1)"}, {hold: "\($g)/G\(.key + 2).\($x)"}]] | add // [])' "$1"
 }
 flat "$asteps" a > "$out/a.steps.json"; flat "$bsteps" b > "$out/b.steps.json"
 printf 'a\t%s\t%s\t%s\t%s\nb\t%s\t%s\t%s\t%s\n' "$PA" "$SA" "$DA" "$RA" "$PB" "$SB" "$DB" "$RB" > "$out/twins.tsv"
+# H320_PRE=<program>: run with the answers directory ahead of the twins' start, as to lay a session file of a twin.
+[ -n "${H320_PRE:-}" ] && "$H320_PRE" "$out"
 held="${H320_HELD:-}"
 launch() { # <letter> <principal> <session> <dir> <root>
   local x="$1" p="$2" s="$3" d="$4" r="$5" gate=""
+  local own="H320_CONFIG_$(tr a-z A-Z <<< "$x")"   # H320_CONFIG_A, H320_CONFIG_B: members for one twin's configuration
   case "$held" in *"$x"*) gate="$g/gate-$x";; esac
-  ( [ "$p" = - ] || export H320_PRINCIPAL="$p"; [ -n "$gate" ] && export H320_GATE="$gate"; [ "${H320_STRACE:-0}" = 1 ] && export H320_PI_WRAP="strace -f -qq -y -s 256 -o $out/pi-$x.strace -e trace=$H320_TRACE"; H320_PIDFILE="$out/$x.pid" pi_day "$r" "$d" "$out/$x" "$s" "$out/$x.steps.json" ) > "$out/$x.log" 2>&1 &
+  ( [ "$p" = - ] || export H320_PRINCIPAL="$p"; [ -n "${!own:-}" ] && export H320_CONFIG="${!own}"; [ -n "$gate" ] && export H320_GATE="$gate"; [ "${H320_STRACE:-0}" = 1 ] && export H320_PI_WRAP="strace -f -qq -y -s 256 -o $out/pi-$x.strace -e trace=$H320_TRACE"; H320_PIDFILE="$out/$x.pid" pi_day "$r" "$d" "$out/$x" "$s" "$out/$x.steps.json" ) > "$out/$x.log" 2>&1 &
 }
 launch a "$PA" "$SA" "$DA" "$RA"; ja=$!
 launch b "$PB" "$SB" "$DB" "$RB"; jb=$!
@@ -63,6 +68,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     rows) for r in $(printf '%s\n' "$RA" "$RB" | sort -u); do "$TOOLS/rows.sh" "$SCR/$r" > "$out/rows-$2-$r.txt" 2>&1; done; t "rows dumped ($2)" ;;
     wire) x="$2"; s="$3"; shift 3; if [ "$x" = a ]; then p="$PA"; d="$DA"; r="$RA"; else p="$PB"; d="$DB"; r="$RB"; fi; [ "$p" = - ] && p=""
           answer="$(wire "$r" "$d" pi "$s" "$*" "$p" | cut -c1-600)"; printf '%s as %s on %s: %s\n  %s\n' "$(date -u +%H:%M:%S.%3N)" "$x" "$s" "$*" "$answer" >> "$out/wire.log"; t "wire as $x on $s: $* -> $(cut -c1-160 <<< "$answer")" ;;
+    ctl) touch "$H320_CTL/$2"; waitfile "$H320_CTL/$2.done" 30 && t "fixture $2: $(cat "$H320_CTL/$2.done" | cut -c1-120)"; rm -f "$H320_CTL/$2.done" ;;
     host) x="$2"; shift 2; r="$RA"; [ "$x" = b ] && r="$RB"; { echo "\$ eidnara-host $* (as $x, root $r)"; host "$r" "$@" < /dev/null 2>&1; echo "exit=$?"; } >> "$out/host.log"; t "host as $x: $*" ;;
     end) for n in $(seq 1 40); do touch "$g/G$n.a" "$g/G$n.b"; done; touch "$g/gate-a" "$g/gate-b"; wait "$ja"; wait "$jb"; t "both ended" ;;
     *) t "unknown schedule word: $line" ;;
@@ -72,9 +78,9 @@ for n in $(seq 1 40); do touch "$g/G$n.a" "$g/G$n.b"; done; touch "$g/gate-a" "$
 if [ "${H320_ASK:-1}" = 1 ]; then H320_PA="$PA" H320_PB="$PB" H320_DA="$DA" H320_DB="$DB" H320_RA="$RA" H320_RB="$RB" "$TOOLS/ask2.sh" "$tag" > "$out/ask.log" 2>&1; t "readers asked"; fi
 for r in $(printf '%s\n' "$RA" "$RB" | sort -u); do
   "$TOOLS/rows.sh" "$SCR/$r" > "$out/rows-end-$r.txt" 2>&1
-  hstop "$r"; sleep 1
+  [ "${H320_NO_START:-0}" = 1 ] || { hstop "$r"; sleep 1; }
   "$TOOLS/scan.sh" "$SCR/$r" > "$out/scan-$r.tsv" 2>&1
-  [ "${H320_KEEP:-0}" = 1 ] || rm -rf "$SCR/$r"
+  [ "${H320_KEEP:-0}" = 1 ] || [ "${H320_NO_START:-0}" = 1 ] || rm -rf "$SCR/$r"
 done
 "$TOOLS/requests.sh" "$out" "$SA" "$SB" > "$out/requests.tsv" 2>&1
 "$TOOLS/count.sh" "$out" > "$out/counts.tsv" 2>&1

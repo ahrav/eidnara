@@ -1,0 +1,10 @@
+# a folded history and a second user of its session id: A, whose transcript the folds were made of, types; then B,
+# whose transcript is its own; then A again, B again
+open
+go a 1
+go b 1
+go a 2
+go b 2
+go a 3
+go b 3
+end

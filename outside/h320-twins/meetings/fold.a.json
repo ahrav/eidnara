@@ -1,0 +1,5 @@
+[
+ [{"say": "message 51 body"}],
+ [{"say": "message 53 body"}],
+ [{"tool": "eidnara_search", "args": {"query": "message body dovo"}}, {"say": "message 57 body"}]
+]

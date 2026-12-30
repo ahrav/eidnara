@@ -1,0 +1,1 @@
+runs=20 both_admitted=0 a_alone=8 b_alone=12 neither=0

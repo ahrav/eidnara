@@ -1,0 +1,2 @@
+segments of twin-1 in the store afterwards: 0
+session rows: twin-1 v13 reader=principal:97f6e53d192f30e145f8a105dbca608012b5547fec0e372930c0c19cefbc8544 folded_seq=0 revert_epoch=1; eidnara

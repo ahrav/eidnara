@@ -1,0 +1,2 @@
+segments in the store afterwards, by session: twin-9:1
+segments that hold a text of A: 0; of B: 1
