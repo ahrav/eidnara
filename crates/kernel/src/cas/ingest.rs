@@ -1782,20 +1782,25 @@ fn fold_classes(
         }
     };
     let mut merged = class;
-    // The classes are read ahead of the rows, so a row is read only where the fold turns on its class.
-    let classes: Vec<[String; 2]> = tx
+    // The classes are read ahead of the rows, so a row is read only where the fold turns on its class. They are read as
+    // bytes: a class that is no text, as damage leaves it, is the strictest to its holder and fails no other's ingest.
+    let classes: Vec<[Vec<u8>; 2]> = tx
         .prepare_cached(
-            "SELECT DISTINCT sensitivity_class,provider_egress_class FROM evidence_meta
-             WHERE artifact_digest=?1",
+            "SELECT DISTINCT CAST(sensitivity_class AS BLOB),CAST(provider_egress_class AS BLOB)
+             FROM evidence_meta WHERE artifact_digest=?1",
         )
         .and_then(|mut statement| {
             let classes = |row: &rusqlite::Row<'_>| Ok([row.get(0)?, row.get(1)?]);
             statement.query_map([digest], classes)?.collect()
         })
         .map_err(io)?;
-    let parsed = |[sensitivity, egress]: &[String; 2]| {
-        let sensitivity = Sensitivity::from_stored(sensitivity);
-        (sensitivity, ProviderEgress::from_stored(egress))
+    let parsed = |stored: &[Vec<u8>; 2]| {
+        let [sensitivity, egress] = stored.each_ref().map(|class| str::from_utf8(class));
+        let sensitivity = Sensitivity::from_stored(sensitivity.unwrap_or_default());
+        (
+            sensitivity,
+            ProviderEgress::from_stored(egress.unwrap_or_default()),
+        )
     };
     // The key is given where the registry holds the row's commit as well: a row whose two copies differ names nobody.
     let mut statement = tx
@@ -1804,12 +1809,13 @@ fn fold_classes(
                     iif(o.object_id IS NULL,NULL,c.operation_key)
              FROM evidence_meta e JOIN commit_log c ON c.commit_seq=e.created_commit_seq
              LEFT JOIN object_registry o USING(object_id,created_commit_seq)
-             WHERE e.artifact_digest=?1 AND e.sensitivity_class=?2 AND e.provider_egress_class=?3",
+             WHERE e.artifact_digest=?1 AND CAST(e.sensitivity_class AS BLOB)=?2
+                AND CAST(e.provider_egress_class AS BLOB)=?3",
         )
         .map_err(io)?;
     for stored in &classes {
         let folded = strictest(merged, parsed(stored));
-        let of_class = [digest, &stored[0], &stored[1]];
+        let of_class = params![digest, stored[0], stored[1]];
         let mut rows = statement.query(of_class).map_err(io)?;
         while folded != merged
             && let Some(row) = rows.next().map_err(io)?
@@ -1827,7 +1833,7 @@ fn fold_classes(
         if !found && (class == merged || strictest(class, merged) != merged) {
             continue;
         }
-        let of_class = [digest, &stored[0], &stored[1]];
+        let of_class = params![digest, stored[0], stored[1]];
         let mut rows = statement.query(of_class).map_err(io)?;
         while let Some(row) = rows.next().map_err(io)? {
             let owed = if is_own(row)? == Some(true) {

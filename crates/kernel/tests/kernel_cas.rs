@@ -795,6 +795,39 @@ fn a_damaged_class_is_the_strictest_to_its_holder_and_nothing_to_another() {
     }
 }
 
+/// A class that is no text, as damage leaves one, enters no fold of another project's ingest and fails none, and the
+/// holder's own next reference takes it as the strictest. It rejects a fold that decodes the classes of every row as
+/// text, and one that passes over the damaged row.
+#[test]
+fn a_damaged_class_governs_its_holders_next_reference_alone() {
+    for (column, strictest) in [
+        ("sensitivity_class", ("secret", "remote_allowed")),
+        ("provider_egress_class", ("normal", "local_only")),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let [w, x, _] = three_projects();
+        let bytes = b"made-up bytes under a damaged class";
+        hold(&store, &x, "x", bytes, OPEN);
+        let db = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        let lay = format!("UPDATE evidence_meta SET {column}=CAST(x'ff' AS TEXT)");
+        assert_eq!(db.execute(&lay, []).unwrap(), 1);
+        for (holder, key, class) in [
+            (&w, "w", ("normal", "remote_allowed")),
+            (&x, "x-next", strictest),
+        ] {
+            hold(&store, holder, key, bytes, OPEN);
+            let sql = "SELECT sensitivity_class,provider_egress_class FROM evidence_meta WHERE object_id=?1";
+            let read = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
+            let stored: (String, String) = db
+                .query_row(sql, [format!("evidence-object-{key}")], read)
+                .unwrap();
+            assert_eq!((&*stored.0, &*stored.1), class, "{column}, {key}");
+        }
+    }
+}
+
 /// A project whose every reference has ended reads what it reads of bytes nobody holds, whatever the live reference of
 /// another project says. The later ingest writes its class onto the ended row too, so a fold over ended rows reads
 /// `secret` here as a fold over the other project's live row does.
