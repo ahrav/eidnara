@@ -1156,8 +1156,9 @@ A part that comes without `lead` and `tail` is scanned alone, and a credential a
 then be stored in pieces. A daemon that does not know the members refuses the whole
 checkpoint with `invalid_params` and stores none of it.
 
-`created_at_ms` is when the message was said, by its harness, in milliseconds: an integer from 0 to 2^53 - 1, and any
-other value, `null` included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
+`created_at_ms` is when the message was said, by its harness, or, for a part that the portable contract's gateway hands
+in, when the line of its `offer` arrived, in milliseconds: an integer from 0 to 2^53 - 1, and any other value, `null`
+included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
 `timestamp`, and OpenCode's `time.created`, so an answer of the assistant is dated by its start. A harness can make the
 message later than the user typed it, and the user can have had capture off as they typed it. So the plugin offers the
 earlier of the message's time and the one at which it was given the text, where it has that. In Pi that is the time of
