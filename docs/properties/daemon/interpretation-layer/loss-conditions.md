@@ -167,5 +167,4 @@ stays pending (`crates/daemon/src/source_capture.rs#publish_locked`), so the rec
 wait with it, and the units publish once reclamation finishes. A purge committed after the screening read and before
 the commit takes the same path for one pass; the next pass's screening read
 refuses the purged unit and its siblings publish. The test seam between the two
-is `SourceCapture::between_screen_and_commit` (run by
-`crates/daemon/src/source_capture.rs#publish_locked`).
+is `SourceCapture::between_screen_and_commit` (`crates/daemon/src/source_capture.rs:295-297`).

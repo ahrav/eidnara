@@ -408,7 +408,7 @@ Check: `always` - every live document descriptor's digest equals the sha256 of i
 Fault/timing angle: none
 Required faults and enabling state: a document edited between passes; a document between 64 KiB and 256 KiB
 Confidence: high - [evidence](evidence/p6-document-descriptor-identity-digest-and-revision.md). Read the document step in `crates/daemon/src/source_capture.rs#plan_document` (the unit cap and the digest comparison), `crates/daemon/src/project_docs.rs#MAX_PROJECT_DOC_BYTES`, and `MAX_SOURCE_UNIT_BYTES` (`crates/daemon/src/harness_sources.rs:691`, equal to `MAX_CAPTURE_SOURCE_BYTES` at `crates/memory-store/src/memory_capture.rs:19`)
-Existing check: `crates/daemon/src/project_docs.rs#oversized_doc_is_skipped`; `crates/kernel/tests/kernel_source_descriptors.rs:1180`, `:2007`, and `:3339` for the evidence-keyed read, which applies the page read's row checks to the descriptor it returns; `crates/daemon/src/source_capture_tests.rs#a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires` (unaudited)
+Existing check: `crates/daemon/src/project_docs.rs#sha256_hex_is_the_kernel_payload_id`; `crates/kernel/tests/kernel_source_descriptors.rs:1180`, `:2007`, and `:3339` for the evidence-keyed read, which applies the page read's row checks to the descriptor it returns; `crates/daemon/src/source_capture_tests.rs#a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires` (unaudited)
 Impact: the verifier's claim is this descriptor's path, digest, and byte length (D2); a wrong digest would make every verdict meaningless
 Open questions: None.
 
