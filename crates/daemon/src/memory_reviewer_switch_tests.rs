@@ -6284,9 +6284,9 @@ async fn a_memory_that_ends_in_a_keys_name_is_reviewed_on_a_later_message() {
     assert_eq!(reasons, [None]);
 }
 
-/// The message a memory cites ends in a key's name, and a later message opens with a value. Stage 1 reads the two apart; the proposal's request, which holds both, stays with the host.
+/// The message a memory cites ends in a key's name, and a later message opens with a value. No request holds both: no model is asked.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_name_that_ends_the_cited_message_and_a_later_value_are_not_proposed_on() {
+async fn a_name_that_ends_the_cited_message_and_a_later_value_are_not_sent() {
     let rig = Rig::open(ReviewApply::Contest).await;
     let rule = "End the upload sample of the docs with UPLOAD_PASSWORD=";
     rig.publish("s1", "m0", "user", STATED_AT_MS, rule).await;
@@ -6305,7 +6305,7 @@ async fn a_name_that_ends_the_cited_message_and_a_later_value_are_not_proposed_o
     assert_eq!(rig.drain().await, 1);
     let attempts = rig.attempts();
     let models: Vec<&str> = attempts.iter().map(|asked| asked.model.as_str()).collect();
-    assert_eq!(models, [SMALL], "the proposal's request is not sent");
+    assert!(models.is_empty(), "{models:?}");
     let root = rig.project.to_string_lossy().to_string();
     let listed = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
     let reasons: Vec<_> = (listed.outcomes.iter())
