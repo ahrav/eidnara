@@ -15371,7 +15371,7 @@ impl HandlerCore {
                     .map(str::trim)
                     .filter(|value| !value.is_empty());
                 if content.is_none() && condition.is_none() {
-                    return tool_error_result("Error: Provide 'content' to update.".to_string());
+                    return tool_error_result("Error: Provide 'content' to update.");
                 }
                 let condition_compile = match note_condition_compile_args(args) {
                     Ok(compile) => compile,
@@ -20186,7 +20186,7 @@ fn edit_to_store(text: &str, stored: Option<&str>) -> String {
     }
 }
 
-/// Appends a note's condition and, for a ready one, why it is ready. Each text is masked by itself, so that an
+/// Appends a note's condition and, where `show_reason` asks for it, why the note is ready. Each text is masked by itself, so that an
 /// update which sends the shown condition back is told from an edit.
 fn append_note_condition_lines(
     out: &mut String,
@@ -38538,10 +38538,14 @@ mod tests {
         }
 
         fn add_session_note(&self, content: &str, now_ms: i64) -> i64 {
+            self.add_note_of(&self.identity, "ses", content, now_ms)
+        }
+
+        fn add_note_of(&self, project: &str, session: &str, content: &str, now_ms: i64) -> i64 {
             let written = NoteInput {
-                project_path: &self.identity,
+                project_path: project,
                 route_project_root: None,
-                session_id: "ses",
+                session_id: session,
                 content,
                 surface_condition: None,
                 anchor_block_id: None,
@@ -38933,6 +38937,7 @@ mod tests {
             assert_eq!(answer["isError"], json!(false), "{answer}");
             let row = note.stored();
             assert_eq!(row.content, "Call Bo.");
+            assert_eq!(row.status, "pending");
             let stored = row.surface_condition.as_deref();
             assert_eq!(stored, Some("when <done>\n& signed"));
 
@@ -39000,28 +39005,34 @@ mod tests {
             let read = json!({"action": "read"});
             tool_text(call_facade_on_channel(&note.handler, channel, "eidnara_note", read).await)
         };
-        let listed = |content: &str| {
-            format!(
-                "## Session Notes\n\n- **#2**: {content}\n  Condition: The roof\n    is on.\n\n## "
-            )
+        let listed = |content: &str, condition: &str| {
+            format!("## Session Notes\n\n- **#2**: {content}\n  Condition: {condition}\n\n## ")
         };
-        for (edit, content) in [
+        let roof = "The roof\n    is on.";
+        let shed = "The shed\n    is up.";
+        for (edit, content, condition) in [
             (
                 json!({ "surface_condition": "The roof\nis on." }),
                 "Call Ada.",
+                roof,
             ),
-            (json!({ "content": "Call Eve." }), "Call Eve."),
+            (json!({ "content": "Call Eve." }), "Call Eve.", roof),
+            (
+                json!({ "surface_condition": "The shed\nis up." }),
+                "Call Eve.",
+                shed,
+            ),
         ] {
             let answer = note.update(edit).await;
             assert_eq!(answer["isError"], json!(false), "{answer}");
             // The read shows a `pending` session note as well, so it does not tell the status.
             assert_eq!(note.stored().status, "active");
             let shown = read(7).await;
-            assert!(shown.starts_with(&listed(content)), "{shown}");
+            assert!(shown.starts_with(&listed(content, condition)), "{shown}");
         }
 
         let row = note.stored();
-        let echo = json!({ "surface_condition": "The roof\n    is on." });
+        let echo = json!({ "surface_condition": shed });
         let answer = note.update(echo).await;
         assert_eq!(answer["isError"], json!(false), "{answer}");
         assert_eq!(note.stored(), row);
@@ -39050,20 +39061,24 @@ mod tests {
     }
 
     /// The status that an earlier build left behind an update. Rejects a cure for new updates alone, a count that leaves the
-    /// note out, a mark that is left off every status, a raw condition, a default read of pending conditional notes, an
-    /// evaluator that takes each pending note, a compare that takes the shown condition for an edit, and a ready reason.
+    /// note out, a mark that is left off every status, a raw condition, a default read of pending conditional notes, a read or
+    /// a count of another session's or project's notes, an evaluator or a `<new-notes>` that takes a note by its status alone, a
+    /// compare that takes the shown condition for an edit, and a ready reason for a session note.
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_note_that_an_earlier_build_left_pending_is_listed_and_counted() {
         let mut note = ReadyNote::holding("unread", "always", "It is so.");
         let pending = note.add_session_note("Call Ada.", 1);
         let dismissed = note.add_session_note("Call Bo.", 2);
         let active = note.add_session_note("Call Eve.", 3);
+        let of_another_session = note.add_note_of(&note.identity, "ses-b", "Call Ivo.", 4);
+        let of_another_project = note.add_note_of("git:other", "ses", "Call Ivo.", 5);
         let conditional =
             insert_conditioned_note(&note.store, &note.identity, &note.route_root, "later", None);
         let (secret, masked) = served_text::tests::older("the roof");
         let left = format!(
             "UPDATE notes SET status = 'pending', surface_condition = '{secret}\nis on.' WHERE id = {pending};
-             UPDATE notes SET status = 'dismissed' WHERE id = {dismissed};"
+             UPDATE notes SET status = 'dismissed' WHERE id = {dismissed};
+             UPDATE notes SET status = 'pending' WHERE id IN ({of_another_session}, {of_another_project});"
         );
         note.store.execute_tag_sql_for_test(&left).unwrap();
         let read = async |filter: Option<&str>, limit: u64| {
@@ -39080,19 +39095,24 @@ mod tests {
             let both = format!("## Session Notes\n\n- **#{active}**: Call Eve.\n{shown}");
             assert!(all.starts_with(&both), "{filter:?}: {all}");
             assert!(!all.contains("conditioned note body"), "{filter:?}: {all}");
-            let one = read(filter, 1).await;
-            assert!(
-                one.contains("Showing 1 of 2 (newest first) — 1 older"),
-                "{filter:?}: {one}"
+            assert_eq!(
+                all.contains("(ready): unread"),
+                filter.is_none(),
+                "{filter:?}: {all}"
             );
+            let one = read(filter, 1).await;
+            let newest =
+                format!("## Session Notes\n\n- **#{active}**: Call Eve.\n\nShowing 1 of 2 ");
+            assert!(one.starts_with(&newest), "{filter:?}: {one}");
         }
         for filter in ["pending", "all"] {
             let all = read(Some(filter), 25).await;
             assert!(all.contains(&shown), "{filter}: {all}");
             assert!(
-                all.contains(" (pending): conditioned note body\n"),
+                all.contains(" (pending): conditioned note body\n  Condition: later\n\n"),
                 "{filter}: {all}"
             );
+            assert!(!all.contains("Call Ivo."), "{filter}: {all}");
             let is_all = filter == "all";
             let ended = format!("- **#{dismissed}** (dismissed): Call Bo.\n");
             assert_eq!(all.contains(&ended), is_all, "{filter}: {all}");
@@ -39105,6 +39125,13 @@ mod tests {
         let answer = note.update(json!({ "surface_condition": condition })).await;
         assert_eq!(answer["isError"], json!(false), "{answer}");
         assert_eq!(note.stored(), row);
+        let answer = note.update(json!({ "content": "Call Una." })).await;
+        assert_eq!(answer["isError"], json!(false), "{answer}");
+        assert_eq!(note.stored().status, "pending");
+        let shown = shown.replace("Call Ada.", "Call Una.");
+        let edited = read(Some("pending"), 25).await;
+        assert!(edited.contains(&shown), "{edited}");
+
         let [first, second] = note.claims().await;
         assert_eq!(first["note_id"], json!(conditional.id), "{first}");
         assert_eq!(second["result"], json!("no_work"), "{second}");
@@ -39115,6 +39142,9 @@ mod tests {
         let ready = read(Some("ready"), 25).await;
         let shown = shown.replace("**: ", "** (ready): ");
         assert!(ready.contains(&shown), "{ready}");
+        let [_, block] = note.shown().await;
+        assert!(block.contains("unread"), "{block}");
+        assert!(!block.contains("Call Una."), "{block}");
     }
 
     /// Rejects an Error that offers the condition, which the next one refuses while no evaluator lives.
