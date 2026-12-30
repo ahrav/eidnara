@@ -405,7 +405,8 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 
 export class KernelClient {
     private readonly transport: KernelTransport;
-    private readonly enabled: boolean;
+    /** Whether memory is on for the session's project. */
+    readonly enabled: boolean;
     private readonly memoryOffSources?: readonly MemoryOffSource[];
     private readonly sessionId: string;
     readonly projectRoot: string;

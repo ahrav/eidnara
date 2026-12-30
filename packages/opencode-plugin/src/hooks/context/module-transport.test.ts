@@ -759,6 +759,67 @@ describe("the connection of one process", () => {
         });
     });
 
+    // Rejects a status that reads the route of its own instance alone, and one that calls the name of the route that stands the
+    // name read last.
+    test("the status of a session names both persons where a second directory was started behind a changed file", async () => {
+        await overOneFile(async (file) => {
+            const { id, memory } = kernelOver(file);
+            const own = file.transport(startCheck().demandStart) as unknown as HostModuleTransport;
+            const handler = createEidnaraCommandHandler({
+                moduleClient: own,
+                kernelClient: () => memory,
+                namedProjectRoot: async () => tmpdir(),
+                resolveProjectRoot: () => tmpdir(),
+                isSubagentSession: () => false,
+                researcherOffText: "",
+            });
+            const run = (command: string, args = "") =>
+                answerOf(
+                    handler["command.execute.before"](
+                        { command, sessionID: "s", arguments: args },
+                        { parts: [] },
+                        {},
+                    ),
+                );
+            const key = MODEL_EXECUTION_CREDENTIAL_NAMES[0] as string;
+            const previous = process.env[key];
+            const readsAs = (name: string) =>
+                `The memory commands of this session read as "${name}"; restart the OpenCode server so that the session has one name.`;
+            const line = readsAs("bob");
+            const names = async () =>
+                (await run("eidnara-status")).match(/^(Name|The memory commands).*/gm);
+            try {
+                configurePrincipal(ALICE);
+                expect(await names()).toEqual([expect.stringMatching(/^Name: alice \(/)]);
+                configurePrincipal({ ...ALICE, name: "bob" });
+                // No route of the memory commands stands yet, and then the one that the list opens.
+                const before = await names();
+                const list = await run("eidnara-memory-mark");
+                expect({
+                    before,
+                    reads: /reads as "(.*?)"/.exec(list)?.[1],
+                    now: await names(),
+                }).toEqual({
+                    before: [expect.stringMatching(/^Name: alice \(/), line],
+                    reads: "bob",
+                    now: [expect.stringMatching(/^Name: alice \(/), line],
+                });
+                expect(list).toContain(id);
+                // The status opens its own route anew behind a changed key, and the memory commands theirs at the next of them.
+                configurePrincipal({ ...ALICE, name: "carol" });
+                process.env[key] = `${previous ?? ""}changed`;
+                const carol = expect.stringMatching(/^Name: carol \(/);
+                expect(await names()).toEqual([carol, line]);
+                await run("eidnara-memory-mark");
+                expect(await names()).toEqual([carol]);
+            } finally {
+                if (previous === undefined) delete process.env[key];
+                else process.env[key] = previous;
+                configurePrincipal(undefined);
+            }
+        });
+    });
+
     test("is dialed anew within the first call that finds its daemon gone", async () => {
         await overOneFile(async ({ transport, dials, bring }) => {
             const old = clientOf(daemonId, {
