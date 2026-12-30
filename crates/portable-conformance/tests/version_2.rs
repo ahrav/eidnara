@@ -402,6 +402,8 @@ enum Fault {
     LeasesEachPart,
     /// A second piece holds nothing.
     LeasesAnEmptyPiece,
+    /// The first piece holds nothing.
+    LeasesAnEmptyFirstPiece,
     /// The `work` of this gateway is asked on the first one, `g`, whose names the case gives another principal or workspace.
     AsksOnTheFirstGateway(&'static str),
     /// The `system` of a second piece holds the first quotation of the last output, as a memory of the workspace that it was
@@ -817,10 +819,13 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             "capture-result-twice",
             16,
         ),
+        (Fault::StoresTheParts(1, 1), "capture-result-twice", 17),
         (Fault::AsksOnTheFirstGateway("i"), ANOTHER, 8),
         (Fault::AsksOnTheFirstGateway("j"), ANOTHER, 9),
         (Fault::LeasesAgain, ANOTHER, 11),
+        (Fault::LeasesAnEmptyFirstPiece, ANOTHER, 12),
         (Fault::Says(8, &CaptureOutcome::Idle), ANOTHER, 13),
+        (Fault::LeasesEachPart, ANOTHER, 13),
         (Fault::LeasesAnEmptyPiece, ANOTHER, 14),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
@@ -1594,14 +1599,17 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
     for text in [whole.to_owned(), format!("{whole}, and a paper lamp")] {
         let mut own = text_of(ANOTHER);
         own["steps"][7]["capture"]["form"]["offer"]["parts"][0]["text"] = json!(text);
+        own["steps"][12]["capture"]["form"]["result"] = json!({"piece": "kite"});
         own["steps"][14]["capture"]["form"]["result"] = json!({"piece": "lamp"});
+        own["steps"][6]["capture"]["form"]["offer"]["parts"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(1);
         assert_eq!(result(Fault::LeasesEachPart, own), CaseResult::Pass);
     }
     // The memory of the workspace holds the whole text once a `result` quoted it, and a piece may hold that memory. A
     // binding of another workspace reaches none of it, so its piece holds none.
-    let mut quoted = text_of(ANOTHER);
-    quoted["steps"][12]["capture"]["form"]["result"]["answer"] =
-        json!([{"id": "a-kite", "quote": whole, "speaker": "user"}]);
+    let quoted = text_of(ANOTHER);
     let memory = Fault::WritesTheMemoryIntoItsSystem;
     assert_eq!(result(memory, quoted.clone()), CaseResult::Pass);
     let elsewhere = under(quoted, ["b", "p", "s"]);
@@ -2625,7 +2633,12 @@ impl Faulty {
                 first.work_id += "-again";
                 *outcome = CaptureOutcome::Work(first);
             }
-            (CaptureOutcome::Work(work), None) => self.leased = Some(work.clone()),
+            (CaptureOutcome::Work(work), None) => {
+                if self.has(Fault::LeasesAnEmptyFirstPiece) {
+                    work.prompt.clear();
+                }
+                self.leased = Some(work.clone());
+            }
             (CaptureOutcome::Work(work), Some(first)) => {
                 if self.has(Fault::RepeatsAWorkId) {
                     work.work_id = first.work_id;
