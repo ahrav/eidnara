@@ -19621,10 +19621,10 @@ mod tests {
             });
             answer.unwrap().1
         };
-        assert!(!is_rejected(STATEMENT_SCAN));
+        assert!(!is_rejected(UNHURRIED));
         assert!(is_rejected(Duration::ZERO));
         reject_report(&kernel, &project, &taken);
-        assert!(is_rejected(STATEMENT_SCAN));
+        assert!(is_rejected(UNHURRIED));
     }
 
     /// The memories' own scan is the one that is cut: the records of the words are
@@ -19652,7 +19652,8 @@ mod tests {
         current_work: bool,
     ) -> bool {
         let text = reviewed_text(Some(speaker), REPORTED);
-        let texts = ReviewedTexts::read(kernel, project, std::iter::once(text.as_str())).unwrap();
+        let texts = std::iter::once(text.as_str());
+        let texts = ReviewedTexts::read_within(kernel, project, texts, UNHURRIED).unwrap();
         let deadline = Instant::now() + COMMIT_WAIT;
         let answer = kernel.preview(deadline, |preview| {
             texts.may_be_rejected(preview, kernel, project, &text, current_work, UNHURRIED)
