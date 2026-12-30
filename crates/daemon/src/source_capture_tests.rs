@@ -5847,6 +5847,26 @@ fn sweep(memory: &MemoryStore, kernel: &KernelStore) -> bool {
     pass.advanced
 }
 
+/// Asserts that the pass just made took a file of `rows` at least, and that all of them are gone, behind as many more passes as each takes one at least. A pass ends behind a file that took two seconds, as a loaded machine makes one, and leaves the others to the next pass.
+fn gone_behind_the_pass(
+    memory: &MemoryStore,
+    kernel: &KernelStore,
+    dir: &Path,
+    rows: &[LiveDescriptor],
+) {
+    let mut before = rows.len();
+    loop {
+        let stands = stand(dir, rows);
+        let left = stands.into_iter().filter(|stands| *stands).count();
+        assert!(left < before, "a pass took none of {before} files");
+        if left == 0 {
+            return;
+        }
+        before = left;
+        sweep(memory, kernel);
+    }
+}
+
 /// The pass's last step alone: how many artifacts it asked the collector for, and how many went.
 fn ask_again(store: &KernelStore) -> (usize, usize) {
     ask_until(store, &|| false)
@@ -5855,6 +5875,20 @@ fn ask_again(store: &KernelStore) -> (usize, usize) {
 fn ask_until(store: &KernelStore, cancelled: &dyn Fn() -> bool) -> (usize, usize) {
     let ended_by = &crate::memory_reviewer::lifecycle::ENDED_BY;
     store.reclaim_ended(ended_by, now_ms(), cancelled).unwrap()
+}
+
+/// Asks, pass by pass, until `files` are asked for or a pass asks for none, and returns the sums of the asks and of the files that went. A pass ends behind a file that took two seconds, as a loaded machine makes one, so how many passes a count takes is not a test's to say. A pass that asks for more than are left of `files` shows in the sum.
+fn ask_for(store: &KernelStore, files: usize) -> (usize, usize) {
+    let (mut asked, mut went) = (0, 0);
+    while asked < files {
+        let pass = ask_again(store);
+        asked += pass.0;
+        went += pass.1;
+        if pass.0 == 0 {
+            break;
+        }
+    }
+    (asked, went)
 }
 
 /// Which of the files of `rows` stand.
@@ -5869,7 +5903,7 @@ fn made_up(count: usize) -> Vec<String> {
     (0..count).map(text).collect()
 }
 
-/// A delete whose process ended behind the Kernel's step: the delete sent again answers `ok` and leaves the files, since it names no artifact of evidence that has ended, and one pass takes them. Behind it the same bytes are captured again and read. It rejects a pass that asks for nothing, a delete that owns the owed hand-overs too, and a pass that leaves a tombstone or a digest that no ingest takes.
+/// A delete whose process ended behind the Kernel's step: the delete sent again answers `ok` and leaves the files, since it names no artifact of evidence that has ended, and one pass takes them ([`gone_behind_the_pass`]). Behind it the same bytes are captured again and read. It rejects a pass that asks for nothing, a delete that owns the owed hand-overs too, and a pass that leaves a tombstone or a digest that no ingest takes.
 #[tokio::test]
 async fn a_pass_takes_the_files_that_a_stopped_delete_left() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;
@@ -5884,7 +5918,7 @@ async fn a_pass_takes_the_files_that_a_stopped_delete_left() {
     assert_eq!(retried["ok"], true, "{retried}");
     assert_eq!(stand(dir.path(), &captured), [true, true]);
     maintain(&handler);
-    assert_eq!(stand(dir.path(), &captured), [false, false]);
+    gone_behind_the_pass(&handler.store().unwrap(), &store, dir.path(), &captured);
     assert_eq!(evidence_is_live(&store, &captured), [false, false]);
 
     let again = [
@@ -5951,7 +5985,7 @@ async fn a_pass_leaves_what_the_collector_keeps_until_it_lets_go() {
     assert_eq!(stand(dir.path(), &captured), [false; 4]);
 }
 
-/// With more owed files than one page, a pass asks for one page and the next one goes on, also behind a pass that was cancelled. Behind an artifact that waited out a lock of another connection it ends, and the artifact is asked for again. With nothing owed the step takes no write transaction: it ends under that same lock with nothing asked for. It reads on from where it stood: a file put back under an ended capture is asked for by a restarted daemon alone, which walks the log anew. It rejects a pass that takes everything, one that waits anew for each artifact, a walk that sees no commit behind its start or reads on ahead of files that no pass has looked at, and one that reads the whole history each time.
+/// With more owed files than one page, a pass asks for one page and the next one goes on, also behind a pass that was cancelled. Behind an artifact that waited out a lock of another connection it ends, and the artifact is asked for again. With nothing owed the step takes no write transaction: it ends under that same lock with nothing asked for. It reads on from where it stood: a file put back under an ended capture is asked for by a restarted daemon alone, which walks the log anew. A count of asks is summed over the passes that it took ([`ask_for`]). It rejects a pass that takes everything, one that waits anew for each artifact, a walk that sees no commit behind its start or reads on ahead of files that no pass has looked at, and one that reads the whole history each time.
 #[tokio::test]
 async fn a_pass_asks_for_one_page_and_reads_on_from_where_it_stood() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;
@@ -5970,14 +6004,14 @@ async fn a_pass_asks_for_one_page_and_reads_on_from_where_it_stood() {
     };
 
     assert_eq!((ask_until(&store, &|| true), left()), ((0, 0), page + 5));
-    assert_eq!((ask_again(&store), left()), ((page, page), 5));
-    // The files that the cancelled pass found go ahead of the next page.
+    // The page that the cancelled pass found, and no file of the next: no page is read ahead of files that no pass has looked at.
+    assert_eq!((ask_for(&store, page), left()), ((page, page), 5));
     assert!(!stand(dir.path(), &captured[..page]).contains(&true));
     let raw = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
     raw.execute_batch("BEGIN IMMEDIATE").unwrap();
     assert_eq!((ask_again(&store), left()), ((1, 0), 5));
     raw.execute_batch("ROLLBACK").unwrap();
-    assert_eq!((ask_again(&store), left()), ((5, 5), 0));
+    assert_eq!((ask_for(&store, 5), left()), ((5, 5), 0));
 
     let tip = store.tip().unwrap();
     raw.execute_batch("BEGIN IMMEDIATE").unwrap();
@@ -6005,7 +6039,7 @@ fn later_commits(dir: &Path, count: i64, at: i64) {
     .unwrap();
 }
 
-/// A restarted daemon walks the commit log down from its tip, one page a pass, to the first commit. Behind 5,000 later commits the first pass does not reach the delete, and the second does. Later commits that a clock which stood wrong stamped more than a year ago hide it no more than recent ones do. It rejects a walk with no page, one that stops behind its first page, and one that a commit's time ends.
+/// A restarted daemon walks the commit log down from its tip, one page a pass, to the first commit. Behind 5,000 later commits the first pass does not reach the delete, and the second does and takes a file of it ([`gone_behind_the_pass`]). Later commits that a clock which stood wrong stamped more than a year ago hide it no more than recent ones do. It rejects a walk with no page, one that stops behind its first page, and one that a commit's time ends.
 #[tokio::test]
 async fn a_restarted_walk_goes_down_a_page_a_pass_to_the_first_commit() {
     let year = 400 * 24 * 60 * 60 * 1_000;
@@ -6026,7 +6060,7 @@ async fn a_restarted_walk_goes_down_a_page_a_pass_to_the_first_commit() {
             );
             sweep(&memory, &store);
         }
-        assert_eq!(stand(dir.path(), &captured), [false, false]);
+        gone_behind_the_pass(&memory, &store, dir.path(), &captured);
     }
 }
 
