@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use daemon::identity_sweep::IdentitySweeper;
 use daemon::kernel_route_fixtures::sha256_hex;
 use daemon::projection_admission::{ADMISSION_DIR, EVIDENCE_RECORD, InputRefusal, MANIFEST_RECORD};
 use daemon::projection_gates::{Denial, EntryPoint, Gate, ProjectionHook};
@@ -6715,7 +6716,7 @@ async fn installed_records_register_the_projection_and_a_restart_resumes_it() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     drop(reader);
-    // The record is the registered one, read ahead of the loop's first slice, or its replacement, which that slice asks for.
+    // A slice has opened the family by now. The record is the registered one, read ahead of the recording that follows that slice, or its replacement, which the slice asked for.
     let settled = loop {
         match lifecycle.read() {
             ControlState::Intent(_) => {}
@@ -8565,9 +8566,10 @@ fn settle(owner: &SearchLifecycleOwner) {
 }
 
 /// While the embedding job of a deleted message runs, its obsolete job row keeps the message's row. Once the job has
-/// ended and the supervisor has swept its row, a slice reclaims the message, and the payload it alone referenced. The
-/// payload that a live message references as well stays. It rejects a cleanup that passes over a job at work, and one
-/// that takes a payload with its first occurrence.
+/// ended and the supervisor has swept its row, a slice reclaims the message, and the payload it alone referenced. A
+/// sweep ahead of the call's end leaves the row, and the payload that a live message references as well stays. It
+/// rejects a cleanup that passes over a job at work, a sweep that does, and a cleanup that takes a payload with its
+/// first occurrence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_deleted_message_leaves_once_the_job_that_kept_it_has_ended() {
     let root = tempfile::tempdir().unwrap();
@@ -8576,9 +8578,9 @@ async fn a_deleted_message_leaves_once_the_job_that_kept_it_has_ended() {
     corpus.seed();
     let roster = Arc::new(std::sync::Mutex::new(Vec::new()));
     let engine = TestEngine::new();
-    // The host's job table answers for an ended job until its retention is over.
+    // The host's job table answers for the last ended job alone, so the end of the next one lets go of it.
     let limits = LocalEmbeddingsLimits {
-        retention: Duration::from_millis(1),
+        max_retained_jobs: 1,
         ..LocalEmbeddingsLimits::default()
     };
     records(home);
@@ -8598,9 +8600,6 @@ async fn a_deleted_message_leaves_once_the_job_that_kept_it_has_ended() {
     let twin = corpus.publish("twin", "the shared words");
     let shares = corpus.publish("shares", "the shared words");
     settle(&owner);
-    corpus.retire(&shares);
-    let alone = corpus.publish("alone", "the lone words");
-    settle(&owner);
     let family = beside(&owner);
     let texts = || {
         let texts = "SELECT CAST(bytes AS TEXT) FROM payloads WHERE bytes LIKE 'the %' ORDER BY 1";
@@ -8608,59 +8607,57 @@ async fn a_deleted_message_leaves_once_the_job_that_kept_it_has_ended() {
         let texts = texts.query_map([], |row| row.get::<_, String>(0)).unwrap();
         texts.map(Result::unwrap).collect::<Vec<_>>()
     };
-    let one = |sql: &str, of: &str| {
+    let state = |object: &str| {
+        let state = "SELECT j.state FROM embedding_jobs j JOIN occurrences o USING(occurrence_id)
+                     WHERE o.source_object_id=?1";
         family
-            .query_row(sql, [of], |row| row.get::<_, String>(0))
+            .query_row(state, [object], |row| row.get::<_, String>(0))
             .ok()
     };
-    let state = "SELECT j.state FROM embedding_jobs j JOIN occurrences o USING(occurrence_id)
-                 WHERE o.source_object_id=?1";
-    let at_work =
-        "SELECT o.source_object_id FROM embedding_jobs j JOIN occurrences o USING(occurrence_id)
-                   WHERE j.state=?1";
-    assert_eq!(texts(), ["the lone words", "the shared words"]);
-
-    // The jobs run one at a time, in an order of the ids: each is let go until the lone message's is at work.
-    let mut held = support::embedding_fixtures::GateGuard(engine.block_calls());
-    roster.lock().unwrap().push((
+    let embedded = |object: &str| state(object).as_deref() == Some("embedded");
+    let project = (
         "project:a".to_owned(),
         ProjectScope::new(support::embedding_fixtures::PROJECT).unwrap(),
-    ));
+    );
+    roster.lock().unwrap().push(project.clone());
+    let slices = drive(&owner, 400, || embedded(&twin) && embedded(&shares)).await;
+    assert!(slices < 400, "both are embedded");
+    roster.lock().unwrap().clear();
+    let slices = drive(&owner, 20, || owner.maintenance().is_none()).await;
+    assert!(slices < 20, "the supervisor is joined");
+
+    // The lone message's job is the one that waits when the gate is set, so the call that the gate holds is its call.
+    corpus.retire(&shares);
+    let alone = corpus.publish("alone", "the lone words");
     settle(&owner);
-    // The row is admitted behind the call's start, and the gate holds the call, so the one admitted row is the call's.
+    assert_eq!(texts(), ["the lone words", "the shared words"]);
+    let held = support::embedding_fixtures::GateGuard(engine.block_calls());
+    let calls = engine.calls();
+    roster.lock().unwrap().push(project);
+    settle(&owner);
     let started = Instant::now();
-    for call in 1.. {
-        let object = loop {
-            if engine.calls() >= call
-                && let Some(object) = one(at_work, "admitted")
-            {
-                break object;
-            }
-            assert!(
-                started.elapsed() < PAUSE_WAIT,
-                "call {call}: {:?}",
-                one(state, &alone)
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        };
-        if object == alone {
-            break;
-        }
-        held = support::embedding_fixtures::GateGuard(engine.block_calls());
+    // The row is admitted behind the call's start.
+    while engine.calls() == calls || state(&alone).as_deref() != Some("admitted") {
+        assert!(started.elapsed() < PAUSE_WAIT, "{:?}", state(&alone));
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
     corpus.retire(&alone);
     for _ in 0..3 {
         settle(&owner);
-        assert_eq!(one(state, &alone).as_deref(), Some("obsolete"));
+        // The supervisor waits for the call here; one whose wait has ended sweeps while the host still runs it.
+        let reader = owner.pin(&slice_budget()).unwrap();
+        let mut sweeper = IdentitySweeper::new(reader.projection(), owner.embeddings());
+        let limit = NonZeroUsize::new(1024).unwrap();
+        let swept = sweeper.run_sweep(limit, &slice_budget()).unwrap();
+        assert_eq!(swept.held.len(), 1, "{swept:?}");
+        drop(reader);
+        assert_eq!(state(&alone).as_deref(), Some("obsolete"));
         assert_eq!(texts(), ["the lone words", "the shared words"]);
     }
     drop(held);
+    corpus.publish("next", "next text");
     let slices = drive(&owner, 400, || tombstoned(&family).is_empty()).await;
-    assert!(
-        slices < 400,
-        "a slice reclaims both: {:?}",
-        one(state, &alone)
-    );
+    assert!(slices < 400, "a slice reclaims both: {:?}", state(&alone));
     assert_eq!(texts(), ["the shared words"]);
     assert!(indexed_objects(&owner).contains(&twin));
     owner.shutdown().await.unwrap();

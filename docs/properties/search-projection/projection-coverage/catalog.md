@@ -254,7 +254,7 @@ Confidence: medium - [evidence](evidence/projection-n13-hooks-stay-gated.md).
 Production routing/configuration reject absent paths. In the current tree the
 search lifecycle owner runs message cleanup behind the hook's gate where an
 operator has installed the admission records.
-Existing check: `crates/daemon/src/config.rs:3649-3704`
+Existing check: `crates/daemon/src/config.rs:5328-5383`
 (`no_tier_can_enable_indexing_embedding_git_or_mural` in the current tree,
 corrected by symbol from lines 2023 to 2071) and
 `crates/daemon/src/lib.rs:50734-50774` in the current tree, status unaudited.
