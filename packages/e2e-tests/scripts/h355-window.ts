@@ -4,15 +4,27 @@
  * that a person typed in the other harness waits to be read for memory, and how long that wait is.
  *
  * It walks the first acts of `typed-walk.ts` over the same fixture daemon and scripted model. A host's task finds the
- * decision through a gateway bound to the place, reads it and saves its pair. The correction is then typed in the second
- * harness while the scripted extractor's answer is kept back, and the task starts again at three moments: with the
- * correction typed and unread, with it unread behind a restart of the daemon with no harness open, and once it is read.
- * A second play types the correction with nothing kept back and asks the saved pair every few milliseconds, which
- * gives the wait from the typed line to the first `changed`.
+ * decision through a gateway bound to the place, reads it and saves its pair, no text. Each play then types the
+ * correction in the second harness and starts the task again:
+ *
+ * - `held`: the extractor's answer is kept back, the second harness closed and the daemon restarted; the task starts
+ *   again with the correction typed and unread, unread behind the restart, with the first harness back, and once the
+ *   second harness has brought the reading.
+ * - `cut-end`, `cut-restart`: the session's end alone, and the restart alone with the session left open.
+ * - `end-inside`: the session ends 300 ms behind the extraction's ask, the extractor answers `H355_CALL_MS` behind it.
+ * - `race`: nothing cuts the reading; the extractor answers `H355_CALL_MS` (3,000) behind its ask and the task starts
+ *   200 ms behind the ask.
+ * - `floor`, `slow-turn`: nothing is kept back, and the saved pair is asked every 20 ms from the typed line to the
+ *   first `changed`; in `slow-turn` the turn's own answer is held 5 s.
+ * - `late`: the walk's cells of an early end, with the lines that a task's Find and Reads are answered.
  *
  *     TMPDIR=<a short directory of the run> H355_OUT=<a directory for the records> bun scripts/h355-window.ts
  *
- * `H355_PLAYS` names the plays (`held`, `floor`, `slow-turn`), `H355_CELLS` the cells by index, both all by default.
+ * `H355_PLAYS` names the plays and `H355_CELLS` the cells by index, both all by default. `H355_BUILD` is the name that
+ * the records carry, `H355_HOST_BIN` an `eidnara-host` other than the tree's, `H355_VERSIONS` the versions of the
+ * task's Bind, `H355_TASK_WAIT_MS` how long a task that is told of waiting words asks again, and `H355_SIGN=coarse`
+ * the first form of the prototype's word. A run takes the daemon, the gateway and the plugins as they were built last:
+ * build all of them from one commit.
  */
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
