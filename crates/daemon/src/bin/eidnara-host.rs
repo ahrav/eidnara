@@ -1151,7 +1151,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     status
 }
 
-const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it";
+const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
 const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
@@ -1308,7 +1308,8 @@ usage: eidnara-host <command>
       (prints how many memories one workspace holds and how many of them are kept for one person)
       (writes nothing)
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
-      (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
       (ends the archive; the workspace is served the memory that it holds)
   workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>

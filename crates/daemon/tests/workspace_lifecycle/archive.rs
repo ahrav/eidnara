@@ -23,7 +23,7 @@ use super::support::kernel_daemon::{
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
-const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it\n";
+const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it\n";
 const RESTORED: &str = "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive\n";
 const OPEN: &str = "{\"state\":\"open\"}\n";
 const SUBJECT: &str = "workspace-a";
