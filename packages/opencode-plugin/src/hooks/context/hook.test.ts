@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { inspectPluginConfig } from "../../config";
@@ -9820,7 +9820,7 @@ describe("eidnara hook", () => {
         );
     });
 
-    it("opens each route of a session with the checkout's root, and asks OpenCode by the session's own directory", async () => {
+    it("opens each route of a session with the checkout's root, but for its deletion, which also goes to its directory, and asks OpenCode by that", async () => {
         useTempDataHome("hook-route-root-");
         const tree = checkoutTree();
         const link = join(tree.base, "link");
@@ -9883,6 +9883,16 @@ describe("eidnara hook", () => {
                 >[];
                 for (const { mock: read } of asked)
                     expect(read.calls.map(([{ query }]) => query.directory)).toEqual([directory]);
+
+                const calls = fake.calls.length;
+                const info = hostSession(sessionID, directory);
+                await hook.event({ event: { type: "session.deleted", properties: { info } } });
+                await Bun.sleep(0);
+                const at = new Set([root, realpathSync(directory)]);
+                expect(fake.deleteSession.mock.calls).toEqual(
+                    [...at].map((dir) => [sessionID, dir]),
+                );
+                expect(fake.calls).toHaveLength(calls);
             }
         } finally {
             tree.remove();

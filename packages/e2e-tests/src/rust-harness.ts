@@ -100,6 +100,7 @@ export interface SdkClient extends SdkClientCore {
             path: { id: string };
             body: { messageID: string; partID?: string };
         }) => Promise<{ data?: unknown; error?: unknown; response?: { status?: number } }>;
+        delete: (opts: { path: { id: string } }) => Promise<{ data?: unknown; error?: unknown }>;
     };
 }
 
