@@ -580,7 +580,7 @@ pub fn request_json(
             if let Some(alias) = from(statement) {
                 entry.insert("from".into(), alias.into());
             }
-            entry.insert("text".into(), statement.row.content.clone().into());
+            entry.insert("text".into(), statement.row.text_and_mark().into());
             serde_json::Value::Object(entry)
         })
         .collect();
@@ -599,12 +599,13 @@ pub fn request_json(
     serde_json::json!({ "statements": listed, "messages": written }).to_string()
 }
 
-/// Whether the render check keeps `request` on the host: for its JSON ([`check_json`]), or for the user's messages read as one text, since a key's name can end one message and its value stand in the next. The scan cannot tell that value from a word, so a message that ends in a key's name and `=` can keep the request back for an ordinary word behind it. The statements stay out of that text, or a stored one with such an end would stop its project's review.
+/// Whether the render check keeps `request` on the host. Where the scan of the whole JSON text refuses it, a refusal stands for the strings of the JSON ([`check_json`]), or for the user's messages read as one text, since a key's name can end one message and its value stand in the next. The scan cannot tell that value from a word, so a message that ends in a key's name and `=` can keep the request back for an ordinary word behind it. The statements stay out of that text, or a stored one with such an end would stop its project's review. A request that the whole-text scan passes is sent, so this check holds back no session that was sent without it: a name that no `=` follows and its value in the next message leave in one request.
 fn render_refuses(request: &str, read: &SessionRead) -> bool {
     let said: Vec<&str> = (read.messages.iter())
         .map(|message| message.text.as_str())
         .collect();
-    check_json(request).is_err() || check_render(said.join("\n").as_bytes(), None).is_err()
+    let refuses = |text: &str| check_render(text.as_bytes(), None).is_err();
+    refuses(request) && (check_json(request).is_err() || refuses(&said.join("\n")))
 }
 
 /// The statements of `statements` split into requests: by section, in the block's order, each request at most [`MAX_STATEMENT_BYTES`] of statement text and at most 64 statements, and at most [`MAX_REQUESTS_PER_PASS`] requests. Returns the requests and how many statements they leave out: a statement larger than one request, and every statement past the last request.
@@ -623,7 +624,7 @@ pub fn chunks(statements: &[DeliveredStatement]) -> (Vec<Vec<usize>>, usize) {
     let mut bytes = 0;
     for section in order {
         for &index in &sections[section] {
-            let size = statements[index].row.content.len();
+            let size = statements[index].row.text_and_mark().len();
             if size > MAX_STATEMENT_BYTES {
                 omitted += 1;
                 continue;
@@ -1430,18 +1431,18 @@ fn still_allowed(
     let Ok(delivered) = read_statements(store, project, memory_budget_tokens, row_handle) else {
         return Recheck::Unread("the delivered block");
     };
-    let lines: HashMap<&str, &str> = delivered
+    let lines: HashMap<&str, (&str, &str)> = delivered
         .iter()
         .map(|statement| {
             (
                 statement.row.object_id.as_str(),
-                statement.row.content.as_str(),
+                (statement.row.content.as_str(), statement.row.mark.as_str()),
             )
         })
         .collect();
     if chunk.iter().all(|&index| {
-        let statement = &statements[index];
-        lines.get(statement.row.object_id.as_str()) == Some(&statement.row.content.as_str())
+        let row = &statements[index].row;
+        lines.get(row.object_id.as_str()) == Some(&(row.content.as_str(), row.mark.as_str()))
     }) {
         Recheck::Allowed
     } else {
@@ -1459,7 +1460,7 @@ pub fn read_statements(
     Ok(
         delivered_rows(store, project, memory_budget_tokens, row_handle)?
             .into_iter()
-            .filter(|(row, _)| check_render(row.content.as_bytes(), None).is_ok())
+            .filter(|(row, _)| check_render(row.text_and_mark().as_bytes(), None).is_ok())
             .map(|(row, decision)| DeliveredStatement {
                 work: row.category == CURRENT_WORK_SECTION,
                 stated_seq: memory_capture::stated_commit(&decision),
@@ -2335,6 +2336,7 @@ mod tests {
             row: CanonicalMemory {
                 object_id: id.to_string(),
                 category: section.to_string(),
+                mark: String::new(),
                 content: text.to_string(),
             },
             decision: decision(
@@ -3300,11 +3302,15 @@ mod tests {
     #[test]
     fn statements_past_the_requests_are_counted_out() {
         let big = "x".repeat(MAX_STATEMENT_BYTES / 2 + 1);
-        let statements = vec![
+        let mut statements = vec![
             statement("mem_1", &big, "PROJECT_RULES", 1),
             statement("mem_2", "short", "NAMING", 1),
             statement("mem_3", &big, "PROJECT_RULES", 1),
         ];
+        assert_eq!(chunks(&statements), (vec![vec![0], vec![2, 1]], 0));
+        // The request shows a mark behind the text, so a mark counts as the text does.
+        let third = &mut statements[2].row;
+        std::mem::swap(&mut third.content, &mut third.mark);
         assert_eq!(chunks(&statements), (vec![vec![0], vec![2, 1]], 0));
         let small = vec![
             statement("mem_1", "a", "PROJECT_RULES", 1),
@@ -4072,6 +4078,103 @@ mod tests {
         let tip = store.tip().unwrap();
         assert_eq!(review_began(&store, &project).unwrap(), began);
         assert_eq!(store.tip().unwrap(), tip, "the second call commits nothing");
+    }
+
+    /// A request shows a contested statement with its contest behind the text. The check ahead of it refuses the statement
+    /// once the contest is gone, although the statement reads as before, and one whose text reads otherwise under the same
+    /// contest. A contest that quotes a masked text keeps its
+    /// statement out of the request, as such a text of its own does.
+    #[test]
+    fn a_request_shows_the_contest_of_a_statement_and_is_refused_once_it_changed() {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_domain, intent, memory_decision_spec, verify_decision,
+        };
+        use crate::tests::pi_native_serving_tests;
+        use kernel::{EventKind, SourceClass, TaintClass};
+        let classes = (SourceClass::TrustedLocalCode, TaintClass::CurrentCode);
+        let (dir, store) = empty_store();
+        let project = ProjectBinding::new(dir.path());
+        let commit =
+            |name: &str, write: &dyn Fn(&mut kernel::Envelope<'_>) -> Result<(), KernelError>| {
+                let written = store.commit(intent(name), |envelope| {
+                    write(envelope).map(|()| String::new())
+                });
+                written.unwrap();
+                store.tip().unwrap()
+            };
+        commit("project", &|envelope| {
+            ensure_domain(envelope, MEMORY_DOMAIN)?;
+            let (mut ready, mut domains, mut refused) = (false, HashSet::new(), None);
+            let scope = crate::kernel_routes::commit::ensure_scope;
+            scope(envelope, &project, &mut ready, &mut domains, &mut refused).map(drop)
+        });
+        let contested = |statement: &str, revision: i64, report: &str, reported: &str| {
+            commit(statement, &|envelope| {
+                let scope = project.scope_id();
+                let spec =
+                    |id: &str, text: &str| memory_decision_spec(id, &scope, "PROJECT_RULES", text);
+                envelope.insert_decision(spec(report, reported))?;
+                verify_decision(envelope, report)?;
+                let mut stated = pi_native_serving_tests::statement(&scope, statement, revision);
+                let by = serde_json::json!({"memory": report, "stated_seq": 1});
+                stated.payload.rationale = serde_json::json!({"contested_by": by}).to_string();
+                let lineage = ("assistant", memory_capture::CAPTURE_SOURCE_ID, revision);
+                envelope.insert_decision(stated)?;
+                pi_native_serving_tests::verify_on(envelope, statement, lineage)
+            })
+        };
+        let written = contested("mem-stated", 1, "mem-report", "The file holds 500.");
+        contested("mem-masked", 2, "mem-key", "The key is <REDACTED:token>.");
+
+        let delivered = || read_statements(&store, &project, 4_000.0, RowHandle::ObjectId).unwrap();
+        let statements = delivered();
+        let listed = |statements: &[DeliveredStatement]| {
+            let ids = statements.iter().map(|sent| sent.row.object_id.clone());
+            let mut ids: Vec<String> = ids.collect();
+            ids.sort();
+            ids
+        };
+        let whole = delivered_rows(&store, &project, 4_000.0, RowHandle::ObjectId).unwrap();
+        assert_eq!(whole.len(), 4, "{whole:?}");
+        assert_eq!(listed(&statements), ["mem-report", "mem-stated"]);
+        let index = statements
+            .iter()
+            .position(|sent| sent.row.object_id == "mem-stated")
+            .unwrap();
+        let session = read(Vec::new());
+        let request = request_json(&statements, &[index], &session, &HashMap::new());
+        let request: serde_json::Value = serde_json::from_str(&request).unwrap();
+        let day = |commit_seq: i64| utc_day(store.commit_recorded_at(commit_seq).unwrap());
+        assert_eq!(
+            request["statements"][0]["text"],
+            format!(
+                "User stated: The limit is 300. (stated {}; contested {} by mem-report: \"The file holds 500.\")",
+                day(1),
+                day(written)
+            )
+        );
+
+        let check = |sent: &[DeliveredStatement]| {
+            still_allowed(
+                &store,
+                &project,
+                &[],
+                sent,
+                &[index],
+                4_000.0,
+                RowHandle::ObjectId,
+            )
+        };
+        assert_eq!(check(&statements), Recheck::Allowed);
+        let mut reworded = delivered();
+        reworded[index].row.content.push_str(" Not one more.");
+        assert_eq!(check(&reworded), Recheck::Refused("a statement line"));
+        commit("stale-report", &|envelope| {
+            let stale = admission("mem-report", EventKind::MarkStale, None, classes);
+            envelope.record_admission(stale).map(drop)
+        });
+        assert_eq!(listed(&delivered()), ["mem-stated"]);
+        assert_eq!(check(&statements), Recheck::Refused("a statement line"));
     }
 
     /// A session review reads the statements of the block its session receives. With the block numbering on, a Pi or OpenCode session receives a numbered block, which under a budget that trims it holds more of the project's rules than the object-id block, so a rule that only the numbered block holds reaches the review request. A session of another harness, and every session while the numbering is off, is reviewed on the object-id block.
