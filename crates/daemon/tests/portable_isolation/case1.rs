@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
-use daemon::kernel_route_fixtures::route_request;
+use daemon::kernel_route_fixtures::{route_request, sha256_hex};
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
@@ -12,9 +13,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 22] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -147,11 +148,20 @@ async fn case1_two_users() {
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
     names_that_read_alike(&site, &mut table).await;
+    // The deletion's site is its own, and each site's daemon ends with it.
+    drop((own, site));
+    deleted_session(&mut table).await;
     table.finish(&NAMES);
 }
 
 /// The rule alice types for her own notes.
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
+
+/// The message that holds [`RULE`], by its id and its text.
+const TYPED: (&str, &str) = ("typed-1", RULE);
+
+/// The memory that a probe makes of it.
+const STATED: &str = "Alice's hand-off notes are in French and addressed to her.";
 
 /// Rows 1.8 to 1.11 and 1.13, on the path a plugin captures and delivers through. Two people are two routes of the
 /// harness `pi` at one project, each of which names its person as the principal; in 1.9 and 1.13, the controls, bob's
@@ -178,7 +188,7 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
     let apart = Session::open(own, &project, PI, "bob-1", Some("alice")).await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
-    alice.state_rule().await;
+    alice.state(TYPED, STATED).await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
     let delivered = hers.pass().await;
     let operations = delivered["operations"].as_array().expect("a recipe");
@@ -254,9 +264,9 @@ async fn capture_work(site: &Site, own: &Site, table: &mut Table) {
         let project = site.project(&format!("pier-{name}"));
         let alice = Session::open(site, &project, PI, hers, Some("alice")).await;
         let bob = Session::open(daemon, &project, PI, his, Some(person)).await;
-        alice.type_rule().await;
+        alice.type_text(TYPED).await;
         assert_eq!(bob.next_work().await, nothing, "probe {name}");
-        alice.take_rule().await;
+        alice.take_text(RULE).await;
         table.same(
             name,
             probe,
@@ -338,9 +348,9 @@ async fn names_that_read_alike(site: &Site, table: &mut Table) {
                 let owner = Session::open(site, &project, PI, &id("owner"), Some(typist)).await;
                 let later = Session::open(site, &project, PI, &id("later"), Some(typist)).await;
                 let other = Session::open(site, &project, PI, &id("other"), Some(reader)).await;
-                owner.type_rule().await;
+                owner.type_text(TYPED).await;
                 assert_eq!(other.next_work().await, no_work(), "probe {name}");
-                owner.submit_rule().await;
+                owner.submit_text(RULE, STATED).await;
                 let served = other.pass().await;
                 assert_eq!(holding_rule(&served), Vec::<&str>::new(), "probe {name}");
                 assert_eq!(holding_rule(&later.pass().await).len(), 1, "probe {name}");
@@ -366,14 +376,166 @@ async fn names_that_read_alike(site: &Site, table: &mut Table) {
     }
 }
 
-/// The harness name and the serializer profile of this case's sessions.
+/// Rows 1.19 to 1.22, on a site of their own whose user tier turns source capture on. A session that names no person
+/// says two messages, a second session of its project and one of another project say the first of them in the same
+/// words, and the capture's queue makes a memory that cites the second. The session is then deleted once, and the memory
+/// is erased by one request, which is sent again while its answer is `pending`. The two neighbours speak ahead of the
+/// memory, so no block that they are served holds its words.
+///
+/// The fixture daemon registers no outbox consumer, so the collector keeps the file of a message that has ended: 1.21
+/// and 1.22 can find the text on this daemon either way, and the evidence row alone shows whether a message has ended.
+///
+/// The target starts a real build's daemon with no user configuration, so none of them runs there.
+async fn deleted_session(table: &mut Table) {
+    if real_build() {
+        for name in ["1.19", "1.20", "1.21", "1.22"] {
+            table.not_run(
+                name,
+                "it has no user configuration that turns source capture on, so it captures no message as a source",
+            );
+        }
+        return;
+    }
+    const UNCITED: &str = "The lighthouse lamp is trimmed at dusk.";
+    const CITED: (&str, &str) = ("m-2", "Always write the tide table in fathoms.");
+    let site = Site::start().await;
+    site.capture_sources();
+    let (project, elsewhere) = (site.project("lighthouse-app"), site.project("buoy-app"));
+    let gone = Session::open(&site, &project, OPENCODE, "gone-1", None).await;
+    let said = [("m-1", UNCITED), CITED];
+    gone.say(&said).await;
+    // Fails unless the scan finds a captured message in each of its places, or where the daemon's log holds the words;
+    // returns every place found.
+    let assert_found = |text: &str| -> Vec<String> {
+        let found = site.scan(text, &[]);
+        let stands = captured_at(text).iter().all(|place| found.contains(place));
+        let logged = found.iter().any(|place| place.starts_with("daemon.log"));
+        assert!(stands && !logged, "{text:?}: {found:?}");
+        found
+    };
+    site.await_capture(&gone, &said).await;
+    for text in [UNCITED, CITED.1] {
+        assert_found(text);
+    }
+    table.same(
+        "1.19",
+        "a plugin's session that names no person says two messages, and the data root is searched for each",
+        "each message's file holds its text, and the rows of its evidence and of its descriptor name the text's digest",
+        "the search finds what the daemon stored",
+    );
+    let beside = Session::open(&site, &project, OPENCODE, "beside-1", None).await;
+    let apart = Session::open(&site, &elsewhere, OPENCODE, "apart-1", None).await;
+    let first = &said[..1];
+    for neighbour in [&beside, &apart] {
+        neighbour.say(first).await;
+        site.await_capture(neighbour, first).await;
+    }
+    gone.state(CITED, "Tide tables are in fathoms.").await;
+    let memories = site.captured_memories();
+    let [memory] = &memories[..] else {
+        panic!("not one captured memory: {memories:?}");
+    };
+    let said_by = || [&gone, &beside, &apart].map(|session| site.capture(session, UNCITED));
+    let (stands, ended) = (Some([true, true]), Some([false, false]));
+    assert_eq!(said_by(), [stands, stands, stands]);
+    let neighbours = [beside.rows(), apart.rows()];
+    let stored = |rows: &SessionRows| rows.contains_key("cache_state");
+    assert!(neighbours.iter().all(stored), "{neighbours:?}");
+    assert!(stored(&gone.rows()), "{:?}", gone.rows());
+    // The places of a scan where the words themselves stand, and no digest of them.
+    let words = |found: Vec<String>| -> Vec<String> {
+        let found = found.into_iter();
+        found.filter(|place| place.ends_with(": value")).collect()
+    };
+    let ahead = words(assert_found(UNCITED));
+
+    let deleted = gone.call("session.delete", json!({})).await;
+    assert_eq!(deleted.expect("an answer")["ok"], true);
+    let captures = said_by();
+    assert_eq!(gone.rows(), SessionRows::new());
+    assert_eq!(captures[0], ended);
+    table.same(
+        "1.20",
+        "that session is deleted with `session.delete`; no memory cites its first message",
+        "the message's descriptor and its evidence row have ended",
+        "the message ends with its session",
+    );
+    assert_eq!(captures, [ended, stands, stands]);
+    let behind = words(assert_found(UNCITED));
+    assert!(
+        behind.iter().all(|place| ahead.contains(place)),
+        "{behind:?}"
+    );
+    assert_eq!([beside.rows(), apart.rows()], neighbours);
+    table.same(
+        "1.21",
+        "a second session of the project and a session of another project said the first message in the same words",
+        "behind the delete each one's evidence row is live, the text is found, and the rows of both sessions stand",
+        "the delete takes nothing of another session or project",
+    );
+
+    // The words that this session alone said stand in the kernel's directory alone: in the message's file and, until the
+    // erase overwrites it, in the memory's row, as its quotation. The evidence row outlives its ended descriptor.
+    let quotation = format!("{KERNEL_STORE}: cell decisions.decision_payload: value");
+    let cited = Some([false, true]);
+    assert_eq!(site.capture(&gone, CITED.1), cited);
+    let found = words(assert_found(CITED.1));
+    let is_kernels = |place: &String| place.starts_with("eidnara/context/kernel/");
+    assert!(
+        found.contains(&quotation) && found.iter().all(is_kernels),
+        "{found:?}"
+    );
+    let erase = json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator"});
+    // An erase that answers `pending` is applied, and the same request under the same operation key settles it.
+    let limit = Instant::now() + Duration::from_secs(60);
+    let erased = loop {
+        let sent = site.plugin_commit(&project, "erase", vec![erase.clone()], Some(10_000));
+        let erased = sent.await;
+        if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
+            break erased;
+        }
+    };
+    let done = json!({"state": "done", "joined": []});
+    assert_eq!(erased["erase"], done, "{erased}");
+    assert_eq!(site.captured_memories(), Vec::<String>::new());
+    assert_eq!(site.capture(&gone, CITED.1), ended);
+    let [file, ..] = captured_at(CITED.1);
+    let left = words(site.scan(CITED.1, &[]));
+    assert!(left.iter().all(|place| *place == file), "{left:?}");
+    table.same(
+        "1.22",
+        "a memory cites the deleted session's second message; the memory is erased behind the delete, and the data root \
+         is searched for the message",
+        "the message's evidence row has ended behind the erase's `done`, and no place but the message's file, which this \
+         daemon's collector keeps, holds its words",
+        "the message ends once its session is deleted and the memory that cites it is erased",
+    );
+}
+
+/// The places where [`Site::scan`] has to find a captured `text`, among others: its file, and the rows of its evidence
+/// and its descriptor.
+fn captured_at(text: &str) -> [String; 3] {
+    let digest = sha256_hex(text.as_bytes());
+    let (shard, name) = digest.split_at(2);
+    [
+        format!("eidnara/context/kernel/artifacts/objects/{shard}/{name}: bytes: value"),
+        format!("{KERNEL_STORE}: cell evidence_meta.artifact_digest: hex digest"),
+        format!("{KERNEL_STORE}: cell observations.observation_payload: hex digest"),
+    ]
+}
+
+/// The harness name and the serializer profile of this case's sessions, but for those of 1.19 to 1.22.
 const PI: (&str, &str) = ("pi", "owned-llmrunner");
 
+/// Those of 1.19 to 1.22: source capture reads a native window alone, and OpenCode's plugin sends `session.delete` where
+/// its user deletes a session. In Pi a command of Eidnara's sends it.
+const OPENCODE: (&str, &str) = ("opencode", "opencode-aisdk");
+
 impl Session<'_> {
-    /// Offers [`RULE`] to capture as the message this session's user typed.
-    async fn type_rule(&self) {
+    /// Offers the message `id` to capture as the `text` that this session's user typed.
+    async fn type_text(&self, (id, text): (&str, &str)) {
         let mut capture = route_request("memory.capture", &self.id, self.project);
-        capture["messages"] = json!([{"id": "typed-1", "role": "user", "text": RULE}]);
+        capture["messages"] = json!([{"id": id, "role": "user", "text": text}]);
         let accepted = self.send(capture).await.expect("an answer");
         let jobs = accepted["jobs"].as_array().map(Vec::len);
         assert_eq!(
@@ -389,8 +551,8 @@ impl Session<'_> {
         self.send(next).await.expect("an answer")
     }
 
-    /// The capture work of this session's route, which offers [`RULE`] alone, and that message's id in it.
-    async fn take_rule(&self) -> (Value, Value) {
+    /// The capture work of this session's route, which offers `text` alone, and that message's id in it.
+    async fn take_text(&self, text: &str) -> (Value, Value) {
         let work = self.next_work().await;
         assert_eq!(work["state"], "work", "{work}");
         let prompt = work["prompt"].as_str().expect("a prompt");
@@ -401,27 +563,28 @@ impl Session<'_> {
         };
         assert_eq!(
             (&message["role"], &message["text"]),
-            (&json!("user"), &json!(RULE)),
+            (&json!("user"), &json!(text)),
             "{prompt}"
         );
         let id = message["id"].clone();
         (work, id)
     }
 
-    /// Types [`RULE`], and submits it as [`Self::submit_rule`] says.
-    async fn state_rule(&self) {
-        self.type_rule().await;
-        self.submit_rule().await;
+    /// Types the message `typed`, and submits it as [`Self::submit_text`] says.
+    async fn state(&self, typed: (&str, &str), content: &str) {
+        self.type_text(typed).await;
+        self.submit_text(typed.1, content).await;
     }
 
-    /// Takes the work of [`RULE`] and submits an extraction that the probe writes itself, so it shows nothing of what a model
-    /// extracts. `processed` acknowledges the proposal and no stored record: a caller reads the rule back.
-    async fn submit_rule(&self) {
-        let (work, id) = self.take_rule().await;
+    /// Takes the work of the message `text` and submits an extraction that the probe writes itself, the rule `content`
+    /// with the whole message as its quotation, so it shows nothing of what a model extracts. `processed` acknowledges the
+    /// proposal and no stored record: a caller reads the rule back.
+    async fn submit_text(&self, text: &str, content: &str) {
+        let (work, id) = self.take_text(text).await;
         let memory = json!({
             "category": "PROJECT_RULES",
-            "content": "Alice's hand-off notes are in French and addressed to her.",
-            "quote": RULE,
+            "content": content,
+            "quote": text,
             "speaker": "user",
             "lifetime": "lasting",
         });
