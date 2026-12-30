@@ -8980,6 +8980,7 @@ impl MemoryStore {
         })
     }
 
+    /// Whether the session has a row of another root than `project_root`. A mark stands beside its root's row and is none.
     pub fn knows_transform_session_root_other_than(
         &self,
         session_id: &str,
@@ -9012,6 +9013,8 @@ impl MemoryStore {
 
     /// Writes the row of `project_root` and the mark of `person` for an accepted transform that had nothing to commit, so
     /// that no [`Self::commit_transform`] wrote them. A session with no cache row gets neither, and the answer is `false`.
+    /// The transform is activity of the session, dated `observed_at`, so that retention takes the root's row and the mark
+    /// at once. A scan receipt is of the root's text: where that row stands already, the mark is written and no receipt.
     pub fn mark_transform_session_root(
         &self,
         session_id: &str,
@@ -9025,8 +9028,9 @@ impl MemoryStore {
         write.identity("project_root", &root)?;
         write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
-            let cached = "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)";
-            if !tx.query_row(cached, params![session_id], |row| row.get(0))? {
+            let active = "UPDATE cache_state SET last_activity_at = MAX(last_activity_at, ?2)
+                WHERE session_id = ?1";
+            if tx.execute(active, params![session_id, observed_at])? == 0 {
                 return Ok(WriteDisposition::Replay(false));
             }
             let inserted = tx.execute(
@@ -24200,37 +24204,7 @@ mod tests {
 
     /// Commits `/root-a` for `session_id` observed at `at_ms`, with the session's cache activity also at `at_ms`.
     fn root_observed_at(store: &MemoryStore, session_id: &str, at_ms: i64) {
-        let loaded = store.load(session_id).unwrap();
-        store
-            .commit_transform(
-                session_id,
-                TransformCommit {
-                    expected: None,
-                    core: &loaded.core,
-                    meta: &loaded.meta,
-                    consumed_drop_ids: &[],
-                    first_applied_command_ids: &[],
-                    history_segment_max_seq: None,
-                    project_root: Some("/root-a"),
-                    first_divergence: None,
-                    pass: None,
-                    overlays: TransformOverlayBatch {
-                        created_at_ms: at_ms,
-                        ..Default::default()
-                    },
-                },
-            )
-            .unwrap();
-        store
-            .inner
-            .with_conn_unfenced(|conn| {
-                conn.execute(
-                    "UPDATE cache_state SET last_activity_at = ?2 WHERE session_id = ?1",
-                    params![session_id, at_ms],
-                )?;
-                Ok(())
-            })
-            .unwrap();
+        pass_at(store, session_id, "/root-a", None, at_ms).unwrap();
     }
 
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -24541,6 +24515,46 @@ mod tests {
         );
         assert_eq!(dated_roots(&store, "idle"), []);
         assert_eq!(dated_roots(&store, "live").len(), 2);
+    }
+
+    /// Retention takes a root's row and its marks at once also where the mark is of a pass that commits nothing on a session
+    /// whose last commit is older than the window: such a pass is activity of the session. Behind an open that pruned both
+    /// rows of the idle session, or ahead of one, the pass brings what is missing, and the next open keeps both. A pass under
+    /// a clock that went back takes no activity from the session. It rejects a mark that leaves the session's activity as
+    /// it was: the next open then deletes the mark and keeps the root's row, by which another person is served.
+    #[test]
+    fn a_pass_that_commits_nothing_on_an_idle_session_keeps_its_mark_as_long_as_its_root() {
+        let now_ms =
+            epoch_millis(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH))
+                .unwrap();
+        let row = |root: &str, at| (root.to_owned(), at);
+        for pruned_ahead in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            let idle = now_ms - 40 * DAY_MS;
+            pass_at(&store, "ses", "/root-a", Some(HERS), idle).unwrap();
+            pass_at(&store, "recent", "/root-a", None, now_ms - DAY_MS).unwrap();
+            let reopened = |store: MemoryStore| {
+                drop(store);
+                MemoryStore::open(&descriptor(dir.path())).unwrap()
+            };
+            if pruned_ahead {
+                store = reopened(store);
+                assert_eq!(dated_roots(&store, "ses"), []);
+                assert!(store.has_cache_state("ses").unwrap());
+            }
+            for at in [now_ms - DAY_MS, idle] {
+                let marked = store.mark_transform_session_root("ses", "/root-a", HERS, at);
+                assert!(marked.unwrap());
+            }
+            let store = reopened(store);
+            let root_at = if pruned_ahead { now_ms - DAY_MS } else { idle };
+            assert_eq!(
+                dated_roots(&store, "ses"),
+                [row("/root-a", root_at), row(MARKED, 0)],
+                "{pruned_ahead}"
+            );
+        }
     }
 
     #[test]

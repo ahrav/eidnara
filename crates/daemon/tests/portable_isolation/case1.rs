@@ -295,12 +295,9 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
         "the same",
     );
     let bob = Session::open(site, &project, PI, "s-2", Some("bob")).await;
-    let window = bob.window(&said);
-    for answer in [
-        bob.send(window).await,
-        bob.call("session.delete", json!({})).await,
-    ] {
-        let refused = answer.expect_err("a refused call");
+    let delete = json!({"method": "session.delete", "session_id": "s-2"});
+    for request in [bob.window(&said), delete] {
+        let refused = bob.send(request).await.expect_err("a refused call");
         assert_eq!(refused.code(), "host.session_unresolved", "probe 1.12");
         assert_eq!(alice.rows(), before, "probe 1.12");
     }
