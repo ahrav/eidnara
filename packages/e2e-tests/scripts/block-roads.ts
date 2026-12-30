@@ -735,7 +735,13 @@ async function measure(
         if (many > 0) {
             const begun = Date.now();
             for (let at = 0; at < many; at += 1) {
-                const text = `Filler rule ${at}: crate ${at} of the north quay is counted before the tide turns.`;
+                // With BR_FILLER_BYTES each filler is that long, for the byte bound of one read.
+                const bytes = Number(process.env.BR_FILLER_BYTES ?? "0");
+                const text =
+                    `Filler rule ${at}: crate ${at} of the north quay is counted before the tide turns.`.padEnd(
+                        bytes,
+                        " The clerk counts it once more.",
+                    );
                 const seed = await stack.memorySeed(
                     anchor,
                     memoryId(`block-roads-filler-${at}`),
