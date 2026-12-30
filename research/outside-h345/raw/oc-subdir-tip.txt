@@ -1,0 +1,4 @@
+tip: a new session in the folder below the root (ino=59898134): ["User stated: Name every release branch of ONES with the prefix first."]
+tip: the folder held [a.txt]; on the branch without it the folder was gone; back on the first branch it is ino=554211112
+tip: a new session in the folder behind the branch switch: ["User stated: Name every release branch of ONES with the prefix first."]
+exit=0

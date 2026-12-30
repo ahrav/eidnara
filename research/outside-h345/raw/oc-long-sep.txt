@@ -1,0 +1,9 @@
+sep D: the first place, a new session of the running OpenCode: ["User stated: Name every release branch of ONED with the prefix first."]
+sep D: the second place, a new session of the same OpenCode process: []
+sep D: the second place, another new session of it: []
+sep D: the second place, a new OpenCode process: []
+sep C: the first place, a new session of the running OpenCode: ["User stated: Name every release branch of ONEC with the prefix first."]
+sep C: the second place, a new session of the same OpenCode process: []
+sep C: the second place, another new session of it: []
+sep C: the second place, a new OpenCode process: []
+exit=0

@@ -1,0 +1,9 @@
+tip D: the first place, a new session of the running OpenCode: ["User stated: Name every release branch of ONED with the prefix first."]
+tip D: the second place, a new session of the same OpenCode process: ["User stated: Name every release branch of ONED with the prefix first."]
+tip D: the second place, another new session of it: ["User stated: Name every release branch of ONED with the prefix first."]
+tip D: the second place, a new OpenCode process: ["User stated: Name every release branch of ONED with the prefix first."]
+tip C: the first place, a new session of the running OpenCode: ["User stated: Name every release branch of ONEC with the prefix first."]
+tip C: the second place, a new session of the same OpenCode process: ["User stated: Name every release branch of ONEC with the prefix first."]
+tip C: the second place, another new session of it: ["User stated: Name every release branch of ONEC with the prefix first."]
+tip C: the second place, a new OpenCode process: ["User stated: Name every release branch of ONEC with the prefix first."]
+exit=0

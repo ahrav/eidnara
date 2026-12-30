@@ -1,0 +1,462 @@
+[
+ {
+  "id": "A",
+  "title": "a plain folder deleted and made again",
+  "path": "$S/w/A/proj",
+  "first_real": "$S/w/A/proj",
+  "first_witness": "dev=66305 ino=285486029 btime=1798647400 | no .git",
+  "r1": "mem_89b277be8defac9083e39f1bad11a8d6",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEA: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/A/proj",
+  "second_witness": "dev=66305 ino=352454167 btime=1798647400 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_30977c9b3a7e43e2fa5faf932e2946fb",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOA: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "B",
+  "title": "a checkout deleted and another repository made at its path",
+  "path": "$S/w/B/proj",
+  "first_real": "$S/w/B/proj",
+  "first_witness": "dev=66305 ino=453131120 btime=1798647400 | .git ino=461640699 btime=1798647400 root=73ca8ce8dd8d",
+  "r1": "mem_7d4cea654d973a50b8f8ffe3def79540",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEB: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/B/proj",
+  "second_witness": "dev=66305 ino=587219659 btime=1798647400 | .git ino=602756102 btime=1798647400 root=3a4c7b1c3643",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_41c8adbcbb28924ca478a6f08feaebd6",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOB: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "C",
+  "title": "a checkout moved away and another checkout moved to its path",
+  "path": "$S/w/C/proj",
+  "first_real": "$S/w/C/proj",
+  "first_witness": "dev=66305 ino=92497701 btime=1798647400 | .git ino=101403212 btime=1798647400 root=73ca8ce8dd8d",
+  "r1": "mem_e61d392be53515e18472d5d1b2f20ee5",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEC: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/C/proj",
+  "second_witness": "dev=66305 ino=226673515 btime=1798647400 | .git ino=236072764 btime=1798647400 root=3a4c7b1c3643",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_19456a830d952642e79d0d677435f3c1",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOC: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=92497701 btime=1798647400 | .git ino=101403212 btime=1798647400 root=73ca8ce8dd8d",
+  "first_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEC: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "second_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOC: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "D",
+  "title": "a plain folder moved away and another folder moved to its path",
+  "path": "$S/w/D/proj",
+  "first_real": "$S/w/D/proj",
+  "first_witness": "dev=66305 ino=50775948 btime=1798647400 | no .git",
+  "r1": "mem_487ce78d9f89e85eb722612d575f4ad1",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONED: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/D/proj",
+  "second_witness": "dev=66305 ino=59898326 btime=1798647400 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_d27f007ffef28f53ffc77296993c9034",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOD: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=50775948 btime=1798647400 | no .git",
+  "first_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONED: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "second_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOD: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "E",
+  "title": "the directory above the project replaced as a whole (the stand-in here for a volume mounted there)",
+  "path": "$S/w/E/vol/proj",
+  "first_real": "$S/w/E/vol/proj",
+  "first_witness": "dev=66305 ino=17022599 btime=1798647401 | .git ino=25958095 btime=1798647401 root=9371ab59a107",
+  "r1": "mem_5ef03d4dd4e5a15e4fef65eb0e43e726",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEE: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/E/vol/proj",
+  "second_witness": "dev=66305 ino=159387207 btime=1798647401 | .git ino=167954069 btime=1798647401 root=69231b19846d",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_79f67464501c4898b46c27572d068b91",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOE: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=17022599 btime=1798647401 | .git ino=25958095 btime=1798647401 root=9371ab59a107",
+  "first_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEE: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "second_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOE: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "F",
+  "title": "a linked worktree removed and another added at its path",
+  "path": "$S/w/F/wt",
+  "first_real": "$S/w/F/wt",
+  "first_witness": "dev=66305 ino=612890571 btime=1798647401 | .git ino=621122387 btime=1798647401 root=9371ab59a107",
+  "r1": "mem_a4782cc5b702ac9464f07b7696992635",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEF: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/F/wt",
+  "second_witness": "dev=66305 ino=17022601 btime=1798647401 | .git ino=17022602 btime=1798647401 root=9371ab59a107",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_197c306c352e47fa5b3ca1283fa60988",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOF: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "G",
+  "title": "a link at the project's path turned to another directory",
+  "path": "$S/w/G/cur",
+  "first_real": "$S/w/G/t1",
+  "first_witness": "dev=66305 ino=50775951 btime=1798647401 | no .git",
+  "r1": "mem_5b1648d3f380d377e9291a8d06f42e05",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEG: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/G/t2",
+  "second_witness": "dev=66305 ino=59898115 btime=1798647401 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_dd0d345244b177a8e4939912a6169536",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOG: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEG: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=50775951 btime=1798647401 | no .git",
+  "first_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEG: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOG: the second place never deploys on Tuesdays."
+   ]
+  },
+  "second_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOG: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "H",
+  "title": "a link above the project turned to another directory that holds the same name",
+  "path": "$S/w/H/vol/proj",
+  "first_real": "$S/w/H/v1/proj",
+  "first_witness": "dev=66305 ino=134311908 btime=1798647401 | no .git",
+  "r1": "mem_c999e0dcdd9116fa2fc399b64c0d3e9e",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEH: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/H/v2/proj",
+  "second_witness": "dev=66305 ino=151156542 btime=1798647401 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_a91dcb73580af685f247e69b9fb468e5",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOH: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEH: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=134311908 btime=1798647401 | no .git",
+  "first_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEH: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOH: the second place never deploys on Tuesdays."
+   ]
+  },
+  "second_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOH: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "I",
+  "title": "a link's target deleted and made again (the link itself untouched)",
+  "path": "$S/w/I/cur",
+  "first_real": "$S/w/I/rel",
+  "first_witness": "dev=66305 ino=193057357 btime=1798647402 | no .git",
+  "r1": "mem_2ef74c61db477383cdd53a7576cda0e1",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEI: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/I/rel",
+  "second_witness": "dev=66305 ino=201562012 btime=1798647402 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_46370f99edf01a753f1e861b9640e316",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOI: the second place never deploys on Tuesdays."
+   ]
+  }
+ },
+ {
+  "id": "J",
+  "title": "a directory moved away and a link to another directory left at its path",
+  "path": "$S/w/J/proj",
+  "first_real": "$S/w/J/proj",
+  "first_witness": "dev=66305 ino=243433463 btime=1798647402 | no .git",
+  "r1": "mem_456bb2aeaa1a5ea52fd07bf02bec07d8",
+  "first_before": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEJ: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_real": "$S/w/J/elsewhere",
+  "second_witness": "dev=66305 ino=252030074 btime=1798647402 | no .git",
+  "second_asked": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "r2": "mem_79a59dbb7fbfb2aaa942b78181250378",
+  "second_after_write": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOJ: the second place never deploys on Tuesdays."
+   ]
+  },
+  "first_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": []
+  },
+  "back_witness": "dev=66305 ino=243433463 btime=1798647402 | no .git",
+  "first_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [
+    "Rule ONEJ: the first place deploys on Tuesdays only."
+   ],
+   "two": []
+  },
+  "second_at_its_new_path": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOJ: the second place never deploys on Tuesdays."
+   ]
+  },
+  "second_again": {
+   "bound": "{\"version\":1,\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true}],\"scope\":{\"workspace\":\"ws\",\"principal\":\"p-1\"}}",
+   "one": [],
+   "two": [
+    "Rule TWOJ: the second place never deploys on Tuesdays."
+   ]
+  }
+ }
+]

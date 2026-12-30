@@ -1,0 +1,21 @@
+== a branch without the folder checked out, and the first branch again
+   the folder below the root, before: ino=511983982 born=2026-12-30T16:20:03.793544635 mark=first
+   the folder below the root, after:  ino=528639232 born=2026-12-30T16:20:03.813544670 mark=none
+   the checkout's root, before: ino=310798719 born=2026-12-30T16:20:03.763544573 mark=first-root
+   the checkout's root, after:  ino=310798719 born=2026-12-30T16:20:03.763544573 mark=first-root
+Already up to date.
+== the folder's files stashed with the untracked ones and popped (the folder holds an untracked file alone)
+   the folder below the root, before: ino=101403214 born=2026-12-30T16:20:03.853544751 mark=first
+   the folder below the root, after:  ino=160081834 born=2026-12-30T16:20:03.883544807 mark=none
+   the checkout's root, before: ino=538247848 born=2026-12-30T16:20:03.823544690 mark=first-root
+   the checkout's root, after:  ino=538247848 born=2026-12-30T16:20:03.823544690 mark=first-root
+== a commit, a file added and one removed inside the folder
+   the folder below the root, before: ino=369500042 born=2026-12-30T16:20:03.923544884 mark=first
+   the folder below the root, after:  ino=369500042 born=2026-12-30T16:20:03.923544884 mark=first
+   the checkout's root, before: ino=167954064 born=2026-12-30T16:20:03.903544848 mark=first-root
+   the checkout's root, after:  ino=167954064 born=2026-12-30T16:20:03.903544848 mark=first-root
+== git clean -fdx with a build folder beside it
+   the folder below the root, before: ino=621162560 born=2026-12-30T16:20:03.993545021 mark=first
+   the folder below the root, after:  ino=621162560 born=2026-12-30T16:20:03.993545021 mark=first
+   the checkout's root, before: ino=419662003 born=2026-12-30T16:20:03.963544965 mark=first-root
+   the checkout's root, after:  ino=419662003 born=2026-12-30T16:20:03.963544965 mark=first-root

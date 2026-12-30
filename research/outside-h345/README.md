@@ -37,3 +37,8 @@ writes; `H345_WAIT_MS` how long a typed rule is waited for.
 `raw/*-tip2.json` are the tip's second runs, with the two steps that the second form's runs have. `raw/isolation-*.txt`
 and `raw/nextest-lib-branch.txt` are the lines of the isolation target's and the crate's lib tests' runs that the
 findings quote. The two probes of the isolation target stand in `crates/daemon/tests/portable_isolation/one_path.rs`.
+
+`oc-long.ts` keeps one OpenCode open while its path comes to name another place (`raw/oc-long-*.txt`). `subdir.sh` and
+`oc-subdir.ts` are the folder below a checkout's root across a branch switch that removes it and makes it again
+(`raw/subdir-xfs.txt`, `raw/oc-subdir-*.txt`); `sep2` in `raw/` is the prototype with the pin of the checkout's root
+(`fc0994ded`), and `run2` a second run of the same build.
