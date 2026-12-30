@@ -33,6 +33,12 @@ const DOUBLES_BEHIND_SILENCE: bool = false;
 const MAX_WINDOWS: usize = 1024;
 /// The sources of one such request at the most, which is the bound of every extraction.
 const MOST_SOURCES_BEHIND_SILENCE: usize = 32;
+// A third prototype of the seat, off as well. With it on, the first extraction of a piece that reaches nobody moves
+// no stage: the piece goes out whole once more, as it does behind a cancel, and only a second silence sends its
+// sources out apart.
+const RETRIES_WHOLE_BEHIND_SILENCE: bool = false;
+/// The sources of which such a first silence is held at most.
+const MAX_FORGIVEN: usize = 4096;
 
 type LeaseKey = (String, String);
 
@@ -61,6 +67,10 @@ pub(crate) struct NativeCaptureState {
     pub(crate) takes_late_for_test: Option<bool>,
     #[cfg(test)]
     pub(crate) doubles_for_test: Option<bool>,
+    /// The sources whose piece reached nobody once and went out whole again ([`RETRIES_WHOLE_BEHIND_SILENCE`]).
+    forgiven: std::collections::HashSet<i64>,
+    #[cfg(test)]
+    pub(crate) retries_whole_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -129,6 +139,21 @@ impl NativeCaptureState {
         on
     }
 
+    /// Whether this silence of `jobs` is their first and moves no stage. It is where none of them had one.
+    fn forgive_first_silence(&mut self, jobs: &[CaptureJob]) -> bool {
+        let on = RETRIES_WHOLE_BEHIND_SILENCE;
+        #[cfg(test)]
+        let on = self.retries_whole_for_test.unwrap_or(on);
+        if !on || jobs.iter().any(|job| self.forgiven.contains(&job.rowid)) {
+            return false;
+        }
+        if self.forgiven.len() + jobs.len() > MAX_FORGIVEN {
+            self.forgiven.clear();
+        }
+        self.forgiven.extend(jobs.iter().map(|job| job.rowid));
+        true
+    }
+
     /// An extraction of `queue` ended in an error: the next request behind it holds one source.
     fn begin_window(&mut self, queue: u64) {
         if !self.doubles() {
@@ -151,6 +176,7 @@ impl NativeCaptureState {
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);
         self.unanswered.forget(rowid);
+        self.forgiven.remove(&rowid);
     }
 
     /// Holds, for the session of `job`, the rejected memories its message states
@@ -1695,11 +1721,17 @@ impl CaptureWork {
                     Err(_) => return respond(json!({"state":"store_failed"})),
                 }
             }
-            if error == "provider_unavailable" && self.rest_behind_silence(&plan.jobs, now).is_err()
+            let is_forgiven = error == "provider_unavailable" && {
+                let mut state = self.native.lock().expect("native capture leases mutex");
+                state.forgive_first_silence(&plan.jobs)
+            };
+            if error == "provider_unavailable"
+                && !is_forgiven
+                && self.rest_behind_silence(&plan.jobs, now).is_err()
             {
                 return respond(json!({"state":"store_failed"}));
             }
-            if error != "cancelled" {
+            if error != "cancelled" && !is_forgiven {
                 let queue = self.unanswered_queue();
                 let mut state = self.native.lock().expect("native capture leases mutex");
                 state.begin_window(queue);
@@ -1911,7 +1943,8 @@ impl CaptureWork {
         for job in jobs {
             let has_forgotten = {
                 let state = self.native.lock().expect("native capture leases mutex");
-                state.unanswered.has_forgotten(job)
+                // A forgiven silence is held, and stands for no end.
+                state.unanswered.has_forgotten(job) && !state.forgiven.contains(&job.rowid)
             };
             if has_forgotten
                 && (self.store.last_extraction_got_no_answer(job.row()))

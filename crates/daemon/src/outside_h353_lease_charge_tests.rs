@@ -525,6 +525,8 @@ enum Road {
     Error(&'static str),
     /// The host reaches nobody (`provider_unavailable`), and again at the second of the leases behind that.
     SilentTwice,
+    /// The host reaches nobody, and again at the first lease behind that.
+    SilentAtOnce,
     /// The host's output is no JSON.
     BadOutput,
     /// The lease ends and another turn is offered ahead of the next ask.
@@ -542,12 +544,18 @@ enum Arm {
     Tip,
     TakesLate,
     Doubles,
+    RetriesWhole,
+    RetriesWholeAndDoubles,
 }
 
 fn set_arm(handler: &Handler, arm: Arm) {
     let mut state = handler.native_capture.lock().unwrap();
     state.takes_late_for_test = Some(arm == Arm::TakesLate);
-    state.doubles_for_test = Some(arm == Arm::Doubles);
+    state.doubles_for_test = Some(matches!(arm, Arm::Doubles | Arm::RetriesWholeAndDoubles));
+    state.retries_whole_for_test = Some(matches!(
+        arm,
+        Arm::RetriesWhole | Arm::RetriesWholeAndDoubles
+    ));
 }
 
 async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
@@ -680,7 +688,7 @@ async fn second_lease(harness: &str, arm: Arm, road: Road, turns: usize, seeded:
                 &host.submit(&first, json!({"error": error})).await,
             ));
         }
-        Road::SilentTwice => {
+        Road::SilentTwice | Road::SilentAtOnce => {
             let silent = json!({"error": "provider_unavailable"});
             told.push(state_of(&host.submit(&first, silent).await));
         }
@@ -750,7 +758,12 @@ async fn second_lease(harness: &str, arm: Arm, road: Road, turns: usize, seeded:
             break work;
         }
         take(&work, &held);
-        if road == Road::SilentTwice && rounds == 1 {
+        let is_silent = match road {
+            Road::SilentTwice => rounds == 1,
+            Road::SilentAtOnce => rounds == 0,
+            _ => false,
+        };
+        if is_silent {
             let silent = json!({"error": "provider_unavailable"});
             told.push(state_of(&host.submit(&work, silent).await));
         } else {
@@ -795,6 +808,7 @@ async fn h353_table_b_second_lease_by_road() {
         Road::Error("cancelled"),
         Road::Error("provider_unavailable"),
         Road::SilentTwice,
+        Road::SilentAtOnce,
         Road::Error("model_failed"),
         Road::Error("output_limit"),
         Road::BadOutput,
@@ -813,6 +827,14 @@ async fn h353_table_b_second_lease_by_road() {
             }
             for road in failed {
                 second_lease(harness, Arm::Doubles, road, turns, 100).await;
+            }
+            for road in [
+                Road::Error("provider_unavailable"),
+                Road::SilentTwice,
+                Road::SilentAtOnce,
+            ] {
+                second_lease(harness, Arm::RetriesWhole, road, turns, 100).await;
+                second_lease(harness, Arm::RetriesWholeAndDoubles, road, turns, 100).await;
             }
         }
     }
