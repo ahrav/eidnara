@@ -306,6 +306,11 @@ export async function resolveSessionDirectory(
         metadataStates === undefined || metadataStates.get(sessionId)?.inFlight === inFlight;
     const installed = (directory: string): string =>
         deps.sessionDirectoryBySession?.get(sessionId) ?? directory;
+    // Behind such a caller this one brings its own answer alone, as where that one was a poll whose wait had ended.
+    const behind = (directory: string, root: SessionRoot): string =>
+        typeof root === "string" && deps.sessionDirectoryBySession?.get(sessionId) === directory
+            ? pin(deps, sessionId, directory, root)
+            : installed(directory);
     const settleWithoutWord = (): void => {
         if (metadataStates?.get(sessionId)?.isForgotten) metadataStates.delete(sessionId);
         else
@@ -318,7 +323,7 @@ export async function resolveSessionDirectory(
         const session = await inFlight;
         const directory = nonEmptyDirectory(session?.directory) ?? fallback;
         const root = await firstRootOf(deps, sessionId, directory, session?.parentID);
-        if (!isLive()) return installed(directory);
+        if (!isLive()) return behind(directory, root);
         if (session) recordSession(deps, sessionId, session);
         const complete = session !== null && (deps.sessionOrigins?.has(sessionId) ?? true);
         if (complete)
@@ -330,7 +335,7 @@ export async function resolveSessionDirectory(
         return pin(deps, sessionId, directory, root);
     } catch {
         const root = await firstRootOf(deps, sessionId, fallback, null);
-        if (!isLive()) return installed(fallback);
+        if (!isLive()) return behind(fallback, root);
         settleWithoutWord();
         // Routing falls back to the launch directory without failing the caller.
         return pin(deps, sessionId, fallback, root);

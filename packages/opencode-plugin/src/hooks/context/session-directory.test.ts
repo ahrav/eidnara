@@ -435,8 +435,9 @@ describe("the question of its folder that a session's message and a poll of its 
     afterEach(() => jest.useRealTimers());
     afterAll(() => tree.remove());
     /** A session in a folder below a checkout's root, and a daemon that is absent or whose store opens `opensAt` ms from now
-     * and holds a memory of the folder. `ended` names each wait that is over, `deadlines` the end of each call of the daemon. */
-    function shared(opensAt?: number) {
+     * and holds a memory of the folder. `ended` names each wait that is over, `deadlines` the end of each call of the daemon.
+     * `read` is what a session's first resolution reads OpenCode's record with. */
+    function shared(opensAt?: number, read: SessionDirectoryDeps = {}) {
         const began = Date.now();
         const daemon = { opensAt, deadlines: [] as number[] };
         const call = async ({ timeoutMs = 0 }) => {
@@ -450,6 +451,7 @@ describe("the question of its folder that a session's message and a poll of its 
             sessionDirectoryBySession: new Map<string, string>(),
             projectRootBySession: createLiveSessionState().projectRootBySession,
             isFolderUsed: folderUse({ call } as never),
+            ...read,
         };
         const ended: string[] = [];
         const resolves = (who: string, own = deps) =>
@@ -507,6 +509,22 @@ describe("the question of its folder that a session's message and a poll of its 
         await pass(100);
         expect(ended).toEqual(["poll"]);
         await pass(2_000);
+        expect(ended).toEqual(["poll", "message"]);
+        expect(answeredSessionRoot(deps, ID)).toBe(tree.below);
+    });
+
+    it("serves a message by its answer where a poll's second ended in the first read of the session's record, which both share", async () => {
+        const get = async () => ({ data: { directory: tree.below } });
+        const states = new Map<string, SessionMetadataReadState>();
+        const read = {
+            client: { session: { get } } as never,
+            sessionMetadataReadStateBySession: states,
+        };
+        const { deps, ended, resolves, poll, pass } = shared(3_000, read);
+        resolves("message");
+        await pass(200);
+        poll();
+        await pass(3_000);
         expect(ended).toEqual(["poll", "message"]);
         expect(answeredSessionRoot(deps, ID)).toBe(tree.below);
     });
