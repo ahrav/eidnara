@@ -172,6 +172,9 @@ pub fn claim_and_render_notes(
 /// nowhere and take the note for one of its own turns. With a `fold_ahead` of the window the message can stand all the
 /// same, so such a pass takes none from a note. That holds as well where the daemon has cut the window at the fold itself,
 /// which [`ArrayView::begins_behind_a_fold`] does not show.
+///
+/// The caller sees to it that `array` goes to the end of the session's own conversation. One that a suffix follows, or
+/// that can be another conversation's, shows neither that a message is gone nor that a turn was taken back.
 pub(crate) fn settle_note_anchors(
     store: &MemoryStore,
     project_path: &str,
@@ -369,14 +372,31 @@ mod tests {
     use crate::decay_render::DecayRenderHistorySegment;
 
     /// A session stores its digest, and one of another value has its m1 composed anew. The value is the one that a build
-    /// gave whose snapshot had 0 for a project with no note.
+    /// gave whose snapshot had 0 for a project with no note, as for one with a fresh note.
     #[test]
-    fn the_digest_of_a_project_with_no_note_is_that_of_earlier_builds() {
+    fn the_digest_of_a_project_with_no_changed_note_is_that_of_earlier_builds() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "digest");
-        let signal =
-            m1_revision_signal_timed(&store, "git:proj", "writes", 3, true, None, None).unwrap();
-        assert_eq!(signal.revision, 16_678_026_218_380_975_601);
+        let digest = |version| {
+            let signal =
+                m1_revision_signal_timed(&store, "git:proj", "writes", 3, true, None, None)
+                    .unwrap();
+            assert_eq!(signal.note_status_version, version);
+            signal.revision
+        };
+        assert_eq!(digest(None), 16_678_026_218_380_975_601);
+        store
+            .insert_note(memory_store::NoteInput {
+                project_path: "git:proj",
+                route_project_root: None,
+                session_id: "writes",
+                content: "Go on with the parser.",
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms: 1,
+            })
+            .unwrap();
+        assert_eq!(digest(Some(0)), 16_678_026_218_380_975_601);
     }
 
     #[test]

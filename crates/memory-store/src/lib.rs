@@ -17551,8 +17551,8 @@ impl MemoryStore {
     /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
     /// nothing.
     ///
-    /// The versions of the note stay as they are: no render and no evaluation depends on the mark, and what a session
-    /// was shown already stays.
+    /// The versions of the note stay as they are, so no stored render is made anew for the mark and no evaluation runs
+    /// again. What a session was shown already stays.
     pub fn mark_undone_note(
         &self,
         project_path: &str,
@@ -31733,7 +31733,8 @@ mod tests {
         );
     }
 
-    /// A note forgets the block that it names once, and one that is marked by then keeps the mark.
+    /// A note forgets the block that it names once, and one that is marked by then keeps the mark. No other session and no
+    /// other project takes a block from it, and another note behind the same block keeps its own.
     #[test]
     fn a_note_forgets_no_block_but_the_one_that_it_names() {
         let dir = tempfile::tempdir().unwrap();
@@ -31753,17 +31754,26 @@ mod tests {
                 .id
         };
         let forget = |note, block| store.forget_note_anchor("git:proj", "writes", note, block);
-        let note = write();
+        let read = |note| {
+            let stored = store.get_note_by_id("git:proj", "writes", note).unwrap();
+            stored.unwrap()
+        };
+        let (note, beside) = (write(), write());
         assert!(!forget(note, "p2#0").unwrap());
+        for (project, session) in [("git:proj", "another"), ("git:another", "writes")] {
+            let forgets = store.forget_note_anchor(project, session, note, "p1#0");
+            assert!(!forgets.unwrap(), "{project} {session}");
+        }
+        assert_eq!(read(note).anchor_block_id.as_deref(), Some("p1#0"));
         assert!(forget(note, "p1#0").unwrap());
         assert!(!forget(note, "p1#0").unwrap());
-        let marked = write();
+        assert_eq!(read(note).anchor_block_id, None);
+        assert_eq!(read(beside).anchor_block_id.as_deref(), Some("p1#0"));
         store
-            .mark_undone_note("git:proj", "writes", marked, "p1", None)
+            .mark_undone_note("git:proj", "writes", beside, "p1", None)
             .unwrap();
-        assert!(!forget(marked, "p1#0").unwrap());
-        let read = store.get_note_by_id("git:proj", "writes", marked).unwrap();
-        assert!(read.unwrap().is_undone());
+        assert!(!forget(beside, "p1#0").unwrap());
+        assert!(read(beside).is_undone());
     }
 
     #[test]

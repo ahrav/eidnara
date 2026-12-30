@@ -5132,7 +5132,8 @@ fn apply_once(
         meta
     });
     let todo_meta = without_undone.as_ref().unwrap_or(&loaded.meta);
-    // Ahead of the render, which can hand such a note out. A failure costs no pass: the note stays as it is.
+    // Ahead of the render, which can hand such a note out. A failure costs no pass: the notes that are left stay as they
+    // are, and the next pass goes by what it sees itself. A project with no note is not asked.
     if may_remove_folds
         && !req.suffix_follows
         && m1_signal.note_status_version.is_some()
@@ -5144,7 +5145,10 @@ fn apply_once(
             coverage.resolved.anchor.is_some(),
         )
     {
-        reportln!("daemon: a note whose message is gone still names it: {error}");
+        reportln!(
+            "daemon: not every note of {} is settled with its array: {error}",
+            req.session_id
+        );
     }
     let todo_injection_pending = todo_active
         && !req.is_subagent
@@ -27253,10 +27257,13 @@ pub(crate) mod tests {
 
     const TAKEN_BACK: &str = "The user has taken back the turn in which this note was written";
 
-    /// An array of one message for each name: an answer of the agent for one with an `a`, a summary of the host's own for
-    /// one with an `s`, and a prompt for any other.
+    /// An array of one message for each name: an answer of the agent for one with an `a`, with a second block where a `+`
+    /// follows, a summary of the host's own for one with an `s`, and a prompt for any other.
     fn named_array(names: &str) -> Vec<IngressMessage> {
         let message = |(ordinal, name): (u64, &str)| {
+            if let Some(name) = name.strip_suffix('+') {
+                return assistant_form(name, ordinal, &[name, "and more"]);
+            }
             if name.starts_with('a') {
                 return assistant_form(name, ordinal, &[name]);
             }
@@ -27576,7 +27583,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// A note of the turn that the user takes back says so whatever came ahead of that turn, and goes on to say it.
+    /// A note of the turn that the user takes back says so whatever came ahead of that turn, and goes on to say it. An edit
+    /// within the turn that takes the note's block and leaves the message changes nothing of that.
     #[test]
     fn a_note_of_the_undone_turn_says_so_behind_a_fold_and_a_compaction_of_the_host() {
         use Step::{Fold, Note, Pass};
@@ -27611,6 +27619,15 @@ pub(crate) mod tests {
                     Pass("s p3 a3"),
                     Pass("s n"),
                     Pass("s n a4"),
+                ],
+            ),
+            (
+                "an edit that takes the note's block and leaves the message",
+                &[
+                    Pass("p0 a0 p1 a1+"),
+                    Note,
+                    Pass("p0 a0 p1 a1 p2"),
+                    Pass("p0 a0 n"),
                 ],
             ),
         ] {
@@ -27748,11 +27765,24 @@ pub(crate) mod tests {
         assert_eq!(anchor(), None);
     }
 
-    /// A pass asks for the notes that name a message where the project holds a note, a fresh one too, and not otherwise.
+    /// A pass asks for the notes that name a message where the project holds a note, a fresh one too, and not otherwise. A
+    /// note of another project counts for nothing.
     #[test]
     fn a_project_with_no_note_is_not_asked_for_the_messages_of_its_notes() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
+        let write = |project_path: &str| {
+            s.insert_note(memory_store::NoteInput {
+                project_path,
+                route_project_root: None,
+                session_id: "writes",
+                content: "Go on with the parser.",
+                surface_condition: None,
+                anchor_block_id: Some("n#0"),
+                now_ms: 1,
+            })
+            .unwrap();
+        };
         let asks = |names: &str| {
             let request = with_usage(req("writes", "cfg0", named_array(names)), 10, 100);
             s.start_statement_work_ledger();
@@ -27762,17 +27792,9 @@ pub(crate) mod tests {
                 |sql: &str| sql.starts_with("SELECT id, anchor_block_id FROM notes");
             work.iter().filter(|run| asks_for_anchors(&run.sql)).count()
         };
+        write("git:another");
         assert_eq!(["p0 a0 p1", "s p2 a2 p3", "s p2 a2 n"].map(asks), [0, 0, 0]);
-        s.insert_note(memory_store::NoteInput {
-            project_path: "git:proj",
-            route_project_root: None,
-            session_id: "writes",
-            content: "Go on with the parser.",
-            surface_condition: None,
-            anchor_block_id: Some("n#0"),
-            now_ms: 1,
-        })
-        .unwrap();
+        write("git:proj");
         assert_eq!(asks("s p2 a2 n a3"), 1);
     }
 
