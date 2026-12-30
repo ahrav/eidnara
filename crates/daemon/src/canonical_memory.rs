@@ -1001,7 +1001,10 @@ pub(crate) fn with_own_statements(
             time_of_walk,
         );
         #[cfg(test)]
-        run_read_cut("walked");
+        {
+            run_read_cut("walked");
+            time = Some(limit());
+        }
         match found {
             Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
             Err(_) if !stood.is_empty() => time = Some(limit()),
@@ -1070,8 +1073,12 @@ pub(crate) fn with_own_statements(
         }
     }
     show_leads(&mut own);
+    // A test that gives the look another time at the cut has it from there on.
     #[cfg(test)]
-    run_read_cut("own rows");
+    let time = {
+        run_read_cut("own rows");
+        time.map(|_| limit())
+    };
     show_contests(&store, project, &mut own, time.as_ref())?;
     let own = injectable_snapshot_with(
         own,

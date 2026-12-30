@@ -3309,12 +3309,14 @@ async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
     let common = s.common();
     assert_eq!(look_for_a_fold(&s, &common, &[]), Ok(vec![1, 9]));
     let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
-    // Long for the reads ahead of a cut, and over ahead of the ten seconds that the readers are held for.
-    s.time_looks(Some(Duration::from_secs(4)));
     for point in ["walked", "own rows"] {
+        s.time_looks(None);
+        let project = s.0.bound.kernel_project.clone();
         let (kernel, (held, is_held)) = (Arc::clone(&s.0.kernel), std::sync::mpsc::channel());
         canonical_memory::cut_read_for_test(point, move || {
             held.send(hold_readers(&kernel)).unwrap();
+            // No reader is free from here on, so this time is spent on every host. The reads ahead have no end.
+            canonical_memory::time_looks_for_test(&project, Some(Duration::from_millis(250)));
         });
         let start = std::time::Instant::now();
         let found = look_for_a_fold(&s, &common, &[]);
