@@ -917,6 +917,28 @@ impl Paired for EndAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ReferForm, WriteForm, WriteRequest};
+
+    /// A `refer` built in Rust, which no decoder has counted, is in range with 16 fields and out of it with 17, at no bytes.
+    #[test]
+    fn a_refer_of_a_seventeenth_field_is_out_of_range_ahead_of_its_line() {
+        for (count, is_in_range) in [(16, true), (17, false)] {
+            let request = Request::Write(WriteRequest {
+                request_id: "w".into(),
+                handle: "h".into(),
+                source: "host_references".into(),
+                write_id: "a-lamp".into(),
+                deadline_ms: 1000,
+                form: WriteForm::Refer(ReferForm {
+                    key: "k".into(),
+                    revision: 7,
+                    order: 1,
+                    fields: vec![String::new(); count],
+                }),
+            });
+            assert_eq!(request.in_range(), is_in_range, "{count}");
+        }
+    }
 
     /// The reader sends no line longer than the bound, and reads on after the newline of a longer one.
     #[test]
