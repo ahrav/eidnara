@@ -2965,6 +2965,7 @@ async fn an_own_statement_that_the_store_has_no_room_for_fails_no_fold() {
     let budget = || json!({ "history_budget_tokens": 1e9 });
     let folded = async |says: bool, length: usize| {
         let mut s = OwnSession::new().await;
+        canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
         for turn in 1..=4 {
             s.say(turn, says && turn == 1);
         }
@@ -3360,6 +3361,7 @@ async fn the_log_tells_a_composition_once_with_what_it_left_out_and_why() {
 #[tokio::test(flavor = "current_thread")]
 async fn the_log_counts_an_own_statement_where_it_stands() {
     let mut s = OwnSession::new().await;
+    canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
     for turn in 1..=4 {
         s.say(turn, turn == 1 || turn == 3);
     }
@@ -3427,6 +3429,7 @@ async fn the_log_names_the_rules_of_a_session_ahead_of_its_open_work() {
 #[tokio::test(flavor = "current_thread")]
 async fn own_statements_that_m0_has_no_room_for_are_told_as_left_out_for_room() {
     let mut s = OwnSession::new().await;
+    canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
     for turn in 1..=4 {
         s.say(turn, turn == 1);
     }
@@ -3455,6 +3458,7 @@ async fn own_statements_that_m0_has_no_room_for_are_told_as_left_out_for_room() 
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_past_its_quarter_is_told_as_left_out_for_room() {
     let mut s = OwnSession::with_budget(120.0).await;
+    canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
     s.state(201, json!({ "session": "another", "message": "m1" }));
     for turn in 1..=4 {
         s.say(turn, turn == 1);

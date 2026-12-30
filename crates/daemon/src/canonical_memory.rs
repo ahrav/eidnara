@@ -694,6 +694,18 @@ pub(crate) enum Capped {
     NamedFiles,
 }
 
+/// The digests of the projects in which a test lets the look for a session's own statements go on for as long as it takes.
+#[cfg(test)]
+static UNTIMED_LOOKS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Takes the time off each later look for own statements in `project`, for a test that needs what the look finds: a host that
+/// is held up past [`OWN_STATEMENTS_TIME`] gives another block than the test is about.
+#[cfg(test)]
+pub(crate) fn untime_looks_for_test(project: &ProjectBinding) {
+    let digest = project.digest().to_owned();
+    UNTIMED_LOOKS.lock().unwrap().push(digest);
+}
+
 /// The row and byte caps a test set for a part of each memory read of a project, behind the
 /// project's digest.
 #[cfg(test)]
@@ -886,6 +898,12 @@ pub(crate) fn with_own_statements(
     };
     let limit =
         || EvalBudget::unbounded().bounded_by(std::time::Instant::now() + OWN_STATEMENTS_TIME);
+    #[cfg(test)]
+    let limit = || {
+        let untimed = UNTIMED_LOOKS.lock().unwrap();
+        let is_untimed = untimed.iter().any(|digest| digest == project.digest());
+        is_untimed.then(EvalBudget::unbounded).unwrap_or_else(limit)
+    };
     // Without `joins` the reads wait as the common read does.
     let mut time = joins.map(|_| limit());
     let lists = kernel::ScopeListSlot::default();

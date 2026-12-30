@@ -1114,6 +1114,7 @@ async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
     let (handler, _store, _dir, project) =
         handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
     let kernel = handler.kernel.kernel_store().unwrap();
+    canonical_memory::untime_looks_for_test(&kernel_routes::ProjectBinding::new(&project));
     seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
     const RULE: &str = "Tag each release from the main branch alone.";
     let mut messages = big_messages();
