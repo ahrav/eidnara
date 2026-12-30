@@ -41,7 +41,7 @@ afterEach(async () => {
 const NO_ARRAY = "/retention/transient_tools is not an array";
 const UNREAD = "retention.transient_tools cannot be read";
 const unreadList = (file: string, cause: string) =>
-    `${file}: ${cause}, so ${UNREAD} and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`;
+    `${file}: ${cause}, so ${UNREAD} and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`;
 
 function newCheckout(): string {
     const checkout = mkdtempSync(join(tempRoot, "eidnara-pi-checkout-"));
