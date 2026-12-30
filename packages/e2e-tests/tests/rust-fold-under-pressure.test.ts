@@ -1,6 +1,6 @@
 /**
  * Sessions past the execute threshold must materialize a fold: the served wire shrinks and a materialized m0 leads
- * the messages array. Tool output that is marked before a first summary leaves with it, or at a later one.
+ * the messages array. Tool output that is marked before a first summary leaves with it, or at a later rewrite.
  * A session that the provider refuses under a wrong limit folds once OpenCode starts with the right one,
  * and one whose request the model refused as too long is answered within two further prompts.
  */
