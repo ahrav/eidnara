@@ -595,6 +595,26 @@ async fn acts(road: &str, w: &World, p: &Pair) -> Vec<String> {
             let answer = w.agent_commits(BEN, &k("retire"), vec![retire]).await;
             answers.push(format!("his agent's retirement of her note: {answer}"));
         }
+        "r26" => {
+            // Her agent notes it first; she then types it, and the extractor names the note as one that holds the
+            // same fact; later she changes her mind, and the extractor names her statement alone.
+            answers.push(w.agent_commits(ANA, &k("her-note"), her_note).await);
+            // The extractor is listed each memory under a short name of the prompt's own, so it names the note by
+            // what the entry holds: no statement of the user, and her word.
+            w.types(ANA, &k("m1"), &p.own, |existing| {
+                let noted: Vec<Value> = (existing.iter())
+                    .filter(|row| row["user_statement"] == false)
+                    .cloned()
+                    .collect();
+                vec![Extracted {
+                    duplicate_of: ids_containing(&noted, &p.marker).pop(),
+                    ..classed(&p.own, "lasting")
+                }]
+            })
+            .await;
+            let changed = replacing_her_own(&p.later, &p.marker);
+            w.types(ANA, &k("m2"), &p.later, changed).await;
+        }
         other => panic!("no road {other}"),
     }
     answers
@@ -723,6 +743,10 @@ road!(
 );
 road!(h308_r24_her_agent_retires_the_teams_note, "r24");
 road!(h308_r25_the_teammates_agent_retires_her_note, "r25");
+road!(
+    h308_r26_she_repeats_her_agents_note_and_then_changes_her_mind,
+    "r26"
+);
 
 const SUBJECT_PROBE: &str = "Which style do we follow for indentation in TypeScript files?";
 

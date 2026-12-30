@@ -1,0 +1,396 @@
+{
+  "answers": {
+    "written": 60
+  },
+  "examples": {},
+  "her later marker": {
+    "ana in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "ana in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "ana in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "ana in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "ana in the shared project | the block": {
+      "Absent": 60
+    },
+    "ana in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "ana | a matching page": {
+      "AppliesToHer": 60
+    },
+    "ana | listed to the extractor": {
+      "Unnamed": 60
+    },
+    "ana | the automatic page": {
+      "AppliesToHer": 60
+    },
+    "ana | the automatic search page": {
+      "AppliesToHer": 60
+    },
+    "ana | the block": {
+      "AppliesToHer": 60
+    },
+    "ana | the search and list page": {
+      "AppliesToHer": 60
+    },
+    "ben in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "ben in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "ben in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "ben in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "ben in the shared project | the block": {
+      "Absent": 60
+    },
+    "ben in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "ben | a matching page": {
+      "Absent": 60
+    },
+    "ben | listed to the extractor": {
+      "Absent": 60
+    },
+    "ben | the automatic page": {
+      "Absent": 60
+    },
+    "ben | the automatic search page": {
+      "Absent": 60
+    },
+    "ben | the block": {
+      "Absent": 60
+    },
+    "ben | the search and list page": {
+      "Absent": 60
+    },
+    "cyd | a matching page": {
+      "Absent": 60
+    },
+    "cyd | listed to the extractor": {
+      "Absent": 60
+    },
+    "cyd | the automatic page": {
+      "Absent": 60
+    },
+    "cyd | the automatic search page": {
+      "Absent": 60
+    },
+    "cyd | the block": {
+      "Absent": 60
+    },
+    "cyd | the search and list page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the block": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "nobody | a matching page": {
+      "Absent": 60
+    },
+    "nobody | listed to the extractor": {
+      "Absent": 60
+    },
+    "nobody | the automatic page": {
+      "Absent": 60
+    },
+    "nobody | the automatic search page": {
+      "Absent": 60
+    },
+    "nobody | the block": {
+      "Absent": 60
+    },
+    "nobody | the search and list page": {
+      "Absent": 60
+    }
+  },
+  "her marker": {
+    "ana in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "ana in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "ana in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "ana in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "ana in the shared project | the block": {
+      "Absent": 60
+    },
+    "ana in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "ana | a matching page": {
+      "Absent": 60
+    },
+    "ana | listed to the extractor": {
+      "Absent": 60
+    },
+    "ana | the automatic page": {
+      "Absent": 60
+    },
+    "ana | the automatic search page": {
+      "Absent": 60
+    },
+    "ana | the block": {
+      "Absent": 60
+    },
+    "ana | the search and list page": {
+      "Absent": 60
+    },
+    "ben in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "ben in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "ben in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "ben in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "ben in the shared project | the block": {
+      "Absent": 60
+    },
+    "ben in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "ben | a matching page": {
+      "Absent": 60
+    },
+    "ben | listed to the extractor": {
+      "Absent": 60
+    },
+    "ben | the automatic page": {
+      "Absent": 60
+    },
+    "ben | the automatic search page": {
+      "Absent": 60
+    },
+    "ben | the block": {
+      "Absent": 60
+    },
+    "ben | the search and list page": {
+      "Absent": 60
+    },
+    "cyd | a matching page": {
+      "Absent": 60
+    },
+    "cyd | listed to the extractor": {
+      "Absent": 60
+    },
+    "cyd | the automatic page": {
+      "Absent": 60
+    },
+    "cyd | the automatic search page": {
+      "Absent": 60
+    },
+    "cyd | the block": {
+      "Absent": 60
+    },
+    "cyd | the search and list page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the block": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "nobody | a matching page": {
+      "Absent": 60
+    },
+    "nobody | listed to the extractor": {
+      "Absent": 60
+    },
+    "nobody | the automatic page": {
+      "Absent": 60
+    },
+    "nobody | the automatic search page": {
+      "Absent": 60
+    },
+    "nobody | the block": {
+      "Absent": 60
+    },
+    "nobody | the search and list page": {
+      "Absent": 60
+    }
+  },
+  "pairs": 60,
+  "road": "r26",
+  "rows": {
+    "lyrr: domain=memory lineage=memory_capture writer=assistant readers=ana alone in the project author=ana applies_to=ana": 60,
+    "lyrr: domain=user-statements lineage=memory_capture writer=user readers=ana alone in the project author=ana applies_to=ana": 60
+  },
+  "the team's marker": {
+    "ana in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "ana in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "ana in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "ana in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "ana in the shared project | the block": {
+      "Absent": 60
+    },
+    "ana in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "ana | a matching page": {
+      "Absent": 60
+    },
+    "ana | listed to the extractor": {
+      "Absent": 60
+    },
+    "ana | the automatic page": {
+      "Absent": 60
+    },
+    "ana | the automatic search page": {
+      "Absent": 60
+    },
+    "ana | the block": {
+      "Absent": 60
+    },
+    "ana | the search and list page": {
+      "Absent": 60
+    },
+    "ben in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "ben in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "ben in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "ben in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "ben in the shared project | the block": {
+      "Absent": 60
+    },
+    "ben in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "ben | a matching page": {
+      "Absent": 60
+    },
+    "ben | listed to the extractor": {
+      "Absent": 60
+    },
+    "ben | the automatic page": {
+      "Absent": 60
+    },
+    "ben | the automatic search page": {
+      "Absent": 60
+    },
+    "ben | the block": {
+      "Absent": 60
+    },
+    "ben | the search and list page": {
+      "Absent": 60
+    },
+    "cyd | a matching page": {
+      "Absent": 60
+    },
+    "cyd | listed to the extractor": {
+      "Absent": 60
+    },
+    "cyd | the automatic page": {
+      "Absent": 60
+    },
+    "cyd | the automatic search page": {
+      "Absent": 60
+    },
+    "cyd | the block": {
+      "Absent": 60
+    },
+    "cyd | the search and list page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | a matching page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | listed to the extractor": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the automatic page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the automatic search page": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the block": {
+      "Absent": 60
+    },
+    "nobody in the shared project | the search and list page": {
+      "Absent": 60
+    },
+    "nobody | a matching page": {
+      "Absent": 60
+    },
+    "nobody | listed to the extractor": {
+      "Absent": 60
+    },
+    "nobody | the automatic page": {
+      "Absent": 60
+    },
+    "nobody | the automatic search page": {
+      "Absent": 60
+    },
+    "nobody | the block": {
+      "Absent": 60
+    },
+    "nobody | the search and list page": {
+      "Absent": 60
+    }
+  }
+}
