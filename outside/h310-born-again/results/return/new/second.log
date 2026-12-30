@@ -1,0 +1,4 @@
+typed rules of the first holder that the model was sent again (main1: road d; late1: road g): 5 5
+extraction requests (main1, late1): 2 1
+memories served afterwards by road (a b c d g): 0 0 0 5 5
+notices: ["warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no c"] ["warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no c"] 

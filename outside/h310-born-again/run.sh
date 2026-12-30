@@ -47,6 +47,17 @@ case "$ending" in
   *) echo "unknown ending $ending" >&2; exit 1 ;;
 esac
 if [ "$when" = restart ]; then hstop "$root"; hstart "$root"; sleep 1; say "restarted"; fi
+if [ "${H310_RETURN:-0}" = 1 ]; then
+  # the first holder returns: its repository stays at the path, and its own session files are opened again
+  "$TOOLS/return.sh" "$root" "$tag" acme "$dir" kesh > "$out/second.log" 2>&1
+  echo "neighbour answers: $("$TOOLS/neighbour.sh" ask "$root" "$out")" > "$out/neighbour.txt"
+  sleep 1; hstop "$root"
+  "$TOOLS/scan.sh" "$SCR/$root" kesh > "$out/scan.tsv"
+  echo "neighbour rows: $("$TOOLS/neighbour.sh" rows "$SCR/$root" "$out/zeta-rows.txt")" >> "$out/neighbour.txt"
+  rm -rf "$SCR/$root"
+  echo "$tag ($ending, $when, the first holder returns): done"; cat "$out/return.txt" "$out/neighbour.txt"
+  exit 0
+fi
 # another repository at the same path
 mv "$dir" "$SCR/w/acme/app.first"; cp -a "$SCR/w/acme/app.second" "$dir"
 "$TOOLS/second.sh" "$root" "$tag" acme "$dir" "$un" kesh vlam > "$out/second.log" 2>&1

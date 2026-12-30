@@ -1,0 +1,235 @@
+{
+ "messages": [
+  {
+   "content": [
+    {
+     "text": "<session-history></session-history>\n\n<project-memory>\n<PROJECT_RULES>\nmem_50e0949388c548ee7073b048a4a1e7ff: User stated: Always check the keshd05 valve before a deploy.\nmem_557d97bfff899caa0a0a564821f35d4e: User stated: Always check the keshd02 valve before a deploy.\nmem_7178cdcf1d83908b652b28510401f6b9: User stated: Always check the keshd03 valve before a deploy.\nmem_a960876956ba281b1bcb0ee461d3c984: User stated: Always check the keshd04 valve before a deploy.\nmem_ec4a11c75073adf33273eb86e35d6067: User stated: Always check the keshd01 valve before a deploy.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "type": "text"
+    }
+   ],
+   "role": "user",
+   "timestamp": 0
+  },
+  {
+   "content": [
+    {
+     "text": "(no new content since last materialization)",
+     "type": "text"
+    }
+   ],
+   "role": "user",
+   "timestamp": 0
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "SLOWRULE the keshg01 relay is called tern."
+    }
+   ],
+   "timestamp": 1798599380219
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599380061:zedtq3ctn8",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 0,
+    "cacheWrite": 3488,
+    "totalTokens": 3489,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599380306,
+   "durationMs": 1,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "SLOWRULE the keshg02 relay is called tern."
+    }
+   ],
+   "timestamp": 1798599380322
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599380061:zedtq3ctn8",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3488,
+    "cacheWrite": 16,
+    "totalTokens": 3505,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599380343,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "SLOWRULE the keshg03 relay is called tern."
+    }
+   ],
+   "timestamp": 1798599380362
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599380061:zedtq3ctn8",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3504,
+    "cacheWrite": 15,
+    "totalTokens": 3520,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599380384,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "SLOWRULE the keshg04 relay is called tern."
+    }
+   ],
+   "timestamp": 1798599380395
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599380061:zedtq3ctn8",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3519,
+    "cacheWrite": 16,
+    "totalTokens": 3536,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599380415,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "SLOWRULE the keshg05 relay is called tern."
+    }
+   ],
+   "timestamp": 1798599380428
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599380061:zedtq3ctn8",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3535,
+    "cacheWrite": 16,
+    "totalTokens": 3552,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599380448,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "What do we know here?"
+    }
+   ],
+   "timestamp": 1798602543613
+  }
+ ],
+ "systemPrompt": "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read file contents\n- todowrite: Manage a task list to track multi-step progress\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use read to examine files instead of cat or sed.\n- Use `todowrite` for non-trivial work spanning 3+ steps, when the user gives you multiple tasks, or when you need to track progress across a verify/fix loop. Skip it for single-shot answers or trivial one-step work.\n- Pass the COMPLETE updated todo list every time. This tool replaces the prior list rather than appending to it, so include pending, in_progress, completed, and cancelled tasks that should remain visible.\n- When starting a task, mark exactly one todo `in_progress` before doing the work. Mark items `completed` immediately when done; use `cancelled` only for work that is no longer needed.\n- Never mark a todo completed if verification is failing, implementation is partial, or an unresolved blocker remains. Keep it `in_progress` and add or update a todo for the blocker instead.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/README.md\n- Additional docs: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/docs\n- Examples: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<model>\nYou are powered by the model faux-model (provider: faux).\n</model>\n\n<cwd>\n/data/tsw/tmp/h310.eye9bP/w/acme/app\n</cwd>"
+}

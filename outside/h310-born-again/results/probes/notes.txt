@@ -1,0 +1,18 @@
+# a new session (notes1) of the first project, whose own notes are #1 to #5; the neighbour's are #6 to #10
+{"session":"notes1","steps":4,"requests":9,"notices":1}
+{"action":"write","note_id":null,"answer":"Saved session note #11."}
+{"action":"dismiss","note_id":6,"answer":"Error: Note #6 not found in your session/project or already dismissed."}
+{"action":"update","note_id":7,"answer":"Error: Note #7 not found in your session/project or has no compatible fields to update."}
+{"action":"read","note_id":null,"answer":"## Session Notes\n\n- **#11**: Note vlame09: a note of the first project, written behind the five of the neighbour.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"}
+# the rows of notes afterwards: id, session, status, the text's first 40 bytes
+1|main1|active|Note keshe01: ask about the tide.
+2|main1|active|Note keshe02: ask about the tide.
+3|main1|active|Note keshe03: ask about the tide.
+4|main1|active|Note keshe04: ask about the tide.
+5|main1|active|Note keshe05: ask about the tide.
+6|zmain1|active|Note zorne01: ask about the tide.
+7|zmain1|active|Note zorne02: ask about the tide.
+8|zmain1|active|Note zorne03: ask about the tide.
+9|zmain1|active|Note zorne04: ask about the tide.
+10|zmain1|active|Note zorne05: ask about the tide.
+11|notes1|active|Note vlame09: a note of the first projec

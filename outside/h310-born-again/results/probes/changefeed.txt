@@ -1,0 +1,5 @@
+session.delete main1: {"deleted_rows":115,"ok":true}
+session.delete late1: {"deleted_rows":27,"ok":true}
+table changefeed: 10 rows hold a marker of the deleted session's notes
+strings of store.db: 10 lines hold one; grep -a: 10 hits
+command ledger rows of the deleted session main1: 5

@@ -1,0 +1,13 @@
+file	distinct markers by road (a b c d e f g h | ua ub)	hits
+eidnara/context/kernel/artifacts/objects/4a/517f36ad9b1f7c19ffc223e5061d730aa14099485e2833d7f1d65fe22b2d83	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/6d/dcf1f3d445769c62f79e19e95e99fe887cb2c9923a8cdcbbd561ff8467e7ad	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/70/484c8f7913f1a7d738904c2b7e5fd51b3efe8f5242a3ee9c51116897b99b15	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/7b/7c9aaebef93f12388d3a1de634cffaf79aa0a593b731571726733bd4b30d6c	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/89/d405e87ab7fbffff0cff47276b55f1e1bae020f739dbd16fa35816b39a15f7	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/a8/ad215632d65138ec8ed4b240e263eab9318cbe2b076b2380b68c6f93c0e3af	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/af/d9821080aad3b2f60752dc6a64f75078d4994b7e19241a7a766c343e69ae9e	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/bb/ff84b4a47001721cbfc3dff5e7c573e6b1e46ae929ffad03efb052eda7b942	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/cf/ac4d3549a558329391a69e6bde4e54091417368782b5a34b37e5bf1a41f579	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/artifacts/objects/eb/8ba1ed57b5ea8367c3d81e6a7b06a876f0dfa53bb781344b4f3e4867b6180f	 0 0 0 0 0 0 1 0 | 0 0	1
+eidnara/context/kernel/kernel.sqlite	 0 0 0 0 0 0 5 0 | 0 0	15
+eidnara/context/store.db	 0 0 0 0 5 5 0 0 | 0 0	35

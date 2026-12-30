@@ -78,3 +78,27 @@ empty). The rows of a write's name, project and workspace id alike:
 | a new text under a used name, stating no generation | refused: `operation_key_reused`, as at the tip | refused: `operation_key_reused`, as at the tip |
 | a new text, stating a generation that has not begun | refused: `generation_is_0` | refused: `generation_is_1` |
 | a name never used, stating no generation | stored | stored |
+
+## The first holder returns
+
+The other side of a name that is used again: the first holder's own two Pi sessions are opened again from copies of
+their own session files, which are the harness's and which no delete of the product reaches, one question is typed in
+each, and the extractor answers (`return/<life>/`, `facts-return.tsv`; `all-return.sh`). The file of `main1` holds
+five typed rules that capture had read into memories; the file of `late1` holds five that still waited.
+
+| Behind | The 5 rules that capture had read: sent to the model again | The 5 rules that waited: sent to the model | Memories of the first holder that a Find serves afterwards |
+| --- | --- | --- | --- |
+| no act | 0 | 5 | all 25 (20 that stood, and the 5 that waited) |
+| each memory erased | 0 | 5 | 5: the rules that waited |
+| `delete-memory`, at once and behind a restart | 0 | 0 | 0 |
+| `session.delete`, at once | 0 (no request reaches the model) | 0 | the 20 that stood (a session's delete leaves them) |
+| `session.delete`, behind a restart | 5 | 5 | the 20 that stood, and the 5 that waited |
+| both deletes, at once | 0 (no request reaches the model) | 0 | 0 |
+| both deletes, behind a restart | 5 | 5 | 5: the rules that waited |
+| the data root removed whole and made anew | 5 | 5 | 10: every typed rule |
+
+Behind `delete-memory` alone nothing comes back, also behind a restart: the delete keeps a row for each message that it
+took. Behind `session.delete` the fence is the daemon's process: once the daemon has started again, the whole of the
+deleted session's typed text is read by the model again. The five rules that had become memories are not stored a
+second time behind `delete-memory`, because the receipts of the erased memories refuse them; the five that had only
+waited have no receipt and are stored, also behind both deletes.

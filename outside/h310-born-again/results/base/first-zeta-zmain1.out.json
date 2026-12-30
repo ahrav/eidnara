@@ -1,0 +1,153 @@
+[
+ {
+  "say": "Always check the zornd01 valve before a deploy."
+ },
+ {
+  "say": "Always check the zornd02 valve before a deploy."
+ },
+ {
+  "say": "Always check the zornd03 valve before a deploy."
+ },
+ {
+  "say": "Always check the zornd04 valve before a deploy."
+ },
+ {
+  "say": "Always check the zornd05 valve before a deploy."
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the zornc01 ledger."
+  },
+  "result": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":134,\"knownAsOf\":134,\"objectId\":\"mem_3729d92485ff47ebe76863d0ba17b642\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3729d92485ff47ebe76863d0ba17b642\"]}"
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the zornc02 ledger."
+  },
+  "result": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":141,\"knownAsOf\":141,\"objectId\":\"mem_ac547dbbd73c0941dbde0e7e55061c7e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ac547dbbd73c0941dbde0e7e55061c7e\"]}"
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the zornc03 ledger."
+  },
+  "result": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":147,\"knownAsOf\":147,\"objectId\":\"mem_bcf615e21e05830d09430f82292d4d59\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_bcf615e21e05830d09430f82292d4d59\"]}"
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the zornc04 ledger."
+  },
+  "result": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":152,\"knownAsOf\":152,\"objectId\":\"mem_e24715ebb2545c3182475c3f10d9c25e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e24715ebb2545c3182475c3f10d9c25e\"]}"
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the zornc05 ledger."
+  },
+  "result": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":157,\"knownAsOf\":157,\"objectId\":\"mem_2c0dd460412d100e7f5ae2c6b3d2dcab\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2c0dd460412d100e7f5ae2c6b3d2dcab\"]}"
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note zorne01: ask about the tide."
+  },
+  "result": "Saved session note #6."
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note zorne02: ask about the tide."
+  },
+  "result": "Saved session note #7."
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note zorne03: ask about the tide."
+  },
+  "result": "Saved session note #8."
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note zorne04: ask about the tide."
+  },
+  "result": "Saved session note #9."
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note zorne05: ask about the tide."
+  },
+  "result": "Saved session note #10."
+ },
+ {
+  "tool": "todowrite",
+  "args": {
+   "todos": [
+    {
+     "content": "polish the zornf01 hinge",
+     "status": "pending",
+     "priority": "medium"
+    },
+    {
+     "content": "polish the zornf02 hinge",
+     "status": "pending",
+     "priority": "medium"
+    },
+    {
+     "content": "polish the zornf03 hinge",
+     "status": "pending",
+     "priority": "medium"
+    },
+    {
+     "content": "polish the zornf04 hinge",
+     "status": "pending",
+     "priority": "medium"
+    },
+    {
+     "content": "polish the zornf05 hinge",
+     "status": "pending",
+     "priority": "medium"
+    }
+   ]
+  },
+  "result": "[\n  {\n    \"content\": \"polish the zornf01 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"polish the zornf02 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"polish the zornf03 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"polish the zornf04 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"polish the zornf05 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  }\n]"
+ },
+ {
+  "tool": "read",
+  "args": {
+   "path": "MARKS.md"
+  },
+  "result": "The zornh01 beacon stands on the pier.\nThe zornh02 beacon stands on the pier.\nThe zornh03 beacon stands on the pier.\nThe zornh04 beacon stands on the pier.\nThe zornh05 beacon stands on the pier.\n"
+ },
+ {
+  "requests": 55,
+  "last_system_prompt_bytes": 2809,
+  "notices": [
+   "warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. Take `host.connection_file` out of your settings, so that Pi starts its own daemon. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again."
+  ],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent",
+   "Extract durable project memory from conversation text. You h"
+  ]
+ }
+]

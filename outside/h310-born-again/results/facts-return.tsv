@@ -1,0 +1,10 @@
+life	the 5 rules that capture had read (road d), sent again as messages	the 5 rules that waited (road g), sent as messages	requests (main1, late1)	served afterwards: a b c d g
+t-e0	0	5	2, 1	5 5 5 5 5
+t-x1	0	5	2, 1	0 0 0 0 5
+t-d1	0	0	1, 1	0 0 0 0 0
+t-d2	0	0	1, 1	0 0 0 0 0
+t-s1	0	0	0, 0	5 5 5 5 0
+t-s2	5	5	2, 1	5 5 5 5 5
+t-ds1	0	0	0, 0	0 0 0 0 0
+t-ds2	5	5	2, 1	0 0 0 0 5
+t-new	5	5	2, 1	0 0 0 5 5

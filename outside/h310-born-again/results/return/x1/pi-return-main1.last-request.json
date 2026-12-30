@@ -1,0 +1,1410 @@
+{
+ "messages": [
+  {
+   "content": [
+    {
+     "text": "<session-history></session-history>",
+     "type": "text"
+    }
+   ],
+   "role": "user",
+   "timestamp": 0
+  },
+  {
+   "content": [
+    {
+     "text": "(no new content since last materialization)",
+     "type": "text"
+    }
+   ],
+   "role": "user",
+   "timestamp": 0
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Always check the keshd01 valve before a deploy."
+    }
+   ],
+   "timestamp": 1798599370402
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 0,
+    "cacheWrite": 3268,
+    "totalTokens": 3269,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370494,
+   "durationMs": 2,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Always check the keshd02 valve before a deploy."
+    }
+   ],
+   "timestamp": 1798599370520
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3268,
+    "cacheWrite": 17,
+    "totalTokens": 3286,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370542,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Always check the keshd03 valve before a deploy."
+    }
+   ],
+   "timestamp": 1798599370554
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3285,
+    "cacheWrite": 17,
+    "totalTokens": 3303,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370588,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Always check the keshd04 valve before a deploy."
+    }
+   ],
+   "timestamp": 1798599370607
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3302,
+    "cacheWrite": 17,
+    "totalTokens": 3320,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370635,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Always check the keshd05 valve before a deploy."
+    }
+   ],
+   "timestamp": 1798599370658
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3319,
+    "cacheWrite": 17,
+    "totalTokens": 3337,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370687,
+   "durationMs": 0,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599370701
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-1",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the keshc01 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 3336,
+    "cacheWrite": 9,
+    "totalTokens": 3371,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599370701,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-1",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":40,\"knownAsOf\":40,\"objectId\":\"mem_2a6d1bb298bef0be291672c34947226e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2a6d1bb298bef0be291672c34947226e\"]}"
+    }
+   ],
+   "isError": false,
+   "durationMs": 23,
+   "timestamp": 1798599370758
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3345,
+    "cacheWrite": 138,
+    "totalTokens": 3484,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370701,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599370798
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-2",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the keshc02 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 3483,
+    "cacheWrite": 9,
+    "totalTokens": 3518,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599370798,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-2",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":45,\"knownAsOf\":45,\"objectId\":\"mem_be99284c30e716caf4ae83eccc075c25\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_be99284c30e716caf4ae83eccc075c25\"]}"
+    }
+   ],
+   "isError": false,
+   "durationMs": 9,
+   "timestamp": 1798599370835
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3492,
+    "cacheWrite": 138,
+    "totalTokens": 3631,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370798,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599370883
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-3",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the keshc03 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 3630,
+    "cacheWrite": 9,
+    "totalTokens": 3665,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599370883,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-3",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":49,\"knownAsOf\":49,\"objectId\":\"mem_944e12b31e5cfc5d3342916194a9f1e9\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_944e12b31e5cfc5d3342916194a9f1e9\"]}"
+    }
+   ],
+   "isError": false,
+   "durationMs": 9,
+   "timestamp": 1798599370916
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3639,
+    "cacheWrite": 138,
+    "totalTokens": 3778,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370883,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599370957
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-4",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the keshc04 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 3777,
+    "cacheWrite": 9,
+    "totalTokens": 3812,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599370956,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-4",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":55,\"knownAsOf\":55,\"objectId\":\"mem_6bcf88adee61b2634ff4d3541a6b2dcc\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_6bcf88adee61b2634ff4d3541a6b2dcc\"]}"
+    }
+   ],
+   "isError": false,
+   "durationMs": 10,
+   "timestamp": 1798599370993
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3786,
+    "cacheWrite": 138,
+    "totalTokens": 3925,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599370956,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599371041
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-5",
+     "name": "eidnara_memory",
+     "arguments": {
+      "action": "create",
+      "category": "CONSTRAINTS",
+      "content": "Never touch the keshc05 ledger."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 26,
+    "cacheRead": 3924,
+    "cacheWrite": 9,
+    "totalTokens": 3959,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599371040,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-5",
+   "toolName": "eidnara_memory",
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":60,\"knownAsOf\":60,\"objectId\":\"mem_e2734f8ac86e654a987ab7d5f920eb21\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e2734f8ac86e654a987ab7d5f920eb21\"]}"
+    }
+   ],
+   "isError": false,
+   "durationMs": 9,
+   "timestamp": 1798599371078
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 3933,
+    "cacheWrite": 138,
+    "totalTokens": 4072,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599371040,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599371114
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-6",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "write",
+      "content": "Note keshe01: ask about the tide."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 20,
+    "cacheRead": 4071,
+    "cacheWrite": 9,
+    "totalTokens": 4100,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599371114,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-6",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "Saved session note #1."
+    }
+   ],
+   "isError": false,
+   "durationMs": 10,
+   "timestamp": 1798599371153
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 4080,
+    "cacheWrite": 34,
+    "totalTokens": 4115,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599371114,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599371186
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-7",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "write",
+      "content": "Note keshe02: ask about the tide."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 20,
+    "cacheRead": 4114,
+    "cacheWrite": 9,
+    "totalTokens": 4143,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599371186,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-7",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "Saved session note #2."
+    }
+   ],
+   "isError": false,
+   "durationMs": 6,
+   "timestamp": 1798599371223
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 4123,
+    "cacheWrite": 34,
+    "totalTokens": 4158,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599371186,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599371263
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-8",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "write",
+      "content": "Note keshe03: ask about the tide."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 20,
+    "cacheRead": 4157,
+    "cacheWrite": 9,
+    "totalTokens": 4186,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599371263,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-8",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "Saved session note #3."
+    }
+   ],
+   "isError": false,
+   "durationMs": 6,
+   "timestamp": 1798599371291
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 4166,
+    "cacheWrite": 35,
+    "totalTokens": 4202,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599371263,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599371325
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-9",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "write",
+      "content": "Note keshe04: ask about the tide."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 20,
+    "cacheRead": 4201,
+    "cacheWrite": 9,
+    "totalTokens": 4230,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599371325,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-9",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "Saved session note #4."
+    }
+   ],
+   "isError": false,
+   "durationMs": 6,
+   "timestamp": 1798599371359
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 4210,
+    "cacheWrite": 34,
+    "totalTokens": 4245,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599371325,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599371395
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-10",
+     "name": "eidnara_note",
+     "arguments": {
+      "action": "write",
+      "content": "Note keshe05: ask about the tide."
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 20,
+    "cacheRead": 4244,
+    "cacheWrite": 9,
+    "totalTokens": 4273,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599371395,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-10",
+   "toolName": "eidnara_note",
+   "content": [
+    {
+     "type": "text",
+     "text": "Saved session note #5."
+    }
+   ],
+   "isError": false,
+   "durationMs": 6,
+   "timestamp": 1798599371426
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 4253,
+    "cacheWrite": 34,
+    "totalTokens": 4288,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599371395,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599371465
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-11",
+     "name": "todowrite",
+     "arguments": {
+      "todos": [
+       {
+        "content": "polish the keshf01 hinge",
+        "status": "pending",
+        "priority": "medium"
+       },
+       {
+        "content": "polish the keshf02 hinge",
+        "status": "pending",
+        "priority": "medium"
+       },
+       {
+        "content": "polish the keshf03 hinge",
+        "status": "pending",
+        "priority": "medium"
+       },
+       {
+        "content": "polish the keshf04 hinge",
+        "status": "pending",
+        "priority": "medium"
+       },
+       {
+        "content": "polish the keshf05 hinge",
+        "status": "pending",
+        "priority": "medium"
+       }
+      ]
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 103,
+    "cacheRead": 4287,
+    "cacheWrite": 9,
+    "totalTokens": 4399,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599371465,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-11",
+   "toolName": "todowrite",
+   "content": [
+    {
+     "type": "text",
+     "text": "[\n  {\n    \"content\": \"polish the keshf01 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"polish the keshf02 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"polish the keshf03 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"polish the keshf04 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  },\n  {\n    \"content\": \"polish the keshf05 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  }\n]"
+    }
+   ],
+   "details": {
+    "todos": [
+     {
+      "content": "polish the keshf01 hinge",
+      "status": "pending",
+      "priority": "medium"
+     },
+     {
+      "content": "polish the keshf02 hinge",
+      "status": "pending",
+      "priority": "medium"
+     },
+     {
+      "content": "polish the keshf03 hinge",
+      "status": "pending",
+      "priority": "medium"
+     },
+     {
+      "content": "polish the keshf04 hinge",
+      "status": "pending",
+      "priority": "medium"
+     },
+     {
+      "content": "polish the keshf05 hinge",
+      "status": "pending",
+      "priority": "medium"
+     }
+    ],
+    "title": "5 todos",
+    "truncated": false
+   },
+   "isError": false,
+   "durationMs": 0,
+   "timestamp": 1798599371500
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 4296,
+    "cacheWrite": 240,
+    "totalTokens": 4537,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599371465,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Use the tool."
+    }
+   ],
+   "timestamp": 1798599371536
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolCall",
+     "id": "call-main1-12",
+     "name": "read",
+     "arguments": {
+      "path": "MARKS.md"
+     }
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 6,
+    "cacheRead": 4536,
+    "cacheWrite": 9,
+    "totalTokens": 4551,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "toolUse",
+   "timestamp": 1798599371536,
+   "thinkingLevel": "off"
+  },
+  {
+   "role": "toolResult",
+   "toolCallId": "call-main1-12",
+   "toolName": "read",
+   "content": [
+    {
+     "type": "text",
+     "text": "The keshh01 beacon stands on the pier.\nThe keshh02 beacon stands on the pier.\nThe keshh03 beacon stands on the pier.\nThe keshh04 beacon stands on the pier.\nThe keshh05 beacon stands on the pier.\n"
+    }
+   ],
+   "isError": false,
+   "durationMs": 11,
+   "timestamp": 1798599371578
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "api": "faux:1798599370245:h8i3o3booy4",
+   "provider": "faux",
+   "model": "faux-model",
+   "usage": {
+    "input": 0,
+    "output": 1,
+    "cacheRead": 4545,
+    "cacheWrite": 62,
+    "totalTokens": 4608,
+    "cost": {
+     "input": 0,
+     "output": 0,
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "total": 0
+    }
+   },
+   "stopReason": "stop",
+   "timestamp": 1798599371536,
+   "thinkingLevel": "off"
+  },
+  {
+   "api": "",
+   "content": [
+    {
+     "arguments": {
+      "todos": [
+       {
+        "content": "polish the keshf01 hinge",
+        "priority": "medium",
+        "status": "pending"
+       },
+       {
+        "content": "polish the keshf02 hinge",
+        "priority": "medium",
+        "status": "pending"
+       },
+       {
+        "content": "polish the keshf03 hinge",
+        "priority": "medium",
+        "status": "pending"
+       },
+       {
+        "content": "polish the keshf04 hinge",
+        "priority": "medium",
+        "status": "pending"
+       },
+       {
+        "content": "polish the keshf05 hinge",
+        "priority": "medium",
+        "status": "pending"
+       }
+      ]
+     },
+     "id": "synthetic_todo_e36bd2f77accc467",
+     "name": "todowrite",
+     "type": "toolCall"
+    }
+   ],
+   "model": "",
+   "provider": "",
+   "role": "assistant",
+   "stopReason": "toolUse",
+   "timestamp": 0,
+   "usage": {
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cost": {
+     "cacheRead": 0,
+     "cacheWrite": 0,
+     "input": 0,
+     "output": 0,
+     "total": 0
+    },
+    "input": 0,
+    "output": 0,
+    "totalTokens": 0
+   }
+  },
+  {
+   "content": [
+    {
+     "text": "{\"input\":{\"todos\":[{\"content\":\"polish the keshf01 hinge\",\"priority\":\"medium\",\"status\":\"pending\"},{\"content\":\"polish the keshf02 hinge\",\"priority\":\"medium\",\"status\":\"pending\"},{\"content\":\"polish the keshf03 hinge\",\"priority\":\"medium\",\"status\":\"pending\"},{\"content\":\"polish the keshf04 hinge\",\"priority\":\"medium\",\"status\":\"pending\"},{\"content\":\"polish the keshf05 hinge\",\"priority\":\"medium\",\"status\":\"pending\"}]},\"metadata\":{\"todos\":[{\"content\":\"polish the keshf01 hinge\",\"priority\":\"medium\",\"status\":\"pending\"},{\"content\":\"polish the keshf02 hinge\",\"priority\":\"medium\",\"status\":\"pending\"},{\"content\":\"polish the keshf03 hinge\",\"priority\":\"medium\",\"status\":\"pending\"},{\"content\":\"polish the keshf04 hinge\",\"priority\":\"medium\",\"status\":\"pending\"},{\"content\":\"polish the keshf05 hinge\",\"priority\":\"medium\",\"status\":\"pending\"}],\"truncated\":false},\"output\":\"[\\n  {\\n    \\\"content\\\": \\\"polish the keshf01 hinge\\\",\\n    \\\"status\\\": \\\"pending\\\",\\n    \\\"priority\\\": \\\"medium\\\"\\n  },\\n  {\\n    \\\"content\\\": \\\"polish the keshf02 hinge\\\",\\n    \\\"status\\\": \\\"pending\\\",\\n    \\\"priority\\\": \\\"medium\\\"\\n  },\\n  {\\n    \\\"content\\\": \\\"polish the keshf03 hinge\\\",\\n    \\\"status\\\": \\\"pending\\\",\\n    \\\"priority\\\": \\\"medium\\\"\\n  },\\n  {\\n    \\\"content\\\": \\\"polish the keshf04 hinge\\\",\\n    \\\"status\\\": \\\"pending\\\",\\n    \\\"priority\\\": \\\"medium\\\"\\n  },\\n  {\\n    \\\"content\\\": \\\"polish the keshf05 hinge\\\",\\n    \\\"status\\\": \\\"pending\\\",\\n    \\\"priority\\\": \\\"medium\\\"\\n  }\\n]\",\"status\":\"completed\",\"time\":{\"end\":0,\"start\":0},\"title\":\"5 todos\"}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "role": "toolResult",
+   "timestamp": 0,
+   "toolCallId": "synthetic_todo_e36bd2f77accc467",
+   "toolName": "todowrite"
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "What do we know here?"
+    }
+   ],
+   "timestamp": 1798602338364
+  }
+ ],
+ "systemPrompt": "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.\n\n<tools>\n- read: Read file contents\n- todowrite: Manage a task list to track multi-step progress\n\nAdditional tools may be available.\n</tools>\n\n<rules>\n- Use read to examine files instead of cat or sed.\n- Use `todowrite` for non-trivial work spanning 3+ steps, when the user gives you multiple tasks, or when you need to track progress across a verify/fix loop. Skip it for single-shot answers or trivial one-step work.\n- Pass the COMPLETE updated todo list every time. This tool replaces the prior list rather than appending to it, so include pending, in_progress, completed, and cancelled tasks that should remain visible.\n- When starting a task, mark exactly one todo `in_progress` before doing the work. Mark items `completed` immediately when done; use `cancelled` only for work that is no longer needed.\n- Never mark a todo completed if verification is failing, implementation is partial, or an unresolved blocker remains. Keep it `in_progress` and add or update a todo for the blocker instead.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/README.md\n- Additional docs: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/docs\n- Examples: /data/tsw/checkout/node_modules/.bun/@earendil-works+pi-coding-agent@1.10.0+9797342afdc98dcf/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\n</docs>\n\n<model>\nYou are powered by the model faux-model (provider: faux).\n</model>\n\n<cwd>\n/data/tsw/tmp/h310.eye9bP/w/acme/app\n</cwd>"
+}
