@@ -328,17 +328,19 @@ export async function runCells(
         await world?.close().catch(note);
         const [error] = errors;
         const got = reading && errors.length === 0 ? spelled(reading) : undefined;
+        const known = `known limit${limit?.ticket ? `, ticket #${limit.ticket}` : ""}`;
         if (got !== wanted) {
             const message = String(error instanceof Error ? error.message : error).split(
                 "\n",
                 1,
             )[0];
-            print(`${nameOf(cell)}: expected ${wanted}; read ${got ?? message}`);
+            // Under a limit the reading that is expected is the fault's, which a reader would take for the cell's wish.
+            const held = limit ? `under the ${known} (${limit.clause}), ` : "";
+            print(`${nameOf(cell)}: ${held}expected ${wanted}; read ${got ?? message}`);
             continue;
         }
         expected += 1;
         if (limit) limits += 1;
-        const known = `known limit${limit?.ticket ? `, ticket #${limit.ticket}` : ""}`;
         const used = task ? `, and used by the host's task, resumed and told \`${task[1]}\`` : "";
         const passed = limit ? `${known}: ${limit.clause}` : `retrieved, retrieved${used}`;
         print(`${nameOf(cell)}: ${passed}`);

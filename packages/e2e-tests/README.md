@@ -117,6 +117,22 @@ files also run the capture-off control, and the Pi file runs the cross-harness c
 `bun scripts/freeze-source-corpus.ts --run <store-dir>` freezes the same mix into the corpus,
 under the Pi version gate the corpus README's Regenerating section describes.
 
+## The typed walk
+
+`bun run walk:typed` (`scripts/typed-walk.ts`) shows in one run whether a decision that a person
+types in one harness stands in the other behind a restart of the daemon, whether the correction
+typed there is what the first harness and the gateway's tool mode find behind the next restart,
+and whether a host's task that was stopped half way, the example `resumed_task` of
+`crates/portable-conformance`, goes on with the correction. Ten cells walk this with Pi first and
+with OpenCode first: at a checkout's root, in a directory with no repository, through a link, two
+levels below a root, and with a first session that ends before its statement is read for memory.
+The script's header lists the five build lines that it needs and what `TMPDIR` and `PATH` have to
+hold. It prints one line a cell and one with the counts, and ends with 0 where every cell read
+what its row expects. A cell under a known limit expects the reading of the limit's fault and
+fails once that fault is no longer read; its line then names the limit. No lane runs the walk:
+run it behind a change to capture, to the block, to a plugin's rule for a session's project or
+to the gateway's Read.
+
 ## Compression fidelity delivery
 
 The direct-host fixture resolves compression fidelity scenarios through the

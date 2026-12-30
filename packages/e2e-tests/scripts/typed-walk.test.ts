@@ -514,6 +514,11 @@ describe("the typed walk", () => {
                     "0 cells as expected, 0 of them known limits",
                 ],
             });
+            // The expected reading is the fault's, so the line says under which limit it stands.
+            expect((await run([marked], stays)).lines[0]).toContain(
+                "the first session ends early: under the known limit, ticket #1 (a fault), expected nothing, then the decision, and",
+            );
+            expect((await run([unmarked])).lines[0]).not.toContain("known limit");
             expect(await run([unmarked])).toMatchObject({
                 status: 1,
                 lines: [
