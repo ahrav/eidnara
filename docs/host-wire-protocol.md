@@ -778,10 +778,12 @@ contradiction candidates: derived rows naming a live memory decision a
 published source descriptor overlaps lexically, written and reclaimed only
 while the user-only `contradiction_candidates.enabled` (default false) or
 `memory_reviewer.enabled` is on;
-the daemon ignores a project-tier value with a warning, but for a `false` of
-`memory_reviewer.enabled`, which turns the review off for that project and
-gives its routes no candidates that the review alone turned on, and each plugin
-strips it from the project tier before merging. The counters are process-local, start
+the daemon ignores a project-tier value with a warning, but for two of
+`memory_reviewer.enabled`: a `false`, which turns the review off for that project
+and gives the routes that bind behind it no candidates that the review alone
+turned on, and a value that changes nothing, as a `true` beside the user's or one
+that is no boolean, which it passes over with no warning; and each plugin strips it
+from the project tier before merging. The counters are process-local, start
 at zero when the daemon starts, and stay at zero until the flag is first on;
 turning the flag off pauses the sweep and leaves the held rows and the counts
 reached so far in place. Every field is a count, a byte total, or
