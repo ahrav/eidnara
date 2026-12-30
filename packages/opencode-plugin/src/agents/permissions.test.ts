@@ -112,23 +112,18 @@ describe("denyTaskRoutingToCallerAgents", () => {
 });
 
 describe("CONTEXT_RESEARCHER_ALLOWED_TOOLS", () => {
-    it("is exactly eidnara_search plus aft_outline/aft_zoom for navigation: no eidnara_memory, read, write, task, or web tools", () => {
-        expect([...CONTEXT_RESEARCHER_ALLOWED_TOOLS]).toEqual([
-            "eidnara_search",
-            "aft_outline",
-            "aft_zoom",
-        ]);
+    // Rejects a list that leaves the researcher a tool that reads the project's files.
+    it("is eidnara_search alone: no tool that reads a file, and no eidnara_memory, write, task, or web tools", () => {
+        expect([...CONTEXT_RESEARCHER_ALLOWED_TOOLS]).toEqual(["eidnara_search"]);
     });
 });
 
 describe("integration: full hidden-agent permission shape", () => {
-    it("context_researcher permission object: `*` denied + read-only retrieval/navigation allowed", () => {
+    it("context_researcher permission object: `*` denied + the search allowed", () => {
         const perm = buildAllowOnlyPermission(CONTEXT_RESEARCHER_ALLOWED_TOOLS);
         expect(perm).toEqual({
             "*": "deny",
             eidnara_search: "allow",
-            aft_outline: "allow",
-            aft_zoom: "allow",
         });
     });
 });

@@ -36,7 +36,7 @@ export function buildHiddenAgentRegistrations(args: {
             hidden: true,
             description: HIDDEN_AGENT_DESCRIPTION,
             prompt: args.context_researcherPrompt,
-            allowedTools: ["eidnara_search", "aft_outline", "aft_zoom"],
+            allowedTools: ["eidnara_search"],
             maxSteps: 40,
             overrides: args.context_researcherOverrides,
         },

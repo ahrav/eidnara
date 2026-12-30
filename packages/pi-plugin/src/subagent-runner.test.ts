@@ -197,8 +197,8 @@ describe("subagent-runner pure helpers", () => {
     it("builds argv with system prompt and primary model, and without the user's message", () => {
         // Exact argv for the stock Pi host: extension discovery stays enabled (no
         // `--no-extensions`), the source tree has no `dist/subagent-entry.js` so no
-        // `--extension`/`-x` appears, context_researcher gets its read-only `--tools` allow-list,
-        // and `--no-context-files` precedes `--tools`.
+        // `--extension`/`-x` appears, context_researcher gets `--tools` with the search alone, which rejects a
+        // list that leaves it a tool that reads the project's files, and `--no-context-files` precedes `--tools`.
         expect(
             buildArgsForTest({
                 ...baseOptions,
@@ -217,7 +217,7 @@ describe("subagent-runner pure helpers", () => {
             "",
             "--no-mcp",
             "--tools",
-            "read,grep,find,ls,eidnara_search",
+            "eidnara_search",
             "--system-prompt",
             TEST_SYSTEM_PROMPT_PATH,
             "--provider",
@@ -2072,7 +2072,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             "",
             "--no-mcp",
             "--tools",
-            "read,grep,find,ls,eidnara_search",
+            "eidnara_search",
             "--system-prompt",
             expect.stringMatching(/system-prompt\.txt$/),
             "--provider",

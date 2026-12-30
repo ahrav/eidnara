@@ -10,7 +10,7 @@ import { log } from "../shared/logger";
  *
  * User permission overrides merge after the default allow-list and can extend it.
  *
- * ContextResearcher uses AFT navigation to retrieve structural context for prompt-referenced symbols and files.
+ * By default ContextResearcher's allow-list holds `eidnara_search` alone.
  */
 
 /** The returned record is compatible with `AgentConfig.permission`. */
@@ -106,8 +106,4 @@ export function denyTaskRoutingToCallerAgents(
     return result;
 }
 
-export const CONTEXT_RESEARCHER_ALLOWED_TOOLS = [
-    "eidnara_search",
-    "aft_outline",
-    "aft_zoom",
-] as const;
+export const CONTEXT_RESEARCHER_ALLOWED_TOOLS = ["eidnara_search"] as const;
