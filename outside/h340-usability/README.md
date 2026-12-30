@@ -25,7 +25,7 @@ The findings and the result table stand in the seat's requests to the campaign's
 Which data root a case ran on: `d1` for the cases of the first hour (the cancel, late, silent, block, twoproc,
 twosess, cut, budget, die, strand, stop, twice, othersess, otherwork, empty, long, full, victim, dropview, drain and
 after-erase cases); `d2`, under `cfg2/eidnara.jsonc`, for the read, change, cost-on, off1 and review-probe cases;
-`d3` for slow, slowpu, cut4 and its rounds, sixteen, seventeenth, unmapped and the shape cases; `d4` for budget3 and
+`d3` for slow, slowpu, cut4 and its rounds, sixteen, seventeenth, unmapped, dup, block2, block3 and the shape cases; `d5` for the second fill (v5-before, r2-full-dead, v5-after); `d4` for budget3 and
 its rounds, restart and cost-off. `cases/after-erase.operator.txt` holds two operator's commands and what they
 printed.
 

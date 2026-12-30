@@ -1,0 +1,8 @@
+{"open":{"name":"rpi","project_root":"/data/tsw/tmp/h340.hfCemq/p/v5b","session":"s-pi-v5b","harness":"pi"}}
+{"send":{"method":"memory.capture","messages":[{"id":"pi-msg-5","role":"user","text":"In this repository we never squash merge commits."}]},"route":"rpi"}
+{"send":{"method":"memory.capture.status"},"route":"rpi"}
+{"open":{"name":"roc","project_root":"/data/tsw/tmp/h340.hfCemq/p/v5b","session":"s-oc-v5b","harness":"opencode","principal":"someone-else"}}
+{"send":{"method":"memory.capture","messages":[{"id":"oc-msg-5","role":"user","text":"In this repository we never squash merge commits."}]},"route":"roc"}
+{"open":{"name":"rcli","project_root":"/data/tsw/tmp/h340.hfCemq/p/v5b","session":"s-cli-v5b","harness":"cli","principal":"p-9"}}
+{"send":{"method":"memory.capture","messages":[{"id":"cli-msg-5","role":"user","text":"In this repository we never squash merge commits."}]},"route":"rcli"}
+{"host_status":true}
