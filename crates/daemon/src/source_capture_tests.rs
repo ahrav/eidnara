@@ -528,7 +528,8 @@ async fn a_unit_pending_behind_a_starting_kernel_publishes_on_the_next_ready_pas
     pass(&handler, transform_with(&window, "base-1")).await;
     settle(&handler).await;
     assert_eq!(report(&handler)["kernel_unavailable"], 1);
-    // Both paths of the default list.
+    // Both paths of the default list. A job that ends ahead of its reads drops them behind the slot, so the count can trail it.
+    settle_panicked(&handler, || count(&handler, "documents_refused") > 0).await;
     assert_eq!(report(&handler)["documents_refused"], 2);
     handler
         .kernel
