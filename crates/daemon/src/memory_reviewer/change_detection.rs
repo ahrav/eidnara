@@ -594,12 +594,13 @@ pub fn request_json(
     serde_json::json!({ "statements": listed, "messages": written }).to_string()
 }
 
-/// Whether the render check keeps `request` on the host: for its JSON ([`check_json`]), or for the user's messages read as one text, since a key's name can end one message and its value stand in the next. The scan cannot tell that value from a word, so a message that ends in a key's name and `=` can keep the request back for an ordinary word behind it. The statements stay out of that text, or a stored one with such an end would stop its project's review.
+/// Whether the render check keeps `request` on the host. Where the scan of the whole JSON text refuses it, a refusal stands for the strings of the JSON ([`check_json`]), or for the user's messages read as one text, since a key's name can end one message and its value stand in the next. The scan cannot tell that value from a word, so a message that ends in a key's name and `=` can keep the request back for an ordinary word behind it. The statements stay out of that text, or a stored one with such an end would stop its project's review. A request that the whole-text scan passes is sent, so this check holds back no session that was sent without it: a name that no `=` follows and its value in the next message leave in one request.
 fn render_refuses(request: &str, read: &SessionRead) -> bool {
     let said: Vec<&str> = (read.messages.iter())
         .map(|message| message.text.as_str())
         .collect();
-    check_json(request).is_err() || check_render(said.join("\n").as_bytes(), None).is_err()
+    let refuses = |text: &str| check_render(text.as_bytes(), None).is_err();
+    refuses(request) && (check_json(request).is_err() || refuses(&said.join("\n")))
 }
 
 /// The statements of `statements` split into requests: by section, in the block's order, each request at most [`MAX_STATEMENT_BYTES`] of statement text and at most 64 statements, and at most [`MAX_REQUESTS_PER_PASS`] requests. Returns the requests and how many statements they leave out: a statement larger than one request, and every statement past the last request.

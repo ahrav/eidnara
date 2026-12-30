@@ -6197,13 +6197,13 @@ async fn a_session_review_beside_rules_that_say_where_a_key_comes_from_applies_e
     }
 }
 
-/// The user names a key in one message and types its value alone in the next. The scan finds nothing in either, and the pass sends no request that holds both, also where the request's JSON has no finding, as behind `Bearer`. Behind a message that names no key the same value is sent.
+/// The user names a key in one message and types its value alone in the next. The scan finds nothing in either. Where the scan of the request's whole JSON text refuses it, as behind a name and `=`, the messages are read as one text and the pass sends no request that holds both. Where that scan has no finding, as behind `Bearer`, the request goes out as it did before a request's strings were read: the reading holds back no session that was sent without it. Behind a message that names no key the same value is sent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_session_whose_messages_hold_a_keys_name_and_then_its_value_is_not_sent() {
+async fn a_name_and_its_value_in_two_messages_hold_a_session_back_only_where_its_json_is_refused() {
     let value = ["Qd6Gj5", "Cc3Ly4"].concat().repeat(2);
     for (ahead, sent) in [
         ("Set UPLOAD_PASSWORD=", 0),
-        ("It sends Authorization: Bearer", 0),
+        ("It sends Authorization: Bearer", 1),
         ("Look at this name:", 1),
     ] {
         let rig = thursday_stated().await;
