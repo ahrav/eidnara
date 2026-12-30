@@ -27255,6 +27255,8 @@ mod tests {
         block_output: std::sync::atomic::AtomicBool,
         notify: Notify,
         connect_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
+        /// Each ends one start ahead of its gate, as a route that does not open does.
+        route_errors: Mutex<VecDeque<HistorySummarizerProducerError>>,
         await_results: Mutex<VecDeque<Result<ProducerOutput, HistorySummarizerProducerError>>>,
         outputs: Mutex<VecDeque<String>>,
         next_fact: Mutex<Option<String>>,
@@ -27399,6 +27401,9 @@ mod tests {
         ) -> Result<RunHandle, HistorySummarizerProducerError> {
             while self.state.block_route.load(Ordering::SeqCst) {
                 self.state.notify.notified().await;
+            }
+            if let Some(error) = self.state.route_errors.lock().unwrap().pop_front() {
+                return Err(error);
             }
             let mut ended = history_summarizer_producer::send_refused();
             for is_repeat in [false, true] {

@@ -8001,9 +8001,12 @@ mod tests {
             assert_eq!(cause(&stopped, "openai/a"), expected, "{stopped:?}");
         }
         for class in [ErrorClass::Permanent, ErrorClass::Transient] {
-            for harness in ["pi", "opencode"] {
-                let detail = format!("{harness} could not reach the provider");
-                let unreached = run(class, ErrorScope::Model, &detail);
+            for detail in [
+                "pi could not reach the provider",
+                "opencode could not reach the provider",
+                "opencode could not reach the provider before it exited with status 1",
+            ] {
+                let unreached = run(class, ErrorScope::Model, detail);
                 assert_eq!(
                     cause(&unreached, "openai/a"),
                     ModelFailureCause::Unavailable

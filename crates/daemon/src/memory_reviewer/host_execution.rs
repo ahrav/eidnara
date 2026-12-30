@@ -212,7 +212,7 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host. A send that the host refuses ahead of a run is an unsent [`SendError::NotReady`].
+    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host. A send that the host refuses ahead of a run is an unsent [`SendError::NotReady`], and so is a start whose route the host does not open; one whose route is still to open at `deadline` is an unsent [`SendError::Deadline`].
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn complete_gated(
         &self,
@@ -258,7 +258,6 @@ impl HostExecution {
         let (refused, late) = (AtomicBool::new(false), AtomicBool::new(false));
         let sends = AtomicUsize::new(0);
         let send_gate = || {
-            sends.fetch_add(1, Ordering::Relaxed);
             if !gate() {
                 refused.store(true, Ordering::Relaxed);
                 return false;
@@ -267,6 +266,7 @@ impl HostExecution {
                 late.store(true, Ordering::Relaxed);
                 return false;
             }
+            sends.fetch_add(1, Ordering::Relaxed);
             true
         };
         let pending = self
@@ -288,10 +288,11 @@ impl HostExecution {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(error)) => {
-                let sent = !error.is_unsent();
-                // A refusal of a repeated send says nothing of the first, which may have begun a run.
-                let replayed = sends.load(Ordering::Relaxed) > 1;
-                let reached = sent && (replayed || !start_effect_proven(&error));
+                let sends = sends.load(Ordering::Relaxed);
+                let sent = sends > 0 && !error.is_unsent();
+                // No send went out where the route did not open. A refusal of a repeated send says nothing of the first, and the host can cancel its answer to a send whose run it has begun.
+                let proven = start_effect_proven(&error) && error.code() != Some("host.cancelled");
+                let reached = sent && (sends > 1 || !proven);
                 child.end(deadline).await;
                 return Err(HostFailure {
                     error: if sent {
@@ -308,11 +309,12 @@ impl HostExecution {
                 });
             }
             Err(_) => {
+                let sent = sends.load(Ordering::Relaxed) > 0;
                 child.end(deadline).await;
                 return Err(HostFailure {
                     error: SendError::Deadline,
-                    sent: true,
-                    reached: true,
+                    sent,
+                    reached: sent,
                 });
             }
         };
@@ -350,16 +352,12 @@ impl HostExecution {
                 .classification()
                 .is_some_and(|classification| classification.class == ErrorClass::AuthRequired);
             let reached = !error.ran_no_model();
-            let error = match error {
+            let failure = sent(match error {
                 HistorySummarizerProducerError::TimedOut => SendError::Deadline,
                 _ if refused_credential => SendError::AuthRequired,
                 _ => SendError::Transport,
-            };
-            HostFailure {
-                error,
-                sent: true,
-                reached,
-            }
+            });
+            HostFailure { reached, ..failure }
         })?;
         let bytes = output.text.len();
         // An answer from another model is told to the caller before its body is judged, with none of the body released, so the caller's model check closes review whatever the body holds.
