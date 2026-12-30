@@ -63,12 +63,15 @@ for (const entry of lines) {
     prepareWithDummies(`EXPLAIN ${entry.sql}`);
     const opens = new Map();
     for (const op of db.prepare(`EXPLAIN ${entry.sql}`).all()) {
-      if (op.opcode === "OpenRead" || op.opcode === "OpenWrite") {
-        const object = roots.get(op.p2);
+      // `Clear` names its root page in p1: SQLite truncates a table that a DELETE with no WHERE empties.
+      const root = op.opcode === "Clear" ? op.p1
+        : ["OpenRead", "OpenWrite", "ReopenIdx"].includes(op.opcode) ? op.p2 : null;
+      if (root !== null) {
+        const object = roots.get(root);
         if (!object) continue;
         const key = object.table;
         const seen = opens.get(key) ?? { read: false, write: false, via: new Set() };
-        if (op.opcode === "OpenRead") seen.read = true;
+        if (op.opcode === "OpenRead" || op.opcode === "ReopenIdx") seen.read = true;
         else seen.write = true;
         seen.via.add(object.type === "index" ? object.name : "<table>");
         opens.set(key, seen);
