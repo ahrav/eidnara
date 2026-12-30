@@ -109,7 +109,15 @@ function summarize(run: string) {
               : /Queued|drop/i.test(text.slice(0, 120))
                 ? "eidnara_reduce"
                 : "bash";
-    const fresh = harness.filter((r) => /fresh session/.test(String(r.lastUser0))).map((r) => ({ at: phaseOf(ms(r.start)), memBytes: r.memBytes, memRules: r.memRules, twice: r.memRulesTwice, memFacts: r.memFacts }));
+    // A fresh session's first request: by its typed words, or (where the block stands ahead of them) the first request behind the session's opening.
+    const driverLines = existsSync(join(dir, "driver.log")) ? readFileSync(join(dir, "driver.log"), "utf8").split("\n") : [];
+    const openedAt = ["A2", "A3"].map((name) => {
+        const line = driverLines.find((l) => l.includes(` open ${name} = `));
+        const m = line ? /\] (\S+Z) /.exec(line) : null;
+        return m ? Date.parse(m[1]) : undefined;
+    });
+    const firstBehind = openedAt.map((at) => (at === undefined ? undefined : harness.find((r) => ms(r.start) >= at)));
+    const fresh = (harness.some((r) => /fresh session/.test(String(r.lastUser0))) ? harness.filter((r) => /fresh session/.test(String(r.lastUser0))) : firstBehind.filter((r): r is Rec => r !== undefined)).map((r) => ({ at: phaseOf(ms(r.start)), memBytes: r.memBytes, memRules: r.memRules, twice: r.memRulesTwice, memFacts: r.memFacts }));
     const dumpDir = join(dir, "dump");
     const freshBlocks = existsSync(dumpDir)
         ? readdirSync(dumpDir)

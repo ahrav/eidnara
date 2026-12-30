@@ -428,7 +428,7 @@ function handle(door, method, path, headers, body, sink) {
         done({ ...record, statedInput: 0, statedOutput: 0, status: 200, statesUsage: false, outcome: "refused_nojson" });
         return;
     }
-    if (process.env.METER_DUMP_DIR && purpose === "harness_turn" && /fresh session/.test(record.lastUser0)) writeFileSync(`${process.env.METER_DUMP_DIR}/fresh-${id}.json`, body);
+    if (process.env.METER_DUMP_DIR && purpose === "harness_turn" && /fresh session/.test(blockText([...(parsed.messages ?? [])].reverse().find((m) => m.role === "user")?.content))) writeFileSync(`${process.env.METER_DUMP_DIR}/fresh-${id}.json`, body);
     const dumpKey = `${door}.${purpose}`;
     if (process.env.METER_DUMP_DIR && !dumped.has(dumpKey)) {
         dumped.add(dumpKey);

@@ -1832,10 +1832,39 @@ impl CaptureWork {
             let mut state = self.native.lock().expect("native capture leases mutex");
             state.unanswered.note_capped_pauses(&had, now);
         }
-        let jobs = self
+        let mut jobs = self
             .store
             .pending_memory_captures_for(&project, harness, now, session)
             .map_err(|_| "store_failed")?;
+        // Seat h307's prototype: where nothing of the queue is ripe and sources of it rest behind an outage, one of them
+        // goes on as a probe, at most once in the time that `EIDNARA_H307_PROBE_MS` names. Off where that is unset.
+        if jobs.is_empty() {
+            static EVERY: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+            let every_ms = *EVERY.get_or_init(|| {
+                std::env::var("EIDNARA_H307_PROBE_MS")
+                    .ok()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(0)
+            });
+            let probe = {
+                let mut state = self.native.lock().expect("native capture leases mutex");
+                state.unanswered.probe(self.unanswered_queue(), every_ms, now)
+            };
+            if let Some(rest) = probe {
+                let row = memory_store::memory_capture::CaptureRow {
+                    project: &project,
+                    job_id: &rest.job_id,
+                    rowid: rest.rowid,
+                };
+                if self.store.end_memory_capture_pause(row, rest.until_ms).is_ok() {
+                    reportln!("daemon: native memory capture: h307 probe lets one resting source go on");
+                    jobs = self
+                        .store
+                        .pending_memory_captures_for(&project, harness, now, session)
+                        .map_err(|_| "store_failed")?;
+                }
+            }
+        }
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.
         if self.reading.enabled

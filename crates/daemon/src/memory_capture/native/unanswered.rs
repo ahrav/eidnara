@@ -88,6 +88,8 @@ pub(super) struct Unanswered {
     /// The queues in which a source was answered since the start of the daemon, and on an observational route the
     /// sessions of them.
     answered: BTreeSet<u64>,
+    /// Seat h307's prototype: by queue, when one of its resting sources was last let through as a probe.
+    probed: BTreeMap<u64, i64>,
 }
 
 impl Source {
@@ -222,6 +224,30 @@ impl Unanswered {
             };
             self.sources.remove(&first);
         }
+    }
+
+    /// Seat h307's prototype. Of the sources of `queue` that rest while nobody was answered beside them, the oldest is let
+    /// through once in `every_ms`: its extraction is a probe, and an answer to it ends the rests of the others
+    /// ([`Self::note_answer`]). Returns the rest that the store holds of it and is to end.
+    pub(super) fn probe(&mut self, queue: u64, every_ms: i64, now_ms: i64) -> Option<EndedRest> {
+        let last = self.probed.get(&queue).copied().unwrap_or(i64::MIN);
+        if every_ms <= 0 || now_ms.saturating_sub(last) < every_ms {
+            return None;
+        }
+        let (&rowid, source) = self.sources.iter_mut().find(|(_, source)| {
+            source.queue == queue && source.doubtful_rests > 0 && now_ms < source.rests_until_ms
+        })?;
+        let until_ms = std::mem::take(&mut source.rests_until_ms);
+        let ended = EndedRest {
+            rowid,
+            job_id: source.job_id.clone(),
+            until_ms,
+        };
+        if self.probed.len() >= MAX_ANSWERED_QUEUES {
+            self.probed.pop_first();
+        }
+        self.probed.insert(queue, now_ms);
+        Some(ended)
     }
 
     /// The sources of the rows `answered` were answered. Returns each one of the queue that another one was answered

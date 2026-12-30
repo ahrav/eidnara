@@ -234,6 +234,10 @@ function isProviderUnavailable(error: unknown): boolean {
     } | null;
     if (!failure || typeof failure !== "object") return false;
     if (failure.name === "ProviderAuthError") return true;
+    // Seat h307's prototype, off unless `EIDNARA_H307_NO_ANSWER_IS_PROVIDER` is set: an error whose text says that no
+    // answer of the provider's form arrived (the socket or the name failed, or the body was no frame of the provider's
+    // stream) says nothing about the model's output, under whatever name OpenCode recorded it.
+    if (process.env.EIDNARA_H307_NO_ANSWER_IS_PROVIDER && isNoAnswer(failure.data?.message)) return true;
     if (failure.name === "UnknownError") return isStreamEvent(failure.data?.message);
     const text = String(failure.data?.message);
     const body = String(failure.data?.responseBody);
@@ -243,6 +247,16 @@ function isProviderUnavailable(error: unknown): boolean {
     const status = failure.data?.statusCode;
     if (isWindow && (status === 400 || status === 413)) return false;
     return failure.data?.isRetryable === true || typeof status === "number" || isAccountFault(body);
+}
+
+/** Seat h307's prototype: whether `text` names a failure of the socket or of the name, or a body that is no frame of the provider's stream. */
+function isNoAnswer(text: unknown): boolean {
+    return (
+        typeof text === "string" &&
+        /\b(?:ENETUNREACH|EHOSTUNREACH|ENETDOWN|ECONNREFUSED|ECONNRESET|ECONNABORTED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN)\b|Unable to connect|Was there a typo in the url or port|socket connection was closed|event-stream frame|is not valid JSON|Unexpected token/i.test(
+            text.slice(0, 2_000),
+        )
+    );
 }
 
 /** Whether `text` is the JSON of an error event, as in `{"type":"overloaded_error","message":"Overloaded"}`. */

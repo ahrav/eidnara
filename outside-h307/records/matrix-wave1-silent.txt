@@ -1,0 +1,43 @@
+## calls of the product by phase (purpose: total and outcomes)
+pi-silent | 951s | home 4 | outage 15 (514 kB) | back 42
+oc-silent | 944s | home 4 | outage 14 (408 kB) | back 45
+## outage, by purpose
+pi-silent | capture_ex cut_by_caller_before_a=11 ; history_su cut_by_caller_before_a=4
+oc-silent | capture_ex cut_by_caller_before_a=11 ; history_su cut_by_caller_before_a=3
+## back, by purpose
+pi-silent | capture_ex answered=39 ; history_su answered=1 ; judging_ru answered=2 | order: extract@39.5s extract@39.5s extract@39.5s extract@39.5s extract@39.6s extract@39.6s extract@39.6s extract@39.6s extract@39.7s extract@39.7s extract@39.7s extract@39.7s
+oc-silent | capture_ex answered=39 ; history_su answered=1 ; judging_ru answered=2 ; session_re answered=3 | order: extract@46.3s extract@46.3s extract@46.4s extract@46.5s extract@46.6s extract@46.6s extract@46.7s extract@46.8s extract@46.8s extract@46.9s extract@47s extract@47s
+## longest call (ms) in the outage by purpose; resent bodies
+pi-silent | capture_ex=90023 history_su=300098 | resent 4
+oc-silent | capture_ex=89987 history_su=300000 | resent 4
+## turns: outage max ms, median, count over 1 s, errors; back max
+pi-silent | 6117 | 3046 | 47 | 0 | tool turn 8: run the tool: seq 8000 8399 | back 3069
+oc-silent | 6196 | 3067 | 47 | 0 | hour 8: use memory: create Explicit fact 8: the st | back 3097
+## tools in the outage: memory create good/asked, search good/asked, reduce good/asked; whole tool results near day end
+pi-silent | 8/8 | 8/8 | 1/2 | 16/26
+oc-silent | 8/8 | 8/8 | 2/2 | 16/26
+## readings: capture (completed/failed/pending), segments, stored rules plain+corrected, publish failures, pi child starts
+pi-silent | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+oc-silent | home | {"completed":8,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+pi-silent | outageEnd | {"completed":8,"failed":32,"pending":166,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 3 | marker files 0
+oc-silent | outageEnd | {"completed":8,"failed":32,"pending":166,"prepared":0,"state":"available"} | seg 0 | rules 4+0 | pubfail 0 | childStarts 0 | marker files 0
+pi-silent | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 8 | rules 44+10 | pubfail 0 | childStarts 5 | marker files 0
+oc-silent | recovered | {"completed":184,"failed":0,"pending":0,"prepared":0,"state":"available"} | seg 4 | rules 44+10 | pubfail 0 | childStarts 0 | marker files 0
+## fresh sessions' blocks (strict): lines, plain rules, corrected, twice, facts
+pi-silent | lines 4 plain 4 corr 0 twice [] facts [] bytes 1370 || lines 25 plain 20 corr 5 twice [] facts [] bytes 7175
+oc-silent | 
+## fresh sessions by the meter's own scan (wave 1's OpenCode runs have no dump): rules, twice, facts
+pi-silent | outage: [1,2,3,4] twice [] facts [] bytes 1387 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [] facts [] bytes 7192
+oc-silent | outage: [1,2,3,4] twice [1,2,3,4] facts [] bytes 19309 || back: [15c,20c,25,25c,26,27,28,29,30,30c,31,32,33,34,35,36,37,38,39,40,41,41c,42,43,44] twice [25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,15c,20c,41c,30c,25c] facts [] bytes 42529
+## what the status counts (A1): outage end, then recovered
+pi-silent | {} || {"session":[{"cache_read":0,"cache_write":0,"calls":1,"input":23921,"kind":"summary","output":2602,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":2,"input":4006,"kind":"sorting","output":158,"refused":0,"unreported":0}]}
+oc-silent | {} || {"session":[{"cache_read":0,"cache_write":0,"calls":1,"input":22079,"kind":"summary","output":1445,"refused":0,"unreported":0}],"project":[{"cache_read":0,"cache_write":0,"calls":2,"input":4090,"kind":"sorting","output":158,"refused":0,"unreported":0},{"cache_read":0,"cache_write":0,"calls":3,"input":21422,"kind":"review","output":12,"refused":0,"unreported":0}]}
+## told
+pi-silent | 1x outage [warning] Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara
+oc-silent | 1x outage [toast warning] Eidnara memory: Eidnara's memory and project documents do not fit this model's context window beside this session: with them th
+## footers
+pi-silent | 10x outage eidnara-capture: Memory capture: unconfirmed ;; 2x outage eidnara-capture: Memory capture: pending ;; 1x back eidnara-capture: Memory capture: unconfirmed ;; 1x back eidnara-capture: Memory capture: pending
+oc-silent | 
+## portal marker in requests; exit
+pi-silent | 0 | 0
+oc-silent | 0 | 0

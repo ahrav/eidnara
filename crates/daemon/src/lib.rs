@@ -3532,6 +3532,49 @@ impl Drop for ReattachGuard {
 
 type LiveHistorySummarizerCompletionWait = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
 
+/// Seat h307's prototype: by session, when its last wait behind a running summary ran out.
+fn h307_waits() -> &'static Mutex<HashMap<String, Instant>> {
+    static WAITS: std::sync::OnceLock<Mutex<HashMap<String, Instant>>> = std::sync::OnceLock::new();
+    WAITS.get_or_init(Default::default)
+}
+
+fn h307_wait_rest() -> Duration {
+    static REST: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+    *REST.get_or_init(|| {
+        let ms = std::env::var("EIDNARA_H307_WAIT_REST_MS")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
+        Duration::from_millis(ms)
+    })
+}
+
+/// Whether a wait of `session` ran out less than the rest ago.
+fn h307_wait_rests(session: &str) -> bool {
+    let rest = h307_wait_rest();
+    !rest.is_zero()
+        && h307_waits()
+            .lock()
+            .expect("h307 waits mutex")
+            .get(session)
+            .is_some_and(|ran_out| ran_out.elapsed() < rest)
+}
+
+fn h307_note_wait(session: &str, completed: bool) {
+    if h307_wait_rest().is_zero() {
+        return;
+    }
+    let mut waits = h307_waits().lock().expect("h307 waits mutex");
+    if completed {
+        waits.remove(session);
+    } else {
+        if waits.len() >= 1024 {
+            waits.clear();
+        }
+        waits.insert(session.to_owned(), Instant::now());
+    }
+}
+
 #[derive(Clone)]
 struct LiveHistorySummarizerSession {
     token: Arc<()>,
@@ -11165,6 +11208,13 @@ impl HandlerCore {
         } = carry;
         let wait_deadline = tokio::time::Instant::now() + history_summarizer::EMERGENCY_WAIT_BUDGET;
         let action = match action {
+            // Seat h307's prototype: behind a wait of this session that ran out, a pass does not wait again behind a
+            // running summary for the time that `EIDNARA_H307_WAIT_REST_MS` names. Off where that is unset.
+            PreparedHistorySummarizerAction::Busy { diagnostics, .. }
+                if h307_wait_rests(&env.parsed.session_id) =>
+            {
+                PreparedHistorySummarizerAction::Complete(diagnostics)
+            }
             PreparedHistorySummarizerAction::Busy {
                 diagnostics,
                 completion,
@@ -11180,6 +11230,7 @@ impl HandlerCore {
                     .await;
                 pass.trigger_timings.emergency_wait_ms +=
                     waited_at.elapsed().as_secs_f64() * 1_000.0;
+                h307_note_wait(&env.parsed.session_id, completed);
                 if completed {
                     let rerun = match self.run_rerun_unit(entry, &env, pass).await {
                         Ok(rerun) => rerun,

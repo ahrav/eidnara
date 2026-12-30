@@ -61,6 +61,10 @@ const CREDENTIALS = {
     sessionToken: "seat-h244-fixture-session-token",
     region: "us-east-1",
 };
+/** Seat h307: the prototypes' switches of the plugins (unset: as the default branch has it). */
+const HARNESS_EXTRA: Record<string, string> = Object.fromEntries(
+    Object.entries(process.env).filter((entry): entry is [string, string] => entry[0].startsWith("EIDNARA_H307_") && typeof entry[1] === "string"),
+);
 const AWS_ENV: Record<string, string> = {
     AWS_ACCESS_KEY_ID: CREDENTIALS.accessKeyId,
     AWS_SECRET_ACCESS_KEY: CREDENTIALS.secretAccessKey,
@@ -87,6 +91,7 @@ type Step =
     | { op: "lift" }
     | { op: "state"; on: boolean }
     | { op: "mark"; label: string }
+    | { op: "watch"; session: string; ms: number; everyMs: number; label: string }
     | { op: "read"; label: string };
 
 const BALLAST = "ballast words ".repeat(400);
@@ -281,7 +286,10 @@ function trainDay(): Step[] {
         corrected += 1;
         turn("A1", rule(n, `${subject(n)} without exception, which corrects the earlier wording`));
     };
-    for (let hour = 1; hour <= 8; hour += 1) {
+    // `--quiet`: the day stops behind its second hour, nobody types for `--quiet-outage-ms`, the network comes back, and
+    // nobody types for `--quiet-ms` more; then one message.
+    const quiet = process.argv.includes("--quiet");
+    for (let hour = 1; hour <= (quiet ? 2 : 8); hour += 1) {
         steps.push({ op: "mark", label: `hour-${hour}` });
         for (let k = 1; k <= 5; k += 1) {
             ruleNo += 1;
@@ -300,6 +308,21 @@ function trainDay(): Step[] {
             steps.push({ op: "waitFold", session: "A1", count: hour, ms: Number(arg("fold-wait-ms", "20000")) });
         }
         if (hour === 3 || hour === 6) steps.push({ op: "restartHost" }, { op: "sleep", ms: 2_000 });
+    }
+    if (quiet) {
+        steps.push({ op: "mark", label: "typing-stops" });
+        steps.push({ op: "watch", session: "A1", ms: Number(arg("quiet-outage-ms", "120000")), everyMs: 15_000, label: "outage-quiet" });
+        steps.push({ op: "read", label: "outage-end" });
+        steps.push({ op: "state", on: false }, { op: "mark", label: "network-back" });
+        steps.push({ op: "watch", session: "A1", ms: Number(arg("quiet-ms", "600000")), everyMs: 15_000, label: "back-quiet" });
+        steps.push({ op: "read", label: "quiet-end" }, { op: "mark", label: "one-message" });
+        turn("A1", "behind the outage, one message: go on.", 500);
+        steps.push({ op: "watch", session: "A1", ms: 60_000, everyMs: 5_000, label: "behind-one-message" });
+        steps.push({ op: "waitCapture", session: "A1", ms: recover }, { op: "waitSortingIdle", ms: 30_000 }, { op: "sleep", ms: 10_000 });
+        steps.push({ op: "open", session: "A3", project: "A" });
+        turn("A3", "fresh session behind the outage: which rules hold here?", 500);
+        steps.push({ op: "read", label: "recovered" });
+        return steps;
     }
     if (corrected !== 10) throw new Error(`the day holds ${corrected} corrections and not ten`);
     steps.push({ op: "mark", label: "day-end" }, { op: "sleep", ms: Number(arg("end-sleep-ms", "15000")) });
@@ -456,7 +479,7 @@ if (harness === "pi") {
             mockProviderURL: DOOR.sentinel,
             env: sessionEnv,
             modelContextLimit: contextLimit,
-            bedrock: { baseUrl: DOOR.mainH2, model: MODEL, env: AWS_ENV, anthropicSentinelUrl: DOOR.sentinel },
+            bedrock: { baseUrl: DOOR.mainH2, model: MODEL, env: { ...AWS_ENV, ...HARNESS_EXTRA }, anthropicSentinelUrl: DOOR.sentinel },
             eidnaraConfig: { host: { connection_file: host.connectionFile }, ...eidnaraConfig },
         });
         const events: Array<Record<string, unknown>> = [];
@@ -527,7 +550,7 @@ if (harness === "pi") {
         modelContextLimit: contextLimit,
         bedrock: { baseURL: DOOR.mainH1, region: CREDENTIALS.region, model: MODEL, anthropicSentinelURL: DOOR.sentinel },
         eidnaraConfig: { ...eidnaraConfig, protected_tags: 1 },
-        extraEnv: AWS_ENV,
+        extraEnv: { ...AWS_ENV, ...HARNESS_EXTRA },
     });
     const { createOpencodeClient } = await import("../packages/e2e-tests/node_modules/@opencode-ai/sdk/dist/index.js");
     // biome-ignore lint/suspicious/noExplicitAny: the SDK's types are not needed for a handful of calls.
@@ -798,6 +821,18 @@ try {
                 setControl(lastStated);
                 appendFileSync(join(out, "marks.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), mark: step.on ? "state-on" : "state-off", state: STATE })}\n`);
                 note(`state ${STATE} ${step.on ? "on" : "off"}`);
+                break;
+            }
+            case "watch": {
+                // What the capture queue holds while nobody types: one line every `everyMs`.
+                const session = need(step.session);
+                const until = Date.now() + step.ms;
+                while (Date.now() < until) {
+                    const status = await ask(session, "memory.capture.status");
+                    appendFileSync(join(out, "watch.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), label: step.label, completed: status.completed ?? null, pending: status.pending ?? null, failed: status.failed ?? null, ownCalls: meterRecords().filter((r) => r.outcome !== "arrived" && typeof r.purpose === "string" && !String(r.purpose).startsWith("harness")).length })}\n`);
+                    await Bun.sleep(Math.min(step.everyMs, Math.max(0, until - Date.now())));
+                }
+                note(`watch ${step.label} ${step.ms} ms`);
                 break;
             }
             case "mark":

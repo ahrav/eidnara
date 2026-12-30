@@ -1606,6 +1606,20 @@ export function createMemoryCaptureDrain(
     }
     const running = new Map<string, Running>();
     const closing = new AbortController();
+    // Seat h307's prototype: a drain that ends while text still waits is scheduled again by a timer, so that what waits
+    // is tried again while its session stays open, also where the user types nothing more. By project root.
+    const again = new Map<string, ReturnType<typeof setTimeout>>();
+    const againMs = Number(process.env.EIDNARA_H307_DRAIN_AGAIN_MS ?? "0");
+    function scheduleAgain(scope: MemoryCaptureScope, schedule: (scope: MemoryCaptureScope) => void): void {
+        if (!(againMs > 0) || closing.signal.aborted || scope.isOver?.()) return;
+        clearTimeout(again.get(scope.projectRoot));
+        const timer = setTimeout(() => {
+            again.delete(scope.projectRoot);
+            schedule({ ...scope, isOpening: false });
+        }, againMs);
+        (timer as { unref?: () => void }).unref?.();
+        again.set(scope.projectRoot, timer);
+    }
     function guarded(report: () => void): void {
         try {
             report();
@@ -1625,6 +1639,7 @@ export function createMemoryCaptureDrain(
     }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
+        let waits = false;
         try {
             for (;;) {
                 let result: MemoryCaptureFlushResult | undefined;
@@ -1646,17 +1661,21 @@ export function createMemoryCaptureDrain(
                     notify(() => hooks.onFailed(scope, error, isLossTold));
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
+                waits = result !== "ready" && result !== "disabled";
                 const next = take(entry);
                 if (!next) return;
                 scope = next;
             }
         } finally {
             running.delete(first.projectRoot);
+            if (waits) scheduleAgain(scope, api.schedule);
         }
     }
-    return {
+    const api: MemoryCaptureDrain = {
         schedule(scope) {
             if (closing.signal.aborted) return;
+            clearTimeout(again.get(scope.projectRoot));
+            again.delete(scope.projectRoot);
             const current = running.get(scope.projectRoot);
             if (current) {
                 if (scope.isOpening) current.openings.set(scope.sessionId, scope);
@@ -1676,9 +1695,12 @@ export function createMemoryCaptureDrain(
         },
         async close() {
             closing.abort();
+            for (const timer of again.values()) clearTimeout(timer);
+            again.clear();
             await this.settle();
         },
     };
+    return api;
 }
 
 /** What became of a checkpoint's batches, for a caller that keeps no copy to offer again. */
