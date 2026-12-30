@@ -409,7 +409,7 @@ describe("an answer of eidnara_search while results are withheld", () => {
         const off = { enabled: false };
         const dense = () => answer(summary("⟦⟧".repeat(230)));
         const session = { sources: ["session"] };
-        // One memory whose four fields together are longer than an answer.
+        // One memory with four long fields, whose block is longer than an answer.
         const field = `parquet ${"⟦⟧".repeat(168)}`;
         const wide = {
             decision_kind: "REJECTED_APPROACH",
