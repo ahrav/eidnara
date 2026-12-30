@@ -308,18 +308,21 @@ describe("the operator's command", () => {
             },
         ));
 
-    it("is built where none stands, whatever the build prints, and named where the build leaves none", () =>
+    it("is built anew from the checkout also where one stands, whatever the build prints, and named where the build leaves none", () =>
         withProgram(
             "cargo",
             ["head -c 2000000 /dev/zero >&2", '[ -z "$STUB_HOST" ] || cp "$0" "$STUB_HOST"'],
-            async (_cargo, dir) => {
+            async (cargo, dir) => {
                 const { PATH } = process.env;
                 const host = join(dir, "eidnara-host");
                 process.env.PATH = `${dir}:${PATH}`;
                 try {
                     await expect(hostBinary(host)).rejects.toThrow(`no eidnara-host at ${host}`);
+                    // One that an earlier commit left: the daemon refuses it where the wire's word changed since.
+                    writeFileSync(host, "#!/bin/sh\necho stale\n", { mode: 0o755 });
                     process.env.STUB_HOST = host;
                     expect(await hostBinary(host)).toBe(host);
+                    expect(readFileSync(host, "utf8")).toBe(readFileSync(cargo, "utf8"));
                 } finally {
                     process.env.PATH = PATH;
                     delete process.env.STUB_HOST;

@@ -10,9 +10,8 @@
  * `summary.json` tells under `takenBack` what A was given of them before and behind each act.
  *
  * It loads the plugins' bundles as they were last built: `bun run --cwd ../opencode-plugin build` and
- * `bun run ensure:pi-dist` build them. The play `taken-back` runs `target/debug/eidnara-host` as it was last
- * built too, and builds it only where none stands. Behind a change of the daemon, build it at the repository's
- * root: `cargo build -p daemon --bin eidnara-host --locked --target-dir target`.
+ * `bun run ensure:pi-dist` build them. For the play `taken-back` Cargo builds `target/debug/eidnara-host` from the
+ * checkout ahead of the run, as it builds the fixture daemon.
  *
  * `<dir>` receives `requests.jsonl` with one record a request, `passes.log` with the plugins'
  * `rust pass:` lines, and `summary.json`. The records are of the requests that carry a session; the

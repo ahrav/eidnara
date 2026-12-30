@@ -11,9 +11,12 @@ const LIMIT_MS = 60_000;
 
 const run = promisify(execFile);
 
-/** The `eidnara-host` that stands at `bin`, as it was last built. One is built only where none stands. */
+/**
+ * The `eidnara-host` of this checkout at `bin`. Cargo builds it anew where a source changed since it was built, as it
+ * does the fixture daemon: one that an earlier commit left is refused as of another build where the wire changed
+ * since, and runs that commit's code where it did not.
+ */
 export async function hostBinary(bin = HOST_BIN): Promise<string> {
-    if (isExecutableFile(bin)) return bin;
     const args = ["build", "-p", "daemon", "--bin", "eidnara-host", "--locked"];
     await run("cargo", [...args, "--target-dir", TARGET_DIR], {
         cwd: REPO_ROOT,
