@@ -12,7 +12,7 @@ use memory_store::memory_reviewer_ledger::{MAX_PROVIDER_BYTES, ResponseAllowance
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 
-use super::broker::check_render;
+use super::broker::check_json;
 use super::model_request::{AssistantText, ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use crate::HistorySummarizerProducerFactory;
@@ -187,7 +187,7 @@ impl HostExecution {
         format!("{CHILD_SESSION_PREFIX}{}", &digest[..16])
     }
 
-    /// Runs one request to its text. The wait ends at `deadline`; the text is charged against `allowance` and passes the render check before it is released, and `accounting` records what was read whatever the outcome. An answer from another model than the route names returns at once with empty text and the reported model, whatever its body, so the caller's model check closes review.
+    /// Runs one request to its text. The wait ends at `deadline`; the text is charged against `allowance` and passes the render check of a JSON text ([`check_json`]) before it is released, and `accounting` records what was read whatever the outcome. An answer from another model than the route names returns at once with empty text and the reported model, whatever its body, so the caller's model check closes review.
     pub(crate) async fn complete(
         &self,
         session: &str,
@@ -368,7 +368,7 @@ impl HostExecution {
         if output.text.trim().is_empty() && !output.length_capped {
             return Err(sent(SendError::Transport));
         }
-        check_render(output.text.as_bytes(), None).map_err(|_| sent(SendError::EgressCheck))?;
+        check_json(&output.text).map_err(|_| sent(SendError::EgressCheck))?;
         Ok(HostAnswer {
             text: AssistantText {
                 text: output.text,

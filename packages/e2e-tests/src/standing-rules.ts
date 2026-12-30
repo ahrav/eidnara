@@ -122,6 +122,21 @@ export class CutPageError extends Error {
     }
 }
 
+export interface StoredRow {
+    readonly id: string;
+    readonly summary: string;
+    /** `visible`, or `labeled` where only the search may find it. */
+    readonly visibility: unknown;
+}
+
+/** The rows that memory holds of the project. A read that was refused or cut throws. */
+export async function storedRows(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<StoredRow[]> {
+    return (await readRows(host, identity)).rows;
+}
+
 /** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
@@ -154,6 +169,22 @@ async function readMemory(
     identity: BindIdentity,
     question: { block_room?: true } = {},
 ): Promise<StoredMemory> {
+    const { rows, leftOut } = await readRows(host, identity, question);
+    const statements = new Map<string, unknown>();
+    const texts = new Map<string, string>();
+    for (const { id, summary, visibility } of rows) {
+        statements.set(summary, visibility);
+        texts.set(id, summary);
+    }
+    return { statements, texts, leftOut };
+}
+
+/** One answer's rows of memory, and the ids that it names as left out of a new session's block. */
+async function readRows(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+    question: { block_room?: true } = {},
+): Promise<{ rows: StoredRow[]; leftOut: readonly string[] | undefined }> {
     const read = await host.contextRequest(identity, {
         method: "kernel.read",
         session_id: identity.session,
@@ -176,16 +207,16 @@ async function readMemory(
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
-    const statements = new Map<string, unknown>();
-    const texts = new Map<string, string>();
-    for (const { object, visibility, decision } of rows) {
+    const stored = rows.flatMap(({ object, visibility, decision }) => {
         const summary = decision?.payload?.summary;
-        if (object?.domain_id !== "memory" || typeof summary !== "string") continue;
-        statements.set(summary, visibility);
-        texts.set(object.object_id, summary);
+        return object?.domain_id === "memory" && typeof summary === "string"
+            ? [{ id: object.object_id, summary, visibility }]
+            : [];
+    });
+    if (read.truncated === true) {
+        throw new CutPageError(new Set(stored.map(({ summary }) => summary)).size);
     }
-    if (read.truncated === true) throw new CutPageError(statements.size);
-    return { statements, texts, leftOut };
+    return { rows: stored, leftOut };
 }
 
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */

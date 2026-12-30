@@ -24,6 +24,8 @@ use crate::prompt_surface::{EIDNARA_NOTE_TOOL, EIDNARA_REDUCE_TOOL};
 
 /// The harness's to-do tool; the injection path also synthesizes calls under this name.
 pub(crate) const TODO_TOOL: &str = "todowrite";
+/// OpenCode's tool that asks the person.
+pub(crate) const QUESTION_TOOL: &str = "question";
 
 const EDIT_TOOLS: &[&str] = &["edit", "write"];
 const ZERO_VALUE_META_TOOLS: &[&str] = &["bash_status", "bash_kill"];
@@ -157,6 +159,12 @@ pub fn selection_tier(name: &str) -> Tier {
 /// on the raw name).
 pub(crate) fn is_injected_todo_tool(name: &str) -> bool {
     NameRule::IgnoreAsciiCase.matches(name, TODO_TOOL)
+}
+
+/// Whether the result of the tool `name` says again what its call was given, by the form that the harness gives it: the to-do
+/// list, and the question that OpenCode's tool asked.
+pub(crate) fn repeats_its_call(name: &str) -> bool {
+    is_injected_todo_tool(name) || name == QUESTION_TOOL
 }
 
 /// Whether an `eidnara_note` call's `action` is one whose call carries no value once read.

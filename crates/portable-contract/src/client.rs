@@ -119,7 +119,8 @@ impl Canceller {
 /// which reads the latch before each write; a write that had passed the writer's check before the latch was set is
 /// in flight and may still reach the gateway, and an answer to a line already handed over is still delivered. The
 /// caller keeps the other client rules: at most three follows of `changed` for one Read of its own, whatever keys
-/// the answers name, and no field of a later build that Bind did not list.
+/// the answers name; no field of a later build that Bind did not list; and, where it kept a pair for a task that
+/// starts again, a Read of that pair on the new binding before it uses the memory.
 ///
 /// It keeps the contract's rule on held content too: a Read of what it holds is sent as any other, and none is
 /// answered from content it holds. What a Read answered it holds, up to a bound, as [`Client::held`] states,

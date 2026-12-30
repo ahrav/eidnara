@@ -187,6 +187,7 @@ pub(super) fn memories(source: &str) -> Vec<CapturedMemory> {
                             speaker: Some(Speaker::Other),
                             stands_alone: false,
                             lead: None,
+                            typed_before: None,
                         },
                     ));
                 }
