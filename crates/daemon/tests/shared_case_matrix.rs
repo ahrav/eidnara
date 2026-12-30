@@ -539,6 +539,29 @@ fn the_files_of_a_caution_and_a_hide_on_a_real_build() {
         rows.push(row);
     }
     write_rows(&out, "real-build-unserved-files.jsonl", &rows);
+    // The same on the pinned build of the contract's release, where `SHARED_CASE_MATRIX_PINNED` is set: the build that
+    // the release's manifest lists these files as not served on.
+    if std::env::var_os("SHARED_CASE_MATRIX_PINNED").is_some() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let repository = std::fs::canonicalize(repository).expect("the repository's root");
+        let scratch = private_dir();
+        let data = scratch.path().join("data");
+        (std::fs::DirBuilder::new().mode(0o700))
+            .create(&data)
+            .expect("the data root");
+        let data = std::fs::canonicalize(&data).expect("the data root resolves");
+        let pinned = BuildProvider::from_release(&repository, &data).expect("the pinned build");
+        let mut pinned = listing::Listing(stating::Stating::new(pinned, &data));
+        let stated = run(&mut pinned, &cases, HOST_REVISION);
+        pinned.0.stop().expect("the daemon stops");
+        for (at, (_, file)) in files.iter().enumerate() {
+            let row = json!({
+                "file": file, "build": stated.build,
+                "pinned_build_sent_the_statements": said(&stated.cases[at].result),
+            });
+            println!("{row}");
+        }
+    }
     // Further case files of the caller's, such as a changed copy of one of the four, on the same two providers.
     if let Some(extra) = std::env::var_os("SHARED_CASE_MATRIX_EXTRA") {
         let cases = load_cases(Path::new(&extra)).expect("the further files load");
