@@ -1,0 +1,695 @@
+//! The cases of `host_references` and of a name that begins `host_`: each fails on the scripted provider with one planted
+//! fault, at the step that holds the rule the fault breaks, and Bind's check takes a capability of such a name alone.
+
+use std::collections::{BTreeSet, HashMap};
+
+use portable_conformance::{
+    Case, CaseResult, Memory, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement,
+    StoreState, Stored, fixtures_version_2_dir, load_cases, run,
+};
+use portable_contract::{
+    Attribution, BindAnswer, BindBody, BindRequest, Capability, Coverage, EndAnswer, EndRequest,
+    FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MemoryContent, Operation,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Retention, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+};
+use serde_json::{Map, json};
+
+const SOURCE: &str = "host_references";
+
+/// One planted fault of the provider.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Fault {
+    /// A `reach` that names a source beginning `host_` is answered `reached`, or with this refusal.
+    AnswersAHostName(Option<Refusal>),
+    /// A Find reports a source that such a `reach` named as searched, though the `reach` answered `denied`.
+    SearchesAHostName,
+    /// A `reach` is denied where a name holds `host`, or begins so.
+    DeniesHostAnywhere,
+    DeniesHostWithNoUnderscore,
+    /// Bind's answer names this class for the source, or none.
+    NamesTheClass(Option<Retention>),
+    /// The revision stands in the place of the `order`, or the count of the `write`s sent so far.
+    OrdersByRevision,
+    OrdersByArrival,
+    /// A `write` whose `write_id` its gateway has sent before is answered as the first of them.
+    TellsByWriteId,
+    /// A `write` that is `written` names this key, or a revision so far above the one sent.
+    WritesAnotherPair(Option<&'static str>, u64),
+    /// The same `refer` sent again is answered with the pair that stands.
+    ChangesAtAResend,
+    /// A `refer` that is `changed` at the pair that stands takes effect all the same.
+    TakesALateRefer,
+    /// The order of a key ends with its `retire`.
+    ForgetsTheOrder,
+    /// A `retire` that is `written` changes nothing, takes each key of its principal, or tells a retired key from others.
+    KeepsARetired,
+    RetiresEveryKey,
+    MissesARetired,
+    /// A `retire` that is `changed` or `missing` is answered `written`.
+    RetiresAtAnyRevision,
+    RetiresAnUnknownKey,
+    /// A `refer` past the bound of its fields' bytes, or of their count, is taken.
+    TakesACandidatesBytes,
+    TakesASeventeenthField,
+    /// A `refer` of `memory` or of an alias leaves a memory in the workspace, though it is denied.
+    MakesAMemory,
+    /// A `put` or a `correct` of the source leaves a reference, though it is denied.
+    HandsInAPut,
+    HandsInACorrect,
+    /// A Find of the source says `current` behind a term, or `stale` with none.
+    SaysCurrent,
+    SaysStaleWithNoTerm,
+    /// A Find answers the references of another principal of the workspace, or of the principal in another workspace.
+    FindsAcrossPrincipals,
+    FindsAcrossWorkspaces,
+    /// The store answers on behind its loss.
+    PassesOverTheLoss,
+    /// A Find of the source under version 1 is searched.
+    ServesVersion1,
+    /// A Read of the source answers `missing` for a key behind this many `write`s.
+    TellsAKeyBehind(usize),
+    /// A result carries a label or a provenance, or another key or revision than the one handed in.
+    SendsALabel,
+    SendsAProvenance,
+    TrimsAKey,
+    EndsARevisionEarly,
+    /// The scan bound holds for no reference, or counts those of every principal, or retired ones.
+    BoundsNoReference,
+    CountsEveryPrincipal,
+    CountsRetired,
+}
+
+/// The scripted provider with the fault, and what it was sent.
+struct Faulty {
+    inner: ScriptedProvider,
+    fault: Fault,
+    /// Each gateway's Bind and handle.
+    binds: HashMap<String, (BindRequest, String)>,
+    writes: Vec<(String, WriteRequest, WriteBody)>,
+    reached: BTreeSet<String>,
+    scan_bound: usize,
+}
+
+impl Faulty {
+    fn new(fault: Fault) -> Self {
+        Self {
+            inner: ScriptedProvider::both_versions().with_write(),
+            fault,
+            binds: HashMap::new(),
+            writes: Vec::new(),
+            reached: BTreeSet::new(),
+            scan_bound: usize::MAX,
+        }
+    }
+
+    /// The `write` as its gateway would send it with this form.
+    fn sends(
+        &mut self,
+        gateway: &str,
+        sent: &WriteRequest,
+        form: WriteForm,
+    ) -> Result<WriteBody, ProviderError> {
+        let source = SOURCE.to_owned();
+        let request = WriteRequest {
+            source,
+            form,
+            ..sent.clone()
+        };
+        let extra = Map::new();
+        Ok(self.inner.write(gateway, &Sent { request, extra })?.body)
+    }
+}
+
+/// A `refer` of the key at the revision and the order.
+fn refer(key: &str, revision: u64, order: u64, fields: &[&str]) -> WriteForm {
+    let form =
+        json!({"refer": {"key": key, "revision": revision, "order": order, "fields": fields}});
+    let line = json!({"write": {"request_id": "r", "handle": "h", "source": SOURCE, "write_id": "w", "deadline_ms": 1,
+        "refer": form["refer"]}});
+    match portable_contract::decode_request(line.to_string().as_bytes()) {
+        Ok(portable_contract::Request::Write(write)) => write.form,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn retire(key: &str, revision: u64) -> WriteForm {
+    let key = key.to_owned();
+    WriteForm::Retire(portable_contract::RetireForm { key, revision })
+}
+
+impl Provider for Faulty {
+    fn build_identity(&self) -> String {
+        self.inner.build_identity()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        *self = Self::new(self.fault);
+        self.scan_bound = scan_bound.map_or(usize::MAX, |bound| bound as usize);
+        let bounded = self.fault != Fault::BoundsNoReference;
+        self.inner.open(scan_bound.filter(|_| bounded))
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        self.inner.seed(statement)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        if self.fault == Fault::PassesOverTheLoss {
+            return Ok(());
+        }
+        self.inner.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        let mut answer = self.inner.bind(gateway, sent)?;
+        if let BindBody::Bound {
+            capabilities,
+            handle,
+            ..
+        } = &mut answer.body
+        {
+            let bound = (sent.request.clone(), handle.clone());
+            self.binds.insert(gateway.to_owned(), bound);
+            if let Fault::NamesTheClass(class) = self.fault {
+                let listed = capabilities.iter_mut().find(|of| of.source == SOURCE);
+                listed.expect("the source is listed").retention = class;
+            }
+        }
+        Ok(answer)
+    }
+
+    fn reach(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        let mut answer = self.inner.reach(gateway, sent)?;
+        let named = || sent.request.sources.iter().map(|entry| &entry.source);
+        self.reached.extend(named().cloned());
+        let outcome = ReachOutcome::Denied;
+        let denied = ReachBody::Answered { outcome };
+        let is_hosts = named().any(|source| source.starts_with("host_"));
+        match self.fault {
+            Fault::AnswersAHostName(refusal) if is_hosts => {
+                let outcome = ReachOutcome::Reached;
+                let reached = ReachBody::Answered { outcome };
+                answer.body = refusal.map_or(reached, |refusal| ReachBody::Refused { refusal });
+            }
+            Fault::DeniesHostAnywhere if named().any(|source| source.contains("host")) => {
+                answer.body = denied;
+            }
+            Fault::DeniesHostWithNoUnderscore if named().any(|it| it.starts_with("host")) => {
+                answer.body = denied;
+            }
+            _ => {}
+        }
+        Ok(answer)
+    }
+
+    fn end(&mut self, gateway: &str, sent: &Sent<EndRequest>) -> Result<EndAnswer, ProviderError> {
+        self.inner.end(gateway, sent)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let request = &sent.request;
+        let mut told = sent.clone();
+        let earlier = |of: &dyn Fn(&WriteRequest) -> bool| {
+            let mut writes = self.writes.iter();
+            writes.find(|(on, write, _)| on == gateway && of(write))
+        };
+        let receipt = earlier(&|write| write.write_id == request.write_id);
+        let receipt = receipt.map(|(_, _, body)| body.clone());
+        if let Some(body) = receipt.filter(|_| self.fault == Fault::TellsByWriteId) {
+            let request_id = Some(request.request_id.clone());
+            return Ok(WriteAnswer { request_id, body });
+        }
+        let is_again = earlier(&|write| write.form == request.form).is_some();
+        if let WriteForm::Refer(form) = &mut told.request.form {
+            match self.fault {
+                Fault::OrdersByRevision => form.order = form.revision,
+                Fault::OrdersByArrival => form.order = self.writes.len() as u64,
+                Fault::TakesACandidatesBytes if form.fields.len() <= 16 => form.fields.clear(),
+                Fault::TakesASeventeenthField => form.fields.truncate(16),
+                _ => {}
+            }
+        }
+        let mut answer = self.inner.write(gateway, &told)?;
+        let (is_refer, sent_pair) = match &request.form {
+            WriteForm::Refer(form) => (true, (form.key.clone(), form.revision)),
+            WriteForm::Retire(form) => (false, (form.key.clone(), form.revision)),
+            WriteForm::Correct(form) => (false, (form.key.clone(), form.revision)),
+            WriteForm::Put(_) => (false, ("a-put".to_owned(), 1)),
+        };
+        let is_retire = matches!(request.form, WriteForm::Retire(_));
+        let (key, revision) = sent_pair;
+        let written = WriteBody::Answered(WriteOutcome::Written {
+            key: key.clone(),
+            revision,
+        });
+        let stands = WriteBody::Answered(WriteOutcome::Changed {
+            key: key.clone(),
+            revision,
+        });
+        let missing = WriteBody::Answered(WriteOutcome::Missing);
+        let is_written = answer.body == written;
+        let is_changed = matches!(
+            &answer.body,
+            WriteBody::Answered(WriteOutcome::Changed { .. })
+        );
+        match self.fault {
+            Fault::ChangesAtAResend if is_refer && is_again && is_written => answer.body = stands,
+            Fault::WritesAnotherPair(named, more) if is_written => {
+                let (key, revision) = (named.map_or(key, str::to_owned), revision + more);
+                answer.body = WriteBody::Answered(WriteOutcome::Written { key, revision });
+            }
+            Fault::TakesALateRefer if is_refer && answer.body == stands => {
+                self.sends(
+                    gateway,
+                    request,
+                    refer(&key, revision, 1000, &["delta", "lantern"]),
+                )?;
+            }
+            Fault::ForgetsTheOrder if is_refer && answer.body == missing => {
+                answer.body =
+                    self.sends(gateway, request, refer(&key, revision, 1000, &["delta"]))?;
+            }
+            Fault::KeepsARetired if is_retire && is_written => {
+                self.sends(gateway, request, refer(&key, revision, 1000, &["delta"]))?;
+            }
+            Fault::RetiresEveryKey if is_retire && is_written => {
+                for (_, write, _) in self.writes.clone() {
+                    if let WriteForm::Refer(other) = write.form {
+                        self.sends(gateway, request, retire(&other.key, other.revision))?;
+                    }
+                }
+            }
+            Fault::MissesARetired if is_retire && is_again && is_written => answer.body = missing,
+            Fault::RetiresAtAnyRevision if is_retire && is_changed => answer.body = written,
+            Fault::RetiresAnUnknownKey if is_retire && answer.body == missing => {
+                answer.body = written;
+            }
+            Fault::MakesAMemory if is_refer && request.source != SOURCE => {
+                let content = MemoryContent {
+                    category: "DECISION".into(),
+                    summary: "delta".into(),
+                    rationale: String::new(),
+                };
+                let (writer, lineage) = ("assistant".into(), "by-a-refer".into());
+                let memory = Memory {
+                    content,
+                    writer,
+                    lineage,
+                    author: None,
+                    own: false,
+                };
+                let workspace = self.binds[gateway].0.workspace.clone();
+                self.inner.seed(&Statement::Put { workspace, memory })?;
+            }
+            Fault::HandsInAPut if matches!(request.form, WriteForm::Put(_)) => {
+                self.sends(gateway, request, refer(&key, revision, 1, &["delta"]))?;
+            }
+            Fault::HandsInACorrect if matches!(request.form, WriteForm::Correct(_)) => {
+                self.sends(gateway, request, refer(&key, revision, 1000, &["lantern"]))?;
+            }
+            _ => {}
+        }
+        let sent = (gateway.to_owned(), request.clone(), answer.body.clone());
+        self.writes.push(sent);
+        Ok(answer)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        let mut answer = self.inner.find(gateway, sent)?;
+        let own = self.binds[gateway].0.clone();
+        let mut theirs: Vec<FindResult> = Vec::new();
+        for (other, (bind, handle)) in &self.binds {
+            let is_shared = match self.fault {
+                Fault::FindsAcrossPrincipals => bind.workspace == own.workspace,
+                Fault::FindsAcrossWorkspaces => bind.principal == own.principal,
+                _ => false,
+            };
+            if is_shared && own.versions == [2] && bind.versions == [2] && other != gateway {
+                let mut sent = sent.clone();
+                sent.request.handle.clone_from(handle);
+                if let FindBody::Found { results, .. } = self.inner.find(other, &sent)?.body {
+                    theirs.extend(results);
+                }
+            }
+        }
+        let FindBody::Found { results, sources } = &mut answer.body else {
+            return Ok(answer);
+        };
+        results.extend(theirs);
+        let referred = |write: &&(String, WriteRequest, WriteBody)| {
+            matches!(write.1.form, WriteForm::Refer(_))
+        };
+        let handed_in = self.writes.iter().filter(referred);
+        for report in sources.iter_mut() {
+            let is_own = report.source == SOURCE;
+            let searched = |freshness| Coverage::Complete { freshness };
+            let is_past = match self.fault {
+                Fault::CountsEveryPrincipal => handed_in.clone().count() > self.scan_bound,
+                Fault::CountsRetired => {
+                    handed_in.clone().filter(|(on, ..)| on == gateway).count() > self.scan_bound
+                }
+                _ => false,
+            };
+            report.coverage = match self.fault {
+                Fault::SaysCurrent if is_own => searched(Freshness::Current),
+                Fault::SaysStaleWithNoTerm if is_own => searched(Freshness::Stale),
+                Fault::ServesVersion1 if is_own => searched(Freshness::Stale),
+                Fault::SearchesAHostName
+                    if report.source.starts_with("host_")
+                        && self.reached.contains(&report.source) =>
+                {
+                    searched(Freshness::Current)
+                }
+                _ if is_past => Coverage::Partial {
+                    gap: Gap::ScanBound,
+                    freshness: Freshness::Stale,
+                },
+                _ => report.coverage,
+            };
+        }
+        for result in results.iter_mut().filter(|result| result.source == SOURCE) {
+            match self.fault {
+                Fault::SendsALabel => result.label = Some(Label::Inferred),
+                Fault::SendsAProvenance => result.provenance = Some(Attribution::WORKSPACE),
+                Fault::TrimsAKey => result.key = result.key.trim().to_owned(),
+                Fault::EndsARevisionEarly => result.revision -= 1,
+                _ => {}
+            }
+        }
+        Ok(answer)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        let mut answer = self.inner.read(gateway, sent)?;
+        if self.fault == Fault::TellsAKeyBehind(self.writes.len()) && sent.request.source == SOURCE
+        {
+            answer.body = ReadBody::Answered(ReadOutcome::Missing);
+        }
+        Ok(answer)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.inner.close(gateway)
+    }
+}
+
+/// Each fault with the case it fails and the step.
+const ROWS: [(Fault, &str, usize); 48] = {
+    let malformed = Refusal::MalformedRequest;
+    let name = "reach-of-a-host-name";
+    let capability = "reference-capability";
+    let again = "reference-handed-in-again";
+    let order = "reference-order";
+    let bound = "reference-fields-bound";
+    let forms = "reference-forms-of-each-source";
+    let stale = "reference-stale";
+    let own = "reference-of-its-principal";
+    let read = "reference-read";
+    let scan = "reference-under-a-scan-bound";
+    [
+        (Fault::AnswersAHostName(None), name, 8),
+        (Fault::AnswersAHostName(Some(malformed)), name, 8),
+        (Fault::SearchesAHostName, name, 9),
+        (Fault::DeniesHostAnywhere, name, 14),
+        (Fault::DeniesHostWithNoUnderscore, name, 14),
+        (Fault::NamesTheClass(None), capability, 1),
+        (
+            Fault::NamesTheClass(Some(Retention::Transient)),
+            capability,
+            1,
+        ),
+        (Fault::SendsALabel, capability, 3),
+        (Fault::SendsAProvenance, capability, 3),
+        (Fault::TrimsAKey, capability, 3),
+        (Fault::EndsARevisionEarly, capability, 3),
+        (Fault::WritesAnotherPair(None, 1), again, 2),
+        (Fault::WritesAnotherPair(Some("doc-3"), 0), again, 2),
+        (Fault::OrdersByRevision, again, 7),
+        (Fault::KeepsARetired, again, 6),
+        (Fault::RetiresEveryKey, again, 6),
+        (Fault::TellsByWriteId, again, 10),
+        (Fault::OrdersByRevision, order, 3),
+        (Fault::OrdersByArrival, order, 3),
+        (Fault::TakesALateRefer, order, 6),
+        (Fault::ChangesAtAResend, order, 7),
+        (Fault::TellsByWriteId, order, 9),
+        (Fault::RetiresAtAnyRevision, order, 12),
+        (Fault::RetiresAnUnknownKey, order, 13),
+        (Fault::MissesARetired, order, 16),
+        (Fault::ForgetsTheOrder, order, 18),
+        (Fault::SendsALabel, order, 8),
+        (Fault::TakesACandidatesBytes, bound, 3),
+        (Fault::TakesASeventeenthField, bound, 4),
+        (Fault::MakesAMemory, forms, 11),
+        (Fault::HandsInAPut, forms, 11),
+        (Fault::HandsInACorrect, forms, 11),
+        (Fault::SaysCurrent, stale, 3),
+        (Fault::SaysStaleWithNoTerm, stale, 6),
+        (Fault::PassesOverTheLoss, stale, 9),
+        (Fault::SendsAProvenance, stale, 5),
+        (Fault::FindsAcrossPrincipals, own, 7),
+        (Fault::FindsAcrossWorkspaces, own, 8),
+        (Fault::ServesVersion1, own, 9),
+        (Fault::RetiresAnUnknownKey, own, 11),
+        (Fault::TellsAKeyBehind(0), read, 2),
+        (Fault::TellsAKeyBehind(1), read, 5),
+        (Fault::TellsAKeyBehind(2), read, 8),
+        (Fault::SendsALabel, read, 4),
+        (Fault::BoundsNoReference, scan, 8),
+        (Fault::CountsEveryPrincipal, scan, 6),
+        (Fault::CountsRetired, scan, 10),
+        (Fault::SaysCurrent, scan, 6),
+    ]
+};
+
+#[test]
+fn each_case_of_a_reference_or_a_host_name_fails_on_a_provider_with_one_planted_fault() {
+    let mut without: BTreeSet<String> = own_files().collect();
+    for (fault, file, step) in ROWS {
+        without.remove(file);
+        let result = one_result(&mut Faulty::new(fault), &case_of(file));
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(at), .. } if *at == step),
+            "{fault:?} in {file} at step {step}: {result:?}"
+        );
+    }
+    assert!(
+        without.is_empty(),
+        "cases with no planted fault: {without:?}"
+    );
+}
+
+/// The files of this suite, by their names less `.json`.
+fn own_files() -> impl Iterator<Item = String> {
+    let entries = std::fs::read_dir(fixtures_version_2_dir()).expect("the directory lists");
+    let names = entries.map(|entry| entry.unwrap().path().file_stem().unwrap().to_owned());
+    names
+        .map(|name| name.into_string().unwrap())
+        .filter(|name| name.starts_with("reference-") || name == "reach-of-a-host-name")
+}
+
+fn case_of(file: &str) -> Case {
+    let path = fixtures_version_2_dir().join(file).with_extension("json");
+    let text = std::fs::read(path).expect("the case file reads");
+    serde_json::from_slice(&text).expect("the case file decodes")
+}
+
+fn one_result(provider: &mut dyn Provider, case: &Case) -> CaseResult {
+    let mut report = run(provider, std::slice::from_ref(case), "references");
+    report.cases.remove(0).result
+}
+
+/// Binds version 2 with a provider that lists this capability beside its own, or in the place of its own for the source.
+struct Lists(ScriptedProvider, Capability);
+
+impl Provider for Lists {
+    fn build_identity(&self) -> String {
+        self.0.build_identity()
+    }
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        self.0.open(scan_bound)
+    }
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        self.0.seed(statement)
+    }
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.0.set_store(state)
+    }
+    fn bind(&mut self, on: &str, sent: &Sent<BindRequest>) -> Result<BindAnswer, ProviderError> {
+        let mut answer = self.0.bind(on, sent)?;
+        if let BindBody::Bound { capabilities, .. } = &mut answer.body {
+            capabilities.retain(|listed| listed.source != self.1.source);
+            capabilities.push(self.1.clone());
+        }
+        Ok(answer)
+    }
+    fn find(&mut self, on: &str, sent: &Sent<FindRequest>) -> Result<FindAnswer, ProviderError> {
+        self.0.find(on, sent)
+    }
+    fn read(&mut self, on: &str, sent: &Sent<ReadRequest>) -> Result<ReadAnswer, ProviderError> {
+        self.0.read(on, sent)
+    }
+    fn close(&mut self, on: &str) -> Result<(), ProviderError> {
+        self.0.close(on)
+    }
+}
+
+/// Rejects a suite that takes every third capability, one that takes none, and one that takes `host_references` in another
+/// form than the contract's.
+#[test]
+fn a_capability_of_version_2_is_of_memory_or_of_a_name_that_begins_host() {
+    let case = json!({"name": "t", "steps": [{"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2],
+            "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}}]});
+    let case: Case = serde_json::from_value(case).expect("it decodes");
+    let (find, read, write) = (Operation::Find, Operation::Read, Operation::Write);
+    let reference = Some(Retention::Reference);
+    for (source, operations, candidates, retention, passes) in [
+        ("host_x", vec![find], false, reference, true),
+        ("host_x", vec![find, read], true, None, true),
+        ("other_x", vec![find], false, None, false),
+        ("x_host", vec![find], false, None, false),
+        ("hosts", vec![find], false, None, false),
+        (SOURCE, vec![write, find], false, None, true),
+        (SOURCE, vec![find], false, reference, false),
+        (SOURCE, vec![find, write, read], false, reference, false),
+        (SOURCE, vec![find, write], true, reference, false),
+        (
+            SOURCE,
+            vec![find, write],
+            false,
+            Some(Retention::Durable),
+            false,
+        ),
+    ] {
+        let source = source.to_owned();
+        let listed = Capability {
+            source,
+            operations,
+            candidates,
+            retention,
+        };
+        let inner = ScriptedProvider::both_versions().with_write();
+        let result = one_result(&mut Lists(inner, listed.clone()), &case);
+        let fails = matches!(&result, CaseResult::Fail { step: Some(1), .. });
+        let is_as_said = (result == CaseResult::Pass, fails) == (passes, !passes);
+        assert!(is_as_said, "{listed:?}: {result:?}");
+    }
+}
+
+/// Each row changes one member of a case that loads, and the loader refuses it.
+#[test]
+fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
+    let (order, own) = ("reference-order", "reference-of-its-principal");
+    let read = "reference-read";
+    let pair = json!([{"key": "doc-9", "revision": 7}]);
+    let twice = json!([{"key": "doc-1", "revision": 7}, {"key": "doc-1", "revision": 7}]);
+    let current = json!([{"source": SOURCE, "outcome": "complete", "freshness": "current"}]);
+    let rows = [
+        // A pair that no `refer` handed in, or one twice, and references of a source that the Find does not search.
+        (
+            order,
+            "/steps/8/find/expect/references",
+            pair.clone(),
+            "distinct pairs",
+        ),
+        (
+            order,
+            "/steps/8/find/expect/references",
+            twice,
+            "distinct pairs",
+        ),
+        (
+            order,
+            "/steps/3/write/expect/changed_reference",
+            pair[0].clone(),
+            "no answer",
+        ),
+        (
+            own,
+            "/steps/9/find/expect",
+            json!({"references": []}),
+            "does not search",
+        ),
+        (order, "/steps/8/find/name", json!("n"), "joins no other"),
+        // The words of a `write` of memory, and `denied` where the binding allows it.
+        (order, "/steps/2/write/expect", json!("denied"), "no answer"),
+        (
+            order,
+            "/steps/2/write/expect",
+            json!({"refused": "record_protected"}),
+            "no answer",
+        ),
+        (
+            order,
+            "/steps/2/write/expect",
+            json!({"refused": "malformed_request"}),
+            "no answer",
+        ),
+        (order, "/steps/2/write/source", json!("memory"), "no answer"),
+        // A key and an order out of their bounds are refused as malformed.
+        (
+            order,
+            "/steps/2/write/form/refer/key",
+            json!(""),
+            "malformed",
+        ),
+        (
+            order,
+            "/steps/2/write/form/refer/order",
+            json!(1_u64 << 53),
+            "malformed",
+        ),
+        (
+            order,
+            "/steps/12/write/form/retire/key/host/key",
+            json!(""),
+            "malformed",
+        ),
+        (read, "/steps/2/read/key/host/key", json!(""), "malformed"),
+        // No build serves a Read of the source, and none vouches for it behind a term.
+        (
+            read,
+            "/steps/2/read/expect",
+            json!({"outcome": "missing"}),
+            "answers denied",
+        ),
+        (own, "/steps/7/find/expect/sources", current, "stale"),
+    ];
+    for (file, at, value, words) in rows {
+        let mut case = serde_json::to_value(case_of(file)).expect("a case encodes");
+        match case.pointer_mut(at) {
+            Some(member) => *member = value,
+            None => {
+                let (holder, member) = at.rsplit_once('/').expect("a member");
+                case.pointer_mut(holder).expect("an object")[member] = value;
+            }
+        }
+        let case: Case = serde_json::from_value(case).expect("it decodes");
+        let refused = case.check().expect_err(at);
+        assert!(refused.contains(words), "{file} {at}: {refused}");
+    }
+    let cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
+    assert!(cases.len() > own_files().count());
+}

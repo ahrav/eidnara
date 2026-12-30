@@ -123,7 +123,8 @@ pub trait Provider {
     /// pair and content are answered as the first time and write nothing, and others are refused with `write_id_reused`. One
     /// that took no effect tells none: its `write_id` is free. The contract's section "A write sent again" has the whole rule,
     /// with the cases that no file of this crate holds. The source kind and the lineage of a record that a `put`
-    /// starts are the provider's choice: the first Read that answers its content states them for every later one.
+    /// starts are the provider's choice: the first Read that answers its content states them for every later one. Of
+    /// `host_references` the run holds no more than the pair that the case states: a `write_id` tells nothing there.
     fn write(
         &mut self,
         _gateway: &str,
@@ -391,7 +392,7 @@ pub(crate) const BIND_FIELDS: [&str; 9] = [
 ];
 const REACH_FIELDS: [&str; 3] = ["request_id", "handle", "sources"];
 const END_FIELDS: [&str; 3] = ["request_id", "handle", "source"];
-const WRITE_FIELDS: [&str; 8] = [
+const WRITE_FIELDS: [&str; 9] = [
     "request_id",
     "handle",
     "source",
@@ -400,6 +401,7 @@ const WRITE_FIELDS: [&str; 8] = [
     "put",
     "correct",
     "retire",
+    "refer",
 ];
 pub(crate) const FIND_FIELDS: [&str; 7] = [
     "request_id",

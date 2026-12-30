@@ -879,6 +879,7 @@ impl Side<'_> {
                     .collect();
                 (key, ahead_revision(revision, &held))
             }
+            KeyRef::Host(_) => panic!("no sequence sends a key of the host's"),
         };
         let request_id = self.request_id();
         let request = ReadRequest {

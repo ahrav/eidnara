@@ -21,7 +21,9 @@
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
-//! keeps what each `write` that took effect sent, and answers it, sent again, as the first time.
+//! keeps what each `write` that took effect sent, and answers it, sent again, as the first time. The mode of
+//! [`ScriptedProvider::with_write`] serves [`HOST_REFERENCES_SOURCE`] too, whose references it keeps in memory for the
+//! principal that handed them in.
 //! `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
@@ -33,18 +35,19 @@ use portable_contract::{
     CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody, CaptureForm,
     CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
-    Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent, NAME_BYTES, OfferForm,
-    Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, ResultForm,
-    Retention, RetireForm, Scope, SourceReport, WorkForm, WriteAnswer, WriteBody, WriteForm,
-    WriteOutcome, WriteRequest, choose_version, decode_request, expired, query_terms, rank,
+    HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
+    NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
+    ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WriteAnswer, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest, choose_version, decode_request, expired,
+    has_host_prefix, query_terms, rank,
 };
 use serde_json::json;
 
 use crate::case::{
     CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, Quotation, REACH_WORD, Speaker, lacking_inference,
-    lacks_inference, of_contract,
+    lacks_inference, named_by_version_2, takes_form,
 };
 use crate::provider::{
     Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, SentCapture,
@@ -127,6 +130,15 @@ struct Binding {
     request: BindRequest,
 }
 
+/// A reference that a host handed in to a record of its own. The store holds nothing else of that record.
+#[derive(Debug, PartialEq, Eq)]
+struct Reference {
+    /// The `order` of the last `refer` that took effect.
+    order: u64,
+    /// The key, the revision and the fields, until a `retire`.
+    standing: Option<Candidate>,
+}
+
 #[derive(Debug, Default)]
 struct Store {
     scan_bound: usize,
@@ -138,6 +150,9 @@ struct Store {
     writes: u64,
     /// What each `write` that took effect sent and was answered, by the memory, the principal and the `write_id`.
     receipts: HashMap<(Owner, String, String), (WriteForm, Stored)>,
+    /// The references handed in, by the memory of the binding's own workspace, its principal and the host's key. A
+    /// `write_id` tells none of them.
+    references: HashMap<(Owner, String, String), Reference>,
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
@@ -192,8 +207,8 @@ impl ScriptedProvider {
     }
 
     /// The provider of [`new`](Self::new), which serves version 2 of the contract beside version 1. A binding of
-    /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since every
-    /// other source name of its Bind is an alias the host chose, and names the first `durable` and the second
+    /// version 1 lists what `new` lists; one of version 2 lists `memory` and [`HOST_RECORDS_SOURCE`] alone, since the name
+    /// of every other source of `new` is an alias there, and names the first `durable` and the second
     /// `transient`. One of version 1 names no retention class.
     #[must_use]
     pub fn both_versions() -> Self {
@@ -214,7 +229,9 @@ impl ScriptedProvider {
     /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. A `write` that
     /// took effect leaves a receipt under the memory it wrote to, the binding's principal and its `write_id`, which stands for
     /// as long as the store. The same form, pair and content under them are answered as the first time and write nothing, on
-    /// any gateway and behind a restart, and others are refused with `write_id_reused`.
+    /// any gateway and behind a restart, and others are refused with `write_id_reused`. A binding of version 2 lists
+    /// [`HOST_REFERENCES_SOURCE`] as well, with Find, `write` and the class `reference`: there the `order` of a `refer` tells
+    /// one sent again, and a `write` leaves no receipt.
     #[must_use]
     pub fn with_write(self) -> Self {
         let mut listed = Self::listing(self.capabilities).with_version_2();
@@ -228,6 +245,13 @@ impl ScriptedProvider {
                 .retain(|listed| *listed != Operation::Write);
             memory.operations.push(Operation::Write);
         }
+        (listed.capabilities).retain(|of| of.source != HOST_REFERENCES_SOURCE);
+        listed.capabilities.push(Capability {
+            source: HOST_REFERENCES_SOURCE.into(),
+            operations: vec![Operation::Find, Operation::Write],
+            candidates: false,
+            retention: Some(Retention::Reference),
+        });
         listed
     }
 
@@ -255,10 +279,12 @@ impl ScriptedProvider {
     }
 
     /// What the provider lists on a binding of the version: for version 2 the sources that the contract names alone, as
-    /// [`both_versions`](Self::both_versions) says.
+    /// [`both_versions`](Self::both_versions) says, and for version 1 none that version 2 alone defines.
     fn listed(&self, version: u32) -> impl Iterator<Item = &Capability> {
-        (self.capabilities.iter())
-            .filter(move |of| version == CONTRACT_VERSION || of_contract(&of.source))
+        (self.capabilities.iter()).filter(move |of| match version {
+            CONTRACT_VERSION => of.source != HOST_REFERENCES_SOURCE,
+            _ => named_by_version_2(&of.source),
+        })
     }
 
     fn lists(&self, version: u32, source: &str, operation: Operation) -> bool {
@@ -361,12 +387,17 @@ impl ScriptedProvider {
         Ok(CaptureOutcome::Taken)
     }
 
-    /// Whether the binding serves a `write` of the source. The provider lists it for `memory` alone, so no alias passes,
-    /// unlike in [`serves`](Self::serves).
-    fn serves_write(&self, binding: &Binding, source: &str) -> bool {
+    /// Whether the binding serves the `write`. The provider lists it for `memory` and the references alone, so no alias
+    /// passes, unlike in [`serves`](Self::serves), and each of the two takes forms of its own.
+    fn serves_write(
+        &self,
+        binding: &Binding,
+        WriteRequest { source, form, .. }: &WriteRequest,
+    ) -> bool {
         binding.takes(Operation::Write.word())
             && binding.names(source)
             && self.lists(binding.version, source, Operation::Write)
+            && takes_form(source, form)
     }
 
     /// The visible row that holds the key, on which a Read of the key and a `write` of it rest alike.
@@ -415,6 +446,7 @@ impl ScriptedProvider {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
+            WriteForm::Refer(_) => Err(ProviderError("`memory` takes no `refer`".into())),
         }
     }
 
@@ -490,7 +522,8 @@ impl ScriptedProvider {
     ) -> Result<HashMap<String, Owner>, ReachBody> {
         let allowed = |binding: &&Binding| {
             binding.takes(REACH_WORD)
-                && (request.sources.iter()).all(|entry| binding.names(&entry.source))
+                && (request.sources.iter())
+                    .all(|entry| binding.names(&entry.source) && !has_host_prefix(&entry.source))
         };
         let Some(binding) = self.binding(gateway, &request.handle).filter(allowed) else {
             let outcome = ReachOutcome::Denied;
@@ -558,16 +591,30 @@ impl ScriptedProvider {
             })
             .collect();
         visible.sort_by_key(|row| Reverse(row.written));
-        let coverage = if visible.len() > self.store.scan_bound {
-            visible.truncate(self.store.scan_bound);
-            Coverage::Partial {
-                gap: Gap::ScanBound,
-                freshness,
-            }
-        } else {
-            Coverage::Complete { freshness }
+        (self.store.bounded(&mut visible, freshness), visible)
+    }
+
+    /// The coverage of [`HOST_REFERENCES_SOURCE`], and the references of the binding's principal read up to the scan bound,
+    /// each as a candidate of its key, its revision and its fields. The provider is not told what the host's records are, so
+    /// what it searched is `stale`.
+    fn references(&self, binding: &Binding, query: &str) -> (Coverage, Vec<Candidate>) {
+        if query_terms(query).is_empty() {
+            let freshness = Freshness::Current;
+            return (Coverage::Complete { freshness }, Vec::new());
+        }
+        if self.store.unavailable {
+            return (Coverage::Unavailable, Vec::new());
+        }
+        let own = |of: &(Owner, String, String)| {
+            of.0 == binding.owner && of.1 == binding.request.principal
         };
-        (coverage, visible)
+        let mut standing: Vec<Candidate> = (self.store.references.iter())
+            .filter(|(of, _)| own(of))
+            .filter_map(|(_, held)| held.standing.clone())
+            .collect();
+        standing.sort_by(|one, other| one.key.cmp(&other.key));
+        let coverage = self.store.bounded(&mut standing, Freshness::Stale);
+        (coverage, standing)
     }
 
     fn row(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
@@ -703,6 +750,68 @@ impl Store {
             scan_bound,
             ..Self::default()
         }
+    }
+
+    /// Cuts the visible records of a source at the scan bound, and what the source then reports.
+    fn bounded<T>(&self, visible: &mut Vec<T>, freshness: Freshness) -> Coverage {
+        if visible.len() > self.scan_bound {
+            visible.truncate(self.scan_bound);
+            let gap = Gap::ScanBound;
+            Coverage::Partial { gap, freshness }
+        } else {
+            Coverage::Complete { freshness }
+        }
+    }
+
+    /// Takes a `refer` above the last order of its key, or a `retire` of the pair that stands, and answers any other from
+    /// what stands.
+    fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
+        let of = |key: &String| (owner, principal, key.clone());
+        let stands = |held: &Reference| match &held.standing {
+            Some(Candidate { key, revision, .. }) => WriteOutcome::Changed {
+                key: key.clone(),
+                revision: *revision,
+            },
+            None => WriteOutcome::Missing,
+        };
+        let (of, revision, next) = match form {
+            WriteForm::Refer(refer) => {
+                let of = of(&refer.key);
+                let next = Reference {
+                    order: refer.order,
+                    standing: Some(Candidate {
+                        source: HOST_REFERENCES_SOURCE.into(),
+                        key: refer.key.clone(),
+                        revision: refer.revision,
+                        fields: refer.fields.clone(),
+                    }),
+                };
+                match self.references.get(&of) {
+                    Some(held) if held.order >= next.order && *held != next => return stands(held),
+                    _ => (of, refer.revision, next),
+                }
+            }
+            WriteForm::Retire(RetireForm { key, revision }) => {
+                let of = of(key);
+                match self.references.get(&of) {
+                    None => return WriteOutcome::Missing,
+                    Some(held)
+                        if (held.standing.iter())
+                            .any(|standing| standing.revision != *revision) =>
+                    {
+                        return stands(held);
+                    }
+                    Some(&Reference { order, .. }) => {
+                        let standing = None;
+                        (of, *revision, Reference { order, standing })
+                    }
+                }
+            }
+            WriteForm::Put(_) | WriteForm::Correct(_) => return WriteOutcome::Denied,
+        };
+        let key = of.2.clone();
+        self.references.insert(of, next);
+        WriteOutcome::Written { key, revision }
     }
 }
 
@@ -965,7 +1074,7 @@ impl Provider for ScriptedProvider {
         // As for a Read, `denied` is decided from the binding alone, before any row is looked at.
         let binding = self
             .binding(gateway, &request.handle)
-            .filter(|binding| self.serves_write(binding, &request.source));
+            .filter(|binding| self.serves_write(binding, request));
         let request_id = Some(request.request_id.clone());
         let outcome = match binding {
             None => WriteOutcome::Denied,
@@ -973,6 +1082,11 @@ impl Provider for ScriptedProvider {
             Some(binding) => {
                 let owner = binding.owner.clone();
                 let author = binding.request.principal.clone();
+                if request.source == HOST_REFERENCES_SOURCE {
+                    let outcome = self.store.refer(owner, author, &request.form);
+                    let body = WriteBody::Answered(outcome);
+                    return Ok(WriteAnswer { request_id, body });
+                }
                 let identity = (owner, author, request.write_id.clone());
                 // The first effect answers for its `write_id`, ahead of every judgment of the pair.
                 if let Some((form, written)) = self.store.receipts.get(&identity) {
@@ -986,7 +1100,7 @@ impl Provider for ScriptedProvider {
                     return Ok(WriteAnswer { request_id, body });
                 }
                 let pair = match &request.form {
-                    WriteForm::Put(_) => None,
+                    WriteForm::Put(_) | WriteForm::Refer(_) => None,
                     WriteForm::Correct(form) => Some((&form.key, form.revision)),
                     WriteForm::Retire(form) => Some((&form.key, form.revision)),
                 };
@@ -1091,17 +1205,22 @@ impl Provider for ScriptedProvider {
         }
         let binding = self.binding(gateway, &request.handle);
         let mut scanned = Vec::new();
-        let mut candidates: Vec<(usize, &Candidate)> = Vec::new();
+        let mut candidates: Vec<(usize, Candidate)> = Vec::new();
         let mut sources = Vec::new();
         for (place, source) in request.sources.iter().enumerate() {
             let serving = binding.filter(|it| self.serves(it, source, Operation::Find));
             let coverage = match serving {
                 None => Coverage::Denied,
                 Some(_) if self.takes(source) => {
-                    let entries = request.candidates.iter().flatten();
+                    let entries = request.candidates.iter().flatten().cloned();
                     candidates.extend(entries.map(|entry| (place, entry)));
                     let freshness = Freshness::Current;
                     Coverage::Complete { freshness }
+                }
+                Some(binding) if source == HOST_REFERENCES_SOURCE => {
+                    let (coverage, references) = self.references(binding, &request.query);
+                    candidates.extend(references.into_iter().map(|entry| (place, entry)));
+                    coverage
                 }
                 Some(binding) => {
                     let (coverage, rows) = self.scan(binding, source, &request.query);
@@ -1139,7 +1258,7 @@ impl Provider for ScriptedProvider {
         // the order of the Find's sources, and then the keys' byte order.
         let orders: Vec<(u64, Vec<u8>)> = (scanned.iter())
             .map(|&(place, row)| (row.written, place, &row.key))
-            .chain((candidates.iter()).map(|&(place, entry)| (0, place, &entry.key)))
+            .chain((candidates.iter()).map(|(place, entry)| (0, *place, &entry.key)))
             .map(|(recency, place, key)| (recency, [&place.to_be_bytes(), key.as_bytes()].concat()))
             .collect();
         let entries: Vec<RankEntry<'_>> = (orders.iter().zip(&texts))
@@ -1153,7 +1272,7 @@ impl Provider for ScriptedProvider {
             .into_iter()
             .map(|position| {
                 let Some(&(place, row)) = scanned.get(position) else {
-                    let (_, entry) = candidates[position - scanned.len()];
+                    let (_, entry) = &candidates[position - scanned.len()];
                     return FindResult {
                         source: entry.source.clone(),
                         key: entry.key.clone(),

@@ -8,14 +8,15 @@ use serde_json::json;
 use super::reach::{Bound, Workspaces, bind_of};
 use super::scripted::read_request;
 
-/// The three forms of a `write` of the source, those with a pair for the key.
-pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 3] {
+/// The four forms of a `write` of the source, those with a pair for the key.
+pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 4] {
     let pair = format!(r#""key":"{key}","revision":1"#);
     let content = r#""content":{"category":"DECISION","summary":"a velvet harbor","rationale":"a copper lantern"}"#;
     [
         format!(r#""put":{{{content}}}"#),
         format!(r#""correct":{{{pair},{content}}}"#),
         format!(r#""retire":{{{pair}}}"#),
+        format!(r#""refer":{{{pair},"order":1,"fields":["a velvet harbor"]}}"#),
     ]
     .map(|form| {
         let line = format!(
@@ -26,8 +27,8 @@ pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 3] {
 }
 
 /// The binding is of version 2, its Bind listed `write` and `memory`, and the key is a stored one or none that was
-/// written: every `write` is `denied`, with no call, as one of an alias and one under another handle are. The Read
-/// behind them is the control of the calls. The log holds the outcome and nothing else of a `write`.
+/// written: every `write` is `denied`, with no call, as one of an alias, one of `host_references` and one under another
+/// handle are. The Read behind them is the control of the calls. The log holds the outcome and nothing else of a `write`.
 #[tokio::test]
 async fn every_write_is_denied_with_no_call_and_its_text_reaches_no_log() {
     let double = Workspaces::default();
@@ -41,6 +42,7 @@ async fn every_write_is_denied_with_no_call_and_its_text_reaches_no_log() {
         writes(&handle, "memory", "own"),
         writes(&handle, "memory", "unwritten"),
         writes(&handle, "a", "in-a"),
+        writes(&handle, "host_references", "own"),
         writes("another-handle", "memory", "own"),
     ]
     .concat();

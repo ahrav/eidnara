@@ -210,7 +210,7 @@ use portable_contract::{
     EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
     Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
     ReadOutcome, ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport,
-    WriteAnswer, WriteBody, WriteOutcome, WriteRequest, choose_version,
+    WriteAnswer, WriteBody, WriteOutcome, WriteRequest, choose_version, has_host_prefix,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -473,12 +473,13 @@ impl<D: Daemon> Binding<D> {
     }
 
     /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach`, it lists
-    /// each alias, and no `reach` has mapped it.
+    /// each alias, none of which begins `host_`, and no `reach` has mapped it.
     fn takes(&self, request: &ReachRequest) -> bool {
         self.version == CONTRACT_VERSION_2
             && self.lists_reach
             && self.reached.is_none()
-            && (request.sources.iter()).all(|entry| self.lists(&entry.source))
+            && (request.sources.iter())
+                .all(|entry| self.lists(&entry.source) && !has_host_prefix(&entry.source))
     }
 
     /// Whether `handle` names the binding, compared in a time that tells nothing of where the two differ.
@@ -728,8 +729,8 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// It is checked in the contract's order, with no call to the daemon: `malformed_request` for a request the
     /// contract's decoder would refuse; `denied` for an unknown handle, a `reach` before Bind, and where the binding is
-    /// of version 1, its Bind listed no `reach` or not each alias, an `end` has ended one of them, or a `reach` has mapped
-    /// it; then each entry's
+    /// of version 1, its Bind listed no `reach` or not each alias, an entry names a source that begins `host_`, an `end` has
+    /// ended one of them, or a `reach` has mapped it; then each entry's
     /// workspace under Bind's rules, with Bind's refusal for the first one that fails, or `malformed_request` for one
     /// that resolves to the root of an entry ahead of it or of Bind's own workspace. A route then opens for each entry on
     /// the binding's connection. Where one does not open, or its root moved behind the open, each route this call opened

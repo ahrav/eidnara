@@ -12,21 +12,22 @@ use std::path::Path;
 use portable_contract::{
     Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
     Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
-    FindRequest, FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES,
-    MAX_LIST_ENTRIES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody,
-    ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    ResultForm, Retention, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
-    decode_answer, decode_request,
+    FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
+    KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
+    NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, WriteBody, WriteForm,
+    WriteOutcome, WriteRequest, choose_version, decode_answer, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, EndCall,
-    EndExpect, FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE, Needed, ReachCall, ReachExpect,
-    ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, WriteStep,
-    holds_alike, load_cases, may_name, of_contract, one_report, source_name,
+    EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed, ReachCall,
+    ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
+    WriteExpect, WriteStep, holds_alike, load_cases, may_name, named_by_version_2, one_report,
+    source_name, takes_form,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -243,6 +244,8 @@ struct CaseState {
     reads: HashMap<String, ReadBody>,
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
+    /// The pairs that a `refer` of the case handed in, of which alone a result of `host_references` is one.
+    referred: HashSet<HostPair>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
     /// The text of each part that an `offer` of the case held, with the names of its gateway's binding, or with three empty
@@ -437,6 +440,7 @@ impl Run<'_> {
             versions: BTreeMap::new(),
             reads: HashMap::new(),
             writes: HashMap::new(),
+            referred: HashSet::new(),
             pieces: HashMap::new(),
             offered: Vec::new(),
             quoted: Vec::new(),
@@ -690,12 +694,18 @@ impl Run<'_> {
                 {
                     return Err("the binding lists a capability of no source name".into());
                 }
-                let fits = |c: &Capability| {
-                    let hosted = c.candidates && c.operations == [Operation::Find];
-                    of_contract(&c.source) && (c.source == MEMORY_SOURCE || hosted)
+                let fits = |c: &Capability| match c.source.as_str() {
+                    HOST_RECORDS_SOURCE => c.candidates && c.operations == [Operation::Find],
+                    HOST_REFERENCES_SOURCE => {
+                        let own = [Operation::Find, Operation::Write];
+                        !c.candidates
+                            && c.operations.len() == own.len()
+                            && own.iter().all(|of| c.operations.contains(of))
+                    }
+                    source => named_by_version_2(source),
                 };
                 if bound == CONTRACT_VERSION_2 && !capabilities.iter().all(fits) {
-                    return Err("a binding of version 2 lists more than `memory` and `host_records`, the latter with Find alone and candidates, and every other name is an alias of the host's".into());
+                    return Err("a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`".into());
                 }
                 let offered = listed(&capabilities);
                 for Capability {
@@ -943,11 +953,17 @@ impl Run<'_> {
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
         let is_met = match (expect, &answer.body) {
+            (
+                WriteExpect::ChangedReference(pair),
+                WriteBody::Answered(WriteOutcome::Changed { key, revision }),
+            ) => (&pair.key, pair.revision) == (key, *revision),
             (WriteExpect::Refused(expected), WriteBody::Refused { refusal }) => expected == refusal,
             (expected, WriteBody::Answered(outcome)) => matches!(
                 (expected, outcome),
-                (WriteExpect::Written { .. }, WriteOutcome::Written { .. })
-                    | (WriteExpect::Changed { .. }, WriteOutcome::Changed { .. })
+                (
+                    WriteExpect::Written { .. } | WriteExpect::WrittenReference,
+                    WriteOutcome::Written { .. }
+                ) | (WriteExpect::Changed { .. }, WriteOutcome::Changed { .. })
                     | (WriteExpect::Missing { .. }, WriteOutcome::Missing)
                     | (WriteExpect::Denied, WriteOutcome::Denied)
                     | (WriteExpect::Unavailable, WriteOutcome::Unavailable)
@@ -969,9 +985,10 @@ impl Run<'_> {
         if malformed {
             return Ok(());
         }
-        if state.allows(gateway, handle_of, &sent.request.source, Operation::Write)
-            == (*expect == WriteExpect::Denied)
-        {
+        let WriteRequest { source, form, .. } = &sent.request;
+        let allowed =
+            takes_form(source, form) && state.allows(gateway, handle_of, source, Operation::Write);
+        if allowed == (*expect == WriteExpect::Denied) {
             return Err(
                 "a `write` answers denied exactly where its binding does not allow it".into(),
             );
@@ -981,6 +998,12 @@ impl Run<'_> {
             WriteStep::Call(write) => {
                 if let WriteBody::Answered(outcome) = &answer.body {
                     state.took_effect(write, outcome)?;
+                }
+                if let (WriteForm::Refer(refer), WriteExpect::WrittenReference) =
+                    (&sent.request.form, expect)
+                {
+                    let (key, revision) = (refer.key.clone(), refer.revision);
+                    state.referred.insert(HostPair { key, revision });
                 }
                 if let Some(name) = &write.name {
                     (state.writes).insert(name.clone(), (sent.request, answer.body));
@@ -1117,6 +1140,7 @@ fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String
         }
         WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
+        WriteForm::Refer(sent) => *key == sent.key && (!is_written || revision == sent.revision),
     };
     is_its_own
         .then_some(())
@@ -1250,6 +1274,7 @@ impl CaseState {
                     WriteCallForm::Retire { .. } => {
                         self.memories.get_mut(memory).expect("checked").gone = true;
                     }
+                    WriteCallForm::Refer { .. } => {}
                 }
             }
             (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
@@ -1387,6 +1412,7 @@ impl CaseState {
                 )
             }
             KeyRef::Unwritten => (self.unwritten_key(), 0),
+            KeyRef::Host(HostPair { key, revision }) => (key.clone(), *revision),
         }
     }
 
@@ -1515,6 +1541,16 @@ impl Run<'_> {
                 }
                 let recorded = state.of_records(&find.gateway, &result.source);
                 any_lost |= of_lost(&result.source);
+                if result.source == HOST_REFERENCES_SOURCE {
+                    let (key, revision) = (result.key.clone(), result.revision);
+                    if !state.referred.contains(&HostPair { key, revision })
+                        || result.label.is_some()
+                        || result.provenance.is_some()
+                    {
+                        return Err("a result of `host_references` is no pair that a `refer` of the case handed in, or carries a label or a provenance".into());
+                    }
+                    continue;
+                }
                 let barred = |m: &Remembered| {
                     let past = m.past_bound.contains(&m.latest)
                         || recorded && m.past_bound.contains(&result.revision);
@@ -1779,6 +1815,18 @@ fn found(
     if !all && listed.iter().any(|memory| found_under_its_key(memory)) {
         return Err(format!("{listed:?} are neither all found nor all absent"));
     }
+    if let Some(expected) = &expect.references {
+        let of_source = |result: &&FindResult| result.source == HOST_REFERENCES_SOURCE;
+        let named = results.iter().filter(of_source).map(|result| HostPair {
+            key: result.key.clone(),
+            revision: result.revision,
+        });
+        let (named, expected): (HashSet<_>, HashSet<_>) =
+            (named.collect(), expected.iter().cloned().collect());
+        if named != expected {
+            return Err(format!("the references are {named:?}, not {expected:?}"));
+        }
+    }
     for (first, second) in &expect.before {
         match (rank(first), rank(second)) {
             (Some(ahead), Some(behind)) if ahead < behind => {}
@@ -1930,9 +1978,9 @@ fn read_met(
             );
         }
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, None)
-            if read.key == KeyRef::Unwritten && of_records =>
+            if matches!(read.key, KeyRef::Unwritten | KeyRef::Host(_)) && of_records =>
         {
-            return Err("no record stands under the unwritten key, so its Read answers neither content nor changed".into());
+            return Err("no record stands under the unwritten key or one of the host's, so its Read answers neither content nor changed".into());
         }
         _ => {}
     }
