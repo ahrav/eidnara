@@ -1847,6 +1847,11 @@ says so.
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
   as does the pinned build. This build serves no `reference` source. For a candidate returned from `host_records`,
   Find returns the key and revision as sent, and the host rereads a selected record through its own access.
+- Where the path of the directory under which the daemon looks for the user's file, its absolute `XDG_CONFIG_HOME`,
+  else the `.config` of its absolute `HOME`, holds U+FFFD or goes up with `..` from a directory that is not there,
+  the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` beside it,
+  whether or not one stands there, and the user's file counts as one that the daemon cannot read whole, as
+  [Bind's request](#binds-request) states of a file whose absence the daemon cannot establish.
 
 ## Deployment
 
