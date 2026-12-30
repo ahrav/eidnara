@@ -472,8 +472,8 @@ impl BuildProvider {
         self.stopped().map(drop)
     }
 
-    /// The object id of the record that the latest put or correction of the open case left under `key`, for a caller that
-    /// files an event of the product on it; `None` where none stands, as behind a retirement.
+    /// The object id of the record that `seed` last put or corrected under `key` in the open case, or `None` where it put none
+    /// or has since retired, erased or deleted it. No `write` moves it, and behind a failed statement the store can differ.
     #[must_use]
     pub fn latest_object_id(&self, key: &str) -> Option<&str> {
         Some(&self.store.memories.get(key)?.head.object_id)

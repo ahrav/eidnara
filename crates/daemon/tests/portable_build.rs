@@ -328,7 +328,7 @@ fn a_real_build_passes_the_files_of_a_caution_and_a_hide_through_a_provider_that
     let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
     cases.retain(|case| names.contains(&case.name));
     let build = Build::new();
-    let mut provider = stating::Stating::new(build.provider(), &build.data_root());
+    let mut provider = stating::Stating::new(&build);
     let report = run_with_marks(&mut provider, &cases, HOST_REVISION);
     provider
         .stop()

@@ -135,8 +135,9 @@ pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> 
 
 /// Runs cases as [`run`] does, on a provider that files each caution and each hide itself though its Bind lists no Find on
 /// [`CAUTIONED_SOURCE`](crate::CAUTIONED_SOURCE): neither statement adds that need to its case. Every other need stands,
-/// that of a Find of the source itself among them, and a provider that files no hide fails its case at the first answer
-/// that holds the memory.
+/// that of a Find of the source itself among them. `Case::check` still counts the need that is left out here, and a case it
+/// refuses fails as under `run`. A provider that refuses a statement fails its case there, and one that takes a hide and
+/// files none fails it at the first answer that holds the memory.
 pub fn run_with_marks(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
     report(provider, cases, host_revision, Case::needs_beside_marks)
 }
