@@ -451,6 +451,16 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("status-detail tells a session with a name what waits under none", async () => {
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, { ...DAEMON_STATUS, waiting_under_no_name });
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-under-no-name",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toStartWith("2 messages from sessions here with no name set (");
+    });
+
     test("status-detail names what capture gave up on", async () => {
         const chain = { history_summarizer: { model: "provider/summarizer" } };
         const { handlers } = register(chain, { ...DAEMON_STATUS, given_up: 1 });

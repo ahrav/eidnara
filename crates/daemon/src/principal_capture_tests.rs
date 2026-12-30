@@ -111,6 +111,10 @@ impl Rig {
             role: "user",
             text: RULE,
         };
+        self.queue(source, at_ms);
+    }
+
+    fn queue(&self, source: CaptureSource, at_ms: i64) {
         let taken = self.store.enqueue_memory_capture(source, at_ms).unwrap();
         assert!(matches!(taken, CaptureEnqueue::Accepted { .. }));
     }
@@ -149,6 +153,14 @@ impl Rig {
             .handler
             .handle_memory_capture_status(test_route(channel), &request);
         body(answer)
+    }
+
+    async fn session_status(&self, (channel, session, _): Route) -> Value {
+        let request = json!({"method": "session.status", "session_id": session});
+        let answer = self
+            .handler
+            .handle_session_status_value(test_route(channel), &request);
+        body(answer.await)
     }
 
     /// Queues `text` on `route` and answers its work item with what `extract` makes of the listed memories.
@@ -1488,6 +1500,108 @@ async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
             .handle_session_status_value(test_route(route.0), &request);
         assert_eq!(body(status.await)["waiting_messages"], waits, "{route:?}");
     }
+}
+
+/// What was queued ahead of the name is told to the sessions of the name, also behind a restart of the daemon.
+#[tokio::test]
+async fn a_named_sessions_status_tells_what_waits_under_no_name() {
+    // Fails where a status tells of the route's own queue alone, counts no answer of the agent, or carries
+    // `in_other_sessions` beside the count.
+    let mut rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(ALICE).await;
+    let told = json!({"count": 1, "oldest_at_ms": 8});
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    let answer = CaptureSource {
+        project: &rig.reader(NOBODY_LATER).reader_key(),
+        harness: "pi",
+        session_id: NOBODY_LATER.1,
+        message_id: "m2",
+        role: "assistant",
+        text: ASSISTANT_NOTE,
+    };
+    rig.queue(answer, 9);
+    let told = json!({"count": 2, "oldest_at_ms": 8});
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+
+    let factory = TestProducerFactory {
+        state: Arc::default(),
+    };
+    rig.handler = Handler::with_producer_factory_config_resolver(
+        Arc::new(factory),
+        capture_config(),
+        Arc::new(MissingSessionResolver),
+    );
+    rig.handler.install_store_for_test(Arc::clone(&rig.store));
+    rig.store.restart_memory_capture_for_test();
+    for route in [ALICE_LATER, BOB] {
+        let keeps_to_session = DaemonConfig {
+            capture_keeps_to_session: true,
+            ..capture_config()
+        };
+        rig.open_with(route, keeps_to_session);
+        let status = rig.session_status(route).await;
+        assert_eq!(status["waiting_under_no_name"], told, "{route:?}: {status}");
+    }
+    // The count stands while capture is off too, where the status words another way to have them read.
+    let off = DaemonConfig {
+        memory_auto_capture: false,
+        ..capture_config()
+    };
+    rig.open_with(ALICE, off);
+    let status = rig.session_status(ALICE).await;
+    assert_eq!(status["capture"], "off", "{status}");
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+}
+
+/// Neither another person's queue nor that of another project or harness is told, and a route that names nobody has its
+/// own queue in `waiting_messages`.
+#[tokio::test]
+async fn a_status_tells_nothing_of_another_persons_queue() {
+    // Fails where the count goes over every name, every project or every harness.
+    let rig = Rig::new().await;
+    rig.offered_at(ALICE, "m1", 5);
+    let elsewhere = kernel_routes::ProjectBinding::new(&rig.project.join("other"));
+    rig.queued_at(&elsewhere.reader_key(), "plain-elsewhere", "m1", 6);
+    let source = CaptureSource {
+        project: &rig.reader(NOBODY).reader_key(),
+        harness: "opencode",
+        session_id: "plain-opencode",
+        message_id: "m1",
+        role: "user",
+        text: RULE,
+    };
+    rig.queue(source, 7);
+    for route in [ALICE_LATER, BOB, NOBODY] {
+        let status = rig.session_status(route).await;
+        let told = status.get("waiting_under_no_name");
+        assert_eq!(told, None, "{route:?}: {status}");
+    }
+    rig.offered_at(NOBODY, "m1", 8);
+    let status = rig.session_status(BOB).await;
+    let told = json!({"count": 1, "oldest_at_ms": 8});
+    assert_eq!(status["waiting_under_no_name"], told, "{status}");
+    assert_eq!(status.get("waiting_messages"), None, "{status}");
+    let status = rig.session_status(NOBODY_LATER).await;
+    assert_eq!(status.get("waiting_under_no_name"), None, "{status}");
+    assert_eq!(status["waiting_messages"], told, "{status}");
+}
+
+/// A session with a name tells of the queue of no name and reads nothing of it: a route that names nobody alone does.
+#[tokio::test]
+async fn what_a_named_sessions_status_tells_is_leased_by_a_route_of_no_name_alone() {
+    // Fails where a route that names a person takes the queue of no name.
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", now_ms());
+    let told = rig.session_status(ALICE).await["waiting_under_no_name"].clone();
+    assert_eq!(told["count"], 1, "{told}");
+    for route in [ALICE, ALICE_LATER, BOB] {
+        assert_eq!(rig.next(route).await["state"], "ready", "{route:?}");
+        let status = rig.session_status(route).await;
+        assert_eq!(status["waiting_under_no_name"], told, "{route:?}: {status}");
+    }
+    assert_eq!(rig.next(NOBODY_LATER).await["state"], "work");
 }
 
 /// The seven days of a queue hold behind an hour of its own routes' asks, and not behind those of any other queue's.

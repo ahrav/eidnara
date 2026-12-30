@@ -271,6 +271,7 @@ export interface RustSessionStatus {
     history_summarizer?: Record<string, unknown>;
     aws_credentials?: unknown;
     waiting_messages?: unknown;
+    waiting_under_no_name?: unknown;
     capture?: unknown;
     refused_models?: unknown;
     search_admission?: unknown;

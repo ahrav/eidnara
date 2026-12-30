@@ -779,6 +779,46 @@ describe("what a status says of memory", () => {
         expect(memoryStatusText({}, undefined)).toBeUndefined();
     });
 
+    it("tells a session with a name what waits under none, behind its own queue and ahead of a loss", () => {
+        const oldest = Date.UTC(2026, 11, 23, 12, 5);
+        const since = new Date(oldest).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const under = (count: unknown, oldest_at_ms: unknown = oldest) => ({
+            waiting_under_no_name: { count, oldest_at_ms },
+        });
+        const several = `2 messages from sessions here with no name set ("principal" in your eidnara.jsonc) still wait to be read for memory, the oldest since ${since}. A long one counts as several. A session with a name does not read them. To have them read, take the name out, restart and open a session here; what comes of them is kept for the project.`;
+        expect(memoryStatusText(under(2), undefined)).toBe(several);
+        expect(memoryStatusText(under(1), undefined)).toBe(
+            `1 message from a session here with no name set ("principal" in your eidnara.jsonc) still waits to be read for memory, since ${since}. It can be a part of a longer one. A session with a name does not read it. To have it read, take the name out, restart and open a session here; what comes of it is kept for the project.`,
+        );
+        const own = { waiting_messages: { count: 3, oldest_at_ms: oldest - 60_000 } };
+        const loss = { given_up: 2 };
+        const off = { capture: "off" };
+        const stored = `2 messages from sessions here with no name set ("principal" in your eidnara.jsonc) are still stored for memory, the oldest since ${since}. A long one counts as several. No session reads them while capture is off. To have them read, turn capture on, take the name out, restart and open a session here; what comes of them is kept for the project.`;
+        for (const [status, projectOff] of [[off], [{ ...off, ...own }], [off, "Off."]] as const)
+            expect(memoryStatusText({ ...status, ...under(2) }, undefined, projectOff)).toBe(
+                `${memoryStatusText(status, undefined, projectOff)} ${stored}`,
+            );
+        expect(memoryStatusText({ ...off, ...under(1) }, undefined)).toEndWith(
+            ` 1 message from a session here with no name set ("principal" in your eidnara.jsonc) is still stored for memory, since ${since}. It can be a part of a longer one. No session reads it while capture is off. To have it read, turn capture on, take the name out, restart and open a session here; what comes of it is kept for the project.`,
+        );
+        for (const capture of ["on", "unanswered"])
+            expect(memoryStatusText({ ...under(2), capture }, undefined)).toBe(several);
+        for (const [notice, offers] of [[undefined], ["A notice."], [undefined, false]] as const) {
+            const text = (status: object) =>
+                memoryStatusText({ ...status, capture: "on" }, notice, undefined, offers);
+            expect(text({ ...own, ...loss, ...under(2) })).toBe(
+                `${text(own)} ${several} ${memoryStatusText(loss, undefined)}`,
+            );
+        }
+        for (const none of [under(0), under("2"), under(2, null), { waiting_under_no_name: 2 }])
+            expect(memoryStatusText({ ...own, ...none }, undefined)).toBe(
+                memoryStatusText(own, undefined),
+            );
+    });
+
     it("names the way to drop what waits while capture is off, and no missing model", () => {
         const oldest = Date.UTC(2026, 11, 24, 9);
         const status = (count: number, capture: unknown, others = {}) => ({
