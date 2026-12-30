@@ -1733,8 +1733,10 @@ A transient tool is one whose results Eidnara does not keep. List it in `retenti
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that
 ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp__github__*` in Pi, whose terminal and
 `pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
-matches no tool. A tool that a Pi script calls runs as `codemode`, and Pi has the tools of a server called in that way
-unless you set it otherwise: list `codemode` too, which leaves out what each script prints. But for the cases
+matches no tool. Where a script in Pi calls a listed tool, as scripts call a server's tools there unless you set it
+otherwise, all that the script prints counts as that tool's result. While you list any tool, so does the output of a
+script whose calls Pi did not record in full. What a script puts away with `store()` and a later script prints is kept,
+unless you list `codemode` too. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
@@ -1746,7 +1748,8 @@ the model is offered for memory only when a later request of its session follows
 remembered. Where `question` is listed, what you type into OpenCode's question tool is part of its result: Eidnara
 keeps it nowhere and makes no memory of it. The parts of a line comment or of a subagent command's line above 16 KiB
 are then not taken for memory either. Start your harness again behind a change of the list, and mind that listing a
-tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it
+tool removes nothing that Eidnara stored before; [Removing what Eidnara stored](#removing-what-eidnara-stored) says how
+to remove that. Where Eidnara cannot read the list, or cannot read your file whole, it
 takes every tool for listed, with these cases but for the long result that the harness saves to a file, until you
 repair the file and start your harness again. Pi, where it has an interface, OpenCode in its terminal and
 `eidnara doctor` say so once, with the file and the cause.
