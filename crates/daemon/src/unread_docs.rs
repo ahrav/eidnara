@@ -652,7 +652,6 @@ mod tests {
             std::time::Instant::now() + std::time::Duration::from_secs(30),
         )
         .unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(20));
         let last = names.last().unwrap().as_str();
         let mut later = early.clone();
         *later.last_mut().unwrap() = (last, "new\n");
@@ -662,6 +661,13 @@ mod tests {
             .as_secs() as i64;
         let second = commit(&repo, now_s + 86_400, &[first], &later);
         check_out(dir.path(), second, &[(last, "new\n")]);
+        // Changed last by a minute, which a file system that keeps whole seconds tells apart too.
+        let changed = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        std::fs::File::options()
+            .write(true)
+            .open(dir.path().join(last))
+            .and_then(|file| file.set_modified(changed))
+            .unwrap();
         assert!(
             list_markdown(&open_own_root(&project).unwrap())
                 .iter()
