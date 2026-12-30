@@ -32,9 +32,10 @@ search measured by store size.
   `case-row.sh`, `table2-rows.sh`, `kill-line.sh` (a removal, a damage or an ended process in a few lines),
   `poll-jobs.sh` (the embedding jobs of the newest family once a second, read-only), `series/` (the series as they
   were run; the paths in them are those of the seat's host).
-- `evidence/cases.tar.gz`: for each of 45 cases its `seed.json`, each `<out>.json`, `.events.tsv` and `.stderr`.
+- `evidence/cases.tar.gz`: for each of 59 cases its `seed.json`, each `<out>.json`, `.events.tsv` and `.stderr`.
   `evidence/samples.tar.gz`: every `.samples.tsv`. `evidence/table-2-rows.md`, `suites-on-the-prototypes.txt`,
-  `tail1000-embedding-jobs.txt`, `prototypes.patch` (both prototypes against the rig's commit).
+  `tail1000-embedding-jobs.txt`, `claims-level-outbox-consumers.txt` (the Kernel's consumers through one rebuild), `prototypes.patch` (both
+  prototypes against the rig's commit).
 - `requests/`: the bet, the two parts of the table, the five findings, the result, and the lead's answers that had
   come when the seat ended.
 
@@ -49,6 +50,6 @@ outside-h328/tools/run.sh s3000 0 'load=6000x1,load=6000x4' H328_REOPEN=1 H328_O
 Cases: `s3000`, `s10000`, `s30000` the sizes (their `single`, `single-proto`, `win-tip`, `win-protob2` and `claims`
 runs are over the same roots); `tail1000` 105 s behind one rebuild; `a300`, `a1000` writers inside a rebuild; `e1` to
 `e4` days that pass; `rm1` to `rm13` a part removed; `dmg-tip5-*` and `dmg-proto3-*` the seed damaged on the tip and
-on the first prototype; `w1` to `w6` the operator's disable and recovery; `k150`, `k900`, `k1600` the process ended
+on the first prototype; `rmp1` to `rmp13` the removals on both prototypes; `w1` to `w6` the operator's disable and recovery; `k150`, `k900`, `k1600` the process ended
 inside a rebuild. The binaries: `tip5` to `tip7` the rig on the tip, `proto3` with the first prototype, `proto-b2`
 with both. Every text is made up.
