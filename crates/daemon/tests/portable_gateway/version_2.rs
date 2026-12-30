@@ -51,7 +51,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 74);
+    assert_eq!(cases.len(), 81);
     cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");

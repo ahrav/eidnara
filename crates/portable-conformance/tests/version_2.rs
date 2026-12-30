@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use portable_conformance::{
     CaptureCallForm, Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
@@ -29,7 +30,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 74);
+    assert_eq!(own, 81);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -57,6 +58,13 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-result-twice", capture),
         ("capture-work-of-another-binding", capture),
         ("capture-work-behind-a-reach", capture),
+        ("capture-refused", capture),
+        ("capture-cancelled", capture),
+        ("capture-failed", capture),
+        ("capture-late-result", capture),
+        ("capture-second-lease", capture),
+        ("capture-of-a-transient-source", capture),
+        ("capture-of-an-alias", capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -151,6 +159,18 @@ const FOUR: [Operation; 4] = [
 const MEMBER: &str = "capture-with-a-member-that-turns-a-word-on";
 
 const ANOTHER: &str = "capture-work-of-another-binding";
+
+const REFUSED: &str = "capture-refused";
+
+const CANCELLED: &str = "capture-cancelled";
+
+const FAILED: &str = "capture-failed";
+
+const SECOND: &str = "capture-second-lease";
+
+const TRANSIENT: &str = "capture-of-a-transient-source";
+
+const ALIAS: &str = "capture-of-an-alias";
 
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -495,6 +515,17 @@ enum Fault {
     /// `infer` errs, or writes an output past the contract's bound, whose `result` is answered `taken`.
     StandsInForNoModel,
     WritesALongOutput,
+    /// The words of the user's part are stored where a `result` hands an outcome back.
+    StoresAtAnOutcome,
+    /// A `lapse` ends no lease.
+    KeepsTheLeaseAtALapse,
+    /// The `source` of each part is passed over.
+    TakesAnySource,
+    /// Of the parts whose `source` is not `memory`, the first or the last alone is weighed.
+    WeighsTheFirstSourceAlone,
+    WeighsTheLastSourceAlone,
+    /// Of an `offer` that is denied or refused, the parts whose `source` is `memory` are taken in.
+    TakesTheOtherParts,
 }
 
 #[test]
@@ -947,6 +978,35 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             "capture-work-behind-a-reach",
             12,
         ),
+        (Fault::Says(3, &CaptureOutcome::Expired), REFUSED, 5),
+        (Fault::StoresAtAnOutcome, REFUSED, 6),
+        (Fault::LeasesAgain, REFUSED, 7),
+        (Fault::Says(3, &CaptureOutcome::Expired), CANCELLED, 5),
+        (Fault::StoresAtAnOutcome, CANCELLED, 6),
+        (Fault::DeniesAPartAgain, CANCELLED, 7),
+        (Fault::StoresTheParts(4, 0), CANCELLED, 8),
+        (Fault::Says(3, &CaptureOutcome::Unavailable), FAILED, 5),
+        (Fault::StoresAtAnOutcome, FAILED, 6),
+        (Fault::DeniesAPartAgain, FAILED, 7),
+        (Fault::StoresTheParts(4, 0), FAILED, 8),
+        (Fault::KeepsTheLeaseAtALapse, "capture-late-result", 8),
+        (Fault::StoresAnExpiredResult(1), "capture-late-result", 9),
+        (Fault::LeasesAgain, SECOND, 5),
+        (Fault::KeepsTheLeaseAtALapse, SECOND, 9),
+        (Fault::RepeatsAWorkId, SECOND, 9),
+        (Fault::Says(5, &CaptureOutcome::Taken), SECOND, 10),
+        (Fault::StoresAnExpiredResult(1), SECOND, 11),
+        (Fault::EndsTheLeaseOfAnother, SECOND, 12),
+        (Fault::StoresNoQuotation, SECOND, 13),
+        (Fault::TakesAnySource, TRANSIENT, 4),
+        (Fault::TakesTheOtherParts, TRANSIENT, 6),
+        (Fault::StoresTheParts(1, 0), TRANSIENT, 7),
+        (Fault::LeasesEachOfferedText, TRANSIENT, 9),
+        (Fault::TakesAnySource, ALIAS, 5),
+        (Fault::WeighsTheFirstSourceAlone, ALIAS, 8),
+        (Fault::WeighsTheLastSourceAlone, ALIAS, 9),
+        (Fault::TakesTheOtherParts, ALIAS, 13),
+        (Fault::StoresTheParts(1, 0), ALIAS, 14),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
         // a binding of version 1.
@@ -1943,6 +2003,39 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
     }
 }
 
+/// A step that expects `work` is asked again behind an `idle` for as long as the provider says, each time under a request
+/// id of its own, and a step that expects `idle` never is. Rejects a run that asks once whatever the provider says, one that
+/// asks again of a provider that says nothing, and one that takes the first `work` where the step expects `idle`.
+#[test]
+fn a_work_is_asked_again_where_a_piece_is_expected_and_the_provider_says_for_how_long() {
+    let hour = Duration::from_secs(3_600);
+    let refused: Case = serde_json::from_value(text_of(REFUSED)).expect("it decodes");
+    let mut expects_idle = refused.clone();
+    expects_idle.steps.truncate(4);
+    let idle = refused.steps.last().expect("the `idle`").clone();
+    expects_idle.steps.push(idle);
+    for (case, idles, wait, asked, passes) in [
+        (&refused, 2, hour, 4, true),
+        (&refused, 1, Duration::ZERO, 1, false),
+        (&expects_idle, 1, hour, 1, true),
+    ] {
+        let mut provider = Faulty::new(None);
+        (provider.idles, provider.work_wait) = (idles, wait);
+        let result = &run(&mut provider, std::slice::from_ref(case), "waits").cases[0].result;
+        let is_met = match result {
+            CaseResult::Pass => passes,
+            CaseResult::Fail { step, .. } => !passes && *step == Some(4),
+            CaseResult::NotServed { .. } => false,
+        };
+        assert!(is_met, "{idles}, {wait:?}: {result:?}");
+        let works = provider.captures.iter().map(|(_, sent)| sent);
+        let works = works.filter(|sent| sent.form.contains_key("work"));
+        let ids: Vec<&str> = works.map(|sent| sent.request_id.as_str()).collect();
+        assert_eq!(ids.len(), asked, "{idles}, {wait:?}");
+        assert_eq!(BTreeSet::from_iter(&ids).len(), asked, "{ids:?}");
+    }
+}
+
 /// A Find that states `user_stated` may hold what a `result` left, and each of its results is read. Rejects a run that takes
 /// a result under a key of no put where no `result` quoted anything or where the Find does not state it, and one that takes
 /// a Read of a result that answers other names or another label than the Find gave.
@@ -2826,6 +2919,9 @@ struct Faulty {
     planted_capture: Option<(bool, CaptureBody)>,
     /// Each `capture` that the case sent, with its gateway.
     captures: Vec<(String, SentCapture)>,
+    /// How many `work`s, from the first, are answered `idle` with nothing leased, and what `work_wait` says.
+    idles: usize,
+    work_wait: Duration,
     /// The first piece that was leased, what the case states of the last output, and how many `result`s were `expired`.
     leased: Option<LeasedWork>,
     answered: Vec<Quotation>,
@@ -2884,6 +2980,8 @@ impl Faulty {
             writes: Vec::new(),
             planted_capture: None,
             captures: Vec::new(),
+            idles: 0,
+            work_wait: Duration::ZERO,
             leased: None,
             answered: Vec::new(),
             expired: 0,
@@ -3051,6 +3149,24 @@ impl Faulty {
         asks && matches!(self.fault, Some(Fault::AsksOnTheFirstGateway(of)) if of == gateway)
     }
 
+    /// Alters the parts of an `offer` by a fault of their sources.
+    fn alters_sources(&self, parts: &mut Vec<Value>) {
+        let is_other = |part: &Value| part.get("source").is_some_and(|of| of != "memory");
+        if self.has(Fault::TakesAnySource) {
+            for part in &mut *parts {
+                part.as_object_mut().expect("a part").remove("source");
+            }
+        }
+        let weighed = match self.fault {
+            Some(Fault::WeighsTheFirstSourceAlone) => parts.iter().position(is_other),
+            Some(Fault::WeighsTheLastSourceAlone) => parts.iter().rposition(is_other),
+            _ => None,
+        };
+        if let Some(at) = weighed {
+            *parts = vec![parts.swap_remove(at)];
+        }
+    }
+
     /// Alters the answer to the `capture` of this number, which `inner` gave, by a fault of leased work.
     fn alters_work(
         &mut self,
@@ -3189,6 +3305,8 @@ impl Provider for Faulty {
             planted_end: self.planted_end.take(),
             planted_write: self.planted_write.take(),
             planted_capture: self.planted_capture.take(),
+            idles: self.idles,
+            work_wait: self.work_wait,
             // The run is held to a `work_id` over its cases.
             leased: self
                 .leased
@@ -3330,6 +3448,17 @@ impl Provider for Faulty {
             }
         }
         self.inner.set_store(state)
+    }
+
+    fn lapse(&mut self, work_id: &str) -> Result<(), ProviderError> {
+        if self.has(Fault::KeepsTheLeaseAtALapse) {
+            return Ok(());
+        }
+        self.inner.lapse(work_id)
+    }
+
+    fn work_wait(&self) -> Duration {
+        self.work_wait
     }
 
     fn bind(
@@ -3944,7 +4073,16 @@ impl Provider for Faulty {
             let request_id = (request_id.filter(|_| !echoes)).or(Some(sent.request_id.clone()));
             return Ok(CaptureAnswer { request_id, body });
         }
+        if self.idles > 0 && sent.form.contains_key("work") {
+            self.idles -= 1;
+            let request_id = Some(sent.request_id.clone());
+            let body = CaptureBody::Answered(CaptureOutcome::Idle);
+            return Ok(CaptureAnswer { request_id, body });
+        }
         let mut altered = sent.clone();
+        if let Some(parts) = altered.form.get_mut("offer") {
+            self.alters_sources(parts["parts"].as_array_mut().expect("a list of parts"));
+        }
         if self.has(Fault::TakesAnOfferUnderAnyHandle) {
             altered.handle.clone_from(&self.binds[gateway].1);
         }
@@ -3955,6 +4093,17 @@ impl Provider for Faulty {
             self.inner.capture(gateway, &altered)?
         };
         let number = self.captures.len();
+        if self.has(Fault::TakesTheOtherParts)
+            && altered.form.contains_key("offer")
+            && answer.body != CaptureBody::Answered(CaptureOutcome::Accepted)
+        {
+            let parts = altered.form["offer"]["parts"].as_array_mut().unwrap();
+            parts.retain(|part| part["source"] == "memory");
+            self.inner.capture(gateway, &altered)?;
+        }
+        if self.has(Fault::StoresAtAnOutcome) && form["result"].get("outcome").is_some() {
+            self.states("User stated: delta is the word for a paper kite", 0)?;
+        }
         if let Some(Fault::StoresTheParts(of, place)) = self.fault
             && of == number
         {
