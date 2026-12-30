@@ -178,6 +178,7 @@ async function stateIn(
 /** Waits until every message of the project's sessions has been read for memory, `count` of them at least. */
 async function readForMemory(talk: Talk, sessionId: string, count: number): Promise<void> {
     const identity = talk.identity(sessionId);
+    let last: unknown;
     await waitFor(
         "each message read for memory",
         async () => {
@@ -185,13 +186,14 @@ async function readForMemory(talk: Talk, sessionId: string, count: number): Prom
                 method: "memory.capture.status",
                 session_id: sessionId,
             });
+            last = status;
             // `failed` counts a waiting message with an earlier error too, so only more of them than wait show one given up.
             if (Number(status.failed) > Number(status.pending))
                 throw new Error(`a message was not read: ${JSON.stringify(status)}`);
             return status.pending === 0 && Number(status.completed) >= count ? status : undefined;
         },
         180_000,
-        talk.diagnostics,
+        () => `last status: ${JSON.stringify(last)}\n${talk.diagnostics()}`,
     );
 }
 

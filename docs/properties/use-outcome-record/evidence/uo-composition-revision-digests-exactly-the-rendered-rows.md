@@ -17,7 +17,7 @@ places them last in the digest's order. The passages on that element were read
 at the change that adds them, and the numbered evidence stays at its heads.
 
 References are verified at the #1157 branch tip, the commit that carries this
-revision, except the last five of the nine unit tests named under Existing check and the
+revision, except the last six of the ten unit tests named under Existing check and the
 references into `canonical_memory.rs`: later changes added those tests, the
 #1157 gate run covers none of them, and the definitions in that file are cited
 by name and resolve in the current tree. That run held
@@ -100,8 +100,7 @@ None.
 
 ## What a test must construct
 
-The nine unit tests and the test of the `CHANGED_SINCE_STATED` element already
-construct each input class.
+The ten unit tests already construct each input class.
 
 Required faults and enabling state: Snapshots that differ only in rows the
 renderer drops, bytes past the render cap, rows past the memory budget, the

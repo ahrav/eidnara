@@ -125,8 +125,19 @@ impl OwnSession {
     /// that is given. It is approved on a record of the user's words, as capture approves one: those alone does capture or a
     /// session review write again.
     fn approved(&self, turn: usize, source: &Value, corrected: Option<usize>) {
+        let (id, revision) = (Self::id(turn), 1_000 + turn as i64);
+        self.approve((&id, revision), &stored(turn), source, corrected);
+    }
+
+    /// [`Self::approved`] for the memory `id` of the text `text`.
+    fn approve(
+        &self,
+        (id, revision): (&str, i64),
+        text: &str,
+        source: &Value,
+        corrected: Option<usize>,
+    ) {
         let project = &self.0.bound.reader();
-        let id = Self::id(turn);
         self.0.change(&format!("approved-{id}"), |envelope| {
             for domain in [kernel_route_fixtures::MEMORY_DOMAIN, STATEMENT_DOMAIN_ID] {
                 kernel_route_fixtures::ensure_domain(envelope, domain)?;
@@ -141,8 +152,8 @@ impl OwnSession {
                 &mut domains,
                 &mut None,
             )?;
-            let mut spec = statement(&scope, &id, 1_000 + turn as i64);
-            spec.payload.summary = stored(turn);
+            let mut spec = statement(&scope, id, revision);
+            spec.payload.summary = text.to_owned();
             spec.payload.rationale = source.to_string();
             match corrected {
                 Some(turn) => {
@@ -151,7 +162,7 @@ impl OwnSession {
                 }
                 None => drop(envelope.insert_attributed_decision(spec, of)?),
             }
-            let record = format!("statement-{turn}");
+            let record = format!("statement-{id}");
             envelope.insert_decision(kernel::DecisionSpec {
                 source_kind: "user".to_owned(),
                 ..kernel_route_fixtures::decision_spec_in_domain(
@@ -159,11 +170,11 @@ impl OwnSession {
                     &scope,
                     STATEMENT_DOMAIN_ID,
                     "adr_accepted",
-                    &stored(turn),
+                    text,
                 )
             })?;
             accept_statement(envelope, &record)?;
-            admit_capture(envelope, &id, Some(&record))
+            admit_capture(envelope, id, Some(&record))
         });
     }
 
@@ -335,7 +346,6 @@ async fn the_lines_of_changed_rules_take_no_room_of_the_block() {
     let next = s.pass().await;
     let (lines, changes, _) = told(&next);
     assert_eq!(lines, full);
-    let stale = |n| format!("{}: marked stale: \"{}\"", OwnSession::id(n), stored(n));
     assert_eq!(changes, own.rev().map(stale).collect::<Vec<_>>());
     let [lead, _] = OwnSession::parts(&next);
     let notice = lead.find("</ALSO_IN_MEMORY>").expect("the notice");
@@ -628,7 +638,7 @@ async fn a_new_rule_that_nobody_approved_is_not_quoted() {
     // A rule that loses its approval itself was taken out.
     let (s, _) = OwnSession::summarized().await;
     s.0.change("disown", |envelope| {
-        envelope.retire_decision("statement-1").map(drop)
+        envelope.retire_decision("statement-mem-own-1").map(drop)
     });
     assert_eq!(changes(&s.pass().await), ["taken out: mem-own-1"]);
 }
@@ -664,7 +674,6 @@ async fn changed_rules_are_told_in_the_order_of_their_ids() {
     s.flushed().await;
     assert_eq!(s.kept(), [6, 5, 4, 3, 2, 1].map(OwnSession::id));
     [2, 5].into_iter().for_each(|n| s.mark(n, MarkStale));
-    let stale = |n| format!("mem-own-{n}: marked stale: \"{}\"", stored(n));
     assert_eq!(changes(&s.pass().await), [5, 2].map(stale));
     [1, 4].into_iter().for_each(|n| s.mark(n, MarkStale));
     s.mark(2, MarkDisputed);
@@ -700,10 +709,19 @@ async fn a_stale_rule_whose_text_is_restricted_is_not_quoted() {
     });
     s.mark(1, MarkStale);
     let ids = [OwnSession::id(1)];
-    let quoted = format!("mem-own-1: marked stale: \"{}\"", stored(1));
-    assert_eq!(lines_of(&look(&s, &ids, &[])), [quoted]);
+    // A rule that goes on behind the same words is another one.
+    let longer = format!("{} Not in here.", OwnSession::rule(1));
+    s.store("mem-longer", 3, elsewhere(), &longer);
+    let read = look(&s, &ids, &[]);
+    assert!(read.served_ids().contains(&"mem-longer"));
+    assert_eq!(lines_of(&read), [stale(1)]);
     ingest_evidence(&s.0.kernel, "ev-2", CITED, kernel::Sensitivity::Sensitive);
     assert_eq!(lines_of(&look(&s, &ids, &[])), ["mem-own-1: marked stale"]);
+    // The user stated it again since. The text that would tell that is not served.
+    s.store("mem-again", 2, elsewhere(), &OwnSession::rule(1));
+    let read = look(&s, &ids, &[]);
+    assert!(read.served_ids().contains(&"mem-again"));
+    assert_eq!(lines_of(&read), ["mem-own-1: marked stale"]);
 }
 
 /// A quoted text is cut to 240 characters, as the excerpt of a contest is.
@@ -805,15 +823,11 @@ async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
         "mem-own-2: disputed: \"as it stood\"".to_owned(),
         "taken out: mem-own-1".to_owned(),
     ];
-    let (held, is_held) = std::sync::mpsc::channel();
-    let kernel = Arc::clone(&s.0.kernel);
-    canonical_memory::cut_read_for_test("changes", move || {
-        held.send(hold_readers(&kernel)).unwrap();
-    });
     s.erase(2).await;
     let ids = [&ids[..1], &[String::new()], &ids[1..]].concat();
+    let release = hold_readers_at("changes", &s);
     let read = look(&s, &ids, &stood);
-    is_held.try_recv().expect("the look reaches its cut")();
+    release();
     assert_eq!(lines_of(&read), stood);
     assert_eq!(read.inventory().own, ids);
     assert!(read.served_ids().contains(&"mem-own-4"));
@@ -822,6 +836,16 @@ async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
         lines_of(&found),
         [&stale(3), "taken out: mem-own-2", &stale(1)]
     );
+}
+
+/// Holds each reader of the store from the cut `point` of the next look on, until what comes back is called behind it.
+fn hold_readers_at(point: &'static str, s: &OwnSession) -> impl FnOnce() {
+    let (held, is_held) = std::sync::mpsc::channel();
+    let kernel = Arc::clone(&s.0.kernel);
+    canonical_memory::cut_read_for_test(point, move || {
+        held.send(hold_readers(&kernel)).unwrap();
+    });
+    move || is_held.try_recv().expect("the look reaches its cut")()
 }
 
 /// The chains are read in time and the texts are not. The line that quotes goes on as it stood, and a rule that was found
@@ -833,10 +857,9 @@ async fn texts_that_are_not_read_bring_back_no_rule_that_was_taken_out() {
     s.mark(1, MarkStale);
     s.mark(2, ExplicitReject);
     let stood = [1, 2].map(|n| format!("mem-own-{n}: marked stale: \"as it stood\""));
-    // The time of one look goes by.
-    let late = || std::thread::sleep(std::time::Duration::from_millis(300));
-    canonical_memory::cut_read_for_test("quotes", late);
+    let release = hold_readers_at("quotes", &s);
     let read = look(&s, &[1, 2].map(OwnSession::id), &stood);
+    release();
     assert_eq!(lines_of(&read), [&stood[0], "taken out: mem-own-2"]);
 }
 
@@ -858,6 +881,7 @@ async fn a_new_rule_is_told_by_what_its_row_records() {
             "mem-own-1: replaced by mem-own-9",
         ),
         ("changed_by", change("moot"), "taken out: mem-own-1"),
+        ("changed_by", change("replaced"), "taken out: mem-own-1"),
         ("changed_by", change("settled"), &*quoted),
     ] {
         let s = OwnSession::new().await;
@@ -916,22 +940,92 @@ async fn a_rule_that_was_folded_into_an_older_one_is_told_of() {
     assert_eq!(read.inventory().own, ["mem-own-3", "", "mem-own-1"]);
 }
 
-/// The user states a rule again in the words of the one that was marked stale. The block has them as a rule that stands, so
-/// no line says that they are stale. The old id stays, and once the new one is stale the session is told so.
+/// The user states a rule again, in another session and in the words of the one that was marked. The block has them as a rule
+/// that stands, whatever its line has beside them, so no line tells of the mark. The old id stays, and the line comes back
+/// once the new rule goes.
 #[tokio::test(flavor = "current_thread")]
 async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
-    let (s, _) = OwnSession::summarized().await;
+    for (event, word, beside) in [
+        (MarkStale, "marked stale", ""),
+        (MarkDisputed, "disputed", ""),
+        (MarkStale, "marked stale", "minute"),
+        (MarkStale, "marked stale", "person"),
+        (MarkDisputed, "disputed", "contest"),
+    ] {
+        let mut s = OwnSession::new().await;
+        if beside == "person" {
+            s.0.bound.principal = Some("alice".to_owned());
+            s.0.handler.bind_route(test_route(7), s.0.bound.clone());
+        }
+        if beside == "minute" {
+            let project = &s.0.bound.kernel_project;
+            std::fs::write(project.root().join("a.rs"), "fn a() {}\n").unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            named_files::record(&s.0.kernel, project, "s1", "a.rs", 1, deadline).unwrap();
+        }
+        for turn in 1..=4 {
+            s.say(turn, turn == 1);
+            s.pass().await;
+        }
+        s.approved(1, &OwnSession::said_in(1), None);
+        s.summarize(1, (1, 4));
+        s.flushed().await;
+        s.mark(1, event);
+        let marked = [format!("mem-own-1: {word}: \"{}\"", stored(1))];
+        assert_eq!(changes(&s.pass().await), marked, "{beside}");
+        s.approve(("mem-again", 2_000), &stored(1), &elsewhere(), None);
+        let mut again = "mem-again".to_owned();
+        if beside == "contest" {
+            s.state(20, elsewhere());
+            again = s.contest(&again, 20);
+        }
+        let next = s.pass().await;
+        let (lines, changes, _) = told(&next);
+        let line = lines
+            .iter()
+            .find(|line| line.starts_with(&format!("{again}: ")));
+        let line = line.unwrap_or_else(|| panic!("{beside}: {lines:?}"));
+        let (ahead, behind) = line.split_once(&stored(1)).unwrap();
+        let shows = match beside {
+            "minute" => behind.starts_with(" [20") && behind.ends_with("Z]"),
+            "person" => ahead.ends_with("(for this user alone) "),
+            "contest" => behind.contains("; contested "),
+            _ => ahead == "mem-again: " && behind.is_empty(),
+        };
+        assert!(shows, "{line}");
+        assert_eq!(changes, Vec::<String>::new(), "{line}");
+        assert_eq!(s.kept(), ["", "mem-own-1"]);
+        assert_stands(&s, &next).await;
+        s.mark_as(&again, MarkStale);
+        assert_eq!(self::changes(&s.pass().await), marked, "{beside}");
+    }
+}
+
+/// A pass that takes a second summary in asks twice what became of a changed rule: at its head, and for the statements that
+/// can join. The pass behind it asks once.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_with_a_new_summary_looks_twice_and_the_next_one_once() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=6 {
+        s.turn(turn, turn == 1).await;
+    }
+    s.summarize(1, (1, 4));
+    s.flushed().await;
     s.mark(1, MarkStale);
     assert_eq!(changes(&s.pass().await), [stale(1)]);
-    s.store("mem-again", 2_000, elsewhere(), &OwnSession::rule(1));
-    let next = s.pass().await;
-    let again = format!("mem-again: {}", stored(1));
-    assert!(told(&next).0.contains(&again), "{next}");
-    assert_eq!(changes(&next), Vec::<String>::new());
-    assert_eq!(s.kept(), ["mem-own-2", "", "mem-own-1"]);
-    assert_stands(&s, &next).await;
-    s.mark_as("mem-again", MarkStale);
+    let digest = s.0.bound.kernel_project.digest().to_owned();
+    let looks = || {
+        let mut looks = canonical_memory::LOOKS_AT_CHANGES.lock().unwrap();
+        let before = looks.len();
+        looks.retain(|of| *of != digest);
+        before - looks.len()
+    };
+    looks();
+    s.summarize(2, (5, 8));
+    assert_eq!(changes(&s.flushed().await), [stale(1)]);
+    assert_eq!(looks(), 2);
     assert_eq!(changes(&s.pass().await), [stale(1)]);
+    assert_eq!(looks(), 1);
 }
 
 /// A look names 64 of a session's rules, the newest. An older one that had a line is no changed rule for that: it gets no

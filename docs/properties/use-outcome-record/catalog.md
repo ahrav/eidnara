@@ -158,10 +158,8 @@ Reachability: default-production - the numbered-handle clause is reached
 through `RowHandle::Number` in a snapshot or a binding whose
 `memory_numbered_block` holds, both built in tests
 Status: active
-Exercised: yes - nine unit tests in `canonical_memory.rs` vary each rendered
-input and each non-input, and the tests in `own_rule_changes_tests.rs` compose
-the block anew for a changed line of the `CHANGED_SINCE_STATED` element and
-for no equal one
+Exercised: yes - ten unit tests in `canonical_memory.rs` vary each rendered
+input and each non-input
 Guarantee: The composition revision is a digest over the rendered rows, which
 are those the token-budget trim kept and behind them the lines of the
 `CHANGED_SINCE_STATED` element, in the digest's own order: the `NAMED_FILES` rows in
@@ -1190,9 +1188,8 @@ Status: active
 Exercised: yes - the recorded ids equal the ids of the stored objects the
 fold's snapshot renders, before and after a composition change and a
 dispute, and the record a CAS retry writes names the retry's persisted
-composition; a snapshot unit test shows the lines of the `ALSO_IN_MEMORY`
-element add no id, and the tests in `own_rule_changes_tests.rs` show it of the
-`CHANGED_SINCE_STATED` element
+composition; two snapshot unit tests show the lines of the `ALSO_IN_MEMORY`
+and of the `CHANGED_SINCE_STATED` element add no id
 Guarantee: The stored decision set equals, as a set, the object ids of the
 snapshot rows that deliver a stored object, which are the rendered rows
 outside the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED` element, of the
@@ -1218,8 +1215,8 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/canonical_memory.rs#rows_past_the_memory_budget_are_neither_injected_nor_digested`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
 (`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
-`a_session_with_no_changed_rule_looks_no_chain_up`
-(`crates/daemon/src/own_rule_changes_tests.rs#a_session_with_no_changed_rule_looks_no_chain_up`);
+`the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`
+(`crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs#a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`);
 Kernel half:

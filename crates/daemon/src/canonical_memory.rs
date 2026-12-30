@@ -671,6 +671,11 @@ pub(crate) fn read_caps(_part: Capped, _project: &ProjectBinding) -> (usize, usi
     (MAX_READ_ROWS, MAX_READ_ROW_BYTES)
 }
 
+/// The project of each look at what became of changed statements, by its digest.
+#[cfg(test)]
+pub(crate) static LOOKS_AT_CHANGES: std::sync::Mutex<Vec<String>> =
+    std::sync::Mutex::new(Vec::new());
+
 /// Runs `cut` once on this thread, at the cut point `point` of the next read that reaches it.
 #[cfg(test)]
 pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'static) {
@@ -948,8 +953,8 @@ pub(crate) fn with_own_statements(
     if !gone.is_empty() {
         let of = (kernel, &*store, project, &lists);
         // A failure proves nothing of any of them.
-        let found = changes_of(of, &gone, &block.inventory.own, &limit()).unwrap_or_default();
-        let (told, changed) = told_changes(gone, found, lines, &block.rows);
+        let found = changes_of(of, &gone, &block, &limit()).unwrap_or_default();
+        let (told, changed) = told_changes(gone, found, lines);
         kept.extend(changed);
         if !told.is_empty() {
             block = block.telling(told);
@@ -973,22 +978,16 @@ type Found = (Vec<Became>, std::collections::HashMap<String, String>);
 
 /// The lines that tell of `ids`, which the store serves no more, by what was `found` of the first of them, and the ids that
 /// stay kept: both in the order of `ids`, and [`MAX_CHANGES_TOLD`] at most. One of which nothing was found keeps its line
-/// of `stood_lines`. One that carries a mark has no line while the block has its very words in another of its `rows`: the
-/// user stated them again.
+/// of `stood_lines`.
 fn told_changes(
     ids: Vec<String>,
     (changes, texts): Found,
     stood_lines: &[String],
-    rows: &[CanonicalMemory],
 ) -> (Vec<CanonicalMemory>, Vec<String>) {
     let shown_id = |id: &str| contest_id(&served(id)).into_owned();
     let quote = |lead: &str, id: &str| {
         let text = texts.get(id).map(|text| contest_excerpt(&served(text)));
         text.map_or_else(String::new, |text| format!("{lead}{text}"))
-    };
-    let is_restated = |id: &str| {
-        let text = texts.get(id).map(|text| served(text));
-        text.is_some_and(|text| rows.iter().any(|row| row.content == text))
     };
     let (mut told, mut kept) = (Vec::new(), Vec::new());
     let mut changes = changes.into_iter();
@@ -1000,7 +999,7 @@ fn told_changes(
         let taken_out = format!("{TAKEN_OUT}{shown}");
         let line = match changes.next().unwrap_or(Became::Unknown) {
             Became::Rewritten => continue,
-            Became::Absent => None,
+            Became::Absent | Became::Restated => None,
             Became::Unknown => {
                 let opening = format!("{shown}: ");
                 let is_of_it = |line: &&String| **line == taken_out || line.starts_with(&opening);
@@ -1009,7 +1008,6 @@ fn told_changes(
                 line.filter(|_| shown == object_id)
             }
             Became::TakenOut => Some(taken_out),
-            Became::Marked(_) if is_restated(&object_id) => None,
             Became::Marked(word) => Some(format!("{shown}: {word}{}", quote(": ", &object_id))),
             Became::Replaced { by, is_quoted } => {
                 let text = is_quoted.then(|| quote("; the new rule: ", &by));
@@ -1027,8 +1025,8 @@ fn told_changes(
     (told, kept)
 }
 
-/// What became of the first [`MAX_CHANGES_TOLD`] of the statements `gone`, by one look at their chains, in a block that
-/// serves those of `own` as its session's. Each text is read as the session's reader is served.
+/// What became of the first [`MAX_CHANGES_TOLD`] of the statements `gone`, by one look at their chains, in the `block`
+/// that has none of them. Each text is read as the session's reader is served.
 fn changes_of(
     (kernel, store, project, lists): (
         &KernelOpenCoordinator,
@@ -1037,13 +1035,17 @@ fn changes_of(
         &kernel::ScopeListSlot,
     ),
     gone: &[String],
-    own: &[String],
+    block: &CanonicalMemorySnapshot,
     budget: &EvalBudget,
 ) -> Result<Found, kernel::KernelError> {
     #[cfg(test)]
-    run_read_cut("changes");
+    {
+        let digest = project.digest().to_owned();
+        LOOKS_AT_CHANGES.lock().unwrap().push(digest);
+        run_read_cut("changes");
+    }
     let ids = &gone[..gone.len().min(MAX_CHANGES_TOLD)];
-    let (tip, changes) = chains_then(
+    let (tip, mut changes) = chains_then(
         (store, project, lists),
         ids,
         kernel.chain_memo(),
@@ -1051,7 +1053,7 @@ fn changes_of(
         |preview, chains| {
             let chains = ids.iter().zip(chains);
             chains
-                .map(|(id, chain)| Became::of(preview, project, (id, chain), own))
+                .map(|(id, chain)| Became::of(preview, project, (id, chain), &block.inventory.own))
                 .collect::<Result<Vec<_>, _>>()
         },
     )?;
@@ -1067,8 +1069,20 @@ fn changes_of(
     #[cfg(test)]
     run_read_cut("quotes");
     // What carries a caution is left out above, where the line does not tell of it.
-    let texts = quotable_observations(store, project, tip, &texts, Some(budget), true);
-    let Ok(texts) = texts else {
+    let read = |ids: &[String]| quotable_observations(store, project, tip, ids, Some(budget), true);
+    let texts = read(&texts).and_then(|texts| {
+        // The rules of the block whose lines open with the words of a marked one: more can stand there than its text.
+        let opens = |row: &&CanonicalMemory| {
+            let content = &row.content;
+            let line = content.strip_prefix(PRINCIPAL_MARK).unwrap_or(content);
+            let mut marked = texts.iter().filter(|(id, _)| ids.contains(id));
+            marked.any(|(_, text)| line.starts_with(&*served(text)))
+        };
+        let alike = block.rows.iter().filter(opens);
+        let alike: Vec<_> = alike.map(|row| row.object_id.clone()).collect();
+        Ok((read(&alike)?, texts))
+    });
+    let Ok((alike, texts)) = texts else {
         // A line that quotes stands as it is, and one that is taken out is told as that.
         let told = ids.iter().zip(changes).map(|(id, change)| {
             let is_open = quoted((id, &change)).is_some();
@@ -1076,6 +1090,13 @@ fn changes_of(
         });
         return Ok((told.collect(), std::collections::HashMap::new()));
     };
+    for (id, change) in ids.iter().zip(&mut changes) {
+        let text = texts.get(id);
+        let is_restated = text.is_some_and(|text| alike.values().any(|own| own == text));
+        if is_restated && matches!(change, Became::Marked(_)) {
+            *change = Became::Restated;
+        }
+    }
     Ok((changes, texts))
 }
 
@@ -1090,6 +1111,8 @@ enum Became {
     },
     /// It carries a caution, in the word of its line.
     Marked(&'static str),
+    /// It carries one, and the user stated its very words again: the block has them as a rule that stands.
+    Restated,
     TakenOut,
     /// The session's reader has no such record.
     Absent,
@@ -2134,7 +2157,7 @@ mod tests {
             .unwrap();
         let line = "mem_told: marked stale: \"Name it so.\"".to_owned();
         let found = (changes, HashMap::new());
-        let (told, kept) = told_changes(ids.to_vec(), found, std::slice::from_ref(&line), &[]);
+        let (told, kept) = told_changes(ids.to_vec(), found, std::slice::from_ref(&line));
         let told: Vec<_> = told.into_iter().map(|row| row.content).collect();
         assert_eq!(told, [line]);
         assert_eq!(kept, ids);
@@ -2144,7 +2167,7 @@ mod tests {
             .map(|end| format!("{}{end}", "x".repeat(300)))
             .to_vec();
         let line = format!("{}: disputed", contest_id(&ids[0]));
-        let (told, kept) = told_changes(ids.clone(), Found::default(), &[line], &[]);
+        let (told, kept) = told_changes(ids.clone(), Found::default(), &[line]);
         assert_eq!((told, kept), (Vec::new(), ids));
     }
 

@@ -7,13 +7,11 @@ belongs to `/low-level-systems:defensive-assertions-and-invariant-guards`.
 The checks ran in the #1157 PR's gate run, except the six
 `canonical_memory.rs` checks listed after
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`, which later
-changes added, the one in `own_rule_changes_tests.rs`, which a later change
-added, and the check in `memory_off_tests.rs`, which #1810 added; the
+changes added, and the check in `memory_off_tests.rs`, which #1810 added; the
 budget test ran there with its body of that tip, which
 predates the `ALSO_IN_MEMORY` element. Every location was read at the
 #1157 branch tip, except the rows that name their definition, those of
-`canonical_memory.rs` and of `own_rule_changes_tests.rs` and the one of #1810
-among them, which resolve in the
+`canonical_memory.rs` and the one of #1810 among them, which resolve in the
 current tree.
 
 ## Kernel
@@ -78,8 +76,7 @@ current tree.
 | `the_revision_leaves_out_a_named_files_last_change` | `crates/daemon/src/canonical_memory.rs#the_revision_leaves_out_a_named_files_last_change` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
 | `rows_of_one_id_enter_the_revision_in_category_order` | `crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
 | `the_element_is_served_as_no_object_and_enters_the_revision` | `crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
-| `the_lines_on_changed_rules_enter_the_revision_and_serve_no_object` | `crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
-| `a_session_with_no_changed_rule_looks_no_chain_up` | `crates/daemon/src/own_rule_changes_tests.rs#a_session_with_no_changed_rule_looks_no_chain_up` | `uo-p-served-ids-equal-frozen-composition` | unaudited |
+| `the_lines_on_changed_rules_enter_the_revision_and_serve_no_object` | `crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
 | `a_subagent_pass_under_native_authority_reports_native_authority` | `crates/daemon/src/fold_authority_handler_tests.rs:143` | `uo-subagent-pass-serves-no-composition-under-eidnara-folds` | unaudited |
 | `route_teardown_keeps_an_admitted_checkpoint_alive` | `crates/daemon/src/lib.rs#route_teardown_keeps_an_admitted_checkpoint_alive` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | unaudited |
 | `session_delete_waits_for_the_capture_gate_off_the_runtime_worker` | `crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |

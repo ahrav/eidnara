@@ -26835,7 +26835,9 @@ pub(crate) mod tests {
         look_fails.set(true);
         assert_eq!(pass(3).1, [true; 3], "the question alone finds them again");
         question_fails.set(true);
+        lines_that_stood.take();
         let (withheld, rules) = pass(3);
+        assert_eq!(lines_that_stood.take().last(), Some(&vec![told.to_owned()]));
         assert_eq!(rules, [false; 3]);
         assert!(matches!(
             withheld.project_memory,

@@ -24,7 +24,7 @@ References are verified at the #1157 branch tip, the commit that carries this
 revision, except the `canonical_memory.rs` and `transform.rs` lines of this
 trail and the tests
 `the_element_is_served_as_no_object_and_enters_the_revision` and
-`a_session_with_no_changed_rule_looks_no_chain_up`: later changes added them,
+`the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`: later changes added them,
 the #1157 gate run covers neither, and the first and
 those lines were read at `70f28772b`. That run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
@@ -57,8 +57,8 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   (`crates/daemon/src/canonical_memory.rs:2173-2174`);
   `the_element_is_served_as_no_object_and_enters_the_revision`
   (`crates/daemon/src/canonical_memory.rs:2635`);
-  `a_session_with_no_changed_rule_looks_no_chain_up`
-  (`crates/daemon/src/own_rule_changes_tests.rs#a_session_with_no_changed_rule_looks_no_chain_up`);
+  `the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`
+  (`crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`);
   `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
   (`crates/daemon/src/use_outcome_writer_tests.rs#a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`);
   Kernel half:
