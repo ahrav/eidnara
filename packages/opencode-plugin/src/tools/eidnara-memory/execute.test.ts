@@ -317,15 +317,16 @@ describe("executeEidnaraMemory", () => {
             }
         });
 
-        // Rejects a check of the text that a revise inherits, a refusal of every revise of a captured memory, and one that takes `null` or a blank `evidence` as stated.
+        // Rejects a check of the text that a revise inherits, a refusal of every revise of a captured memory, and one that takes `null` or a blank `evidence` as stated. The last row is a pasted block that an earlier build filed under another category: rejects one that knows such a block by its text's label too.
         test.each([
-            {},
-            { content: null, reason: null, evidence: null },
-            { evidence: " \n" },
-        ])("a revise of the category alone keeps the text that capture wrote: %j", async (omitted) => {
+            ["Assistant reported:", {}],
+            ["Assistant reported:", { content: null, reason: null, evidence: null }],
+            ["Assistant reported:", { evidence: " \n" }],
+            ["From a user message:", {}],
+        ])("a revise of the category alone keeps the text that capture wrote: %s %j", async (label, omitted) => {
             const { kernel, client } = harness();
             const payload = {
-                summary: `Assistant reported: ${FACT}`,
+                summary: `${label} ${FACT}`,
                 rationale: `{"quote":"${FACT}"}`,
             };
             kernel.seedDecision({
