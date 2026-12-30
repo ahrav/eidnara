@@ -931,7 +931,9 @@ impl StageCounts {
     }
 }
 
-/// The four scores of quality over a record's tasks, and the trace of its misses.
+/// The four scores of quality over a record's tasks, and the trace of its misses. The report's
+/// `WHAT_THE_SCORES_COUNT`, `WHAT_NO_SCORE_COUNTS` and `A_STOPPED_TASK` restate these rules for its
+/// reader.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QualityScores {
     /// The tasks answered with the current value, over all tasks.

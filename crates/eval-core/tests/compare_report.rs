@@ -1,16 +1,15 @@
 //! The report of a comparison run and the gate's object. The run under
 //! `testdata/compare/run-invented-report/` is invented, as is each value planted here: six cells
-//! asked for, of which four lack no record. The labels and the thresholds of its scores are the invented ones
-//! beside it.
+//! asked for, of which four lack no record. The labels and the thresholds of its scores are the
+//! invented ones beside it.
 
 use eval_core::{
     CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, ComparisonRecord,
     ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, LivedRun, LivedSearchRoute,
-    MeansScores, MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText,
-    StoredMemories, Tally, ThresholdVerdict, WorkTurnsBasis, calls_cost, latency_cost,
-    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
-    parse_comparison_scores, parse_comparison_thresholds, parse_fault_registry,
-    parse_isolation_record, report_comparison, score_comparison, tokens_cost,
+    MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText, StoredMemories,
+    ThresholdVerdict, WorkTurnsBasis, parse_comparison_labels, parse_comparison_manifest,
+    parse_comparison_record, parse_comparison_scores, parse_comparison_thresholds,
+    parse_fault_registry, parse_isolation_record, report_comparison, score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -82,6 +81,13 @@ fn under<'a>(text: &'a str, title: &str) -> Vec<&'a str> {
     assert_eq!(lines.next(), Some(title), "{text}");
     let lines = lines.take_while(|line| !line.starts_with('#'));
     lines.filter(|line| !line.is_empty()).collect()
+}
+
+/// The row `name` of the table under the heading `title`.
+fn row_under<'a>(text: &'a str, title: &str, name: &str) -> &'a str {
+    let mut rows = under(text, title).into_iter();
+    let row = rows.find(|row| row.starts_with(&format!("| {name} |")));
+    row.unwrap_or_else(|| panic!("no row {name} under {title}: {text}"))
 }
 
 /// What the arm of the record at `place` of [`RECORDS`] lived.
@@ -189,21 +195,23 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     };
     assert_eq!(under(&text, "## What ran")[6], count(7));
 
-    // A cell that was asked for every means, over two entries of the manifest, names none of them
-    // as not asked for.
+    // A cell that was asked for every means, over two entries of the manifest that each left one
+    // record, has one line and names none of them as not asked for.
     let every = text_of(|run| {
         let mut cell = run.manifest.asked[0].clone();
-        cell.means = vec![MemoryMeans::Keyed, MemoryMeans::EidnaraOff];
+        cell.means = vec![MemoryMeans::Eidnara, MemoryMeans::EidnaraOff];
+        run.manifest.asked[0].means = vec![MemoryMeans::None, MemoryMeans::Keyed];
         run.manifest.asked.push(cell);
     });
     let every = under(&every, "## What ran");
-    let ran = "ran: the harness alone (`none`), `eidnara`";
-    assert_eq!(every[0], asked("invented-harness", "fresh") + ran);
-    let lacking = "asked for and left no record: `keyed`, `eidnara_off`";
-    assert_eq!(every[6], asked("invented-harness", "fresh") + lacking);
+    let fresh = "ran: the harness alone (`none`), `eidnara`; asked for and left no record: `keyed`, \
+                 `eidnara_off`";
+    assert_eq!(every[0], asked("invented-harness", "fresh") + fresh);
+    assert_eq!(every[1..6], expected[1..]);
+    assert!(every[6].starts_with("7 of 11 arms"), "{every:?}");
 
     // The records of Eidnara alone, then those with the harness alone beside them, then none.
-    let one_means = "One means ran in this workflow: this page compares no means with another.";
+    let one_means = "Records of one means alone stand in this workflow: this page compares no means with another.";
     let of = |kept: &[MemoryMeans]| {
         let text = text_of(|run| {
             run.records.retain(|at| kept.contains(&at.head.means));
@@ -315,7 +323,11 @@ fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
             at.head.fixed.budget.task_budgets.max_tool_calls += 1
         }),
         ("the words of the tasks", |at| {
-            at.rows[2].prompt_digest = "07".repeat(32)
+            // The same words, each at the other's task. The first task keeps its own.
+            let [_, second, third, ..] = &mut at.rows[..] else {
+                panic!("a record of three tasks")
+            };
+            std::mem::swap(&mut second.prompt_digest, &mut third.prompt_digest)
         }),
     ];
     for (name, plant) in plants {
@@ -325,6 +337,12 @@ fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
         let text = text_of(|run| plant(&mut run.records[4]));
         assert_eq!(ages(&text)[1], line("invented-second", &said));
     }
+    // The same tasks in another order are the same words, and the lines stand in the manifest's order.
+    let reordered = text_of(|run| {
+        run.records[4].rows.reverse();
+        run.manifest.asked.rotate_left(2);
+    });
+    assert_eq!(ages(&reordered), [whole[1].clone(), whole[0].clone()]);
     // Two entries ask for the one cell of the first harness, which still has one line.
     let text = text_of(|run| {
         let mut cell = run.manifest.asked[1].clone();
@@ -502,19 +520,16 @@ fn the_report_says_what_each_arm_lived() {
 #[test]
 fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_bound() {
     const AGED: &str = "### invented-harness, aged, eidnara";
-    const PASSAGE: &str = "A task with no answer is not correct and is not stale. The stale answers, \
-                           duplicate actions, calls and tokens of its arm are of what it did until then.";
+    const PASSAGE: &str = "A task with no answer is not correct and is not stale. \
+                           A stopped task is not correct, and is stale by the answer that its row holds. \
+                           Its own duplicate actions, calls and tokens are of what it did until the stop; \
+                           those of its arm hold the later tasks too.";
     let stopped = |text: &str| {
         let lines = under(text, AGED).into_iter();
         let stopped = lines.filter(|line| line.contains("stopped"));
         stopped.map(str::to_string).collect::<Vec<_>>()
     };
-    let latency_of = |text: &str, title: &str| {
-        let lines = under(text, title).into_iter();
-        let mut lines = lines.filter(|line| line.starts_with("| latency |"));
-        lines.next().unwrap().to_string()
-    };
-    let latency = |text: &str| latency_of(text, "### invented-harness, aged");
+    let latency = |text: &str| row_under(text, "### invented-harness, aged", "latency").to_string();
     let keyed = "p50 145 ms, p95 155 ms (4 tasks, 0 stopped)";
     // The third of four tasks was cut at 300 ms, and the others took 120, 125 and 130.
     let text = text_of(|_| {});
@@ -554,26 +569,29 @@ fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_
     // the 150th, p95 the 285th and p99 the 297th.
     let of_tasks = |count: u64| {
         let text = text_of(|run| {
-            let rows = &mut run.records[4].rows;
-            let row = rows[0].clone();
-            let of = |elapsed_ms| ComparisonRow {
-                task: format!("task-{elapsed_ms}"),
-                elapsed_ms,
-                ..row.clone()
-            };
-            *rows = (1..=count).map(of).collect();
-            let of_arm = |at: &&mut MeansScores| {
-                at.scored.harness == "invented-second" && at.scored.age == ProjectAge::Aged
-            };
-            let scores = run.scores.scores.iter_mut().find(of_arm).unwrap();
-            scores.quality.correctness = Tally {
-                numerator: 0,
-                denominator: rows.len(),
-            };
-            (scores.latency, scores.calls, scores.tokens) =
-                (latency_cost(rows), calls_cost(rows), tokens_cost(rows));
+            let labels = include_str!("../testdata/compare/labels.json");
+            let mut labels = parse_comparison_labels(labels).unwrap();
+            let label = labels.tasks.remove("task-1").unwrap();
+            labels.tasks.clear();
+            run.records = vec![run.records.remove(4)];
+            let ComparisonRecord { head, rows } = &mut run.records[0];
+            let row = rows.remove(0);
+            rows.clear();
+            for elapsed_ms in 1..=count {
+                let task = format!("task-{elapsed_ms}");
+                labels.tasks.insert(task.clone(), label.clone());
+                let row = row.clone();
+                rows.push(ComparisonRow {
+                    task,
+                    elapsed_ms,
+                    ..row
+                });
+            }
+            head.tasks = rows.len();
+            let scores = score_comparison(&run.manifest, run.records.clone(), &labels, None);
+            run.scores.scores = scores.unwrap().scores;
         });
-        latency_of(&text, "### invented-second, aged")
+        row_under(&text, "### invented-second, aged", "latency").to_string()
     };
     let one = "| latency | p50 1 ms, p95 1 ms (1 task, 0 stopped) |";
     assert_eq!(of_tasks(1), one);
@@ -587,12 +605,7 @@ fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_
 fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let text = text_of(|_| {});
     let scores = under(&text, "### invented-harness, aged");
-    let row = |name: &str| {
-        let row = scores
-            .iter()
-            .find(|row| row.starts_with(&format!("| {name} |")));
-        *row.unwrap_or_else(|| panic!("no row {name}: {scores:?}"))
-    };
+    let row = |name: &str| row_under(&text, "### invented-harness, aged", name);
     // Eidnara's four tasks: the replaced port, the abstention where nothing was settled, no answer
     // in time, and the colour that its prompt states.
     assert_eq!(row("means"), "| means | keyed | eidnara |");
@@ -665,11 +678,16 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     // The passage on reading the scores says what a memory turned off compares, where one was.
     let off = "`eidnara_off` less `none` is what the installation adds";
     assert!(text.contains(off));
+    let processor = "Neither difference holds for `processor_ms`: it is the daemon's own process since its \
+                     start, `none` has no such figure, and the plugin's processor time inside the harness \
+                     is in no figure.";
+    assert!(text.contains(processor));
     let without_off = text_of(|run| {
         run.records.pop();
         run.scores.scores.pop();
     });
     assert!(!without_off.contains(off));
+    assert!(!without_off.contains(processor));
     let short = text_of(|run| {
         run.isolation.retain(|record| record.case != 2);
         run.isolation.remove(1);
@@ -822,11 +840,7 @@ fn the_misses_of_every_arm_are_printed_by_their_stage() {
              retrieval {retrieval}, selection 0"
         )
     };
-    let lost = |title: &str| {
-        let rows = under(&text, title).into_iter();
-        let mut lost = rows.filter(|row| row.starts_with("| lost |"));
-        lost.next().unwrap().to_string()
-    };
+    let lost = |title: &str| row_under(&text, title, "lost");
     // What earlier sessions settled the harness alone never had: two of its misses are at capture.
     let expected = format!("| lost | {} | {} |", stages(2, 0, 1), stages(0, 0, 0));
     assert_eq!(lost("### invented-harness, fresh"), expected);
@@ -855,6 +869,7 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     let mut record = run.records[2].clone();
     record.head.workflow = "invented-later".to_string();
     record.rows[0].elapsed_ms += 1_000;
+    record.head.fixed.evidence.digest = "f6".repeat(32);
     let lived = record.head.run.get_or_insert_default();
     lived.stored_memories = Some(StoredMemories::Count(7));
     run.records.insert(0, record);
@@ -872,11 +887,14 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     let of_other = report_comparison(&run).unwrap();
     let ran = "- invented-harness, invented-later, fresh: ran: `eidnara`; not asked for: the harness \
                alone (`none`), `keyed`, `eidnara_off`";
-    assert_eq!(under(&of_other.text, "## What ran")[0], ran);
+    // Its one cell and no line on two ages, since the other workflow alone has an aged record.
+    let lines = under(&of_other.text, "## What ran").into_iter();
+    let lines: Vec<&str> = lines.filter(|line| line.starts_with("- ")).collect();
+    assert_eq!(lines, [ran]);
     // The run was asked for ten arms, of which this workflow has one. The other workflow has four means.
     let count = "1 of 1 arms that this run was asked for in this workflow left a record. ";
     assert!(of_other.text.contains(count), "{}", of_other.text);
-    let one_means = "One means ran in this workflow: this page compares no means with another.";
+    let one_means = "Records of one means alone stand in this workflow: this page compares no means with another.";
     assert!(of_other.text.contains(one_means), "{}", of_other.text);
     let named = "- workflow of this report: invented-later";
     assert_eq!(under(&of_other.text, "## What the run was")[0], named);
