@@ -8267,35 +8267,37 @@ async fn state_seventy_rules(rig: &Rig) {
     }
 }
 
-/// A session's review asks the project's file ahead of itself and not ahead of each of its requests. A no that comes during the first of two stops neither the second nor what the first one found, and holds from the next review on.
+/// A session's review asks the project's file ahead of itself and not ahead of each of its requests. A no that comes during the first of two stops neither the second nor what the first one found, and holds from the next review on. A file that breaks in that time counts as a no, though the daemon had read it whole ahead of the review.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
-    let rig = Rig::open_with(detection_config()).await;
-    state_seventy_rules(&rig).await;
-    let later = "Name the module of part 0 after its owner from now on.";
-    rig.publish_later("later-1", later_than_now(1_000), later)
-        .await;
-    rig.settle_capture().await;
-    let worker = by_the_files(&rig, r#""review": "session""#);
-    let found = change("s1", "replaced", "m1", later, "user", "high");
-    rig.answers(&[&found, NO_CHANGES, NO_CHANGES, NO_CHANGES]);
-    let root = rig.project.clone();
-    *rig.state.on_start.lock().unwrap() =
-        Some(Box::new(move || write_project_file(&root, REVIEW_OFF)));
-    worker.drain(&CancellationToken::new()).await;
-    assert_eq!(detection_attempts(&rig).len(), 2);
-    let written = searched(&rig, later).await;
-    assert_eq!(
-        written.len(),
-        1,
-        "what the first request found: {written:?}"
-    );
+    for no in [REVIEW_OFF, "{"] {
+        let rig = Rig::open_with(detection_config()).await;
+        state_seventy_rules(&rig).await;
+        let later = "Name the module of part 0 after its owner from now on.";
+        rig.publish_later("later-1", later_than_now(1_000), later)
+            .await;
+        rig.settle_capture().await;
+        let worker = by_the_files(&rig, r#""review": "session""#);
+        let found = change("s1", "replaced", "m1", later, "user", "high");
+        write_project_file(&rig.project, "{}");
+        rig.answers(&[&found, NO_CHANGES, NO_CHANGES, NO_CHANGES]);
+        let root = rig.project.clone();
+        *rig.state.on_start.lock().unwrap() = Some(Box::new(move || write_project_file(&root, no)));
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 2);
+        let written = searched(&rig, later).await;
+        assert_eq!(
+            written.len(),
+            1,
+            "what the first request found: {written:?}"
+        );
 
-    rig.publish_later("later-2", later_than_now(2_000), "That went well too.")
-        .await;
-    rig.settle_capture().await;
-    worker.drain(&CancellationToken::new()).await;
-    assert_eq!(detection_attempts(&rig).len(), 2, "the no is in force");
+        rig.publish_later("later-2", later_than_now(2_000), "That went well too.")
+            .await;
+        rig.settle_capture().await;
+        worker.drain(&CancellationToken::new()).await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "the no is in force");
+    }
 }
 
 /// A project's file that says no to the review.
