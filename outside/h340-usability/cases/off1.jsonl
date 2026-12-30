@@ -1,0 +1,13 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/off1","session":"s-off1","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-off1","role":"user","text":"The slithy deploy window is Thursday 09:00 to 11:00 UTC."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"sleep_ms":5000}
+{"run":{"work":"w1","script":"good"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture","messages":[{"id":"m-off2","role":"user","text":"The mimsy cache is flushed at every deploy."}]}}
+{"send":{"method":"memory.capture.status"}}
+{"sleep_ms":7000}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}
+{"meter":true}

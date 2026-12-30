@@ -1,0 +1,5 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/cut4","session":"s-c4","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-c4","role":"user","text":"The jubjub linter config lives in tools/jubjub.toml."}]}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}
+{"host_status":true}

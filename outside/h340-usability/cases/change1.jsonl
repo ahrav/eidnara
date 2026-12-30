@@ -1,0 +1,6 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/read1","session":"s-read1","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-r1b","role":"user","text":"Correction: the tulgey wood cluster may be drained on Sundays, but never on Saturdays."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"}}
+{"run":{"work":"w1","script":"fixed","output":"{\"statements\":[{\"quote\":\"the tulgey wood cluster may be drained on Sundays, but never on Saturdays.\",\"holds\":\"lasting\",\"speaker\":\"user\",\"category\":\"CONSTRAINTS\"}]}"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":300,"max_ms":10000,"save_as":"w2","save":{"lease":"/lease"}}

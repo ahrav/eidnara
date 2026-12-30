@@ -1,0 +1,5 @@
+{"host_status":true}
+{"open":{"name":"rpi","project_root":"/data/tsw/tmp/h340.hfCemq/p/victim2","session":"s-pi-victim2","harness":"pi"}}
+{"send":{"method":"memory.capture","messages":[{"id":"pi-msg-2","role":"user","text":"In this repository we never squash merge commits."}]},"route":"rpi"}
+{"open":{"name":"rcli","project_root":"/data/tsw/tmp/h340.hfCemq/p/full8","session":"s-dead8","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture.status"},"route":"rcli"}

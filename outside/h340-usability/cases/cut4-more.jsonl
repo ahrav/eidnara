@@ -1,0 +1,13 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/cut4","session":"s-c4","harness":"cli","principal":"p-1"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":200000,"save_as":"w1","save":{"lease":"/lease"}}
+{"run":{"work":"w1","script":"cut"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":200000,"save_as":"w1","save":{"lease":"/lease"}}
+{"run":{"work":"w1","script":"cut"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"poll":{"method":"memory.capture.next"},"until_state":"work","every_ms":500,"max_ms":200000,"save_as":"w1","save":{"lease":"/lease"}}
+{"run":{"work":"w1","script":"cut"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}
+{"send":{"method":"session.status"},"save_as":"ss","quiet":true}

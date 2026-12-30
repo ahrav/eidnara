@@ -21,3 +21,10 @@ ticket. Nothing here is built or run by the repository's checks.
   classifier on).
 
 The findings and the result table stand in the seat's requests to the campaign's lead.
+
+Which data root a case ran on: `d1` for the cases of the first hour (the cancel, late, silent, block, twoproc,
+twosess, cut, budget, die, strand, stop, twice, othersess, otherwork, empty, long, full, victim, dropview, drain and
+after-erase cases); `d2`, under `cfg2/eidnara.jsonc`, for the read, change, cost-on, off1 and review-probe cases;
+`d3` for slow, slowpu, cut4 and its rounds, sixteen, seventeenth, unmapped and the shape cases; `d4` for budget3 and
+its rounds, restart and cost-off. `cases/after-erase.operator.txt` holds two operator's commands and what they
+printed.

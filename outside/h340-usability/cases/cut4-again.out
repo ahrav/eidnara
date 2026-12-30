@@ -1,0 +1,7 @@
+{"connected":"eidnara-host/0.1.0","ms":1,"n":0,"t_ms":1,"wall":34677566}
+{"ms":0,"n":1,"opened":"r","t_ms":2,"wall":34677566}
+{"answer":{"jobs":["325e5030ae7986a5dded3bb3f16ff1675a4ae0020ad17e6f8a57e74b5d4556e7"],"state":"accepted"},"method":"memory.capture","ms":0,"n":2,"t_ms":2,"wall":34677567}
+{"answer":{"completed":0,"failed":1,"pending":0,"state":"ready"},"method":"memory.capture.next","ms":0,"n":3,"t_ms":3,"wall":34677568}
+{"answer":{"completed":0,"failed":1,"pending":0,"prepared":0,"state":"available"},"method":"memory.capture.status","ms":0,"n":4,"t_ms":3,"wall":34677568}
+{"capture_queue":{"ended":0,"given_up":0,"leased":0,"next_pause_end_in_ms":0,"oldest_pending_age_ms":1798096,"paused":0,"prepared":0,"refused":0,"retrying":78,"sampled_at_ms":1798634658901,"stored":0,"waiting":0},"ms":0,"n":5,"t_ms":4,"wall":34677568}
+{"closed":"Ok(())","meter":{"own_meter":{"calls":0,"cancelled_by_own_deadline":0,"input_tokens":0,"output_tokens":0}},"ms":0,"n":6,"t_ms":4,"wall":34677569}

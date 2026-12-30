@@ -50,6 +50,10 @@ fn scripted(script: &str, prompt: &str, run: &Value) -> String {
             long
         }
         "prose" => "I am sorry, I cannot help with that.".to_owned(),
+        "fenced" => format!("```json\n{good}\n```"),
+        "prefixed" => format!("Here is the JSON you asked for:\n{good}"),
+        "think" => format!("<think>The user states a rule. I will quote it.</think>\n{good}"),
+        "trailing" => format!("{good}\nLet me know if you need anything else."),
         "fixed" => run
             .get("output")
             .and_then(Value::as_str)

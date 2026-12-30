@@ -1,0 +1,6 @@
+{"open":{"name":"r","project_root":"/proc/eidnara-workspace/./62a4658ef5bb02b7473a2bc67784ed1b7777d00788ca7a33eded427bcd72227d","session":"gw-0123456789abcdef","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-um1","role":"user","text":"In the unmapped workspace the rath are fed at noon."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"good"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.status"}}

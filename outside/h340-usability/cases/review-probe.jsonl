@@ -1,0 +1,5 @@
+{"open":{"name":"rpi","project_root":"/data/tsw/tmp/h340.hfCemq/p/read1","session":"s-pi-review","harness":"pi","principal":"p-1"}}
+{"send":{"method":"memory.review.classify.next","classifier":"typesafe/jev-latest"},"route":"rpi"}
+{"send":{"method":"session.status"},"route":"rpi","quiet":true,"save_as":"ss"}
+{"poll":{"method":"memory.review.classify.next","classifier":"typesafe/jev-latest"},"route":"rpi","until_state":"work","every_ms":2000,"max_ms":240000,"save_as":"w1","save":{"lease":"/lease"}}
+{"host_status":"full"}

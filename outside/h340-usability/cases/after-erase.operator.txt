@@ -1,0 +1,10 @@
+# Operator's commands of seat h340 on data root d1, 12:39 UTC on 30 December, behind the fill of 8,192 waiting parts.
+$ eidnara-host workspace show --workspace ws-full8 --directory /data/tsw/tmp/h340.hfCemq/p/full8
+{"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h340.hfCemq/p/full8"}
+eidnara-host workspace: read; nothing was written
+rc=0
+$ eidnara-host workspace delete-memory --workspace ws-full8 --directory /data/tsw/tmp/h340.hfCemq/p/full8 --operator h340
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+rc=1
+# 35 s later: cases/after-erase.out (a pi route in project victim2 is accepted again; project full8 reads pending 0)

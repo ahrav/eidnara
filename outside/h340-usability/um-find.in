@@ -1,0 +1,2 @@
+{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-h340-unmapped","principal":"p-1","host_session":"s-find","sources":["memory"],"operations":["find","read"]}}
+{"find":{"request_id":"f-1","handle":"HANDLE","query":"rath noon","sources":["memory"],"limit":10,"deadline_ms":3000}}

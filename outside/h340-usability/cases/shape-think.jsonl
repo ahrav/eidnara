@@ -1,0 +1,7 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/shape-think","session":"s-shape-think","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-shape-think","role":"user","text":"The think shaped answers must carry the toves count in the header."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"think"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}

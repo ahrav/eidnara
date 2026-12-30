@@ -1,0 +1,7 @@
+{"open":{"name":"r","project_root":"/data/tsw/tmp/h340.hfCemq/p/sh2-partquote","session":"s-sh2-partquote","harness":"cli","principal":"p-1"}}
+{"send":{"method":"memory.capture","messages":[{"id":"m-sh2-partquote","role":"user","text":"The shape test rule: run the borogove suite before each merge."}]}}
+{"send":{"method":"memory.capture.next"},"save_as":"w1","save":{"lease":"/lease"},"quiet":true}
+{"run":{"work":"w1","script":"fixed","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"The shape test rule: run the borogove suite before each merge.\",\"quote\":\"run the borogove suite before each merge\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]}]}"},"save_as":"out1"}
+{"send":{"method":"memory.capture.submit","lease":"${lease}","output":"${out1}"}}
+{"send":{"method":"memory.capture.next"},"quiet":true}
+{"send":{"method":"memory.capture.status"}}
