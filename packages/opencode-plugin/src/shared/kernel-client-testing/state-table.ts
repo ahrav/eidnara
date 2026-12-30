@@ -58,6 +58,8 @@ export function stubKernelClient(state: MemoryState, rows: ReadRow[] = []): Kern
         merge: commit,
         archive: commit,
         connectionIdentity: () => undefined,
+        // The stub's route names nobody.
+        person: () => undefined,
     };
     return stub as unknown as KernelClient;
 }

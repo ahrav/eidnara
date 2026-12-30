@@ -1,0 +1,23 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/named-session-pi.test.ts:
+(pass) the name of a Pi session behind a change of the user file > is kept while the session is open, for what it captures too, and read anew at a new session, at a reload and at a resumed one [1972.70ms]
+(pass) the name of a Pi session behind a change of the user file > gives a session that names a person what was captured with no name set, calls it the project's, and takes it out of everybody's block at a mark [4095.09ms]
+(skip) a named session in Pi: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+tests/pi-rust-delivery.test.ts:
+(pass) pi knowledge delivery under native authority > serves stored project memory once per request across turns and a Pi compaction [1254.17ms]
+(pass) pi knowledge delivery under native authority > keeps a note that the agent writes in a named session for that person, and for the project where the call says so [1925.89ms]
+(skip) pi knowledge delivery prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+tests/named-person-mark-on-tool-note-pi.test.ts:
+(pass) a named person's mark on a note of the project's > asks before it writes, and says in the question that the mark holds for every session of the project [1034.58ms]
+
+tests/named-person-mark-on-tool-note-opencode.test.ts:
+(pass) a named person's mark on a note of the project's, in OpenCode > asks before it writes, and says in the answer that the mark holds for every session of the project [6668.35ms]
+
+ 6 pass
+ 2 skip
+ 0 fail
+ 135 expect() calls
+Ran 8 tests across 4 files. [24.33s]

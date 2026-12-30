@@ -19,7 +19,7 @@ import {
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
-import { LABELED_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
+import { LABELED_ROW_NOTE, OWN_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
 import {
     type AntiMemorySearchResult,
     contestMemoryId,
@@ -54,7 +54,8 @@ function readIdOf(objectId: string): string | undefined {
 
 function formatResult(result: KernelMemorySearchResult, index: number, hasGet: boolean): string {
     const readId = hasGet ? readIdOf(result.objectId) : undefined;
-    const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
+    const kept = result.source === "memory" && result.own ? OWN_ROW_NOTE : LABELED_ROW_NOTE;
+    const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : kept;
     // The ranked route's rows have the tag alone.
     const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
     if (result.source === "anti_memory") {

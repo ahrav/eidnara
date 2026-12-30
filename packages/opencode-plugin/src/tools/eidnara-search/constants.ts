@@ -12,6 +12,10 @@ export const LABELED_RESULT_NOTE = `A result tagged \`trust=[labeled]\` is kept 
 /** What a row of the plugin's own scan says of its label. */
 export const LABELED_ROW_NOTE = "(kept for search; no line of its own in <project-memory>)";
 
+/** What such a row says where it is kept for the session's own person and served to nobody else. */
+export const OWN_ROW_NOTE =
+    "(kept for this user alone, not for the project; no line of its own in <project-memory>)";
+
 /** What such a row says instead where the daemon named it as marked stale. */
 export const STALE_ROW_NOTE = "(marked stale: it no longer holds)";
 

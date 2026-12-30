@@ -78,7 +78,8 @@ function uniqueIds(ids: readonly string[] | undefined): string[] {
     return [...new Set((ids ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
 }
 
-function memoryView(row: ReadRow): Record<string, unknown> {
+/** `named` says that the session's route names a person: the view then says whom the memory is kept for, as the answer to a write does. */
+function memoryView(row: ReadRow, named = false): Record<string, unknown> {
     const decision = row.decision;
     const category = decision?.decision_kind ?? row.object.object_kind;
     const content = decision?.payload.summary ?? "";
@@ -97,6 +98,7 @@ function memoryView(row: ReadRow): Record<string, unknown> {
         ...(antiMemory ? { antiMemory } : {}),
         ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         labeled: row.labeled,
+        ...(named ? { keptFor: isOwnRow(row) ? "this user alone" : "the project" } : {}),
         sensitivity: row.object.sensitivity,
         knownAsOf: row.token.known_as_of,
     };
@@ -107,8 +109,12 @@ function boundedText(text: string, fieldBytes: number): string {
     return `${truncateUtf8Bytes(text, fieldBytes)}${TRUNCATION_MARKER}`;
 }
 
-function boundedMemoryView(row: ReadRow, fieldBytes: number): Record<string, unknown> {
-    const view = memoryView(row);
+function boundedMemoryView(
+    row: ReadRow,
+    fieldBytes: number,
+    named = false,
+): Record<string, unknown> {
+    const view = memoryView(row, named);
     const bounded: Record<string, unknown> = { ...view };
     if (typeof view.content === "string") bounded.content = boundedText(view.content, fieldBytes);
     if (typeof view.rationale === "string") {
@@ -134,9 +140,10 @@ function serializedBytes(view: Record<string, unknown>): number {
 function boundedMemoryViewWithinBudget(
     row: ReadRow,
     budgetBytes: number,
+    named = false,
 ): Record<string, unknown> | null {
     for (let fieldBytes = MAX_RENDER_FIELD_BYTES; fieldBytes >= 1; fieldBytes >>= 1) {
-        const view = boundedMemoryView(row, fieldBytes);
+        const view = boundedMemoryView(row, fieldBytes, named);
         if (serializedBytes(view) <= budgetBytes) return view;
     }
     return null;
@@ -145,17 +152,17 @@ function boundedMemoryViewWithinBudget(
 /** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the serialized views never exceed it; the row is elided only when no field cap fits. */
 function packMemoryViews(
     rows: readonly ReadRow[],
-    viewOf: (row: ReadRow) => Record<string, unknown>,
+    named: boolean,
     budgetBytes: number,
 ): { views: Record<string, unknown>[]; elidedRows: ReadRow[] } {
     const views: Record<string, unknown>[] = [];
     let usedBytes = 0;
     for (const [index, row] of rows.entries()) {
-        const view = viewOf(row);
+        const view = memoryView(row, named);
         const cost = serializedBytes(view);
         if (usedBytes + cost > budgetBytes) {
             if (views.length > 0) return { views, elidedRows: rows.slice(index) };
-            const bounded = boundedMemoryViewWithinBudget(row, budgetBytes);
+            const bounded = boundedMemoryViewWithinBudget(row, budgetBytes, named);
             if (bounded === null) return { views, elidedRows: rows.slice(index) };
             views.push(bounded);
             return { views, elidedRows: rows.slice(index + 1) };
@@ -880,7 +887,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
             (notes.length > 0 ? serializedBytes({ notes }) : 0);
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
-        const packed = packMemoryViews(found, memoryView, budgetBytes);
+        const packed = packMemoryViews(found, client.person() !== undefined, budgetBytes);
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));
