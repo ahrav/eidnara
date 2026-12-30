@@ -124,13 +124,8 @@ async function main(): Promise<void> {
         lines: readonly string[],
         reads: string | undefined,
     ): Promise<string> => {
-        const { principal: _literal, ...plain } = talk.identity(sessionId) as Record<
-            string,
-            unknown
-        >;
-        const identity = { ...plain, ...(reads ? { principal: reads } : {}) } as ReturnType<
-            PiTalk["identity"]
-        >;
+        const { principal: _literal, ...plain } = talk.identity(sessionId);
+        const identity = { ...plain, ...(reads ? { principal: reads } : {}) };
         const before = talk.notices.length;
         for (const line of lines) await talk.prompt(line);
         let seen = "";
