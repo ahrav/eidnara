@@ -76,6 +76,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -500,8 +501,12 @@ const server: Plugin = async (ctx) => {
      */
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
+            // OpenCode deletes a session at a shell and ends at once, so this end waits for the daemon's answer. The wait
+            // runs beside the capture's close, which takes most of the time that a quit has.
+            const deletionsSettled = settleDeletions(moduleClient);
             endTurns(ctx.client);
             endModelLimits(liveSessionState.modelLimits);
+            addresses.end();
             try {
                 rpcServer?.stop();
             } catch {
@@ -524,6 +529,7 @@ const server: Plugin = async (ctx) => {
             await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
+            await deletionsSettled;
             // Behind the capture, or its drain would take the connection again. The connection stays open
             // for the instances of other directories, and closes with its last holder. The waits end before
             // the transport does, so a pass that is paused places no call on a client that has ended.

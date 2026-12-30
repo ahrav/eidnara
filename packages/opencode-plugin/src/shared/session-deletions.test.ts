@@ -22,7 +22,12 @@ import { getEidnaraStorageDir } from "./data-path";
 import { HostCallError } from "./host-client/errors";
 import { resolveLifecycleDataRoot } from "./host-lifecycle/paths";
 import { log, sessionLog } from "./logger";
-import { deleteDaemonSession, isDeletionOpen, resendDeletions } from "./session-deletions";
+import {
+    deleteDaemonSession,
+    isDeletionOpen,
+    resendDeletions,
+    settleDeletions,
+} from "./session-deletions";
 
 const originalDataHome = process.env.XDG_DATA_HOME;
 let project = "";
@@ -564,5 +569,70 @@ describe("deletions the daemon has not confirmed", () => {
         answer.resolve();
         await resendDeletions(daemon());
         expect(isDeletionOpen(daemon(), project)).toBe(false);
+    });
+});
+
+/** A bound that no test lives to see. */
+const NEVER_MS = 600_000;
+
+describe("the wait of an instance's end for its deletions", () => {
+    it("lasts until each that its client has under way is over, also one that is sent again and one that fails", async () => {
+        await deleteWhileOff("noted");
+        const answers = new Map<string, PromiseWithResolvers<void>>();
+        const client = daemon((sessionId) => {
+            const answer = Promise.withResolvers<void>();
+            answers.set(sessionId, answer);
+            return answer.promise;
+        });
+        void resendDeletions(client);
+        const failing = deleteDaemonSession(client, "failing", project);
+        let isOver = false;
+        const wait = settleDeletions(client, NEVER_MS).then(() => {
+            isOver = true;
+        });
+        answers.get("noted")?.resolve();
+        await Bun.sleep(0);
+        expect(isOver).toBe(false);
+        answers.get("failing")?.reject(new Error("the daemon is off"));
+        await expect(failing).rejects.toThrow("off");
+        await wait;
+        expect(client.deleted()).toEqual(["noted", "failing"]);
+        expect(noteFiles()).toHaveLength(1);
+    });
+
+    it("lasts no longer than its bound where the daemon never answers, and leaves the note", async () => {
+        const client = daemon(() => new Promise(() => undefined));
+        void deleteDaemonSession(client, "unanswered", project);
+        await settleDeletions(client, 20);
+        expect(client.deleted()).toEqual(["unanswered"]);
+        expect(noteFiles()).toHaveLength(1);
+    });
+
+    it("is over at once and sends nothing where its client has none under way, beside a note and another client's", async () => {
+        await deleteWhileOff("of an earlier process");
+        void deleteDaemonSession(
+            daemon(() => new Promise(() => undefined)),
+            "of another client",
+            project,
+        );
+        const client = daemon();
+        await settleDeletions(client, NEVER_MS);
+        expect(client.deleted()).toEqual([]);
+        expect(noteFiles()).toHaveLength(2);
+    });
+
+    it("lasts for a deletion whose session another client has deleted meanwhile", async () => {
+        const answer = Promise.withResolvers<void>();
+        const client = daemon(() => answer.promise);
+        const own = deleteDaemonSession(client, "twice", project);
+        await deleteDaemonSession(daemon(), "twice", project);
+        let isOver = false;
+        const wait = settleDeletions(client, NEVER_MS).then(() => {
+            isOver = true;
+        });
+        await Bun.sleep(0);
+        expect(isOver).toBe(false);
+        answer.resolve();
+        await Promise.all([own, wait]);
     });
 });

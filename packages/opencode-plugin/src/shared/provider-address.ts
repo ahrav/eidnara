@@ -572,5 +572,9 @@ export function openCodeAddressSource(
             return [...listedInOpenCode(answer ?? []), ...unlisted];
         },
         known: first.promise,
+        /** For the end of the instance, which takes no answer any more: a call that waits for one goes on without it. */
+        end(): void {
+            first.resolve();
+        },
     };
 }

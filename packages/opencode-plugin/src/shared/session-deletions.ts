@@ -34,7 +34,8 @@ const REFUSED = "source_retirement_failed";
 const ANOTHER_PROJECTS = "session_unresolved";
 /** A deletion that is refused once more behind this age is given up. */
 const NOTE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
-/** How long the end of a turn, or such a checkpoint, waits for the deletions noted earlier. */
+/** How long the end of a turn, or such a checkpoint, waits for the deletions noted earlier, and the end of an instance
+ * for its own that are under way. */
 const ROUND_MS = 2_000;
 
 interface Deletion {
@@ -47,8 +48,9 @@ interface Deletion {
 
 type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession" | "store">;
 
-/** The files of the notes whose request this process has under way. Those that send again pass over them. */
-const underWay = new Set<string>();
+/** The requests that this process has under way: the file of each one's note, its client, and a promise that settles
+ * behind it, whether it failed or not. Those that send again pass over the files. */
+const underWay = new Set<{ file: string; client: DeletingClient; settled: Promise<void> }>();
 let round: Promise<void> | undefined;
 
 function notesDirectory(): string {
@@ -165,12 +167,15 @@ function dropNote(file: string, deletion: Deletion): void {
 /** Sends a deletion and drops its note once the daemon has answered that the session is gone. */
 async function send(client: DeletingClient, file: string, deletion: Deletion): Promise<void> {
     const { sessionId, projectRoot } = deletion;
-    underWay.add(file);
+    const { promise: settled, resolve: settle } = Promise.withResolvers<void>();
+    const request = { file, client, settled };
+    underWay.add(request);
     try {
         await client.deleteSession?.(sessionId, projectRoot);
         dropNote(file, deletion);
     } finally {
-        underWay.delete(file);
+        underWay.delete(request);
+        settle();
         client.closeSession?.(sessionId);
     }
 }
@@ -206,7 +211,7 @@ async function sendNoted(client: DeletingClient): Promise<void> {
     for (const file of noteFiles()) {
         const deletion = readNote(file);
         if (!deletion || !isForStoreOf(client, deletion)) continue;
-        if (underWay.has(file)) continue;
+        if ([...underWay].some((request) => request.file === file)) continue;
         try {
             await send(client, file, deletion);
         } catch (error) {
@@ -242,4 +247,14 @@ export async function resendDeletions(client: DeletingClient, roundMs = ROUND_MS
             round = undefined;
         });
     await withTimeout(round, roundMs, "the noted deletions are still out").catch(() => {});
+}
+
+/**
+ * Waits for the deletions that `client` has under way, for `forMs` at most. It sends nothing: one that the daemon has
+ * not answered by then keeps its note.
+ */
+export async function settleDeletions(client: DeletingClient, forMs = ROUND_MS): Promise<void> {
+    const own = [...underWay].filter((request) => request.client === client);
+    const settled = Promise.all(own.map((request) => request.settled));
+    await withTimeout(settled, forMs, "the deletions are still out").catch(() => {});
 }

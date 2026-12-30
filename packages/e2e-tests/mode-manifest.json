@@ -509,6 +509,14 @@
             ]
         },
         {
+            "path": "tests/shell-delete-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a session deleted at a shell (#2478): behind `opencode session delete` of the installed OpenCode with the built plugin and the real daemon, with no other OpenCode running, the daemon counts no row of the session and no note of the deletion stands; where the daemon does not answer, the command ends all the same and the note stays",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/drop-waiting-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "what waits for memory in a session of the installed OpenCode with the built plugin and no summarizer model: the status counts it, the question names the row up to which its yes holds and says where the review of sessions is on, the yes drops those rows alone, and the first turn behind a restart of OpenCode, which offers the whole session anew, queues none of them again",

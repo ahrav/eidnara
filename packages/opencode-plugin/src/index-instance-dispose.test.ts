@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConnectionTurnoverHarness } from "./hooks/context/__tests__/connection-turnover-harness";
@@ -8,6 +8,7 @@ import * as kernelTransport from "./hooks/context/kernel-transport";
 import * as nativeCapture from "./hooks/context/memory-capture-native";
 import * as moduleTransport from "./hooks/context/module-transport";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import { getEidnaraStorageDir } from "./shared/data-path";
 import type { HostClient } from "./shared/host-client";
 import * as owner from "./shared/host-client/owner";
 import { FrameType } from "./shared/host-client/protocol";
@@ -249,10 +250,12 @@ describe("daemon transport teardown on instance disposal", () => {
         });
 
         /** Both directories' instances of one server; `offer` makes one daemon request. */
-        async function twoInstances() {
+        async function twoInstances(
+            providers: () => Promise<unknown> = fakeClient().config.providers,
+        ) {
             const server = await freshPluginServer();
             const start = async (root: string) => {
-                const client = fakeClient();
+                const client = { ...fakeClient(), config: { providers } };
                 const hooks = await server({
                     directory: root,
                     client: {
@@ -269,6 +272,13 @@ describe("daemon transport teardown on instance disposal", () => {
                 ) => Promise<void>;
                 return {
                     dispose: hooks.dispose as () => Promise<void>,
+                    deleteSession: (id: string) =>
+                        (hooks.event as (input: unknown) => Promise<void>)({
+                            event: {
+                                type: "session.deleted",
+                                properties: { info: { id, directory: root } },
+                            },
+                        }),
                     offer: () =>
                         submit(
                             { command: "review", sessionID: root, arguments: "always run clippy" },
@@ -296,6 +306,26 @@ describe("daemon transport teardown on instance disposal", () => {
             }
         };
         const closed = () => harness.clients.map((client) => client.isClosed);
+
+        test("the end of one waits for the answer to its session's deletion, and its client ends behind that", async () => {
+            // As at a shell, OpenCode has not said its providers yet, for which the first call of an instance waits.
+            const { ending, staying } = await twoInstances(() => new Promise(() => undefined));
+            const notes = () => readdirSync(join(getEidnaraStorageDir(), "deletions"));
+            await ending.deleteSession("ses_gone");
+            expect(notes()).toHaveLength(1);
+
+            const end = ending.dispose();
+            await harness.acceptRoute();
+            const request = await harness.nextRequest();
+            expect(request.json).toEqual({ method: "session.delete", session_id: "ses_gone" });
+            expect(endSpy).not.toHaveBeenCalled();
+
+            harness.daemon.respond(request.header, { ok: true, deleted_rows: 5 });
+            await end;
+            expect(notes()).toEqual([]);
+            expect(endSpy).toHaveBeenCalledTimes(1);
+            await staying.dispose();
+        });
 
         test("the end of one leaves the request that the other has open its answer", async () => {
             const { ending, staying } = await twoInstances();
