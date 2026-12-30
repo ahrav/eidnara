@@ -582,10 +582,12 @@ describe("executeEidnaraMemory", () => {
             [ended, { ...revise, content: next }, ""],
             [ended, { ...revise, content: next, category: "CONFIG_VALUES" }, ""],
             [ended, { ...revise, content: next, reason: "the printer moved" }, "the printer moved"],
+            [ended, { ...revise, reason: "the printer moved" }, "the printer moved"],
             [ended, { ...revise, category: "CONFIG_VALUES" }, ended],
             [ended, { ...revise, content: ` ${plan}\n` }, ended],
             [ended, merge, ""],
             [ended, { ...merge, reason: "both moved" }, "both moved"],
+            [ended, { ...merge, content: plan }, ended],
             [open, merge, open],
             // A record of open work, or of another writer, is inherited as before.
             [open, { ...revise, content: next }, open],

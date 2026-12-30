@@ -1,5 +1,5 @@
 //! What Find and Read serve of a memory whose stored rationale is the capture's own record: the words that were
-//! said, and nothing else the record holds. The rows of the first four tests are written by the daemon's capture, whose
+//! said, and nothing else the record holds. The rows of the first six tests are written by the daemon's capture, whose
 //! model the tests play over `memory.capture.next` and `memory.capture.submit`, as a harness does; the others are
 //! seeded.
 
@@ -13,7 +13,10 @@ use serde_json::{Value, json};
 use super::find::find_request;
 use super::label::{bound_on, disposition, read, read_request};
 use super::support::direct_host::request_json;
-use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, seeded, start, tools};
+use super::{
+    ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, seeded, start,
+    tools,
+};
 
 /// The keys of a `complete` Find for `query`, in rank order.
 async fn found(gateway: &Gateway, handle: &str, query: &str) -> Vec<String> {
@@ -443,6 +446,128 @@ async fn a_plan_without_approval_is_replaced_by_its_remark_and_not_outdated() {
         assert_eq!(answer["content"]["rationale"], ending, "{answer}");
         assert_eq!(answer["provenance"]["label"], "inferred", "{answer}");
     }
+    gateway.close().await;
+}
+
+/// Writes one successor of each of `targets`, rows of a capture, through the daemon's commit route, as the memory tool does
+/// for a revise of one and a merge of several: `category`, `summary` and `rationale` are its own, its lineage is theirs.
+async fn supersede(daemon: &Daemon, targets: &[&Value], id: &str, texts: [&str; 3]) {
+    let [category, summary, rationale] = texts;
+    let revisions = targets
+        .iter()
+        .map(|row| row["object"]["source_revision"].as_i64().unwrap());
+    let spec = json!({
+        "decision_kind": category,
+        "payload": {"summary": summary, "rationale": rationale},
+        "source_id": "memory_capture",
+        "source_revision": revisions.max().unwrap() + 1,
+    });
+    let operations = targets.iter().map(|row| {
+        let mut operation = insert_decision(id, summary, spec.clone());
+        operation["op"] = json!("supersede_decision");
+        operation["replaced_object_id"] = row["object"]["object_id"].clone();
+        operation
+    });
+    daemon
+        .commit(Path::new(ALPHA_ROOT), id, operations.collect())
+        .await;
+}
+
+/// The newest row of the memory domain in `ws-alpha` whose summary is `summary`.
+async fn stored_row(daemon: &Daemon, summary: &str) -> Value {
+    let stored = daemon.read(Path::new(ALPHA_ROOT), None).await;
+    let mut rows = stored["rows"].as_array().expect("rows").iter();
+    let row = rows.find(|row| {
+        row["object"]["domain_id"] == "memory" && row["decision"]["payload"]["summary"] == summary
+    });
+    row.unwrap_or_else(|| panic!("{summary:?}: {stored}"))
+        .clone()
+}
+
+/// A correction of an ended plan that keeps the stored record is `outdated`, and one that gives a reason of its own in
+/// the record's place is `inferred`, both under the plan's key. It rejects a gateway that labels a key by what once stood
+/// under it. That no writer is asked is held by `a_head_whose_record_holds_the_end_of_work_is_outdated`, whose rows are
+/// of another lineage than capture's.
+#[tokio::test]
+async fn a_correction_that_keeps_the_record_of_the_end_is_outdated() {
+    let daemon = Daemon::start().await;
+    let message = |text: &str| json!([{"id": "m-1", "role": "user", "text": text}]);
+    capture(&daemon, "planning", message(PLANS[0]), planned).await;
+    let plan = format!("User stated: {}", PLANS[0]);
+    let live = stored_row(&daemon, &plan).await;
+    let key = live["object"]["object_id"].as_str().expect("a key");
+    capture(&daemon, "reporting", message(ENDINGS[0]), planned).await;
+    let ended = stored_row(&daemon, &plan).await;
+    let record = ended["decision"]["payload"]["rationale"].as_str().unwrap();
+    assert!(record.contains("ended_by"), "{record}");
+
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    for (revision, id, category, rationale, label) in [
+        (3, "mem_moved", "CONFIG_VALUES", record, "outdated"),
+        (
+            4,
+            "mem_told",
+            "CONFIG_VALUES",
+            "The printer moved.",
+            "inferred",
+        ),
+    ] {
+        let newest = stored_row(&daemon, &plan).await;
+        supersede(&daemon, &[&newest], id, [category, &plan, rationale]).await;
+        let found = decoded(&find(&gateway, &find_request(&handle, "parcel labels quay", 8)).await);
+        let result = json!({"source": "memory", "key": key, "revision": revision, "label": label});
+        assert!(
+            found["results"].as_array().unwrap().contains(&result),
+            "{result}: {found}"
+        );
+        let read = decoded(&read(&gateway, &read_request(&handle, key, revision)).await);
+        assert_eq!(read["content"]["category"], category, "{read}");
+        assert_eq!(read["provenance"]["label"], label, "{read}");
+    }
+    gateway.close().await;
+}
+
+/// A merge of an ended plan and another memory whose survivor has new text and keeps the plan's record: the survivor is
+/// `outdated` under a key of its own, and each merged key answers `changed` with that key and its revision, and with no
+/// label. It rejects a gateway that takes a label from the text that the user reads and not from the record.
+#[tokio::test]
+async fn a_merge_that_keeps_the_record_of_the_end_is_outdated() {
+    let daemon = Daemon::start().await;
+    let messages = |texts: &[&str]| {
+        let said = texts.iter().enumerate();
+        let said =
+            said.map(|(at, text)| json!({"id": format!("m-{at}"), "role": "user", "text": text}));
+        Value::from_iter(said)
+    };
+    capture(&daemon, "planning", messages(&PLANS), planned).await;
+    let stated = PLANS.map(|plan| format!("User stated: {plan}"));
+    let mut keys = Vec::new();
+    for summary in &stated {
+        let row = stored_row(&daemon, summary).await;
+        keys.push(row["object"]["object_id"].as_str().unwrap().to_owned());
+    }
+    capture(&daemon, "reporting", messages(&ENDINGS), planned).await;
+    let ended = stored_row(&daemon, &stated[0]).await;
+    let other = stored_row(&daemon, &format!("User stated: {}", ENDINGS[1])).await;
+    let record = ended["decision"]["payload"]["rationale"].as_str().unwrap();
+    let texts = ["CONSTRAINTS", "The parcel work is one job.", record];
+    supersede(&daemon, &[&ended, &other], "mem_survivor", texts).await;
+
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let found = decoded(&find(&gateway, &find_request(&handle, "job", 8)).await);
+    let survivor =
+        json!({"source": "memory", "key": "mem_survivor", "revision": 3, "label": "outdated"});
+    assert_eq!(found["results"], json!([survivor]));
+    let read_at =
+        async |key, revision| decoded(&read(&gateway, &read_request(&handle, key, revision)).await);
+    let answer = read_at("mem_survivor", 3).await;
+    assert_eq!(answer["content"]["summary"], texts[1], "{answer}");
+    assert_eq!(answer["provenance"]["label"], "outdated", "{answer}");
+    let changed =
+        json!({"request_id": "r-1", "outcome": "changed", "key": "mem_survivor", "revision": 3});
+    let merged = other["object"]["object_id"].as_str().unwrap();
+    assert_eq!(read_at(&keys[0], 2).await, changed);
+    assert_eq!(read_at(merged, 1).await, changed);
     gateway.close().await;
 }
 

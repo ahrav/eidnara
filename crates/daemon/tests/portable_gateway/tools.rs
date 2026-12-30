@@ -1400,6 +1400,7 @@ fn compared(
 }
 
 /// O1.5 and O1.3: a Read and a Find that carry a label hold a last block with the label and its row of the contract,
+/// with the end of work beside the stale mark for `outdated`,
 /// also where the sentence of the answer's word says otherwise: beside `outdated` no block calls the content current. A
 /// Find of every label holds one line for each in the table's order, though its results stand in another and hold two
 /// labels twice, and none for the result without one; one of two labels holds no line for the third. All else is the
