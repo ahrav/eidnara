@@ -6769,12 +6769,15 @@ async fn a_projects_no_holds_while_a_save_has_its_file_aside() {
     assert!(file.exists(), "the save ended behind the first load");
     assert_eq!(detection_attempts(&rig).len(), 1);
     std::fs::remove_file(&file).unwrap();
+    // A miss that a drain leaves behind was made in that drain, so its age is bound from the beginning of the one before. Half of the bound for each drain alone lets it grow too old where that one stalled.
+    let mut the_one_before = Instant::now();
     loop {
         let began = Instant::now();
         worker.drain(&CancellationToken::new()).await;
-        if detection_attempts(&rig).len() == 2 || began.elapsed() <= A_MISS_COUNTS {
+        if detection_attempts(&rig).len() == 2 || the_one_before.elapsed() <= A_MISS_COUNTS {
             break;
         }
+        the_one_before = began;
     }
     assert_eq!(
         detection_attempts(&rig).len(),
