@@ -452,7 +452,8 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                         ),
                     ),
                     paths: JSON.stringify(command.input)
-                        .split(dir)
+                        // As the text holds it: a directory's name can hold what JSON escapes.
+                        .split(JSON.stringify(dir).slice(1, -1))
                         .slice(1)
                         .map((behind) => /^[\w./-]*/.exec(behind)?.[0] ?? ""),
                 };
@@ -633,9 +634,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         // Between them the two runs hold each means on both projects, whose files are equal.
         for (const { asked, reports, scores } of [main, off]) {
             const paths = new Set(asked.flatMap(({ paths }) => paths));
-            expect(
-                [...paths].filter((path) => /fresh|aged|none|keyed|eidnara|off/.test(path)),
-            ).toEqual([]);
+            // In the two segments that the driver names: a file of a project or of the product may hold such a word.
+            const named = [...paths].map((path) => path.split("/").slice(0, 3).join("/"));
+            const telling = named.filter((path) => /fresh|aged|none|keyed|eidnara|off/.test(path));
+            expect(telling).toEqual([]);
             // The harness alone is asked the same on both projects: a place that is longer on one costs it tokens.
             const [fresh, aged] = AGES.map((age) => scores("none", age).tokens.tokens_in);
             expect(fresh).toBe(aged);
