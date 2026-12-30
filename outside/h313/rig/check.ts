@@ -228,12 +228,15 @@ export function toldIds(events: Event[]): Map<string, string> {
 }
 type Op = { event: Event; t0: number; t1: number; must: boolean; deadline: number };
 const READS = new Set(["find", "read", "get"]);
+const STRICT = process.argv.includes("--strict");
 
 /** The calls of a history as the search takes them. `until` cuts the history at an instant: a call that had not ended by then is one with no answer. */
 export function opsOf(recorded: Recorded, until = Number.POSITIVE_INFINITY, drop: Set<number> = new Set()): Op[] {
     const ops: Op[] = [];
     for (const event of recorded.events) {
         if (event.t0 > until || drop.has(event.i)) continue;
+        // With --strict, a command that said "nothing was written" is held to its word: the call is taken out, so no order may let it take effect.
+        if (STRICT && event.ans.k === "unknown" && typeof event.ans.err === "string" && event.ans.err.includes("nothing was written")) continue;
         const answered = event.t1 !== null && event.t1 <= until && event.ans.k !== "unknown";
         if (!answered && READS.has(event.op)) continue;
         const killed = !answered && event.t1 === null && event.life === 0 && recorded.tKill !== null;
