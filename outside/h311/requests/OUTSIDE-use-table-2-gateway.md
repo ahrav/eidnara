@@ -2,7 +2,7 @@ OUTSIDE use: table 2 of 3: a record of the transient source `host_records` throu
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead.
+Nothing. This is an outside seat's finding for the lead: a part of the result table.
 
 ## What I have
 

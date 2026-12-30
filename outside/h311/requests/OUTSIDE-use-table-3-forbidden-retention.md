@@ -2,7 +2,7 @@ OUTSIDE use: table 3 of 3: the other half, a retention that the terms forbid: th
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead.
+Nothing. This is an outside seat's finding for the lead: a part of the result table.
 
 ## What I have
 

@@ -2,7 +2,7 @@ OUTSIDE use: table 1 of 3, part a: a listed tool's result in Pi and OpenCode, ac
 
 ## What I need
 
-Nothing. This is an outside seat's result table for the lead.
+Nothing. This is an outside seat's finding for the lead: a part of the result table.
 
 ## What I have
 
@@ -29,6 +29,6 @@ Class: **A** a refusal that names the cause and a way on; **B** a refusal that n
 | 13 | `/eidnara-flush` behind the drop, then a line (a10b, Pi; a15, OpenCode) | person, as an entry of the session: "## /eidnara-flush\n\nFlushed: 6 dropped parts waited. Your next message takes in what it can of that."; the six calls and their results are gone from the next request whole, in both arms ("§1§ Look up ledger entries 1 to 6." is followed by "§8§ I looked them up.") | "Eidnara Flush: Nothing Pending\n\nNo pending operations to flush." | E, same as U | |
 | 14 | The person folds the session: `/eidnara-wrapup`, then a line (a11w) | person, as two entries of the session: "## Eidnara Wrapup\n\nStarting wrapup…" and "## Eidnara Wrapup\n\ncompacted 37 messages into 4 history_segments; takes effect on your next message (1 round)". Model, in `<session-history>`: "Look up ledger entries 1 to 6.; TC: probe / TC: probe / TC: probe / TC: probe / TC: probe / TC: probe / TC: probe; completed; bytes=69 / TC: probe; completed; bytes=69 / … / I looked them up.; Look up colour entry 1.; TC: plain / TC: plain; completed; bytes=43; output="plain entry 1: the colour code is zq311u01x" / I looked it up." Words of entries 5 and 6 in the request: 0 (arm U: 2) | person: "Eidnara Wrapup: Completed\n\ncompacted 19 messages into 3 history_segments; takes effect on your next message (1 round)". Model: "Look up ledger entries 1 to 6.; TC: probe; completed; bytes=69 / … (six times) / I looked them up.; Look up colour entry 1.; TC: plain; completed; bytes=43; output="plain entry 1: the colour code is zq311u01x" / I looked it up." 0 of 2 (arm U: 2) | C | Believed: the messages were summarized, the six lookups among them. True: of the six nothing but a status and a size went into the summary, and neither the notice nor the history says that, or why |
 
-Part b holds acts 15 to 28; table 2 the gateway; table 3 the other half (a retention that the terms forbid).
+Part b holds acts 15 to 27 and 25b; table 2 the gateway (acts 28 to 43); table 3 the other half (a retention that the terms forbid).
 
 **Limits.** A scripted model; the fixture's summarizer repeats what it is shown, so a history line is the line that the daemon shows a summarizer, and a real one writes its own words from it. Pi in RPC mode, where an answer of a command is a notification or an entry of the session, which the rig reads back; OpenCode through its server: a command of Eidnara's in OpenCode answers such a client as the text of a failed request (status 400), which I quote without its "status 400:" head. One host, three runs a walk.
