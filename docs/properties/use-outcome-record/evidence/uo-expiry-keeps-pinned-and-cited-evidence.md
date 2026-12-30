@@ -13,24 +13,37 @@ References were first verified at the #1157 branch tip (the commit that adds
 this file; its parent is `d85de937b`) and are re-verified at the #1162 branch
 tip.
 
-- Pin predicate: `crates/kernel/src/local_file.rs:523`.
-- Citation predicate: `crates/kernel/src/slice/write.rs:42`.
+- Pin predicate: `crates/kernel/src/local_file.rs#EXPIRED_UNPINNED_SQL`. It
+  leaves out two kinds of `capture_pins`: `source_hold`, which a search
+  projection takes over what it is built from
+  (`crates/kernel/src/source_hold.rs#SOURCE_HOLD_KIND`), and `backup`. Both need
+  the artifact's file alone, which the collector keeps while an unreleased pin of any
+  kind names evidence of its bytes (`crates/kernel/src/cas/gc.rs#is_pinned`).
+- Citation predicate: `crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL`.
 - The use-outcome citation predicate keys liveness on the citing row's subject
   the same way (`crates/kernel/src/use_outcome.rs:178`).
 
-- Guarantee under test: Capture expiry keeps evidence a live hold pins and
-  evidence another live row cites.
+- Guarantee under test: Capture expiry keeps evidence a live MemoryReviewer hold
+  pins and evidence another live row cites, and no other hold keeps evidence past
+  its deadline.
 - Existing check:
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3799`);
+  (`crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`);
   `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`
   (`crates/kernel/tests/kernel_source_descriptors.rs:1895`);
   `a_capture_pinned_after_it_was_selected_for_expiry_is_kept`
-  (`crates/kernel/src/local_file.rs:760`). Status: unaudited.
+  (`crates/kernel/src/local_file.rs#a_capture_pinned_after_it_was_selected_for_expiry_is_kept`);
+  `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`
+  (`crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`);
+  `a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection`
+  (`crates/daemon/tests/workspace_lifecycle/evidence.rs#a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection`).
+  Status: unaudited.
 
 ## Failure scenario
 
 Evidence retired under a live citation would leave the citing row dangling.
+Evidence that a search projection's hold kept would never end: each start of the
+daemon takes a new hold, which can last as long as the evidence's own 30 days.
 
 ## Timing windows and dependencies
 
@@ -41,7 +54,8 @@ Between selection and the retiring commit.
 The existing tests.
 
 Required faults and enabling state: An expired capture cited by a live
-observation; one pinned by a live hold.
+observation; one pinned by a live MemoryReviewer hold; one that a live source
+hold and a live backup's pin name.
 
 ## Investigation log
 

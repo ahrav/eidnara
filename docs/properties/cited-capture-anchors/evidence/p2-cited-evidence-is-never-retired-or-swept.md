@@ -6,7 +6,7 @@ Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-be
 
 ## Evidence trail
 
-`crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL` is true when a live observation, live decision, decision event of a live decision, or live asserted edge names the evidence. `crates/kernel/src/slice/write.rs#retire_evidence` refuses while it holds. `crates/kernel/src/local_file.rs#expire_harness_captures` selects expired `harness_capture` rows that no pin holds, retires the live descriptors of each, keeps the evidence where another live row still cites it, and re-checks at retirement so a pin added after selection is kept.
+`crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL` is true when a live observation, live decision, decision event of a live decision, or live asserted edge names the evidence. `crates/kernel/src/slice/write.rs#retire_evidence` refuses while it holds. `crates/kernel/src/local_file.rs#expire_harness_captures` selects expired `harness_capture` rows that no live MemoryReviewer hold pins, retires the live descriptors of each, keeps the evidence where another live row still cites it, and re-checks at retirement so a row that such a hold pinned after selection is kept. A search projection's source hold and a backup's pin keep the artifact's bytes and no row, since [#2507](https://github.com/ahrav/eidnara/issues/2507).
 
 `session.delete` is a further path that retires evidence, since [#2026](https://github.com/ahrav/eidnara/issues/2026). `crates/daemon/src/source_capture.rs#retire_page` retires a page's descriptors and then, in the same commit, each evidence object they name for which `crates/kernel/src/slice/write.rs#evidence_standing` answers `retirable`, the negation of the same predicate read inside the writer's transaction (`crates/daemon/src/harness_sources.rs#retire_uncited_evidence`, which the erase of a record uses too). Evidence whose descriptor ended earlier is listed by `crates/kernel/src/source_descriptor.rs#captures_without_live_descriptor`, which leaves out what the predicate holds, and is judged again in the commit. The deletion reads no pin: a hold keeps the artifact's bytes from the collector and not the row, as behind an erase.
 
@@ -22,7 +22,7 @@ A citation committed after the sweep selected the row and before it retired it, 
 
 ## What a test must construct
 
-A `harness_capture` row past `retain_until` cited by a live decision event; a pin added after selection; a retirement attempt while cited; a deleted session with one capture that a live decision cites, one that nothing cites, and one whose descriptor a later run of its tool call retired; an erased record that cites a capture beside another live memory, one of a session that stands, and one whose session was deleted or whose descriptor expired.
+A `harness_capture` row past `retain_until` cited by a live decision event; a MemoryReviewer hold added after selection; a retirement attempt while cited; a deleted session with one capture that a live decision cites, one that nothing cites, and one whose descriptor a later run of its tool call retired; an erased record that cites a capture beside another live memory, one of a session that stands, and one whose session was deleted or whose descriptor expired.
 
 ## Investigation log
 
@@ -42,8 +42,8 @@ A `harness_capture` row past `retain_until` cited by a live decision event; a pi
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined: `crates/kernel/tests/kernel_source_descriptors.rs:1895`; `crates/daemon/tests/harness_sources.rs:3799`; `crates/kernel/src/local_file.rs:806`, `:904`, read at the branch that adds this part (base `3a3b916b7`).
-- Findings: Each cited line is the first line of the named test or function.
+- Sources examined: `crates/kernel/tests/kernel_source_descriptors.rs#retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`; `crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`; `crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`, `crates/kernel/src/local_file.rs#a_refused_harness_capture_rolls_back_alone_inside_its_page_commit`, read at the branch that adds this part (base `3a3b916b7`).
+- Findings: Each cited name is a test of its file.
 - Missing evidence: none.
 - Conclusion: resolved with answer.
 
