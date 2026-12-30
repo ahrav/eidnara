@@ -209,12 +209,12 @@ Three more sentences are typed after the same words came in the model's answer, 
 somebody else, and each has to stand in the block and be found as the user's. The shared part is
 `src/statement-roads.ts`. It scripts the Anthropic mock, since the Bedrock peer makes no tool call.
 
-`two-people-pi` and `two-people-opencode` check that a named person's words stay hers. Two homes name a person each in
-the user file and a third names nobody; all work on one project and one daemon. A sentence is typed under no name, the
-first person types a preference, and her agent notes a second one and a fact of the project. A session of the second
-person has to be given neither preference: in its block, by its search, in its list, by a `get` of each id, and in the
-request that capture sends for what that person types. Its search and list hold the first sentence and the fact, which
-are the project's, and those of a later session of the first person hold all four. The shared part is `src/two-people.ts`.
+`two-people-pi` and `two-people-opencode` check that a named person's words stay that person's. Two homes name a person
+each in the user file and a third names nobody; all work on one project and one daemon. A sentence is typed under no name.
+The first person types a preference, and her agent notes a second one and a fact of the project; the second person types
+one too. A later session of each has to be given what is that person's and the project's, which are the first sentence and
+the fact, and nothing of the other's: in its block, by its search, in its list and by a `get` of each id. No request of the
+second person's sessions, capture's included, may hold a preference of the first. The shared part is `src/two-people.ts`.
 
 `compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
 against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,

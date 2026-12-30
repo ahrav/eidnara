@@ -1,6 +1,7 @@
 /** Whose words a session of Pi is given: see `src/two-people.ts`. Each session is a Pi process of its own. */
 
 import { describe, expect, it } from "bun:test";
+import { disposeAll } from "../src/harness-primitives";
 import { MockProvider } from "../src/mock-provider/server";
 import {
     PiRpcClient,
@@ -18,8 +19,6 @@ const TURN = { timeoutMs: 180_000 };
 
 describe.skipIf(!prereqs.ok)("two named people of one project in Pi", () => {
     itKeepsEachPersonsWords("pi", "anthropic/claude-haiku-4-5", async (project) => {
-        const mock = new MockProvider();
-        const { baseURL } = await mock.start();
         const home = () => {
             const env = { ...createPiIsolatedEnv(), workdir: project.workdir };
             project.roots.push(noteFixtureRoot(env.baseDir));
@@ -27,6 +26,8 @@ describe.skipIf(!prereqs.ok)("two named people of one project in Pi", () => {
         };
         const homes = { nobody: home(), first: home(), second: home() };
         const connection = { host: { connection_file: project.host.connectionFile } };
+        const mock = new MockProvider();
+        const { baseURL } = await mock.start();
         let rpc: PiRpcClient | undefined;
         /** Kept, since a second `shutdown` of a Pi that did not stop succeeds. */
         let closing: Promise<void> | undefined;
@@ -45,7 +46,7 @@ describe.skipIf(!prereqs.ok)("two named people of one project in Pi", () => {
                 if (data?.sessionId === undefined) throw new Error("Pi began no session");
                 /** Sends `message`, and returns the event that ends what Pi does with it. */
                 const send = async (message: string, isEnd: (event: PiRpcEvent) => boolean) => {
-                    const end = pi.waitForEvent(isEnd, TURN);
+                    const end = pi.waitForEvent(isEnd, { ...TURN, label: message });
                     end.catch(() => undefined);
                     requireSuccessfulResponse(await pi.sendCommand("prompt", { message }, TURN));
                     return end;
@@ -62,11 +63,12 @@ describe.skipIf(!prereqs.ok)("two named people of one project in Pi", () => {
                     },
                 };
             },
-            async close() {
-                await closing;
-                await rpc?.shutdown();
-                await mock.stop();
-            },
+            close: () =>
+                disposeAll([
+                    { dispose: async () => closing },
+                    { dispose: async () => rpc?.shutdown() },
+                    { dispose: () => mock.stop() },
+                ]),
         };
     });
 });

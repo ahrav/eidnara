@@ -591,7 +591,7 @@
         {
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; what is the project's reaches both, and a later session of the first one holds her words",
+            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's",
             "contract_refs": [
                 "U5-PORT"
             ]

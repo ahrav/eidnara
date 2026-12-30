@@ -37,12 +37,13 @@ describe.skipIf(!rustPrereqs.ok)("two named people of one project in OpenCode", 
                     id,
                     mock: server.mock,
                     prompt: (text) => server.sendPrompt(id, text),
-                    // No terminal shows the session, so the answer ends the command's request as its error.
+                    // The answer of the command ends its request, as an error whose text it is.
                     async list(page) {
                         const session = server.client.session as unknown as Command;
                         const command = "eidnara-memory-mark";
                         const body = { command, arguments: `list ${page}`, model: MODEL_REF };
-                        return String((await session.command({ path: { id }, body })).error);
+                        const { error } = await session.command({ path: { id }, body });
+                        return typeof error === "string" ? error : JSON.stringify(error);
                     },
                 };
             },

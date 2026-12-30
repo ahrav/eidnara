@@ -168,8 +168,9 @@ export function conversation(mock: MockProvider, from = 0): ConverseRequest {
 }
 
 /**
- * Waits until capture offered the extractor `text`, where one is given, and has nothing left to read. A drain that
- * ended early leaves the rest to the session's next turn, so the wait takes a turn of its own each 30 seconds.
+ * Waits until capture offered the extractor `text`, where one is given, and has nothing left in its queue. `text` is
+ * one that no session on `model` was offered before; without it a message that is still on its way is not waited for. A
+ * drain that ended early leaves the rest to the session's next turn, so the wait takes a turn of its own each 30 seconds.
  */
 export async function awaitCapture(
     model: ScriptedModel,

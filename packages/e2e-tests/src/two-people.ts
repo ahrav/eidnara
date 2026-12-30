@@ -1,12 +1,11 @@
 /**
  * Whose words a session is given, where the user files of two people of one project name them: see the README. The same
- * readers ask a later session of the first person and one of the second. The model and the extractor are scripted
- * (`src/statement-roads.ts`), so what a real model would note is not judged. The fixture ranks no search, so a search
- * here reads the stored rows. A ranked one does not find a person's note.
+ * readers ask a later session of each. The model and the extractor are scripted (`src/statement-roads.ts`), so what a
+ * real model would note is not judged. The fixture ranks no search, so a search here reads the stored rows. A ranked one
+ * finds nothing that is kept for one person, typed or noted.
  */
 
 import { afterAll, beforeAll, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +14,7 @@ import { createdId } from "./memory-tool-results";
 import { awaitStore, untagged } from "./pi-runner/rust-fixture";
 import { noteFixtureRoot, removeFixtureRoot } from "./rust-runner/fixture-root";
 import { buildDirectHostFixture, HermeticHostStack } from "./rust-runner/hermetic-host";
+import { git } from "./source-corpus/materialize";
 import { standingRules, storedRows } from "./standing-rules";
 import {
     awaitCapture,
@@ -25,23 +25,24 @@ import {
     ScriptedModel,
 } from "./statement-roads";
 
-const SAID = {
-    nameless: "Cut every release from the branch qn01.",
-    typed: "Show me every diff in the pager qn02.",
+/** What memory holds: capture says who typed a sentence, and a note of the memory tool is stored as it was written. */
+const HELD = {
+    nameless: "User stated: Cut every release from the branch qn01.",
+    typed: "User stated: Show me every diff in the pager qn02.",
     noted: "Open every report for me in the viewer qn03.",
     fact: "The nightly build writes every log below the directory qn04.",
-    second: "Start every branch name with the prefix qn05.",
+    second: "User stated: Start every branch name with the prefix qn05.",
 };
-/** What memory holds of the first four: capture says who typed a sentence, and a note is stored as it was written. */
-const HELD = {
-    nameless: `User stated: ${SAID.nameless}`,
-    typed: `User stated: ${SAID.typed}`,
-    noted: SAID.noted,
-    fact: SAID.fact,
+const TEXTS = Object.values(HELD);
+const said = (text: string): string => text.replace("User stated: ", "");
+/** Typed by the first person when all else is read. */
+const LAST = "Write every commit title in the present tense qn06.";
+/** The rule that each of the two typed, and what the other one is kept. */
+const READERS = {
+    first: { own: HELD.typed, others: [HELD.second] },
+    second: { own: HELD.second, others: [HELD.typed, HELD.noted] },
 };
 const tokenOf = (text: string): string => /qn\d\d/.exec(text)?.[0] ?? "";
-/** Which of the first person's preferences `text` tells of. */
-const hersIn = (text: string) => [SAID.typed, SAID.noted].filter((s) => text.includes(tokenOf(s)));
 
 const PEOPLE = { nobody: {}, first: { principal: "mirel" }, second: { principal: "tovik" } };
 export type Person = keyof typeof PEOPLE;
@@ -82,65 +83,72 @@ async function listedTexts(session: PersonSession): Promise<string[]> {
     return texts.sort();
 }
 
-/** Brings the sentences in, each once, and returns what a later session of the first person and one of the second are given. */
+/** Brings the sentences in, each once, and returns what a later session of each person is given. */
 async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: Homes) {
-    const model = new ScriptedModel(Object.values(SAID));
+    const model = new ScriptedModel([...TEXTS.map(said), LAST]);
     const begin = async (person: Person) => {
         const session = await homes.open(person);
         model.install(session.mock);
         const claimed = { project_root: workdir, harness: name, session: session.id };
         const identity = { ...claimed, ...PEOPLE[person] };
-        /** Waits until capture has read what was said, `text` included. */
+        /** Waits until capture was offered `text`, where one is given, and has nothing more in its queue. */
         const read = (text?: string) => awaitCapture(model, host, identity, session, text);
         const type = async (text: string) => {
             await session.prompt(text);
             await read(text);
         };
-        return { session, identity, read, type };
+        return { session, before: session.mock.requests().length, identity, read, type };
     };
 
-    await (await begin("nobody")).type(SAID.nameless);
+    await (await begin("nobody")).type(said(HELD.nameless));
     const first = await begin("first");
-    await first.type(SAID.typed);
+    await first.type(said(HELD.typed));
     const note = async (content: string, more: { forProject?: true } = {}) => {
         const input = { action: "create", category: "PROJECT_RULES", content, ...more };
-        const answer = await model.call(first.session, "eidnara_memory", input);
-        if (!answer.includes('"outcome":"applied"')) throw new Error(`not noted: ${answer}`);
-        return createdId(answer);
+        // Throws with the answer where nothing was written.
+        createdId(await model.call(first.session, "eidnara_memory", input));
     };
-    const noted = await note(SAID.noted);
-    const fact = await note(SAID.fact, { forProject: true });
+    await note(HELD.noted);
+    await note(HELD.fact, { forProject: true });
     await first.read();
+    const second = await begin("second");
+    await second.type(said(HELD.second));
     const rows = await storedRows(host, first.identity);
-    const typed = rows.find(({ summary }) => summary === HELD.typed)?.id;
-    if (typed === undefined) throw new Error("capture stored no typed preference");
+    rows.push(...(await storedRows(host, second.identity)));
+    // What memory does not hold is asked for under an id that no row has.
+    const ids = TEXTS.map((text) => rows.find((row) => row.summary === text)?.id ?? "none");
 
-    const givenTo = async ({ session, read }: Awaited<ReturnType<typeof begin>>) => {
-        const before = session.mock.requests().length;
+    const givenTo = async ({ session, before, read }: typeof first) => {
         await session.prompt("What is left to do here?");
         const request = conversation(session.mock, before);
         // `standingRules` reads `request` alone.
-        const rules = standingRules({ request } as CapturedBedrockRequest);
-        const hits: Record<string, string[]> = {};
-        for (const [act, text] of Object.entries(HELD)) {
-            const query = tokenOf(text);
-            hits[act] = hitTexts(await model.call(session, "eidnara_search", { query }), query);
-        }
+        const rules = standingRules({ request } as CapturedBedrockRequest).sort();
+        const hits: string[][] = [];
+        for (const query of TEXTS.map(tokenOf))
+            hits.push(hitTexts(await model.call(session, "eidnara_search", { query }), query));
         const listed = await listedTexts(session);
-        const ids = { action: "get", objectIds: [typed, noted, fact] };
-        const got = untagged(await model.call(session, "eidnara_memory", ids));
+        const get = { action: "get", objectIds: ids };
+        const answer = untagged(await model.call(session, "eidnara_memory", get));
+        const { memories, missingObjectIds } = JSON.parse(answer) as {
+            memories: { objectId: string; content: string }[];
+            missingObjectIds: string[];
+        };
+        const textOf = (id: string) => memories.find(({ objectId }) => objectId === id)?.content;
+        const got = ids.map((id) => (missingObjectIds.includes(id) ? [] : [textOf(id)]));
         await read();
-        return { firstRequest: `${request.system}\n${request.messages}`, rules, hits, listed, got };
+        return { rules, hits, listed, got };
     };
-    const hers = await givenTo(await begin("first"));
-    const second = await begin("second");
-    const his = await givenTo(second);
-    await second.type(SAID.second);
-    const isHeldFor = async ({ identity }: typeof first) =>
-        (await storedRows(host, identity)).some(({ summary }) => summary.includes(SAID.second));
-    // The second read is the first person's: where the sentence went to the project, it is stored by then.
-    const heldFor = { second: await isHeldFor(second), first: await isHeldFor(first) };
-    return { hers, his, offered: model.offered.get(SAID.second)?.join("\n") ?? "", heldFor };
+    // The second person is read first: had that person's words gone to the project, the first one would be given them too.
+    const his = await givenTo(await begin("second"));
+    const sent = second.session.mock.requests().slice(second.before);
+    const later = await begin("first");
+    const hers = await givenTo(later);
+    await later.type(LAST);
+    return {
+        first: { ...hers, offered: model.offered.get(LAST) },
+        second: { ...his, offered: model.offered.get(said(HELD.second)) },
+        told: JSON.stringify(sent.map(({ body }) => body)),
+    };
 }
 
 /** The tests of one harness, on the homes that `start` makes. */
@@ -162,8 +170,7 @@ export function itKeepsEachPersonsWords(
         roots.push(noteFixtureRoot(root));
         const workdir = join(root, "work");
         mkdirSync(workdir);
-        const { status, stderr } = spawnSync("git", ["init", "-q", workdir], { encoding: "utf8" });
-        if (status !== 0) throw new Error(`git began no repository: ${stderr}`);
+        git(workdir, ["init", "-q"]);
         host = await HermeticHostStack.start({
             dataDir: join(root, "data"),
             fixtureBin: await buildDirectHostFixture(),
@@ -187,48 +194,39 @@ export function itKeepsEachPersonsWords(
         for (const root of roots) removeFixtureRoot(root);
     });
 
-    const { nameless, typed, noted, fact } = HELD;
-    const contentsOf = (got: string): string[] => {
-        const { memories } = JSON.parse(got) as { memories: { content: string }[] };
-        return memories.map(({ content }) => content).sort();
-    };
+    // The first person's tests are the arrival, by the same readers. Each of the second person's rejects a plugin that
+    // knows no name, and all but the block's, which has no line for a note, a `create` that leaves the note to the project.
+    for (const person of ["first", "second"] as const) {
+        const { own, others } = READERS[person];
+        const given = TEXTS.map((text) => (others.includes(text) ? [] : [text]));
 
-    // The arrival, by the readers of the next four tests.
-    it("gives a later session of the first person her own words and the project's", () => {
-        const { rules, hits, listed, got } = run.hers;
-        for (const rule of [nameless, typed]) expect(rules.join("\n")).toContain(rule);
-        expect(Object.values(hits)).toEqual([[nameless], [typed], [noted], [fact]]);
-        expect(listed).toEqual([nameless, typed, noted, fact].sort());
-        expect(contentsOf(got)).toEqual([typed, noted, fact].sort());
+        it(`gives the ${person} person's block the rule that person typed and the project's`, () => {
+            expect(run[person].rules).toEqual([`(for this user alone) ${own}`, HELD.nameless]);
+        });
+
+        it(`finds nothing of the other's by the ${person} person's search`, () => {
+            expect(run[person].hits).toEqual(given);
+        });
+
+        it(`lists nothing of the other's for the ${person} person`, () => {
+            expect(run[person].listed).toEqual(given.flat().sort());
+        });
+
+        it(`gives the ${person} person nothing of the other's by its id`, () => {
+            expect(run[person].got).toEqual(given);
+        });
+    }
+
+    it("shows the extractor her preferences beside the first person's sentence, and not beside the second's", () => {
+        const { others } = READERS.second;
+        expect(run.first.offered).toEqual(expect.arrayContaining(others));
+        expect(run.second.offered).toEqual(expect.arrayContaining([HELD.nameless, HELD.fact]));
+        expect(run.second.offered?.filter((text) => others.includes(text))).toEqual([]);
     });
 
-    // Each test below rejects a plugin that opens its routes as nobody's. The search, the list, `get` and the capture
-    // request also reject a `create` that leaves the note to the project; no block has a line for a note.
-    it("puts neither preference in the second person's first request", () => {
-        expect(run.his.rules).toContain(nameless);
-        expect(hersIn(run.his.firstRequest)).toEqual([]);
-    });
-
-    it("finds neither preference by the second person's search", () => {
-        expect(run.his.hits).toEqual({ nameless: [nameless], typed: [], noted: [], fact: [fact] });
-    });
-
-    it("lists neither preference for the second person", () => {
-        expect(run.his.listed).toEqual([nameless, fact].sort());
-    });
-
-    it("gives the second person the text of neither preference by its id", () => {
-        expect(contentsOf(run.his.got)).toEqual([fact]);
-        expect(hersIn(run.his.got)).toEqual([]);
-    });
-
-    it("shows neither preference to the extractor beside the second person's sentence", () => {
-        expect(run.offered).toContain(nameless);
-        expect(hersIn(run.offered)).toEqual([]);
-    });
-
-    // Rejects a second session that names nobody: that one is given none of her words either.
-    it("keeps the second person's sentence for that person", () => {
-        expect(run.heldFor).toEqual({ first: false, second: true });
+    // Every request whole. A search repeats the token that it is asked for, so the sentences are looked for.
+    it("sends the second person's model neither preference", () => {
+        expect(run.told).toContain(said(HELD.second));
+        for (const text of READERS.second.others) expect(run.told).not.toContain(said(text));
     });
 }
