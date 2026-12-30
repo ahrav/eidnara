@@ -8581,7 +8581,7 @@ impl HandlerCore {
                 // No panic may stand between the store's delete and the two advances below: it would leave the gate to later holders, and one queued ahead of this delete would write for the deleted session. So the memos are taken past their poison. Their other users still report it, but for the release of a pin or a lease and this delete's purge.
                 // The statements a reading named for the session's messages
                 // are released with them; an answer that arrives later finds
-                // its source gone from the queue and is dropped.
+                // its source gone from the queue and is dropped. This goes by the id alone, so it also releases those of a row that stays, as another project's: that message can be read once more, and a repeat of a statement its user rejected is not told.
                 {
                     let mut capture = core
                         .native_capture

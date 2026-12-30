@@ -1444,11 +1444,19 @@ async fn leave_a_frozen_plan(comes_back: bool) {
             .await;
         assert_eq!(body(deleted)["ok"], true);
         assert_eq!((counts(), unnamed()), (left, 0), "{route:?}");
-        // The list goes by the project, so what waits of hers is not named to her either.
+        // The list goes by the project, so neither what waits of hers nor what expired is named to her, and nobody else of
+        // the project is captured under the id.
+        let bob = (44, ALICE.1, BOB.2);
         rig.open(ALICE);
-        let again = rig.offer(ALICE, "m1", RULE).await;
-        assert_eq!(again, json!({"state": "accepted", "jobs": []}), "{route:?}");
+        rig.open(bob);
+        let held = rig.store.memory_capture_status(&bobs).unwrap();
+        for (person, id, text) in [(ALICE, "m1", RULE), (ALICE, "m2", PNPM), (bob, "m1", RULE)] {
+            let again = rig.offer(person, id, text).await;
+            let nothing = json!({"state": "accepted", "jobs": []});
+            assert_eq!(again, nothing, "{route:?}: {person:?} {id}");
+        }
         assert_eq!((counts(), unnamed()), (left, 0), "{route:?}: offered again");
+        assert_eq!(rig.store.memory_capture_status(&bobs).unwrap(), held);
     }
     assert_eq!(rig.rows_of(RULE), []);
 }

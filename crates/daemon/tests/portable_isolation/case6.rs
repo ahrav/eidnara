@@ -35,7 +35,8 @@ const NAMES: [&str; 25] = [
 /// they are apart, and a key of one names another record under the other. Under one data root an organization that
 /// names its workspace by an id of its own is apart from the other whatever path the two share. Of two projects whose
 /// plugins' routes carry one session id there, the second is refused each call of 6.11 to 6.21, and the first's session
-/// stands. Capture's queue keeps the messages of the two apart, but where the session has had passes on both.
+/// stands. Capture's queue keeps the messages of the two apart, but where the session has had passes on both. And a
+/// deletion by a project on which it has had a pass takes what waits of the other's under the id too.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -726,8 +727,14 @@ async fn behind_a_deleted_session(site: &Site, own: &Site, table: &mut Table) {
         let [first, second] = run.sessions().await;
         second.say(&OWN_ID).await;
         assert!(deleted(&second).await > Some(0), "{}", run.id);
-        // Its passes' route holds the session on its root until it closes.
+        // Its passes' route holds the session on its root until the daemon has unbound it, which the close does not wait
+        // for. Until then the first's calls are refused as another project's.
         second.close().await;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while let Err(refused) = first.call("session.status", json!({})).await {
+            let waits = refused.code() == UNRESOLVED && Instant::now() < deadline;
+            assert!(waits, "{}: behind the close: {refused}", run.id);
+        }
         let mut pass = first.window(&SAID);
         let mut held = vec![FIRSTS];
         if run.plugin.0 == "pi" {
