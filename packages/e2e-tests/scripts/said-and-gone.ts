@@ -17,7 +17,7 @@
  */
 
 import type { ChildProcess } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
@@ -26,9 +26,20 @@ import { startBedrockProduct } from "../src/bedrock-peer/product";
 import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "../src/bedrock-peer/scenario";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
 import { type Disposable, disposeAll } from "../src/harness-primitives";
-import { createIsolatedEnv, spawnOpencode } from "../src/opencode-runner/spawn";
+import {
+    createIsolatedEnv,
+    openCodeChildEnv,
+    spawnOpencode,
+    writeConfigs as writeOpencodeConfigs,
+} from "../src/opencode-runner/spawn";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
-import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import {
+    createPiIsolatedEnv,
+    detectPiPrereqs,
+    PI_CLI,
+    childEnv as piChildEnv,
+    writeConfigs as writePiConfigs,
+} from "../src/pi-runner/spawn";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import {
@@ -72,13 +83,32 @@ const nameOf = ({ first, place, way, wait }: Cell): string => `${first}/${place}
 const STAYS_MS = 3_000;
 /** `--reads fast` lets the model answer a reading for memory at once, `--moment typed` has the person leave `--stays`
  * milliseconds behind her typing, ahead of any answer, and `--stays` alone moves the three seconds behind the answer. */
-const OPTIONS = { reads: "slow", moment: "answered", stays: STAYS_MS, warm: false };
+const OPTIONS = {
+    reads: "slow",
+    moment: "answered",
+    stays: STAYS_MS,
+    warm: false,
+    dispose: false,
+    names: "stored",
+    tui: false,
+};
 const STAYS_OFFLINE_MS = 5_000;
 const MINUTE_MS = 60_000;
 /** How long a reading is waited for before the cell writes that it did not come. */
-const PATIENCE_MS = 45_000;
+let PATIENCE_MS = 45_000;
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** The session id under which this script asks the daemon where a terminal's session is not known to it. */
+const PROBE = "ses-probe-h344";
+let tmuxSocket = "";
+/** One command to a tmux server of this run's own, with no configuration file. */
+function tmux(...args: string[]): { exitCode: number; stdout: string; stderr: string } {
+    const ran = Bun.spawnSync(["tmux", "-S", tmuxSocket, "-f", "/dev/null", ...args], {
+        env: { PATH: process.env.PATH ?? "", TERM: "xterm-256color", HOME: dirname(tmuxSocket) },
+    });
+    return { exitCode: ran.exitCode, stdout: ran.stdout.toString(), stderr: ran.stderr.toString() };
+}
 
 /** Whether a reading for memory is asked of a message in which the user typed `rule`. */
 function asksOf(prompt: string, rule: Rule): boolean {
@@ -209,6 +239,8 @@ interface Started {
     /** What `/eidnara-memory-mark list` answers, or why it gave nothing. */
     list(): Promise<string>;
     signal(signal: NodeJS.Signals | "EOF"): void;
+    /** Has OpenCode close the folder's instance, as its terminal does when its person quits, and says how that went. */
+    dispose(): Promise<string>;
     /** Deletes the session in its harness, and says what came of it. */
     forget(): Promise<string>;
     /** Settles once the harness's process is gone, or says that it stayed. */
@@ -291,6 +323,7 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
     };
     const record: string[] = [];
     let logs = 0;
+    let terminals = 0;
     try {
         const env = createIsolatedEnv();
         const home = dirname(env.dataDir);
@@ -302,7 +335,14 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
         live.says = (caller, { lastUser }) => {
             if (caller !== "memory_capture") return undefined;
             try {
-                const answer = extraction(lastUser, record);
+                const named = extraction(lastUser, record);
+                // `--names none` is a model that names no stored rule as the one that a statement changes.
+                const answer =
+                    OPTIONS.names === "none"
+                        ? JSON.stringify(JSON.parse(named), (key, value) =>
+                              key === "replaces" ? undefined : value,
+                          )
+                        : named;
                 const which = [
                     lastUser.includes(DECISION.typed) ? "the decision" : "",
                     lastUser.includes(CORRECTION.typed) ? "the correction" : "",
@@ -374,6 +414,7 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
                         return child.exitCode === null ? undefined : `exit ${child.exitCode}`;
                     }),
                 forget: async () => "not tried in Pi",
+                dispose: async () => "nothing of the kind in Pi",
                 end: talk.close,
             };
             return { started, id };
@@ -478,6 +519,17 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
                         if (signal !== "EOF") process.kill(pid, signal);
                     },
                     gone: (sinceMs) => goneWithin(sinceMs, () => (alive(pid) ? undefined : "gone")),
+                    async dispose() {
+                        const since = performance.now();
+                        const closed = await fetch(
+                            `${opencode.url}/instance/dispose?directory=${encodeURIComponent(place)}`,
+                            { method: "POST", signal: AbortSignal.timeout(10_000) },
+                        ).then(
+                            (response) => `answered ${response.status}`,
+                            (error) => `failed: ${String(error).slice(0, 120)}`,
+                        );
+                        return `${closed} after ${Math.round(performance.now() - since)} ms`;
+                    },
                     async forget() {
                         const { data, error } = await client.session.delete({ path: { id } });
                         return `OpenCode's delete of the session answered ${JSON.stringify(data ?? error)}`;
@@ -507,6 +559,247 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
             }
         };
 
+        /**
+         * A harness in its own terminal, which tmux holds: what a person types goes in as keys, and what she sees is the
+         * pane. The daemon is asked under a session id of this script's, since the terminal names none.
+         */
+        const startTerminal = async (
+            harness: Harness,
+            project: string,
+            command: string[],
+            childEnv: Record<string, string>,
+            cwd: string,
+            quitLine: string,
+            logPath: string,
+        ): Promise<{ started: Started; id: string }> => {
+            terminals += 1;
+            const name = `t${terminals}`;
+            const quoted = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+            const launcher = join(home, `launch-${name}.sh`);
+            const given = { ...childEnv, TERM: "xterm-256color", COLUMNS: "140", LINES: "45" };
+            writeFileSync(
+                launcher,
+                `#!/bin/sh\ncd ${quoted(cwd)}\nexec env -i ${Object.entries(given)
+                    .map(([key, value]) => `${key}=${quoted(value)}`)
+                    .join(" ")} ${command.map(quoted).join(" ")}\n`,
+                { mode: 0o700 },
+            );
+            const made = tmux(
+                "new-session",
+                "-d",
+                "-s",
+                name,
+                "-x",
+                "140",
+                "-y",
+                "45",
+                `sh ${launcher}`,
+            );
+            if (made.exitCode !== 0) throw new Error(`tmux: ${made.stderr}`);
+            const pid = Number(tmux("list-panes", "-t", name, "-F", "#{pane_pid}").stdout.trim());
+            const screen = () =>
+                tmux("capture-pane", "-p", "-t", name)
+                    .stdout.split("\n")
+                    .map((line) => line.trimEnd())
+                    .filter((line) => line !== "")
+                    .join("\n");
+            const keys = (...sent: string[]) => tmux("send-keys", "-t", name, ...sent);
+            // The terminal is ready once it shows something that stays as it is.
+            let last = "";
+            for (let looks = 0; looks < 80; looks += 1) {
+                await sleep(750);
+                const now = screen();
+                if (now !== "" && now === last && looks >= 3) break;
+                last = now;
+            }
+            const seen: string[] = [];
+            const look = (when: string) => {
+                seen.push(`screen ${when}:\n${screen()}`);
+            };
+            look("as it opened");
+            const typed = async (text: string) => {
+                if (process.env.SAID_AND_GONE_DEBUG) note(`before typing "${text}":\n${screen()}`);
+                keys("-l", "--", text);
+                await sleep(150);
+                keys("Enter");
+                // OpenCode's first Enter behind a command's name takes the name from its list; the second one runs it.
+                if (harness === "OpenCode" && text.startsWith("/")) {
+                    await sleep(600);
+                    if (screen().includes(`┃  ${text}`)) keys("Enter");
+                }
+                if (process.env.SAID_AND_GONE_DEBUG) {
+                    await sleep(1_500);
+                    note(`behind typing "${text}":\n${screen()}`);
+                }
+            };
+            const started: Started = {
+                harness,
+                talk: {
+                    host,
+                    peer: live,
+                    open: async () => PROBE,
+                    async prompt(text) {
+                        const earlier = requestsFor(live, text).length;
+                        await typed(text);
+                        for (let looks = 0; requestsFor(live, text).length <= earlier; looks += 1) {
+                            if (looks > 240)
+                                throw new Error(`no request for "${text}"\n${screen()}`);
+                            await sleep(250);
+                        }
+                        await sleep(1_500);
+                    },
+                    identity: (session) => ({
+                        project_root: project,
+                        harness: harness === "Pi" ? "pi" : "opencode",
+                        session,
+                    }),
+                    diagnostics: screen,
+                },
+                project,
+                id: PROBE,
+                seen,
+                type(text) {
+                    void typed(text);
+                },
+                status: () => started.answered("/eidnara-status", ""),
+                list: () => started.answered("/eidnara-memory-mark list", ""),
+                async answered(line) {
+                    // The answer is there once the screen is no longer what it was and then stays as it is.
+                    const before = screen();
+                    await typed(line);
+                    let shown = "";
+                    for (let looks = 0; looks < 40; looks += 1) {
+                        await sleep(500);
+                        const now = screen();
+                        if (now !== before && !now.includes(`┃  ${line}`) && now === shown) break;
+                        shown = now;
+                    }
+                    // What the answer opened is closed again, so that the next line is typed into the prompt.
+                    keys("Escape");
+                    await sleep(700);
+                    return shown;
+                },
+                signal(signal) {
+                    look(`as she left (${signal})`);
+                    if (signal === "EOF" || signal === "SIGINT") void typed(quitLine);
+                    else if (signal === "SIGHUP") tmux("kill-session", "-t", name);
+                    else process.kill(pid, signal);
+                },
+                gone: (sinceMs) => goneWithin(sinceMs, () => (alive(pid) ? undefined : "gone")),
+                forget: async () => "not tried in a terminal",
+                dispose: async () => "the terminal's own quit does it",
+                log: () => {
+                    try {
+                        return readFileSync(logPath, "utf8");
+                    } catch {
+                        return "";
+                    }
+                },
+                holds: async () => -1,
+                async end() {
+                    if (alive(pid)) {
+                        look("as it ended");
+                        await typed(quitLine);
+                        for (let looks = 0; looks < 40 && alive(pid); looks += 1) await sleep(250);
+                    }
+                    tmux("kill-session", "-t", name);
+                    for (let looks = 0; looks < 40 && alive(pid); looks += 1) await sleep(250);
+                    if (alive(pid)) process.kill(pid, "SIGKILL");
+                },
+            };
+            return { started, id: PROBE };
+        };
+
+        const startPiTerminal = () => {
+            const options = {
+                mockProviderURL: sentinel.http1Url,
+                env: pi,
+                extraEnv: { PWD: pi.workdir },
+                promptTemplates: true,
+                modelContextLimit: 30_000,
+                bedrock: {
+                    baseUrl: live.h2Url,
+                    model: MODEL,
+                    env: AWS_ENV,
+                    anthropicSentinelUrl: sentinel.http1Url,
+                },
+                eidnaraConfig: {
+                    host: { connection_file: host.connectionFile },
+                    execute_threshold_percentage: 25,
+                    history_summarizer: { model: MODEL_REF },
+                    memory: {
+                        enabled: true,
+                        auto_capture: true,
+                        auto_search: { enabled: false },
+                        git_commit_indexing: { enabled: false },
+                    },
+                },
+            };
+            writePiConfigs(pi, options);
+            const command = [
+                "node",
+                String(PI_CLI),
+                "--no-extensions",
+                "--extension",
+                pi.pluginDir,
+                "--no-skills",
+                "--approve",
+                "--no-themes",
+                "--model",
+                `amazon-bedrock/${MODEL}`,
+            ];
+            const log = join(pi.baseDir, "eidnara.log");
+            return startTerminal(
+                "Pi",
+                env.workdir,
+                command,
+                piChildEnv(pi, options),
+                pi.workdir,
+                "/quit",
+                log,
+            );
+        };
+
+        const startOpencodeTerminal = () => {
+            logs += 1;
+            const log = join(home, `opencode-plugin-${logs}.log`);
+            const own = { ...env, workdir: place };
+            writeOpencodeConfigs(own, sentinel.http1Url, {
+                mockProviderURL: sentinel.http1Url,
+                userHostConnectionFile: host.connectionFile,
+                bedrock: {
+                    baseURL: live.http1Url,
+                    region: CREDENTIALS.region,
+                    model: MODEL,
+                    anthropicSentinelURL: sentinel.http1Url,
+                },
+                openCodeConfigExtra: { model: MODEL_REF, small_model: MODEL_REF },
+                eidnaraConfig: {
+                    history_summarizer: { model: MODEL_REF },
+                    memory: { auto_capture: true, auto_search: { enabled: false } },
+                },
+            });
+            // As `eidnara setup` writes it: the package's directory, whose `./tui` export is the terminal's part.
+            writeFileSync(
+                join(own.configDir, "tui.jsonc"),
+                JSON.stringify({
+                    plugin: [`file://${resolve(import.meta.dir, "../../opencode-plugin")}`],
+                }),
+            );
+            const childEnv = openCodeChildEnv(own, {
+                fixtureKey: false,
+                extraEnv: {
+                    ...AWS_ENV,
+                    PWD: place,
+                    HOME: home,
+                    OPENCODE_TEST_HOME: home,
+                    XDG_STATE_HOME: join(home, "state"),
+                    EIDNARA_LOG_PATH: log,
+                },
+            });
+            return startTerminal("OpenCode", place, ["opencode"], childEnv, place, "/exit", log);
+        };
+
         let session: Started | undefined;
         let id = "";
         /** The identity of the session that was opened last, which outlives it for the questions to the daemon. */
@@ -529,9 +822,14 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
             events,
             note,
             async open(harness, again) {
-                const { started, id: opened } = await (harness === "Pi"
-                    ? startPi()
-                    : startOpencode(again));
+                const start = OPTIONS.tui
+                    ? harness === "Pi"
+                        ? startPiTerminal()
+                        : startOpencodeTerminal()
+                    : harness === "Pi"
+                      ? startPi()
+                      : startOpencode(again);
+                const { started, id: opened } = await start;
                 session = started;
                 id = opened;
                 identity = { ...started.talk.identity(id), project_root: started.project };
@@ -692,6 +990,8 @@ async function walk(cell: Cell, world: World, play: Play): Promise<Record<string
         out.daemonLeft = await world.downWith(() => leaving.signal("SIGTERM"));
     } else {
         const quit = first === "Pi" ? "EOF" : "SIGINT";
+        if (OPTIONS.dispose && (way === "quit" || way === "network"))
+            out.disposed = await session.dispose();
         session.signal(way === "hangup" ? "SIGHUP" : way === "kill" ? "SIGKILL" : quit);
     }
     const left = await going;
@@ -818,10 +1118,19 @@ async function habit(cell: Cell, world: World, times: number): Promise<Record<st
     const stays: Record<string, unknown> = { queueAtOpen: await world.queue() };
     stays.statusAtOpen = await session.status();
     stays.firstRequestShows = shownIn(await world.say(QUESTION));
-    stays.queueSettled = await settled(
-        world,
-        (queue, equalFor) => nothingWaits(queue) || equalFor >= 30,
-    );
+    // She works on: a turn every ten seconds, until the decision is in memory or her patience ends.
+    const since = performance.now();
+    for (let turns = 1; ; turns += 1) {
+        const stored = holds(await world.rows(), DECISION);
+        const ms = Math.round(performance.now() - since);
+        stays.decisionStored = stored
+            ? `${ms} ms and ${turns} turns behind the opening`
+            : `not within ${ms} ms and ${turns} turns`;
+        if (stored || ms > PATIENCE_MS) break;
+        await sleep(10_000);
+        await world.say(QUESTION);
+    }
+    stays.queueSettled = await world.queue();
     stays.rows = await world.rows();
     stays.status = await session.status();
     await world.end();
@@ -912,6 +1221,7 @@ async function cold(cell: Cell, world: World): Promise<Record<string, unknown>> 
     const since = performance.now();
     const going = session.gone(since);
     const quit = first === "Pi" ? "EOF" : "SIGINT";
+    if (OPTIONS.dispose && way === "quit") out.disposed = await session.dispose();
     session.signal(way === "hangup" ? "SIGHUP" : way === "kill" ? "SIGKILL" : quit);
     out.left = await going;
     await world.end();
@@ -968,6 +1278,10 @@ async function main(): Promise<number> {
     OPTIONS.moment = option("moment") ?? OPTIONS.moment;
     OPTIONS.stays = Number(option("stays") ?? OPTIONS.stays);
     OPTIONS.warm = args.includes("--warm");
+    OPTIONS.dispose = args.includes("--dispose");
+    OPTIONS.names = option("names") ?? OPTIONS.names;
+    OPTIONS.tui = args.includes("--tui");
+    PATIENCE_MS = Number(option("patience") ?? PATIENCE_MS);
     const cells: Cell[] = [];
     for (const first of chosen(args, "first", ["Pi", "OpenCode"] as const))
         for (const place of chosen(args, "place", PLACES))
@@ -979,6 +1293,7 @@ async function main(): Promise<number> {
         .trim();
     const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "sg-"))));
     process.env.TMPDIR = own;
+    tmuxSocket = join(own, "tmux.sock");
     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
     let failed = 0;
     try {
@@ -1027,6 +1342,7 @@ async function main(): Promise<number> {
             console.log(`${nameOf(cell)}: ${line.error ? "error" : "walked"}`);
         }
     } finally {
+        if (OPTIONS.tui) tmux("kill-server");
         removeFixtureRoot(own);
     }
     return failed === 0 ? 0 : 1;
