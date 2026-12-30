@@ -1251,7 +1251,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // Where one is not confirmed, or capture is off for the session here by its turn, an opening leaves the queue to
             // that, and the next hello of its session asks again: the read above can name no folder yet, and a file can say no.
             const isLeft = () =>
-                (isDeletionOpen(projectRoot) || captureDisabled(sessionId)) &&
+                (isDeletionOpen(moduleClient, projectRoot) || captureDisabled(sessionId)) &&
                 (openedSessions.delete(sessionId) || true);
             const isOver = () => excludedFromCapture(sessionId) || isLeft();
             const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };

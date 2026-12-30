@@ -521,7 +521,7 @@ pub(crate) async fn answer<D: Daemon>(
             let answer = gateway.capture(&request);
             let outcome = match &answer.body {
                 CaptureBody::Refused { refusal } => word(refusal),
-                CaptureBody::Answered { outcome } => word(outcome),
+                CaptureBody::Answered(outcome) => word(outcome),
             };
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
