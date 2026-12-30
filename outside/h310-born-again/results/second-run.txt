@@ -12,3 +12,6 @@ were these in every one.
 
 results/probes/strings-base.tsv: `strings -a` against `grep -a` over every file of the base snapshot, 39 files that
 hold a marker, 105 hits by each, no file in which the two differ.
+
+cross.sh: its three first lives (deleted, standing, unused) ran twice and gave the same record but for the count of
+requests in the session's own line. aged.sh ran twice and gave the same record in every line.
