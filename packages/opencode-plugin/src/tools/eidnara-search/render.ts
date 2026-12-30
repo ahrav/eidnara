@@ -43,7 +43,8 @@ function routeFieldsOf(result: KernelMemorySearchResult): string {
     return `${lanes}${provenance}`;
 }
 
-function formatResult(result: KernelMemorySearchResult, index: number): string {
+function formatResult(result: KernelMemorySearchResult, index: number, hasGet: boolean): string {
+    const readId = hasGet ? result.objectId : undefined;
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
     const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
@@ -53,13 +54,13 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
             : " status=active";
         // The rationale renders only in this full-result view; the compact auto-search hint keeps the warning-line field set.
         const rationale = result.rationale
-            ? `\nRationale: ${boundStoredText(result.rationale, result.objectId)}`
+            ? `\nRationale: ${boundStoredText(result.rationale, readId)}`
             : "";
         return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
     // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
     const isFinding = result.category === FINDING_CATEGORY;
-    const stored = boundStoredText(result.content, result.objectId);
+    const stored = boundStoredText(result.content, readId);
     const content =
         stored === result.content && result.rationale && !isFinding
             ? boundDynamicField(`${stored}\n${result.rationale.slice(0, MAX_RENDER_FIELD_BYTES)}`)
@@ -72,7 +73,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         : "";
     const evidence =
         isFinding && result.rationale
-            ? `\nEvidence: ${boundStoredText(result.rationale, result.objectId)}`
+            ? `\nEvidence: ${boundStoredText(result.rationale, readId)}`
             : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
@@ -234,7 +235,8 @@ export interface PackedSearchResults {
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
  * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
- * `preamble` and all rendered result content.
+ * `preamble` and all rendered result content. A caller without `eidnara_memory` passes `hasGet` as
+ * false, and a cut text then names no read.
  */
 export function packSearchResults(
     query: string,
@@ -242,6 +244,7 @@ export function packSearchResults(
     projectRoot: string,
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
+    hasGet = true,
 ): PackedSearchResults {
     const boundedQuery = boundDynamicField(query);
     const lead = preamble ? [preamble] : [];
@@ -264,7 +267,8 @@ export function packSearchResults(
         `(${omitted} result${omitted === 1 ? "" : "s"} omitted to fit the output budget — refine the query or lower the limit)`;
     const blocks: string[] = [];
     const blockAt = (index: number): string => {
-        blocks[index] ??= formatResult(results[index] as KernelMemorySearchResult, index + 1);
+        const result = results[index] as KernelMemorySearchResult;
+        blocks[index] ??= formatResult(result, index + 1, hasGet);
         return blocks[index];
     };
     const sectionsFor = (kept: number): string[] => {

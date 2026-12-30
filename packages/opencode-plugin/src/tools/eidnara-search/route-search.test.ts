@@ -1307,7 +1307,7 @@ describe("eidnara_search through the fused route", () => {
             expect(changeOf(1)).toEqual([`Changed (replaced) by ${id(5)}`]);
             // The cut statement names the read of itself, and not of the memory that replaced it.
             expect(execution.text).toContain(
-                `… [truncated] (eidnara_memory get ${id(1)} reads up to 16 KiB of it)\nChanged (replaced) by ${id(5)}\n`,
+                `… [truncated] (eidnara_memory get ${id(1)} reads more of it)\nChanged (replaced) by ${id(5)}\n`,
             );
             expect(changeOf(2)).toEqual(["Changed (moot)"]);
             expect(changeOf(3)).toEqual([]);

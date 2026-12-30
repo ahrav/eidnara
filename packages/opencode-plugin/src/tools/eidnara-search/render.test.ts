@@ -6,7 +6,6 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
-import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "../eidnara-memory/constants";
 import { EIDNARA_MEMORY_ACTOR, executeEidnaraMemory } from "../eidnara-memory/execute";
 import { boundDynamicField, MAX_RENDER_FIELD_BYTES, MAX_RENDERED_RESULT_TOKENS } from "./bounds";
 import {
@@ -55,9 +54,8 @@ const tooLong = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(1000
 const cut = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(511)}`;
 
 const MARKER = "… [truncated]";
-/** The ruled end of a stored text that was cut. `tools.test.ts` holds it as one literal; here its number is that of `get`. */
-const endFor = (id: string) =>
-    `${MARKER} (eidnara_memory get ${id} reads up to ${EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES / 1024} KiB of it)`;
+/** The ruled end of a stored text that was cut. */
+const endFor = (id: string) => `${MARKER} (eidnara_memory get ${id} reads more of it)`;
 /** The cut of a stored text, whose end stands inside the bound. */
 const cutStored = (id: string, letter: string, pad: string) => {
     const room = 1024 - Buffer.byteLength(endFor(id)) - letter.length - pad.length;

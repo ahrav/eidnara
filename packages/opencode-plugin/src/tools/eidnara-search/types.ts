@@ -25,4 +25,6 @@ export interface EidnaraSearchToolDeps {
     resolveSessionDirectory?: SessionDirectoryResolver;
     /** Searches the summaries of the session. Absent where Eidnara folds none, so that source finds nothing there. */
     summaries?: SummarySearch;
+    /** Whether the caller also has `eidnara_memory`, whose `get` a cut text names. The context researcher has not. True where it is left out. */
+    hasGet?: boolean;
 }

@@ -103,7 +103,7 @@ export function eidnaraMemoryDescription(actions: readonly EidnaraMemoryAction[]
     return description;
 }
 export const GET_MAX_CLAIMS = 20;
-/** Byte budget for the memories a get response serializes, matching the ~16 KiB scale of eidnara_search's 4096-token render budget; entries past the budget are elided and reported. `boundStoredText` prints this number. */
+/** Byte budget for the memories a get response serializes, matching the ~16 KiB scale of eidnara_search's 4096-token render budget; entries past the budget are elided and reported. */
 export const EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES = 16 * 1024;
 /** Merge emits one `supersede_decision` per target; the cap keeps a schema-valid request from failing only at the daemon's envelope limit. */
 export const MERGE_MAX_TARGETS = 20;

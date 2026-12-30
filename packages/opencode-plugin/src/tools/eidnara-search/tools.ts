@@ -1,4 +1,5 @@
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
+import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import {
     EIDNARA_SEARCH_DESCRIPTION,
     EIDNARA_SEARCH_TOOL_NAME,
@@ -42,7 +43,8 @@ function createEidnaraSearchTool(deps: EidnaraSearchToolDeps): ToolDefinition {
         async execute(rawArgs: EidnaraSearchArgs, toolContext) {
             const parsedArgs = eidnaraSearchArgsSchema.safeParse(rawArgs);
             const args = (parsedArgs.success ? parsedArgs.data : rawArgs) as EidnaraSearchArgs;
-            const execution = await executeEidnaraSearch(deps, args, toolContext);
+            const hasGet = toolContext.agent !== CONTEXT_RESEARCHER_AGENT;
+            const execution = await executeEidnaraSearch({ ...deps, hasGet }, args, toolContext);
             return execution.text;
         },
     });

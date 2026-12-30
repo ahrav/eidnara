@@ -14,7 +14,7 @@ import {
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { createTestAgentSession } from "../__tests__/agent-session";
-import { fakeKernelResolver } from "../__tests__/test-utils";
+import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
 import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./index";
 
 const kernelClient = fakeKernelResolver().kernelClient;
@@ -83,6 +83,34 @@ describe("registerEidnaraTools", () => {
 
             expect(registered).toEqual(tools);
             expect(commands).toEqual(expectedCommands);
+        }
+    });
+
+    it("names the read of a cut text only where the memory tool is registered beside the search", async () => {
+        const id = `mem_${"a".repeat(32)}`;
+        const { kernel, kernelClient } = fakeKernelResolver();
+        const summary = "staging import ".repeat(200);
+        kernel.seedDecision({ object_id: id, decision_kind: "PROJECT_RULES", summary });
+        for (const [memoryToolEnabled, end] of [
+            [true, `… [truncated] (eidnara_memory get ${id} reads more of it)`],
+            [false, "import stag… [truncated]"],
+        ] as const) {
+            const tools = new Map<string, { execute: (...args: unknown[]) => Promise<unknown> }>();
+            const pi = {
+                registerTool: (tool: never) => tools.set((tool as { name: string }).name, tool),
+                registerCommand: () => {},
+            } as never;
+            registerEidnaraTools(pi, { ...baseOptions, kernelClient, memoryToolEnabled });
+            const context = fakeContext("ses-cut", process.cwd());
+            const search = tools.get("eidnara_search");
+            const answer = await search?.execute(
+                "c",
+                { query: "staging" },
+                undefined,
+                undefined,
+                context,
+            );
+            expect((answer as { content: { text: string }[] }).content[0]?.text).toEndWith(end);
         }
     });
 

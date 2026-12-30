@@ -24,16 +24,17 @@ export const TRUNCATION_MARKER = "… [truncated]";
 /**
  * A text that `eidnara_memory` `get` returns for `objectId`, in one field. A longer one ends in the
  * marker and the words that name that read, or in the marker alone where the id leaves no room for the
- * words, and where `get`, which trims an id, would look for another one. The memories in the read's
- * answer hold at most `EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES` as JSON; of a first one that is longer the
- * fields are cut again. White space ahead of the cut is left out, so the marker stands on the last line
- * that the head has more than white space on.
+ * words, where `get`, which trims an id, would look for another one, and where `objectId` is absent,
+ * since the reader has no such tool. White space ahead of the cut is left out, so the marker stands on
+ * the last line that the head has more than white space on.
  */
-export function boundStoredText(text: string, objectId: string): string {
+export function boundStoredText(text: string, objectId: string | undefined): string {
     if (boundDynamicField(text) === text) return text;
-    const named = `${TRUNCATION_MARKER} (eidnara_memory get ${objectId} reads up to 16 KiB of it)`;
+    const named = `${TRUNCATION_MARKER} (eidnara_memory get ${objectId} reads more of it)`;
     const isNamed =
-        objectId.trim() === objectId && Buffer.byteLength(named, "utf8") <= MAX_RENDER_FIELD_BYTES;
+        objectId !== undefined &&
+        objectId.trim() === objectId &&
+        Buffer.byteLength(named, "utf8") <= MAX_RENDER_FIELD_BYTES;
     const end = isNamed ? named : TRUNCATION_MARKER;
     const head = truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8"));
     return head.replace(/[\s\u0085]+$/, "") + end;
