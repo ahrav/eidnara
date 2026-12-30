@@ -561,3 +561,278 @@ async fn h349_revision_behind_a_retire() {
     let kept: String = (super::scene::kernel(root).query_row(&sql, [], |row| row.get(0))).unwrap();
     println!("H349 revision receipt_behind_the_retire={kept}");
 }
+
+/// The seat's second prototype, apart from the Kernel: a reference as one replaceable row of a table of its own, which
+/// holds what the contract says a provider keeps and no more. A row is keyed by its reader's scope and a digest of the
+/// key; a later hand-in replaces it in place, and a retirement clears the key, the revision and the fields and leaves the
+/// scope, the digest and the order. The store is opened as the Kernel's is (a write-ahead log, `synchronous` FULL,
+/// `secure_delete` on), each write is one transaction, and a truncating checkpoint follows each one that overwrote.
+mod side_table {
+    use rusqlite::{Connection, OptionalExtension as _, TransactionBehavior, params};
+    use sha2::Digest as _;
+
+    pub struct Store {
+        connection: Connection,
+        /// The count of the writes that took effect, which ranks two references that hold equally many terms.
+        written: i64,
+    }
+
+    impl Store {
+        pub fn open(path: &std::path::Path) -> Self {
+            let connection = Connection::open(path).unwrap();
+            let mode: String =
+                (connection.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))).unwrap();
+            assert_eq!(mode, "wal");
+            connection
+                .pragma_update(None, "synchronous", "FULL")
+                .unwrap();
+            connection
+                .pragma_update(None, "secure_delete", "ON")
+                .unwrap();
+            let table = "CREATE TABLE host_reference(scope TEXT NOT NULL, key_digest BLOB NOT NULL, ord INTEGER NOT NULL,
+                revision INTEGER, key TEXT, fields TEXT, written INTEGER NOT NULL, PRIMARY KEY(scope, key_digest))
+                STRICT, WITHOUT ROWID";
+            connection.execute_batch(table).unwrap();
+            Self {
+                connection,
+                written: 0,
+            }
+        }
+
+        pub fn checkpoint(&self) {
+            let busy: i64 = (self.connection)
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(busy, 0);
+        }
+
+        /// Hands a reference in under the rule of the order that `references::refer` keeps, and answers its word.
+        pub fn refer(
+            &mut self,
+            scope: &str,
+            key: &str,
+            revision: i64,
+            order: i64,
+            fields: &[&str],
+        ) -> &'static str {
+            let digest = sha2::Sha256::digest(key.as_bytes()).to_vec();
+            let fields = serde_json::to_string(fields).unwrap();
+            let tx = (self.connection)
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            let sql =
+                "SELECT ord, revision, fields FROM host_reference WHERE scope=?1 AND key_digest=?2";
+            let kept: Option<(i64, Option<i64>, Option<String>)> = tx
+                .query_row(sql, params![scope, digest], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
+                .optional()
+                .unwrap();
+            if let Some((kept_order, kept_revision, kept_fields)) = &kept
+                && order <= *kept_order
+            {
+                return match kept_revision {
+                    None => "retired",
+                    Some(kept_revision) => {
+                        let same = (order, revision, Some(&fields))
+                            == (*kept_order, *kept_revision, kept_fields.as_ref());
+                        if same { "written" } else { "changed" }
+                    }
+                };
+            }
+            self.written += 1;
+            let sql = "INSERT INTO host_reference(scope, key_digest, ord, revision, key, fields, written)
+                VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(scope, key_digest) DO UPDATE SET ord=excluded.ord,
+                revision=excluded.revision, key=excluded.key, fields=excluded.fields, written=excluded.written";
+            tx.execute(
+                sql,
+                params![scope, digest, order, revision, key, fields, self.written],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+            if kept.is_some_and(|(_, revision, _)| revision.is_some()) {
+                self.checkpoint();
+            }
+            "written"
+        }
+
+        /// Clears each named reference whose revision stands, all in one transaction, and answers how many it cleared.
+        pub fn retire(&mut self, scope: &str, pairs: &[(String, i64)]) -> usize {
+            let tx = (self.connection)
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            let mut retired = 0;
+            for (key, revision) in pairs {
+                let digest = sha2::Sha256::digest(key.as_bytes()).to_vec();
+                let sql = "UPDATE host_reference SET revision=NULL, key=NULL, fields=NULL
+                    WHERE scope=?1 AND key_digest=?2 AND revision=?3";
+                retired += tx.execute(sql, params![scope, digest, revision]).unwrap();
+            }
+            tx.commit().unwrap();
+            if retired > 0 {
+                self.checkpoint();
+            }
+            retired
+        }
+
+        /// The keys of the 32 references of `scope` that hold the most of `words`, the newest first among equals.
+        pub fn find(&self, scope: &str, words: &str) -> Vec<String> {
+            let terms: Vec<String> = words.split_whitespace().map(str::to_lowercase).collect();
+            let sql = "SELECT key, fields, written FROM host_reference WHERE scope=?1 AND key IS NOT NULL";
+            let mut statement = self.connection.prepare_cached(sql).unwrap();
+            let rows = statement
+                .query_map(params![scope], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)?,
+                    ))
+                })
+                .unwrap();
+            let mut ranked = Vec::new();
+            for row in rows {
+                let (key, fields, written) = row.unwrap();
+                let fields: Vec<String> = serde_json::from_str(&fields).unwrap();
+                let held = (terms.iter())
+                    .filter(|term| {
+                        fields
+                            .iter()
+                            .any(|field| field.to_lowercase().contains(term.as_str()))
+                    })
+                    .count();
+                if held > 0 {
+                    ranked.push((std::cmp::Reverse(held), std::cmp::Reverse(written), key));
+                }
+            }
+            ranked.sort();
+            ranked.into_iter().take(32).map(|(_, _, key)| key).collect()
+        }
+    }
+}
+
+/// The side table over the work that the Kernel's rows were given: the hand-in of `H349_N` records for `H349_P` readers
+/// (two at least), a Find, `H349_H` rounds of later hand-ins of one reader's records, that reader's access end one
+/// retirement a transaction and the second reader's 256 a transaction, and what the file holds behind both.
+#[test]
+#[ignore = "a measurement of the outside seat h349"]
+fn h349_side_table() {
+    use super::support::data_files::holding;
+
+    let (n, p, rounds) = (
+        env("H349_N", 10_000),
+        env("H349_P", 2).max(2),
+        env("H349_H", 4),
+    );
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("references.sqlite");
+    let mut store = side_table::Store::open(&path);
+    let bytes = |store: &side_table::Store| {
+        store.checkpoint();
+        std::fs::metadata(&path).unwrap().len()
+    };
+    let empty = bytes(&store);
+    let scopes: Vec<String> = (0..p)
+        .map(|reader| format!("project-digest:principal-{reader}"))
+        .collect();
+    let key = |record: usize| format!("kestrelvault/{record}");
+    assert_eq!(
+        store.refer(&scopes[0], "own/1", 1, 1, &["own quarterly ledger"]),
+        "written"
+    );
+
+    let started = Instant::now();
+    for record in 0..n {
+        let title = format!("title{record} {COMMON} quillbrook");
+        for scope in &scopes {
+            assert_eq!(
+                store.refer(scope, &key(record), 1, 1, &[title.as_str(), "team alpha"]),
+                "written"
+            );
+        }
+    }
+    let took = started.elapsed().as_secs_f64();
+    let grown = bytes(&store) - empty;
+    println!(
+        "H349 side_table n={n} p={p} hand_in writes={} seconds={took:.3} ms_per_write={:.3} store_bytes={grown} \
+         bytes_per_write={}",
+        n * p,
+        took * 1e3 / (n * p) as f64,
+        grown / (n * p) as u64
+    );
+    let find = |store: &side_table::Store, scope: &str, what: &str| {
+        let mut times = Vec::new();
+        let mut keys = Vec::new();
+        for _ in 0..5 {
+            let started = Instant::now();
+            keys = store.find(scope, COMMON);
+            times.push(started.elapsed());
+        }
+        times.sort();
+        let team = keys
+            .iter()
+            .filter(|key| key.starts_with("kestrelvault/"))
+            .count();
+        println!(
+            "H349 side_table n={n} p={p} {what} rows={} team={team} own={} median_ms={:.3}",
+            keys.len(),
+            keys.len() - team,
+            times[2].as_secs_f64() * 1e3
+        );
+    };
+    find(&store, &scopes[0], "find_before reader=0");
+
+    for round in 2..=rounds as i64 + 1 {
+        let started = Instant::now();
+        for record in 0..n {
+            let title = format!("title{record} {COMMON} quillbrook round{round}");
+            let fields = [title.as_str(), "team alpha"];
+            assert_eq!(
+                store.refer(&scopes[0], &key(record), round, round, &fields),
+                "written"
+            );
+        }
+        let took = started.elapsed().as_secs_f64();
+        println!(
+            "H349 side_table n={n} p={p} later_hand_in round={round} ms_per_hand_in={:.3} store_bytes={}",
+            took * 1e3 / n as f64,
+            bytes(&store) - empty
+        );
+    }
+    find(&store, &scopes[0], "find_after_the_rounds reader=0");
+
+    let last = rounds as i64 + 1;
+    let started = Instant::now();
+    for record in 0..n {
+        assert_eq!(store.retire(&scopes[0], &[(key(record), last)]), 1);
+    }
+    let took = started.elapsed().as_secs_f64();
+    println!("H349 side_table n={n} p={p} access_end one_by_one writes={n} seconds={took:.3}");
+    find(&store, &scopes[0], "find_after reader=0");
+    assert_eq!(
+        store.refer(&scopes[0], &key(0), last, last, &["late"]),
+        "retired"
+    );
+
+    let pairs: Vec<(String, i64)> = (0..n).map(|record| (key(record), 1)).collect();
+    let started = Instant::now();
+    let retired: usize = pairs
+        .chunks(256)
+        .map(|pairs| store.retire(&scopes[1], pairs))
+        .sum();
+    let took = started.elapsed().as_secs_f64();
+    println!(
+        "H349 side_table n={n} p={p} access_end set_wise writes={} retired={retired} seconds={took:.3}",
+        pairs.chunks(256).count()
+    );
+    let end = bytes(&store) - empty;
+    let held = holding(
+        directory.path(),
+        &["kestrelvault", "quillbrook", "own quarterly"],
+    );
+    println!(
+        "H349 side_table n={n} p={p} end store_bytes={end} files_holding: kestrelvault={} quillbrook={} own_quarterly={}",
+        held[0].len(),
+        held[1].len(),
+        held[2].len()
+    );
+}
