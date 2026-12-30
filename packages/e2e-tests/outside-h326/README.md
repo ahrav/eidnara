@@ -1,0 +1,32 @@
+# A meter of its own around the comparison of memory means
+
+Outside seat h326 (explore, fields) of the campaign eid-1. Nothing here is for a ticket, and no check of the
+repository reads this directory. The findings and the tables stand in the seat's requests
+(`OUTSIDE-explore-*`), the raw records under `~/research/outside/h326/` on the seat's host.
+
+The question: the report of a comparison run (`eval_runner compare-report`) prints latency, calls, tokens and index
+upkeep from records that the comparison's own driver writes. What does a meter say that neither the product nor the
+driver writes?
+
+| file | what it is |
+| --- | --- |
+| `meter.mjs` | A Node process. Main thread: a recording reverse proxy for HTTP/1.1 and cleartext HTTP/2, one pair of ports for each model port of an arm; it logs each request with its bytes, the usage its answer carried, its times and its connection. Worker thread: samples `/proc/<pid>/stat` and `/proc/<pid>/io` of the driver's whole process tree every 100 ms, and names the process that holds the client end of each accepted connection through `/proc/net/tcp` and `/proc/<pid>/fd`. |
+| `metered-compare.ts` | Lives the repository's scripted comparison (the invented workflow of `tests/compare-scripted.test.ts`) with `compare()` unchanged. It points `BedrockGateway.http1Url` and `.h2Url` at the meter, marks the time of each step of an arm, takes a census of every file under the arm's directory at the driver's reading, then scores and reports the run. `--harness pi --tools <json>` lives it in Pi, `--strace` follows each daemon's write calls, `--bare` runs with no meter at all, `--pace-ms` waits between turns. |
+| `lay.ts` | Joins one run's meter records with its records, scores and `work.json` into `lay.json`, an object an arm. |
+| `spread.ts` | Lays several runs' `lay.json` side by side: a table an age, a column a means, a row a figure, each cell the median with the least and the greatest. |
+| `person.ts`, `check.ts` | The per-task sums of an arm's whole life, and the checks that each figure of the report equals the meter's. |
+| `strace-sum.awk` | Sums a `strace -f -y -s 0` trace of write and sync calls by file. |
+| `pi-tools.json` | What each means offers the model in Pi 1.10.0, for `--tools`. |
+
+```
+cd packages/e2e-tests
+cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release
+cargo build -p daemon --example eval_runner --features eval-runner --locked --release
+bun run --cwd ../shm-native build:native && bun run eval:ab:build
+PATH=/opt/node/line-24/bin:$PATH bun outside-h326/metered-compare.ts --out "$S/r1"
+PATH=/opt/node/line-24/bin:$PATH bun outside-h326/lay.ts "$S/r1"
+PATH=/opt/node/line-24/bin:$PATH bun outside-h326/spread.ts "$S/r1" "$S/r2" "$S/r3"
+```
+
+The pinned Node 24 and OpenCode 1.19.6 have to stand first on the PATH, as for `eval:ab`. A run takes about three
+minutes in OpenCode and two in Pi, and leaves about 3 MB.
