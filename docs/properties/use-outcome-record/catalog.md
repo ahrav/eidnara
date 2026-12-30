@@ -25,7 +25,7 @@ evidence file. `Exercised` cites tests that run in the #1157 PR's recorded
 gate run, and the passages on a route whose memory is off are of #1810. The
 definitions in `canonical_memory.rs` are cited by name and resolve in the
 current tree. The line numbers into `crates/kernel/src/open.rs` are those of
-`1a18b44f8`. The five tests of `canonical_memory.rs` that
+`1a18b44f8`. The tests that
 `existing-checks.md` names as added by later changes are outside the #1157
 gate run, and that run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
@@ -219,8 +219,8 @@ Existing check: `revision_changes_only_when_the_rendered_inputs_change`
 (`crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
 (`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
-`a_session_is_told_what_became_of_a_rule_that_it_stated`
-(`crates/daemon/src/own_rule_changes_tests.rs#a_session_is_told_what_became_of_a_rule_that_it_stated`). Status: unaudited.
+`the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`
+(`crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of

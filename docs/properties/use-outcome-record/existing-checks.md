@@ -4,10 +4,10 @@ Status is per METHOD: `unaudited` means the check exists and has had no
 independent adequacy review. Adequacy
 belongs to `/testing:invariant-test-review`; production guard adequacy
 belongs to `/low-level-systems:defensive-assertions-and-invariant-guards`.
-The checks ran in the #1157 PR's gate run, except the five
+The checks ran in the #1157 PR's gate run, except the six
 `canonical_memory.rs` checks listed after
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`, which later
-changes added, the two in `own_rule_changes_tests.rs`, which a later change
+changes added, the one in `own_rule_changes_tests.rs`, which a later change
 added, and the check in `memory_off_tests.rs`, which #1810 added; the
 budget test ran there with its body of that tip, which
 predates the `ALSO_IN_MEMORY` element. Every location was read at the
@@ -78,7 +78,7 @@ current tree.
 | `the_revision_leaves_out_a_named_files_last_change` | `crates/daemon/src/canonical_memory.rs#the_revision_leaves_out_a_named_files_last_change` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
 | `rows_of_one_id_enter_the_revision_in_category_order` | `crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
 | `the_element_is_served_as_no_object_and_enters_the_revision` | `crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
-| `a_session_is_told_what_became_of_a_rule_that_it_stated` | `crates/daemon/src/own_rule_changes_tests.rs#a_session_is_told_what_became_of_a_rule_that_it_stated` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
+| `the_lines_on_changed_rules_enter_the_revision_and_serve_no_object` | `crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
 | `a_session_with_no_changed_rule_looks_no_chain_up` | `crates/daemon/src/own_rule_changes_tests.rs#a_session_with_no_changed_rule_looks_no_chain_up` | `uo-p-served-ids-equal-frozen-composition` | unaudited |
 | `a_subagent_pass_under_native_authority_reports_native_authority` | `crates/daemon/src/fold_authority_handler_tests.rs:143` | `uo-subagent-pass-serves-no-composition-under-eidnara-folds` | unaudited |
 | `route_teardown_keeps_an_admitted_checkpoint_alive` | `crates/daemon/src/lib.rs#route_teardown_keeps_an_admitted_checkpoint_alive` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | unaudited |

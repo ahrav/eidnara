@@ -82,10 +82,9 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   (`crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order`);
   `the_element_is_served_as_no_object_and_enters_the_revision`
   (`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
-  `a_session_is_told_what_became_of_a_rule_that_it_stated`
-  (`crates/daemon/src/own_rule_changes_tests.rs#a_session_is_told_what_became_of_a_rule_that_it_stated`),
-  whose block is composed anew once for a line of the `CHANGED_SINCE_STATED`
-  element. Status: unaudited.
+  `the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`
+  (`crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`),
+  which holds the other rows still under both handles. Status: unaudited.
 
 ## Failure scenario
 

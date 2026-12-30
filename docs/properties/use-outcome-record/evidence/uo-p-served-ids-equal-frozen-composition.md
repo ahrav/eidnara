@@ -22,9 +22,10 @@ Record kind: new obligation activated by #1155.
 
 References are verified at the #1157 branch tip, the commit that carries this
 revision, except the `canonical_memory.rs` and `transform.rs` lines of this
-trail and the test
-`the_element_is_served_as_no_object_and_enters_the_revision`: a later
-change added that test, the #1157 gate run does not cover it, and it and
+trail and the tests
+`the_element_is_served_as_no_object_and_enters_the_revision` and
+`a_session_with_no_changed_rule_looks_no_chain_up`: later changes added them,
+the #1157 gate run covers neither, and the first and
 those lines were read at `70f28772b`. That run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
 body of that tip, which predates the `ALSO_IN_MEMORY` element.
