@@ -3,7 +3,7 @@
 //! Each call uses a fresh request id. The answer's id must match the id the contract decoder reads from the sent
 //! line: the sent id, or none for a line refused unread. The suite sends each call once and waits for its
 //! answer. The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
-//! and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
+//! to which `ThroughProgram` adds its program's own time of 2 s, and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

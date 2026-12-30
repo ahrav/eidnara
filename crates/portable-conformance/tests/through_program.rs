@@ -147,7 +147,7 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
 /// unchanged, and each case has the result of the run at the interface, on the provider that serves every operation and
 /// a `write`, where each passes, and on the one of both versions that lists no further operation, where those that need
 /// one are not served. Rejects a far end that refuses one of version 2's four requests or a binding of that version, one
-/// that drops a form of `capture`, and a form that does not ask the wrapped provider for the model's answer.
+/// that drops a form of `capture`, and a form with no `infer`.
 #[test]
 fn version_2s_cases_give_the_same_results_through_a_program_on_the_scripted_provider() {
     let cases = load_cases(&fixtures_version_2_dir()).expect("the case files load");
@@ -164,8 +164,8 @@ fn version_2s_cases_give_the_same_results_through_a_program_on_the_scripted_prov
         std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
         let differ = comparison(&direct, &through);
         let of = |case: &&CaseReport| differ.contains(&case.name);
-        let differ: Vec<_> = through.cases.iter().filter(of).collect();
-        assert!(differ.is_empty(), "{} differ: {differ:#?}", differ.len());
+        let reports: Vec<_> = through.cases.iter().filter(of).collect();
+        assert_eq!(differ, Vec::<String>::new(), "{reports:#?}");
         assert_eq!(ended, Ok(()), "each program ends");
         assert_eq!(through.bound_versions, direct.bound_versions);
         assert_eq!(through.passed_over, direct.passed_over);
@@ -1001,10 +1001,7 @@ fn the_wrapped_provider_comes_back_behind_a_call_that_outlasts_its_step() {
         panic!("a Find");
     };
     request.deadline_ms = 3000;
-    let sent = Sent {
-        request,
-        extra: serde_json::Map::new(),
-    };
+    let sent = sent(request);
     let began = Instant::now();
     let answer = provider.find("g", &sent);
     let answered = began.elapsed();
@@ -1475,11 +1472,11 @@ fn a_failure_of_the_wrapped_provider_outside_a_step_s_answer_stays_the_provider_
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
 }
 
-/// A program that answers the line `id` itself, hands it on all the same, and ends with its group once its gateway's
-/// output ends.
+/// A program that answers the line `id` itself, hands it on all the same, and ends with 1 once its gateway's output
+/// ends.
 fn leaves(id: &str) -> Vec<OsString> {
     let script = r#"IFS= read -r line; printf '%s\n' '{"request_id":"ID","refusal":"malformed_request"}'
-        { printf '%s\n' "$line"; exec sleep 30; } | "$@" | { cat > /dev/null; kill -9 0; }"#;
+        printf '%s\n' "$line" | "$@" | cat > /dev/null; exit 1"#;
     ["sh", "-c", &script.replace("ID", id), "sh"]
         .map(OsString::from)
         .to_vec()
@@ -1528,13 +1525,8 @@ fn a_binding_that_the_far_end_cannot_carry_fails_in_the_far_end_s_own_name() {
     assert_eq!(failure, Some(ProviderError(said)));
 }
 
-/// A `reach` and an `end` have no deadline: each has the wrapped provider's wait for a Bind, and a provider that holds
-/// one past it is late, in a sentence that names the request. A program whose client has no answer for a Bind, a `reach`
-/// or an `end` writes none and ends, which fails the step at once and not at that wait. Rejects a form that calls the
-/// program silent in the first and the provider late in the second, and one that waits longer.
-#[test]
-fn a_reach_and_an_end_have_the_wait_of_a_bind() {
-    let scratch = scratch("through-program-waits");
+/// The `reach` `h-1` and the `end` `e-1`, as a case sends them.
+fn reach_and_end() -> (Sent<ReachRequest>, Sent<EndRequest>) {
     let Request::Reach(reach) = reach("h-1") else {
         panic!("a `reach`");
     };
@@ -1543,22 +1535,36 @@ fn a_reach_and_an_end_have_the_wait_of_a_bind() {
         handle: "h".to_owned(),
         source: None,
     };
+    (sent(reach), sent(end))
+}
+
+/// A `reach` and an `end` have no deadline: each has the wrapped provider's wait for a Bind, and a provider that holds
+/// one past it is late, in a sentence that names the request. Rejects a form that calls the program silent there and one
+/// that waits longer.
+#[test]
+fn a_reach_and_an_end_have_the_wait_of_a_bind() {
+    let scratch = scratch("through-program-waits");
     let mut holding = failing(Duration::from_secs(3));
     holding.3 = Duration::from_secs(4);
     let program = vec!["env".into()];
     let mut provider = ThroughProgram::new(holding, program, Vec::new(), scratch.clone());
+    let (reach, end) = reach_and_end();
     let late = |request: &str| {
         let said = format!("the wrapped provider did not answer the `{request}` within 3s");
         Some(ProviderError(said))
     };
-    assert_eq!(
-        provider.reach("g", &sent(reach.clone())).err(),
-        late("reach")
-    );
-    assert_eq!(provider.end("g", &sent(end.clone())).err(), late("end"));
+    assert_eq!(provider.reach("g", &reach).err(), late("reach"));
+    assert_eq!(provider.end("g", &end).err(), late("end"));
     assert_eq!(provider.passed_over(), ["end", "reach"]);
     drop(provider);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+}
 
+/// A program whose client has no answer for a Bind, a `reach` or an `end` writes none and ends, which fails the step at the
+/// program's end. Rejects a form that waits out the provider's wait for a Bind there.
+#[test]
+fn a_program_that_ends_with_no_answer_fails_its_step_at_its_end() {
+    let scratch = scratch("through-program-no-answer");
     let ends = r#"sh "$@" < /dev/null > /dev/null & IFS= read -r line; wait; exit 0"#;
     let program = ["sh", "-c", ends].map(OsString::from).to_vec();
     let unbounded = failing(Duration::from_secs(120));
@@ -1567,9 +1573,10 @@ fn a_reach_and_an_end_have_the_wait_of_a_bind() {
     let silent = Some(ProviderError(silent.to_owned()));
     let (sender, ran) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
+        let (reach, end) = reach_and_end();
         let bind = provider.bind("g", &a_bind()).err();
-        let reach = provider.reach("g", &sent(reach)).err();
-        let end = provider.end("g", &sent(end)).err();
+        let reach = provider.reach("g", &reach).err();
+        let end = provider.end("g", &end).err();
         drop(provider);
         let _ = sender.send([bind, reach, end]);
     });
@@ -1580,10 +1587,9 @@ fn a_reach_and_an_end_have_the_wait_of_a_bind() {
 }
 
 /// A `write` and a `capture` have the wait of their own deadline, with the grace and the margin of a Find, over a provider
-/// that gives a Bind none and holds each request for 3 s: at 2,000 ms each is answered, and a `write` sent twice arrives
-/// twice; at 9 ms each fails as the program's, whose client owes the answer. Rejects a form that waits for them as for a
-/// Bind, without the margin or without regard to their deadline, one that calls the provider late there, and a far end
-/// that hands a request on twice or a second `write` not at all.
+/// that gives a Bind none and holds each request for 3 s: at 2,000 ms each is answered; at 9 ms each fails as the
+/// program's, whose client owes the answer. Rejects a form that waits for them as for a Bind, without the margin or
+/// without regard to their deadline, one that calls the provider late there, and a far end that hands a request on twice.
 #[test]
 fn a_write_and_a_capture_have_the_wait_of_their_own_deadline() {
     let scratch = scratch("through-program-deadlines");
@@ -1606,13 +1612,11 @@ fn a_write_and_a_capture_have_the_wait_of_their_own_deadline() {
         (sent(write), capture)
     };
     let (write, capture) = of(2000);
-    for _ in 0..2 {
-        let answer = provider.write("g", &write);
-        answer.expect("an answer to the `write`");
-    }
+    let answer = provider.write("g", &write);
+    answer.expect("an answer to the `write`");
     let answer = provider.capture("g", &capture);
     answer.expect("an answer to the `capture`");
-    assert_eq!(provider.passed_over(), ["capture", "write", "write"]);
+    assert_eq!(provider.passed_over(), ["capture", "write"]);
     let (write, capture) = of(9);
     let silent = "the program failed: the client's program wrote no answer line";
     let silent = Some(ProviderError(silent.to_owned()));
@@ -1620,6 +1624,26 @@ fn a_write_and_a_capture_have_the_wait_of_their_own_deadline() {
     assert_eq!(provider.capture("g", &capture).err(), silent);
     drop(provider);
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+}
+
+/// A `write` that a case sends twice arrives twice, the second under a request id of its own, and both answers are
+/// `written`: the first four steps of `write-again-put.json`. The provider answers the second as the first, so its own list
+/// tells them apart. Rejects a road that answers the second from what it kept of the first.
+#[test]
+fn a_write_that_a_case_sends_twice_arrives_twice() {
+    let text = std::fs::read(fixtures_version_2_dir().join("write-again-put.json"));
+    let mut case: Case = serde_json::from_slice(&text.expect("the case file")).expect("a case");
+    case.steps.truncate(4);
+    let mut counting = failing(Duration::from_secs(120));
+    counting.0 = ScriptedProvider::both_versions().with_write();
+    let scratch = scratch("through-program-write-again");
+    let program = vec!["env".into()];
+    let mut provider = ThroughProgram::new(counting, program, Vec::new(), scratch.clone());
+    let report = run(&mut provider, &[case], HOST_REVISION);
+    drop(provider);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    assert_eq!(report.passed_over, ["write", "write", "bind"]);
 }
 
 /// An answer line of the contract's longest, `MAX_LINE_BYTES` with its line feed, is read whole: the program pads

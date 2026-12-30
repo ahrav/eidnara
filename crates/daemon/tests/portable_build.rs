@@ -3799,7 +3799,8 @@ fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
 /// Three files are left out. Each sends a Find or a Read directly behind an answer that may have found the daemon lost.
 /// There the provider waits up to 6 s for its gateway's exit, and the road 3.25 s for the answer, with no client in `env`
 /// that answers in between, so a slow exit would fail them with no defect present. `reach-refused-sets-nothing.json`
-/// stays: ahead of its Find a second `reach` takes that wait of 6 s, within the 120 s that the road gives a `reach`.
+/// stays: ahead of its Find a second `reach` takes that wait of 6 s, within the 120 s that the road gives a `reach`, and
+/// this build's gateway has exited behind it.
 #[test]
 fn version_2s_cases_give_the_same_results_through_a_program_on_a_real_build() {
     let dir = fixtures_version_2_dir();
@@ -3828,8 +3829,8 @@ fn version_2s_cases_give_the_same_results_through_a_program_on_a_real_build() {
     provider.stop().expect("the daemon stops");
     let differ = comparison(&direct, &through);
     let of = |case: &&CaseReport| differ.contains(&case.name);
-    let differ: Vec<_> = through.cases.iter().filter(of).collect();
-    assert!(differ.is_empty(), "{} differ: {differ:#?}", differ.len());
+    let reports: Vec<_> = through.cases.iter().filter(of).collect();
+    assert_eq!(differ, Vec::<String>::new(), "{reports:#?}");
     assert_eq!(through.not_served, direct.not_served);
     assert_eq!(through.bound_versions, direct.bound_versions);
     assert_eq!(through.passed_over, direct.passed_over);

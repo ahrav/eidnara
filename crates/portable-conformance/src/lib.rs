@@ -40,8 +40,9 @@
 //! `write`. [`ScriptedProvider::both_versions`] and the gateway of the same commit, which lists no `write`, serve those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
 //! lists for `memory` once it serves them; a case of these words holds what Bind's answer names under `unsupported`
-//! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2. Each that binds version 2 or sends a
-//! `reach`, an `end`, a `write` or a `capture` fails behind [`ThroughClient`], which carries version 1 alone. A case that
+//! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. Each
+//! that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind [`ThroughClient`], which carries
+//! version 1 alone. A case that
 //! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-two of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and

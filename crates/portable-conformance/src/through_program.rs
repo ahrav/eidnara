@@ -124,8 +124,9 @@ struct Running {
 }
 
 impl Running {
-    /// The failure of an end that went wrong for `cause`, with `left` ahead of it: the one that the far end holds, the
-    /// wrapped provider's or its own, since a program may end behind its gateway, and else the program's.
+    /// The failure of an end that went wrong for `cause`: the one that the far end holds, the wrapped provider's or its
+    /// own, since a program may end behind its gateway, and else the program's. `left` stands ahead of its text, but behind
+    /// the opening of a failure of the far end's own or of the program's.
     fn failure(&self, left: &str, cause: String) -> ProviderError {
         match held(&self.seen.failure).take() {
             Some(ProviderError(failure)) => match failure.strip_prefix(FAR_END_FAILED) {
@@ -170,7 +171,8 @@ impl Drop for Running {
     }
 }
 
-/// A provider that sends each request of the contract, up to version 2, through a client's program to the provider `P`.
+/// A provider that runs the cases of versions 1 and 2 of the contract through a client's program over the provider `P`:
+/// each Bind, `reach`, `end`, `write`, `capture`, Find and Read of a case goes through the program.
 ///
 /// `ThroughProgram` wraps any provider and starts a client's program, in any language, once for each gateway a
 /// case names. The program speaks the contract on both sides, as the example `client_filter`, a client of version 1, does,
@@ -184,8 +186,10 @@ impl Drop for Running {
 /// `end` wait the wrapped provider's [`Provider::bind_wait`], and each other request its deadline, the client grace and
 /// 2 s. [`Provider::infer`] is no request of the contract and goes to the wrapped provider directly. A failure of the
 /// wrapped provider that ended the far end fails the first step to end behind it, the running one among them, whatever the
-/// program wrote or did; a close that finds nothing wrong discards one behind the last answer. Behind every step that
-/// fails, the gateway's program is ended, and its next step starts it anew.
+/// program wrote or did; a close that finds nothing wrong discards one behind the last answer, also a failure of the far
+/// end's own. Behind every step that fails, the gateway's program is ended, and its next step starts it anew. A `close`
+/// ahead of that step closes no gateway of the wrapped provider, which its next `open` drops: a caller that drives the form
+/// by hand and opens no further case closes it itself, behind [`ThroughProgram::into_inner`].
 ///
 /// A failure names its party. A step whose answer line holds a member or an entry that its decoding does not keep
 /// fails with a text that opens "the program failed: " and names the first such member or entry by its path, as
@@ -207,13 +211,24 @@ impl Drop for Running {
 ///   and writing at once, which Linux defines and POSIX leaves open. The caller's directory must pass the real-build
 ///   provider's rule of owner and mode, for the running user, whom the form reads from `/proc/self`.
 /// - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
-///   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
+///   run at the interface holds a provider to them. A `result` of a `capture` that names an `outcome` is such a line in
+///   this revision of the contract crate. Nothing checks the request id the program uses inside, and
 ///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
 ///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
 ///   such lines of a client it holds.
 /// - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each request's deadline from
 ///   its hand-off to the relay, so the time of the wrapped provider's call counts. The call itself can run on behind
 ///   the deadline.
+/// - A provider that first waits for its gateway's exit behind an answer that may have found the daemon lost, as
+///   [`BuildProvider`](crate::BuildProvider) waits up to 6 s, can pass a case at the interface that differs here: where the
+///   gateway takes longer to exit than the next Find, Read, `write` or `capture` has, a program's client answers its own
+///   `unavailable` at the deadline and the grace, and a program with no client writes no line within the form's wait. Of
+///   version 2's files
+///   `coverage-of-each-source`, `end-of-a-binding` and `end-of-an-alias` send such a call, and `reach-refused-sets-nothing`
+///   does where the gateway serves on behind its first refusal.
+/// - Of version 2's files `end-denied`, `end-of-an-alias` and `end-of-a-binding` go on with a gateway behind an `end` that
+///   is `denied`. They hold a provider to leaving the binding as it was. A program whose client ends its gateway there, as
+///   the contract crate's does behind every answer to an `end` it sends but `ended`, fails them with no fault of its own.
 /// - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
 ///   gateway's first line for the relay to open both pipes. Past it the step fails with an error that names the
 ///   bound, and no thread and no named pipe of the far end stays. A program that exits before it starts its
@@ -487,7 +502,10 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
                 Ok(Request::Bind(_)) => Some("the Bind"),
                 Ok(Request::Reach(_)) => Some("the `reach`"),
                 Ok(Request::End(_)) => Some("the `end`"),
-                _ => None,
+                Ok(
+                    Request::Find(_) | Request::Read(_) | Request::Write(_) | Request::Capture(_),
+                )
+                | Err(_) => None,
             };
             let held_for = held(&running.seen.in_hand).map(|since| since.elapsed());
             match without_deadline {

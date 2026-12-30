@@ -36,7 +36,8 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// `ThroughProgram` holds its program's lines to the rule all the same.
 ///
 /// A provider over a process bounds every wait: a Find, a Read, a `write` or a `capture` by its `deadline_ms` plus
-/// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the
+/// `CLIENT_GRACE_MS`, to which `ThroughProgram` adds 2 s for its program to write the client's answer, and each other call
+/// that returns a `Result` by a bound of its own; at the bound it ends the
 /// gateway and returns `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
 /// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
 /// A call that returns `ProviderError` fails its case at that step (each call in turn, in

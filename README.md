@@ -1201,8 +1201,8 @@ and its case files still change between commits: note the checkout's commit besi
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
-2's cases too; at the tag `contract-release-1` it carries version 1 alone. `ThroughClient` carries version 1's cases
-alone: the contract crate's own client has no `write` and no `capture` yet.
+2's cases too, within the limits that its page lists; at the tag `contract-release-1` it carries version 1 alone.
+`ThroughClient` carries version 1's cases alone: the contract crate's own client has no `write` and no `capture` yet.
 
 ```rust
 let provider = BuildProvider::from_release(repository, &data).unwrap();
@@ -1225,11 +1225,11 @@ A step that fails ends the program and its process group, and the gateway's next
 program stands in a gateway's place behind a launcher of your own, which `BuildProvider::new` takes in a `Launch`: the
 launcher runs a call whose first argument is `gateway` and whose second is not `--seed` through the program, with the
 build's `eidnara-host` and the call's arguments behind the program's own, and hands every other call (`start`,
-`search status`, `gateway --seed`, `stop`) to that `eidnara-host` unchanged. There the program ends as a gateway ends,
-with 0 at the end of its input and 1 behind a lost daemon, and the launcher runs with the `env` of its `Launch` and the
-data root as its whole environment. The `start_args` of that `Launch` are what follows `start` in this section's first block:
-`--payload-dir` and `--payload-manifest-digest`, each with its value. A client in Rust that implements `CaseClient` runs
-through `ThroughClient`.
+`search status`, `gateway --seed`, `workspace erase-record`, `workspace delete-memory`, `stop`) to that `eidnara-host`
+unchanged. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
+launcher runs with the `env` of its `Launch` and the data root as its whole environment. The `start_args` of that
+`Launch` are what follows `start` in this section's first block: `--payload-dir` and `--payload-manifest-digest`, each
+with its value. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
 
 From the root of the `contract-release-1` checkout, not the second repository, run
 `cargo doc --locked -p portable-conformance --no-deps` and open `target/doc/portable_conformance/index.html`.

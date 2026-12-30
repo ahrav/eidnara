@@ -337,7 +337,7 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// breaks the rule of the contract that its fault names; a client that hands one on fails its step with an error that
 /// names the member at fault and the client, or the client's program, or in the suite's own words where the true
 /// answer holds the fault's text. Under version 2 the last three write no line for a `reach`, an `end`, a `write` or a
-/// `capture`, and `Words` leaves a capability's `retention` as sent.
+/// `capture`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Variation {
@@ -352,7 +352,8 @@ pub enum Variation {
     /// Two members that release 1 does not define in each object, ahead of its own and behind them. The one ahead
     /// holds what a JSON library may refuse: a lone surrogate, a number past every width and a name twice.
     Members,
-    /// An unknown spelling of each word that is its own fallback. A word whose fallback is another stays as sent.
+    /// An unknown spelling of three words that are their own fallback: the `outcome` `unavailable`, the `freshness` `stale`
+    /// and the `label` `disputed`. Every other word stays as sent, the `retention` `durable` of version 2 among them.
     Words,
     /// Entries a client drops, behind the capabilities and behind each capability's operations: the string
     /// `varied_word`, the number 7, the object `{"source":"varied"}` and the object
@@ -682,9 +683,8 @@ pub(crate) fn serve<P: Provider>(
         let mut decoys = request.as_ref().map(ahead_of).unwrap_or_default();
         let answer = match request {
             Ok(Request::Bind(request)) => forwarded(inner, seen, |provider| {
-                let offered = request.versions.clone();
-                let answer = provider.bind(gateway, &plain(request))?;
-                encoded(carried(answer, &offered, highest))
+                let answer = provider.bind(gateway, &plain(request.clone()))?;
+                encoded(carried(answer, &request, highest))
             }),
             Ok(Request::Find(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.find(gateway, &plain(request)))
@@ -692,6 +692,7 @@ pub(crate) fn serve<P: Provider>(
             Ok(Request::Read(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.read(gateway, &plain(request)))
             }),
+            // The arms of version 1 stand above this one, so it refuses every request that came later.
             Ok(request) if highest < CONTRACT_VERSION_2 => {
                 Some(malformed(Some(request.request_id().to_owned())))
             }
@@ -757,11 +758,19 @@ fn forwarded<P: Provider>(
     Some(call.unwrap_or_else(|_| Err(ProviderError("the provider panicked".to_owned()))))
 }
 
-/// `answer`, unless it binds a version of the offer past `highest`, whose requests the far end would refuse: that is the
-/// far end's own failure. A version outside the offer is the client's to judge.
-fn carried(answer: BindAnswer, offered: &[u32], highest: u32) -> Result<BindAnswer, ProviderError> {
+/// `answer`, unless it binds the pending `bind` at a version of its offer past `highest`, whose requests the far end would
+/// refuse: that is the far end's own failure. A version outside the offer, and an answer under another request id, are the
+/// client's to judge.
+fn carried(
+    answer: BindAnswer,
+    bind: &BindRequest,
+    highest: u32,
+) -> Result<BindAnswer, ProviderError> {
+    let paired = answer.request_id.as_ref() == Some(&bind.request_id);
     match &answer.body {
-        BindBody::Bound { version, .. } if offered.contains(version) && *version > highest => {
+        BindBody::Bound { version, .. }
+            if paired && bind.versions.contains(version) && *version > highest =>
+        {
             Err(ProviderError(format!(
                 "{FAR_END_FAILED}it carries the contract up to version {highest}, and the provider bound version {version}"
             )))
@@ -1282,11 +1291,14 @@ mod tests {
     use std::time::Duration;
 
     use portable_contract::{
-        BindAnswer, FindAnswer, MAX_LINE_BYTES, ReadAnswer, Request, decode_answer, decode_request,
+        BindAnswer, CaptureAnswer, FindAnswer, MAX_LINE_BYTES, ReadAnswer, Request, WriteAnswer,
+        decode_answer, decode_request,
     };
     use serde::{Serialize, de::DeserializeOwned};
 
-    use super::{ASKED_PAIR, Echoes, Seen, Variation, asked_pair, held, serve, varied};
+    use super::{
+        ASKED_PAIR, Echoes, Seen, Variation, asked_pair, carried, held, sent_capture, serve, varied,
+    };
     use crate::{Provider as _, ProviderError, ScriptedProvider};
 
     /// A far end of version 1 refuses a well-formed `reach`, and an `end`, with its request id and serves the next line, while another gateway's
@@ -1330,8 +1342,8 @@ mod tests {
     const DISCARDED: &[u8] = b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n";
 
     /// A far end of version 2 hands each of its four requests on, and writes its answer as it writes one of version 1:
-    /// under [`Variation::Discarded`] behind the seven lines that a client discards. Rejects a far end that writes the new
-    /// answers past the variations.
+    /// under [`Variation::Discarded`] behind the seven lines that a client discards, and under the three variations with
+    /// lines of their own behind none. Rejects a far end that writes the new answers past the variations.
     #[test]
     fn a_far_end_of_version_2_varies_the_answers_to_its_requests() {
         for (request, id) in [
@@ -1349,15 +1361,104 @@ mod tests {
                 "h-4",
             ),
         ] {
-            let (inner, seen) = (
-                Mutex::new(ScriptedProvider::both_versions()),
-                Seen::default(),
-            );
-            let (line, mut answers) = (format!("{request}\n"), Vec::new());
-            let vary = [Variation::Discarded];
-            serve(&inner, "g", line.as_bytes(), &mut answers, &seen, &vary, 2);
+            let line = format!("{request}\n");
             let denied = format!("{{\"outcome\":\"denied\",\"request_id\":\"{id}\"}}\n");
-            assert!(answers == [DISCARDED, denied.as_bytes()].concat(), "{id}");
+            for (vary, ahead) in [
+                (Variation::Discarded, DISCARDED),
+                (Variation::Unreadable, b""),
+                (Variation::OutOfBounds, b""),
+                (Variation::Unfit, b""),
+            ] {
+                let provider = Mutex::new(ScriptedProvider::both_versions());
+                let (seen, mut answers) = (Seen::default(), Vec::new());
+                serve(
+                    &provider,
+                    "g",
+                    line.as_bytes(),
+                    &mut answers,
+                    &seen,
+                    &[vary],
+                    2,
+                );
+                assert!(
+                    answers == [ahead, denied.as_bytes()].concat(),
+                    "{id}: {vary:?}"
+                );
+            }
+        }
+    }
+
+    /// An answer that holds what version 2 alone defines reads as itself under every variation at once, and
+    /// [`Variation::Words`] leaves the word of a retention class as sent, by the line's own text, since an unknown one
+    /// would read as `durable` too.
+    #[test]
+    fn an_answer_of_version_2_reads_as_itself_under_every_variation() {
+        fn reads<A: portable_contract::Answer + PartialEq + std::fmt::Debug>(line: &str) {
+            let lines = varied(line.as_bytes().to_vec(), Variation::ALL);
+            let last = lines.split(|&byte| byte == b'\n').rev().nth(1);
+            let sent = decode_answer::<A>(line.as_bytes()).expect("an answer");
+            assert_eq!(decode_answer(last.expect("the varied line")), Some(sent));
+        }
+        let bind = r#"{"request_id":"b","version":2,"handle":"h","capabilities":[{"source":"memory","operations":["find"],"retention":"durable"}],"scope":{"workspace":"w","principal":"p"},"unsupported":[{"operation":"capture","reason":"needs_inference"}]}"#;
+        reads::<BindAnswer>(bind);
+        reads::<WriteAnswer>(
+            r#"{"request_id":"w","outcome":"written","key":"k \"1\"","revision":7}"#,
+        );
+        reads::<CaptureAnswer>(
+            r#"{"request_id":"c","outcome":"work","work_id":"l-1","system":"s","prompt":"a \"kite\"\n","max_output_tokens":4096,"lease_ms":60000}"#,
+        );
+        let words = varied(bind.as_bytes().to_vec(), &[Variation::Words]);
+        let words = String::from_utf8(words).expect("text");
+        assert!(words.contains(r#""retention":"durable""#), "{words}");
+    }
+
+    /// A binding past the far end's highest version is its own failure only where the answer binds the pending Bind: one
+    /// under another id or none binds nothing, and one outside the offer is the client's to judge.
+    #[test]
+    fn a_far_end_fails_a_version_past_its_highest_in_the_answer_to_its_bind_alone() {
+        let bind = r#"{"bind":{"request_id":"b-1","versions":[1,2,3],"workspace":"w","principal":"p","host_session":"s","sources":["memory"],"operations":["find"]}}"#;
+        let Ok(Request::Bind(bind)) = decode_request(bind.as_bytes()) else {
+            panic!("a Bind");
+        };
+        for (id, version, highest, fails) in [
+            (Some("b-1"), 2, 1, true),
+            (Some("b-1"), 3, 2, true),
+            (Some("b-1"), 2, 2, false),
+            (Some("b-1"), 9, 2, false),
+            (Some("other"), 3, 2, false),
+            (None, 2, 1, false),
+        ] {
+            let line = format!(
+                r#"{{"request_id":"b-1","version":{version},"handle":"h","capabilities":[],"scope":{{"workspace":"w","principal":"p"}}}}"#
+            );
+            let mut answer = decode_answer::<BindAnswer>(line.as_bytes()).expect("an answer");
+            answer.request_id = id.map(str::to_owned);
+            let carried = carried(answer.clone(), &bind, highest);
+            assert_eq!(carried.is_err(), fails, "{id:?} at {version}");
+            assert!(fails || carried == Ok(answer), "{id:?} at {version}");
+        }
+    }
+
+    /// The provider's request of a decoded `capture` holds what the program's line held, in each form.
+    #[test]
+    fn a_capture_is_handed_on_as_it_was_decoded() {
+        for (deadline_ms, form) in [
+            (
+                9,
+                r#""offer":{"parts":[{"id":"p","by":"tool","text":"t"}]}"#,
+            ),
+            (2500, r#""work":{}"#),
+            (5000, r#""result":{"work_id":"l-1","output":"[]"}"#),
+        ] {
+            let line = format!(
+                r#"{{"capture":{{"request_id":"c-1","handle":"h","deadline_ms":{deadline_ms},{form}}}}}"#
+            );
+            let Ok(Request::Capture(request)) = decode_request(line.as_bytes()) else {
+                panic!("a `capture`: {line}");
+            };
+            let sent = sent_capture(request.clone());
+            assert_eq!(sent.deadline_ms, deadline_ms);
+            assert_eq!(decode_request(&sent.line()), Ok(Request::Capture(request)));
         }
     }
 
