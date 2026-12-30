@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cancelAugmentation } from "../../shared/augmentation-wait";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
@@ -96,6 +97,11 @@ function connectTui(sessionId: string): RpcNotification[] {
         send: (notification) => received.push(notification),
     });
     return received;
+}
+
+async function eventually(holds: () => boolean): Promise<void> {
+    for (const end = Date.now() + 5_000; Date.now() < end; await Bun.sleep(5)) if (holds()) return;
+    throw new Error("it does not come to hold");
 }
 
 /** What a terminal that comes to the session next is given. */
@@ -2412,8 +2418,7 @@ describe("createEidnaraCommandHandler", () => {
     describe("eidnara-aug", () => {
         const PREPARING = {
             title: "/eidnara-aug",
-            message:
-                "Preparing augmentation… this may take 2-10s depending on your context_researcher provider.",
+            message: "Preparing augmentation…",
             variant: "info",
         };
 
@@ -2703,6 +2708,35 @@ describe("createEidnaraCommandHandler", () => {
                 ]);
             });
         }
+
+        it("says that a prompt was taken back where no terminal shows it, until the prompt goes out", async () => {
+            const sessionId = "ses-aug-back";
+            let isCancelling = true;
+            registerNotificationSink({
+                sessionId,
+                protocol: 2,
+                send: ({ payload }) => isCancelling && cancelAugmentation(payload.id),
+            });
+            __setAnswerWaitForTests(5);
+            const { run, session, showToast } = researcher(async () => undefined);
+            const text = await answerOf(run("eidnara-aug", sessionId, "Ship it."));
+            const title = "/eidnara-aug: Cancelled";
+            expect(text).toBe(
+                `${title}\n\nYour prompt was not sent. This is what you typed:\n\nShip it.`,
+            );
+            expect(session.prompt).not.toHaveBeenCalled();
+            await eventually(() => showToast.mock.calls.length > 0);
+            expect(showToast.mock.calls).toEqual([
+                [expect.objectContaining({ title, variant: "info" })],
+            ]);
+            expect(JSON.stringify(showToast.mock.calls)).not.toContain("Ship it.");
+            expect(waitingFor(sessionId)).toHaveLength(1);
+
+            isCancelling = false;
+            await expectSentinel(run("eidnara-aug", sessionId, "Ship it."), "eidnara-aug");
+            expect(session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(waitingFor(sessionId)).toEqual([]);
+        });
 
         it("takes a failed answer back once its prompt went out, and no other answer", async () => {
             const answers = [answeredWith(404), async () => undefined, async () => undefined];

@@ -40,6 +40,7 @@ import {
 import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/tokenizer-calibration";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { formatSearchAdmission } from "../shared/admission-status";
+import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import {
     formatCompactionTimingLines,
@@ -1112,6 +1113,11 @@ export function registerRpcHandlers(
         detail.personLine = personLine(inputs.person);
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
+    });
+
+    rpcServer.handle("cancel-augmentation", async ({ id }) => {
+        cancelAugmentation(id);
+        return {};
     });
 
     rpcServer.handle("toast-duration", async () => ({

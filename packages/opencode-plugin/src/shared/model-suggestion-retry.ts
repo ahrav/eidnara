@@ -256,20 +256,21 @@ function promptWithTimeout(
         timeoutMs,
         signal,
         "prompt",
-        () => abortChildRun(client, args.path.id),
+        () => abortChildRun(client, args),
     );
 }
 
 /**
  * The child session continues running after a prompt timeout or external abort.
  * An abort-session failure must not mask the original timeout or abort error.
+ * OpenCode before 1.15.12 looks for the run in the directory that the query names, so the abort names the prompt's.
  */
-async function abortChildRun(client: Client, sessionId: string): Promise<void> {
+async function abortChildRun(client: Client, { path, query }: PromptArgs): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         // The 3-second cleanup timeout prevents cleanup from delaying the original timeout or abort error.
         const result = await Promise.race([
-            client.session.abort({ path: { id: sessionId } }),
+            client.session.abort({ path, query } as Parameters<Client["session"]["abort"]>[0]),
             new Promise<void>((resolve) => {
                 timer = setTimeout(resolve, ABORT_CALL_TIMEOUT_MS);
             }),
@@ -278,7 +279,7 @@ async function abortChildRun(client: Client, sessionId: string): Promise<void> {
         const error = resolvedSdkError(result);
         if (error) throw error;
     } catch (error) {
-        log(`[model-retry] child session abort failed for ${sessionId}: ${String(error)}`);
+        log(`[model-retry] child session abort failed for ${path.id}: ${String(error)}`);
     } finally {
         clearTimeout(timer);
     }

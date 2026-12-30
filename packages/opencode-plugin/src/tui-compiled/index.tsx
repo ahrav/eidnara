@@ -1,3 +1,4 @@
+import { mergeProps as _$mergeProps } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { createTextNode as _$createTextNode } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { insertNode as _$insertNode } from "opentui:runtime-module:%40opentui%2Fsolid";
 import { memo as _$memo } from "opentui:runtime-module:%40opentui%2Fsolid";
@@ -25,8 +26,8 @@ import { formatWindowDerivationLine, noWindowLine } from "../shared/window-geome
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
 import { nativeCompactionContextLabel } from "./compaction-off";
 import { startNotificationSocket, stopNotificationSocket } from "./data/notification-socket";
-import { closeRpc, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
-import { ResultDialog, ScrollingDialog } from "./result-dialog";
+import { cancelAugmentation, closeRpc, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
+import { ResultDialog, ScrollingDialog, WaitDialog } from "./result-dialog";
 import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, memoryRootRows, summarizerState } from "./sidebar-values";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
 const DEFAULT_TOAST_DURATION_MS = 5000;
@@ -1387,6 +1388,34 @@ const tui = async (api, _options, _meta) => {
   // TUI-side shortcuts to the same dialogs.
   registerCommandPaletteEntries(api);
 
+  /** The wait of a `/eidnara-aug` whose dialog is open here. */
+  let shownWait;
+  const closeWait = () => {
+    // Ahead of the clear, so that the callback of the close knows that the user closed nothing.
+    shownWait = undefined;
+    api.ui.dialog.clear();
+  };
+  const showWait = wait => {
+    const id = String(wait.id);
+    const words = {
+      title: String(wait.title),
+      message: String(wait.message)
+    };
+    const onClose = () => {
+      if (shownWait !== id) return;
+      shownWait = undefined;
+      // OpenCode calls this ahead of its change of the dialogs, also where another one takes the place of ours.
+      // That one is open by the time this runs, and the user has closed nothing.
+      queueMicrotask(() => {
+        if (!api.ui.dialog.open) void cancelAugmentation(id);
+      });
+    };
+    shownWait = id;
+    api.ui.dialog.replace(() => _$createComponent(WaitDialog, _$mergeProps({
+      api: api
+    }, words)), onClose);
+  };
+
   // The server pushes queued notifications over one persistent WebSocket.
   // A persistent WebSocket avoids the idle CPU cost of a 500 ms HTTP poll.
   // The socket includes the active session in its hello so the server scopes delivery.
@@ -1415,6 +1444,14 @@ const tui = async (api, _options, _meta) => {
     }
     if (n.type !== "action") return false;
     const action = n.payload?.action;
+    if (action === "show-wait-dialog") {
+      showWait(n.payload);
+      return true;
+    }
+    if (action === "close-wait-dialog") {
+      if (shownWait === n.payload.id) closeWait();
+      return true;
+    }
     if (action !== "show-status-dialog" && action !== "show-result-dialog") return false;
     const title = String(n.payload.title ?? "Eidnara");
     const message = String(n.payload.message ?? "");
@@ -1433,7 +1470,11 @@ const tui = async (api, _options, _meta) => {
     isDialogOpen: () => api.ui.dialog.open,
     // The socket opens only once the server is reachable, so the configured duration loads then and
     // again after each reconnect; the socket holds that connection's backlog until the load settles.
-    onConnected: refreshToastDurationMs
+    // The end of a wait can have come while no socket was open, and its dialog would say what no longer holds.
+    onConnected: () => {
+      if (shownWait !== undefined) closeWait();
+      return refreshToastDurationMs();
+    }
   });
   api.lifecycle.onDispose(() => {
     sidebarSlot.dispose();

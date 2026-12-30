@@ -33,6 +33,7 @@ export async function runContextResearcher(deps: {
     config: ContextResearcherConfig;
     sessionDirectory?: string;
     language?: string;
+    signal?: AbortSignal;
 }): Promise<ResearcherAnswer> {
     const fallbackModels = resolveFallbackChain(deps.config.fallback_models);
     let agentSessionId: string | null = null;
@@ -80,6 +81,7 @@ export async function runContextResearcher(deps: {
             },
             {
                 timeoutMs: deps.config.timeout_ms,
+                signal: deps.signal,
                 fallbackModels,
                 callContext: "context-researcher",
                 fetchOutput: childSessionMessagesFetcher(
@@ -109,7 +111,7 @@ export async function runContextResearcher(deps: {
         }
         return { kind: "found", text: context_researcherRun.validated };
     } catch (error) {
-        logFailure("context_researcher failed:", error);
+        if (!deps.signal?.aborted) logFailure("context_researcher failed:", error);
         return { kind: "failed" };
     } finally {
         if (agentSessionId && !shouldKeepSubagents()) {

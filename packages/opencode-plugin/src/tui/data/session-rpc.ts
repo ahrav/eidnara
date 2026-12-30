@@ -164,5 +164,7 @@ export async function loadToastDurationMs(): Promise<number> {
     }
 }
 
-/**
- */
+/** Ends the wait of a `/eidnara-aug`. Where the server does not take it, the prompt goes out as if no key was pressed. */
+export async function cancelAugmentation(id: string): Promise<void> {
+    await rpcClient?.call("cancel-augmentation", { id }).catch(() => undefined);
+}
