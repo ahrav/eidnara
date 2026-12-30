@@ -1,0 +1,268 @@
+{
+  "name": "under a version 2 binding, behind a first Bind of version 1: shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+  "capability": {
+    "source": "memory",
+    "operation": "read"
+  },
+  "steps": [
+    {
+      "workspace": {
+        "name": "authorized"
+      }
+    },
+    {
+      "put": {
+        "memory": "filter",
+        "workspace": "authorized",
+        "category": "DECISION",
+        "summary": "The orchard pump has a spare filter",
+        "rationale": "it hangs behind the shed door",
+        "writer": "assistant",
+        "lineage": "filter"
+      }
+    },
+    {
+      "put": {
+        "memory": "pump",
+        "workspace": "authorized",
+        "category": "DECISION",
+        "summary": "The orchard pump runs at noon",
+        "rationale": "the well refills by morning",
+        "writer": "user",
+        "lineage": "pump"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "h358-first",
+        "workspace": "authorized",
+        "principal": "alice",
+        "host_session": "h358-first",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory",
+          "cautioned"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "h358-first"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "run",
+        "workspace": "authorized",
+        "principal": "alice",
+        "host_session": "permitted-run",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "cautioned"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "run",
+        "source": "memory",
+        "key": {
+          "first": "pump"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "content",
+          "memory": "pump"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "run",
+        "source": "memory",
+        "key": "unwritten",
+        "deadline_ms": 1000,
+        "name": "unwritten",
+        "expect": {
+          "outcome": "missing"
+        }
+      }
+    },
+    {
+      "correct": {
+        "memory": "pump",
+        "summary": "The orchard pump runs at dusk",
+        "rationale": "less water dries off the soil in the evening"
+      }
+    },
+    {
+      "hide": {
+        "memory": "pump"
+      }
+    },
+    {
+      "find": {
+        "gateway": "run",
+        "query": "pump",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "name": "without",
+        "expect": {
+          "count": 1,
+          "includes": [
+            "filter"
+          ],
+          "excludes": [
+            "pump"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "run",
+        "source": "memory",
+        "key": {
+          "latest": "pump"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing",
+          "equal_to": "unwritten"
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "run"
+      }
+    },
+    {
+      "store": "restarted"
+    },
+    {
+      "bind": {
+        "gateway": "fresh",
+        "workspace": "authorized",
+        "principal": "alice",
+        "host_session": "fresh-run",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "cautioned"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "fresh",
+        "query": "pump",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "equal_to": "without"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "fresh",
+        "source": "memory",
+        "key": {
+          "first": "pump"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing",
+          "equal_to": "unwritten"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "fresh",
+        "source": "memory",
+        "key": {
+          "latest": "pump"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "missing",
+          "equal_to": "unwritten"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "fresh",
+        "query": "pump",
+        "sources": [
+          "memory"
+        ],
+        "limit": 1,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "filter"
+          ],
+          "excludes": [
+            "pump"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

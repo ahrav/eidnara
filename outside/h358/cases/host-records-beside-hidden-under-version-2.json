@@ -1,0 +1,289 @@
+{
+  "name": "under a version 2 binding, behind a first Bind of version 1: a hidden memory takes no place among the host's own records, however many of the words it holds",
+  "capability": {
+    "source": "host_records",
+    "operation": "find"
+  },
+  "steps": [
+    {
+      "workspace": {
+        "name": "a"
+      }
+    },
+    {
+      "put": {
+        "memory": "kept",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "harbor lantern",
+        "rationale": "a memory with two of the words",
+        "writer": "assistant",
+        "lineage": "kept"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "h358-first",
+        "workspace": "a",
+        "principal": "p",
+        "host_session": "h358-first",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory",
+          "host_records"
+        ],
+        "operations": [
+          "find"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "close": {
+        "gateway": "h358-first"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "a",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "host_records"
+        ],
+        "operations": [
+          "find"
+        ],
+        "expect": {
+          "bound": {
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "harbor lantern quay beacon",
+        "sources": [
+          "host_records",
+          "memory"
+        ],
+        "limit": 2,
+        "deadline_ms": 1000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "last",
+            "revision": 9,
+            "fields": [
+              "quay"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "first",
+            "revision": 4,
+            "fields": [
+              "harbor lantern",
+              "quay tide"
+            ]
+          }
+        ],
+        "name": "before",
+        "expect": {}
+      }
+    },
+    {
+      "put": {
+        "memory": "hidden",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "harbor lantern quay beacon",
+        "rationale": "a memory with all of the words, which is hidden",
+        "writer": "assistant",
+        "lineage": "hidden"
+      }
+    },
+    {
+      "hide": {
+        "memory": "hidden"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "harbor lantern quay beacon",
+        "sources": [
+          "host_records",
+          "memory"
+        ],
+        "limit": 2,
+        "deadline_ms": 1000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "last",
+            "revision": 9,
+            "fields": [
+              "quay"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "first",
+            "revision": 4,
+            "fields": [
+              "harbor lantern",
+              "quay tide"
+            ]
+          }
+        ],
+        "expect": {
+          "equal_to": "before"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "tide",
+        "sources": [
+          "host_records",
+          "memory"
+        ],
+        "limit": 1,
+        "deadline_ms": 1000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "first",
+            "revision": 4,
+            "fields": [
+              "harbor lantern",
+              "quay tide"
+            ]
+          }
+        ],
+        "name": "first",
+        "expect": {
+          "count": 1,
+          "excludes": [
+            "kept",
+            "hidden"
+          ],
+          "sources": [
+            {
+              "source": "host_records",
+              "outcome": "complete",
+              "freshness": "current"
+            },
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "harbor lantern quay beacon",
+        "sources": [
+          "host_records",
+          "memory"
+        ],
+        "limit": 2,
+        "deadline_ms": 1000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "last",
+            "revision": 9,
+            "fields": [
+              "quay"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "first",
+            "revision": 4,
+            "fields": [
+              "harbor lantern",
+              "quay tide"
+            ]
+          }
+        ],
+        "name": "both",
+        "expect": {
+          "count": 2,
+          "includes": [
+            "kept"
+          ],
+          "excludes": [
+            "hidden"
+          ],
+          "sources": [
+            {
+              "source": "host_records",
+              "outcome": "complete",
+              "freshness": "current"
+            },
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "harbor lantern quay beacon",
+        "sources": [
+          "host_records",
+          "memory"
+        ],
+        "limit": 1,
+        "deadline_ms": 1000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "last",
+            "revision": 9,
+            "fields": [
+              "quay"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "first",
+            "revision": 4,
+            "fields": [
+              "harbor lantern",
+              "quay tide"
+            ]
+          }
+        ],
+        "expect": {
+          "count": 1,
+          "equal_to": "first",
+          "prefix_of": "both"
+        }
+      }
+    }
+  ]
+}

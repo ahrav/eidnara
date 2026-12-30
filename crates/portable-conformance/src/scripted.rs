@@ -88,6 +88,9 @@ pub struct ScriptedProvider {
     versions: &'static [u32],
     /// What a binding of version 1 lists, with the retention class that one of version 2 names beside it.
     capabilities: Vec<Capability>,
+    /// The source that answers from derived state, which a store state can put behind its records: [`DERIVED_SOURCE`],
+    /// or `memory` itself behind [`with_memory_from_derived_state`](Self::with_memory_from_derived_state).
+    lagging: &'static str,
     store: Store,
 }
 
@@ -246,9 +249,23 @@ impl ScriptedProvider {
         provider
     }
 
+    /// The same provider with its `memory` served from derived state, as a build may serve it under either version: a
+    /// store state can put `memory` itself behind its records, and a Find of it then answers from the copy, beside
+    /// `stale` where the copy differs, while a Read answers from the records. A binding of version 2 names no other
+    /// source of the provider's own, so this is the one form in which a case holds such a binding to a delayed search.
+    /// A prototype of the outside seat h358.
+    #[must_use]
+    pub fn with_memory_from_derived_state(self) -> Self {
+        Self {
+            lagging: MEMORY_SOURCE,
+            ..self
+        }
+    }
+
     fn listing(capabilities: Vec<Capability>) -> Self {
         Self {
             versions: &[CONTRACT_VERSION],
+            lagging: DERIVED_SOURCE,
             capabilities,
             store: Store::opened(DEFAULT_SCAN_BOUND),
         }
@@ -527,7 +544,7 @@ impl ScriptedProvider {
         let visible = |row: &&Row| row.visible_to(owner, binding.reader());
         // An alias may carry the copy's name, from which nothing follows.
         let behind = (self.store.behind.as_ref())
-            .filter(|_| source == DERIVED_SOURCE && !binding.aliases.contains_key(source));
+            .filter(|_| source == self.lagging && !binding.aliases.contains_key(source));
         // Freshness rests on the rows the source reaches alone: the copy is stale where they differ from it.
         let own = |rows: &'_ [Row]| -> Vec<(String, u64)> {
             (rows.iter())
@@ -838,8 +855,9 @@ impl Provider for ScriptedProvider {
                 self.store.leases.clear();
             }
             StoreState::Behind { source }
-                if source == DERIVED_SOURCE
-                    && self.lists(CONTRACT_VERSION, source, Operation::Find) =>
+                if source == self.lagging
+                    && (self.lagging == MEMORY_SOURCE
+                        || self.lists(CONTRACT_VERSION, source, Operation::Find)) =>
             {
                 self.store.behind = Some(self.store.rows.clone());
             }

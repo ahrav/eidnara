@@ -1,0 +1,75 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1
+  ],
+  "build": "50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608",
+  "host_revision": "outside-h358",
+  "cases": [
+    {
+      "name": "under a version 2 binding, behind a first Bind of version 1: a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "under a version 2 binding, behind a first Bind of version 1: a hidden memory takes no place among the host's own records, however many of the words it holds",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "under a version 2 binding, behind a first Bind of version 1: a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "name": "under a version 2 binding, behind a first Bind of version 1: shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+      "result": "not_served",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    }
+  ],
+  "not_served": [
+    {
+      "case": "under a version 2 binding, behind a first Bind of version 1: a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "under a version 2 binding, behind a first Bind of version 1: a hidden memory takes no place among the host's own records, however many of the words it holds",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "under a version 2 binding, behind a first Bind of version 1: a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    },
+    {
+      "case": "under a version 2 binding, behind a first Bind of version 1: shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+      "capability": {
+        "source": "cautioned",
+        "operation": "find"
+      }
+    }
+  ],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

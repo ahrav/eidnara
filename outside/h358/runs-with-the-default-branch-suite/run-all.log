@@ -1,0 +1,63 @@
+h358 scripted-1.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-1.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build scripted-provider-0.1.0, 0.2 s
+h358 scripted-1.offer-1-2: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-1.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-1.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build scripted-provider-0.1.0, 0.2 s
+h358 scripted-memory-1.offer-1-2: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-both.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-both.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-both.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-both.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.offer-2: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.offer-1-2: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.offer-2-1: 49 cases, 37 pass, 9 fail, 3 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-write.offer-1: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-write.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-write.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-write.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 real.offer-1: 49 cases, 40 pass, 0 fail, 9 not served, bound {1}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.9 s
+h358 real.offer-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.2 s
+h358 real.offer-1-2: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.2 s
+h358 real.offer-2-1: 49 cases, 40 pass, 9 fail, 0 not served, bound {2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 11.2 s
+h358 pinned.offer-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.1 s
+h358 pinned.offer-1-2: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.2 s
+h358 pinned.offer-2-1: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 9.4 s
+h358 pinned.offer-2: 49 cases, 1 pass, 48 fail, 0 not served, bound {}, passed false, build 560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13, 2.3 s
+h358 scripted-1.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-1.offer-2.first: 49 cases, 1 pass, 48 fail, 0 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s
+h358 scripted-1.offer-1-2.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-1.offer-1.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-1.offer-2.first: 49 cases, 1 pass, 41 fail, 7 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s
+h358 scripted-memory-1.offer-1-2.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-both.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-both.offer-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-both.offer-1-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-both.offer-2-1.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.offer-1.first: 49 cases, 37 pass, 0 fail, 12 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.offer-2.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.offer-1-2.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.offer-2-1.first: 49 cases, 37 pass, 5 fail, 7 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-write.offer-1.first: 49 cases, 49 pass, 0 fail, 0 not served, bound {1}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-write.offer-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-write.offer-1-2.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-write.offer-2-1.first: 49 cases, 44 pass, 5 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 0.3 s
+h358 real.offer-1.first: 49 cases, 40 pass, 0 fail, 9 not served, bound {1}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.8 s
+h358 real.offer-2.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.4 s
+h358 real.offer-1-2.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.5 s
+h358 real.offer-2-1.first: 49 cases, 40 pass, 5 fail, 4 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 12.3 s
+h358 scripted-both.mixes: 156 cases, 150 pass, 6 fail, 0 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 2.2 s
+h358 scripted-memory-both.mixes: 156 cases, 148 pass, 5 fail, 3 not served, bound {1, 2}, passed false, build scripted-provider-0.1.0, 2.2 s
+h358 real.mixes: 156 cases, 148 pass, 5 fail, 3 not served, bound {1, 2}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 93.5 s
+h358 scripted-both.v2dir: 72 cases, 40 pass, 0 fail, 32 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.4 s
+h358 scripted-both.v2dir-as-1: 72 cases, 15 pass, 51 fail, 6 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s
+h358 scripted-write.v2dir: 72 cases, 72 pass, 0 fail, 0 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.4 s
+h358 scripted-write.v2dir-as-1: 72 cases, 21 pass, 51 fail, 0 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.2 s
+h358 scripted-memory-both.v2dir: 72 cases, 34 pass, 0 fail, 38 not served, bound {1, 2}, passed true, build scripted-provider-0.1.0, 0.3 s
+h358 scripted-memory-both.v2dir-as-1: 72 cases, 12 pass, 51 fail, 9 not served, bound {1}, passed false, build scripted-provider-0.1.0, 0.1 s
+h358 real.v2dir: 72 cases, 40 pass, 0 fail, 32 not served, bound {1, 2}, passed true, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 31.5 s
+h358 real.v2dir-as-1: 72 cases, 15 pass, 51 fail, 6 not served, bound {1}, passed false, build 50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608, 22.5 s
+
+real	5m13.475s
+user	1m28.170s
+sys	0m39.790s

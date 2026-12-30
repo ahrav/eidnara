@@ -21,6 +21,7 @@ fn h358_run() {
         "scripted-write" => ScriptedProvider::optional_operations().with_write(),
         "scripted-memory-1" => ScriptedProvider::memory_only(),
         "scripted-memory-both" => ScriptedProvider::memory_only().with_version_2(),
+        "scripted-lagging" => ScriptedProvider::both_versions().with_memory_from_derived_state(),
         #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
         "pinned" => return pinned(&cases, &revision, &out),
         other => panic!("unknown provider {other}"),
@@ -84,5 +85,37 @@ fn h358_diff() {
             .map(|case| case.chars().take(56).collect())
             .collect();
         println!("{count:5}  {what}\n         in: {}", cases.join(" | "));
+    }
+}
+
+/// Writes restated case files: for each file of the release's directory that `H358_ONLY` names (stems, with commas
+/// between), the case as the environment restates it, to `<H358_WRITE>/<stem>-under-version-2.json`, its name opening
+/// with what was done to it. A file written so is a case file like any other: `H358_CASES=<that directory>` runs it.
+#[test]
+fn h358_write_cases() {
+    let Some(to) = var("H358_WRITE") else { return };
+    let only = var("H358_ONLY").expect("H358_ONLY names the files");
+    let mut files: Vec<_> = std::fs::read_dir(portable_conformance::fixtures_dir())
+        .expect("the directory lists")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    files.sort();
+    let cases = cases_of_the_environment();
+    assert_eq!(files.len(), cases.len());
+    for (file, mut case) in files.into_iter().zip(cases) {
+        let stem = file
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .expect("a stem");
+        if !only.split(',').any(|named| named == stem) {
+            continue;
+        }
+        case.name = format!(
+            "under a version 2 binding, behind a first Bind of version 1: {}",
+            case.name
+        );
+        let text = serde_json::to_string_pretty(&case).expect("the case encodes");
+        let written = std::path::Path::new(&to).join(format!("{stem}-under-version-2.json"));
+        std::fs::write(written, text + "\n").expect("the case file is written");
     }
 }

@@ -1,0 +1,215 @@
+{
+  "name": "under a version 1 binding, with memory itself served from derived state: shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+  "capability": {
+    "source": "memory",
+    "operation": "find"
+  },
+  "steps": [
+    {
+      "workspace": {
+        "name": "authorized"
+      }
+    },
+    {
+      "put": {
+        "memory": "pump",
+        "workspace": "authorized",
+        "category": "DECISION",
+        "summary": "The orchard pump runs at noon",
+        "rationale": "the well refills by morning",
+        "writer": "user",
+        "lineage": "pump"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "host",
+        "workspace": "authorized",
+        "principal": "alice",
+        "host_session": "session",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "host",
+        "query": "pump",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "host",
+        "source": "memory",
+        "key": {
+          "first": "pump"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "content",
+          "memory": "pump"
+        }
+      }
+    },
+    {
+      "store": {
+        "behind": {
+          "source": "memory"
+        }
+      }
+    },
+    {
+      "correct": {
+        "memory": "pump",
+        "summary": "The orchard pump runs at dusk",
+        "rationale": "less water dries off the soil in the evening"
+      }
+    },
+    {
+      "close": {
+        "gateway": "host"
+      }
+    },
+    {
+      "store": "restarted"
+    },
+    {
+      "bind": {
+        "gateway": "host",
+        "workspace": "authorized",
+        "principal": "alice",
+        "host_session": "session",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "host",
+        "query": "pump",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "stale"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "host",
+        "query": "noon",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "stale"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "host",
+        "query": "dusk",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 0,
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "complete",
+              "freshness": "stale"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "host",
+        "source": "memory",
+        "key": {
+          "first": "pump"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "changed",
+          "memory": "pump"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "host",
+        "source": "memory",
+        "key": {
+          "latest": "pump"
+        },
+        "deadline_ms": 1000,
+        "expect": {
+          "outcome": "content",
+          "memory": "pump"
+        }
+      }
+    }
+  ]
+}

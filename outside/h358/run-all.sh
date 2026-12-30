@@ -38,3 +38,28 @@ TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES=v2 H358_OUT="$out/r
   "$build" outside_h358::h358_run_on_a_real_build --exact --nocapture 2>&1 | line
 TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES=v2 H358_OF=2 H358_OFFER=1 H358_BOUND=1 \
   H358_OUT="$out/real.v2dir-as-1" "$build" outside_h358::h358_run_on_a_real_build --exact --nocapture 2>&1 | line
+# 5. The real build told a caution and a hide through the product's commit route (the device of the seat h335), as the
+#    files stand and under version 2 behind a first Bind of version 1.
+told() { # offer bound first label
+  TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_OFFER=$1 H358_BOUND=$2 H358_FIRST=$3 H358_OUT="$out/real-told.$4" \
+    "$build" outside_h358::h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide --exact --nocapture 2>&1 | line
+}
+told 1 '' '' offer-1
+told 1 '' 1 offer-1.first
+told 2 2 1 offer-2.first
+told 1,2 2 1 offer-1-2.first
+# 6. The four files of a hide and a caution as case files of their own, restated under version 2 behind a first Bind of
+#    version 1 (outside/h358/cases, written by the test h358_write_cases), and the delayed search of shared case 2 with
+#    memory itself behind (outside/h358/cases-stale).
+for provider in scripted-both scripted-1; do
+  H358_PROVIDER=$provider H358_CASES="$here/cases" H358_OUT="$out/$provider.cases-under-2" "$suite" h358_run --exact --nocapture 2>&1 | line
+done
+for provider in scripted-lagging scripted-both; do
+  H358_PROVIDER=$provider H358_CASES="$here/cases-stale" H358_OUT="$out/$provider.cases-stale" "$suite" h358_run --exact --nocapture 2>&1 | line
+done
+TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases" H358_OUT="$out/real.cases-under-2" \
+  "$build" outside_h358::h358_run_on_a_real_build --exact --nocapture 2>&1 | line
+TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases" H358_OUT="$out/real-told.cases-under-2" \
+  "$build" outside_h358::h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide --exact --nocapture 2>&1 | line
+TMPDIR=$scratch/t EIDNARA_TEST_SEEDER_BIN=$seeder H358_CASES="$here/cases-stale" H358_OUT="$out/real.cases-stale" \
+  "$build" outside_h358::h358_run_on_a_real_build --exact --nocapture 2>&1 | line

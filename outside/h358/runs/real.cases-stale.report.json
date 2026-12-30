@@ -1,0 +1,27 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1,
+    2
+  ],
+  "build": "50726aa52fd4ddc3011185ef82c9e49e9c2ec8494f7405022c2ff57f078d9608",
+  "host_revision": "outside-h358",
+  "cases": [
+    {
+      "name": "under a version 1 binding, with memory itself served from derived state: shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+      "result": "fail",
+      "step": 5,
+      "reason": "the provider failed: the build serves no derived state"
+    },
+    {
+      "name": "under a version 2 binding, with memory itself served from derived state: shared case 2, a delayed search: a source served from derived state that is behind answers the record as it stood ahead of the correction, beside stale, also behind a restart; a Read of the pair held from then answers changed, and the pair it names reads the corrected text",
+      "result": "fail",
+      "step": 5,
+      "reason": "the provider failed: the build serves no derived state"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": []
+}

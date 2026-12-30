@@ -34,3 +34,199 @@ fn h358_run_on_a_real_build() {
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
+
+#[path = "outside_h358_stating.rs"]
+mod stating;
+
+use std::collections::HashSet;
+use std::time::Duration;
+
+use portable_conformance::{
+    CAUTIONED_SOURCE, Opened, Provider, ProviderError, Quotation, Sent, SentCapture, Statement,
+    StoreState, Stored,
+};
+use portable_contract::{
+    BindAnswer, BindBody, BindRequest, Capability, CaptureAnswer, EndAnswer, EndRequest,
+    FindAnswer, FindBody, FindRequest, LeasedWork, Operation, ReachAnswer, ReachRequest,
+    ReadAnswer, ReadRequest, WriteAnswer, WriteRequest,
+};
+
+/// `P` behind a Bind answer of version 1 that lists Find on the cautioned source, so that the suite sends it a caution
+/// and a hide, which it sends only once a Bind answer lists that entry. The device of the outside seat h335's prototype
+/// (`shared_case_matrix/listing.rs` on `eid-outside/eid-1/outside-h335-fields`), narrowed to the Binds that offer version
+/// 1 alone: such a Bind is sent without the source, and a Find of its gateway that asks the source beside `memory` is
+/// answered as the scripted provider serves it, from the binding's memory. Every other Bind, and each call of its
+/// gateway, goes to `P` as it stands, so a version 2 binding is the build's own in every member.
+struct Listing<P> {
+    inner: P,
+    /// The gateways whose standing Bind offered version 1 alone.
+    of_version_1: HashSet<String>,
+}
+
+/// `sources` without the cautioned source, and whether it stood there.
+fn without_cautioned(sources: &[String]) -> (Vec<String>, bool) {
+    let kept: Vec<String> = (sources.iter())
+        .filter(|source| *source != CAUTIONED_SOURCE)
+        .cloned()
+        .collect();
+    let stood = kept.len() != sources.len();
+    (kept, stood)
+}
+
+impl<P: Provider> Provider for Listing<P> {
+    fn build_identity(&self) -> String {
+        self.inner.build_identity()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        self.of_version_1.clear();
+        self.inner.open(scan_bound)
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        self.inner.seed(statement)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.inner.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        request: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        if request.request.versions != [1] {
+            self.of_version_1.remove(gateway);
+            return self.inner.bind(gateway, request);
+        }
+        let mut asked = request.clone();
+        asked.request.sources = without_cautioned(&request.request.sources).0;
+        let mut answer = self.inner.bind(gateway, &asked)?;
+        if let BindBody::Bound { capabilities, .. } = &mut answer.body {
+            self.of_version_1.insert(gateway.to_owned());
+            capabilities.push(Capability {
+                source: CAUTIONED_SOURCE.to_owned(),
+                operations: vec![Operation::Find],
+                candidates: false,
+                retention: None,
+            });
+        }
+        Ok(answer)
+    }
+
+    fn reach(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        self.inner.reach(gateway, request)
+    }
+
+    fn end(
+        &mut self,
+        gateway: &str,
+        request: &Sent<EndRequest>,
+    ) -> Result<EndAnswer, ProviderError> {
+        self.inner.end(gateway, request)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        self.inner.write(gateway, request)
+    }
+
+    fn capture(
+        &mut self,
+        gateway: &str,
+        request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        self.inner.capture(gateway, request)
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        self.inner.infer(work, answer)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        request: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        let (sources, stood) = without_cautioned(&request.request.sources);
+        let of_memory = |source: &str| source == "memory";
+        if !self.of_version_1.contains(gateway)
+            || !stood
+            || !sources.iter().any(|source| of_memory(source))
+        {
+            return self.inner.find(gateway, request);
+        }
+        let mut asked = request.clone();
+        asked.request.sources = sources;
+        let mut answer = self.inner.find(gateway, &asked)?;
+        if let FindBody::Found { results, sources } = &mut answer.body {
+            let again: Vec<_> = (results.iter())
+                .filter(|result| of_memory(&result.source))
+                .cloned()
+                .map(|mut result| {
+                    result.source = CAUTIONED_SOURCE.to_owned();
+                    result
+                })
+                .collect();
+            results.extend(again);
+            let report = sources.iter().find(|report| of_memory(&report.source));
+            let mut report = report.cloned().expect("a report of memory");
+            report.source = CAUTIONED_SOURCE.to_owned();
+            let asked = &request.request.sources;
+            let at = asked.iter().position(|source| source == CAUTIONED_SOURCE);
+            sources.insert(at.expect("the cautioned source").min(sources.len()), report);
+        }
+        Ok(answer)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        self.inner.read(gateway, request)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.of_version_1.remove(gateway);
+        self.inner.close(gateway)
+    }
+
+    fn bind_wait(&self) -> Duration {
+        self.inner.bind_wait()
+    }
+}
+
+/// The run of [`h358_run_on_a_real_build`] on a real build that is told a caution and a hide through the product's
+/// commit route, behind a Bind answer of version 1 that lists the cautioned source.
+#[test]
+fn h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide() {
+    let Some(out) = shared::var("H358_OUT") else {
+        return;
+    };
+    let cases = shared::cases_of_the_environment();
+    let revision = shared::var("H358_HOST_REVISION").unwrap_or_else(|| "outside-h358".into());
+    let build = Build::new();
+    let config = build.scratch.path().join("config");
+    (std::fs::DirBuilder::new().mode(0o700).create(&config)).expect("a configuration directory");
+    let mut launch = build.launch();
+    launch
+        .env
+        .push(("XDG_CONFIG_HOME".into(), config.into_os_string()));
+    let provider = BuildProvider::new(launch, &build.scratch.path().join("link"));
+    let provider = Listing {
+        inner: stating::Stating::new(provider.expect("the provider"), &build.data_root()),
+        of_version_1: HashSet::new(),
+    };
+    let mut provider = shared::measured(provider, &cases, &revision, &out);
+    (provider.inner.stop()).expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}

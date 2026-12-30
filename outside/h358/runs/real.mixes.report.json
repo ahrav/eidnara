@@ -325,15 +325,11 @@
     },
     {
       "name": "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before [h358: g=2 h=1]",
-      "result": "fail",
-      "step": 21,
-      "reason": "the answer differs from the answer of \"without\""
+      "result": "pass"
     },
     {
       "name": "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before [h358: g=1 h=2]",
-      "result": "fail",
-      "step": 21,
-      "reason": "the answer differs from the answer of \"without\""
+      "result": "pass"
     },
     {
       "name": "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name [h358: host=2 other=1]",

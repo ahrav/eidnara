@@ -255,6 +255,9 @@ struct CaseState {
     /// where the answer to a `reach`, an `end`, a `write` or a `capture` has.
     versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
+    /// The version of the binding that answered each named Find, where the run knows it. A prototype of the outside seat
+    /// h358: two Finds of bindings of two versions are held equal but for a result's `provenance`, which version 2 adds.
+    found_under: HashMap<String, Option<u32>>,
     reads: HashMap<String, ReadBody>,
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
@@ -449,6 +452,7 @@ impl Run<'_> {
             lost: false,
             behind: HashSet::new(),
             finds: HashMap::new(),
+            found_under: HashMap::new(),
             served: None,
             versions: BTreeMap::new(),
             reads: HashMap::new(),
@@ -1605,7 +1609,18 @@ impl Run<'_> {
         if let Some(earlier) = &find.expect.equal_to
             && state.finds[earlier] != answer.body
         {
-            return Err(format!("the answer differs from the answer of {earlier:?}"));
+            // Across two versions the answers are held equal but for what version 2 adds to a result.
+            let under = (state.grants.get(&find.gateway)).and_then(|grant| grant.version);
+            let across = under.is_some()
+                && state
+                    .found_under
+                    .get(earlier)
+                    .is_some_and(|earlier| earlier.is_some() && *earlier != under);
+            if !across
+                || without_provenance(&state.finds[earlier]) != without_provenance(&answer.body)
+            {
+                return Err(format!("the answer differs from the answer of {earlier:?}"));
+            }
         }
         if any_lost {
             return Err("a Find of an unavailable store finds no memory and reads none".into());
@@ -1636,6 +1651,11 @@ impl Run<'_> {
             ));
         }
         if let Some(name) = &find.name {
+            let under = state
+                .grants
+                .get(&find.gateway)
+                .and_then(|grant| grant.version);
+            state.found_under.insert(name.clone(), under);
             state.finds.insert(name.clone(), answer.body);
         }
         Ok(())
@@ -2069,4 +2089,16 @@ fn outcome_word(outcome: &ReadOutcome) -> &'static str {
         ReadOutcome::Denied => "denied",
         _ => "unavailable",
     }
+}
+
+/// A Find's answer without the `provenance` of its results, which a binding of version 2 is sent and one of version 1
+/// is not. A prototype of the outside seat h358.
+fn without_provenance(body: &FindBody) -> FindBody {
+    let mut body = body.clone();
+    if let FindBody::Found { results, .. } = &mut body {
+        for result in results {
+            result.provenance = None;
+        }
+    }
+    body
 }

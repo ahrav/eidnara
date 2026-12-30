@@ -317,15 +317,11 @@
     },
     {
       "name": "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before [h358: g=2 h=1]",
-      "result": "fail",
-      "step": 21,
-      "reason": "the answer differs from the answer of \"without\""
+      "result": "pass"
     },
     {
       "name": "a retired memory is in no find and its key reads as an unwritten one, behind a new bind and behind a restart of the store, and the memory beside it reads as before [h358: g=1 h=2]",
-      "result": "fail",
-      "step": 21,
-      "reason": "the answer differs from the answer of \"without\""
+      "result": "pass"
     },
     {
       "name": "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name [h358: host=2 other=1]",
@@ -351,9 +347,7 @@
     },
     {
       "name": "shared case 3, a fresh run behind a hide of the record: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before [h358: run=1 fresh=2]",
-      "result": "fail",
-      "step": 13,
-      "reason": "the answer differs from the answer of \"without\""
+      "result": "pass"
     },
     {
       "name": "shared case 3, a fresh run behind a restriction of the record: once the record is retired, a fresh run finds nothing of it and each pair that an earlier run held reads as an unwritten key does, behind a restart of the store too [h358: run=2 fresh=1]",
