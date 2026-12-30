@@ -794,14 +794,17 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
                 .await,
         )
     };
+    // The rig stated its one rule under one capture lease and said nothing of what the call took: the project's
+    // row of the harness's own reading, and no review ahead of the worker.
+    let stated = json!({"kind": "extraction", "calls": 1, "unreported": 1, "refused": 0});
     review.set_switched_review(true);
     let switched = status().await;
     assert!(switched.get("recorded_review_usage_excluded").is_none());
-    assert!(switched.get("model_usage").is_none());
+    assert_eq!(switched["model_usage"]["project"], json!([stated]));
     review.set_activation(ActivationState::Open);
     let recorded = status().await;
     assert_eq!(recorded["recorded_review_usage_excluded"], true);
-    assert!(recorded.get("model_usage").is_none());
+    assert_eq!(recorded["model_usage"]["project"], json!([stated]));
 
     let worker = new_worker(
         &rig.handler,
@@ -824,13 +827,20 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
         json!([{
             "kind": "review", "calls": 2, "unreported": 0, "refused": 0,
             "input": 24, "output": 14, "cache_read": 8, "cache_write": 0
-        }])
+        }, stated])
     );
     assert!(counted["model_usage"].get("session").is_none());
     assert_eq!(counted["recorded_review_usage_excluded"], true);
     let other = rig.project.join("other-project");
     let unrelated = binding_with_harness(other.to_str().unwrap(), "pi", "s1");
-    assert!(rig.handler.model_usage.status(&unrelated).is_none());
+    rig.handler.bind_route(test_route(9), unrelated);
+    let request = json!({"method": "session.status", "session_id": "s1"});
+    let elsewhere = rig
+        .handler
+        .handle_session_status_value(test_route(9), &request);
+    let elsewhere = tool_body(elsewhere.await);
+    assert_eq!(elsewhere["recorded_review_usage_excluded"], true);
+    assert!(elsewhere.get("model_usage").is_none());
     review.expire_for_test();
     let stale = status().await;
     assert_eq!(stale["recorded_review_usage_excluded"], true);
@@ -7038,6 +7048,18 @@ async fn a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the
             assert_eq!(rationale["changed_by"]["effect"], "replaced");
             assert_eq!(recorded.len(), 1, "{recorded:?}");
             assert_eq!(recorded[0].1, "visible");
+            // Each of the two is a memory of its own, erased by its own id.
+            for (erased, left) in [(sentence, 1), (THURSDAY, 0)] {
+                let id = memory_id(&rig, &stated(erased)).await;
+                let erase = json!({"op": "erase_decision", "object_id": id, "operator_id": "me"});
+                let (project, operations) = (&rig.project, vec![erase]);
+                let request =
+                    kernel_route_fixtures::commit_request(project, "s3", &id, operations, vec![]);
+                let route = test_route(THIRD);
+                rig.handler.dispatch_value_for_test(route, request).await;
+                assert!(searched(&rig, erased).await.is_empty());
+                assert_eq!(searched(&rig, THURSDAY).await.len(), left);
+            }
         } else {
             assert!(
                 block.lines().any(|line| line.ends_with(&stated(THURSDAY)))

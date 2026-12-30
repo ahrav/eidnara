@@ -843,15 +843,15 @@ is absent where there is none.
 `waiting_messages` is absent where none waits. `given_up` and the members beside it say what the queues of all projects,
 harnesses and principals lost in the last days, by the rules of Section 7.9.
 
-`session.status` can also carry `model_usage`, the daemon's observed, settled model runs. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting` and `review` rows for its bound project, one per kind. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No observed call means no row, not a zero measurement.
+`session.status` can also carry `model_usage`, counts of settled model runs that the daemon observed or that a harness reported to it under a capture lease. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting`, `review` and `extraction` rows for its bound project, one per kind. The project rows combine counts for the bound Kernel project across sessions, harnesses and principals, and deleting a session does not clear those rows. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No counted call means no row, not a zero measurement.
 
-Each row has `kind`, `calls`, `unreported` (counted runs without a usable token report) and `refused` (counted runs whose whole answer was cut at the output cap or refused by the answer parser). Provider errors, cancellations, withdrawn consent and failed commits are not parser refusals. A run that stops before the host releases the harness child to execute, or otherwise proves no request was sent, contributes nothing. `run_started` alone proves no dispatch. One acknowledged run can be counted at most once, regardless of replay; a run with unknown dispatch, a missing receipt or an in-harness retry need not be represented. After account eviction or session deletion a restarted count can have its own `since_ms`; a late receipt cannot reopen an old account. A deleted session ID is counted again only once the daemon has restarted or has seen 4,096 further deletions. A run that could not reach its provider still counts, as one without a report. Counts are process-local, bounded to 256 session and 64 project accounts, and are not billing records.
+Each row has `kind`, `calls`, `unreported` (counted runs without a usable token report) and `refused` (counted runs whose whole answer was cut at the output cap or refused by the answer parser). Provider errors, cancellations, withdrawn consent and failed commits are not parser refusals. A run that stops before the host releases the harness child to execute, or otherwise proves no request was sent, contributes nothing. `run_started` alone proves no dispatch. One acknowledged run can be counted at most once, regardless of replay; a run with unknown dispatch, a missing receipt or an in-harness retry need not be represented. After account eviction or session deletion a restarted count can have its own `since_ms`; a late receipt cannot reopen an old account. A deleted session ID is counted again only once the daemon has restarted or has seen 4,096 further deletions. A daemon-run call that could not reach its provider still counts, as one without a report. Counts are process-local, bounded to 256 session and 64 project accounts, and are not billing records.
 
 A row may carry `input`, `output`, `cache_read` and `cache_write` together, for its reported tallies alone. Input excludes the two cache counts. Status shows **output tokens, with the model's reasoning**, counted once. The counts and the sum of input and both cache counts must fit exact JSON integers (at most `2^53 - 1`). The combined input and the output must both be positive; an uncached input of zero is valid with a cache read or write. A call with zero combined input or zero output has no report. The four fields are omitted where no tally was reported or an aggregate overflows; a later report does not restore an overflowed sum.
 
 A ModelExecution `run_finished` or model-scope `error` unit can carry optional `usage` beside `run_id`, with those same four counts for the deciding attempt alone. A credential-source error carries no report. OpenCode adds separately reported reasoning only after finding positive written output. A complete tally from its `content-filter` step can accompany that model error even when no answer text is delivered; a different cause of failure does not inherit the tally. Pi's reported output already includes reasoning. A Pi error that carries the provider's structured content-filter stop and a complete final tally can likewise report usage without answer text. This applies to Bedrock's ConverseStream metadata and to the terminal report from the OpenAI Responses adapters. Pi does not count an opening tally from an error or aborted stream as final. A report with no evidence of written output is omitted; neither a reported normalized tally nor the call count proves what the provider billed. Invalid or missing telemetry does not change the answer or its cleanup.
 
-Only daemon-run summary, sorting and hosted review are counted. Direct requests for review under the owner's recorded approval and harness-run calls, including capture, typed classification and `/eidnara-aug`, are excluded. Once the daemon observes its recorded-only review gate open, `recorded_review_usage_excluded: true` remains present until restart, even without `model_usage` and after the gate closes or its evaluation goes stale. Switched review on its own does not set it. This is an exclusion notice, not proof that a project made a direct review call.
+Daemon-run summary, sorting and hosted review are counted. The `extraction` row counts extractions, statement readings and change readings by the `memory.capture.submit` that takes the work of a live capture lease (Section 7.9), at most one call per lease, whether or not an answer is kept. A lease of an observational route adds nothing. A submit with `cancelled` adds nothing, even with a report; one with `provider_unavailable` counts only with a valid `usage`. For a counted call the row uses the submit's `usage` if it is valid and counts the call without a report otherwise. The daemon sees the harness's submit, not its requests to the model, so a call whose submit never arrives is missing from the row. A call can also be missing when the daemon has no room to count it. Direct requests for review under the owner's recorded approval and the other harness-run calls, including typed classification and `/eidnara-aug`, are excluded. Once the daemon observes its recorded-only review gate open, `recorded_review_usage_excluded: true` remains present until restart, even without `model_usage` and after the gate closes or its evaluation goes stale. Switched review on its own does not set it. This is an exclusion notice, not proof that a project made a direct review call.
 
 `capture` stands beside it, also where nothing waits. It is `"off"` where capture
 takes nothing of this session and the session gives nothing that waits to a model:
@@ -1360,7 +1360,7 @@ commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's first source; when that stage is one or two failures, the first source alone is issued.
+window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below), or the first queued of all where each has had three; a source that has had three is read and extracted only where each source of the window has.
 
 A `work` response contains:
 
@@ -1474,7 +1474,7 @@ at most twice. A submitted answer settles the reading and is answered
 `processed`, as is a `model_failed` or `output_limit` error, which settles
 it with no statement. The next work is the reading of another unread user
 source among the sources at the failure stage of the window's first source
-(that source alone after a failure) or, once each is read, the change
+(that source alone at one or two) or, once each is read, the change
 reading of a source among them that awaits one, and, once each is settled,
 an extraction of as many of them as its prompt holds, so a
 harness drain goes on to the next `next` after `processed` whether it
@@ -1538,12 +1538,12 @@ none holds, the extractor's or the reading's, joins nothing. A statement
 adds nothing when a longer statement of the same reading that meets the
 statement rule holds its words at every place the message has them. The statements that join share the batch's allowance of 64
 proposals with the extractor's answer, in message order and within a
-message in the order above; the rest are dropped. The statements that join
-wait until every link and class of the extractor's memories of the source is
-final: those memories are widened to whole sentences, joined into runs,
-collapsed, settled within the source and the batch, and given their failure
-lines and, on a source extracted without reference memories, their copies
-among the withheld rows (all below) without them. Then a read statement adds nothing if a memory of the source kept
+message in the order above; the rest are dropped. The statements that join wait until every link and class of the extractor's memories
+of the source is final: those memories are widened to whole sentences, joined into
+runs, collapsed, settled within the source and the batch, and given their failure lines
+and, at the failure stage of two, their copies among the reference memories and
+the withheld rows (all below), but at that stage the daemon judges a repeat
+with the standing, `lead` and class that a matching read statement would give it. Then a read statement adds nothing if a memory of the source kept
 under the rule for a later statement (below) holds its words at every place the message has them. For the remaining
 statements, in the order above and subject to the change reading below, the first of three rules that applies decides.
 First, the statement adds nothing when a memory of the source delivers its words:
@@ -1802,7 +1802,7 @@ recursion guard, and the admission slot is released either way.
 
 The harness submits either bounded `output` with matching `model`, or one
 content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
-`output_limit`. Both forms carry `lease` and the common envelope:
+`output_limit`. Both forms carry `lease` and the common envelope. Either form of submit can carry `usage`, what the harness says its call took: an object with exactly the four counts `input`, `output`, `cache_read` and `cache_write`, where `input` excludes the two cache counts and `output` holds the model's reasoning, under the token-count rules of Section 7.6. Section 7.6 says when the submit counts a call in the project's `extraction` row of `model_usage`. For a counted call, an absent or invalid `usage` leaves the call without a report. The daemon decides neither the answer nor the lease by `usage`.
 
 ```json
 {"method":"memory.capture.submit","session_id":"session-1","lease":"0123456789abcdef0123456789abcdef","model":"provider/model","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"}
@@ -2010,13 +2010,13 @@ mark are one quotation here: the memory keeps the one that is whole statements
 under the statement rule, or else the longer; distinct replacement targets
 keep one memory each, since a memory supersedes exactly one predecessor. The
 frozen memory names `duplicate_of` only when every memory it joins names the
-same target, when the rule for a source extracted without reference
-memories (below) names one, or when the rule for a quotation judged to stand
+same target, when the duplicate rule for the failure stage of two
+(below) names one, or when the rule for a quotation judged to stand
 alone (next) names one, and a frozen memory that names under `duplicate_of` a reference
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
 closing end marks, is a duplicate of the served one; a named target that is
-served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
+served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied; the final copy lookup at the failure stage of two alone reads the class behind that rule. In each look for a copy at that stage, the final one included, the class that a matching read statement gives the memory by the join rules (above) takes the place of the memory's own, even if the memory names under `duplicate_of` a reference memory served on `auto_inject` that holds another statement; where those rules give it no class, as when no read statement matches or the memory delivers the words itself, its own class stands. Quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below), and the copy named while they are joined is looked for by that class at every stage. A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
 on model quality. Only user-source proposals may replace capture-owned
 memories; parsing and kernel publication both enforce this rule, and one
 target may be replaced once per batch whichever source claims it. User intent
@@ -2200,18 +2200,18 @@ it is a memory fact of its project, which `session.delete` leaves live, and it
 has no retention deadline.
 
 Each source permits three recorded model/output failures before it pauses
-for six hours; storing the pause starts a fresh failure allowance. The failures
-a source has recorded in its current allowance select the shape of its next
-request. With none, the source is extracted with the other ripe sources at
-that count, beside the reference memories selected for the batch. After one,
+for six hours; storing the pause starts a fresh failure allowance. The sum of a source's recorded failures
+and its counted ends without an answer, taken modulo three, is its failure stage and selects the shape of its next
+request. At zero, the source is extracted with the other ripe sources at
+that stage, beside the reference memories selected for the batch. At one,
 it is extracted alone, so each source of a failed batch gets its own request
-and the others are captured while one keeps failing. After two, it is
-extracted alone and its prompt carries an empty `existing_memories`. Every
-target an answer to that request names is released. The daemon marks a frozen
-memory a duplicate of a reference memory selected for its request when that
+and the others are captured while one keeps failing. At two, it is extracted alone and its prompt's `existing_memories` carries only replaceable reference memories:
+in the order they were selected for the request, each is kept when fewer than 8 are kept and its content fits what the kept ones leave of 4 KiB. From the end of the kept ones, rows then leave the prompt until it fits the prompt ceiling or no row remains. The withheld rows are, in order, the rows removed for the prompt ceiling in their kept order, then the other selected rows left out by replaceability or either bound in their selected order; on a route that names a principal, the withheld rows include only rows the route may replace. At the failure stage of two, when the daemon looks for a copy while joining quotations into one statement, it looks only among the rows of the prompt. When it looks for a copy to settle or freeze a memory at that stage, it takes the first match among the rows of the prompt, then among the withheld rows. Every target an answer to that request names that its prompt does not carry is released; a target it carries meets the same checks on the answer's links as at the earlier stages. Before the links of
+the source are settled, a memory loses any contest of a reference memory served on `auto_inject` that holds the same statement under the text and `lead` rule above, even if the two are of different delivery classes. The daemon marks a frozen
+memory with no `replaces` or `duplicate_of` target a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
 included, are equal up to the attribution label, edge whitespace, and closing end
-marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest. Cancellation
+marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. This mark does not apply to a memory kept under the rule for a later statement (below). After the duplicate mark, the daemon settles the links of the source once more (below): a memory marked a duplicate of a row that another memory of the source replaces or retires loses its `duplicate_of` and is dropped unless it keeps a contest of another row. The daemon hands every other frozen memory that keeps no target to publication as a new row beside any stored row it restates or corrects; if the lookup among the same reader's statement records finds an approved match under the rules below, publication writes no new fact for that memory. Cancellation
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
@@ -2227,11 +2227,11 @@ ninth abandons the source. A dispatch that records none, as one submitted as
 the nine. It is still counted as a dispatch, for the retry delay. The two bounds of a frozen plan that follow read another count, the plan count, which the daemon
 keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. A restart of the daemon begins that count again at zero; for a plan that is frozen across it, the first refused publication behind the restart sets the count to the source's dispatch count, that publication included, so each earlier dispatch of the source, also one that stored no plan, then counts towards both bounds. An extraction submitted as
 `provider_unavailable` was too large for a slow model, was refused with no fault of
-the model named, or reached nobody. It moves the failure stage of each of its
-sources as a recorded failure does, in the daemon's memory: the next extraction of
-the source goes alone and to the next model of the chain, the one behind it without
-the stored rows as well, and such an end that makes three, recorded failures
-included, holds the source back for the six hours of a pause. A recorded failure
+the model named, or reached nobody. It advances each source's failure stage
+in the daemon's memory: the stage selects the model from the chain where the work
+names one, the source is extracted alone at one or two, the rules above for
+reference memories and duplicates also apply at two, and such an end that takes the stage
+from two to zero holds the source for up to six hours as below. A recorded failure
 pauses a source by its own count alone and leaves these ends counted. Behind its third
 hold the source goes behind all ripe ones of its queue that had
 fewer, and not only behind those of its window. Where no other
@@ -3189,7 +3189,7 @@ summarizer's block carries the element its read composed, as its last element or
 none of the other facts and no work in progress holds no such element. The extractor's reference memories are ranked
 from two bounded reads at one snapshot: the newest facts on `explicit_search`, and the facts served on `auto_inject` in
 the plain newest window and in the delivery of each session whose messages the batch holds; a fact older than every
-window is not offered. A user message may correct earlier facts, and only the user's statement may replace a fact served
+window is not offered. At no failure stage is a row selected as a reference memory if the scan for secrets changes its stored object id or cannot read it. A user message may correct earlier facts, and only the user's statement may replace a fact served
 on `auto_inject`: its fact supersedes the captured fact it `replaces` (which must share its category and at least one
 content word), retires each further fact it names in `also_replaces` (each must share the replaced fact's category and
 at least half of its distinct content words, of which it must have at least one;
@@ -3608,7 +3608,7 @@ duplicate rule (above) as a `request`. A statement of another text may be writte
 same duplicate rules as any other statement.
 The frozen plan lists under `beside` each uncontested fact that a new statement is written beside, and each later statement named under `typed_before`, contested or not. If a listed fact moved since the claim read it, the commit is a conflict (above). A statement classed `current_work`, `request`, or
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
-statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat extracted without reference memories takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
+statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat left with no target at the failure stage of two takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and
 the ended fact holds no contest. The extractor is
 told which reference memories are `contested`; the flag reads the stored
