@@ -37,7 +37,11 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
-import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
+import {
+    captureRecordOf,
+    isCaptureRow,
+    readObjectRowsChunked,
+} from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
@@ -500,16 +504,19 @@ async function readMemoryRowsChunked(
     };
 }
 
-/** An anti-memory predecessor's summary is parsed back into an `antiMemory` payload — never inherited as `content` — because `assertEidnaraMemoryWriteShape` requires the payload arm for the anti-memory category. `null` counts as omitted for every inherited field, matching the shape assertion's admission of null optional strings on the schema-fallback path; a strict `undefined` test would let `reason: null` reach `decisionSpec` as an explicit empty rationale and erase the stored one. The stored rationale of a finding is its evidence, which new evidence alone replaces while the memory stays a finding. */
+/** An anti-memory predecessor's summary is parsed back into an `antiMemory` payload — never inherited as `content` — because `assertEidnaraMemoryWriteShape` requires the payload arm for the anti-memory category. `null` counts as omitted for every inherited field, matching the shape assertion's admission of null optional strings on the schema-fallback path; a strict `undefined` test would let `reason: null` reach `decisionSpec` as an explicit empty rationale and erase the stored one. The stored rationale of a finding is its evidence, which new evidence alone replaces while the memory stays a finding. New content does not inherit capture's record of work that ended: the record tells of the old text, and a reader of it takes the memory for ended. */
 function revisionArgs(
     args: EidnaraMemoryArgs,
     predecessors: readonly ReadRow[],
 ): EidnaraMemoryArgs {
-    const decision = predecessors[0]?.decision;
+    const first = predecessors[0];
+    const decision = first?.decision;
+    const isNewText = args.content != null && args.content.trim() !== decision?.payload.summary;
+    const leavesEnd = isNewText && first && captureRecordOf(first)?.ended_by !== undefined;
     const merged: EidnaraMemoryArgs = {
         ...args,
         ...(args.category == null && decision ? { category: decision.decision_kind } : {}),
-        ...(args.reason == null && decision?.payload.rationale
+        ...(args.reason == null && decision?.payload.rationale && !leavesEnd
             ? { reason: decision.payload.rationale }
             : {}),
         ...(decision?.decision_kind === FINDING_CATEGORY &&
@@ -596,7 +603,7 @@ function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
     return decision.payload.summary === args.content.trim();
 }
 
-/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. */
+/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, or leaves their record of ended work behind ({@link revisionArgs}), so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. */
 function replayMatchesSuccessor(
     args: EidnaraMemoryArgs,
     row: ReadRow,
