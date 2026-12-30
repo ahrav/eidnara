@@ -602,6 +602,37 @@ async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
     assert_eq!(host.summaries("delta").await, [stated(KITE)]);
 }
 
+/// A part whose date is not later than the last change of the user's file is left out, though its `offer` is `accepted` and
+/// capture was never off: one of an hour ago, as by a clock that was set back behind the change, and one that was handed in
+/// ahead of a change of another key. Handed in again behind the change, each is queued once. The first is dated by the clock
+/// as it is then, so a date of that kind lies behind the first change, and the second change alone leaves the other part out.
+#[tokio::test]
+async fn a_part_dated_ahead_of_any_change_of_the_users_file_is_accepted_and_left_out() {
+    let daemon = Daemon::start_beside(Some(CAPTURE_ON)).await;
+    let root = daemon.fixture.root().to_owned();
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    let dated = async |part, received: Received| {
+        let answer = host.answer_at(offer_of(&[part]), received).await;
+        assert_eq!(answer["outcome"], "accepted");
+    };
+    let (kite, lamp) = (("a-kite", "user", KITE), ("a-lamp", "user", LAMP));
+    let mut set_back = Received::now();
+    set_back.unix_ms -= 3_600_000;
+    dated(kite, set_back).await;
+    assert_eq!(queued(&root), []);
+    assert_eq!(host.word(work()).await, "idle");
+    dated(kite, Received::now()).await;
+    assert_eq!(queued(&root), [waits(KITE)]);
+
+    let another_key = r#"{"memory": {"auto_capture": true, "injection_budget_tokens": 500}}"#;
+    let ahead = Received::now();
+    std::fs::write(user_tier(&daemon, Path::new("")), another_key).unwrap();
+    dated(lamp, ahead).await;
+    assert_eq!(queued(&root), [waits(KITE)]);
+    assert_eq!(host.offer(&[lamp]).await, "accepted");
+    assert_eq!(queued(&root), [waits(KITE), waits(LAMP)]);
+}
+
 /// A key that the build does not know may be a misspelled no, so it denies an `offer`. The same binding is served once the
 /// user corrects the key.
 #[tokio::test]
