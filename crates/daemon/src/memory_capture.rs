@@ -1780,22 +1780,37 @@ fn dropped_links(
 }
 
 /// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
-/// next word of its line that closes on a terminator, with any marks behind that, says whether the sentence asks. So a dot
-/// in a version, a name or an abbreviation ends none. A line feed, an ellipsis, the dot of `No. 2` and one that ends a
-/// word of code read as an end.
+/// next word that ends one says whether the sentence asks: a word that closes on a terminator, with any marks behind that.
+/// A dot in a version, a name or an abbreviation ends none, but behind a dotted abbreviation a capital letter opens a new
+/// sentence, so the proper noun of "5 p.m. Tuesday?" is read as one. A line feed is white space unless a blank line or a
+/// list item follows it. An ellipsis reads as an end, and so does a dot that ends a word of code.
 fn states_on(text: &str, quote: &str) -> bool {
     let is_mark = |ch: char| !ch.is_alphanumeric() && !is_terminator(ch);
-    let is_short = |word: &str| !asks(word) && is_abbreviation(word, "");
-    let ends =
-        |word: &str| word.trim_end_matches(is_mark).ends_with(is_terminator) && !is_short(word);
     let parts = |ch: char| ch.is_whitespace() || (!ch.is_ascii() && is_terminator(ch));
-    let asks_on = |(at, _): (usize, &str)| {
-        let mut words = text[at + quote.len()..].split_inclusive(parts).take(1024);
-        let closes = words.find(|word| word.ends_with('\n') || ends(word));
-        closes.is_some_and(asks)
+    let ends = |word: &str, behind: &str| {
+        let is_new = behind.trim_start().starts_with(char::is_uppercase);
+        let is_dotted = word.matches('.').count() > 1;
+        word.trim_end_matches(is_mark).ends_with(is_terminator)
+            && (asks(word) || (is_new && is_dotted) || !is_abbreviation(word, behind))
     };
+    let opens_block = |line: &str| line.trim().is_empty() || is_list_item(line);
     let last = quote.split_whitespace().next_back().unwrap_or_default();
-    paragraph_reads_as_statement(quote) && (ends(last) || !text.match_indices(quote).any(asks_on))
+    let asks_on = |(at, _): (usize, &str)| {
+        let behind = &text[at + quote.len()..];
+        let is_end = |&(at, _): &(usize, &str)| {
+            opens_block(behind[at + 1..].lines().next().unwrap_or_default())
+        };
+        let end = behind.match_indices('\n').find(is_end);
+        let behind = &behind[..end.map_or(behind.len(), |(at, _)| at)];
+        let mut read = 0;
+        let mut words = behind.split_inclusive(parts).take(1024);
+        let closes = words.find(|word| {
+            read += word.len();
+            ends(word, &behind[read..])
+        });
+        !ends(last, behind) && closes.is_some_and(asks)
+    };
+    paragraph_reads_as_statement(quote) && !text.match_indices(quote).any(asks_on)
 }
 
 /// The target shapes one memory may carry: further targets only beside a

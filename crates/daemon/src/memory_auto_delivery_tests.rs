@@ -3422,6 +3422,7 @@ fn members_of(answer: &Value) -> [Value; 2] {
 const UNTOLD: [Value; 2] = [Value::Null, Value::Null];
 /// [`TUESDAY`] in a list below a line that opens it, and as a list of one line.
 const LISTED: &str = "Notes for the release:\n\n- We moved the release cut from Thursday to Tuesday.\n- Logs rotate every night.";
+const AT_FIVE: &str = "We moved the release cut from Thursday to 5 p.m.";
 const LISTED_ALONE: &str = "- We moved the release cut from Thursday to Tuesday.";
 
 /// The session where a correction was said is told once of each memory that it replaced, by the id of that memory: of
@@ -3532,6 +3533,11 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
     let asked_again = format!("{LISTED_ALONE}\n- {asked}");
     let asked_before = format!("- {asked}\n{LISTED_ALONE}");
     let in_bold = format!("- **{TUESDAY}** Can you update the calendar?");
+    let paragraph_behind = format!(
+        "{}\n\nCan you update the calendar?",
+        LISTED_ALONE.trim_end_matches('.')
+    );
+    let at_five = format!("- {AT_FIVE} Can you update the calendar?");
     let unspaced = format!("- {}\u{3002}OK\u{ff1f}", TUESDAY.trim_end_matches('.'));
     for (id, text) in [
         ("m2", LISTED),
@@ -3544,10 +3550,12 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
         ("m2", &asked_before),
         ("m2", &in_bold),
         ("m2", &unspaced),
+        ("m2", &paragraph_behind),
+        ("m2", &at_five),
         (&fragment, TUESDAY),
     ] {
         let bold = format!("**{TUESDAY}**");
-        let quotes = [&bold, TUESDAY, TUESDAY.trim_end_matches('.')];
+        let quotes = [&bold, AT_FIVE, TUESDAY, TUESDAY.trim_end_matches('.')];
         let quote = quotes.into_iter().find(|it| text.contains(it)).unwrap();
         let (handler, _store, _dir, project) = two_sessions().await;
         let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
@@ -3706,8 +3714,9 @@ async fn neither_anothers_words_nor_a_hidden_rule_is_told() {
     assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
 }
 
-/// A correction that has standing and is no whole statement, behind a colon in its paragraph or cut out of its sentence, is
-/// recorded as a contest and replaces nothing. Its session is told so, by the row that the contest wrote.
+/// A correction that has standing and is no whole statement replaces nothing. A whole sentence behind a colon in its
+/// paragraph is recorded as a contest, and its session is told by the row that the contest wrote. A clause cut out of its
+/// sentence contests nothing, and its session is told by the rule's own id.
 #[tokio::test]
 async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_replace() {
     let rule = "We cut release branches from main every Thursday.";
@@ -3716,9 +3725,10 @@ async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_
     let cut_out = format!("{cut}, so tell the others (they asked");
     for (message, quote) in [(&behind_a_colon, TUESDAY), (&cut_out, cut)] {
         let (handler, _store, _dir, project) = two_sessions().await;
-        say_whole(&handler, (FIRST, "s1"), "m1", rule).await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", rule).await;
         correct(&handler, "m2", message, (quote, &[rule])).await;
         let stands = memory_id(&handler, &project, &stated(rule));
+        assert_eq!(stands == first, quote == cut, "{message}");
         assert_eq!(live_statement_records(&handler, &project), [stated(rule)]);
         assert_eq!(
             corrected(&handler, 32, "says").await,
@@ -3729,70 +3739,112 @@ async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_
     }
 }
 
-/// A rule that waits to be told of as left standing is told only where it stands as the answer is made. A session review
-/// that replaced it, the user's mark and an erase write to the store without a word to capture.
+/// Commits `write` to the store as a writer beside capture does, a session review among them.
+fn commit_beside(
+    handler: &Handler,
+    project: &Path,
+    key: &str,
+    write: impl FnOnce(
+        &mut kernel::Envelope<'_>,
+        &kernel_routes::ProjectBinding,
+    ) -> Result<(), kernel::KernelError>,
+) {
+    let binding = kernel_routes::ProjectBinding::new(project);
+    let intent = kernel::CommitIntent {
+        producer: "test".into(),
+        operation_key: binding.operation_key("test", key).unwrap(),
+        request_digest: "0".repeat(64),
+        actor: "test".into(),
+        cause: "a writer beside capture".into(),
+    };
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let write = |envelope: &mut kernel::Envelope<'_>| {
+        write(envelope, &binding)?;
+        Ok(String::new())
+    };
+    kernel.commit_before(deadline, intent, write).unwrap();
+}
+
+/// A rule that waits to be told of as left standing is told only where it stands as the answer is made, and by the row
+/// that holds it then. A session review that replaced or contested it, the user's marks and an erase write to the store
+/// without a word to capture. A notice that was dropped does not come back where the rule is approved again.
 #[tokio::test]
 async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
-    for gone in [
-        "replaced",
-        "mark_stale",
-        "explicit_reject",
-        "erased",
+    for behind in [
         "nothing",
+        "contested",
+        "replaced",
+        "erased",
+        "mark_stale",
+        "mark_disputed",
+        "explicit_reject",
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         bind(&handler, SECOND, &project, "s2", capture_config());
         let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
         correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
         let run = json!({ "unattended": true });
-        let told = [Value::Null, json!([first])];
-        assert_eq!(
-            corrected_by(&handler, 32, "says", run).await,
-            told,
-            "{gone}"
-        );
-        match gone {
-            "replaced" => {
-                let kernel = handler.kernel.kernel_store().unwrap();
-                let binding = kernel_routes::ProjectBinding::new(&project);
-                let rows = kernel
-                    .decisions_for_objects_as_of(&[first], kernel.tip().unwrap())
-                    .unwrap();
+        let told = |id: &str| [Value::Null, json!([id])];
+        let heard = corrected_by(&handler, 32, "says", run.clone()).await;
+        assert_eq!(heard, told(&first), "{behind}");
+
+        let later = memory_id(&handler, &project, &stated(TUESDAY));
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let ids = std::slice::from_ref(&first);
+        let rows = kernel.decisions_for_objects_as_of(ids, kernel.tip().unwrap());
+        let row = rows.unwrap().remove(0);
+        match behind {
+            "nothing" => {}
+            "contested" => commit_beside(&handler, &project, "review", |envelope, binding| {
+                memory_capture::contest_reviewed_statement(envelope, binding, &row, &later, 0)
+                    .map(|id| assert!(id.is_some()))
+            }),
+            "replaced" => commit_beside(&handler, &project, "review", |envelope, binding| {
                 let change = memory_capture::Change {
                     effect: "replaced".into(),
-                    memory: memory_id(&handler, &project, &stated(TUESDAY)),
+                    memory: later.clone(),
                     session: "says".into(),
                     message: "m2".into(),
                 };
-                let intent = kernel::CommitIntent {
-                    producer: "test".into(),
-                    operation_key: binding.operation_key("test", "review").unwrap(),
-                    request_digest: "0".repeat(64),
-                    actor: "test".into(),
-                    cause: "a session review".into(),
+                memory_capture::retire_reviewed_statement(envelope, binding, &row, change, 0)
+                    .map(|id| assert!(id.is_some()))
+            }),
+            _ => {
+                let operation = match behind {
+                    "erased" => {
+                        json!({"op": "erase_decision", "object_id": first, "operator_id": "operator"})
+                    }
+                    event => disposition_of(&first, event),
                 };
-                let review = |envelope: &mut kernel::Envelope<'_>| {
-                    memory_capture::retire_reviewed_statement(
-                        envelope, &binding, &rows[0], change, 0,
-                    )
-                    .map(Option::unwrap)
-                };
-                kernel.commit(intent, review).unwrap();
-            }
-            "erased" => {
-                let operation =
-                    json!({"op": "erase_decision", "object_id": first, "operator_id": "operator"});
-                let answer = commit_operation(&handler, &project, "erase", operation).await;
-                assert_eq!(answer["state"]["kind"], "available", "{answer}");
-            }
-            "nothing" => {}
-            event => {
-                mark(&handler, &project, &first, event).await;
+                let answer =
+                    commit_as(&handler, &project, ("user", None), behind, operation, false);
+                assert_eq!(answer.await["state"]["kind"], "available", "{behind}");
             }
         }
-        let expected = if gone == "nothing" { told } else { UNTOLD };
-        assert_eq!(corrected(&handler, 32, "says").await, expected, "{gone}");
-        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{gone}");
+        let expected = match behind {
+            "nothing" => told(&first),
+            "contested" => {
+                let stands = memory_id(&handler, &project, &stated(THURSDAY));
+                assert_ne!(stands, first);
+                let heard = corrected_by(&handler, 32, "says", run).await;
+                assert_eq!(
+                    heard,
+                    told(&stands),
+                    "no unattended answer has carried the new row"
+                );
+                told(&stands)
+            }
+            _ => UNTOLD,
+        };
+        assert_eq!(corrected(&handler, 32, "says").await, expected, "{behind}");
+        if behind == "mark_stale" {
+            // The user states it again, which is the one way back that a stale rule has.
+            say_whole(&handler, (FIRST, "s1"), "again", THURSDAY).await;
+            let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+            assert!(block.contains(&stated(THURSDAY)), "{block}");
+        }
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{behind}");
     }
 }
 
@@ -3801,23 +3853,30 @@ async fn a_rule_that_went_while_its_notice_waited_is_not_told() {
 /// answer in time.
 #[tokio::test]
 async fn a_rule_left_standing_waits_for_an_answer_that_looked_at_it() {
-    let (handler, _store, _dir, _project) = two_sessions().await;
+    let (handler, _store, _dir, project) = two_sessions().await;
     let pnpm = say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
     let thursday = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
     let npm = "Use npm for installs in this repository.";
     correct(&handler, "m2", npm, (npm, &[PNPM])).await;
     correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY])).await;
+    let run = json!({ "unattended": true });
+    let both = [json!([pnpm]), json!([thursday])];
+    assert_eq!(corrected_by(&handler, 32, "says", run).await, both);
     let messages = [("m4", "user", "Logs rotate at midnight.")];
     enqueue(&handler, 33, "works", &messages).await;
     let (work, prompt) = issue(&handler, 33, "works").await;
     let answer = end_of_drain(&handler, 32, "says", json!({})).await;
     assert_eq!(answer["state"], "pending");
+    // The look for the unattended answer serves that one alone.
     assert_eq!(members_of(&answer), [json!([pnpm]), Value::Null]);
     let id = &prompt["messages"][0]["id"];
     let output = json!({"version": 1, "decisions": [{"message_id": id, "memories": []}]});
     submit_capture(&handler, 33, "works", &work, output.to_string()).await;
 
     // Nor does one whose look the store does not answer.
+    let npm_id = memory_id(&handler, &project, &stated(npm));
+    let yarn = "Use yarn for installs in this repository.";
+    correct(&handler, "m5", yarn, (yarn, &[npm])).await;
     let kernel = handler.kernel.kernel_store().unwrap();
     let held = Arc::new(std::sync::Barrier::new(2));
     let holder = {
@@ -3825,7 +3884,8 @@ async fn a_rule_left_standing_waits_for_an_answer_that_looked_at_it() {
         std::thread::spawn(move || kernel.hold_readers_for_test(&held, Duration::from_secs(4)))
     };
     held.wait();
-    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+    let told = corrected(&handler, 32, "says").await;
+    assert_eq!(told, [json!([npm_id]), Value::Null]);
     assert!(
         !holder.is_finished(),
         "the readers were held through the answer"
@@ -3848,6 +3908,10 @@ async fn a_turn_without_a_correction_is_told_nothing() {
     let dotted = "- Did we move the release cut from Thursday in v1.2 of the plan?";
     let shortened = "- Did we move the release cut from Thursday, e.g. to a day in the U.S.?";
     let cut_short = "move the release cut from Thursday, e.g.";
+    let wrapped = "Did we move the release cut from Thursday\nto Tuesday?";
+    let wrapped_item = format!("- {}\n  to Tuesday?\n- Logs rotate.", &wrapped[..41]);
+    let asks_at_five = format!("- {AT_FIVE}?");
+    let numbered = "- Did we move the release cut from Thursday to No. 12 of the list?";
     let asked = format!("{}?", TUESDAY.trim_end_matches('.'));
     let asked_again = format!("{LISTED_ALONE}\n- {asked}");
     let bold_question = format!("- **{question}**");
@@ -3878,6 +3942,25 @@ async fn a_turn_without_a_correction_is_told_nothing() {
         // Which of the two places it was quoted from cannot be told.
         (&asked_again, asked.trim_end_matches('?'), &[THURSDAY], 2),
         (&fenced, TUESDAY, &[THURSDAY], 2),
+        (
+            wrapped,
+            "move the release cut from Thursday",
+            &[THURSDAY],
+            2,
+        ),
+        (
+            &wrapped_item,
+            "move the release cut from Thursday",
+            &[THURSDAY],
+            2,
+        ),
+        (&asks_at_five, AT_FIVE, &[THURSDAY], 2),
+        (
+            numbered,
+            "move the release cut from Thursday",
+            &[THURSDAY],
+            2,
+        ),
         (shortened, cut_short, &[THURSDAY], 2),
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
@@ -3961,7 +4044,7 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
         assert_eq!(works, if is_told { told } else { UNTOLD }, "{case} {role}");
     }
 
-    let (handler, _store, _dir, _project) = two_sessions().await;
+    let (handler, _store, _dir, project) = two_sessions().await;
     let plan = [("m1", "user", RETRY_PLAN)];
     capture(&handler, FIRST, "s1", &plan, |text, _| {
         vec![classed(text, "current_work")]
@@ -3974,6 +4057,10 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
         held.held_ids_for_test("not_replaced").len()
     };
     assert_eq!(waits(&handler), 1, "the item left the plan as it was");
+    let run = json!({ "unattended": true });
+    let live = memory_id(&handler, &project, &stated(RETRY_PLAN));
+    let told = corrected_by(&handler, 32, "says", run).await;
+    assert_eq!(told, [Value::Null, json!([live])]);
     let ends = "Drop the move of the retry budget.";
     correct(&handler, "m3", ends, (ends, &[RETRY_PLAN])).await;
     assert_eq!(waits(&handler), 0);

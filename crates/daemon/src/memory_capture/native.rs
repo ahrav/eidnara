@@ -1533,9 +1533,9 @@ impl CaptureWork {
         }
     }
 
-    /// Looks at the memories that `session` is to be told of as left standing. One that the store serves as no approved
-    /// rule any more, since a review, a mark or an erase took it, is dropped. Where the store does not answer in time they
-    /// wait on.
+    /// Looks at the memories that `session` is to be told of as left standing. One that was written again, as by the contest
+    /// of a session review, goes by the row that holds it now, and one that the store serves as no approved rule any more,
+    /// since a review, a mark or an erase took it, is dropped. Where the store does not answer in time they wait on.
     fn look_at_left(&self, key: &LeaseKey, session: &str) {
         let native = || self.native.lock().expect("native capture leases mutex");
         let is_left = |held: &&HeldId| {
@@ -1544,18 +1544,33 @@ impl CaptureWork {
         let left: Vec<String> = (native().held.iter().filter(is_left))
             .map(|held| held.memory.clone())
             .collect();
-        let ids: Vec<&str> = left.iter().map(String::as_str).collect();
-        let kernel = self.kernel.kernel_store().ok().filter(|_| !ids.is_empty());
+        let kernel = self.kernel.kernel_store().ok().filter(|_| !left.is_empty());
         let Some(kernel) = kernel else { return };
         let deadline = Instant::now() + super::STATEMENT_SCAN;
-        let read = kernel.preview(deadline, |preview| preview.served_rows_for(&ids, None));
+        let read = kernel.preview(deadline, |preview| {
+            let mut rows = HashMap::new();
+            for id in &left {
+                if let super::Successor::Live(row) =
+                    super::live_successor(preview, &self.reader, id)?
+                    && super::approved(preview, &row)?
+                {
+                    rows.insert(id.clone(), row);
+                }
+            }
+            Ok(rows)
+        });
         let Ok((_, rows)) = read else { return };
         native().held.retain_mut(|held| {
-            let is_looked = is_left(&&*held) && left.contains(&held.memory);
-            if is_looked {
-                held.stands = rows.get(&held.memory).is_some_and(super::is_approved);
+            if !is_left(&&*held) || !left.contains(&held.memory) {
+                return true;
             }
-            held.stands || !is_looked
+            let row = rows.get(&held.memory);
+            held.stands = row.is_some();
+            if let Some(row) = row.filter(|row| **row != held.memory) {
+                held.memory.clone_from(row);
+                held.is_logged = false;
+            }
+            held.stands
         });
     }
 
