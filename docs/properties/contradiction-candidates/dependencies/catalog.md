@@ -1003,7 +1003,7 @@ allowlist with zero transport calls; the pi tests cover a disallowed action
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`), the default
 schema without `dispute` and `candidates` and the default allowlist refusing
 both (`:423-436`), and the registration omission
-(`packages/pi-plugin/src/tools/index.test.ts:40-70`). The #1168
+(`packages/pi-plugin/src/tools/index.test.ts:52-82`). The #1168
 `candidates` test (`tools.test.ts:1751`) runs a read without a tool-call
 id.
 Guarantee: the action vocabulary is the closed list

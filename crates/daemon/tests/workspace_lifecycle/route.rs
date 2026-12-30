@@ -28,6 +28,20 @@ pub async fn write(daemon: &KernelDaemon, key: &str, operations: Vec<Value>) -> 
     answer
 }
 
+/// [`write`] of one operation with a `deadline_ms` of its own.
+pub async fn write_within(
+    daemon: &KernelDaemon,
+    key: &str,
+    operation: Value,
+    deadline_ms: u64,
+) -> Value {
+    let mut request = commit_request(daemon.project(), key, key, vec![operation]);
+    request["deadline_ms"] = json!(deadline_ms);
+    let answer = daemon.call(request).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+    answer
+}
+
 /// The chain of the design's OQ6: two records merged into `m`, `m` corrected, a third folded into it, and it folded
 /// into a fourth. The erase names a revision in its middle, takes the two revisions of `m` alone, and names the four
 /// others by their first ids.

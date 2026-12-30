@@ -221,6 +221,9 @@ pub(crate) struct ReadResponse {
     /// over the visible decision-kind rows in `rows`: a missing entry fails
     /// the read, so a `None` lookup during rendering means a non-decision row.
     pub(crate) decisions: HashMap<String, DecisionRow>,
+    /// What a memory pass says of the statements among `rows`, by `object_id`: the minute at which each was recorded, its
+    /// contest, or the value it replaced. A read leaves it empty.
+    pub(crate) line_marks: HashMap<String, String>,
 }
 
 /// The rows a read admits before [`MAX_READ_ROWS`] and [`MAX_READ_ROW_BYTES`] apply, so a bounded read spends its budget only on rows the caller can use rather than on the rest of the project's surface.
@@ -379,6 +382,24 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
         }
     }
     Some(Scan::Masked(shown))
+}
+
+/// The kind of a stored decision and its two texts as a page serves them, and the author that it stores; `None` for a
+/// payload that does not decode.
+pub(super) fn shown_texts(
+    content: &DecisionContent,
+) -> Option<(String, [String; 2], Option<String>)> {
+    let stored = StoredDecision::decode(&content.stored_payload).ok()?;
+    let texts = || Some([stored.summary.clone(), stored.rationale.clone()]);
+    let texts = match scan(&content.stored_payload, texts)? {
+        Scan::Masked(shown) => shown.each_ref().map(|text| text.to_string()),
+        Scan::Clean => [stored.summary, stored.rationale].map(Cow::into_owned),
+    };
+    Some((
+        served(&content.decision_kind).into_owned(),
+        texts,
+        stored.author,
+    ))
 }
 
 /// The bytes that a stored name behind `prefix`, its member's name, takes in a payload.
@@ -1537,6 +1558,7 @@ fn within_caps(
         rows,
         truncated,
         decisions,
+        line_marks: HashMap::new(),
     })
 }
 
@@ -3283,6 +3305,7 @@ mod tests {
             rows: vec![populated.clone(), bare.clone()],
             truncated: true,
             decisions: HashMap::from([(populated.object.object_id.clone(), decision.clone())]),
+            line_marks: HashMap::new(),
         };
         let page = Page::from(response);
         assert_eq!((page.known_as_of, page.tip, page.truncated), (41, 42, true));
@@ -3628,6 +3651,7 @@ mod tests {
                 rows: rows.collect(),
                 truncated: false,
                 decisions: ids.iter().map(|id| (id.clone(), decision(id))).collect(),
+                line_marks: HashMap::new(),
             };
             answer(read, before, &mut response)?;
             Ok(response)

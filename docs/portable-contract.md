@@ -537,6 +537,11 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 - `ended`: with `source`, the binding does not reach that source, whatever stood under the name before: an alias that
   was mapped, one that was not, one already ended, or a name that Bind did not list. The answer is the same for each.
   Without `source`, the binding is ended.
+  Where an `end` that the binding allows names another source name than the one the host meant to end, neither `memory`
+  nor `host_records`, it answers `ended` and leaves the intended alias unchanged. Where Bind's `operations` and the
+  build's capability for `memory` both list `find`, the host can check an alias it mapped by sending a Find on the same
+  binding for that alias alone, as Bind's `sources` listed it: it takes no result from the answer, and `denied` in that
+  alias's report confirms only that the binding does not now reach it.
 - `denied`: the handle is unknown, as it is before Bind and behind an `end` of the binding, or the binding is of
   version 1, or its Bind did not list `end`. Nothing is ended, and the answer does not say which case it was.
 
@@ -549,7 +554,8 @@ stood, and its answer may hold records of the source; a line written behind it i
 decides the answer from the binding alone and waits on no call to the daemon for it. As Bind, `end` carries no
 deadline, and the contract promises no bound on the time the line waits ahead of its take-up. A host that cannot wait
 ends the gateway's process, which ends the binding at once; closing the gateway's input does not, since the gateway
-still answers a line it had taken.
+still answers every line written ahead of the close, those it has not yet taken up among them, unless it ends early.
+A host that then waits for the gateway's exit reads the output to its end or closes it.
 
 The provider releases what the ended source held behind the answer, and the next line can wait for that release. Where
 the provider cannot release an ended source within its own bound, it may end the gateway; the client rule on the end
@@ -559,6 +565,11 @@ of the output then holds. Where the output ends ahead of the answer, as it can w
 `end` ends what one gateway holds. Another gateway that reaches the same workspace serves it until its own `end`, or
 until it ends. So a host that takes a workspace from a principal sends `end` to each gateway that reaches it for that
 principal, or ends that gateway.
+No answer lists the bindings that stand, so the host keeps its own record: for each gateway it started, the principal
+and the workspace or existing project that its Bind named, those that its `reach` mapped under each alias, and what the
+host has ended. Where that record is lost, a stop of the daemon ends the bindings of every host on that data root in
+the builds of this product: a gateway of theirs does not connect again, also where a daemon runs anew, and it ends
+when it finds the loss.
 
 A build of release 1 refuses the line with `malformed_request` and the request id the line yields, and its binding
 serves on; there the host ends the gateway instead. On a binding of version 1 the host cancels each pending Find and
@@ -1269,6 +1280,8 @@ A client keeps these rules whatever the provider does:
   ends.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.
+  Under version 2 the gateway answers every line written ahead of the close, as the section on End gives; if the gateway
+  ends early, the rules above on the end of its output still hold.
 - Under version 2 it keeps the rule on what the host holds under an ended source, as the section on End gives, and that
   rule goes ahead of the rule above on the answer lines that the gateway wrote ahead of the end of its output.
 - It answers no Read from content it holds: a Read of a pair whose content it holds is sent as any other Read is.
@@ -1936,18 +1949,17 @@ says so.
   every revision with them. The command reaches the records of scope `workspace`, and where `--principal` names a
   principal, as its host names it in Bind, the records kept for that principal too. For the key of a record kept for a
   principal that the command does not name, it answers as for a key that no record has, and the text stands.
-  `done` means that this call's checkpoint was not
-  held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
-  belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
-  that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
-  erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
-  `claim_artifacts` if the artifact check fails or a retirement behind the erase's own commit failed, and
-  `write_ahead_log` otherwise. A repeat of the same request under
-  the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
-  further commit of the request and checks again. On a build whose host wire overwrites the address and byte length of
-  retired evidence, the operator's `done` and `pending` follow Sections
-  7.16 and 7.17 of the host wire protocol, including the address overwrite, its waits and the limits of what `done`
-  says; neither word is a portable answer.
+  `done` means that this call's checkpoint was not held back, the Kernel's write-ahead log is empty, the daemon can
+  tell that every search projection file under the data root was built from Kernel state at or after the erase
+  commit, no registered claim consumer of the daemon has yet to pass that commit, and no artifact that the daemon
+  published from the record still stands, unless other live evidence names the same bytes. If any of those checks
+  fails or a retirement behind the erase's own commit failed, the erase result is `pending`, with the first cause
+  that applies: `search_projection` for the projection check, `claim_artifacts` for the claim consumer or artifact
+  check or that retirement, and `write_ahead_log` otherwise. A repeat of the same request under the same operation
+  key, with the same `--principal` as the first, or with none where the first had none, makes no further commit of
+  the request and checks again. On a build whose host wire overwrites the address and byte length of retired
+  evidence, the operator's `done` and `pending` follow Sections 7.16 and 7.17 of the host wire protocol, including
+  the address overwrite, its waits and the limits of what `done` says; neither word is a portable answer.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
@@ -1976,9 +1988,22 @@ says so.
 - On builds that support it, the user's own configuration file can name tools of a harness whose results the daemon
   does not keep, as the README's section [Configuration](../README.md#configuration) describes. This is no part of
   the contract, and no request or answer of it names such a tool. The daemon writes neither the text of such a result
-  nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte
-  count of the result, and it keeps the call with its arguments as it keeps any call. What it stored before the tool
-  was named stays, and the harness's own transcript is outside the store.
+  nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte count
+  of the result, and it keeps the call with its arguments as it keeps any call, unless the call is part of a transient
+  answer. A transient answer is what the model says or calls in the first step that answers such a result, not every
+  step of the message that holds it; where the provider runs the tool within that step, the answer starts behind the
+  result. A step that breaks off while the result waits is withheld too, but does not answer it. What it stored before
+  the tool was named stays, and the harness's own transcript is outside the store. The daemon writes neither the content
+  of a transient answer, including reasoning and call arguments, nor a digest of that content under the data root, into
+  a log or into a temporary file; it can keep the answer's size and which tools it called. The exception is a memory or
+  note write that a call of the answer makes where Section 7.21 of the host wire protocol does not have the daemon
+  refuse it, as while no committed pass has shown the daemon the result, or behind a committed window that later
+  messages followed: the daemon can take that write, and it then stores what the call wrote, and of a memory write a
+  digest too, as it does for any such write. An answer that first reaches the daemon in a window that no longer holds
+  the result can be kept as any message is. A later message, a later tool call or a summary of the harness's own that
+  repeats the content is kept as any text is if it is not itself withheld, but for the result of a to-do call in the
+  transient answer or of its call of a tool named `question`: such a result can repeat what the call was given, and it
+  is withheld with the answer.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
