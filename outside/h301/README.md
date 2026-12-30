@@ -59,3 +59,7 @@ No benchmark and no test of the repository. The rig starts daemons under data ro
 directory and uses no login, no provider and no key: the key in the runners is a made-up word. The model is a script,
 so the records show what the product and the harnesses do with what a model answers, and not what a real model
 answers. The unpacked runs with every log stood under `~/research/outside/h301/` on the seat's host.
+
+Later runs, unpacked: `edge-long-short`, `edge-long-short-b` (OpenCode with the four on at 20,000 tokens to the
+hundredth turn, with the shortening summarizer; the second holds one whole request whose last answer was given
+without a typed word of the person's).

@@ -1,4 +1,4 @@
-OUTSIDE explore: at 20,000 tokens with the four on, OpenCode's session goes on, nothing is refused, and in 98 of 100 turns the model answers a request that holds none of the person's typed words
+OUTSIDE explore: at 20,000 tokens with the four on, OpenCode's session goes on, nothing is refused, and in 98 of 100 turns (27 with a summarizer that shortens) the model answers a request that holds none of the person's typed words
 
 ## What I need
 
@@ -23,7 +23,7 @@ Turns of 100 in which the model's whole answer was given on a request that held 
 
 With the matrix: the four together carry the day from 16,000 tokens on in Pi (98 turns; 100 from 20,000) and from 32,000 on in OpenCode. Under that, one capability at a time still answers 88 to 100 turns in Pi at 12,000 and 90 to 100 in OpenCode at 16,000 without the fold (with the fold alone OpenCode needs 20,000), and the sum does not.
 
-**OpenCode at 20,000, the four on.** The session does not end: 221 model requests in 100 turns, 0 refused, both runs alike. But from turn 3 on, the request on which the model gives its answer holds no typed word of the person's, not the earlier messages and not the one just sent:
+**OpenCode at 20,000, the four on.** The session does not end: 221 model requests in 100 turns, 0 refused, both runs alike. But from turn 3 on (with the fixture's summarizer; the shortening one is below), the request on which the model gives its answer holds no typed word of the person's, not the earlier messages and not the one just sent:
 
 ```
 $ bun outside/h301/rig/answering.ts outside/h301/runs/edge-long/opencode-all-w20000
@@ -42,7 +42,14 @@ The requests of turns 2 to 4 (`requests.jsonl`, the other fields left out: reque
 
 In each turn the first request carries the typed message and gets the model's call of `read`; before the second request, on which the model answers, the fold has taken that message into the summary. Of the mean request of 15,873 tokens, 13,438 are fixed (7,551 OpenCode's own, 5,887 Eidnara's tools, guidance and block), 1,329 are summaries, 817 the file just read, and 2 the person's words. The fold began 106 to 108 summaries in the 100 turns. The reason is arithmetic: the model can use 15,904 tokens (20,000 less the output reserve of 4,096), the fold's line stands at 65 percent of that, 10,338 tokens, and the fixed parts alone are 13,438. No fold can bring the request under its line, so every pass folds all it may.
 
-What the person is shown: 11 times (13 in the second run) "This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most." and as often "There is no summary that makes enough room yet, so the request goes out as it is. If the model refuses it as too long, your message stays in the session: send a short one in a minute, such as \"go on\"." Neither says that the message just typed is answered from a summary, and "its beginning" is not what was folded. With the scripted summarizer, which repeats its input, the words still stand inside `<session-history>`; a model that summarizes would hand the agent a paraphrase of the instruction it is about to act on.
+What the person is shown: 11 times (13 in the second run) "This conversation has reached the model's limit. Eidnara waits for a summary of its beginning before the next request goes out, a minute and a half at most." and as often "There is no summary that makes enough room yet, so the request goes out as it is. If the model refuses it as too long, your message stays in the session: send a short one in a minute, such as \"go on\"." Neither says that the message just typed is answered from a summary, and "its beginning" is not what was folded. With the fixture's summarizer, which repeats its input, the words still stand inside `<session-history>`. With a summarizer that shortens (`outside/h301/rig/short-summary.ts`, 120 characters a record; runs `edge-long-short`, `-b`) the fold has more room and takes the typed message less often, in 27 and 28 of the 100 turns in place of 98, and in those turns the model is handed this in the place of the person's message (turn 4 of the run `edge-long-short-b`, `requests/turn-4-request-12-untyped.json`, the last lines of `<session-history>`):
+
+```
+## 8-10 · messages 8 to 10
+«s1»TC: read(…/work/notes/part-003.txt); completed; bytes=6541; head="&lt;path&gt;/data/ts; «s3»[turn-0004] Read the next file of the module we are in, say which call you would change first and why, and tell me w
+```
+
+The typed message went on: "...what could go wrong if we change the order of the two calls that we talked about before. Keep to what the project's rules say, name the rule that you used, and do not start on the change yet." The request holds none of that. A model that summarizes would hand the agent its own paraphrase of the instruction it is about to act on.
 
 **OpenCode at 24,000, the four on:** 94 or 95 turns answered on the typed message, 5 or 6 not (the turns in which the model also calls `eidnara_search`), 115 or 116 summaries begun in 100 turns, 1.6 typed messages whole in the mean request and 12 percent of it the person's.
 
@@ -78,4 +85,4 @@ So at the smallest window that OpenCode's plugin reads, one share for Eidnara's 
 
 ### Limits
 
-A scripted model, one shape of day; the `edge` run once, the quoted cells twice and alike. A turn "answered on the typed message" is the seat's measure; the harness itself reports no failure in these turns. The scripted summarizer repeats its input.
+A scripted model, one shape of day; the `edge` run once, the quoted cells twice and alike. A turn "answered on the typed message" is the seat's measure; the harness itself reports no failure in these turns. The count of such turns at 20,000 depends on how long the summaries are: 98 with the fixture's summarizer, 27 and 28 with the shortening script; a model's lies where its style puts it. The rule's table was run with the fixture's summarizer.

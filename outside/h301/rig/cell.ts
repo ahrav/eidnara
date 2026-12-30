@@ -140,6 +140,7 @@ const control = {
     toolCalls: {} as Record<string, number>,
     keep: new Set<number>([1, 2, 10, 50, 100]),
     keptHistory: false,
+    keptUntyped: 0,
 };
 function sse(text: string | undefined, toolUse: Json | undefined, usage: Json, model: string, stop = "end_turn"): Response {
     const frames: string[] = [];
@@ -208,6 +209,10 @@ const server = Bun.serve({
                 if (latest) control.turnLatestSeen = true;
             }
         }
+        // The first three requests of the day that hold a file result and no typed word of the person's are kept whole.
+        const untyped = session && kind === "main" && !over && m.typed === 0 && m.results > 0 && control.keptUntyped < 3;
+        if (untyped) control.keptUntyped += 1;
+        if (untyped) writeFileSync(join(out, "requests", `turn-${control.turn}-request-${index}-untyped.json`), bodyText);
         if (firstRefusal || firstHistory || (session && kind === "main" && control.keep.has(control.turn) && control.turnOk + control.turnRefused === 1))
             writeFileSync(join(out, "requests", `turn-${control.turn}-request-${index}${over ? "-refused" : ""}${firstHistory ? "-history" : ""}.json`), bodyText);
         if (over) {

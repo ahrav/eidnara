@@ -1,0 +1,37 @@
+[opencode-all-w20000] 2026-12-30T02:04:31.721Z scripted model at http://127.0.0.1:38547, window 20000, output limit 4096, arm all, tools left out: none
+[opencode-all-w20000] 2026-12-30T02:04:31.829Z 100 files in /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9hs57tlbt3/work/notes, 304343 bytes
+[opencode-all-w20000] 2026-12-30T02:04:31.997Z daemon up, data root /data/tsw/tmp/h301-D3u6hr/t/opencode-e2e-my9hs57tlbt3/data (58 bytes)
+[opencode-all-w20000] 2026-12-30T02:04:38.642Z seeded 30 rules in 6645 ms; rule 1 has 92 bytes, 22 tokens
+[opencode-all-w20000] 2026-12-30T02:04:41.606Z session ses_d3b4ebb00ffeNkGiWBDwX6iX6I; 100 turns
+[opencode-all-w20000] 2026-12-30T02:04:44.079Z turn 4: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:45.410Z turn 6: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:46.652Z turn 13: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:47.132Z turn 15: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:47.544Z turn 18: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:47.999Z turn 21: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:48.505Z turn 24: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:48.715Z turn 25 done
+[opencode-all-w20000] 2026-12-30T02:04:49.124Z turn 27: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:50.080Z turn 32: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:50.692Z turn 35: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:51.184Z turn 38: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:51.686Z turn 41: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:52.649Z turn 46: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:53.251Z turn 49: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:53.417Z turn 50 done
+[opencode-all-w20000] 2026-12-30T02:04:53.828Z turn 52: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:54.405Z turn 55: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:54.878Z turn 58: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:55.892Z turn 64: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:56.548Z turn 67: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:57.526Z turn 72: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:58.123Z turn 75: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:58.123Z turn 75 done
+[opencode-all-w20000] 2026-12-30T02:04:58.601Z turn 78: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:04:59.670Z turn 84: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:05:00.450Z turn 87: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:05:01.397Z turn 92: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:05:02.010Z turn 95: not answered (0 refused of 3; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:05:02.501Z turn 98: not answered (0 refused of 2; latest message seen: true; cut: false) 
+[opencode-all-w20000] 2026-12-30T02:05:02.886Z turn 100 done
+[opencode-all-w20000] 2026-12-30T02:05:05.507Z done 100 of 100 turns, 73 answered; first unanswered 4; first refused none; first cut none; 0 refused of 224; calls {"eidnara_search":10,"eidnara_memory":5,"eidnara_note":5}
