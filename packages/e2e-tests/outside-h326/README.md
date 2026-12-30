@@ -51,3 +51,12 @@ with the look at the accept, before the flag stood: in Pi `p4`, `s1`, `i1`, `y1`
 are read for senders, counts, tokens, bytes and processor time and not for latency; in OpenCode `x1`, `x2` and `g1`
 to `g3`, where a session keeps one connection and the hold falls once a session.
 In Pi alone it moved `latency` p50 from 6 to 14 ms and the harness's processor time from 0.85 to 1.05 s.
+
+## The control, and one period for every arm
+
+The driver waits behind a turn only where a daemon runs, so the arms of a cell do not live the same time, and what a
+harness does by itself with a session's time (OpenCode installs 211 MB at the first start of a new home) reads as the
+means' cost. `--means none --pace-ms 830` is the control that showed it. The third change to the driver
+(`src/ab-eval/compare.ts`, `livedSessions`) counts the pace from a prompt's end and holds the driver's wait inside
+it, so that with `--pace-ms 1500` every arm lives the same period. `sessions.ts` prints the harness's processor time
+a session, `clock.ts` how long an arm's sessions stood open, `windows.ts` where in a session the time was spent.

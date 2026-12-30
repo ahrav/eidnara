@@ -599,6 +599,7 @@ async function livedSessions(
         for (const [index, turn] of turns.entries()) {
             const at = { id: `${session}:${index}`, session, turn: index };
             let ms: number;
+            const began = performance.now();
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
@@ -617,7 +618,10 @@ async function livedSessions(
                 ms = worked.ms;
             }
             if (index === 0) lived.first_turn_ms = Math.round(ms);
-            await Bun.sleep(time.pace_ms);
+            // The pace runs from the prompt's end and holds the driver's wait for the product, so that every means lives
+            // the same time behind a turn: an arm with no daemon waits for nothing and would else be asked at once.
+            const behind = performance.now() - began - ms;
+            await Bun.sleep(Math.max(0, time.pace_ms - behind));
         }
         if (runsEidnara(arm.spec)) {
             searchAdmission = (await ask(arm, "session.status")).search_admission ?? null;
