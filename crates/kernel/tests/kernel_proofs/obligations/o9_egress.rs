@@ -256,7 +256,15 @@ fn holds_the_matrix(layout: Layout) {
                 allowed += usize::from(actual == ArtifactEligibility::Allowed);
             }
             // The verdict folds the rows once more, so the class that the ingests left on each is read as well.
-            for class in stored_classes(&proof, &handle, holder) {
+            let rows = stored_classes(&proof, &handle, holder);
+            let held = |at: &usize| layout.holder(*at) == Some(holder);
+            let held = (0..references.len()).filter(held).count() + usize::from(holder == 2);
+            assert_eq!(
+                rows.len(),
+                held,
+                "{references:?}, {layout:?}: holder {holder}"
+            );
+            for class in rows {
                 assert_eq!(
                     (class.0.as_str(), class.1.as_str()),
                     stored_class(governing),
@@ -475,13 +483,19 @@ fn a_restrictive_reference_past_the_matrix_edge_still_governs() {
             expected(&references[..leading], ArtifactDestination::Remote),
             "control: {references:?} must differ from its permissive prefix"
         );
-        let handle = ingest_merged(&proof, point, &references, Layout::OneHolder);
-        for &destination in ArtifactDestination::ALL {
-            assert_eq!(
-                verdict(&proof, 0, &handle, destination),
-                expected(&references, destination),
-                "{references:?} to {destination:?}"
-            );
+        for layout in [Layout::OneHolder, Layout::TwoHolders, Layout::OneUnheld] {
+            let point = 10 * point + layout as usize;
+            let handle = ingest_merged(&proof, point, &references, layout);
+            for holder in [0, 1] {
+                let governing = layout.governing(&references, holder);
+                for &destination in ArtifactDestination::ALL {
+                    assert_eq!(
+                        verdict(&proof, holder, &handle, destination),
+                        expected(&governing, destination),
+                        "{references:?}, {layout:?}, holder {holder} to {destination:?}"
+                    );
+                }
+            }
         }
     }
 }

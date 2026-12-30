@@ -24,12 +24,12 @@ use crate::support::direct_host::request_json;
 
 const SESSION: &str = "asking-session";
 
-/// One workspace on one fixture daemon, and the principal that its routes name.
+/// One workspace on one fixture daemon, with the route that its requests go through.
 pub(super) struct Workspace<'a> {
     daemon: &'a Daemon,
     name: &'static str,
     root: PathBuf,
-    principal: Option<&'static str>,
+    route: ClientRoute,
 }
 
 /// Each cell's name and its answer.
@@ -47,55 +47,40 @@ pub(super) const SECRET: Class = ("secret", "remote_allowed");
 const LOCAL_ONLY: Class = ("normal", "local_only");
 
 impl<'a> Workspace<'a> {
-    pub(super) fn new(daemon: &'a Daemon, name: &'static str) -> Self {
-        Self::at(daemon, name, unmapped_root(name))
+    pub(super) async fn new(daemon: &'a Daemon, name: &'static str) -> Self {
+        Self::at(daemon, name, unmapped_root(name), None).await
     }
 
-    pub(super) fn at(daemon: &'a Daemon, name: &'static str, root: PathBuf) -> Self {
-        Self {
-            daemon,
-            name,
-            root,
-            principal: None,
-        }
-    }
-
-    pub(super) fn of_principal(self, principal: &'static str) -> Self {
-        Self {
-            principal: Some(principal),
-            ..self
-        }
-    }
-
-    async fn route(&self) -> ClientRoute {
-        let mut identity = route_identity(&self.root, "opencode", SESSION);
-        identity.principal = self.principal.map(str::to_owned);
+    /// The workspace at `root`, whose route names `principal`.
+    pub(super) async fn at(
+        daemon: &'a Daemon,
+        name: &'static str,
+        root: PathBuf,
+        principal: Option<&str>,
+    ) -> Self {
+        let mut identity = route_identity(&root, "opencode", SESSION);
+        identity.principal = principal.map(str::to_owned);
         let target = RouteTarget {
             module_id: "context".to_owned(),
             kind: TargetKind::ToolProvider,
         };
-        let opened = self.daemon.client.open_route(target, identity).await;
-        opened.expect("route opens")
+        let opened = daemon.client.open_route(target, identity).await;
+        Self {
+            daemon,
+            name,
+            root,
+            route: opened.expect("route opens"),
+        }
     }
 
     async fn call(&self, request: Value) -> Value {
-        let route = self.route().await;
-        let answer = self.call_on(route, request).await;
-        let closed = self.daemon.client.close_route(route).await;
-        closed.expect("route closes");
-        answer
-    }
-
-    async fn call_on(&self, route: ClientRoute, request: Value) -> Value {
-        let answer = request_json(&self.daemon.client, route, request).await;
+        let answer = request_json(&self.daemon.client, self.route, request).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
         answer
     }
 
     /// Ingests `bytes` as the evidence `evidence-{record}`, declared at `class`, and returns their digest.
     pub(super) async fn ingest(&self, record: &str, bytes: &[u8], class: Class) -> String {
-        // An upload is its route's.
-        let route = self.route().await;
         let mut begin = ingest_begin_request(&self.root, SESSION, record, bytes, 1);
         begin["request"]["domain_id"] = json!("memory");
         begin["request"]["asserted_sensitivity"] = json!(class.0);
@@ -105,21 +90,16 @@ impl<'a> Workspace<'a> {
             ingest_page_request(&self.root, SESSION, record, 0, bytes),
             ingest_finish_request(&self.root, SESSION, record),
         ] {
-            self.call_on(route, request).await;
+            self.call(request).await;
         }
-        let closed = self.daemon.client.close_route(route).await;
-        closed.expect("route closes");
         sha256_hex(bytes)
     }
 
     pub(super) async fn commit(&self, key: &str, operation: Value) {
-        let route = self.route().await;
         let operations = vec![operation];
         (self.daemon)
-            .commit_through(route, &self.root, SESSION, key, operations)
+            .commit_through(self.route, &self.root, SESSION, key, operations)
             .await;
-        let closed = self.daemon.client.close_route(route).await;
-        closed.expect("route closes");
     }
 
     /// Ingests `bytes` at `class` and writes the memory `record` that cites them.
@@ -392,10 +372,10 @@ pub(super) async fn write_own(workspaces: &[&Workspace<'_>]) {
 async fn another_holders_reference_changes_no_answer_and_writes_no_change() {
     let shared = Daemon::start().await;
     let (alone_w, alone_x) = (Daemon::start().await, Daemon::start().await);
-    let w = Workspace::new(&shared, "ws-w");
-    let x = Workspace::new(&shared, "ws-x");
-    let control_w = Workspace::new(&alone_w, "ws-w");
-    let control_x = Workspace::new(&alone_x, "ws-x");
+    let w = Workspace::new(&shared, "ws-w").await;
+    let x = Workspace::new(&shared, "ws-x").await;
+    let control_w = Workspace::new(&alone_w, "ws-w").await;
+    let control_x = Workspace::new(&alone_x, "ws-x").await;
     write_own(&[&w, &x, &control_w, &control_x]).await;
     let together = held_by_both(&w, &x).await;
     let apart = held_by_both(&control_w, &control_x).await;
@@ -444,9 +424,9 @@ async fn another_holders_reference_changes_no_answer_and_writes_no_change() {
 #[tokio::test]
 async fn two_projects_on_one_data_root_are_held_against_a_data_root_each() {
     let (shared, alone) = (Daemon::start().await, Daemon::start().await);
-    let w = Workspace::new(&shared, "ws-w");
-    let x = Workspace::new(&shared, "ws-x");
-    let control_w = Workspace::new(&alone, "ws-w");
+    let w = Workspace::new(&shared, "ws-w").await;
+    let x = Workspace::new(&shared, "ws-x").await;
+    let control_w = Workspace::new(&alone, "ws-w").await;
     write_own(&[&w, &x, &control_w]).await;
     let mut report = String::new();
 
@@ -459,13 +439,13 @@ async fn two_projects_on_one_data_root_are_held_against_a_data_root_each() {
     };
     assert_eq!(told(&x).await, r#""ok""#);
     let shared = purged(shared, purge).await;
-    let x = Workspace::new(&shared, "ws-x");
+    let x = Workspace::new(&shared, "ws-x").await;
     assert_eq!(
         told(&x).await,
         r#""provider_sensitive""#,
         "the purge stands"
     );
-    let w = Workspace::new(&shared, "ws-w");
+    let w = Workspace::new(&shared, "ws-w").await;
     let nobodys = [
         ("egress local normal", r#"{"refused":"wrong_scope"}"#),
         ("egress local sensitive", r#"{"refused":"wrong_scope"}"#),

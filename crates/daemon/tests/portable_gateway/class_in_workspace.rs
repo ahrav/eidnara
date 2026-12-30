@@ -6,7 +6,7 @@ use std::path::Path;
 use daemon::kernel_route_fixtures::intent;
 use kernel::{DecisionEventPayload, DecisionEventSpec, KernelStore};
 use portable_contract::BindRequest;
-use portable_gateway::Gateway;
+use portable_gateway::{Gateway, unmapped_root};
 use serde_json::{Value, json};
 
 use super::bytes_in_common::{NORMAL, SECRET, Workspace, bytes, stopped, write_own};
@@ -30,7 +30,7 @@ impl Bound {
         Self { gateway, handle }
     }
 
-    /// The source and the key of each result of a Find of `query` over `sources`.
+    /// The source and the key of each result of a Find of `query` over `sources`, each of which answered whole.
     async fn found(&self, sources: &[&str], query: &str) -> Vec<(String, String)> {
         let request = portable_contract::FindRequest {
             deadline_ms: 5000,
@@ -38,6 +38,14 @@ impl Bound {
         };
         let answer = decoded(&find(&self.gateway, &request).await);
         let text = |value: &Value| value.as_str().unwrap().to_owned();
+        let reports = answer["sources"].as_array().unwrap().iter();
+        let reports: Vec<_> = reports
+            .map(|report| (text(&report["source"]), text(&report["outcome"])))
+            .collect();
+        let whole = sources
+            .iter()
+            .map(|source| (source.to_string(), "complete".to_owned()));
+        assert_eq!(reports, Vec::from_iter(whole), "{answer}");
         let results = answer["results"].as_array().unwrap().iter();
         results
             .map(|result| (text(&result["source"]), text(&result["key"])))
@@ -75,7 +83,7 @@ async fn two_ids_and_two_directories_of_one_project_share_a_class() {
     let root = checkout(&daemon, "checkout");
     let below = root.join("crates/below");
     std::fs::create_dir_all(&below).unwrap();
-    let project = Workspace::at(&daemon, "project", root.clone());
+    let project = Workspace::at(&daemon, "project", root.clone(), None).await;
     write_own(&[&project]).await;
     let shared = bytes("one project");
     project.hold("theirs", &shared, NORMAL).await;
@@ -99,8 +107,8 @@ async fn two_ids_and_two_directories_of_one_project_share_a_class() {
 async fn a_source_hides_by_its_own_memorys_class_alone() {
     let daemon = Daemon::start().await;
     let (first, second) = (
-        Workspace::new(&daemon, "ws-first"),
-        Workspace::new(&daemon, "ws-second"),
+        Workspace::new(&daemon, "ws-first").await,
+        Workspace::new(&daemon, "ws-second").await,
     );
     write_own(&[&first, &second]).await;
     let shared = bytes("two sources");
@@ -136,8 +144,9 @@ async fn a_source_hides_by_its_own_memorys_class_alone() {
 #[tokio::test]
 async fn one_principals_secret_hides_anothers_record() {
     let daemon = Daemon::start().await;
-    let alice = Workspace::new(&daemon, "ws-both").of_principal("alice");
-    let bob = Workspace::new(&daemon, "ws-both").of_principal("bob");
+    let root = unmapped_root("ws-both");
+    let alice = Workspace::at(&daemon, "ws-both", root.clone(), Some("alice")).await;
+    let bob = Workspace::at(&daemon, "ws-both", root, Some("bob")).await;
     write_own(&[&bob]).await;
     let shared = bytes("two principals");
     bob.hold("of-all", &shared, NORMAL).await;
@@ -171,7 +180,7 @@ async fn one_principals_secret_hides_anothers_record() {
 async fn a_captured_memory_is_served_beside_its_messages_secret_bytes() {
     let daemon = Daemon::start().await;
     captured::capture(&daemon).await;
-    let alpha = Workspace::new(&daemon, "ws-alpha");
+    let alpha = Workspace::new(&daemon, "ws-alpha").await;
     alpha
         .hold("of-message", captured::STATED.as_bytes(), SECRET)
         .await;
@@ -221,10 +230,10 @@ async fn a_captured_memory_is_served_beside_its_messages_secret_bytes() {
 async fn a_class_that_an_earlier_build_left_hides_the_old_record_and_the_next() {
     let daemon = Daemon::start().await;
     let (with, without) = (bytes("with a record"), bytes("with none"));
-    let other = Workspace::new(&daemon, "ws-other");
+    let other = Workspace::new(&daemon, "ws-other").await;
     write_own(&[&other]).await;
     other.hold("of-other", &with, NORMAL).await;
-    let w = Workspace::new(&daemon, "ws-old");
+    let w = Workspace::new(&daemon, "ws-old").await;
     w.hold("old", &with, NORMAL).await;
     w.ingest("evidence-alone", &without, NORMAL).await;
     w.hold("plain", &bytes("no other's"), NORMAL).await;
@@ -240,7 +249,7 @@ async fn a_class_that_an_earlier_build_left_hides_the_old_record_and_the_next() 
     assert_eq!(laid.unwrap(), 2);
     drop(KernelStore::open(&kernel).unwrap());
     let daemon = Daemon::start_over(state).await;
-    let w = Workspace::new(&daemon, "ws-old");
+    let w = Workspace::new(&daemon, "ws-old").await;
     w.hold("next", &with, NORMAL).await;
     w.hold("first", &without, NORMAL).await;
     let bound = Bound::new(&daemon, &bind_request("b-1", &[2], "ws-old", "p-1")).await;
@@ -256,4 +265,37 @@ async fn a_class_that_an_earlier_build_left_hides_the_old_record_and_the_next() 
     let bound = Bound::new(&daemon, &bind_request("b-1", &[2], "ws-other", "p-1")).await;
     assert!(bound.serves("memory", "of-other").await);
     bound.gateway.close().await;
+}
+
+/// A record that an earlier build let cite another workspace's evidence, laid by hand, is served beside that evidence's
+/// `normal`, and hidden once the other workspace alone makes the bytes `secret`. The workspace's record on its own
+/// evidence of the same bytes stays. It rejects a build that serves the record by its own workspace's class alone.
+#[tokio::test]
+async fn a_record_on_another_workspaces_evidence_follows_its_class() {
+    let daemon = Daemon::start().await;
+    let shared = bytes("another workspace's evidence");
+    let other = Workspace::new(&daemon, "ws-other").await;
+    let w = Workspace::new(&daemon, "ws-old").await;
+    write_own(&[&other, &w]).await;
+    other.hold("of-other", &shared, NORMAL).await;
+    w.hold("kept", &shared, NORMAL).await;
+    w.hold("quoting", &bytes("replaced by hand"), NORMAL).await;
+    let state = stopped(daemon).await;
+    let kernel = state.path().join("eidnara/context/kernel/kernel.sqlite");
+    let laid = rusqlite::Connection::open(kernel).unwrap().execute(
+        "UPDATE decisions SET evidence_id='evidence-of-other' WHERE evidence_id='evidence-quoting'",
+        [],
+    );
+    assert_eq!(laid.unwrap(), 1);
+    let daemon = Daemon::start_over(state).await;
+    let other = Workspace::new(&daemon, "ws-other").await;
+    for stricter in [false, true] {
+        if stricter {
+            other.ingest("stricter", &shared, SECRET).await;
+        }
+        let bound = Bound::new(&daemon, &bind_request("b-1", &[2], "ws-old", "p-1")).await;
+        assert_eq!(bound.serves("memory", "quoting").await, !stricter);
+        assert!(bound.serves("memory", "kept").await, "{stricter}");
+        bound.gateway.close().await;
+    }
 }
