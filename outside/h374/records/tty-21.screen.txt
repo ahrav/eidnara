@@ -1,0 +1,16 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+[Pastedtext#1+40lines] paste again to expand
+--- step 3: after "" 
+ Keepthisinmind.
+--- step 4: after "Noted" 
+OOK line 37: rotate the archive h374pasted37 weekly.                                                                                                        RUNBOOK line 38: rotate the archive h374pasted38 weekly.                                                                                                        RUNBOOK line 39: rotate the archive h374pasted39 weekly.                                                                                                        RUNBOOK line 40: rotate the archive h374pasted40 weekly.                                                                                                        Keep this in mind.                                                                                                                                            *Whatchamacalliting… (running UserPromptSubmit hook · 0s)❯  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents❯ RUNBOOK line 01: rotate the archive h374pasted01 weekly.                                                                                                        RUNBOOK line 02: rotate the archive h374pasted02 weekly.                                                                                                        334455667788991010111122334455667788992020212122334455667788993030313122334455667788994040Keep this inmind.                                      ● Noted.Whatchamacalliting…(running Stop hook · 0s · ↓2 tokens)✶✻✻Cooked for 0s · done 11:51 PM❯ ← for agents
+--- step 5: after "" 
+ ❯ /exit                       Exit the CLI  /context                    Show what fills the context/exit
+--- the end
+78
+Resume this session with:
+claude --resume 06250645-d732-4bd4-8c65-2a1724b58916
+
+--- exit 0

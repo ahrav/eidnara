@@ -1,0 +1,16 @@
+--- step 1: after "" 
+78 ▐▛███▛█Claude Codev2.1.358▝▜██████▀Opus 5.6 · API Usage Billing ▝▝   ▝▝ /data/tsw/tmp/h374.zWOxLu/proj◐ medium · /effort────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────❯  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+--- step 2: after "" 
+[Pastedtext#1+40lines] paste again to expand
+--- step 3: after "" 
+ Keepthisinmind.
+--- step 4: after "Noted" 
+                     RUNBOOK line 37: rotate the archive h374paste37 weekly.                                                                                                         RUNBOOK line 38: rotate the archive h374paste38 weekly.                                                                                                         RUNBOOK line 39: rotate the archive h374paste39 weekly.                                                                                                         RUNBOOK line 40: rotate the archive h374paste40 weekly.                                                                                                         Keep this in mind.                                                                                                                                            *Hashing… (running UserPromptSubmit hook · 0s)❯  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents❯ RUNBOOK line 01: rotate the archive h374paste01 weekly.                                                                                                         RUNBOOK line 02: rotate the archive h374paste02 weekly.                                                                                                         334455667788991010111122334455667788992020212122334455667788993030313122334455667788994040Keep this inmind.                                     ● Noted.Hashing…(running Stop hook · 0s) · ↓2 tokens)✻Sautéed fo 0s · done 11:51PM❯ ← for agents
+--- step 5: after "" 
+ ❯ /exit                       Exit the CLI  /context                    Show what fills the context/exit
+--- the end
+78
+Resume this session with:
+claude --resume d990e28e-3c67-4a5f-a248-0a17b1092c8e
+
+--- exit 0
