@@ -1,0 +1,40 @@
+== versions [1], principal me
+"opening":{"chars":1157,"selected":2,"shown":2}
+mem_340a39ca725126a05162c9f02e50e5de@1: User stated: Rule h352m01 says that the marsh service logs in UTC alone.
+Each line from here on is work the user left open in earlier sessions, which no later statement of the user ended. It sets no standing rule and may be finished already: c
+mem_fe81865ba179e06668a7fbe7ea1cbffb@1: User stated: I am halfway through h352wip2, the move of the marsh importer to the new queue, and will go on with it tomorrow.
+{"lines":2,"read_content":2,"equal_text":2,"with_label":0,"word":"h352alice2","in_handshake":0,"find_results":0,"find_labels":[]}
+== versions [1], principal alice
+"opening":{"chars":1157,"selected":2,"shown":2}
+mem_340a39ca725126a05162c9f02e50e5de@1: User stated: Rule h352m01 says that the marsh service logs in UTC alone.
+Each line from here on is work the user left open in earlier sessions, which no later statement of the user ended. It sets no standing rule and may be finished already: c
+mem_fe81865ba179e06668a7fbe7ea1cbffb@1: User stated: I am halfway through h352wip2, the move of the marsh importer to the new queue, and will go on with it tomorrow.
+{"lines":2,"read_content":2,"equal_text":2,"with_label":0,"word":"h352alice2","in_handshake":0,"find_results":0,"find_labels":[]}
+== versions [1,2], principal alice
+"opening":{"chars":1296,"selected":3,"shown":3}
+mem_90a86373a2daa4205a403e66334d9201@1: (for this user alone) User stated: Rule h352alice2 says that alice alone signs the marsh releases.
+mem_340a39ca725126a05162c9f02e50e5de@1: User stated: Rule h352m01 says that the marsh service logs in UTC alone.
+Each line from here on is work the user left open in earlier sessions, which no later statement of the user ended. It sets no standing rule and may be finished already: c
+mem_fe81865ba179e06668a7fbe7ea1cbffb@1: User stated: I am halfway through h352wip2, the move of the marsh importer to the new queue, and will go on with it tomorrow.
+{"lines":3,"read_content":3,"equal_text":2,"with_label":0,"word":"h352alice2","in_handshake":1,"find_results":1,"find_labels":["none"]}
+== versions [1,2], principal bob
+"opening":{"chars":1157,"selected":2,"shown":2}
+mem_340a39ca725126a05162c9f02e50e5de@1: User stated: Rule h352m01 says that the marsh service logs in UTC alone.
+Each line from here on is work the user left open in earlier sessions, which no later statement of the user ended. It sets no standing rule and may be finished already: c
+mem_fe81865ba179e06668a7fbe7ea1cbffb@1: User stated: I am halfway through h352wip2, the move of the marsh importer to the new queue, and will go on with it tomorrow.
+{"lines":2,"read_content":2,"equal_text":2,"with_label":0,"word":"h352alice2","in_handshake":0,"find_results":0,"find_labels":[]}
+== the stale rule, versions [1], me
+"opening":{"chars":1157,"selected":2,"shown":2}
+mem_340a39ca725126a05162c9f02e50e5de@1: User stated: Rule h352m01 says that the marsh service logs in UTC alone.
+Each line from here on is work the user left open in earlier sessions, which no later statement of the user ended. It sets no standing rule and may be finished already: c
+mem_fe81865ba179e06668a7fbe7ea1cbffb@1: User stated: I am halfway through h352wip2, the move of the marsh importer to the new queue, and will go on with it tomorrow.
+{"lines":2,"read_content":2,"equal_text":2,"with_label":0,"word":"h352m02","in_handshake":0,"find_results":1,"find_labels":["outdated"]}
+== archive
+{"state":"archived","at":"2026-12-30T19:09:30Z"}
+{"opening":{"chars":305,"selected":null,"shown":0},"lines":0,"read_content":0,"equal_text":0,"word":"h352m01","in_handshake":0,"find_results":0}
+== restore
+{"state":"open"}
+{"opening":{"chars":1157,"selected":2,"shown":2},"lines":2,"read_content":2,"equal_text":2,"word":"h352m01","in_handshake":1,"find_results":1}
+== erase-record of the rule h352m01
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+{"opening":{"chars":1044,"selected":1,"shown":1},"lines":1,"read_content":1,"equal_text":1,"word":"h352m01","in_handshake":0,"find_results":0}

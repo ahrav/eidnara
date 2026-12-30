@@ -1,0 +1,5 @@
+== 19:06:58 [oc-delay-0] in /data/tsw/tmp/h352.c4lbc3/ocproj: opencode run "Hello."
+Noted.
+-- stderr:
+> build · claude-sonnet-4-6
+== 19:07:00 [oc-delay-0] exit 0

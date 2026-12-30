@@ -1,0 +1,5 @@
+{"at":"19:08:27","opened":"/data/tsw/tmp/h352.c4lbc3/proj2","told":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"19:08:27","typed":"Rule h352alice2 says that alice alone signs the marsh releases.","agent":"Noted."}
+{"at":"19:08:27","toldUnasked":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 5K (3%) · on"]}
+{"at":"19:08:30","waitedForCapture":true,"captureRequests":1}
+{"at":"19:08:34","quit":true,"stderrTail":""}
