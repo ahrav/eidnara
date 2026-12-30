@@ -128,6 +128,13 @@ describe("standing rules", () => {
         expect(talk.typed.join("\n")).not.toContain("zq17");
     });
 
+    it("takes no request of an earlier session of the same peer for its own", async () => {
+        const talk = fakeTalk(14);
+        await laterSession(talk);
+        const silent = { ...talk, prompt: async () => undefined };
+        await expect(laterSession(silent)).rejects.toThrow("the provider got no request for");
+    });
+
     it("is no pass where no request used a fold", async () => {
         await expect(laterSession(fakeTalk(99))).rejects.toThrow("NOT READ: 0 of two");
     });

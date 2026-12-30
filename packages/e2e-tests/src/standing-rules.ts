@@ -100,6 +100,20 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
+/** The tool with which the agent drops spent output that a tag names. */
+export const EIDNARA_REDUCE = "eidnara_reduce";
+
+/**
+ * Whether one of the requests offers that tool, and whether one holds a tag in the text of a message. Neither the
+ * system text, whose guidance shows tags as examples, nor a tool's result is read for one.
+ */
+export const dropsIn = (
+    requests: readonly CapturedBedrockRequest[],
+): { tool: boolean; tag: boolean } => ({
+    tool: requests.some(({ toolNames }) => toolNames.includes(EIDNARA_REDUCE)),
+    tag: requests.some(({ request }) => /§\d+§/.test(request?.messages ?? "")),
+});
+
 /** What one answer of the daemon's says of the project's memory. */
 interface StoredMemory {
     /** Each text once, with the row's `visibility`. */
@@ -250,6 +264,8 @@ const MAX_REQUESTS_BEHIND = 8;
 
 export interface LaterSession {
     readonly first: CapturedBedrockRequest;
+    /** Each request of the session for an answer. */
+    readonly requests: readonly CapturedBedrockRequest[];
     /** The requests that show a fold, two of them at least, each with a message of its own at the end. */
     readonly behindFold: readonly CapturedBedrockRequest[];
 }
@@ -261,9 +277,13 @@ export interface LaterSession {
  */
 export async function laterSession(talk: Talk): Promise<LaterSession> {
     const sessionId = await talk.open();
+    // An earlier session on the same peer was asked the same.
+    const earlier = new Set(talk.peer.requests);
+    const own = (text: string): CapturedBedrockRequest[] =>
+        requestsFor(talk.peer, text).filter((request) => !earlier.has(request));
     const ask = async (text: string): Promise<CapturedBedrockRequest> => {
         await talk.prompt(text);
-        const request = requestsFor(talk.peer, text).at(-1);
+        const request = own(text).at(-1);
         if (!request)
             throw new Error(`the provider got no request for ${text}\n${talk.diagnostics()}`);
         return request;
@@ -296,5 +316,5 @@ export async function laterSession(talk: Talk): Promise<LaterSession> {
         throw new Error(
             `NOT READ: ${behindFold.length} of two requests used a fold\n${talk.diagnostics()}`,
         );
-    return { first, behindFold };
+    return { first, requests: own(""), behindFold };
 }

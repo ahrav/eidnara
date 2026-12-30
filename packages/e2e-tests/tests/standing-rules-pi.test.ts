@@ -17,6 +17,8 @@ import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runn
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
     ASKED,
+    dropsIn,
+    EIDNARA_REDUCE,
     type LaterSession,
     laterSession,
     memoryBlock,
@@ -140,6 +142,19 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
         );
         expect(await heldOf(PLAIN.quote)).toEqual({ stored: [], shown: [] });
     }, 600_000);
+
+    it("is summarized with neither the reduce tool nor a tag in a request where Pi starts without the tool", async () => {
+        if (!product || !env || !host) throw new Error("no harness runs");
+        // The peer sees both where they are.
+        expect(dropsIn(later.requests)).toEqual({ tool: true, tag: true });
+        await talk?.close();
+        talk = piTalk(product.peers, env, host, {
+            extraArgs: ["--exclude-tools", EIDNARA_REDUCE],
+        });
+        // It throws where fewer than two requests use a summary.
+        const { requests } = await laterSession(talk);
+        expect(dropsIn(requests)).toEqual({ tool: false, tag: false });
+    }, 900_000);
 });
 
 describe.skipIf(active || !REQUIRED)("standing rules in Pi: prerequisites", () => {
