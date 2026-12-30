@@ -1972,7 +1972,8 @@ describe("eidnara hook", () => {
 
         /** The hook as the plugin loads it in a folder of a checkout, over the file at its root and the `memory` of the
          * user's own, with `beside` beside it. `named` is the folder that OpenCode names for the session, `null` for none,
-         * `answer.capture` what the daemon's status says, and `answer.take` its answer to an offer. */
+         * `answer.capture` what the daemon's status says, `answer.take` its answer to an offer, and `answer.claim` its
+         * answer to a drain that asks for what waits. */
         function loadedOver(
             project: unknown,
             options: {
@@ -2008,13 +2009,14 @@ describe("eidnara hook", () => {
                 });
             writeUser(user, beside);
             writeProject(project);
-            const answer: { capture?: string; take: () => unknown } = {
+            const answer: { capture?: string; take: () => unknown; claim: () => unknown } = {
                 capture: "on",
                 take: () => ({ state: "accepted" }),
+                claim: () => ({ state: "ready" }),
             };
             const fake = createFakeModuleClient(({ method }) => {
                 if (method === "session.status") return { result: { capture: answer.capture } };
-                return method === "memory.capture" ? answer.take() : { state: "ready" };
+                return method === "memory.capture" ? answer.take() : answer.claim();
             });
             const client = createClientMock();
             const session = hostSession(SESSION, join(root, named ?? ""), {
@@ -2042,6 +2044,8 @@ describe("eidnara hook", () => {
                 hook.event({ event: { type, properties } });
             /** What OpenCode sends as it creates the session, ahead of its first message. */
             const start = () => event("session.created", { sessionID: SESSION, info: session });
+            /** What OpenCode sends behind a prompt that it has stored: the session with its folder, and no opening. */
+            const update = () => event("session.updated", { sessionID: SESSION, info: session });
             /** What a terminal's hello asks as it opens the session again. It names no folder for the session. */
             const opened = async () => {
                 hook.drainForOpening(SESSION);
@@ -2122,7 +2126,7 @@ describe("eidnara hook", () => {
             const drained = () =>
                 fake.calls.filter(({ method }) => method === "memory.capture.next").length;
             const files = { writeProject, writeUser };
-            const says = { start, opened, stored, say, endTurn, command, reply, settled };
+            const says = { start, update, opened, stored, say, endTurn, command, reply, settled };
             const store = { client, transcript, restart, drained };
             return { ...files, ...says, ...store, offered, status, firstTurn, answer };
         }
@@ -2348,6 +2352,38 @@ describe("eidnara hook", () => {
             if (fails) client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
             await opened();
             expect(drained()).toBe(count);
+        });
+
+        it("asks at the next hello of a session that OpenCode had not named as a terminal opened it, once an event names it in the launch's folder", async () => {
+            const named = "project/app";
+            const { writeProject, client, update, opened, drained } = loadedOver(LINE, { named });
+            writeProject(undefined);
+            client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            await opened();
+            expect(drained()).toBe(0);
+            await update();
+            for (let hello = 0; hello < 2; hello++) await opened();
+            expect(drained()).toBe(1);
+        });
+
+        it("asks at the next hello of a session whose opening waited behind a drain as the line was written again, once it is out", async () => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, opened, drained, answer } = loaded;
+            writeProject(undefined);
+            const first = Promise.withResolvers<unknown>();
+            answer.claim = () => first.promise;
+            const turn = loaded.endTurn();
+            await loaded.settled();
+            expect(drained()).toBe(1);
+            await opened();
+            writeProject(LINE);
+            answer.claim = () => ({ state: "ready" });
+            first.resolve({ state: "ready" });
+            await turn;
+            expect(drained()).toBe(1);
+            writeProject(undefined);
+            for (let hello = 0; hello < 2; hello++) await opened();
+            expect(drained()).toBe(2);
         });
 
         it("reads no file where the host's flag or the session's kind decides", async () => {

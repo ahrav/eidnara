@@ -1226,11 +1226,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (goesByHome(projectRoot) && !deps.config.allow_home_project) return;
             // As at the end of a turn, since the drain could read a deleted session's messages.
             await resendDeletions(moduleClient);
-            // Where one is not confirmed, an opening leaves the queue to that, and the next hello of its session asks again.
+            // Where one is not confirmed, or capture is off for the session here by its turn, an opening leaves the queue to
+            // that, and the next hello of its session asks again: the read above can name no folder yet, and a file can say no.
             const isLeft = () =>
-                isDeletionOpen(projectRoot) && (openedSessions.delete(sessionId) || true);
-            // The read above can name a session whose capture is off here, and a file can say no by its turn.
-            const isOver = () => captureDisabled(sessionId) || isLeft();
+                (isDeletionOpen(projectRoot) || captureDisabled(sessionId)) &&
+                (openedSessions.delete(sessionId) || true);
+            const isOver = () => excludedFromCapture(sessionId) || isLeft();
             const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
             if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
         } finally {
