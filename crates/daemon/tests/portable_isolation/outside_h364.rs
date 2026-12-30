@@ -935,5 +935,183 @@ mod retention {
         println!(
             "h364 retention [behind] {PEOPLE}: lineage rows on {roots:?}; rows by table: {counts:?}; the segment stands: {stands}"
         );
+
+        // The control: the same restart with no row dated back. The young session's id is still refused to the second
+        // project, so it is the retention and not the restart that lets the second in.
+        let stranger = route(&client, &globex, "s-h364-young", None).await;
+        let status = try_request_json(
+            &client,
+            stranger,
+            call("s-h364-young", "session.status", json!({})),
+        )
+        .await;
+        let (roots, _, _) = held(&root, "s-h364-young");
+        println!(
+            "h364 retention [behind] the control, a session that was not dated back: lineage rows on {roots:?}; the second's session.status: {}",
+            word(&status)
+        );
+        assert_eq!(word(&status), "refused (host.session_unresolved)");
+    }
+
+    /// The same on a real build's daemon, as far as it goes there: such a daemon folds no session here, so the
+    /// sessions hold no segment, and the probe sends the second project's `session.status`, its pass and its
+    /// `session.delete` behind a lineage row that is dated back by 31 days in the stopped store.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn h364_behind_the_retention_on_a_real_builds_daemon() {
+        use super::super::support::held_calls::Scene;
+        if !real_build() {
+            println!(
+                "h364 retention: the real build's probe runs with PORTABLE_ISOLATION_DAEMON=build alone"
+            );
+            return;
+        }
+        let scene = Scene::new();
+        let root = scene.data_root();
+        let started = scene.start();
+        assert_eq!(started["state"], "running", "{started}");
+        let scratch =
+            std::fs::canonicalize(scene.scratch.path()).expect("the scratch directory resolves");
+        let (acme, globex) = (
+            project(&scratch, "acme-tool"),
+            project(&scratch, "globex-tool"),
+        );
+        let connection = host_runtime::runtime_dir_path(Some(&root))
+            .expect("the runtime directory's path")
+            .join(host_runtime::CONNECTION_FILE_NAME);
+        let client = Client::connect(connection.clone())
+            .await
+            .expect("the test's client connects");
+        let young = route(&client, &acme, "s-h364-young", None).await;
+        wait_for_store(&client, young, "s-h364-young").await;
+        let pass = window("s-h364-young", &[("y-1", "Please run the tests.")]);
+        assert_eq!(
+            try_request_json(&client, young, pass)
+                .await
+                .expect("a pass")["committed"],
+            true
+        );
+        for session in [OWN, DELETED] {
+            let first = route(&client, &acme, session, None).await;
+            let said = try_request_json(&client, first, window(session, &FIRST_SAID))
+                .await
+                .expect("a pass");
+            assert_eq!(said["committed"], true, "{said}");
+            let second = route(&client, &globex, session, None).await;
+            let status =
+                try_request_json(&client, second, call(session, "session.status", json!({}))).await;
+            println!(
+                "h364 retention [build, ahead] {session}: the second's session.status: {}",
+                word(&status)
+            );
+            assert_eq!(
+                status.expect_err("a refusal").code(),
+                "host.session_unresolved"
+            );
+        }
+        drop(client);
+        let stopped = scene.lifecycle(&["stop"]);
+        println!("h364 retention [build]: the daemon's stop: {stopped}");
+
+        let store = rusqlite::Connection::open(root.join(MEMORY_STORE)).expect("the memory store");
+        for session in [OWN, DELETED] {
+            let roots = store.execute(
+                "UPDATE transform_session_roots SET observed_at = observed_at - ?2 WHERE session_id = ?1 AND observed_at > 0",
+                rusqlite::params![session, 31 * DAY_MS],
+            );
+            let cache = store.execute(
+                "UPDATE cache_state SET last_activity_at = last_activity_at - ?2 WHERE session_id = ?1",
+                rusqlite::params![session, 31 * DAY_MS],
+            );
+            let (roots, cache) = (
+                roots.expect("the lineage rows"),
+                cache.expect("the cache row"),
+            );
+            println!(
+                "h364 retention [build]: {session}: dated back {roots} lineage rows and {cache} cache row by 31 days"
+            );
+        }
+        drop(store);
+
+        let started = scene.start();
+        assert_eq!(started["state"], "running", "{started}");
+        let client = Client::connect(connection)
+            .await
+            .expect("the test's client connects");
+        let young = route(&client, &acme, "s-h364-young", None).await;
+        wait_for_store(&client, young, "s-h364-young").await;
+        for session in [OWN, DELETED] {
+            let (roots, counts, _) = held(&root, session);
+            println!(
+                "h364 retention [build, behind] {session}: lineage rows on {roots:?}; rows by table: {counts:?}"
+            );
+            assert!(roots.is_empty() && !counts.is_empty(), "{session}");
+        }
+        let second = route(&client, &globex, OWN, None).await;
+        let status =
+            try_request_json(&client, second, call(OWN, "session.status", json!({}))).await;
+        println!(
+            "h364 retention [build, behind] {OWN}: the second's session.status: {}",
+            word(&status)
+        );
+        assert!(word(&status).starts_with("served"), "{status:?}");
+        let pass = try_request_json(
+            &client,
+            second,
+            window(OWN, &[("globex-x-1", "Please tidy the README headings.")]),
+        )
+        .await;
+        println!(
+            "h364 retention [build, behind] {OWN}: the second's pass of a message of its own: {}",
+            word(&pass)
+        );
+        assert_eq!(
+            pass.as_ref().expect("a served pass")["committed"],
+            true,
+            "{pass:?}"
+        );
+        let first = route(&client, &acme, OWN, None).await;
+        let own = try_request_json(&client, first, call(OWN, "session.status", json!({}))).await;
+        println!(
+            "h364 retention [build, behind] {OWN}: the first's own session.status behind it: {}",
+            word(&own)
+        );
+        assert_eq!(word(&own), "refused (host.session_unresolved)");
+        let (roots, counts, _) = held(&root, OWN);
+        println!(
+            "h364 retention [build, behind] {OWN}: lineage rows on {roots:?}; rows by table: {counts:?}"
+        );
+
+        let second = route(&client, &globex, DELETED, None).await;
+        let deleted =
+            try_request_json(&client, second, call(DELETED, "session.delete", json!({}))).await;
+        println!(
+            "h364 retention [build, behind] {DELETED}: the second's session.delete: {}",
+            word(&deleted)
+        );
+        assert!(
+            word(&deleted).starts_with("served, deleted_rows: "),
+            "{deleted:?}"
+        );
+        let (roots, counts, _) = held(&root, DELETED);
+        println!(
+            "h364 retention [build, behind] {DELETED}: lineage rows on {roots:?}; rows by table: {counts:?}"
+        );
+
+        // The control: the same restart with no row dated back. The young session's id is still refused to the second
+        // project, so it is the retention and not the restart that lets the second in.
+        let stranger = route(&client, &globex, "s-h364-young", None).await;
+        let status = try_request_json(
+            &client,
+            stranger,
+            call("s-h364-young", "session.status", json!({})),
+        )
+        .await;
+        let (roots, _, _) = held(&root, "s-h364-young");
+        println!(
+            "h364 retention [build, behind] the control, a session that was not dated back: lineage rows on {roots:?}; the second's session.status: {}",
+            word(&status)
+        );
+        assert_eq!(word(&status), "refused (host.session_unresolved)");
     }
 }
