@@ -1528,8 +1528,10 @@ fn run_and_settle(
 ) -> Result<(CommitReceipt, Option<Value>), CommitFailure> {
     let Some((object_id, operator_id)) = plan.operations.first().and_then(Operation::erase) else {
         let receipt = run(store, &plan, budget)?;
+        // The overwrite stands, so the wait for the writer is the checkpoint's own: neither the request's deadline, which
+        // bounds the commit's admission, nor a cancel ends it.
         if CommitResult::of(&receipt).overwrote {
-            let _ = store.checkpoint_truncate(budget.deadline());
+            let _ = store.checkpoint_truncate(Instant::now() + super::erase::READ_WAIT);
         }
         return Ok((receipt, None));
     };

@@ -477,6 +477,43 @@ async fn a_failed_checkpoint_leaves_the_answer_as_it_is() {
     assert_eq!(standing_words(root, &words), ["brackenwell"]);
 }
 
+/// The request's deadline passes behind the commit and ahead of the checkpoint: the checkpoint runs all the same, and no
+/// older word stands behind the answer. The hook stands at that point and waits the deadline out there. Where a loaded
+/// machine spends the deadline ahead of the commit, the request is refused and the next try has twice the time.
+///
+/// Rejects a checkpoint that waits for the writer by the deadline of the request, which then never runs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_deadline_behind_the_commit_does_not_skip_the_checkpoint() {
+    let daemon = KernelDaemon::start().await;
+    let root = daemon.data_home();
+    let alice = Host::open(&daemon, 21, Some("alice")).await;
+    alice
+        .send(refer("vesselthorn/41", 3, 4, &["larkmoss"]))
+        .await;
+    let mut within_ms = 250;
+    let answer = loop {
+        let wait = Duration::from_millis(within_ms);
+        (daemon.store()).on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
+            std::thread::sleep(wait);
+            None
+        });
+        let key = format!("within-{within_ms}");
+        let newer = vec![refer("vesselthorn/41", 6, 5, &["brackenwell"])];
+        let mut request = commit_request(daemon.project(), &key, &key, newer);
+        request["deadline_ms"] = json!(within_ms);
+        let answer = daemon.call_on(alice.route, request).await;
+        if state_kind(&answer) == "available" {
+            break answer;
+        }
+        within_ms *= 2;
+        assert!(within_ms < 30_000, "{answer}");
+    };
+    assert_eq!(answer["reference"], written(6, 5));
+    assert!(answer.get("receipt").is_some(), "{answer}");
+    let words = ["larkmoss", "brackenwell"];
+    assert_eq!(standing_words(root, &words), ["brackenwell"]);
+}
+
 /// The change events of the store that record an overwrite.
 fn overwrites(root: &Path) -> i64 {
     let sql = "SELECT COUNT(*) FROM change_event WHERE change_kind='operator_remediation'";

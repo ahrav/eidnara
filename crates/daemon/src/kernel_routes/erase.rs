@@ -31,9 +31,9 @@ use crate::search_replacement::selection::residue::built_from;
 pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 /// The kind of the step that retires a record's claims ([`retire_claims`]), which leads its operation key.
 pub(crate) const CLAIMS: &str = "claims";
-/// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
-/// stands, and its answer needs them.
-const READ_WAIT: Duration = Duration::from_secs(5);
+/// How long each wait behind an erase's or an overwrite's commit lasts, also where the request's deadline has passed: the
+/// commit stands, and its answer needs what is read behind it.
+pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
 /// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole, and
