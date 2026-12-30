@@ -1,6 +1,8 @@
+import { inspectPluginConfig, sessionConfigRoot, sessionOwnFile } from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { isHostCallError } from "../../shared/host-client/errors";
+import { projectCaptureOffText } from "../../shared/memory-capture";
 import { physicalSpelling } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
@@ -14,6 +16,7 @@ const MAX_SESSION_METADATA_READ_ATTEMPTS = 2;
 const SESSION_METADATA_RETRY_DELAY_MS = 1_000;
 const FOLDER_ASK_MS = 5_000;
 const FOLDER_ASK_AGAIN_MS = 250;
+const STORE_OPENS = /:store_(starting|unavailable|busy)$/;
 let sessionMetadataRetryDelayMs = SESSION_METADATA_RETRY_DELAY_MS;
 
 export const __sessionDirectoryTest = {
@@ -99,30 +102,31 @@ async function firstRootOf(
 export function folderUse(client: Pick<RustModeModuleClient, "call">) {
     const asked = new Map<string, Promise<boolean>>();
     const ask = async (sessionId: string, folder: string): Promise<boolean> => {
-        const body = {
-            method: "memory.capture.status",
-            session_id: sessionId,
-            holds: true,
-        } as const;
         const until = Date.now() + FOLDER_ASK_MS;
-        for (;;) {
+        const read = async (method: "kernel.project.show" | "memory.capture.status") => {
+            const body = { method, session_id: sessionId, project_root: folder };
+            const timeoutMs = Math.max(1, until - Date.now());
+            const call = { sessionId, projectRoot: folder, method, body, timeoutMs };
+            const answer = (await client.call(call)) as Record<string, unknown>;
+            return (answer.result ?? answer) as Record<string, unknown>;
+        };
+        const isOff = () => projectCaptureOffText(inspectPluginConfig(folder).config) !== undefined;
+        if (sessionOwnFile(folder, sessionConfigRoot(folder)) && isOff()) return true;
+        do {
             try {
-                const timeoutMs = Math.max(1, until - Date.now());
-                const call = {
-                    sessionId,
-                    projectRoot: folder,
-                    method: body.method,
-                    body,
-                    timeoutMs,
-                };
-                const answer = (await client.call(call)) as { holds?: unknown; result?: unknown };
-                return ((answer.result ?? answer) as typeof answer).holds !== false;
+                const [memories, queue] = await Promise.all([
+                    read("kernel.project.show"),
+                    read("memory.capture.status"),
+                ]);
+                const counts = [memories.memories, queue.pending, queue.completed, queue.failed];
+                if (!STORE_OPENS.test(String(memories.state)))
+                    return counts.some((count) => count !== 0);
             } catch (error) {
-                const isOpening = isHostCallError(error) && error.code === "store_unavailable";
-                if (isOpening && Date.now() < until) await Bun.sleep(FOLDER_ASK_AGAIN_MS);
-                else return true;
+                if (!isHostCallError(error) || error.code !== "store_unavailable") return true;
             }
-        }
+            await Bun.sleep(FOLDER_ASK_AGAIN_MS);
+        } while (Date.now() < until);
+        return true;
     };
     return (sessionId: string, folder: string): Promise<boolean> => {
         const answer =

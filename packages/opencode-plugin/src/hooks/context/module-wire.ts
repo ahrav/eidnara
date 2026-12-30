@@ -900,6 +900,7 @@ export type ModuleMethod =
 export type KernelMethod =
     | "kernel.read"
     | "kernel.chain"
+    | "kernel.project.show"
     | "kernel.commit"
     | "kernel.eligibility.batch"
     | "kernel.egress.decide"
