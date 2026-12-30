@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Arm } from "./arms";
 import {
+    armPlace,
     type Comparison,
     checkModel,
     compare,
@@ -118,6 +119,22 @@ const WORKFLOW: Comparison["workflow"] = {
 
 const HARNESSES = resolve(import.meta.dir, "../../harnesses");
 const OPENCODE = readHarness(join(HARNESSES, "opencode.json"));
+
+describe("armPlace", () => {
+    // A harness prints its working directory into every request, so a place of `<age>-<means>` hands the model the
+    // name of its row and charges each arm for the length of that name.
+    it("names neither the age nor the means of an arm, and is as long for each arm of a harness", () => {
+        const names = ["fresh", "aged"].flatMap((age) =>
+            ["none", "keyed", "eidnara", "eidnara_off"].map((means) => `opencode-${age}-${means}`),
+        );
+        const places = names.map((name) => armPlace(0, name));
+        expect(new Set(places).size).toBe(8);
+        expect(new Set(places.map((place) => place.length)).size).toBe(1);
+        expect(places.filter((place) => /fresh|aged|none|keyed|eidnara|off/.test(place))).toEqual(
+            [],
+        );
+    });
+});
 
 describe("compare", () => {
     const comparison = (dir: string, upstream: Comparison["upstream"]): Comparison => ({

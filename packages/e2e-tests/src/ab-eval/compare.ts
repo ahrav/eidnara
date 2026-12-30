@@ -609,6 +609,11 @@ export function livedRun(
 
 const DRIVEN = { "pi-rpc": "pi", "opencode-serve": "opencode", command: "command" } as const;
 
+/** The directory of an arm under `arms/`: the harness's place in the run and eight hex digits of the arm's name. */
+export function armPlace(harness: number, name: string): string {
+    return `${harness}-${sha256(name).slice(0, 8)}`;
+}
+
 /** The arm of a means in the harness of a file. Its gateways forward the daemon's calls as they come. */
 export function armOf({ driver }: HarnessFile, memory: Means, name: string): ArmSpec {
     return { name, harness: DRIVEN[driver], memory, stripClosureTemperature: false };
@@ -630,8 +635,9 @@ async function runArm(
     const { harness, age } = cell;
     const project = workflow.projects[age];
     const name = `${harness.name}-${age}-${means}`;
-    // The path of a daemon's data root, which stands below, has a limit, so the harness's place stands for its name.
-    const place = `${harnesses.indexOf(harness)}-${age}-${means}`;
+    // The path of a daemon's data root, which stands below, has a limit, and a harness prints its working directory into
+    // every request: the place is as long for each arm of a harness and names neither its age nor its means.
+    const place = armPlace(harnesses.indexOf(harness), name);
     const root = armRoot(join(dir, "arms"), place);
     const workdir = join(root, "work");
     mkdirSync(workdir);
