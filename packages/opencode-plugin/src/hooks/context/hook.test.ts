@@ -13257,7 +13257,7 @@ describe("eidnara hook", () => {
         for (const [parentID, said] of [
             [
                 undefined,
-                `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`,
+                `${off} A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.`,
             ],
             ["ses-parent", off],
         ] as const) {

@@ -915,7 +915,7 @@ describe("createEidnaraCommandHandler", () => {
         // Rejects the sentence where no summary can come, and its loss where a model is asked.
         it("says that a session is still summarized while capture is off only where a summary can come", async () => {
             const still =
-                "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+                "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
             const summary = "fold authority eidnara; user config none; session ses: idle";
             for (const [extra, isSummarized, history_summarizer] of [
                 [{}, true],

@@ -682,7 +682,7 @@ describe("Pi /eidnara-status", () => {
         const off =
             "Automatic capture is off: it takes nothing from what you say in this session now.";
         const still =
-            "A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
+            "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
         const summary = "fold authority eidnara; user config none; session ses: idle";
         const status = { ...DAEMON_STATUS, capture: "off", summary };
         const module = fakeModuleClient(() => ({ result: status }));
