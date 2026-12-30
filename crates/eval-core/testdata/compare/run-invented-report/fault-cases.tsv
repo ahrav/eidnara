@@ -1,0 +1,4 @@
+# An invented copy of the fault registry: every row is made up.
+invented-crash	invented/tests/crash.rs::a_killed_child_recovers	gates	Kills an invented child | and opens its store again.	-	-
+invented-crash	invented/tests/crash.rs::a_lost_reply_is_read_back	budget	Loses an invented reply.	-	-
+invented-replay	-	none	-	No invented test replays a turn.	#0 T0

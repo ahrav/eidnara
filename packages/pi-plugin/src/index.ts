@@ -63,7 +63,7 @@ import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-c
 import {
     BARE_NOTICE,
     NOT_UP_NOTICE,
-    OVER_LIMIT_NOTICE,
+    overLimitNotice,
     refusedNotice,
     UP_AGAIN_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
@@ -1343,6 +1343,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
             const refused = outcome && refusedNotice(outcome, "pi");
+            const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
             if (refused && !ctx.signal?.aborted) {
                 refusedNotices.set(sessionId, refused);
@@ -1364,7 +1365,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
             for (const [isDue, noticed, notice] of [
-                [!lacksMemory && declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
+                [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],

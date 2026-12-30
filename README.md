@@ -150,7 +150,9 @@ sessions, and a long session keeps working inside its context window.
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
-  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. The tool cannot
+  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. It refuses a text
+  that opens with `User stated: `, `Relayed text: `, `Assistant reported: ` or `From a user message: `, the words that memory capture puts ahead of
+  what was said in a session. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
   rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
@@ -295,11 +297,15 @@ sessions, and a long session keeps working inside its context window.
 
 ## Supported harnesses and platform
 
-| Harness | Package | State |
-|---|---|---|
-| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | supported |
-| OpenCode 1.19.6 | `@eidnara/opencode` | supported |
-| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | tool access alone: Find and Read |
+| Harness | Package | Tool access (Eidnara's tools in the harness) | Memory writes (the agent stores or corrects a memory) | Automatic capture | History editing |
+|---|---|---|---|---|---|
+| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes | yes: through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`; on by default (`compaction.enabled`) |
+| OpenCode 1.19.6 | `@eidnara/opencode` | yes | yes: through the plugin's own tool; this build serves no write through the contract, and a later session is given such a memory by a search alone, never in the block | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`; on by default (`compaction.enabled`) |
+| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | no: no tool of the tool mode writes; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
+
+Each cell says what this build serves.
+
+Whether a capability earns its place by a measured benefit is not measured by the repository's standing comparison yet.
 
 With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
 which is a project's memory only where the launch names the project's directory (`directory` with
@@ -1508,6 +1514,8 @@ command again; every other cause is one of an erase, and that section says what 
 script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
 too.
 
+To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
+
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
 the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
@@ -1552,10 +1560,11 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name is
-served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`, still
-belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set, new captures belong to the
-project as before. In the memory block the line of a statement that is kept for you says `(for this user alone)` behind
-its id or its number.
+served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
+space behind it, is another person. What was captured before you set it, and what the agent writes with
+`eidnara_memory`, still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name set,
+new captures belong to the project as before. In the memory block the line of a statement that is kept for you says
+`(for this user alone)` behind its id or its number.
 
 OpenCode reads the name when its server starts: restart the server after you add, change or remove it. Statements
 captured before keep the name, or none, that they were captured under. A name that cannot be read turns Eidnara off in
@@ -1782,7 +1791,9 @@ the steps for it. A new session then lists, finds and is given none of the state
 the Kernel root that you moved aside, and the Memory Store can hold it too, in the messages and the prompt text of
 earlier sessions.
 
-In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
+A whole request can be counted over the model's usable input, in a long session or at a first message beside a large
+document; Eidnara counts by the provider's own count of the latest answered request and the text added since, and by 3.5
+bytes a token and a quarter more where it has no such count, as before a first answer. What Eidnara adds on balance, the
 memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
 memory block with it, and a notice says so once while the session is open: document files near the 128 KiB cap can be
 too large. OpenCode takes a notice off the screen; `/eidnara-status` says it there for as long as it holds. The addition
@@ -1841,6 +1852,11 @@ again.
 
 ## What the measurements say
 
+To compare a harness alone with the same harness and Eidnara on your own machine, run the comparison that
+`packages/e2e-tests/README.md` describes under "Eidnara on/off evaluation":
+`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is. The figures below
+are of an earlier evaluator and were not measured by that comparison.
+
 Measured on public coding-agent histories, replayed through the real Pi agent loop, with a build of 2 December 2026 and
 Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on this release:
 
@@ -1888,7 +1904,7 @@ tool call: a `permission` rule in OpenCode's configuration, or an extension that
 | `crates/host-runtime`, `crates/shm-transport`, `packages/shm-native` | the host process and the shared-memory channel between plugin and daemon |
 | `packages/pi-plugin`, `packages/opencode-plugin` | the harness plugins |
 | `packages/cli` | `eidnara setup`, `doctor`, `daemon`, `review` |
-| `packages/e2e-tests` | end-to-end suites against real harness processes |
+| `packages/e2e-tests` | end-to-end suites against real harness processes, and the comparison of memory means |
 | `docs/host-wire-protocol.md` | the wire contract between plugin and daemon |
 | `docs/properties/` | property catalogs with their evidence |
 
