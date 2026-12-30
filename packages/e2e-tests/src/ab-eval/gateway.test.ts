@@ -1190,3 +1190,71 @@ describe("what a request offers and what its turn did", () => {
             ));
     });
 });
+
+describe("a gateway that models a prompt cache", () => {
+    it("states of a forwarded call what the cache read and wrote, behind a turn that the gateway answered itself", async () => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const records: CallRecord[] = [];
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature: false,
+            onCall: (record) => records.push(record),
+            // Ten tokens a byte of the forwarded request's 130 bytes, which are counted below.
+            upstream: async () => ({ usage: { inputTokens: 1_300 } }),
+            cache: { marks: "explicit", ttl_ms: 300_000, min_bytes: 0, lookback: 20 },
+        });
+        const mark = { cachePoint: { type: "default" } };
+        const prompt = "An invented prompt.";
+        const send = (messages: unknown[]) =>
+            fetch(`${gateway.http1Url}/model/x/converse`, {
+                method: "POST",
+                body: JSON.stringify({
+                    system: [...text("s"), mark],
+                    messages,
+                    toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+                }),
+            });
+        const scoped = (key: string, kind: Turn["kind"], user: string): TurnScope => ({
+            key,
+            turn: { index: 0, kind, user, steps: [], factIds: [] },
+            probe: null,
+            deadlineAt: Date.now() + 10_000,
+        });
+        try {
+            await gateway.start();
+            // The tool is 33 bytes with its place and a line end, the system block 19 and the message 35. The gateway
+            // answers this turn from its script, and its cache keeps the 87 all the same.
+            gateway.scope = scoped("0:0", "filler", prompt);
+            await send([{ role: "user", content: [...text(prompt), mark] }]);
+            // The answer's 26 bytes and the question's 17 stand behind them. A cache that heard the forwarded calls
+            // alone would have written all 130.
+            gateway.scope = scoped("0:1", "probe", "Q");
+            const heard = await send([
+                { role: "user", content: text(prompt) },
+                { role: "assistant", content: text("Done.") },
+                { role: "user", content: [...text("Q"), mark] },
+            ]);
+            expect((await heard.json()).usage).toEqual({
+                inputTokens: 0,
+                cacheReadInputTokens: 870,
+                cacheWriteInputTokens: 430,
+            });
+            const told = records.map((of) => [
+                of.caller,
+                of.inputTokens,
+                of.cacheReadTokens,
+                of.cacheWriteTokens,
+            ]);
+            expect(told).toEqual([
+                ["main_scripted", 0, 0, 0],
+                ["main", 0, 870, 430],
+            ]);
+        } finally {
+            await gateway.stop();
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
+});

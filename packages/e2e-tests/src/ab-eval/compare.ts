@@ -14,6 +14,7 @@ import { waitFor } from "../harness-primitives";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
+import type { CacheRules } from "./cache-model";
 import { CommandArm, toolDirs } from "./command-arm";
 import { within } from "./deadline";
 import {
@@ -58,8 +59,12 @@ export interface GivenInputs {
          */
         tools: Record<string, Partial<Record<Means, string[]>>>;
     };
-    /** The model of the harness's calls and of the product's own, whose output limits the daemon sets itself. */
-    model: { identifier: string; output_tokens: number };
+    /**
+     * The model of the harness's calls and of the product's own, whose output limits the daemon sets itself. `cache`
+     * holds the rules of a prompt cache that each arm's gateways model over the requests that they hear: a call whose
+     * usage states no cache figure, as every call of a scripted model, then states that cache's.
+     */
+    model: { identifier: string; output_tokens: number; cache?: CacheRules };
     /** The records state these. The gateways refuse a request past the window; the driver stops a turn by none of the others. */
     budget: {
         max_model_calls: number;
@@ -878,6 +883,7 @@ async function runArm(
             outputTokens: inputs.model.output_tokens,
         },
         enforceWindow: true,
+        cache: inputs.model.cache,
         onCall: (call, reported) => calls.push({ ...call, reported }),
         fixtureBin: comparison.fixtureBin,
         upstream: (command, sent) => {

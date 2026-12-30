@@ -32,6 +32,7 @@ import {
     START_TOLERANCE_MS,
 } from "../rust-runner/hermetic-host";
 import { isSensitiveEnvKey } from "../secret-env-keys";
+import type { CacheRules } from "./cache-model";
 import { StillRunningError, settleWithin } from "./deadline";
 import {
     BedrockGateway,
@@ -153,6 +154,8 @@ export interface ArmContext {
     productionSearchManifest?: string;
     /** Answers the calls that both gateways forward, in place of the provider. */
     upstream?: Upstream;
+    /** The rules of a prompt cache that each gateway models over its requests, where a run asks for one. */
+    cache?: CacheRules;
 }
 
 function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
@@ -226,6 +229,7 @@ export abstract class Arm {
             dumpDir: ctx.resultsDir,
             onCall: ctx.onCall,
             upstream: ctx.upstream,
+            cache: ctx.cache,
             ...(ctx.enforceWindow ? { windowTokens: this.model.contextTokens } : {}),
         };
         this.main = new BedrockGateway({ ...common, role: "main", stripTemperature: false });

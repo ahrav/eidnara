@@ -4,6 +4,7 @@
  * value.
  */
 import { readFileSync } from "node:fs";
+import type { CacheRules } from "./cache-model";
 import type { GivenInputs } from "./compare";
 
 export const MEANS = ["none", "keyed", "eidnara", "eidnara_off"] as const;
@@ -94,7 +95,17 @@ const INPUTS: Check<GivenInputs> = form({
             return value as GivenInputs["permissions"]["tools"];
         },
     }),
-    model: form({ identifier: text, output_tokens: count }),
+    model: form<{ identifier: string; output_tokens: number }, { cache: CacheRules }>(
+        { identifier: text, output_tokens: count },
+        {
+            cache: form({
+                marks: oneOf("explicit", "implicit"),
+                ttl_ms: count,
+                min_bytes: count,
+                lookback: count,
+            }),
+        },
+    ),
     budget: counts(
         "max_model_calls",
         "max_tool_calls",

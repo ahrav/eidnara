@@ -19,6 +19,7 @@ import {
 } from "@aws-sdk/client-bedrock-runtime";
 import { type ConverseRequest, callerOf, type Caller as PeerCaller } from "../bedrock-peer/answers";
 import { encodeEvent } from "../bedrock-peer/eventstream";
+import { type CacheRules, type CacheSplit, PromptCache } from "./cache-model";
 import { carries, type Turn, textOf } from "./world";
 
 export type Caller =
@@ -395,6 +396,33 @@ export interface GatewayOptions {
     onCall: (record: CallRecord, usage?: ReportedUsage) => void;
     /** `providerUpstream` by default. */
     upstream?: Upstream;
+    /**
+     * The rules of a prompt cache that the gateway models over every request that it hears, the ones that it answers
+     * from its script among them. A forwarded call whose usage states no cache figure then states this cache's.
+     */
+    cache?: CacheRules;
+}
+
+/**
+ * `usage` with the input split as the gateway's cache met the request, where the upstream stated neither cache figure.
+ * The three figures add up to the input that the upstream stated.
+ */
+export function withCache(
+    usage: ReportedUsage | undefined,
+    split: CacheSplit | undefined,
+): ReportedUsage | undefined {
+    const stated = usage?.cacheReadInputTokens ?? usage?.cacheWriteInputTokens;
+    if (!usage || !split || stated !== undefined) return usage;
+    const bytes = split.read + split.written + split.uncached;
+    const input = usage.inputTokens ?? 0;
+    const share = (part: number) => (bytes > 0 ? Math.round((input * part) / bytes) : 0);
+    const [read, written] = [share(split.read), share(split.written)];
+    return {
+        ...usage,
+        inputTokens: input - read - written,
+        cacheReadInputTokens: read,
+        cacheWriteInputTokens: written,
+    };
 }
 
 /** The agent's requests of one turn: what the first one offered, and the exchanges the last one holds. */
@@ -433,6 +461,7 @@ export class BedrockGateway {
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
     private readonly upstream: Upstream;
+    private readonly cache: PromptCache | undefined;
     private newest: MainTurn = { turn: null, offered: [], exchanges: [] };
     private newestRequest: { turn: string | null; body?: ConverseBody } = { turn: null };
     private abandonedTurn: string | null = null;
@@ -443,6 +472,7 @@ export class BedrockGateway {
 
     constructor(private readonly options: GatewayOptions) {
         this.upstream = options.upstream ?? providerUpstream();
+        this.cache = options.cache && new PromptCache(options.cache);
     }
 
     get http1Url(): string {
@@ -615,6 +645,7 @@ export class BedrockGateway {
         }
         const caller = classify(body);
         const scope = this.scope;
+        const split = this.cache?.take(body, Date.now());
         const toolsOffered = (body.toolConfig?.tools ?? []).flatMap((tool) =>
             tool.toolSpec ? [tool.toolSpec.name] : [],
         );
@@ -716,7 +747,7 @@ export class BedrockGateway {
             scope?.deadlineAt ?? Number.POSITIVE_INFINITY,
             Date.now() + REQUEST_DEADLINE_MS,
         );
-        await this.forward(modelId, streaming, body, sink, base, started, deadlineAt);
+        await this.forward(modelId, streaming, body, sink, base, started, deadlineAt, split);
     }
 
     /** Reads one event of a forwarded answer: the tool call that it ends, whose input stands as its text where it is no JSON. */
@@ -781,6 +812,7 @@ export class BedrockGateway {
         base: CallBase,
         started: number,
         deadlineAt: number,
+        split?: CacheSplit,
     ): Promise<void> {
         let firstByteMs: number | null = null;
         let stopped = false;
@@ -838,7 +870,10 @@ export class BedrockGateway {
                         if (member === undefined) continue;
                         if (firstByteMs === null) firstByteMs = performance.now() - started;
                         if (type === "metadata")
-                            reported = (member as { usage?: ReportedUsage }).usage;
+                            reported = withCache(
+                                (member as { usage?: ReportedUsage }).usage,
+                                split,
+                            );
                         // A complete stream carries both `messageStop` and the `metadata` after it.
                         if (type === "messageStop") stopped = true;
                         const asked = this.readToolUse(uses, base.turn, type, member as ToolEvent);
@@ -851,7 +886,12 @@ export class BedrockGateway {
                             status = STREAM_EXCEPTION_STATUS[type] ?? 500;
                             error = `${type}: ${(member as { message?: string }).message ?? ""}`;
                         }
-                        sink.write(encodeEvent(type, member));
+                        // The harness hears the usage that the record states.
+                        const told =
+                            type === "metadata"
+                                ? { ...(member as object), usage: reported }
+                                : member;
+                        sink.write(encodeEvent(type, told));
                     }
                 }
                 // A Converse stream ends with messageStop and its usage metadata; one that stops
@@ -865,13 +905,13 @@ export class BedrockGateway {
                 }
             } else {
                 const response = await send(new ConverseCommand({ ...body, modelId } as never));
-                reported = response.usage;
+                reported = withCache(response.usage, split);
                 for (const { toolUse: use } of response.output?.message?.content ?? [])
                     if (use) askedTools.push({ turn: base.turn, name: use.name, input: use.input });
                 const { $metadata: _metadata, ...rest } = response;
                 sink.status(200, { "content-type": "application/json" });
                 headersSent = true;
-                sink.write(Buffer.from(JSON.stringify(rest)));
+                sink.write(Buffer.from(JSON.stringify({ ...rest, usage: reported })));
             }
         } catch (caught) {
             const failure = caught as {

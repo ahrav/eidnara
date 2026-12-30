@@ -595,7 +595,10 @@ It takes harness files, a workflow file, a file of the four fixed inputs, a labe
 which it hands to the scoring step by path and does not open, and an output directory that is missing or empty.
 The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.
 The form of
-the file of inputs is `GivenInputs` in `src/ab-eval/compare.ts`. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
+the file of inputs is `GivenInputs` in `src/ab-eval/compare.ts`. Its `model` can hold `cache`, the rules of a prompt cache
+(`marks`, `ttl_ms`, `min_bytes`, `lookback`) that each arm's gateways model over the requests that they hear
+(`src/ab-eval/cache-model.ts`): a call whose usage states no cache figure, as every call of a scripted model, then states
+what that cache read and wrote. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
 turns and the probes and starts nothing. No command writes a workflow file or its labels file: `splitPair`
 (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a
 pair.

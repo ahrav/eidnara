@@ -962,6 +962,13 @@ describe("eval:compare", () => {
         const tools = { outside: { none: "bash" } };
         writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
         await refused("inputs file: $.permissions.tools.outside.none is not a list", []);
+        // The rules of a modelled prompt cache are held to their form as the rest is.
+        const cache = { marks: "explicit", ttl_ms: 300_000, min_bytes: 2_458 };
+        writeFileSync(
+            given.files.inputs,
+            JSON.stringify({ ...inputs, model: { ...inputs.model, cache } }),
+        );
+        await refused("inputs file: $.model.cache.lookback is absent", []);
         // So is what only a later step would open: a release that is no program or is not read, a release's plugin that
         // was not built, and a scorer to take.
         const release = join(root, "release");
