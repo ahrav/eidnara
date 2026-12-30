@@ -5,36 +5,45 @@ import { waitFor } from "./harness-primitives";
 import { REPO_ROOT } from "./pi-runner/spawn";
 import { isExecutableFile } from "./rust-runner/daemon-examples";
 
-const HOST_BIN = join(REPO_ROOT, "target/debug/eidnara-host");
+const TARGET_DIR = join(REPO_ROOT, "target");
+const HOST_BIN = join(TARGET_DIR, "debug/eidnara-host");
 const LIMIT_MS = 60_000;
 
 const run = promisify(execFile);
 
+/** The `eidnara-host` that stands at `bin`, as it was last built. One is built only where none stands. */
+export async function hostBinary(bin = HOST_BIN): Promise<string> {
+    if (isExecutableFile(bin)) return bin;
+    const args = ["build", "-p", "daemon", "--bin", "eidnara-host", "--locked"];
+    await run("cargo", [...args, "--target-dir", TARGET_DIR], {
+        cwd: REPO_ROOT,
+        maxBuffer: Number.POSITIVE_INFINITY,
+    });
+    if (!isExecutableFile(bin)) throw new Error(`cargo left no eidnara-host at ${bin}`);
+    return bin;
+}
+
 /**
  * The operator's `eidnara-host workspace` for the project at `directory`, on the running daemon of the data root
- * `dataDir`. Each act returns behind its `done`. A command that was built before is taken as it stands, and one is
- * built only where there is none.
+ * `dataDir`. Each act returns behind its `done`.
  */
-export async function workspaceCommand(dataDir: string, directory: string) {
-    if (!isExecutableFile(HOST_BIN)) {
-        const args = ["build", "-p", "daemon", "--bin", "eidnara-host", "--locked"];
-        await run("cargo", args, { cwd: REPO_ROOT, env: process.env });
-    }
+export function workspaceCommand(bin: string, dataDir: string, directory: string) {
     const untilDone = async (act: string, ...key: string[]) => {
+        // The directory names the project. The workspace and the operator are made up.
         const project = ["--workspace", "any", "--directory", directory];
         const args = ["workspace", act, ...project, ...key, "--operator", "harbour"];
-        const options = {
-            env: { XDG_DATA_HOME: dataDir },
-            timeout: LIMIT_MS,
-            killSignal: "SIGKILL",
-        } as const;
+        const deadline = Date.now() + LIMIT_MS;
         let told = "";
         const done = async () => {
-            const given = await run(HOST_BIN, args, options).catch((error) => error);
-            told = `exit ${given.code ?? given.signal ?? 0}: ${given.stdout}${given.stderr}`;
-            const state = given.stdout ? JSON.parse(given.stdout).state : null;
+            const given = await run(bin, args, {
+                env: { XDG_DATA_HOME: dataDir },
+                timeout: Math.max(1, deadline - Date.now()),
+                killSignal: "SIGKILL",
+            }).catch((error) => error);
+            told = `${told.slice(-4_000)}exit ${given.code ?? given.signal ?? 0}: ${given.stdout}${given.stderr}`;
+            const state = /"state":"(\w+)"/.exec(given.stdout)?.[1];
             if (state === "done" && !(given instanceof Error)) return true;
-            // The text is replaced at `pending`, and the same command goes on until no file can hold it.
+            // At `pending` the act has begun and is not finished, and the same command goes on with it.
             if (state === "pending") return undefined;
             throw new Error(`workspace ${act} failed: ${told}`);
         };

@@ -1,14 +1,26 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MockProvider } from "../src/mock-provider/server";
+import { noteFixtureRoot } from "../src/rust-runner/fixture-root";
+import { hostBinary, workspaceCommand } from "../src/workspace-command";
 import {
     answer,
     canonical,
     compareMessages,
     countPasses,
     placesOf,
+    removeRun,
+    scoreKept,
     summarizeTakenBack,
     typeTurn,
     type Word,
@@ -65,14 +77,24 @@ describe("what an open session was given of a rule that was erased", () => {
     const both = "<project-memory>harnwick calvergate</project-memory>";
     const rest = "<project-memory>calvergate</project-memory>";
     const all: Word[] = ["harnwick", "calvergate"];
-    // The erase comes behind the first request. Each request is the typed turn, the first message and the second.
-    it.each<[string, [number, string, string][], number, Word[], number[]]>([
+    type Sent = [turn: number, first: string, later: string[]];
+    // The erase comes behind the first request. The last column is each request that was given the rule anew.
+    it.each<[string, Sent[], number, Word[], (number | string)[][]]>([
         [
             "nothing, where the block is built anew",
             [
-                [1, both, "harnwick"],
-                [2, rest, "harnwick"],
-                [2, rest, "harnwick"],
+                [1, both, ["read harnwick"]],
+                [2, rest, ["read harnwick"]],
+            ],
+            1,
+            ["calvergate"],
+            [],
+        ],
+        [
+            "nothing, where a message that held it before moves",
+            [
+                [1, both, ["one", "read harnwick"]],
+                [2, rest, ["read harnwick"]],
             ],
             1,
             ["calvergate"],
@@ -81,37 +103,60 @@ describe("what an open session was given of a rule that was erased", () => {
         [
             "the block, where it is fixed at the session's first request",
             [
-                [1, both, "none"],
-                [2, both, "none"],
-                [3, both, "none"],
+                [1, both, []],
+                [2, both, []],
+                [3, both, []],
             ],
             1,
             all,
-            [2, 3],
+            [
+                [2, "project-memory"],
+                [3, "project-memory"],
+            ],
         ],
         [
-            "the block, where it is fixed for the turn",
+            "the block, where it is fixed for the turn, beside a message that held it before",
             [
-                [1, both, "none"],
-                [1, both, "none"],
-                [2, rest, "none"],
+                [1, both, ["read harnwick"]],
+                [1, both, ["read harnwick"]],
+                [2, rest, ["read harnwick"]],
             ],
             0,
             all,
-            [2],
+            [[2, "project-memory", "message 2"]],
         ],
         [
-            "the rule in a message that did not hold it before",
+            "the rule in a new message",
             [
-                [1, both, "none"],
-                [2, rest, "none"],
-                [2, rest, "harnwick"],
+                [1, both, ["one"]],
+                [2, rest, ["one"]],
+                [2, rest, ["one", "harnwick"]],
             ],
             1,
             ["calvergate"],
-            [3],
+            [[3, "message 3"]],
         ],
-    ])("%s", (_name, requests, turns, next, servedOn) => {
+        [
+            "the rule in a message that changed",
+            [
+                [1, both, ["read harnwick"]],
+                [2, rest, ["told harnwick"]],
+            ],
+            1,
+            ["calvergate"],
+            [[2, "message 2"]],
+        ],
+        [
+            "a second copy of a message that held it before",
+            [
+                [1, both, ["read harnwick"]],
+                [2, rest, ["read harnwick", "read harnwick"]],
+            ],
+            1,
+            ["calvergate"],
+            [[2, "message 2", "message 3"]],
+        ],
+    ])("%s", (_name, requests, turns, next, served) => {
         const erase = { act: "ERASE", actor: "B", withdrawn: "harnwick", seq: 1 } as const;
         const run: Parameters<typeof answer>[0] = {
             act: "",
@@ -120,15 +165,167 @@ describe("what an open session was given of a rule that was erased", () => {
             stored: {},
         };
         const reader = { label: "A", sent: [] } as unknown as Parameters<typeof answer>[1];
-        for (const [turn, first, second] of requests) {
+        for (const [turn, first, later] of requests) {
             Object.assign(reader, { turns: turn, replies: [{ text: "reply", usage: USAGE }] });
-            answer(run, reader, { messages: [first, second] });
+            answer(run, reader, { messages: [first, ...later] });
         }
-        expect(summarizeTakenBack(run)).toEqual({
-            blocks: [{ act: "ERASE", before: all, next, turns }],
-            servedOn,
-        });
+        const { blocks, servedOn } = summarizeTakenBack(run);
+        expect(blocks).toEqual([{ act: "ERASE", before: all, next, turns }]);
+        expect(servedOn.map(({ seq, places }) => [seq, ...places])).toEqual(served);
     });
+});
+
+describe("what the tools answer for the ids that a session kept", () => {
+    const kept = new Map<string, Word>([
+        ["mem_a", "harnwick"],
+        ["mem_b", "calvergate"],
+    ]);
+    const get = (id: string, content: string, missing: string[], note = "") =>
+        JSON.stringify({ memories: [{ objectId: id, content }], missingObjectIds: missing, note });
+    const row = (id: string, text: string) =>
+        `Found 1 result for "brackenquay":\n\n[1] [memory] score=1.00 id=${id} category=PROJECT_RULES match=lexical\n${text}`;
+    const miss = 'No results found for "brackenquay" in the memories of /work.';
+    const gate = "calvergate: lock the gate";
+    const words = (...found: Word[]) => found;
+
+    it.each([
+        [
+            "the rule that stands",
+            get("mem_b", gate, ["mem_a"]),
+            row("mem_b", gate),
+            { got: [gate], missing: ["harnwick"], found: [gate] },
+            { get: words("calvergate"), search: words("calvergate") },
+        ],
+        [
+            "a rule under another's id",
+            get("mem_a", gate, ["mem_b"]),
+            row("mem_c", gate),
+            { got: [`mem_a: ${gate}`], missing: ["calvergate"], found: [`mem_c: ${gate}`] },
+            { get: words("calvergate"), search: words("calvergate") },
+        ],
+        [
+            "a word beside the texts, by the tool that told it",
+            get("mem_b", gate, ["mem_a"], "harnwick is gone"),
+            miss,
+            { got: [gate], missing: ["harnwick"], found: [] },
+            { get: words("harnwick", "calvergate"), search: words() },
+        ],
+    ])("shows %s", (_name, read, search, texts, told) => {
+        expect(scoreKept("ERASE", kept, read, search)).toEqual({ act: "ERASE", ...texts, told });
+    });
+
+    it.each([
+        ["a get that failed", "Error: the store is closed", miss],
+        ["a search that failed", get("mem_b", gate, []), "Error: the store is closed"],
+        [
+            "a search of no source",
+            get("mem_b", gate, []),
+            "No results found: no source was named, so nothing was searched.",
+        ],
+        [
+            "a search that read a part",
+            get("mem_b", gate, []),
+            `Memory: the memory read was truncated; older memories were not searched.\n\n${miss}`,
+        ],
+    ])("fails the run at %s", (_name, read, search) => {
+        expect(() => scoreKept("ERASE", kept, read, search)).toThrow("behind ERASE");
+    });
+});
+
+describe("the directory of a run", () => {
+    it("stays, with a failure, where another directory stands at a fixture's root", () => {
+        const own = noteFixtureRoot(mkdtempSync(join(tmpdir(), "run-")));
+        const root = join(own, "host");
+        try {
+            mkdirSync(root);
+            noteFixtureRoot(root, true);
+            renameSync(root, join(own, "moved"));
+            mkdirSync(root);
+            writeFileSync(join(root, "other"), "");
+            expect(() => removeRun(own)).toThrow("a fixture's root is left");
+            expect(existsSync(join(root, "other"))).toBe(true);
+        } finally {
+            rmSync(own, { recursive: true, force: true });
+        }
+    });
+});
+
+describe("the operator's command", () => {
+    /** Runs `use` with a shell program in the place of `name`, whose lines are `lines`, in a directory of its own. */
+    const withProgram = async (
+        name: string,
+        lines: string[],
+        use: (path: string, dir: string) => Promise<void>,
+    ) => {
+        const dir = mkdtempSync(join(tmpdir(), "stub-"));
+        try {
+            const path = join(dir, name);
+            writeFileSync(path, ["#!/bin/sh", ...lines, ""].join("\n"), { mode: 0o755 });
+            await use(path, dir);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    };
+    const calls = (dir: string) => readFileSync(join(dir, "calls"), "utf8").trimEnd().split("\n");
+
+    it("is given again, as it was, where it is pending", () =>
+        withProgram(
+            "host",
+            [
+                'echo "$*" >> "$XDG_DATA_HOME/calls"',
+                `[ -e "$XDG_DATA_HOME/begun" ] && echo '{"joined":[],"state":"done"}' && exit 0`,
+                ': > "$XDG_DATA_HOME/begun"',
+                `echo '{"cause":"claim_artifacts","joined":[],"state":"pending"}'`,
+                "exit 1",
+            ],
+            async (host, dir) => {
+                await workspaceCommand(host, dir, "/work").eraseRecord("mem_a");
+                const given =
+                    "workspace erase-record --workspace any --directory /work --key mem_a --operator harbour";
+                expect(calls(dir)).toEqual([given, given]);
+            },
+        ));
+
+    it.each([
+        ["refuses", ""],
+        ["ends with a failure behind `done`", '{"state":"done"}'],
+        ["prints half a line", '{"sta'],
+    ])("fails the run at once, with its answer, where it %s", (_name, line) =>
+        withProgram(
+            "host",
+            [
+                'echo "$*" >> "$XDG_DATA_HOME/calls"',
+                `printf '%s' '${line}'`,
+                "echo 'the reason' >&2",
+                "exit 3",
+            ],
+            async (host, dir) => {
+                const act = workspaceCommand(host, dir, "/work").deleteMemory();
+                await expect(act).rejects.toThrow(
+                    `workspace delete-memory failed: exit 3: ${line}the reason`,
+                );
+                expect(calls(dir)).toHaveLength(1);
+            },
+        ));
+
+    it("is built where none stands, whatever the build prints, and named where the build leaves none", () =>
+        withProgram(
+            "cargo",
+            ["head -c 2000000 /dev/zero >&2", '[ -z "$STUB_HOST" ] || cp "$0" "$STUB_HOST"'],
+            async (_cargo, dir) => {
+                const { PATH } = process.env;
+                const host = join(dir, "eidnara-host");
+                process.env.PATH = `${dir}:${PATH}`;
+                try {
+                    await expect(hostBinary(host)).rejects.toThrow(`no eidnara-host at ${host}`);
+                    process.env.STUB_HOST = host;
+                    expect(await hostBinary(host)).toBe(host);
+                } finally {
+                    process.env.PATH = PATH;
+                    delete process.env.STUB_HOST;
+                }
+            },
+        ));
 });
 
 describe("a request that the run cannot score", () => {

@@ -10,7 +10,9 @@
  * `summary.json` tells under `takenBack` what A was given of them before and behind each act.
  *
  * It loads the plugins' bundles as they were last built: `bun run --cwd ../opencode-plugin build` and
- * `bun run ensure:pi-dist` build them.
+ * `bun run ensure:pi-dist` build them. The play `taken-back` runs `target/debug/eidnara-host` as it was last
+ * built too, and builds it only where none stands. Behind a change of the daemon, build it at the repository's
+ * root: `cargo build -p daemon --bin eidnara-host --locked --target-dir target`.
  *
  * `<dir>` receives `requests.jsonl` with one record a request, `passes.log` with the plugins'
  * `rust pass:` lines, and `summary.json`. The records are of the requests that carry a session; the
@@ -30,6 +32,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { shellQuote } from "../src/ab-eval/sandbox";
 import { canonicalJson } from "../src/canonical-json";
 import { type Disposable, disposeAll, waitFor } from "../src/harness-primitives";
 import { markerWait } from "../src/memory-epoch-binding";
@@ -39,6 +42,7 @@ import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore, memoryId, occurrences, textOf, untagged } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { parseRustPassLine, RustTestHarness, requestSessionId } from "../src/rust-harness";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -46,7 +50,7 @@ import {
 } from "../src/rust-runner/hermetic-host";
 import { findToolResultText } from "../src/scripted-tool-call";
 import { isSensitiveEnvKey } from "../src/secret-env-keys";
-import { workspaceCommand } from "../src/workspace-command";
+import { hostBinary, workspaceCommand } from "../src/workspace-command";
 
 type Json = Record<string, unknown>;
 type Label = "A" | "B";
@@ -121,10 +125,7 @@ interface Act {
 export interface ActSummary extends Act {
     /** The other session's typed turns from the change to the first request that holds the stored rule. */
     storedStandsAtTurn?: number | null;
-    /**
-     * The same up to the first request without the withdrawn word. In the play `taken-back` A's own tool results keep
-     * the word, and `takenBack` tells what A was given.
-     */
+    /** The same up to the first request without the withdrawn word, of the play `stored` alone. */
     withdrawnGoneAtTurn?: number | null;
     /** The bytes that the other session's next request sent as new. */
     nextNewBytes: number | null;
@@ -144,20 +145,26 @@ export interface BlocksAround {
 /** What A's own tools answered behind `act` for the ids that it kept and for the word that the rules share. */
 export interface KeptIds {
     act: string;
-    /** The texts that `eidnara_memory` `get` gave for the ids, and the rules whose ids it named as missing. */
+    /**
+     * The texts that `eidnara_memory` `get` gave for the ids, and the rules whose ids it named as missing. A text that
+     * came under an id that is not its rule's has that id ahead of it, also where the search found it.
+     */
     got: string[];
     missing: string[];
     /** The texts that `eidnara_search` found. */
     found: string[];
-    /** The rules whose word stands anywhere in the two answers. */
-    told: Word[];
+    /** The rules whose word stands anywhere in each answer. */
+    told: { get: Word[]; search: Word[] };
 }
 
 export interface TakenBack {
     blocks: BlocksAround[];
     keptIds: KeptIds[];
-    /** The requests of A behind a withdrawal that hold the word elsewhere than in a later message that held it before. */
-    servedOn: number[];
+    /**
+     * The requests of A behind the withdrawal `act` that hold the rule's word anew, with every place where it stands:
+     * elsewhere than in a later message that A's last request before the act held as well.
+     */
+    servedOn: { act: string; seq: number; places: string[] }[];
 }
 
 export interface PairSummary {
@@ -205,7 +212,10 @@ interface Run {
     act: string;
     readonly requests: RequestRecord[];
     readonly acts: Act[];
-    /** The memory that the tool created for a rule, and the verified copy that the fixture admitted. */
+    /**
+     * The memory that the tool created for a rule, or in the play `taken-back` the one note that names the project for
+     * all of them, and the verified copy that the fixture admitted.
+     */
     readonly stored: Partial<Record<Word, { created: string; copy: string }>>;
     /** The first request that the run cannot score. A matcher that throws would only make a 500. */
     fault?: string;
@@ -505,18 +515,52 @@ async function playStored(run: Run, { stack, a, b }: World): Promise<void> {
     await typeTurns(run, a, b);
 }
 
-/** `act` is done while a tool call of A's turn waits for it, so the turn's second request stands behind the act. */
+/** `act` is done while a tool call of A's turn runs and waits for it, so the turn's second request stands behind the act. */
 async function whileToolRuns(run: Run, a: Session, act: () => Promise<void>): Promise<void> {
+    const begun = join(tmpdir(), `begun-${a.turns + 1}`);
     const done = join(tmpdir(), `done-${a.turns + 1}`);
-    const turn = typeTurn(run, a, "bash", a.bash(markerWait(done)));
-    turn.catch(() => undefined);
-    const asked = () => requestsOf(run, a).at(-1)?.turn === a.turns || undefined;
-    const waits = waitFor("the first request of A's turn", asked, 60_000, () => run.fault ?? "");
+    const command = `: > ${shellQuote(begun)}; ${markerWait(done)}`;
+    const turn = typeTurn(run, a, "bash", a.bash(command));
+    const runs = () => existsSync(begun) || undefined;
+    const waits = waitFor("the tool call of A's turn", runs, 60_000, () => run.fault ?? "");
     await Promise.race([waits, turn]);
     await act();
     writeFileSync(done, "");
     const waited = untagged(await turn);
-    if (waited.trim() !== "done") throw new Error(`A's tool call gave up waiting: ${waited}`);
+    if (waited.trim() !== "done") {
+        throw new Error(`A's tool call gave up waiting for ${run.act}: ${waited}`);
+    }
+}
+
+/** What the two answers give of the rules whose ids A kept. It throws at a failure, and at a search that read a part. */
+export function scoreKept(
+    act: string,
+    kept: ReadonlyMap<string, Word>,
+    get: string,
+    search: string,
+): KeptIds {
+    if (!get.startsWith("{")) throw new Error(`the get behind ${act} failed: ${get}`);
+    const { memories, missingObjectIds } = JSON.parse(get) as {
+        memories: { objectId: string; content: string }[];
+        missingObjectIds: string[];
+    };
+    const rows = [...search.matchAll(/^\[\d+\] \[memory\] .*? id=(\S+) .*\n(.*)$/gm)];
+    const isMiss = search.includes('No results found for "brackenquay" in the memories of ');
+    if (/truncated|omitted/.test(search) || (rows.length === 0 && !isMiss)) {
+        throw new Error(`the search behind ${act} did not read every memory: ${search}`);
+    }
+    const textOfRule = (id = "", text = "") => {
+        const word = kept.get(id);
+        return word && text.includes(word) ? text : `${id}: ${text}`;
+    };
+    const wordsIn = (answer: string) => WORDS.filter((word) => answer.includes(word));
+    return {
+        act,
+        got: memories.map(({ objectId, content }) => textOfRule(objectId, content)).sort(),
+        missing: missingObjectIds.map((id) => kept.get(id) ?? id).sort(),
+        found: rows.map(([, id, text]) => textOfRule(id, text)).sort(),
+        told: { get: wordsIn(get), search: wordsIn(search) },
+    };
 }
 
 /** A asks its memory tool for the ids of every rule that was stored, and its search for the word that they share. */
@@ -524,68 +568,51 @@ async function askForKept(run: Run, a: Session): Promise<KeptIds> {
     const kept = new Map(
         WORDS.flatMap((word) => (run.stored[word] ? [[run.stored[word].copy, word]] : [])),
     );
-    const get = { action: "get", objectIds: [...kept.keys()] };
-    const read = await typeTurn(run, a, "eidnara_memory", get);
-    const { memories, missingObjectIds } = JSON.parse(untagged(read)) as {
-        memories: { content: string }[];
-        missingObjectIds: string[];
-    };
+    const ids = { action: "get", objectIds: [...kept.keys()] };
+    const get = untagged(await typeTurn(run, a, "eidnara_memory", ids));
     const search = await typeTurn(run, a, "eidnara_search", { query: "brackenquay" });
-    const found = [...search.matchAll(/^\[\d+\] \[memory\] .*\n(.*)$/gm)].map(
-        (row) => row[1] ?? "",
-    );
-    if (found.length === 0 && !search.includes("No results found")) {
-        throw new Error(`the search failed: ${search}`);
-    }
-    return {
-        act: run.act,
-        got: memories.map(({ content }) => content).sort(),
-        missing: missingObjectIds.map((id) => kept.get(id) ?? id).sort(),
-        found: found.sort(),
-        told: WORDS.filter((word) => `${read}${search}`.includes(word)),
-    };
+    return scoreKept(run.act, kept, get, search);
 }
 
 /**
  * A reads the rules, keeps their ids, and stays open while they are taken back: by B's memory tool and by the
  * operator's command, which counts as an act of B's. In Pi an archive and an erase are done inside a turn of A.
+ * A asks for the ids behind each act.
  */
-async function playTakenBack(run: Run, pair: Pair, world: World): Promise<KeptIds[]> {
+async function playTakenBack(run: Run, pair: Pair, world: World, bin: string): Promise<KeptIds[]> {
     const { stack, a, b } = world;
     const inTurn = pair !== "oc-oc";
-    const operator = await workspaceCommand(world.dataDir, world.workdir);
+    const operator = workspaceCommand(bin, world.dataDir, world.workdir);
     const erase = async (word: Word) => {
         await operator.eraseRecord(storedRule(run, word).copy);
         recordChange(run, b, { withdrawn: word });
     };
-    run.act = "OPEN";
-    await typeTurns(run, a, b);
     run.act = "SEED";
+    // One note names the project for every copy. A note for each rule would hold its word too, and the search finds it.
     const note = { action: "create", category: CATEGORY, content: "The pilot signs the register." };
     const anchor = createdId(await typeTurn(run, b, "eidnara_memory", note));
     const rules: Word[] = ["harnwick", "pellbrook", "calvergate"];
     if (inTurn) rules.push("tarnfold");
     for (const word of rules) await admitCopy(run, stack, anchor, word);
-    await typeTurns(run, a);
+    // A's first request comes behind the rules, so a block that is fixed there holds them.
     const keptIds = [await askForKept(run, a)];
     if (inTurn) {
         run.act = "ARCHIVE IN TURN";
         await whileToolRuns(run, a, () => retireRule(run, b, "harnwick"));
+        keptIds.push(await askForKept(run, a));
         run.act = "ERASE IN TURN";
         await whileToolRuns(run, a, () => erase("tarnfold"));
     } else {
         run.act = "ARCHIVE";
         await retireRule(run, b, "harnwick");
-        await typeTurns(run, a);
     }
+    keptIds.push(await askForKept(run, a));
     run.act = "ERASE";
     await erase("pellbrook");
-    await typeTurns(run, a);
     keptIds.push(await askForKept(run, a));
     run.act = "DELETE";
     await operator.deleteMemory();
     recordChange(run, b, { withdrawn: "calvergate" });
-    await typeTurns(run, a);
     keptIds.push(await askForKept(run, a));
     return keptIds;
 }
@@ -636,7 +663,7 @@ function totals(requests: readonly RequestRecord[]) {
     };
 }
 
-function summarizeAct(run: Run, act: Act): ActSummary {
+function summarizeAct(run: Run, act: Act, play: Play): ActSummary {
     const others = run.requests.filter((r) => r.session !== act.actor);
     const after = others.filter((r) => r.seq > act.seq);
     const turnBefore = others.filter((r) => r.seq <= act.seq).at(-1)?.turn ?? 0;
@@ -645,34 +672,48 @@ function summarizeAct(run: Run, act: Act): ActSummary {
     return {
         ...act,
         ...(stored && { storedStandsAtTurn: turnOf(after.find((r) => r.places[stored])) }),
-        ...(withdrawn && { withdrawnGoneAtTurn: turnOf(after.find((r) => !r.places[withdrawn])) }),
+        ...(withdrawn &&
+            play === "stored" && {
+                withdrawnGoneAtTurn: turnOf(after.find((r) => !r.places[withdrawn])),
+            }),
         nextNewBytes: after[0]?.newBytes ?? null,
     };
 }
 
+/** Scores a run in which every act withdrew a rule. */
 export function summarizeTakenBack(run: Run): Omit<TakenBack, "keptIds"> {
     const reader = run.requests.filter((request) => request.session === "A");
     const block = ({ places }: RequestRecord) =>
         WORDS.filter((word) => places[word]?.includes("project-memory"));
     const blocks: BlocksAround[] = [];
-    const servedOn: number[] = [];
+    const servedOn: TakenBack["servedOn"] = [];
     for (const { act, withdrawn, seq } of run.acts) {
+        if (!withdrawn) throw new Error(`${act} withdrew no rule`);
         const before = reader.filter((request) => request.seq <= seq).at(-1);
         const behind = reader.filter((request) => request.seq > seq);
         const next = behind[0];
-        if (!withdrawn || !before || !next) throw new Error(`no request of A around ${act}`);
+        if (!before || !next) throw new Error(`no request of A around ${act}`);
         const turns = next.turn - before.turn;
         blocks.push({ act, before: block(before), next: block(next), turns });
-        const own = before.places[withdrawn]?.filter((at) => at.startsWith("message "));
-        const served = behind.filter(({ places }) =>
-            places[withdrawn]?.some((at) => !own?.includes(at)),
-        );
-        servedOn.push(...served.map((request) => request.seq));
+        const later = (request: RequestRecord) => request.sent.slice(1);
+        const times = (request: RequestRecord, text: string) =>
+            later(request).filter((message) => message === text).length;
+        for (const request of behind) {
+            const places = request.places[withdrawn] ?? [];
+            const isAnew = later(request).some(
+                (text) => text.includes(withdrawn) && times(request, text) > times(before, text),
+            );
+            if (isAnew || places.some((at) => !at.startsWith("message "))) {
+                servedOn.push({ act, seq: request.seq, places });
+            }
+        }
     }
     return { blocks, servedOn };
 }
 
 async function measure(pair: Pair, play: Play, out: string): Promise<PairSummary> {
+    // Ahead of the handlers below: nothing is open yet, so a signal ends the run at once.
+    const bin = play === "taken-back" ? await hostBinary() : null;
     const run: Run = { act: "", requests: [], acts: [], stored: {} };
     const opened: Disposable[] = [];
     // The daemon outlives this process, so a signal ends the run by way of `disposeAll` too, also where
@@ -689,7 +730,7 @@ async function measure(pair: Pair, play: Play, out: string): Promise<PairSummary
         const sessions = [world.a, world.b];
         let keptIds: KeptIds[] | undefined;
         const played = async () => {
-            if (play === "taken-back") keptIds = await playTakenBack(run, pair, world);
+            if (bin) keptIds = await playTakenBack(run, pair, world, bin);
             else await playStored(run, world);
             await awaitPassLines(run, world);
         };
@@ -714,7 +755,7 @@ async function measure(pair: Pair, play: Play, out: string): Promise<PairSummary
                     { ...totals(requestsOf(run, s)), passes: countPasses(s) },
                 ]),
             ),
-            acts: run.acts.map((act) => summarizeAct(run, act)),
+            acts: run.acts.map((act) => summarizeAct(run, act, play)),
             leftOut: received - run.requests.length,
             ...(keptIds && { takenBack: { ...summarizeTakenBack(run), keptIds } }),
         };
@@ -753,6 +794,32 @@ export function isolate(own: string): void {
     });
 }
 
+/** Removes the noted directory of a run. It throws where a fixture's root in it was left, so that the caller keeps it. */
+export function removeRun(own: string): void {
+    removeFixtureRoot(own);
+    if (existsSync(own)) throw new Error(`a fixture's root is left in ${own}`);
+}
+
+/** Runs the play `taken-back` in a process of its own. Where that fails, its directory stays: a daemon can live on in it. */
+export async function runTakenBack(pair: Pair): Promise<TakenBack | undefined> {
+    const dir = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "pair-"))));
+    const options = ["--pair", pair, "--play", "taken-back", "--out", dir];
+    const script = Bun.spawn([process.execPath, import.meta.path, ...options], {
+        env: { ...process.env, TMPDIR: dir },
+        stdout: "ignore",
+        stderr: "pipe",
+    });
+    const stderr = await new Response(script.stderr).text();
+    const exitCode = await script.exited;
+    if (exitCode !== 0) throw new Error(`exit ${exitCode}, its directory is ${dir}: ${stderr}`);
+    try {
+        const summary = readFileSync(join(dir, "summary.json"), "utf8");
+        return (JSON.parse(summary) as PairSummary).takenBack;
+    } finally {
+        removeFixtureRoot(dir);
+    }
+}
+
 async function main(): Promise<void> {
     const { values } = parseArgs({
         options: {
@@ -788,10 +855,10 @@ async function main(): Promise<void> {
     // The harness makes its directories under `os.tmpdir()`, and its reaper of stale daemons scans that
     // directory. One of the process's own keeps both away from every other run. A failed run leaves it,
     // with the log of Pi's plugin. Its real path, for a client refuses a connection file below a link.
-    const own = realpathSync(mkdtempSync(join(process.env.TMPDIR, "pm-")));
+    const own = noteFixtureRoot(realpathSync(mkdtempSync(join(process.env.TMPDIR, "pm-"))));
     isolate(own);
     const summary = JSON.stringify(await measure(pair, play, out), null, 2);
-    rmSync(own, { recursive: true, force: true });
+    removeRun(own);
     writeReport(out, "summary.json", `${summary}\n`);
     console.log(summary);
 }
