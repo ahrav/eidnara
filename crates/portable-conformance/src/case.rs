@@ -305,7 +305,9 @@ pub struct EraseStatement {
 
 /// An operator's delete of the memory of one workspace, held as the retirement of each live memory put in it, a
 /// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
-/// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase.
+/// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase. Behind it
+/// no `again` sends a `write` of one of its memories: the contract refuses a `put` or a `correct` with `write_id_reused`
+/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work`, or end a lease.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteStatement {
@@ -2381,6 +2383,15 @@ impl Case {
                 for memory in &taken {
                     declared.retire(memory);
                 }
+                let Declared {
+                    named_writes,
+                    homes,
+                    ..
+                } = declared;
+                named_writes.retain(|_, named| match &named.expect {
+                    WriteExpect::Written { memory } => homes[memory] != delete.workspace,
+                    _ => true,
+                });
             }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory, Write::Caution)?;

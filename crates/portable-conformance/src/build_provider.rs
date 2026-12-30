@@ -1603,7 +1603,8 @@ mod tests {
     /// The launcher gives the row's answers one a run and `done` behind them, so a provider that passes over the end of a
     /// window takes the `done`. Each row states the seconds that the clock reads at the start and behind each run, so no
     /// time that passes moves a row: at 60 the window of the act is over, and at 30 that of a refusal alone. An unknown
-    /// outcome asks for the same command again there all the same, and a refusal behind it has a window of its own.
+    /// outcome asks for the same command again there all the same, and a refusal behind it or behind a `pending` has a
+    /// window of its own.
     #[test]
     fn a_window_that_is_over_ends_the_runs_of_a_command_but_behind_an_unknown_outcome() {
         let base = std::env::temp_dir().join(format!("window-{}", std::process::id()));
@@ -1631,6 +1632,7 @@ exit 1
             (vec![0, 30], busy.to_owned()),
             (vec![0, 30], unknown.to_owned()),
             (vec![0, 30, 31], format!("{unknown}\n{busy}")),
+            (vec![0, 30, 31], format!("{pending}\n{busy}")),
         ]
         .map(|(seconds, answers)| {
             let data = base.join("data");
@@ -1651,7 +1653,10 @@ exit 1
             ended.map_err(|error| error.0.contains(&answers))
         });
         std::fs::remove_dir_all(&base).expect("the directory goes");
-        assert_eq!(ended, [Err(true), Err(true), Err(true), Ok(()), Ok(())]);
+        assert_eq!(
+            ended,
+            [Err(true), Err(true), Err(true), Ok(()), Ok(()), Ok(())]
+        );
     }
 
     /// A child that another thread of the process forks holds a copy of the lease's open file until it replaces its

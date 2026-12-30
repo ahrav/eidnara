@@ -2408,6 +2408,28 @@ fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase
     }
 }
 
+/// A `result` can have stored statements that no step names, so a Find that counts those takes a key that no put returned. A
+/// delete of the workspace takes them too, and behind it the same Find takes none. Rejects a suite that goes on to excuse
+/// them.
+#[test]
+fn a_statement_that_a_result_left_is_no_result_behind_a_delete() {
+    let mut case = text_of("capture-by-tool-and-assistant");
+    let steps = case["steps"].as_array_mut().expect("the steps");
+    let find = steps.last().expect("the last Find").clone();
+    steps.extend([json!({"delete": {"workspace": "a"}}), find]);
+    let case: Case = serde_json::from_value(case).expect("it decodes");
+    let result = |fault| {
+        let report = run(&mut Faulty::new(fault), std::slice::from_ref(&case), "t");
+        report.cases[0].result.clone()
+    };
+    assert_eq!(result(None), CaseResult::Pass);
+    let left = result(Some(Fault::LeavesARecordOfADelete));
+    assert!(
+        matches!(&left, CaseResult::Fail { step: Some(7), reason } if reason.contains("names a key no put")),
+        "{left:?}"
+    );
+}
+
 /// Asked past the loader, which refuses each of these acts, so that the memory then stands: a retirement takes a live one
 /// alone.
 #[test]
@@ -2773,7 +2795,7 @@ struct Faulty {
     ends: (usize, usize),
     /// Whether the store is lost under `MapsBehindTheLoss`, which keeps the loss from the provider.
     lost: bool,
-    /// The keys of the live memories.
+    /// The keys of the live memories, and of those that a delete took.
     stored: HashSet<String>,
     /// The ids of the case's workspaces.
     workspaces: Vec<String>,
@@ -2785,9 +2807,8 @@ struct Faulty {
     /// The gateway and the key of a `retire` that its own gateway alone is to see.
     retired_on: Option<(String, String)>,
     /// The keys of the records that an act took and that stay in the memory, under the faults that hold them out of the
-    /// answers instead, and whether the store has restarted since.
+    /// answers instead.
     held_out: HashSet<String>,
-    restarted: bool,
     /// Each put's workspace and the memory's latest pair.
     puts: Vec<(String, Stored)>,
     /// How often the store came back.
@@ -2834,7 +2855,6 @@ impl Faulty {
             copied: None,
             retired_on: None,
             held_out: HashSet::new(),
-            restarted: false,
             puts: Vec::new(),
             restarts: 0,
             started: None,
@@ -2873,7 +2893,7 @@ impl Faulty {
     /// Whether the fault keeps the record under this key from the gateway's answers.
     fn holds_out(&self, gateway: &str, key: &str) -> bool {
         let is_back = match self.fault {
-            Some(Fault::RevivesBehindARestart(reader)) if self.restarted => {
+            Some(Fault::RevivesBehindARestart(reader)) if self.restarts > 0 => {
                 let principal = &self.binds[gateway].0.request.principal;
                 reader.is_none_or(|reader| reader == principal)
             }
@@ -3234,7 +3254,6 @@ impl Provider for Faulty {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
-        self.restarted |= *state == StoreState::Restarted;
         if self.has(Fault::KeepsNoCopy) && matches!(state, StoreState::Behind { .. }) {
             return Ok(());
         }

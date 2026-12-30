@@ -1308,6 +1308,22 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
         (vec![first(), again("written"), again("written")], None),
         (around, None),
         (later, None),
+        (
+            vec![
+                first(),
+                json!({"delete": {"workspace": "b"}}),
+                again("written"),
+            ],
+            None,
+        ),
+        (
+            vec![
+                first(),
+                json!({"delete": {"workspace": "a"}}),
+                again("written"),
+            ],
+            unnamed,
+        ),
         (vec![named_w(retire()), in_a()], None),
         (vec![again("written"), first()], unnamed),
         (

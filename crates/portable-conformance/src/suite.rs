@@ -545,6 +545,7 @@ impl Run<'_> {
                 (state.memories.values_mut())
                     .filter(|memory| memory.home == delete.workspace)
                     .for_each(|memory| memory.gone = true);
+                (state.quoted).retain(|(home, _)| *home != delete.workspace);
             }
             Step::Caution(caution) => {
                 let memory = state.memories.get_mut(&caution.memory).expect("checked");
