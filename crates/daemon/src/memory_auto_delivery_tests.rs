@@ -26289,3 +26289,127 @@ async fn a_sentence_beside_a_rule_that_moved_while_its_answer_was_out_is_judged_
     both.sort();
     assert_eq!(rows, both);
 }
+
+/// A made-up key of a form that the scan does not know, joined at run time, and a rule of the user that holds it.
+fn rule_with_a_pasted_key() -> [String; 2] {
+    let pasted = ["plm_", &"0a1b2c3d4e5f6071".repeat(4)].concat();
+    let rule = format!("The upload job always signs in with {pasted}.");
+    [pasted, rule]
+}
+
+async fn erase(handler: &Handler, project: &Path, id: &str) {
+    let erase = json!({"op": "erase_decision", "object_id": id, "operator_id": "operator"});
+    let erased = commit_operation(handler, project, format!("erase:{id}").leak(), erase).await;
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+}
+
+/// A key that the scan does not know reaches the next session's block, and so does a rule that names a variable and a file
+/// in words. Behind the stale mark on a rule the request of a later extraction still holds its text. Behind a reject of
+/// the stale rule or an erase of it no request does.
+#[tokio::test]
+async fn a_stale_rules_text_is_given_to_the_extracting_model_until_it_is_rejected_or_erased() {
+    const NAMED: &str = "The upload job always reads its key from UPLOAD_VAR in config/upload.env.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let typed = [("m1", "user", pasted.as_str()), ("m2", "user", NAMED)];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    // Whether the request of one more extraction holds each rule whole, and whether it holds the key or the variable.
+    let given = async |message: &str| {
+        enqueue(&handler, SECOND, "s2", &[(message, "user", message)]).await;
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        answer_alone(&handler, SECOND, "s2", &work, message).await;
+        [&pasted, NAMED, &key, "UPLOAD_VAR"].map(|text| work.to_string().contains(text))
+    };
+    let marked = async |id: &str, event: &str| mark(&handler, &project, id, event).await.1;
+    let ids = [&pasted, NAMED].map(|rule| {
+        assert!(block.contains(&stated(rule)), "a rule is not in the block");
+        memory_id(&handler, &project, &stated(rule))
+    });
+    for id in &ids {
+        assert_eq!(marked(id, "mark_stale").await, "stale");
+    }
+    assert_eq!(given("Dana owns the runbook.").await, [true; 4]);
+    assert_eq!(marked(&ids[1], "explicit_reject").await, "rejected");
+    let left = given("Ivan owns the changelog.").await;
+    assert_eq!(left, [true, false, true, false]);
+    // The id of a rejected memory erases it as well.
+    for id in &ids {
+        erase(&handler, &project, id).await;
+    }
+    assert_eq!(given("Mira owns the glossary.").await, [false; 4]);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let sql = "SELECT COUNT(*) FROM decisions WHERE instr(decision_payload, 'UPLOAD_VAR')";
+    assert_eq!(db.query_row(sql, [], |row| row.get(0)), Ok(0));
+}
+
+/// Behind an erase the next pass of an open session that typed the rule, and of one whose agent was shown it and said it,
+/// still carries the words. The rule stated again is stored.
+#[tokio::test]
+async fn a_session_left_open_behind_an_erase_sends_the_rule_that_it_holds() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let typed = [("m1", "user", pasted.as_str())];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let sent = async |channel: u16, session: &str, role: &str, turns: u64| {
+        let mut messages = vec![wire_with_role("00000001", 1, role, &pasted)];
+        messages.extend((2..=turns).map(|turn| ck(&format!("0000000{turn}"), turn, "Go on.")));
+        let mut request = request_with_usage(messages, 1_000, 200_000);
+        request["session_id"] = json!(session);
+        let mut answer = call_transform_request_on_channel(&handler, channel, request).await;
+        // How often the key stands in the session's messages, and in what the daemon puts ahead of them.
+        let served = answer["messages"].as_array_mut().unwrap();
+        let ahead = served.extract_if(.., |message| message["meta"]["synthetic"] == true);
+        let ahead = json!(ahead.collect::<Vec<_>>());
+        [json!(served), ahead].map(|part| part.to_string().matches(&key).count())
+    };
+    assert_eq!(sent(FIRST, "s1", "user", 2).await, [1, 0]);
+    assert_eq!(sent(THIRD, "s3", "assistant", 2).await, [1, 1]);
+    let id = memory_id(&handler, &project, &stated(&pasted));
+    erase(&handler, &project, &id).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert!(listed.is_empty(), "the erased rule is listed");
+    // The first session was ended and is opened again; the other one stayed open.
+    handler.unbind_route(test_route(FIRST));
+    bind(&handler, FIRST, &project, "s1", capture_config());
+    assert_eq!(sent(FIRST, "s1", "user", 3).await, [1, 0]);
+    assert_eq!(sent(THIRD, "s3", "assistant", 3).await, [1, 0]);
+    capture(&handler, SECOND, "s2", &typed, |text, _| vec![fact(text)]).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert!(listed == [(stated(&pasted), "visible".to_owned())]);
+}
+
+/// A correction names the user's rule under `replaces` and the assistant's repeat of it under `also_replaces`, and
+/// retires the repeat with no link to itself: the list then shows the correction alone. The erase by the correction's
+/// id takes the rule's text and leaves the repeat's row with the text that was stored, until its own id erases it.
+#[tokio::test]
+async fn an_erase_by_a_corrections_id_leaves_the_repeat_that_the_correction_retired() {
+    const CORRECTED: &str = "The upload job always signs in with the deploy account.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let [key, pasted] = rule_with_a_pasted_key();
+    let repeat = format!("Noted: {pasted}");
+    let typed = [("m1", "user", &*pasted), ("m2", "assistant", &*repeat)];
+    capture(&handler, FIRST, "s1", &typed, |text, _| vec![fact(text)]).await;
+    let (rule, echo) = (stated(&pasted), format!("Assistant reported: {repeat}"));
+    let repeated = memory_id(&handler, &project, &echo);
+    let named = |text: &str, offered: &[Value]| {
+        let mut correction = replacing(text, &offered_id(offered, &rule, None));
+        correction.replaces.push(offered_id(offered, &echo, None));
+        vec![correction]
+    };
+    capture(&handler, SECOND, "s2", &[("m3", "user", CORRECTED)], named).await;
+    let listed = explicit_search(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(listed, [(stated(CORRECTED), "visible".to_owned())]);
+    let id = memory_id(&handler, &project, &listed[0].0);
+    erase(&handler, &project, &id).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let sql = "SELECT group_concat(object_id) FROM decisions WHERE instr(decision_payload, ?1)";
+    let holding = |text: &str| db.query_row(sql, [text], |row| row.get::<_, Option<String>>(0));
+    let only = Ok(Some(repeated.clone()));
+    assert_eq!(holding(&key), only, "one row holds the key");
+    assert_eq!(holding(&repeat), only, "its text is whole");
+    erase(&handler, &project, &repeated).await;
+    assert_eq!(holding(&key), Ok(None));
+}
