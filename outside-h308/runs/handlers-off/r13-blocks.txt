@@ -1,7 +1,7 @@
 == the block of ana
 <project-memory>
 <PROJECT_RULES>
-mem_81a810c63bb48db6f47415cf920eaf3b: (for this user alone) User stated: Yes, do that from now on.
+mem_887520fda3bfe467ca7da2e0ca039cdb: (for this user alone) User stated: Yes, do that from now on.
 </PROJECT_RULES>
 The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
 

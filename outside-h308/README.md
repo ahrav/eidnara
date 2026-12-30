@@ -11,7 +11,7 @@ label is the stored triple of `author`, reader set and `applies_to`. The base is
 ## What is here
 
 - `../crates/daemon/src/outside_h308_tests.rs`: the roads on the daemon's own handlers (capture with the tree's
-  scripted extractor, and `kernel.commit` as the memory tool sends it), 23 roads, one store a pair, six sinks a
+  scripted extractor, and `kernel.commit` as the memory tool sends it), 25 roads, one store a pair, six sinks a
   reader; and six of the roads once more with all sixty pairs in one store (`H308_ONE_STORE`). It is a child of
   `memory_auto_delivery_tests.rs` and does nothing without `H308_OUT`.
 - `gateway.ts`: the roads of the real build's gateway against one fixture daemon: the seeding mode with `author` and
@@ -20,7 +20,7 @@ label is the stored triple of `author`, reader set and `applies_to`. The base is
 - `table.jq`, `row.jq`, `one.jq`: the counts of a run as lines of a table. `shares.ts`: what the words alone tell of
   a row (`runs/shares.md`).
 - `runs/handlers-tip`: the 18 roads on the unchanged tip, from the program's first form, whose records say `Hers`
-  where the later ones say `AppliesToHer` or `WrittenByHer`. `runs/handlers-off`, `runs/handlers-on`: 23 roads on
+  where the later ones say `AppliesToHer` or `WrittenByHer`. `runs/handlers-off`, `runs/handlers-on`: 25 roads on
   this branch with the prototype's switch off and on, the six one-store roads (`one-store-r*.json`), and for the
   first pair of each road the whole block of each reader (`r*-blocks.txt`). `runs/gateway`: the gateway's roads,
   switch off and on.
@@ -29,10 +29,11 @@ label is the stored triple of `author`, reader set and `applies_to`. The base is
 
 In `crates/daemon/src/kernel_routes/commit.rs`, behind the environment variable `EIDNARA_H308_MARK` of the daemon's
 process: a memory of the workspace that an agent writes on a route that names a person keeps that person as
-`applies_to`; such a row is changed from that person's routes alone; a row of the project is changed from a named
-route only by a write that says it is the project's (the member `for_project` of a decision's spec); a fold joins
-two rows of equal `applies_to`. Without the variable the route answers as the default branch does, and reads the
-member `for_project` without using it.
+`applies_to`; such a row is changed and retired from that person's routes alone; a row of the project is changed
+from a named route only by a write that says it is the project's (the member `for_project` of a decision's spec);
+a fold joins two rows of equal `applies_to`. A retirement carries no spec, so a named route's retirement of a row
+of the project stays as the default branch has it. Without the variable the route answers as the default branch
+does, and reads the member `for_project` without using it.
 
 ## To repeat a run
 

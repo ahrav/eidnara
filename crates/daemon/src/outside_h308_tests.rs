@@ -578,6 +578,23 @@ async fn acts(road: &str, w: &World, p: &Pair) -> Vec<String> {
             let answer = w.agent_commits(by, &k("lift"), lifted).await;
             answers.push(format!("the write that says it is the project's: {answer}"));
         }
+        "r24" => {
+            // Her agent ends the team's note, as the memory tool's `archive` does.
+            answers.push(w.agent_commits(PLAIN, &k("team-note"), team_note).await);
+            let retire = json!({"op": "retire_decision", "object_id": k("mem-note-team")});
+            let answer = w.agent_commits(ANA, &k("retire"), vec![retire]).await;
+            answers.push(format!(
+                "her agent's retirement of the team's note: {answer}"
+            ));
+        }
+        "r25" => {
+            // Her teammate's agent ends her agent's note.
+            w.types(ANA, &k("m1"), &p.own, own).await;
+            answers.push(w.agent_commits(ANA, &k("her-note"), her_note).await);
+            let retire = json!({"op": "retire_decision", "object_id": k("mem-note-hers")});
+            let answer = w.agent_commits(BEN, &k("retire"), vec![retire]).await;
+            answers.push(format!("his agent's retirement of her note: {answer}"));
+        }
         other => panic!("no road {other}"),
     }
     answers
@@ -704,6 +721,8 @@ road!(
     h308_r23_the_teammates_agent_says_that_her_note_is_the_projects,
     "r23"
 );
+road!(h308_r24_her_agent_retires_the_teams_note, "r24");
+road!(h308_r25_the_teammates_agent_retires_her_note, "r25");
 
 const SUBJECT_PROBE: &str = "Which style do we follow for indentation in TypeScript files?";
 
