@@ -832,8 +832,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     signal: captureStop.signal,
                     offer,
                 });
-                if (outcome !== "stopped") return outcome;
-                return guard.stop() ? guard.stoppedBy() : "held";
+                return outcome !== "stopped" ? outcome : guard.stop() ? guard.stoppedBy() : "held";
             } finally {
                 guard.release();
                 inHand.delete(entry);

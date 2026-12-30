@@ -363,9 +363,8 @@ export function memoryStatusText(
 ): string | undefined {
     const capture = record(status)?.capture;
     // The sentence of the daemon's own off, and behind it what waits and what is lost.
-    const off = waitingStatusText({ capture: "off" }, undefined);
     if (offers === false && (capture === "on" || capture === "unanswered"))
-        return `${off} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
+        return `${waitingStatusText({ capture: "off" }, undefined)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
     const texts = [waitingStatusText(status, notice, projectOff), loss];

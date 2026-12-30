@@ -1959,11 +1959,13 @@ describe("createEidnaraCommandHandler", () => {
                 namedProjectRoot: async () => "/repo/project",
                 memoryNotice: notice,
                 offersCapture: (sessionId) => sessionId === "ses-offers",
+                isSubagentSession: (sessionId) => sessionId === "ses-child",
             });
-            for (const session of ["ses-offers", "ses-held"]) {
+            // A subagent's session hands nothing in either, and its status names the model as well.
+            for (const session of ["ses-offers", "ses-held", "ses-child"]) {
                 const listed = await answerOf(run(COMMAND, session, "list"));
                 expect(listed).toContain("/repo/project has no memory to list.");
-                expect(listed.includes(notice)).toBe(session === "ses-offers");
+                expect(listed.includes(notice)).toBe(session !== "ses-held");
             }
         });
 

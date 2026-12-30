@@ -604,11 +604,14 @@ async function executeMemoryList(
         const said = await renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
         return said === undefined || isSessionDeleted() ? throwSentinel(MEMORY_MARK_COMMAND) : said;
     }
+    const isSubagent = await deps.isSubagentSession(sessionId);
+    // As the status asks it, a subagent's session aside.
+    const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
-        memoryNotice: deps.offersCapture?.(sessionId) === false ? undefined : deps.memoryNotice,
+        memoryNotice: offers === false ? undefined : deps.memoryNotice,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };
