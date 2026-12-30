@@ -1839,6 +1839,10 @@ says so.
   a build of release 1, and they leave the mode of the data root and of every directory on the way to it as they found
   it and write nothing below the one that did not open. The pinned build's `start`, `stop` and `restart` set such a
   directory to mode 0700 and go on where the running user owns it and it is closed to group and others too.
+- Where the selected absolute data root is spelled with a `..` component, the host command's `start`, `stop`, `restart`
+  and `status` refuse it before checking its length, answer `unavailable` with the reason `data_dir_insecure` and the
+  remediation `secure_data_directory`, and name the variable on standard error in place of the length diagnostic in
+  [Deployment](#deployment); the gateway's Bind refusal is unchanged.
 - A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
   standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
   there, and a launch that cannot bind ends the gateway. Each call of its two tools is one Find, without
@@ -1855,6 +1859,9 @@ says so.
   the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` beside it,
   whether or not one stands there, and the user's file counts as one that the daemon cannot read whole, as
   [Bind's request](#binds-request) states of a file whose absence the daemon cannot establish.
+- In place of the release 1 integrations' offer of the typed command line, the native integrations offer the words
+  behind a name they recognize as described in section 7.9 of the host wire protocol; this is no proof of who typed a
+  captured memory.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.
 
 ## Deployment

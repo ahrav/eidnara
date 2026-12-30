@@ -3677,7 +3677,7 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
     assert_eq!(
         log.lines().next(),
         Some(
-            r#"eidnara-host gateway: no data directory (XDG_DATA_HOME="pinned-data" is not an absolute path), so Bind answers daemon_unreachable"#
+            r#"eidnara-host gateway: no data directory (XDG_DATA_HOME="pinned-data" is not an absolute path; a harness given this value goes by $HOME/.local/share), so Bind answers daemon_unreachable"#
         )
     );
 
@@ -3690,13 +3690,76 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
     );
 }
 
+/// What `launch` gives, from the first of at most five runs whose standard error `told` finds a line in, or else from
+/// the fifth. The host writes the cause of a refusal there from a thread of its own and waits at most 100 ms for it, so a
+/// loaded machine can leave one run without the line; a build that never writes it gives none here either, and the
+/// caller's comparison fails. `launch` holds what each run prints on standard output.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn until_told<O>(launch: impl Fn() -> O, told: impl Fn(&O) -> bool) -> O {
+    let mut out = launch();
+    for _ in 1..5 {
+        if told(&out) {
+            break;
+        }
+        out = launch();
+    }
+    out
+}
+
+/// Holds what seven commands answer where the choice of the data root fails with `refused`: the five lifecycle commands
+/// with `reason` and `remediation`, and two further ones with the same words behind their prefix. The files that the last
+/// one names do not exist, so a build that reads them ahead of the root fails here. A lifecycle command that printed no
+/// cause runs again, by [`until_told`]; the two further ones write their line themselves.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn assert_root_refused(
+    launch: impl Fn(&[&str]) -> std::process::Output,
+    reason: &str,
+    remediation: &str,
+    refused: &str,
+) {
+    for command in ["status", "probe", "start", "restart", "stop"] {
+        let judged = || {
+            let out = launch(&[command]);
+            assert_eq!(out.status.code(), Some(1), "{command} {refused}: {out:?}");
+            let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
+            assert_result(&answer, command, false, "unavailable", reason);
+            assert_eq!(answer["remediation"], remediation);
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
+            out
+        };
+        let out = until_told(judged, |out| !out.stderr.is_empty());
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            format!("eidnara-host: {refused}\n"),
+            "{command}"
+        );
+    }
+    for (args, prefix) in [
+        (&["search", "status"][..], "search search.lifecycle.status"),
+        (
+            &["install-search-admission", "manifest", "campaign"],
+            "search admission not installed",
+        ),
+    ] {
+        let out = launch(args);
+        assert_eq!(out.status.code(), Some(1), "{args:?} {refused}: {out:?}");
+        assert!(out.stdout.is_empty(), "{args:?} {refused}: {out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            format!("eidnara-host: {prefix}: {refused}\n")
+        );
+    }
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running() {
     use std::os::unix::ffi::OsStrExt as _;
 
     let root = tempfile::tempdir().expect("root");
-    let (home, janitor) = daemon_under_home(root.path());
+    let (home, mut janitor) = daemon_under_home(root.path());
     let incumbent = daemon_id(&janitor.root);
     let cwd = root.path().join("cwd");
     std::fs::create_dir(&cwd).expect("working directory");
@@ -3717,49 +3780,26 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
                 .output()
                 .expect("eidnara-host runs")
         };
-        for command in ["status", "probe", "start", "restart", "stop"] {
-            let out = launch(&[command]);
-            assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
-            let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
-            assert_result(&answer, command, false, "unavailable", "no_data_dir");
-            assert_eq!(answer["remediation"], "set_data_directory");
-            if command == "restart" {
-                assert_eq!(effects(&answer), (false, false));
-            }
-            assert_eq!(
-                String::from_utf8_lossy(&out.stderr),
-                format!("eidnara-host: XDG_DATA_HOME={quoted} is not an absolute path\n"),
-                "{command}"
-            );
-        }
-        // A value that is set and not absolute is refused in the resolution's own words, as for the commands above.
-        let refused = format!("XDG_DATA_HOME={quoted} is not an absolute path");
-        for (args, refusal) in [
-            (
-                &["search", "status"][..],
-                format!("eidnara-host: search search.lifecycle.status: {refused}\n"),
-            ),
-            (
-                &["install-search-admission", "manifest", "campaign"],
-                format!("eidnara-host: search admission not installed: {refused}\n"),
-            ),
-        ] {
-            let out = launch(args);
-            assert_eq!(out.status.code(), Some(1), "{args:?} {quoted}: {out:?}");
-            assert!(out.stdout.is_empty(), "{args:?} {quoted}: {out:?}");
-            assert_eq!(String::from_utf8_lossy(&out.stderr), refusal, "{quoted}");
-        }
+        let refused = format!(
+            "XDG_DATA_HOME={quoted} is not an absolute path; a harness given this value goes by $HOME/.local/share"
+        );
+        assert_root_refused(launch, "no_data_dir", "set_data_directory", &refused);
     }
 
-    // The control: with the variable absent, the home directory alone leads to that daemon.
-    let observed = Command::new(BIN)
-        .arg("status")
-        .env_clear()
-        .env("HOME", &home)
-        .output()
-        .expect("eidnara-host runs");
-    let observed: Value = serde_json::from_slice(&observed.stdout).expect("one result line");
-    assert_result(&observed, "status", true, "running", "healthy");
+    // The control: with the variable absent, the home directory alone leads to that daemon. The caller exports a root of
+    // its own and unsets it for the call, as the README has it.
+    let unset = |command: &str| -> Value {
+        let out = Command::new("/usr/bin/env")
+            .args(["-u", "XDG_DATA_HOME", BIN, command])
+            .env_clear()
+            .env("XDG_DATA_HOME", &cwd)
+            .env("HOME", &home)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+            .output()
+            .expect("eidnara-host runs");
+        serde_json::from_slice(&out.stdout).expect("one result line")
+    };
+    assert_result(&unset("status"), "status", true, "running", "healthy");
     assert_eq!(
         daemon_id(&janitor.root),
         incumbent,
@@ -3767,6 +3807,297 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
     );
     let made = std::fs::read_dir(&cwd).expect("working directory").count();
     assert_eq!(made, 0, "a refused launch wrote in its working directory");
+    // A harness with one of the values above has its daemon there, and `stop` ends it once the variable is absent. With
+    // the refusals above, this rejects a host that takes the home directory for a set value that is not absolute.
+    assert_result(&unset("stop"), "stop", true, "stopped", "stopped");
+    let status = unset("status");
+    assert_result(&status, "status", false, "stopped", "not_running");
+    janitor.active = false;
+}
+
+/// The two launches whose data root is `.local/share` below `home`, spelled with `..`: by `XDG_DATA_HOME`, and by `HOME`
+/// where `XDG_DATA_HOME` is absent. Each comes with its variable, its value and the words of its refusal.
+#[cfg(target_os = "linux")]
+fn climbing_roots(home: &Path) -> [(&'static str, PathBuf, String); 2] {
+    let climbing = home.join("..").join(home.file_name().expect("a name"));
+    let root = climbing.join(".local/share");
+    [("XDG_DATA_HOME", root), ("HOME", climbing)].map(|(variable, value)| {
+        let line = format!(
+            r#"{variable}={value:?} holds a ".." component: name the directory without it"#
+        );
+        (variable, value, line)
+    })
+}
+
+/// Two homes below `root` with an empty data root each: spelled with `..`, one root is within the 84 bytes that a data
+/// root may take, and the other is past them. The first home's name is one letter, which leaves the temporary directory
+/// the most of those bytes.
+#[cfg(target_os = "linux")]
+fn homes_within_and_past_the_bound(root: &Path) -> [PathBuf; 2] {
+    let homes = ["i".to_owned(), "x".repeat(90)].map(|name| root.join(name));
+    let [within, past] = homes.each_ref().map(|home| {
+        std::fs::create_dir_all(home.join(".local/share")).expect("an empty data root");
+        climbing_roots(home)[0].1.as_os_str().len()
+    });
+    assert!(
+        within <= 84 && past > 84,
+        "{within} and {past} bytes; set TMPDIR to a shorter directory"
+    );
+    homes
+}
+
+#[cfg(target_os = "linux")]
+fn assert_still_empty(homes: &[PathBuf]) {
+    for home in homes {
+        let made = std::fs::read_dir(home.join(".local/share")).expect("data root");
+        assert_eq!(made.count(), 0, "a refused launch wrote under {home:?}");
+    }
+}
+
+/// Each command refuses a data root spelled with `..` in the words that the plugins give that spelling, with a line that
+/// names the variable: over an empty root, which stays empty, also where it is past the bound on the length, and beside a
+/// daemon that runs healthy under the plain spelling, which runs on and which a gateway binds by that spelling alone. A
+/// build that answers `wedged` with the four causes of insecure evidence fails here, and so does one that checks the
+/// length first, one that waits for the launcher's envelope and one that folds the `..` out and serves. Beside the
+/// daemon, a build whose command says the refusal and goes to the daemon under the root without the `..` all the same
+/// fails at the count of the daemon's connections, and one that keeps a refused value in a file under that root fails at
+/// the look through its files.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_left_as_it_is()
+{
+    use std::os::unix::ffi::OsStrExt as _;
+    use support::gateway_process::{
+        GatewayProcess, bind, ended, erase_command, gateway_command, handle_of, put,
+    };
+
+    let root = tempfile::tempdir().expect("root");
+    let (home, janitor) = daemon_under_home(root.path());
+    let incumbent = daemon_id(&janitor.root);
+    let managed = janitor.root.join("eidnara");
+    // Behind this marker the daemon takes a seeding, so one that is refused in words alone would reach it.
+    std::fs::write(managed.join("portable-seeding.marker"), b"").expect("marker");
+    // The observer's connect follows no link, so it takes the file by the root with its links followed.
+    let publication = host_runtime::runtime_dir_path(Some(&janitor.root))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let observer = host_runtime::Client::connect(&publication)
+        .await
+        .expect("the observer connects");
+    let activated = activated_connections(&observer).await;
+    let files = || {
+        ["lifecycle/current-profile.json", "run/connection.json"]
+            .map(|name| file_snapshot(&managed.join(name)))
+    };
+    let before = files();
+    let unused = homes_within_and_past_the_bound(root.path());
+
+    for (variable, value, line) in unused
+        .iter()
+        .chain([&home])
+        .flat_map(|at| climbing_roots(at))
+    {
+        let launch = |args: &[&str]| {
+            let mut child = Command::new(BIN)
+                .args(args)
+                .env_clear()
+                .env(variable, &value)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("eidnara-host spawns");
+            // The caller's end stays open until the command has ended, so an envelope that is waited for never comes.
+            let held = child.stdin.take();
+            let out = child.wait_with_output().expect("eidnara-host exits");
+            drop(held);
+            out
+        };
+        assert_root_refused(launch, "data_dir_insecure", "secure_data_directory", &line);
+    }
+    let bound = |variable: &str, value: &Path| {
+        let mut command = gateway_command(value, &[]);
+        command.env_remove("XDG_DATA_HOME").env(variable, value);
+        let mut gateway = GatewayProcess::spawn(command);
+        let answer = gateway.exchange(&bind("b-1", "ws-climbing"));
+        gateway.finish();
+        answer
+    };
+    let seed = put("ws-climbing", "name", "summary");
+    let erase = [
+        "--workspace",
+        "ws-climbing",
+        "--key",
+        "k-1",
+        "--operator",
+        "op-1",
+    ];
+    for (variable, value, line) in climbing_roots(&home) {
+        let refused = serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
+        assert_eq!(bound(variable, &value), refused, "{line}");
+        for (mut command, said) in [
+            (
+                gateway_command(&value, &["--seed", &seed]),
+                "eidnara-host gateway: no data directory\n",
+            ),
+            (
+                erase_command(&value, &erase),
+                "eidnara-host workspace: no data directory; nothing was written\n",
+            ),
+        ] {
+            command.env_remove("XDG_DATA_HOME").env(variable, &value);
+            assert_eq!(
+                ended(command),
+                (1, String::new(), said.to_owned()),
+                "{line}"
+            );
+        }
+    }
+    // No command above reached the daemon: it has activated no connection since the count was read. The control: a Bind
+    // by the plain spelling reaches it and is counted.
+    let reached = activated_connections(&observer).await;
+    assert_eq!(reached, activated, "a refused command reached the daemon");
+    handle_of(&bound("XDG_DATA_HOME", &janitor.root), "b-1");
+    assert_eq!(activated_connections(&observer).await, activated + 1);
+    observer.close().await.expect("the observer closes");
+
+    assert_still_empty(&unused);
+    // Each refusal quoted its value. No file under the daemon's root holds one, and the look reads the files: it finds
+    // the root with its links followed, which the connection file holds. That file holds the daemon's key too, so a
+    // failure names a file and prints none.
+    let holding = |spelling: &Path| files_holding(&janitor.root, spelling.as_os_str().as_bytes());
+    let resolved = host_runtime::data_dir_path(Some(&janitor.root)).expect("data root");
+    assert_ne!(holding(&resolved), Vec::<PathBuf>::new());
+    for (_, value, line) in climbing_roots(&home) {
+        assert_eq!(holding(&value), Vec::<PathBuf>::new(), "{line}");
+    }
+    assert!(files() == before, "a refused command changed a file");
+    let observed = run(&janitor.root, &["status"]).json();
+    assert_result(&observed, "status", true, "running", "healthy");
+    assert_eq!(
+        daemon_id(&janitor.root),
+        incumbent,
+        "the daemon was replaced"
+    );
+}
+
+/// The refusal of a `..` takes that component alone, behind the refusal of a value that is not absolute. A check by the
+/// text `..` fails here at a name that begins or ends with it, and a refusal ahead of the one for a value that is not
+/// absolute fails at `../share`. The line quotes a value as the line of a value that is not absolute quotes it: a build
+/// that prints a byte that is no UTF-8 as a replacement character fails at the last row.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_refusal_of_a_parent_component_takes_that_component_alone() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt as _;
+
+    let root = tempfile::tempdir().expect("root");
+    let (_home, janitor) = daemon_under_home(root.path());
+    let above = janitor.root.parent().expect("a parent");
+    let above = above.to_str().expect("the fixture's path is UTF-8");
+    let serves = (true, "running", "healthy");
+    let fresh = (false, "stopped", "not_running");
+    let insecure = (false, "unavailable", "data_dir_insecure");
+    let climbs = "holds a \"..\" component: name the directory without it";
+    let relative = "is not an absolute path; a harness given this value goes by $HOME/.local/share";
+    let not_utf8 = OsString::from_vec([above.as_bytes(), b"/up\xff/../share"].concat());
+    // Each refused value comes with its text between the quotes of the line.
+    for (value, (ok, state, reason), told) in [
+        (format!("{above}/share/").into(), serves, None),
+        (format!("{above}/./share").into(), serves, None),
+        (format!("{above}//share").into(), serves, None),
+        (format!("{above}/..share").into(), fresh, None),
+        (format!("{above}/share..").into(), fresh, None),
+        (
+            OsString::from("../share"),
+            (false, "unavailable", "no_data_dir"),
+            Some(("../share".to_owned(), relative)),
+        ),
+        // A line break in the value stays escaped, so the refusal is one line.
+        (
+            format!("{above}/up\n/../share").into(),
+            insecure,
+            Some((format!(r"{above}/up\n/../share"), climbs)),
+        ),
+        (
+            not_utf8,
+            insecure,
+            Some((format!(r"{above}/up\xFF/../share"), climbs)),
+        ),
+    ] {
+        let judged = || {
+            let out = host_command(Path::new(&value), &["status"])
+                .current_dir(&janitor.root)
+                .output()
+                .expect("eidnara-host runs");
+            let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
+            assert_result(&answer, "status", ok, state, reason);
+            out
+        };
+        // A value that is served or taken gets no line, in one run; a refused one gets its line, by `until_told`.
+        let out = until_told(judged, |out| told.is_none() || !out.stderr.is_empty());
+        let told = told
+            .map(|(quoted, words)| format!("eidnara-host: XDG_DATA_HOME=\"{quoted}\" {words}\n"));
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            told.unwrap_or_default(),
+            "{value:?}"
+        );
+    }
+}
+
+/// Under a data root spelled with `..` the first line of a gateway's log says why its Bind answers `daemon_unreachable`,
+/// and a seeding and a `workspace` command end with 1 and a line of their own. A build whose log says of such a Bind
+/// only that discovery failed fails here, and so does one that names the bound where the root is longer too.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable() {
+    use support::gateway_process::{
+        GatewayProcess, bind, ended, erase_command, gateway_command, put,
+    };
+
+    let root = tempfile::tempdir().expect("root");
+    let homes = homes_within_and_past_the_bound(root.path());
+    for (variable, value, line) in homes.iter().flat_map(|home| climbing_roots(home)) {
+        let under = |mut command: Command| {
+            command.env_remove("XDG_DATA_HOME").env(variable, &value);
+            command
+        };
+        let mut gateway = GatewayProcess::spawn(under(gateway_command(&value, &[])));
+        assert_eq!(
+            gateway.exchange(&bind("b-1", "ws-climbing")),
+            serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+        );
+        let (status, left, log) = gateway.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()), "{log}");
+        let notice = format!(
+            "eidnara-host gateway: refused data directory ({line}), so Bind answers daemon_unreachable"
+        );
+        assert_eq!(log.lines().next(), Some(notice.as_str()));
+
+        let seed = put("ws-climbing", "name", "summary");
+        let erase = [
+            "--workspace",
+            "ws-climbing",
+            "--key",
+            "k-1",
+            "--operator",
+            "op-1",
+        ];
+        for (command, said) in [
+            (
+                gateway_command(&value, &["--seed", &seed]),
+                "eidnara-host gateway: no data directory\n",
+            ),
+            (
+                erase_command(&value, &erase),
+                "eidnara-host workspace: no data directory; nothing was written\n",
+            ),
+        ] {
+            assert_eq!(ended(under(command)), (1, String::new(), said.to_owned()));
+        }
+    }
+    assert_still_empty(&homes);
 }
 
 /// A home directory behind a link has one daemon by either spelling, with its files in the directory that the link
@@ -4469,9 +4800,9 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     );
 }
 
-/// A data root that everybody may write is refused with words of its own, and nothing is written there. Insecure evidence
-/// beneath the root, a root spelled with `..` and a root that is not UTF-8 keep their words; standard error names the
-/// path that each was refused for.
+/// A data root that everybody may write is refused with words of its own, and nothing is written there. A root spelled
+/// with `..`, insecure evidence beneath the root and a root that is not UTF-8 have theirs; standard error names what each
+/// was refused for.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
@@ -4527,9 +4858,11 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
         ),
         (
             &dotted,
-            "wedged",
-            "wedged",
-            format!(" at {}", dotted.display()),
+            "unavailable",
+            "data_dir_insecure",
+            format!(
+                "eidnara-host: XDG_DATA_HOME={dotted:?} holds a \"..\" component: name the directory without it\n"
+            ),
         ),
         (
             &not_utf8,
@@ -4538,9 +4871,18 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
             format!("{not_utf8:?}: path contains invalid UTF-8 characters"),
         ),
     ] {
-        let failed = run(data, &start);
-        assert_eq!(failed.code, 1);
-        assert_result(&failed.json(), "start", false, state, reason);
+        let judged = || {
+            let failed = run(data, &start);
+            assert_eq!(failed.code, 1);
+            assert_result(&failed.json(), "start", false, state, reason);
+            failed
+        };
+        // The row of the root spelled with `..` runs again where a run printed no cause, by `until_told`; the other
+        // two run once.
+        let failed = match data == &dotted {
+            true => until_told(judged, |failed| !failed.stderr.is_empty()),
+            false => judged(),
+        };
         assert!(failed.stderr.contains(&cause), "{:?}", failed.stderr);
     }
 }
@@ -5908,6 +6250,29 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
         metadata.mtime(),
         metadata.mtime_nsec(),
     )
+}
+
+/// The regular files under `root` whose bytes hold `text`. An entry that is gone by the time it is read holds nothing:
+/// a running daemon may remove one of its own.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn files_holding(root: &Path, text: &[u8]) -> Vec<PathBuf> {
+    let mut holding = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if metadata.is_dir() {
+            let entries = std::fs::read_dir(&path).into_iter().flatten().flatten();
+            pending.extend(entries.map(|entry| entry.path()));
+        } else if metadata.is_file()
+            && std::fs::read(&path)
+                .is_ok_and(|bytes| bytes.windows(text.len()).any(|part| part == text))
+        {
+            holding.push(path);
+        }
+    }
+    holding
 }
 
 /// Every entry under `root` with its size, modification time and mode, and a regular file's SHA-256, in path order.
