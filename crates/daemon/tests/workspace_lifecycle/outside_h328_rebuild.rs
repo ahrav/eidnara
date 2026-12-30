@@ -123,6 +123,8 @@ async fn start(case: &Path, fresh: bool) -> KernelDaemon {
     let options = StartOptions {
         data: Some(data),
         harness: "opencode".to_owned(),
+        // With `H328_CLAIMS` the daemon runs its own claim slices, one ahead of each lifecycle slice, as shipped.
+        claim_sources: own_claims(),
         ..StartOptions::default()
     };
     let daemon = KernelDaemon::start_with(options).await;
@@ -273,8 +275,16 @@ fn current(owner: &SearchLifecycleOwner) -> Option<String> {
 /// Has the materializer publish what the commits so far ask of it, as the lifecycle's own claim slice does and
 /// under that slice's bounds. The daemon of this rig runs no claim slice of its own, so that a tip moves only where
 /// the rig moves it.
+/// Whether the daemon of this run drives the claim consumer itself.
+fn own_claims() -> bool {
+    std::env::var_os("H328_CLAIMS").is_some()
+}
+
 fn materialize(store: &KernelStore) -> String {
     use daemon::claim_sources::MaterializationEnd;
+    if own_claims() {
+        return "left to the daemon's own slices".to_owned();
+    }
     let bounds = daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS.commits;
     for _ in 0..100_000 {
         let report =
@@ -934,6 +944,7 @@ impl Load {
             spawn("q2".to_owned(), "Q2");
             spawn("k".to_owned(), "K");
             spawn("kg".to_owned(), "K-gated");
+            spawn("ka".to_owned(), "K-auto");
             spawn("ec".to_owned(), "EC");
         }
         Self { stop, threads }
@@ -973,6 +984,18 @@ impl World {
                     .query(route, &self.elsewhere, &words(tag), "local", deadline_ms)
                     .await;
                 (tag.to_owned(), told, holds)
+            }
+            // The gated read that a session's block is made of: how many rows, or the state in the place of rows.
+            "K-auto" => {
+                let read = self
+                    .read(json!({"surface": "auto_inject", "gated": true}))
+                    .await;
+                let told = match read["rows"].as_array() {
+                    Some(rows) => format!("rows {}", rows.len()),
+                    None => format!("no answer ({})", said(&read)),
+                };
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                ("block".to_owned(), told, read["rows"].is_array())
             }
             "K" | "K-gated" => {
                 let tag = ["keep", "erased", "latera", "corrold", "corrnew"][turn % 5];
@@ -1274,6 +1297,26 @@ async fn h328_run() {
                 }
                 Err(told) => told.into(),
             },
+            // The operator's way out of a record that does not advance: a disable, or an authorized recovery.
+            "disable" | "recover" => {
+                let body = if name == "recover" {
+                    json!({"authorization_ref": "operator:h328"})
+                } else {
+                    json!({})
+                };
+                let method = format!("search.lifecycle.{name}");
+                let request = envelope(&method, world.daemon.project(), body);
+                let answer = world.call(None, request).await;
+                let word = |member: &str| answer[member].as_str().unwrap_or("-").to_owned();
+                format!(
+                    "{} {} {} {}",
+                    word("kind"),
+                    word("terminal"),
+                    word("reason"),
+                    word("error")
+                )
+                .into()
+            }
             // What the operator's status says: the record, the admission and the progress.
             "status" => {
                 let request =
