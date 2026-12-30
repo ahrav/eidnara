@@ -876,9 +876,7 @@ impl<D: Daemon> Gateway<D> {
     pub fn capture(&self, request: &CaptureRequest) -> CaptureAnswer {
         CaptureAnswer {
             request_id: Some(request.request_id.clone()),
-            body: CaptureBody::Answered {
-                outcome: CaptureOutcome::Denied,
-            },
+            body: CaptureBody::Answered(CaptureOutcome::Denied),
         }
     }
 

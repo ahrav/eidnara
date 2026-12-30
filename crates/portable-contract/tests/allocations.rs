@@ -276,10 +276,48 @@ fn an_outcome_of_a_reach_an_end_or_a_capture_costs_its_request_id_alone() {
         let (answer, bytes) = asked(|| decode_answer::<EndAnswer>(line.as_bytes()));
         assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
     }
-    for outcome in ["accepted", "denied", "unavailable", "idle"] {
+    for outcome in [
+        "accepted",
+        "denied",
+        "unavailable",
+        "idle",
+        "taken",
+        "expired",
+        "later",
+    ] {
         let line = line(outcome);
         let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
         assert_eq!((answer.is_some(), bytes), (true, 3), "{outcome}");
+    }
+}
+
+#[test]
+fn leased_work_costs_each_of_its_strings_once_and_its_line_nothing_where_a_member_is_missing() {
+    let texts = r#","work_id":"a w\u006frk","system":"a system","prompt":"a prompt""#;
+    let numbers = r#","max_output_tokens":1,"lease_ms":1"#;
+    for (outcome, members, kept) in [
+        ("work", [texts, numbers], Some(3 + 6 + 8 + 8)),
+        ("idle", [texts, numbers], Some(3)),
+        ("work", [texts, ""], None),
+        ("work", ["", numbers], None),
+    ] {
+        let [texts, numbers] = members;
+        let line = format!(r#"{{"request_id":"r-1","outcome":"{outcome}"{texts}{numbers}}}"#);
+        let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
+        let expected = (kept.is_some(), kept.unwrap_or(0));
+        assert_eq!((answer.is_some(), bytes), expected, "{line}");
+    }
+    let whole = format!(r#"{{"request_id":"r-1","outcome":"work"{texts}{numbers}}}"#);
+    for member in [
+        "work_id",
+        "system",
+        "prompt",
+        "max_output_tokens",
+        "lease_ms",
+    ] {
+        let line = whole.replace(&format!(r#""{member}":"#), r#""other":"#);
+        let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
+        assert_eq!((answer.is_some(), bytes), (false, 0), "{line}");
     }
 }
 

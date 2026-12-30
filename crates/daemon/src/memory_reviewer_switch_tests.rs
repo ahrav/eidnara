@@ -6263,6 +6263,109 @@ async fn a_session_review_brings_no_rejected_rule_back() {
     }
 }
 
+/// A labeled row that a person rejected, here one of work in progress, stays out on the road of the session review too. A later message passes its words on, and the review reads them as a change of the rule that stands: no row of them is served, and no line of the block shows them. The user's own sentence of those words replaces the rule, as it does with no such row there. Without the rejection the words passed on are recorded and contest the rule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_brings_no_rejected_report_back() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let reported = format!("Assistant reported: {sentence}");
+    for (rejects, speaker) in [
+        (false, "other"),
+        (false, "absent"),
+        (true, "other"),
+        (true, "absent"),
+        (true, "user"),
+    ] {
+        let case = format!("rejects {rejects}, {speaker}");
+        let rig = thursday_stated().await;
+        let note = [("note", "assistant", sentence)];
+        memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &note, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "current_work")]
+        })
+        .await;
+        let id = memory_id(&rig, &reported).await;
+        if rejects {
+            dispose(&rig, &id, "explicit_reject").await;
+        }
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        // Each memory and each statement record, hidden and retired ones too.
+        let held = || {
+            let history = kernel.object_history_as_of(kernel.tip().unwrap()).unwrap();
+            let mut held = history.objects;
+            held.retain(|object| {
+                object.object_kind == "decision"
+                    && ["memory", "user-statements"].contains(&object.domain_id.as_str())
+            });
+            held
+        };
+        let before = held();
+        let answer = change("s1", "replaced", "m1", sentence, speaker, "high");
+        // A speaker that the closed form does not know drops the change; one that the answer leaves out is unsettled.
+        rig.answers(&[&answer.replace(r#""speaker":"absent","#, "")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
+
+        assert_eq!(held() == before, rejects && speaker != "user", "{case}");
+        let mut served: Vec<(String, String)> = (searched(&rig, sentence).await.into_iter())
+            .map(|(summary, visibility, _)| (summary, visibility))
+            .collect();
+        served.sort();
+        let row = |text: &str, visibility: &str| (text.to_owned(), visibility.to_owned());
+        let expected = match (rejects, speaker) {
+            (false, _) => vec![
+                row(&reported, "labeled"),
+                row(&format!("Relayed text: {sentence}"), "labeled"),
+            ],
+            (true, "user") => vec![row(&stated(sentence), "visible")],
+            (true, _) => vec![],
+        };
+        assert_eq!(served, expected, "{case}");
+        let block = rig.block().await;
+        assert_eq!(
+            (block.contains(THURSDAY), block.contains(sentence)),
+            (speaker != "user", !rejects || speaker == "user"),
+            "{case}: {block}"
+        );
+    }
+}
+
+/// A stored memory that does not decode can hold the words of any report. Beside one a session review writes no row and no contest of words passed on, which it writes while that memory decodes. The damaged one is a rejected report of other words, so no page reads it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_leaves_words_passed_on_beside_a_damaged_memory() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    for is_damaged in [false, true] {
+        let rig = thursday_stated().await;
+        let note = [("note", "assistant", "The archive is checked by hand.")];
+        memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &note, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "lasting")]
+        })
+        .await;
+        let id = memory_id(&rig, "Assistant reported: The archive is checked by hand.").await;
+        dispose(&rig, &id, "explicit_reject").await;
+        if is_damaged {
+            let store = rig._dir.path().join("kernel").join("kernel.sqlite");
+            let store = rusqlite::Connection::open_with_flags(
+                store,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+            );
+            let change = "UPDATE decisions SET decision_payload=x'5b' WHERE object_id=?1";
+            assert_eq!(store.unwrap().execute(change, [&id]), Ok(1));
+        }
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", sentence, "other", "high")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{is_damaged}");
+        assert_eq!(searched(&rig, sentence).await.is_empty(), is_damaged);
+        let block = rig.block().await;
+        assert!(block.contains(THURSDAY), "{is_damaged}: {block}");
+        assert_eq!(block.contains(sentence), !is_damaged, "{block}");
+    }
+}
+
 /// What the user said while capture was off is sent to no review and changes no statement, although source capture, which has a switch of its own, kept the message. The pass covers it, so capture that is on again brings no request either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_message_said_while_capture_was_off_replaces_no_statement() {

@@ -81,11 +81,15 @@ sessions, and a long session keeps working inside its context window where the h
   status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
-  a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
+  a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
+  rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
+  it is kept for search, and the list says that it was typed before the rule that stands.
+  A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
-  kept out as well, and that session says so once; a memory stored for search alone is only hidden. Where the memory has
-  no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
+  kept out as well, and that session says so once; a memory stored for search alone is only hidden, and the same words
+  are normally kept out when the agent reports them again; to have them as a rule, state them yourself. Where the memory
+  has no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
   you confirm. Otherwise, to take it back, run the command that the reply to it or that notice names, then state the
   rule again: it is normally stored as a new memory with its own id. Where the daemon could not check this, the question
   carries no such line, and the command can still be refused. Another copy of the same words
@@ -101,7 +105,10 @@ sessions, and a long session keeps working inside its context window where the h
   returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
   exits with 1 on a failure, and where it would have to ask which of two harnesses you mean: add `--harness opencode` or
   `--harness pi`. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
-  the early part of a long session away from the model. It says so and changes nothing. When you change a convention
+  the early part of a long session away from the model. It says so and changes nothing. `/eidnara-wrapup` has Eidnara
+  summarize the older part of the session now, with effect from your next message, and leaves at least the newest 20
+  messages as they are; a number behind it says another number to leave at least. It runs in a session of your own and
+  not in a subagent's, and not where Eidnara's compaction is off. When you change a convention
   that a document of the project states, change the document too: Eidnara does not compare the two, and a session can be
   given both. A subagent that OpenCode starts for a task gets a block of its own, chosen at its first
   request. A rule that you correct, mark stale or reject later leaves that block as well, once a read that reached every
@@ -117,7 +124,10 @@ sessions, and a long session keeps working inside its context window where the h
   what replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`.
   Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
   way, such as one that a gateway seeded under a name of its own, it says that name. Of a captured memory whose stored
-  line an agent has replaced with a reason of its own, it says that the line names no source.
+  line an agent has replaced with a reason of its own, it says that the line names no source. Where that line is
+  still capture's record, neither the text nor the sentence in that line holds the mask of a secret, and the text is no
+  longer one of capture's labels and that sentence, alone or with further lines behind it, it names no speaker and says
+  what the memory was rewritten from.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
   add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
@@ -175,7 +185,9 @@ sessions, and a long session keeps working inside its context window where the h
   filled what it may fill: Eidnara summarizes earlier turns once enough of them stand ahead of the newest ones.
   In a very long session the older ones get shorter, and
   then the oldest leave the request, the one of your first task among them. They stay in the store, and the
-  agent can look them up with `eidnara_search`. The history says which messages those are. Beside a message of yours
+  agent can look them up with `eidnara_search`, but a fork's agent finds none of those of the session it was made from,
+  and none is found once it was removed, as can happen when a second Pi has worked on the same session or the harness has
+  made a summary of its own. The history says which messages those are. Beside a message of yours
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The agent is told that the later statement holds, beside the history and in the tool's answer.
@@ -236,7 +248,11 @@ sessions, and a long session keeps working inside its context window where the h
   You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
-  the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
+  the new session has the conversation that stood ahead of that prompt, and in Pi its to-do list; where a summary had
+  taken the place of its oldest messages by then, the agent of a Pi fork does not see those where Pi's own record of
+  that summary stands in the conversation that the fork copies, and sees them all where it does not, as in a session
+  that Pi found too short to compact. The agent's notes stay with the session they were written in, though the copied
+  conversation can still show the words of one. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
   pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
@@ -534,6 +550,13 @@ eidnara setup --harness pi
 Pi has no to-do list, and Eidnara brings one: the agent keeps it with the tool `todowrite`, it stands above the editor
 while tasks are active, and `/todos` shows it. Where another extension has a tool of that name, Eidnara adds none and says
 so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file turns the list off, and that notice.
+
+In Pi and in OpenCode the to-do list and the agent's notes belong to one session; in Pi a step back in the tree shows the
+list of that branch. A new session that is no fork starts without them; to go on with them, go on in the same session
+(`pi -c`, `/resume`, `opencode -c`). A note is the agent's own, written with `eidnara_note`: to see, correct or retire
+one, ask the agent, which reads, updates or dismisses it; no command of yours shows, corrects or retires one. No memory
+key stops a note. Once the turn that wrote it is summarized, the agent gets the note back by reading its notes, as it was
+written, with each secret that Eidnara's scan knows masked, also where a rule that it quotes has changed since.
 
 The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
 not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon
@@ -1434,9 +1457,10 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 
 ### Erasing one memory
 
-`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--principal <name>` for a
-memory kept for one principal, erases one memory while the daemon runs: in one commit it replaces the memory's text in
-every revision in the store and retires the memory.
+`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--directory <directory>` for
+a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
+erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
+and retires the memory.
 There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
@@ -1446,8 +1470,10 @@ without the prefix, decoded, as one quoted argument. The list shows no memory th
 `eidnara_memory`: its id is the `objectId` that the agent gave to that call. For a memory of a project that a harness
 works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
-project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
-its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
+project, as in a Bind with `existing_project` set to `true`, so a project that has moved or was deleted is named by
+its old path once a directory stands there again; an empty one is enough, and where a directory above it holds a
+`.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`.
+The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
 the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
 erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
@@ -1513,7 +1539,7 @@ memory or a correction of it, sent again behind the erase, is refused with `oper
 a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
 send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
-the request may have been applied.
+the request may have been applied, and for a create, a revision or a merge names the memory to read.
 
 ### Deleting one project's memory
 
@@ -1640,7 +1666,10 @@ name when it starts, and again whenever it opens another session (`/new`, `/resu
 open session keeps the name it has, for what it is given and for what it captures. Statements captured before keep the
 name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
-under none, is not captured under another while what was captured of it is kept.
+under none, is not captured under another while what was captured of it is kept. A session that Eidnara served under
+one name is refused under another, and so is its deletion: set the earlier name, or none, to go on with it. In OpenCode
+set it before you delete the session, since OpenCode sends a deletion that was refused one more time and then gives it
+up. A session of an earlier release is kept apart only from the first message on that is sent under a name.
 
 Named statements are not indexed for ranked `eidnara_search`, but its direct reads may still find them. Where ranked
 search is set up, a named statement
@@ -1692,8 +1721,8 @@ whether the call failed, and how long the result was, and a summary can say that
 it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of your
 model received both. Start your harness again behind a change of the list, and mind that listing a tool removes nothing
 that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it takes every tool for
-listed, with the same four cases, until you repair the file and start your harness again. `eidnara doctor` says so,
-with the file and the cause, and so does OpenCode. A Pi session does not always say it.
+listed, with the same four cases, until you repair the file and start your harness again. Pi, where it has an
+interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
 Four things of a listed tool are still kept in this version. What the agent repeats of a result, in an answer or in a
 later tool call, is kept as any text is, and it can go into a summary or a memory. A summary that Pi or OpenCode makes

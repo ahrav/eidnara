@@ -149,6 +149,8 @@ export interface ArmContext {
     enforceWindow: boolean;
     onCall: (record: CallRecord, usage?: ReportedUsage) => void;
     fixtureBin: string;
+    /** A built payload's manifest, where the arm's daemon answers a search by the production route. */
+    productionSearchManifest?: string;
     /** Answers the calls that both gateways forward, in place of the provider. */
     upstream?: Upstream;
 }
@@ -192,8 +194,15 @@ function treeBytes(dir: string): number {
     return total;
 }
 
-/** The databases of a daemon with no fused search route, each with a write-ahead log and a shared-memory file beside it. */
+/** The databases that every daemon has under its stores, each with a write-ahead log and a shared-memory file beside it. */
 const STORES = ["store.db", "kernel/kernel.sqlite"];
+
+/** Where the production search route keeps its index: the copy it serves, the seed of that copy, and one in the making. */
+const INDEXES = [
+    "search-families/*/search",
+    "eidnara/lifecycle/generations/*",
+    "search-lifecycle/replacement/search",
+];
 
 export abstract class Arm {
     readonly main: BedrockGateway;
@@ -259,6 +268,7 @@ export abstract class Arm {
         this.host = await HermeticHostStack.start({
             dataDir: this.hostDataDir,
             fixtureBin: this.ctx.fixtureBin,
+            productionSearchManifest: this.ctx.productionSearchManifest,
             startTimeoutMs: 300_000,
             harnessRuntime,
             credentialSource: DUMMY_AWS,
@@ -408,10 +418,16 @@ export abstract class Arm {
     /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
     storeBytes(): { file: number; wal: number; shm: number } {
         const stores = join(this.hostDataDir, "eidnara/context");
+        const paths = STORES.map((name) => join(stores, name));
+        for (const place of INDEXES) {
+            const index = new Bun.Glob(`${place}/search.sqlite`);
+            paths.push(...index.scanSync({ cwd: this.hostDataDir, absolute: true }));
+        }
         const sum = (suffix: string) =>
-            STORES.reduce((total, name) => {
-                const path = join(stores, `${name}${suffix}`);
-                const stat = statSync(path, { throwIfNoEntry: suffix === "" });
+            paths.reduce((total, path) => {
+                const stat = statSync(`${path}${suffix}`, {
+                    throwIfNoEntry: suffix === "" && path.startsWith(stores),
+                });
                 return total + (stat?.size ?? 0);
             }, 0);
         return { file: sum(""), wal: sum("-wal"), shm: sum("-shm") };
