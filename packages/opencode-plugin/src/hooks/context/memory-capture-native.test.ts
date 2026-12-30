@@ -1529,6 +1529,32 @@ describe("the sessions that an earlier process left in OpenCode's store", () => 
             __nativeCaptureTest.state.projects.delete(directory);
     });
 
+    it("leaves a directory that it found, and its files, where the process ends while a delete there is on its way", async () => {
+        const directory = found("eidnara-capture-left");
+        const asked = Promise.withResolvers<void>();
+        const answered = Promise.withResolvers<void>();
+        const h = harness({
+            stored: [leftover("ses_old")],
+            delete: async (_directory, id) => {
+                if (id !== "ses_old") return;
+                asked.resolve();
+                await answered.promise;
+            },
+        });
+        await extract(h);
+        await asked.promise;
+        const atExit = __nativeCaptureTest.state.atExit as () => void;
+        // Emitting 'exit' would run the listeners of every other module as well.
+        expect(process.listeners("exit")).toContain(atExit);
+        atExit();
+        // The handler took the extraction's own project, which this process made.
+        expect(existsSync(h.directories[0] as string)).toBe(false);
+        expect(readdirSync(directory).sort()).toEqual([".git", "kept"]);
+        answered.resolve();
+        await sweep();
+        expect(warn).not.toHaveBeenCalled();
+    });
+
     it("deletes nothing in a directory that it cannot make a root of", async () => {
         const there = found("eidnara-capture-found");
         const made = join(root, "eidnara-capture-left");

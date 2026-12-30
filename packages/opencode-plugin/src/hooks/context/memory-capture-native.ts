@@ -64,8 +64,13 @@ interface PrivateProject {
 }
 
 interface CaptureState {
-    /** Private project directories that exist on disk; hooks must not capture from them. */
+    /** The private project directories that this process made and that exist on disk; hooks must not capture from them. */
     projects: Set<string>;
+    /** The directories of an earlier process that the sweep found: hooks must not capture from them either, and
+     * this process never removes one. */
+    found?: Set<string>;
+    /** What the process runs at its end; a state that a copy from an earlier release made has none. */
+    atExit?: () => void;
     /** The output cap of each of `projects`, for the hooks that OpenCode loads there. */
     outputCaps?: Map<string, number>;
     byKey: Map<string, PrivateProject>;
@@ -79,7 +84,7 @@ const globals = globalThis as typeof globalThis & { [CAPTURE_STATE]?: CaptureSta
 const state = (globals[CAPTURE_STATE] ??= (() => {
     const created: CaptureState = { projects: new Set(), byKey: new Map(), inFlight: 0 };
     // Private directories outlive individual captures; the process end is their last owner.
-    process.once("exit", () => {
+    created.atExit = () => {
         for (const directory of created.projects) {
             try {
                 rmSync(directory, { recursive: true, force: true });
@@ -87,18 +92,21 @@ const state = (globals[CAPTURE_STATE] ??= (() => {
                 // A directory the process cannot remove at exit is left for the tmpdir owner.
             }
         }
-    });
+    };
+    process.once("exit", created.atExit);
     return created;
 })());
-// A copy of this plugin from an earlier release can have made the state, and it knows no caps.
+// A copy of this plugin from an earlier release can have made the state, and it knows no caps and no found directory.
 state.outputCaps ??= new Map();
 const outputCaps = state.outputCaps;
+const foundDirectories = (state.found ??= new Set());
 
 /** This process alone registers private projects, its own and those it sweeps; repository configuration
  * cannot grant itself this guard or suppress normal capture. */
 export function isNativeCaptureProject(directory: string): boolean {
     try {
-        return state.projects.has(realpathSync(directory));
+        const real = realpathSync(directory);
+        return state.projects.has(real) || foundDirectories.has(real);
     } catch {
         return false;
     }
@@ -399,9 +407,9 @@ function disposeInstance(client: EidnaraDeps["client"], directory: string, failu
  * the extraction's prompt, and so the user's messages. A list of OpenCode's ends at 100 rows, and the rest waits for the
  * next process.
  *
- * OpenCode deletes a session in an instance of the session's own directory, which it starts. The directory is
- * registered for that time, so that this plugin stays inert there. One that is gone is made again and then removed; one
- * that is there can be another OpenCode's, and stays.
+ * OpenCode deletes a session in an instance of the session's own directory, which it starts. The directory stands under
+ * the guard for that time, so that this plugin stays inert there. One that is gone is made again and then removed. One
+ * that is there can be another OpenCode's: it stays, also where this process ends during the sweep.
  */
 async function sweepLeftovers(
     client: EidnaraDeps["client"],
@@ -436,7 +444,7 @@ async function sweepLeftovers(
             const isOwn = found?.isDirectory() && found.uid === process.getuid?.();
             if (found && (!isOwn || (found.mode & 0o077) !== 0)) return;
             if (!found) mkdirSync(directory, { mode: 0o700 });
-            state.projects.add(directory);
+            (found ? foundDirectories : state.projects).add(directory);
             let isDisposed = true;
             try {
                 // A cleaner of old files can have taken a part of a directory that is there.
@@ -448,7 +456,7 @@ async function sweepLeftovers(
                 }
                 isDisposed = await disposeInstance(client, directory, failures);
             } finally {
-                if (found) state.projects.delete(directory);
+                if (found) foundDirectories.delete(directory);
                 else if (isDisposed) removeDirectory(directory, failures);
             }
         };
