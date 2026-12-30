@@ -81,7 +81,10 @@ sessions, and a long session keeps working inside its context window where the h
   status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
-  a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
+  a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
+  rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
+  it is kept for search, and the list says that it was typed before the rule that stands.
+  A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
   kept out as well, and that session says so once; a memory stored for search alone is only hidden, and the same words
@@ -640,7 +643,7 @@ was started with and from the project's own: by `memory.enabled`, by the product
 another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
 off reaches none of the project's memory. One bound before that serves it until its host ends the binding with an
 `end` or the gateway ends: when its host closes its input or, once the daemon is stopped, at its next Find, Read or
-`capture` that calls the daemon. The
+`capture` that calls the daemon. An archive of the workspace reaches it at once. The
 [pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
 the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
 project's memory until it ends, also where the file never turned memory off, as the
@@ -909,7 +912,9 @@ build, see `host status` read `stopped`, move its `context` away, put a copy of 
 build with its `--payload-dir` and digest. What the later build stored is then gone, and what you marked, retired,
 dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
 messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
-that session to delete; mark, retire or drop the rest again. Where a memory's text was erased or a project's
+that session to delete; mark, retire or drop the rest again. A workspace that was archived after the copy was made is
+open again: archive it once more, where that build has the command. An older build does not read the archive's state,
+so under the same data root it serves an archived workspace. Where a memory's text was erased or a project's
 memory was deleted after you made the copy (the operations `erase_decision` and `erase_project`, sections 7.16 and 7.17
 of [the wire document](docs/host-wire-protocol.md)), or an artifact was purged, do not put the copy back, and delete it,
 since it still holds that text. Right behind the start a Find can answer `unavailable` until the store is
@@ -1236,7 +1241,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
 - **No boundary.** The two tools narrow what a tool call can ask. They are no boundary against the harness's other tools: every process that runs as the daemon's user can read the daemon's key, so an agent that runs commands as that user is kept from other workspaces by the deployment alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it.
 - **What the binding reads.** Bind's values are those of `<bind>`: none comes from the working directory, from the environment or from the protocol's handshake. The environment gives what it gives every gateway: the data root, in `XDG_DATA_HOME`, and the home directory that a mapped Bind refuses.
 - **Start.** The gateway starts no daemon, so the server starts once a daemon runs. A launch that cannot bind serves no call and ends with status 3, also where `<bind>` breaks the rules of Bind's request, and its log on standard error names the refusal's word. The launch's line in that log holds `mapped` wherever `<bind>` is a Bind request: `true` where the Bind names an existing project, `false` where the workspace stands alone. It repeats what the Bind states and does not say that the directory is the one you meant.
-- **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing and reads `missing`, and only a new server follows a switch turned meanwhile. Where a search finds nothing in a project that has memory, look in this order. First, whether `"enabled": false` or `memory.enabled` set to false stands in your [user file](#configuration) or in the project's `.eidnara/eidnara.jsonc`, or `.eidnara/eidnara.json` where there is no `.jsonc`. Then, whether the launch maps the project: its line on standard error holds `"mapped":true`, and its `directory` is the project's root or, in a Git checkout, lies below it with no other checkout between. Where you use Pi, its `/eidnara-status` names that root behind "Memory of", or under "Memory Project" in its text form. Then, whether a word of the question stands in the record. Last, whether your configuration names a `principal`: a launch of version 1 then finds no rule that was captured under that name, as this section says.
+- **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing and reads `missing`, and only a new server follows a switch turned meanwhile. An archive of the workspace and its restore reach a running server at once. Where a search finds nothing in a project that has memory, look in this order. First, whether `"enabled": false` or `memory.enabled` set to false stands in your [user file](#configuration) or in the project's `.eidnara/eidnara.jsonc`, or `.eidnara/eidnara.json` where there is no `.jsonc`. Then, whether the launch maps the project: its line on standard error holds `"mapped":true`, and its `directory` is the project's root or, in a Git checkout, lies below it with no other checkout between. Where you use Pi, its `/eidnara-status` names that root behind "Memory of", or under "Memory Project" in its text form. Then, whether a word of the question stands in the record. Last, whether your configuration names a `principal`: a launch of version 1 then finds no rule that was captured under that name, as this section says.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
 - **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, and for a refused call it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
@@ -1334,6 +1339,14 @@ the first one in a Pi names them in a notice. One of these four that you switche
 stays off, unless it was the last of Eidnara's tools that was on; `todowrite` comes back at each start, as before. The
 session's file does not say whether Eidnara was on at an opening: where you switched off every tool of Eidnara's that
 was on in one step, and none of Pi's own with them, they come back at the next opening as well.
+
+To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
+--operator <id>`. Its people are then served as with memory off, and `eidnara-host workspace restore` with the same
+arguments brings back what stood. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns
+memory off for every workspace of the data root. An id under which nothing is stored is archived as well, so read the
+workspace first with `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host
+mapped, add `--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose
+memory is meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
@@ -1693,8 +1706,8 @@ whether the call failed, and how long the result was, and a summary can say that
 it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of your
 model received both. Start your harness again behind a change of the list, and mind that listing a tool removes nothing
 that Eidnara stored before. Where Eidnara cannot read the list, or cannot read your file whole, it takes every tool for
-listed, with the same four cases, until you repair the file and start your harness again. `eidnara doctor` says so,
-with the file and the cause, and so does OpenCode. A Pi session does not always say it.
+listed, with the same four cases, until you repair the file and start your harness again. Pi, where it has an
+interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
 Four things of a listed tool are still kept in this version. What the agent repeats of a result, in an answer or in a
 later tool call, is kept as any text is, and it can go into a summary or a memory. A summary that Pi or OpenCode makes

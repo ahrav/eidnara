@@ -23,6 +23,8 @@
 
 mod support;
 
+#[path = "workspace_lifecycle/archive.rs"]
+mod archive;
 #[path = "workspace_lifecycle/claims.rs"]
 mod claims;
 #[path = "workspace_lifecycle/command.rs"]

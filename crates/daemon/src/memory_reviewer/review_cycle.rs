@@ -37,6 +37,7 @@ use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::claim_sources::{ClaimMaterializer, ClaimProgress, MaterializationEnd};
 use crate::config::ReviewApply;
 use crate::contradiction_candidates::scorer::matcher_digest;
+use crate::kernel_routes::archive;
 use crate::memory_render::is_positive_memory_category;
 
 /// The context store the switch's authority rows are recorded under.
@@ -852,7 +853,7 @@ pub fn select_and_enqueue(
         let work_in_progress = crate::memory_capture::states_current_work(decision);
         let said_by = Writer::of_statement(&decision.payload.summary);
         let mut evidence: Vec<LaterEvidence> = Vec::new();
-        // The memory that contests a statement names its own source, which is what the review is shown; a contesting statement of this walk is linked with the later statements below, by its own claim where it is a typed line's. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest is the user's latest word, which sources older than it leave standing.
+        // The memory that contests a statement names its own source, which is what the review is shown; a contesting statement of this walk is linked with the later statements below, by its own claim where it is a typed line's. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest, or stated again in a repeat that capture recorded on its row, is the user's latest word, which sources older than it leave standing.
         let mut reviewed_through =
             crate::memory_capture::is_settled(decision).then_some(decision.created_commit_seq);
         let mut contesting: Option<usize> = None;
@@ -1961,6 +1962,7 @@ fn dispute(
     };
     let mut keeps_mark = false;
     let committed = kernel.commit(intent, |envelope| {
+        archive::refuse_write(envelope, scope.project_digest, KernelError::Busy)?;
         let (prior, _) = envelope
             .subject_admission(object_id)?
             .ok_or(KernelError::AdmissionPolicy)?;

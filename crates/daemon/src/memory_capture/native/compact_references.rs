@@ -44,6 +44,7 @@ fn render<'a>(
             contested,
             current_work,
             lead: _,
+            stated_in: _,
         } = row;
         Offered {
             id,
@@ -186,6 +187,7 @@ impl ReferenceIds {
                             .chain(&mut memory.also_replaces)
                             .chain(&mut memory.contests)
                             .chain(&mut memory.duplicate_of)
+                            .chain(&mut memory.typed_before)
                         {
                             canonical(target)?;
                         }
