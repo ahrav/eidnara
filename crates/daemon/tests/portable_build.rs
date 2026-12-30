@@ -53,10 +53,9 @@ use gateway_process::{
     GatewayProcess, TEST_SEEDER_BIN, private_dir, seeding_launcher, shell_word, test_seeder,
 };
 use portable_conformance::{
-    BindExpect, BuildProvider, CAUTIONED_SOURCE, CaptureCallForm, Case, CaseResult, Caution,
-    Launch, Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
-    Statement, Step, StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run,
-    run_dir,
+    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
+    Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture, Statement, Step,
+    StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
@@ -65,7 +64,7 @@ use portable_contract::{
     ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SourceReport,
 };
 use sequences::sent;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sha2::Digest as _;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -2079,7 +2078,7 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         began.elapsed()
     );
     // A `capture` is given up at its own deadline and the grace as well, on the gateway that this call starts.
-    let form = CaptureCallForm::Offer { parts: Vec::new() };
+    let form = Map::from_iter([("offer".to_owned(), serde_json::json!({"parts": []}))]);
     let capture = SentCapture {
         request_id: "c".to_owned(),
         handle: "h".to_owned(),
@@ -2476,11 +2475,11 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     }
     // A `capture` gives leave to end where it is answered `unavailable` under its own request id with the store down. One
     // with the store up gives none, nor does one answered under another id (`stray`) or `denied` (`denies`).
-    let unavailable = CaptureOutcome::Unavailable;
+    let unavailable = || CaptureOutcome::Unavailable;
     for (gateway, is_down, outcome, leave) in [
-        ("away", true, unavailable, true),
-        ("away", false, unavailable, false),
-        ("stray", true, unavailable, false),
+        ("away", true, unavailable(), true),
+        ("away", false, unavailable(), false),
+        ("stray", true, unavailable(), false),
         ("denies", true, CaptureOutcome::Denied, false),
     ] {
         let (_recorded, mut provider) = bound(gateway);
@@ -2489,7 +2488,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
                 .set_store(&StoreState::Unavailable)
                 .expect("the store goes down");
         }
-        let form = CaptureCallForm::Offer { parts: Vec::new() };
+        let form = Map::from_iter([("offer".to_owned(), serde_json::json!({"parts": []}))]);
         let capture = SentCapture {
             request_id: "r".to_owned(),
             handle: "h-1".to_owned(),
@@ -2499,7 +2498,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         let answer = provider
             .capture("g", &capture)
             .expect("the gateway answers");
-        assert_eq!(answer.body, CaptureBody::Answered { outcome });
+        assert_eq!(answer.body, CaptureBody::Answered(outcome));
         let next = provider.find("g", &find());
         let refused =
             (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
