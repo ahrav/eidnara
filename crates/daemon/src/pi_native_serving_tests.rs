@@ -3158,16 +3158,18 @@ async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
     let common = s.common();
     assert_eq!(look_for_a_fold(&s, &common, &[]), Ok(vec![1, 9]));
     let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
-    // Long for the reads ahead of a cut, and over ahead of the ten seconds that the readers are held for.
-    canonical_memory::TIME_FOR_TEST.set(std::time::Duration::from_secs(4));
     for point in ["walked", "own rows"] {
         let (kernel, (held, is_held)) = (Arc::clone(&s.0.kernel), std::sync::mpsc::channel());
         canonical_memory::cut_read_for_test(point, move || {
             held.send(hold_readers(&kernel)).unwrap();
+            // No reader is free from here on, so the time of a daemon's look is spent on every host. The reads ahead have a minute.
+            canonical_memory::TIME_FOR_TEST.set(canonical_memory::OWN_STATEMENTS_TIME);
         });
+        let long = canonical_memory::TIME_FOR_TEST.get();
         let start = std::time::Instant::now();
         let found = look_for_a_fold(&s, &common, &[]);
         assert_eq!(found, Err(late.clone()), "{point}");
+        canonical_memory::TIME_FOR_TEST.set(long);
         // Each read ends by itself, ahead of the readers' own release.
         let took = start.elapsed();
         assert!(took < std::time::Duration::from_secs(9), "{point} {took:?}");
