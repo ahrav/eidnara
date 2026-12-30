@@ -25,6 +25,7 @@ import {
     summarizeTakenBack,
     typeTurn,
     type Word,
+    whileToolRuns,
 } from "./pair-memory";
 
 const USAGE = { input_tokens: 1, output_tokens: 1 };
@@ -342,6 +343,70 @@ describe("the data root of the fixture daemon", () => {
             `the data root ${root}b has 83 bytes, over the 82`,
         );
     });
+});
+
+describe("an act beside a tool call of A's turn", () => {
+    /** A session whose turn runs the shell command that the first reply calls, and then tells its output. */
+    const shellSession = () => {
+        const run: Parameters<typeof answer>[0] = { act: "", requests: [], acts: [], stored: {} };
+        const requests: { body: { messages: unknown[] } }[] = [];
+        const limits: number[] = [];
+        const session: Parameters<typeof answer>[1] = {
+            label: "A",
+            id: "one",
+            mock: { requests: () => requests } as unknown as MockProvider,
+            logPath: "",
+            bash: (command) => ({ command }),
+            send: async (text, limitMs) => {
+                limits.push(limitMs);
+                const typed = { role: "user", content: text };
+                const [call] = answer(run, session, { messages: [typed] }).content as [
+                    { id: string; input: { command: string } },
+                ];
+                const shell = Bun.spawn(["sh", "-c", call.input.command], { stdout: "pipe" });
+                const content = await new Response(shell.stdout).text();
+                const result = { type: "tool_result", tool_use_id: call.id, content };
+                const body = { messages: [typed, { role: "user", content: [result] }] };
+                requests.push({ body });
+                return answer(run, session, body).text ?? null;
+            },
+            turns: 0,
+            replies: [],
+            sent: [],
+        };
+        return { run, session, limits };
+    };
+    /** Runs `use` with a temporary directory of its own, where the tool call's markers stand. */
+    const inOwnDirectory = async (use: () => Promise<void>) => {
+        const { TMPDIR } = process.env;
+        const own = mkdtempSync(join(tmpdir(), "wait-"));
+        process.env.TMPDIR = own;
+        try {
+            await use();
+        } finally {
+            if (TMPDIR === undefined) delete process.env.TMPDIR;
+            else process.env.TMPDIR = TMPDIR;
+            rmSync(own, { recursive: true, force: true });
+        }
+    };
+
+    it("is waited for as long as it may take, by the tool call and by the turn", () =>
+        inOwnDirectory(async () => {
+            const { run, session, limits } = shellSession();
+            await whileToolRuns(run, session, 1_000, () => Bun.sleep(900));
+            // A turn's own 180 s, and the act's limit on top.
+            expect(limits).toEqual([181_000]);
+        }));
+
+    it("fails the run where the tool call gave up, which it does behind the act's limit", () =>
+        inOwnDirectory(async () => {
+            const { run, session } = shellSession();
+            run.act = "ERASE IN TURN";
+            const waited = whileToolRuns(run, session, 500, () => Bun.sleep(2_500));
+            await expect(waited).rejects.toThrow(
+                "A's tool call gave up waiting for ERASE IN TURN: missing",
+            );
+        }));
 });
 
 describe("a request that the run cannot score", () => {

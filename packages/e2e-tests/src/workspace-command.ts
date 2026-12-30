@@ -7,7 +7,8 @@ import { isExecutableFile } from "./rust-runner/daemon-examples";
 
 const TARGET_DIR = join(REPO_ROOT, "target");
 const HOST_BIN = join(TARGET_DIR, "debug/eidnara-host");
-const LIMIT_MS = 60_000;
+/** The longest that one act of the operator's command takes, each `pending` of it among that. */
+export const OPERATOR_LIMIT_MS = 60_000;
 
 const run = promisify(execFile);
 
@@ -35,7 +36,7 @@ export function workspaceCommand(bin: string, dataDir: string, directory: string
         // The directory names the project. The workspace and the operator are made up.
         const project = ["--workspace", "any", "--directory", directory];
         const args = ["workspace", act, ...project, ...key, "--operator", "harbour"];
-        const deadline = Date.now() + LIMIT_MS;
+        const deadline = Date.now() + OPERATOR_LIMIT_MS;
         let told = "";
         const done = async () => {
             const given = await run(bin, args, {
@@ -50,7 +51,7 @@ export function workspaceCommand(bin: string, dataDir: string, directory: string
             if (state === "pending") return undefined;
             throw new Error(`workspace ${act} failed: ${told}`);
         };
-        await waitFor(`the done of workspace ${act}`, done, LIMIT_MS, () => told);
+        await waitFor(`the done of workspace ${act}`, done, OPERATOR_LIMIT_MS, () => told);
     };
     return {
         eraseRecord: (key: string) => untilDone("erase-record", "--key", key),

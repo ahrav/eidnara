@@ -49,7 +49,7 @@ import {
 } from "../src/rust-runner/hermetic-host";
 import { findToolResultText } from "../src/scripted-tool-call";
 import { isSensitiveEnvKey } from "../src/secret-env-keys";
-import { hostBinary, workspaceCommand } from "../src/workspace-command";
+import { hostBinary, OPERATOR_LIMIT_MS, workspaceCommand } from "../src/workspace-command";
 
 type Json = Record<string, unknown>;
 type Label = "A" | "B";
@@ -180,6 +180,8 @@ export interface PairSummary {
 
 const CATEGORY = "PROJECT_RULES";
 const CONTEXT_LIMIT = 60_000;
+/** The longest that a typed turn takes, where the caller names no other limit. */
+const TURN_LIMIT_MS = 180_000;
 /** A Unix socket's address takes 107 bytes, and the fixture binds `direct-host-control.sock` in its data root. */
 const ROOT_LIMIT = 107 - "/direct-host-control.sock".length;
 const USAGE: MockUsage = { input_tokens: 1_000, output_tokens: 10, cache_creation_input_tokens: 0 };
@@ -200,8 +202,8 @@ interface Session {
     /** The file that holds the `rust pass:` lines of the session's plugin. */
     readonly logPath: string;
     readonly bash: (command: string) => Json;
-    /** Types the prompt and returns the text that the harness ends the turn with. */
-    readonly send: (text: string) => Promise<string | null>;
+    /** Types the prompt and returns the text that the harness ends the turn with, inside `limitMs`. */
+    readonly send: (text: string, limitMs: number) => Promise<string | null>;
     turns: number;
     /** The answers to the open turn's next requests. */
     replies: MockResponse[];
@@ -300,6 +302,7 @@ export async function typeTurn(
     tool: string,
     input: Json,
     usage = USAGE,
+    limitMs = TURN_LIMIT_MS,
 ): Promise<string> {
     s.turns += 1;
     const name = `turn ${s.turns} of session ${s.label}`;
@@ -309,7 +312,7 @@ export async function typeTurn(
         { content: [{ type: "tool_use", id, name: tool, input }], stop_reason: "tool_use", usage },
         { text: last, usage },
     ];
-    const said = await s.send(padded(`This is ${name} on the harbour ledger:`, 300));
+    const said = await s.send(padded(`This is ${name} on the harbour ledger:`, 300), limitMs);
     if (run.fault) throw new Error(run.fault);
     if (s.replies.length > 0) throw new Error(`${name} made fewer than 2 requests`);
     if (said !== last) throw new Error(`${name} ended with ${JSON.stringify(said)}`);
@@ -420,7 +423,7 @@ async function openPi(
         mock: pi.mock,
         logPath: join(env.baseDir, "eidnara.log"),
         bash: (command) => ({ command }),
-        send: async (text) => (await pi.sendPrompt(text)).assistantText,
+        send: async (text, timeoutMs) => (await pi.sendPrompt(text, { timeoutMs })).assistantText,
         turns: 0,
         replies: [],
         sent: [],
@@ -437,7 +440,8 @@ async function openOpenCode(run: Run, label: Label, h: RustTestHarness): Promise
         mock: h.mock,
         logPath: h.logPath,
         bash: (command) => ({ command, description: "print a word" }),
-        send: async (text) => textOf(((await h.sendPrompt(id, text)) as { data?: unknown }).data),
+        send: async (text, timeoutMs) =>
+            textOf(((await h.sendPrompt(id, text, { timeoutMs })) as { data?: unknown }).data),
         turns: 0,
         replies: [],
         sent: [],
@@ -528,12 +532,23 @@ async function playStored(run: Run, { stack, a, b }: World): Promise<void> {
     await typeTurns(run, a, b);
 }
 
-/** `act` is done while a tool call of A's turn runs and waits for it, so the turn's second request stands behind the act. */
-async function whileToolRuns(run: Run, a: Session, act: () => Promise<void>): Promise<void> {
+/**
+ * `act`, which takes `limitMs` at the most, is done while a tool call of A's turn runs and waits for it as long, so
+ * the turn's second request stands behind the act.
+ */
+export async function whileToolRuns(
+    run: Run,
+    a: Session,
+    limitMs: number,
+    act: () => Promise<void>,
+): Promise<void> {
     const begun = join(tmpdir(), `begun-${a.turns + 1}`);
     const done = join(tmpdir(), `done-${a.turns + 1}`);
-    const command = `: > ${shellQuote(begun)}; ${markerWait(done)}`;
-    const turn = typeTurn(run, a, "bash", a.bash(command));
+    // A second more, since the act begins behind the tool call.
+    const command = `: > ${shellQuote(begun)}; ${markerWait(done, limitMs + 1_000)}`;
+    // The turn has the act's time on top of its own.
+    const waiting = TURN_LIMIT_MS + limitMs;
+    const turn = typeTurn(run, a, "bash", a.bash(command), USAGE, waiting);
     const runs = () => existsSync(begun) || undefined;
     const waits = waitFor("the tool call of A's turn", runs, 60_000, () => run.fault ?? "");
     await Promise.race([waits, turn]);
@@ -611,10 +626,11 @@ async function playTakenBack(run: Run, pair: Pair, world: World, bin: string): P
     const keptIds = [await askForKept(run, a)];
     if (inTurn) {
         run.act = "ARCHIVE IN TURN";
-        await whileToolRuns(run, a, () => retireRule(run, b, "harnwick"));
+        // The archive is a typed turn of B.
+        await whileToolRuns(run, a, TURN_LIMIT_MS, () => retireRule(run, b, "harnwick"));
         keptIds.push(await askForKept(run, a));
         run.act = "ERASE IN TURN";
-        await whileToolRuns(run, a, () => erase("tarnfold"));
+        await whileToolRuns(run, a, OPERATOR_LIMIT_MS, () => erase("tarnfold"));
     } else {
         run.act = "ARCHIVE";
         await retireRule(run, b, "harnwick");
