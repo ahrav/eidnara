@@ -1,0 +1,28 @@
+{
+ "rounds": 200,
+ "roundsWithMarker": 3,
+ "counts": {
+  "lines": {
+   "content, the seeded text": 2861,
+   "missing": 4786
+  },
+  "tools": {
+   "content, the seeded text": 2848,
+   "missing": 5083
+  },
+  "get": {
+   "listed, the seeded text": 2707,
+   "missing": 1640
+  },
+  "list": {
+   "shown, the seeded text": 1188,
+   "not shown": 1384,
+   "shown, the marker as its text": 3
+  },
+  "search": {
+   "shown, the seeded text": 1344,
+   "not shown": 1046
+  }
+ }
+}
+list: "1 memory of /data/tsw/tmp/h313.0xY1cr/p/erase-1863574, page 1 of 1.\n\n- mem_50f5e02ee4642786dd0b4ebe212c09ea\n  not in block (written with the memory tool; a search finds it): [redacted:operator]\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the blo

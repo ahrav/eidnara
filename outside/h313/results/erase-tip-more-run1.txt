@@ -1,31 +1,36 @@
 {
  "rounds": 200,
- "roundsWithMarker": 56,
+ "roundsWithMarker": 60,
  "counts": {
   "lines": {
-   "content, the seeded text": 2752,
-   "missing": 4514,
-   "content, the marker": 22
+   "content, the seeded text": 2892,
+   "missing": 4668,
+   "content, the marker": 19
   },
   "tools": {
-   "content, the seeded text": 2775,
-   "missing": 4621,
+   "content, the seeded text": 2819,
+   "missing": 4825,
    "content, the marker": 17
   },
   "get": {
-   "listed, the seeded text": 2623,
-   "missing": 1509,
-   "listed, the marker as its content": 21
+   "listed, the seeded text": 2631,
+   "missing": 1550,
+   "listed, the marker as its content": 24
   },
   "list": {
-   "shown, the seeded text": 1160,
-   "not shown": 1352
+   "shown, the seeded text": 1196,
+   "not shown": 1372,
+   "shown, the marker as its text": 1
   },
   "search": {
-   "not shown": 2576
+   "shown, the seeded text": 1353,
+   "not shown": 1005,
+   "shown, the marker as its text": 8
   }
  }
 }
-get: "{\"action\":\"get\",\"knownAsOf\":4,\"memories\":[{\"objectId\":\"mem_210234973a07c5a82a003c343b93cd4d\",\"category\":\"FACT\",\"content\":\"[redacted:operator]\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":4}],\"missingObjectIds\":[]}"
-tools: {"content":{"category":"FACT","rationale":"","summary":"[redacted:operator]"},"outcome":"content","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-137","revision":1}
-lines: {"request_id":"q-178","outcome":"content","revision":1,"content":{"category":"FACT","summary":"[redacted:operator]","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+lines: {"request_id":"q-102","outcome":"content","revision":1,"content":{"category":"FACT","summary":"[redacted:operator]","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+tools: {"content":{"category":"FACT","rationale":"","summary":"[redacted:operator]"},"outcome":"content","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-491","revision":1}
+get: "{\"action\":\"get\",\"knownAsOf\":42,\"memories\":[{\"objectId\":\"mem_ab0d0e06bceba4b430f54541a0f3deff\",\"category\":\"FACT\",\"content\":\"[redacted:operator]\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":42}],\"missingObjectIds\":[]}"
+search: "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"mem_633f82dac51ad2489e3c5a
+list: "1 memory of /data/tsw/tmp/h313.0xY1cr/p/erase-1843574, page 1 of 1.\n\n- mem_855e75cbe85aa3afc118e8598a956d4f\n  not in block (written with the memory tool; a search finds it): [redacted:operator]\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the blo

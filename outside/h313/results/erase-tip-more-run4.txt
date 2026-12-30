@@ -1,0 +1,36 @@
+{
+ "rounds": 150,
+ "roundsWithMarker": 40,
+ "counts": {
+  "lines": {
+   "content, the seeded text": 2202,
+   "missing": 3567,
+   "content, the marker": 16
+  },
+  "tools": {
+   "content, the seeded text": 2195,
+   "missing": 3693,
+   "content, the marker": 12
+  },
+  "get": {
+   "listed, the seeded text": 1935,
+   "missing": 1157,
+   "listed, the marker as its content": 13
+  },
+  "list": {
+   "shown, the seeded text": 885,
+   "not shown": 1038,
+   "shown, the marker as its text": 1
+  },
+  "search": {
+   "shown, the seeded text": 974,
+   "not shown": 757,
+   "shown, the marker as its text": 6
+  }
+ }
+}
+lines: {"request_id":"q-185","outcome":"content","revision":1,"content":{"category":"FACT","summary":"[redacted:operator]","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+tools: {"content":{"category":"FACT","rationale":"","summary":"[redacted:operator]"},"outcome":"content","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-659","revision":1}
+search: "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"mem_806be50a985032114fa13b00cc317bc4\":\n\n[1] [memory] score=1.00 id=mem_806be50a985032114fa13b00cc317bc4 category=FACT match=exact trust=[labeled] (kept for search; no line of its own in <project-memory>)\n[redacted:operator]"
+get: "{\"action\":\"get\",\"knownAsOf\":106,\"memories\":[{\"objectId\":\"mem_65c70bb393a384d12a133dd876d24fe5\",\"category\":\"FACT\",\"content\":\"[redacted:operator]\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":106}],\"missingObjectIds\":[]}"
+list: "1 memory of /data/tsw/tmp/h313.0xY1cr/p/erase-1872560, page 1 of 1.\n\n- mem_ed25173c29a8477bd80e70acb00f9fb6\n  not in block (written with the memory tool; a search finds it): [redacted:operator]\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"

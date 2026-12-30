@@ -1,0 +1,37 @@
+diff --git a/crates/daemon/src/kernel_routes/read.rs b/crates/daemon/src/kernel_routes/read.rs
+index 83e583aa3..dc9814229 100644
+--- a/crates/daemon/src/kernel_routes/read.rs
++++ b/crates/daemon/src/kernel_routes/read.rs
+@@ -1455,7 +1455,7 @@ pub(crate) fn read_visible_page(
+         .filter(|row| row.object.object_kind == "decision")
+         .map(|row| row.object.object_id.clone())
+         .collect();
+-    let decisions: HashMap<String, DecisionRow> = match budget {
++    let mut decisions: HashMap<String, DecisionRow> = match budget {
+         Some(budget) => store.decisions_for_objects_as_of_limited(
+             &retained_decision_ids,
+             visible.known_as_of,
+@@ -1472,6 +1472,23 @@ pub(crate) fn read_visible_page(
+     {
+         return Err(KernelError::CorruptCanonicalRow);
+     }
++    // PROTOTYPE of seat h313 (the second form): a row whose text an erase overwrote is served at no `as_of`. An
++    // erase writes the marker and retires the record in one commit, so a row that is visible at the read's commit and
++    // holds the marker was selected ahead of that commit, or by a read at an older `as_of`, and is no state that a
++    // reader was promised. The prototype tells such a row by its text alone, so it also hides a live memory whose
++    // writer wrote the marker itself; a real change asks the store whether the record was erased.
++    let erased: HashSet<String> = decisions
++        .iter()
++        .filter(|(_, decision)| {
++            decision.payload.summary == kernel::OPERATOR_REDACTION_PLACEHOLDER
++                && decision.payload.rationale.is_empty()
++        })
++        .map(|(id, _)| id.clone())
++        .collect();
++    if !erased.is_empty() {
++        rows.retain(|row| !erased.contains(&row.object.object_id));
++        decisions.retain(|id, _| !erased.contains(id));
++    }
+     Ok(ReadResponse {
+         known_as_of: visible.known_as_of,
+         tip: visible.tip,

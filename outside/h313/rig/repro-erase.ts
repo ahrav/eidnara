@@ -60,7 +60,7 @@ for (let round = 0; round < rounds; round += 1) {
     const asking = async (road: "list" | "search"): Promise<void> => {
         const caller = road === "list" ? lister : searcher;
         while (!stop && caller !== undefined) {
-            const answer = await caller.call(road === "list" ? { kind: "list", words: [] } : { kind: "search", query: `id:${JSON.stringify(key)}` });
+            const answer = await caller.call(road === "list" ? { kind: "list", words: [] } : { kind: "search", query: key });
             const body = String(answer?.[road] ?? "");
             const word = body.includes(MARKER) ? "shown, the marker as its text" : body.includes(text) ? "shown, the seeded text" : "not shown";
             if (word.includes("marker")) marked = true;
@@ -77,7 +77,7 @@ for (let round = 0; round < rounds; round += 1) {
     if (marked) roundsWithMarker += 1;
 }
 console.log(JSON.stringify({ rounds, roundsWithMarker, counts }, null, 1));
-for (const [road, sample] of Object.entries(samples)) console.log(`${road}: ${sample.slice(0, 400)}`);
+for (const [road, sample] of Object.entries(samples)) console.log(`${road}: ${sample.slice(0, 1200)}`);
 await Promise.all([lines.close(), tools.close(), plugin.close(), lister?.close(), searcher?.close()]);
 await daemon.kill();
 process.exit(0);

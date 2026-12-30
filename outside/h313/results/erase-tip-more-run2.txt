@@ -1,0 +1,36 @@
+{
+ "rounds": 200,
+ "roundsWithMarker": 62,
+ "counts": {
+  "lines": {
+   "content, the seeded text": 2942,
+   "missing": 4695,
+   "content, the marker": 13
+  },
+  "tools": {
+   "content, the seeded text": 2799,
+   "missing": 4923,
+   "content, the marker": 18
+  },
+  "get": {
+   "listed, the seeded text": 2656,
+   "missing": 1557,
+   "listed, the marker as its content": 27
+  },
+  "list": {
+   "shown, the seeded text": 1141,
+   "not shown": 1342,
+   "shown, the marker as its text": 1
+  },
+  "search": {
+   "shown, the seeded text": 1346,
+   "not shown": 1021,
+   "shown, the marker as its text": 14
+  }
+ }
+}
+lines: {"request_id":"q-280","outcome":"content","revision":1,"content":{"category":"FACT","summary":"[redacted:operator]","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+get: "{\"action\":\"get\",\"knownAsOf\":16,\"memories\":[{\"objectId\":\"mem_e5c7132c9698468efd6bc5751b4fa70a\",\"category\":\"FACT\",\"content\":\"[redacted:operator]\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":16}],\"missingObjectIds\":[]}"
+tools: {"content":{"category":"FACT","rationale":"","summary":"[redacted:operator]"},"outcome":"content","provenance":{"label":"inferred","lineage":"eidnara_memory","scope":"workspace","source_kind":"assistant"},"request_id":"call-426","revision":1}
+search: "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"mem_5194c02514b1c6d7fa390a
+list: "1 memory of /data/tsw/tmp/h313.0xY1cr/p/erase-1847522, page 1 of 1.\n\n- mem_3ba866ee66ee1310894b1be13a06e232\n  not in block (written with the memory tool; a search finds it): [redacted:operator]\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the blo
