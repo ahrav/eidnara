@@ -37,7 +37,7 @@ use crate::history_summarizer_validate::{
 use crate::wire::{BlockKind, FlatBlock, IngressMessage};
 use std::sync::{Arc, OnceLock};
 
-/// Stores block identity and UTF-8 byte length without retaining block content. The length of a transient result is 0.
+/// Stores block identity and UTF-8 byte length without retaining block content. The length of a transient block is 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChunkSnapshotOwnedItem {
     pub id: String,
@@ -1451,6 +1451,13 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
         .blocks
         .iter()
         .filter_map(|block| match block.wire.kind() {
+            BlockKind::Text { .. } if block.transient => {
+                let shown = block
+                    .shown_text(message.blocks.iter().copied())
+                    .into_owned();
+                (!shown.is_empty()).then_some((shown, None))
+            }
+            BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
                 let cleaned = if message.role == "user" {
                     clean_user_text(text)
@@ -1499,7 +1506,7 @@ fn has_meaningful_user_text(message: &FlatMessage<'_>) -> bool {
         .any(|(text, _)| !text.is_empty() && !is_system_directive(text))
 }
 
-/// `tool_parts` returns summaries and result digests in block order; each tuple's boolean marks a result digest ([`crate::tool_outcome::digest`]). A result's call comes from `pairs`, and `digest_call` renders it. With `bare_calls`, a call paired with no result in its own message contributes its summary.
+/// `tool_parts` returns summaries and result digests in block order; each tuple's boolean marks a result digest ([`crate::tool_outcome::digest`]). A result's call comes from `pairs`, and `digest_call` renders it. With `bare_calls`, a call paired with no result in its own message contributes its summary. Each call of a transient answer does, by its tool's name alone.
 fn tool_parts(
     message: &FlatMessage<'_>,
     pairs: &crate::tool_outcome::ToolPairs<'_>,
@@ -1510,9 +1517,10 @@ fn tool_parts(
     for block in &message.blocks {
         match block.wire.kind() {
             BlockKind::ToolCall { name, input, .. }
-                if bare_calls && !pairs.answered_in_message.contains(block.id.as_str()) =>
+                if block.transient
+                    || (bare_calls && !pairs.answered_in_message.contains(block.id.as_str())) =>
             {
-                parts.push((format_tool_summary(name, input), false));
+                parts.push((format_tool_summary(name, block.kept_input(input)), false));
             }
             BlockKind::ToolResult {
                 tool_name, output, ..
@@ -1540,7 +1548,10 @@ fn tool_pairs(blocks: &[FlatBlock]) -> crate::tool_outcome::ToolPairs<'_> {
                 .filter(|block| !block.synthetic)
                 .map(|block| {
                     let part = match block.wire.kind() {
-                        BlockKind::ToolCall { name, input, .. } => ToolBlock::Call { name, input },
+                        BlockKind::ToolCall { name, input, .. } => ToolBlock::Call {
+                            name,
+                            input: block.kept_input(input),
+                        },
                         BlockKind::ToolResult { .. } => ToolBlock::Result,
                         _ => ToolBlock::Other,
                     };
@@ -1959,12 +1970,12 @@ mod tests {
         );
     }
 
-    /// The fingerprint counts bytes. It is stored, so it counts none of a transient result, also of one that the provider
-    /// ran itself.
+    /// The fingerprint counts bytes. It is stored, so it counts none of a transient block, also of one that the provider
+    /// ran itself, and none of the answer behind it.
     #[test]
     fn the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result() {
-        use crate::transient::TransientTools;
-        let fingerprint = |words: &str, tools: &TransientTools, provider_executed: bool| {
+        use crate::transient::{TransientAnswers, TransientTools};
+        let fingerprint = |texts: [&str; 2], tools: &TransientTools, provider_executed: bool| {
             let call = BlockKind::ToolCall {
                 id: "c".to_owned(),
                 name: "vault".to_owned(),
@@ -1972,7 +1983,7 @@ mod tests {
                 provider_executed,
             };
             let output = memory_store::OutputKind::Text {
-                text: words.to_owned(),
+                text: texts[0].to_owned(),
             };
             let result = BlockKind::ToolResult {
                 id: "c".to_owned(),
@@ -1980,8 +1991,14 @@ mod tests {
                 output: memory_store::ToolOutput::bare(output),
                 provider_executed,
             };
-            let messages = vec![msg("a", 1, "assistant", vec![call, result])];
-            let window = crate::wire::MessageProjection::new(&messages);
+            let messages = vec![
+                msg("a", 1, "assistant", vec![call, result]),
+                msg("b", 2, "assistant", vec![text(texts[1])]),
+            ];
+            let last = crate::transient::LastWindow::default();
+            let known = std::collections::BTreeMap::new();
+            let answers = TransientAnswers::of(&messages, &[], tools, &known, last);
+            let window = crate::wire::MessageProjection::new(&messages).with_answers(&answers);
             let blocks = window.project(tools).unwrap().blocks;
             let built = build_history_summarizer_chunk(&messages, &blocks, 1, 1_000, 3);
             let items: Vec<_> = built.snapshot.iter().map(|item| item.as_item()).collect();
@@ -1991,8 +2008,10 @@ mod tests {
         let (every, none) = (TransientTools::every(), TransientTools::none());
         for by_provider in [false, true] {
             let of = |words, tools| fingerprint(words, tools, by_provider);
-            assert_eq!(of(short, &every), of(long, &every), "{by_provider}");
-            assert_ne!(of(short, none), of(long, none), "{by_provider}");
+            for longer in [[long, short], [short, long]] {
+                assert_eq!(of([short; 2], &every), of(longer, &every), "{by_provider}");
+                assert_ne!(of([short; 2], none), of(longer, none), "{by_provider}");
+            }
         }
     }
 
@@ -3166,6 +3185,7 @@ mod tests {
                 vec![crate::canonical_memory::CanonicalMemory {
                     object_id: "mem_rule".to_string(),
                     category: "PROJECT_RULES".to_string(),
+                    mark: String::new(),
                     content: "Keep the public contract.".to_string(),
                 }],
             ));

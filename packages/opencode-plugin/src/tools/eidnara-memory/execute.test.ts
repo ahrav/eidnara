@@ -500,6 +500,54 @@ describe("executeEidnaraMemory", () => {
         );
     });
 
+    test("a write beside a transient result prints one sentence, whatever it names", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        kernel.seedDecision({ object_id: "mem_b", decision_kind: "NAMING", summary: "B." });
+        const writes: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
+            ["create", { category: "NAMING", content: "C." }],
+            ["revise", { objectId: "mem_a", content: "D." }],
+            ["merge", { objectIds: ["mem_a", "mem_b"], content: "E." }],
+            ["archive", { objectId: "mem_a" }],
+            ["archive", { objectId: "mem_never" }],
+        ];
+        const refuses = async (action: EidnaraMemoryAction, args: EidnaraMemoryArgs) => {
+            kernel.nextCommitState = {
+                kind: "invalid",
+                reason: "unsupported_retention",
+                path: "memory_write",
+            };
+            expect(await run(client, action, args, `call-${action}`)).toBe(
+                "Error: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
+            );
+            expect(kernel.nextCommitState).toBeNull();
+        };
+        for (const [action, args] of writes) await refuses(action, args);
+        expect(kernel.liveRows()).toHaveLength(2);
+        // One that was applied earlier is refused alike, and the answer does not tell that it was.
+        kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
+        for (const [action, args] of [
+            ["revise", { objectId: "mem_c", content: "D." }],
+            ["merge", { objectIds: ["mem_a", "mem_b"], content: "E.", category: "NAMING" }],
+        ] as [EidnaraMemoryAction, EidnaraMemoryArgs][]) {
+            const applied = await run(client, action, args, `call-${action}`);
+            expect(JSON.parse(applied)).toMatchObject({ outcome: "applied" });
+            await refuses(action, args);
+            // Behind a lost first send the client does not know whether that one was applied, and no word of a target follows.
+            const send = transport.call.bind(transport);
+            transport.call = async (call) => {
+                if (call.method !== "kernel.commit") return send(call);
+                transport.call = send;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
+            const unknown = await run(client, action, args, `call-${action}`);
+            expect(unknown).toStartWith("Error: ");
+            expect(unknown).not.toContain("mem_");
+            expect<unknown>([kernel.nextCommitState, transport.call]).toEqual([null, send]);
+        }
+    });
+
     test("a redelivered archive whose receipt check read no receipt says that nothing answered it, and does not ask for a new one", async () => {
         const { kernel, transport } = harness();
         let now = 0;
@@ -1106,9 +1154,9 @@ describe("executeEidnaraMemory", () => {
 describe("a memory that capture recorded and keeps for search", () => {
     const TEXT = "Ferry data is imported by a script on Mondays.";
     const REVISE =
-        "memory capture recorded mem_a from what was said in a session, and this tool does not rewrite its text or its record; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of mem_a, and, in a session that names no person, a revise that states its category alone, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.";
+        "memory capture recorded mem_a from what was said in a session, and this tool does not rewrite its text or its record; nothing was written. To correct it, create a memory of your own, unless one with those words stands already; where this session's route names the user, set forProject to true for it, or it is kept for this user alone. The daemon admits an archive of mem_a, and, in a session that names no person or where the memory is kept for the session's own person, a revise that states its category alone, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.";
     const MERGE = (ids: string) =>
-        `memory capture recorded ${ids} from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`;
+        `memory capture recorded ${ids} from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. To correct it, create a memory of your own, unless one with those words stands already; where this session's route names the user, set forProject to true for it, or it is kept for this user alone. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`;
 
     /**
      * Three memories of capture's and two of the tool's. `mem_a` holds an agent's words, as an earlier build's rewrite
@@ -1195,7 +1243,7 @@ describe("a memory that capture recorded and keeps for search", () => {
         expect(store()).toEqual(before);
     });
 
-    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project; and a merge that is judged by its first target or by all of them. The table above rejects a judgment by who wrote a memory.
+    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project where its call says `forProject`; and a merge that is judged by its first target or by all of them. The table above rejects a judgment by who wrote a memory.
     test.each([
         ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
         [
@@ -1208,7 +1256,7 @@ describe("a memory that capture recorded and keeps for search", () => {
         const row = kernel.objects.get("mem_a") as { decision: { payload: object } };
         Object.assign(row.decision.payload, { author: "vadu", applies_to: "vadu" });
         const advice =
-            " To correct it, create a memory of your own, unless one with those words stands already.";
+            " To correct it, create a memory of your own, unless one with those words stands already; where this session's route names the user, set forProject to true for it, or it is kept for this user alone.";
         expect(refusal).toContain(advice);
         const call = run(client, action, rawArgs({ ...args }), "call-hers");
         const refused = await call.catch((error: unknown) => error);

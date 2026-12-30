@@ -4,7 +4,7 @@
  * `readListedMemory` reads one memory by its id for a mark and for `show`, and `memoryMarkAnswer` words the answers of a mark.
  */
 
-import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
+import { shownFilePath, shownPlainText, shownSentence } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
     captureRecordOf,
@@ -282,7 +282,7 @@ function listedRow(
         }
     }
     const text = listedText(row).replace(/\s+/g, " ").trim();
-    const shown = shownPlainText(text, MAX_SHOWN_TEXT_CHARS);
+    const shown = shownSentence(text, MAX_SHOWN_TEXT_CHARS);
     const late =
         laterRule === undefined
             ? ""
@@ -300,7 +300,10 @@ function withContest({ listed, result }: Pick<ListedMemory, "listed" | "result">
 function contestLine(result: KernelMemorySearchResult): string | undefined {
     const contest = result.source === "memory" ? result.contestedBy : undefined;
     if (contest?.excerpt === undefined) return undefined;
-    const quote = shownPlainText(contest.excerpt, Number.POSITIVE_INFINITY);
+    // The excerpt is a JSON string, cut at 240 code points. Its quotation marks and the ellipsis of the cut are no neighbours that a joiner could join.
+    const text = (JSON.parse(contest.excerpt) as string).replace(/["\\]/g, "\\$&");
+    const [words, end] = contest.isCut ? [text.slice(0, -1), "…"] : [text, ""];
+    const quote = `"${shownSentence(words, Number.POSITIVE_INFINITY)}${end}"`;
     return `  contested by ${markableId(contest.memory)}: ${quote}`;
 }
 
