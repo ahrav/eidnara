@@ -386,9 +386,10 @@ async fn sweep(label: &str, first: &Session<'_>, second: &Session<'_>) -> Vec<St
             .filter(|mark| text.contains(mark))
             .collect();
         let after = first.rows();
-        let changed: Vec<&String> = (after.keys().chain(before.keys()))
+        let changed: std::collections::BTreeSet<&String> = (after.keys().chain(before.keys()))
             .filter(|table| after.get(*table) != before.get(*table))
             .collect();
+        let changed: Vec<&String> = changed.into_iter().collect();
         let line = format!(
             "h364 sweep [{label}] {name}: {word}; marks of the first in the answer: {held:?}; tables of the first's \
              session that changed: {changed:?}"
@@ -1114,4 +1115,114 @@ mod retention {
         );
         assert_eq!(word(&status), "refused (host.session_unresolved)");
     }
+}
+
+/// A session that has sent no pass has no lineage row, so the lineage rule refuses nobody under its id. The first
+/// session here sets its to-do list, which writes its cache row, and sends no pass; then the second route sends the
+/// sweep's calls under the same session id, from a second project and from a second person at one project. It prints
+/// and asserts today's answers.
+#[tokio::test]
+async fn h364_a_session_that_never_sent_a_pass_under_one_session_id() {
+    let site = Site::start().await;
+    site.name_a_model();
+    let todo = r#"[{"content":"mail the falcon ledger","status":"pending","priority":"high"}]"#;
+    let set = |session: &Session<'_>| json!({"method": "todo_state.set", "session_id": session.id, "state_json": todo, "owner_message_id": "acme-m-1"});
+    let (acme, globex) = (site.project("acme-tool"), site.project("globex-tool"));
+    let harbor = site.project("harbor-tool");
+    // The calls that are refused, each with its code; every other call of the sweep is served.
+    let refused = [
+        ("transform.ack", "host.session_unresolved"),
+        ("transform.nack", "host.session_unresolved"),
+        ("memory_classifier.run_task", "host.invalid_params"),
+        ("eidnara_search", "host.session_unresolved"),
+        ("eidnara_note", "host.session_unresolved"),
+        ("eidnara_memory", "host.session_unresolved"),
+        ("eidnara_reduce", "host.session_unresolved"),
+        ("agent_drops.append", "host.bad_request"),
+    ];
+    for (label, id, (first_project, first_person), (second_project, second_person)) in [
+        (
+            "passless, two projects",
+            "s-h364-passless",
+            (&acme, None),
+            (&globex, None),
+        ),
+        (
+            "passless, two people",
+            "s-h364-passless-people",
+            (&harbor, Some("alice")),
+            (&harbor, Some("bob")),
+        ),
+    ] {
+        let first = Session::open(&site, first_project, OPENCODE, id, first_person).await;
+        let answer = first.send(set(&first)).await.expect("an answer");
+        assert_eq!(answer["ok"], true, "{answer}");
+        let rows: Vec<String> = first.rows().into_keys().collect();
+        println!("h364 sweep [{label}] the first's rows behind its to-do list: {rows:?}");
+        let second = Session::open(&site, second_project, OPENCODE, id, second_person).await;
+        let lines = sweep(label, &first, &second).await;
+        let mut served = 0;
+        for line in &lines {
+            let name = line
+                .split("] ")
+                .nth(1)
+                .and_then(|rest| rest.split(':').next())
+                .expect("a method");
+            match refused.iter().find(|(method, _)| *method == name) {
+                Some((_, code)) => assert!(line.contains(&format!(": refused ({code})")), "{line}"),
+                None => {
+                    assert!(line.contains(": served"), "{line}");
+                    served += 1;
+                }
+            }
+            assert!(
+                line.contains("answer: []"),
+                "an answer holds a mark of the first: {line}"
+            );
+        }
+        println!(
+            "h364 sweep [{label}] served {served} of {} calls",
+            lines.len()
+        );
+        assert_eq!((served, lines.len()), (17, 25));
+        let rows: Vec<String> = first.rows().into_keys().collect();
+        println!(
+            "h364 sweep [{label}] the rows under the session's id behind the second's session.delete: {rows:?}"
+        );
+    }
+
+    // The to-do list itself: the second project's route replaces it, and the first's session.status shows whose it is now.
+    let first = Session::open(&site, &acme, OPENCODE, "s-h364-passless-todo", None).await;
+    assert_eq!(
+        first.send(set(&first)).await.expect("an answer")["ok"],
+        true
+    );
+    let held = |session: &Session<'_>| {
+        let rows = session.rows();
+        let state = rows
+            .get("cache_state")
+            .map(|rows| format!("{rows:?}"))
+            .unwrap_or_default();
+        (state.contains("falcon"), state.contains("heron"))
+    };
+    println!(
+        "h364 passless: the first's cache row holds its own list (falcon, heron): {:?}",
+        held(&first)
+    );
+    let second = Session::open(&site, &globex, OPENCODE, "s-h364-passless-todo", None).await;
+    let theirs = r#"[{"content":"mail the heron ledger","status":"pending","priority":"high"}]"#;
+    let replaced = second
+        .call(
+            "todo_state.set",
+            json!({"state_json": theirs, "owner_message_id": "globex-x-1"}),
+        )
+        .await;
+    println!(
+        "h364 passless: the second project's todo_state.set under the same session id: {replaced:?}"
+    );
+    println!(
+        "h364 passless: the cache row behind it holds (falcon, heron): {:?}",
+        held(&first)
+    );
+    assert_eq!(held(&first), (false, true));
 }
