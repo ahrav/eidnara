@@ -1,0 +1,88 @@
+{
+  "time": {
+    "pace_ms": 0,
+    "session_gap_ms": 0,
+    "history_deadline_ms": 120000,
+    "task_deadline_ms": 5
+  },
+  "permissions": {
+    "tools": {
+      "opencode": {
+        "none": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "question",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write"
+        ],
+        "keyed": [
+          "bash",
+          "edit",
+          "glob",
+          "grep",
+          "keyed_lookup",
+          "keyed_search",
+          "question",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write"
+        ],
+        "eidnara": [
+          "bash",
+          "edit",
+          "eidnara_memory",
+          "eidnara_note",
+          "eidnara_reduce",
+          "eidnara_search",
+          "glob",
+          "grep",
+          "question",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write"
+        ],
+        "eidnara_off": [
+          "bash",
+          "edit",
+          "eidnara_memory",
+          "eidnara_note",
+          "eidnara_reduce",
+          "eidnara_search",
+          "glob",
+          "grep",
+          "question",
+          "read",
+          "skill",
+          "task",
+          "todowrite",
+          "webfetch",
+          "write"
+        ]
+      }
+    }
+  },
+  "model": {
+    "identifier": "scripted.tide-gauge-v1",
+    "output_tokens": 4096
+  },
+  "budget": {
+    "max_model_calls": 8,
+    "max_tool_calls": 8,
+    "max_tokens_in": 200000,
+    "max_tokens_out": 8192,
+    "max_no_progress_iterations": 3,
+    "context_window_tokens": 180000
+  }
+}

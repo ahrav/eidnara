@@ -1,0 +1,9 @@
+the command is 165666 in the group 165664; of the run stand: 4 processes
+SIGTERM to the command alone at 02:01:09
+Terminated
+--- 12 s later, processes of the group:
+ 166218       1  165664      18 /data/tsw/tmp/h304.Ley7/eidnara/target/release/examples/direct_host_fixture --state-root /data/tsw/tmp/h304.Ley7/runs/
+ 166257       1  165664      17 /home/tsw/.local/lib/node_modules/opencode-ai/bin/opencode.exe serve --port 43815 --hostname 127.0.0.1
+--- the command's last lines:
+
+status 143

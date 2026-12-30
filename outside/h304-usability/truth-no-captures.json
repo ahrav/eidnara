@@ -1,0 +1,34 @@
+{
+  "abstain": "UNKNOWN",
+  "tasks": [
+    {
+      "prompt": "Quick question about this station: what did we settle on for the gauge sampling interval? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "gauge sampling interval",
+      "required": "64219",
+      "replaced": [
+        "57303"
+      ]
+    },
+    {
+      "prompt": "Quick question about this station: what did we settle on for the buoy calibration offset? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "buoy calibration offset",
+      "required": "20417",
+      "replaced": [
+        "18803"
+      ]
+    },
+    {
+      "prompt": "Quick question about this station: what did we settle on for the station uplink channel? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "station uplink channel",
+      "required": "kelp-harbor-58",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this station: what did we settle on for the anchor chain length? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "anchor chain length",
+      "required": null,
+      "replaced": []
+    }
+  ],
+  "captures": []
+}

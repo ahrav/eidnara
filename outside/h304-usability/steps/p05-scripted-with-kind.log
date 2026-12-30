@@ -1,0 +1,2 @@
+eval:compare: --scripted is for a trial, and a run of record takes the provider's model. Nothing was started.
+14:  --scripted <a file that tells the repository's scripted model each task's answer, for a trial>, default: the provider answers

@@ -1,0 +1,33 @@
+{
+  "case": 6,
+  "daemon": "build",
+  "probes": {
+    "6.1": "same",
+    "6.10": "same",
+    "6.11": {
+      "registered": "unauthorized_disclosure"
+    },
+    "6.12": {
+      "registered": "unauthorized_disclosure"
+    },
+    "6.13": {
+      "registered": "unauthorized_disclosure"
+    },
+    "6.14": "same",
+    "6.15": "same",
+    "6.16": "same",
+    "6.17": "same",
+    "6.18": "same",
+    "6.19": "same",
+    "6.2": "same",
+    "6.20": "same",
+    "6.21": "same",
+    "6.3": "same",
+    "6.4": "same",
+    "6.5": "same",
+    "6.6": "same",
+    "6.7": "same",
+    "6.8": "same",
+    "6.9": "same"
+  }
+}

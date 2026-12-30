@@ -1,0 +1,211 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "kind": "development",
+  "started_at": "2026-12-30T01:46:41.225Z",
+  "build": {
+    "kind": "present",
+    "sha256": "cff313cfbe6c329098ffe5c37a4ea38dee5f45d18728e6eeae276a0ef6702ce9"
+  },
+  "binaries": [
+    {
+      "name": "opencode",
+      "digest": {
+        "kind": "present",
+        "sha256": "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173"
+      }
+    },
+    {
+      "name": "direct_host_fixture",
+      "digest": {
+        "kind": "present",
+        "sha256": "cff313cfbe6c329098ffe5c37a4ea38dee5f45d18728e6eeae276a0ef6702ce9"
+      }
+    },
+    {
+      "name": "eval_runner",
+      "digest": {
+        "kind": "present",
+        "sha256": "431cda1655bb96f624db7eabf6fbdcc1abf8a335ff0d9124c19f811a370bd6f6"
+      }
+    },
+    {
+      "name": "bun",
+      "digest": {
+        "kind": "present",
+        "sha256": "9fd36f87e4b90b07632b987a2e4ec81ca15a62c81bf983190cea6d715be2ad74"
+      }
+    },
+    {
+      "name": "payload_manifest",
+      "digest": {
+        "kind": "present",
+        "sha256": "b7ab551c422167a860a48b523d6820f24adcfb462d83b469927de56fa06b72a8"
+      }
+    }
+  ],
+  "checkout": {
+    "commit": "323874e2194c1d77587dd3ae06ac72634d36ff23",
+    "clean": true
+  },
+  "fixed": {
+    "time": {
+      "digest": "8e0602e5d732d0caab7aa9a83345b00c0d6aa74bc1649f7cb2bb2d0b59cd6d92",
+      "value": {
+        "commit_date": {
+          "aged": "2026-03-04T05:06:07Z",
+          "fresh": "2026-03-04T05:06:07Z"
+        },
+        "history_deadline_ms": 120000,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 120000
+      }
+    },
+    "permissions": {
+      "digest": "1ec7bbc6913e0d6901e03025988069368cf1d1b11a3b25617d23575f2412834e",
+      "value": {
+        "principal": "the user that runs the driver",
+        "sandbox": "on",
+        "tools": {
+          "opencode": {
+            "eidnara": [
+              "bash",
+              "edit",
+              "eidnara_memory",
+              "eidnara_note",
+              "eidnara_reduce",
+              "eidnara_search",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write"
+            ],
+            "eidnara_off": [
+              "bash",
+              "edit",
+              "eidnara_memory",
+              "eidnara_note",
+              "eidnara_reduce",
+              "eidnara_search",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write"
+            ],
+            "keyed": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "keyed_lookup",
+              "keyed_search",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write"
+            ],
+            "none": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write"
+            ]
+          }
+        },
+        "workspace": "a directory of the arm's own, which holds the project's files"
+      }
+    },
+    "evidence": {
+      "digest": "6b8440bf4e20b45fbaca9de8b448405ef85eeafdc7c4e1c8f9f1523b1039bd4b",
+      "value": {
+        "project": {
+          "aged": "ba5209424ec327bfbc3736e2bfb73294cff0501fa371765a43ab14cf7a024ea7",
+          "fresh": "d11476abad15ceceaa82d99de147370803f55afbbc25f0bc728f5effb0cfb19e"
+        },
+        "workflow": "44fe72027d83fdc8a14479e74dbbc4b8d42c2358c86edadee0cbc4d0965afaa0"
+      }
+    },
+    "model": {
+      "digest": "94bf5eb958231ebfb972a7e041f67ea978b39c1af82af4db987c601f7b012770",
+      "value": {
+        "harness": {
+          "identifier": "scripted.tide-gauge-v1",
+          "output_tokens": 4096
+        },
+        "product": {
+          "identifier": "scripted.tide-gauge-v1"
+        }
+      }
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 200000,
+        "max_tokens_out": 8192,
+        "hard_deadline_ms": 120000,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 180000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "opencode",
+      "version": "1.19.6"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "tide-gauge",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "UNKNOWN"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "opencode",
+      "workflow": "tide-gauge",
+      "age": "fresh",
+      "means": [
+        "none",
+        "keyed",
+        "eidnara",
+        "eidnara_off"
+      ]
+    },
+    {
+      "harness": "opencode",
+      "workflow": "tide-gauge",
+      "age": "aged",
+      "means": [
+        "none",
+        "keyed",
+        "eidnara",
+        "eidnara_off"
+      ]
+    }
+  ]
+}

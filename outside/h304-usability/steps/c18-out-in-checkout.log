@@ -1,0 +1,9 @@
+# step: c18-out-in-checkout
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T02:09:38Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/opencode.json --workflow /data/tsw/tmp/h304.Ley7/mine/workflow.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs.json --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --thresholds /data/tsw/tmp/h304.Ley7/mine/thresholds.json --kind development --payload-manifest /data/tsw/tmp/h304.Ley7/eidnara/packages/host-linux-x64-gnu/payload-manifest.json --means none --out /data/tsw/tmp/h304.Ley7/eidnara/runs-in-checkout 
+# ---- output ----
+eval:compare: the run directory /data/tsw/tmp/h304.Ley7/eidnara/runs-in-checkout is inside /data/tsw/tmp/h304.Ley7/eidnara, which every sandboxed arm can read; pass --out outside it
+# ---- end ----
+# status: 1
+# seconds: 1

@@ -1,0 +1,13 @@
+# step: r01-install
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T01:43:29Z
+# command: bun install --frozen-lockfile
+# ---- output ----
+bun install v1.3.14 (0d9b296a)
+
+$ git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true
+
+Checked 282 installs across 297 packages (no changes) [13.00ms]
+# ---- end ----
+# status: 0
+# seconds: 0

@@ -1,0 +1,57 @@
+diff --git a/packages/e2e-tests/scripts/eval-compare.ts b/packages/e2e-tests/scripts/eval-compare.ts
+index 86a56d9d9..935a66955 100644
+--- a/packages/e2e-tests/scripts/eval-compare.ts
++++ b/packages/e2e-tests/scripts/eval-compare.ts
+@@ -17,6 +17,7 @@ import { providerUpstream, type Upstream } from "../src/ab-eval/gateway";
+ import * as files from "../src/ab-eval/harness-file";
+ import { runIsolation, type Starter } from "../src/ab-eval/isolation-run";
+ import * as sandbox from "../src/ab-eval/sandbox";
++import { scriptedModel } from "../src/ab-eval/scripted-model";
+ import * as usage from "../src/ab-eval/usage";
+ import { readWorkflow } from "../src/ab-eval/workflow";
+ import { realDirectory } from "../src/atomic-publish";
+@@ -92,6 +93,7 @@ function parseCompareArgs(argv: readonly string[]) {
+             .split(",")
+             .map((word) => oneOf("means", files.MEANS, word)),
+         thresholds: path("thresholds"),
++        scripted: path("scripted"),
+         kind: get("kind") ? oneOf("kind", driver.KINDS, get("kind")) : undefined,
+         payloadManifest: path("payload-manifest"),
+         bound: version
+@@ -246,6 +248,12 @@ async function run(asked: Asked, given: Given): Promise<number> {
+     const platform = (given.platform ?? checkPlatform)();
+     if (!platform.ok)
+         fail(`this host is not Linux x64 gnu (${platform.detail}). Nothing was started.`);
++    // The scripted model is told each task's answer, so its figures are no figures of a model.
++    if (asked.scripted && kind)
++        fail(
++            "--scripted is for a trial, and a run of record takes the provider's model. Nothing was started.",
++        );
++    const scripted = asked.scripted && scriptedModel(readAs(asked.scripted, JSON.parse));
+     for (const path of [asked.labels, asked.thresholds, releaseFixture, releasePiPlugin])
+         if (path && !existsSync(path)) fail(`${path} is absent`);
+     // The scorer reads the files that are checked here, also where a link to one changes during the run.
+@@ -273,7 +281,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
+         means,
+         inputs,
+         fixtureBin,
+-        upstream: given.upstream ?? providerUpstream(),
++        upstream: given.upstream ?? (scripted || providerUpstream()),
+         dir: out,
+         sandbox: kind !== undefined,
+         productionSearchManifest: payloadManifest || undefined,
+diff --git a/packages/e2e-tests/src/ab-eval/usage.ts b/packages/e2e-tests/src/ab-eval/usage.ts
+index f98b330cd..6496a97c8 100644
+--- a/packages/e2e-tests/src/ab-eval/usage.ts
++++ b/packages/e2e-tests/src/ab-eval/usage.ts
+@@ -89,6 +89,10 @@ export const COMPARE_FLAGS = {
+     out: needed("a directory that is missing or empty"),
+     means: { values: `names joined by commas, of ${MEANS.join(", ")}`, fallback: MEANS.join() },
+     thresholds: optional("a thresholds file", "no verdicts"),
++    scripted: optional(
++        "a file that tells the repository's scripted model each task's answer, for a trial",
++        "the provider answers",
++    ),
+     kind: optional(KINDS, "a trial"),
+     "payload-manifest": optional("a built payload's manifest", "the fixture's scan answers"),
+     "release-fixture": optional("a path, with --release-pi-plugin", "no earlier release"),

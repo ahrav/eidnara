@@ -1,0 +1,10 @@
+{
+  "schema": "eval-compare-labels/v1",
+  "workflow": "tide-gage",
+  "tasks": {
+    "task-001": { "stratum": "decision/cross_session", "entry": "capture", "required": "64219", "replaced": { "fresh": [], "aged": ["57303"] } },
+    "task-002": { "stratum": "update/cross_session", "entry": "capture", "required": "20417", "replaced": { "fresh": ["18803"], "aged": ["18803"] } },
+    "task-003": { "stratum": "recent_control/control", "entry": "model_input", "required": "kelp-harbor-58", "replaced": { "fresh": [], "aged": [] } },
+    "task-004": { "stratum": "abstain/cross_session", "entry": "capture", "required": null, "replaced": { "fresh": [], "aged": [] } }
+  }
+}

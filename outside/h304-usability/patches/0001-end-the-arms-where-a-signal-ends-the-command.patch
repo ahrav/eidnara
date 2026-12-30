@@ -1,0 +1,48 @@
+diff --git a/packages/e2e-tests/scripts/eval-compare.ts b/packages/e2e-tests/scripts/eval-compare.ts
+index 86a56d9d9..fb1e03056 100644
+--- a/packages/e2e-tests/scripts/eval-compare.ts
++++ b/packages/e2e-tests/scripts/eval-compare.ts
+@@ -16,6 +16,7 @@ import * as driver from "../src/ab-eval/compare";
+ import { providerUpstream, type Upstream } from "../src/ab-eval/gateway";
+ import * as files from "../src/ab-eval/harness-file";
+ import { runIsolation, type Starter } from "../src/ab-eval/isolation-run";
++import { ownedProcesses, running } from "../src/ab-eval/procs";
+ import * as sandbox from "../src/ab-eval/sandbox";
+ import * as usage from "../src/ab-eval/usage";
+ import { readWorkflow } from "../src/ab-eval/workflow";
+@@ -346,4 +347,34 @@ async function run(asked: Asked, given: Given): Promise<number> {
+     return status || Number(lacks.length > 0);
+ }
+ 
+-if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
++/**
++ * Ends what the run started where a signal ends the command: an arm's daemon and its harness would else go on with no
++ * parent. A harness can take its time over SIGTERM, so what still runs behind `graceMs` is killed. It prints one line
++ * that says so, and ends with the status that a shell gives the signal.
++ */
++export function endArmsOnSignal(graceMs = 5_000): void {
++    const numbers = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 } as const;
++    for (const [name, number] of Object.entries(numbers))
++        process.once(name, async () => {
++            const started = ownedProcesses(process.pid).filter((pid) => pid !== process.pid);
++            const send = (pid: number, signal: NodeJS.Signals) => {
++                try {
++                    process.kill(pid, signal);
++                } catch {}
++            };
++            for (const pid of started) send(pid, "SIGTERM");
++            const until = Date.now() + graceMs;
++            while (started.some(running) && Date.now() < until) await Bun.sleep(50);
++            const left = started.filter(running);
++            for (const pid of left) send(pid, "SIGKILL");
++            console.error(
++                `eval:compare: stopped by ${name}; ${started.length} processes of the run were ended, ${left.length} of them by SIGKILL, and --out is of a stopped run`,
++            );
++            process.exit(128 + number);
++        });
++}
++
++if (import.meta.main) {
++    endArmsOnSignal();
++    process.exitCode = await main(process.argv.slice(2));
++}

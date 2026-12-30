@@ -1,0 +1,9 @@
+{
+  "quality": {
+    "eidnara_right_when_aged": { "score": "correctness", "means": "eidnara", "age": "aged", "direction": "at_least", "value": { "numerator": 6, "denominator": 8 } },
+    "eidnara_not_stale_when_aged": { "score": "stale_answers", "means": "eidnara", "age": "aged", "direction": "at_most", "value": { "numerator": 0, "denominator": 1 } }
+  },
+  "cost": {
+    "eidnara_calls_beside_none": { "score": "calls", "means": "eidnara", "age": "aged", "against": "none", "direction": "at_most", "value": { "numerator": 8, "denominator": 1 } }
+  }
+}

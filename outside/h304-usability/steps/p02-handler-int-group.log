@@ -1,0 +1,6 @@
+the command is 165008 in the group 165006; of the run stand: 4 processes
+SIGINT to the group at 02:00:34
+--- 12 s later, processes of the group:
+--- the command's last lines:
+eval:compare: stopped by SIGINT; 2 processes of the run were ended, 0 of them by SIGKILL, and --out is of a stopped run
+status 130

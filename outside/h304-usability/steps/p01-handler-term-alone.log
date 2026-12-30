@@ -1,0 +1,6 @@
+the command is 164325 in the group 164323; of the run stand: 4 processes
+SIGTERM to the command alone at 01:59:49
+--- 12 s later, processes of the group:
+--- the command's last lines:
+eval:compare: stopped by SIGTERM; 2 processes of the run were ended, 0 of them by SIGKILL, and --out is of a stopped run
+status 143

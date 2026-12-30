@@ -1,0 +1,16 @@
+# step: r03-host
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara
+# start: 2026-12-30T01:43:29Z
+# command: cargo build -p daemon --bin eidnara-host --locked
+# ---- output ----
+   Compiling storage v0.3.2 (/data/tsw/tmp/h304.Ley7/eidnara/crates/storage)
+   Compiling host-runtime v0.1.0 (/data/tsw/tmp/h304.Ley7/eidnara/crates/host-runtime)
+   Compiling kernel v0.1.0 (/data/tsw/tmp/h304.Ley7/eidnara/crates/kernel)
+   Compiling memory-store v0.1.0 (/data/tsw/tmp/h304.Ley7/eidnara/crates/memory-store)
+   Compiling portable-gateway v0.1.0 (/data/tsw/tmp/h304.Ley7/eidnara/crates/portable-gateway)
+   Compiling retrieval v0.1.0 (/data/tsw/tmp/h304.Ley7/eidnara/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/tmp/h304.Ley7/eidnara/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.95s
+# ---- end ----
+# status: 0
+# seconds: 11

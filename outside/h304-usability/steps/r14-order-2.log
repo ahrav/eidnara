@@ -1,0 +1,9 @@
+# step: r14-order-2
+# cwd: /data/tsw/tmp/h304.Ley7/eidnara/packages/e2e-tests
+# start: 2026-12-30T01:54:07Z
+# command: bun /data/tsw/tmp/h304.Ley7/mine/compare-with-scripted-model.ts --harnesses harnesses/opencode.json --inputs /data/tsw/tmp/h304.Ley7/mine/inputs.json --kind development --means none --payload-manifest /data/tsw/tmp/h304.Ley7/eidnara/packages/host-linux-x64-gnu/payload-manifest.json --workflow /data/tsw/tmp/h304.Ley7/mine/workflow.json --labels /data/tsw/tmp/h304.Ley7/mine/labels.json --out /data/tsw/tmp/h304.Ley7/runs/r14
+# ---- output ----
+eval:compare: a run of record needs --out below `/tmp` or the home directory, where the sandbox hides earlier runs. Nothing was started.
+# ---- end ----
+# status: 1
+# seconds: 0
