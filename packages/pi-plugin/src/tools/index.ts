@@ -218,8 +218,9 @@ function toolsIn(
     ctx: ExtensionContext,
 ): string[] {
     const branch = ctx.sessionManager.getBranch();
-    // A file that lacks a line gives a branch from behind the gap, and what was on ahead of it is not known.
-    if (branch[0]?.parentId) return [];
+    // A file that lacks a line gives a branch from behind the gap, and what was on ahead of it is not known. An entry on
+    // memory and the removal behind it stand there both.
+    if (wanted === "lost" && branch[0]?.parentId) return [];
     // Where another extension has the name now, the record of a todowrite is Eidnara's if it is declared as Eidnara's is.
     const own = isTodowriteTaken(pi) && createTodowriteTool().description;
     const on = new Set<string>();
@@ -237,8 +238,7 @@ function toolsIn(
             lost.delete(name);
             leftOut.delete(name);
         }
-        const isLeftOut = isMarked && before.includes("eidnara_memory");
-        if (isLeftOut && !on.has("eidnara_memory")) leftOut.add("eidnara_memory");
+        if (isMarked && !on.has("eidnara_memory")) leftOut.add("eidnara_memory");
         isMarked = false;
         if ([...LOAD_TIME_TOOLS, TODO_TOOL_NAME].some((name) => on.has(name))) continue;
         const gone = before.filter((name) => !on.has(name) && !leftOut.has(name));

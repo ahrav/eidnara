@@ -1114,6 +1114,20 @@ describe("a session that was opened without Eidnara", () => {
             expect([marks(), logged]).toEqual([[], []]);
         });
 
+        // Rejects the rule for a loss, whose cause a gap in the file hides: the entry says this one's.
+        it("has it again where the file lacks a line ahead of the entry", async () => {
+            await open([eidnara]);
+            await open([eidnara]);
+            const lines = readFileSync(join(root, "session.jsonl"), "utf8").split("\n");
+            const answer = lines.findIndex((line) => line.includes('"role":"assistant"'));
+            writeFileSync(join(root, "session.jsonl"), lines.toSpliced(answer, 1).join("\n"));
+            await open([eidnara]);
+            expect(sessionAt().getBranch()[0]?.parentId).toBeString();
+            expect(await open([eidnara], OFF)).toEqual(LESS);
+            expect(await open([eidnara])).toEqual(ALL);
+            expect(logged).toEqual([BACK]);
+        });
+
         // Rejects one entry for an opening: the step goes back to where the branch still holds the tool.
         it("writes the entry again behind a step to a point ahead of the first prompt", async () => {
             await open([eidnara]);
