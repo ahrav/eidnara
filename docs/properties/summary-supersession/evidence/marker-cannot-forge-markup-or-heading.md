@@ -113,7 +113,10 @@ The property holds for a history block that this build composes. A stored m0 or
 m1 that an earlier build composed is replayed with the `[` and the unindented
 headings it holds until a pass composes that block anew: a pass that defers
 replays both, a SOFT pass composes m1 and keeps m0, and a HARD pass or a refold
-composes both. No render epoch moves for this change (issue #2472, Limit b).
+composes both. Where the memory went off or the project moved, a pass that is no
+HARD one composes an m0 for its answer alone and leaves the summaries out of m1
+(`m0-bytes-change-only-at-hard`). No render epoch moves for this change (issue
+#2472, Limit b).
 
 Validation does not sanitize values (#835 D-4 and C-11), so a hostile
 value that is a substring of its cited span passes validation and reaches
@@ -173,14 +176,14 @@ seven line ends in a title, a body, and a value.
 ### Q: Do the checks of the marker forms and the seven line ends pass, and do they fail without the change?
 
 - Sources examined: `cargo nextest run --locked --profile ci -p daemon --lib`
-  on the branch of issue #2472 above `3f3e86067`; the new tests over the
-  renderer of `3f3e86067`; 23 planted defects in `decay_render.rs`, one at a
-  time, each run against the renderer's, the open items', the compose, the
-  search, the publication, and the replay's tests.
-- Findings: every daemon library test passes. Over the earlier renderer each new
-  test fails but those of the search and of the publication, which hold what the
-  change leaves, and the one of the formatter's forms, which calls the new
-  function.
+  on the branch of issue #2472 above `3f3e86067`; the same tests with
+  `without_marks` and the six added line ends switched off; 23 planted defects in
+  `decay_render.rs`, one at a time, each run against the tests of the renderer,
+  the open items, the compose, the search, and the publication, and two of the
+  replay's (`first_ages`).
+- Findings: every daemon library test passes. With the two rules off, the
+  eight tests that hold them fail, and those of the search and of the publication
+  pass, since they hold what the change leaves.
   Every planted defect fails at least one test: a road left out, the sign
   changed ahead of the search for an anchor or behind the splices, a form left
   out, and a guard that knows fewer line ends among them.

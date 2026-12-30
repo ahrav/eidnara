@@ -584,7 +584,7 @@ serving in the default suite over scripted-producer captures shaped like real
 output: every output carries `<unprocessed_from>`, and the sources add
 whitespace and an escaped entity around P1, a `<p1 >` opener closed by
 `</p2>`, a one-sentence P4, the P1-only fallback, an escaped title, a heading
-line in P1, and a P2 that ends with P3.
+line and a copied marker in P1, and a P2 that ends with P3.
 
 **Summarizer recovery guidance.** Two separate facts bound recovery. The
 history summarizer system prompt states once that the primary agent's
