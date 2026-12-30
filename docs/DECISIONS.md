@@ -394,11 +394,16 @@ repository.
   request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision:
   the queue's job rows are pruned, swept, and re-created, a target's rationale names no harness, and enqueue times are
   wall-clock milliseconds, so those rows cannot date a target. It waits for a design that records the statement's
-  capture time with the memory at commit. Points (b) and (c) read as they were changed on 2026-12-22.
+  capture time with the memory at commit. Points (b) and (c) read as they were changed on 2026-12-22. Since the change of
+  2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
+  approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose
+  holds behind a lead as well.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
-  (those of D31 (d)), with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
-  (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
+  (those of D31 (d)), with case and inner whitespace kept. The delivery-class rule (`native::matches_delivery_class`)
+  of that link applies to every match, and the lead rule (`is_same_statement`) to every match but one: an agent's
+  report or a relayed text asks a row that explicit search does not serve as approved with no lead. (b) A checked
+  statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
   checked once the duplicate rule writes it beside that row. Before the writer is taken, one scan of the
   project's statement records, retired ones included, picks out by its stored text each record of a key, with
@@ -429,7 +434,8 @@ repository.
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
   such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in
   prose, which a revision by the agent's memory tool leaves, is no such row for an agent's report or a relayed text
-  without a lead.
+  that asks with no lead, unless the reason opens with `{` behind white space, which the lookup reads as a record that
+  does not decode.
 - Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's
   rejection of the memory leaves the record visible, so one read finds both the copies two sessions race to write and
   the statements the user rejected. The rejected state is the state the user's rejection gave the same words, so the
