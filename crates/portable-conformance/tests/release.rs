@@ -383,8 +383,9 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
 /// The pinned build has the `program` of the run at the interface, which the test above holds, on two further roads:
 /// behind `ThroughProgram`, here with `env` as the client's program, which hands each line on, and behind a launcher of the
 /// test's own that starts its unpacked program, once that is named. `build` stays what each road gave it, the build file's
-/// digest and the launcher's. An unpacked program that changed since fails the next start. Rejects a wrapping provider that
-/// keeps the default, a launcher's digest as the program's, and a start that checks a named program alone.
+/// digest and the launcher's. The program that a build file holds takes no other name, and one that changed since its
+/// unpacking fails the next start. Rejects a wrapping provider that keeps the default, a launcher's digest as the
+/// program's, and a start that checks a named program alone.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_pinned_build_has_one_program_behind_a_client_s_program_and_behind_a_launcher() {
@@ -396,7 +397,10 @@ fn the_pinned_build_has_one_program_behind_a_client_s_program_and_behind_a_launc
     let case = serde_json::from_str(&text.expect("a case file")).expect("a case");
     let cases = [case];
     let (data, pipes) = (Scratch::new("data"), Scratch::new("pipes"));
-    let pinned = BuildProvider::from_release(&root, &data.0).expect("the pinned build");
+    let mut pinned = BuildProvider::from_release(&root, &data.0).expect("the pinned build");
+    let named = pinned.name_program(Path::new("/bin/sh")).err();
+    let named = named.map(|error| error.0).unwrap_or_default();
+    assert!(named.starts_with("the build file holds"), "{named}");
     let handed_on = vec!["env".into()];
     let mut form = ThroughProgram::new(pinned, handed_on, Vec::new(), pipes.0.clone());
     let behind = run(&mut form, &cases, HOST_REVISION);

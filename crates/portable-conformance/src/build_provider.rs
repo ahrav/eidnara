@@ -253,12 +253,17 @@ impl BuildProvider {
 
     /// Names the `eidnara-host` that this provider's launcher starts, so that the report's `program` is the SHA-256 of that
     /// file, which is hashed here and checked again at each start. It is refused behind the first `open`, whose start could
-    /// no longer check it. With none named, a launcher that begins with `\x7fELF` is taken as the program itself, also the
-    /// one in a build file, so name the program at a compiled launcher of your own too. Any other launcher, such as a
-    /// script, leaves the report's `program` empty. The provider does not check that the launcher starts the file named.
+    /// no longer check it. With none named, a launcher that begins with `\x7fELF` is taken as the program itself, so name
+    /// the program at a compiled launcher of your own too; the one in a build file is taken for good, and a name is refused
+    /// there. Any other launcher, such as a script, leaves the report's `program` empty. The provider does not check that
+    /// the launcher starts the file named.
     pub fn name_program(&mut self, program: &Path) -> Result<(), ProviderError> {
         if self.cases > 0 {
             return Err(error("the program is named ahead of the first `open`"));
+        }
+        let own = |(program, _): &(PathBuf, String)| *program == self.launch.launcher;
+        if !self.direct && self.program.as_ref().is_some_and(own) {
+            return Err(error("the build file holds the program, so none is named"));
         }
         let program =
             std::path::absolute(program).map_err(|cause| failed("the program's path", cause))?;
