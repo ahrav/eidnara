@@ -9848,12 +9848,15 @@ impl MemoryStore {
             }
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
             // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
-            // Their age counts from the delete, and the store's opening takes them at 30 days where its clock check passes.
+            // Each takes the time of the delete, less a millisecond for each later one, so the cap goes on by their order.
+            // The store's opening takes them at 30 days where its clock check passes.
             let ledger_scope = facade_ledger_scope(project_path, session_id);
             retire_active_scan_scope(tx, "facade", &ledger_scope)?;
             tx.execute(
-                "UPDATE facade_mutation_ledger SET response_json = X'', created_at_ms = ?2
-                  WHERE identity_scope = ?1 AND length(response_json) > 0",
+                "UPDATE facade_mutation_ledger AS kept SET response_json = X'', created_at_ms = ?2 - later.place
+                   FROM (SELECT rowid AS id, ROW_NUMBER() OVER (ORDER BY created_at_ms DESC, tool DESC, action DESC,
+                                command_id DESC) AS place FROM facade_mutation_ledger WHERE identity_scope = ?1) AS later
+                  WHERE kept.rowid = later.id AND length(response_json) > 0",
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
@@ -24100,8 +24103,9 @@ mod tests {
             .unwrap()
     }
 
-    /// The cap of 512 counts the commands of a session in one project. It fails one that counts them over the projects,
-    /// which here ages the other project's answer, and a cap under a scope that no command writes.
+    /// The cap of 512 counts the commands of a session in one project, and takes the oldest, also behind the session's
+    /// delete. It fails one that counts them over the projects, which here ages the other project's answer, a cap under a
+    /// scope that no command writes, and a delete that gives every key one time, behind which the cap goes by the name.
     #[test]
     fn the_ledgers_cap_counts_a_sessions_commands_in_one_project() {
         let dir = tempfile::tempdir().unwrap();
@@ -24119,11 +24123,42 @@ mod tests {
             )
         };
         run("/b", "call").unwrap();
+        // The later a command, the smaller its name and the later its time.
+        let name = |number: i64| format!("call-{}", 1_000 - number);
         for number in 0..513 {
-            run("/a", &format!("call-{number}")).unwrap();
+            run("/a", &name(number)).unwrap();
+            store
+                .inner
+                .with_conn_unfenced(|conn| {
+                    conn.execute(
+                        "UPDATE facade_mutation_ledger SET created_at_ms = ?2 WHERE command_id = ?1",
+                        params![name(number), number],
+                    )
+                })
+                .unwrap();
         }
         assert_eq!(answer_rows(&store, "ses\0/a"), 512);
         assert_eq!(answer_rows(&store, "ses\0/b"), 1);
+        // The scans of a command go with its row and not ahead of it.
+        let scanned: i64 = store
+            .inner
+            .with_conn(|conn| {
+                conn.query_row(
+                    "SELECT COUNT(*) FROM scan_domain_owners JOIN scan_owner_scopes USING(owner_scope_id)
+                      WHERE scope_kind = 'facade' AND scope_key = ?1",
+                    [active_scan_private_key("facade", "ses\0/a")],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(scanned, 512);
+
+        store.delete_session("ses", "/a").unwrap();
+        run("/a", "later").unwrap();
+        let emptied = FacadeMutationOutcome::Duplicate(Vec::new());
+        assert_eq!(run("/a", &name(512)).unwrap(), emptied);
+        assert_eq!(run("/a", &name(2)).unwrap(), emptied);
+        assert_ne!(run("/a", &name(1)).unwrap(), emptied);
     }
 
     /// Behind `delete_session` the session's rows of the ledger hold their keys and no answer: a repeat is a duplicate of
@@ -24642,19 +24677,21 @@ mod tests {
         };
         let sessions = ["living", "deleted-31", "deleted-29", "deleted-now"];
         for session in sessions {
-            store
-                .with_facade_command(
+            let run = |command_id: &str| {
+                store.with_facade_command(
                     "route",
                     "/repo",
                     "notes",
                     session,
                     "eidnara_note",
                     "write",
-                    Some("call"),
+                    Some(command_id),
                     |_txn| Ok(b"{}".to_vec()),
                 )
-                .unwrap();
+            };
+            run("call").unwrap();
             aged(&store, &format!("{session}\0/repo"), 40);
+            run("last").unwrap();
             if session != "living" {
                 store.delete_session(session, "/repo").unwrap();
             }
@@ -24669,10 +24706,10 @@ mod tests {
         store
             .prune_transform_session_roots(Some(now_ms + 365 * DAY_MS))
             .unwrap();
-        assert_eq!(rows(&store), [1, 1, 1, 1]);
+        assert_eq!(rows(&store), [2, 2, 2, 2]);
         drop(store);
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        assert_eq!(rows(&store), [1, 0, 1, 1]);
+        assert_eq!(rows(&store), [2, 0, 2, 2]);
     }
 
     /// An empty store has no recorded activity to anchor retention and prunes nothing.
