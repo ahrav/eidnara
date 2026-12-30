@@ -16,9 +16,9 @@
 //! operation that a Bind expects under `unsupported`
 //! ([`Case::capability`]). The first accepted Bind
 //! answer of the case classes it: the case is not served when that answer's capabilities lack one it
-//! needs. A case that fails on a build which serves none of the versions that the case needs is not served, with that
-//! version in the capability's place. The run's own answers tell it: a failed case whose versions no answer told of stays
-//! failed. A run fails when one of its Bind answers lists a capability that a case not
+//! needs. A case that fails at a step on a build which serves none of the versions that the case needs is not served, with
+//! that version in the capability's place. The run's own answers tell it: a failed case whose versions no answer told of
+//! stays failed. A run fails when one of its Bind answers lists a capability that a case not
 //! served lacked under the same version. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
 //! does not list it is sent neither statement: three files of the release set hold a hidden record (`hide.json`,
