@@ -600,8 +600,8 @@ fn names(tier: Option<&Value>) -> Result<Vec<String>, String> {
         ));
     }
     let mut names: Vec<String> = Vec::with_capacity(entries.len());
-    for (index, entry) in entries.iter().enumerate() {
-        let fault = |what: &str| format!("entry {index} of /retention/transient_tools {what}");
+    for (nth, entry) in (1..).zip(entries) {
+        let fault = |what: &str| format!("entry {nth} of /retention/transient_tools {what}");
         let name = entry
             .as_str()
             .filter(|name| is_admissible(name))

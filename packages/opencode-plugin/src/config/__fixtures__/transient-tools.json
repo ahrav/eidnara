@@ -85,7 +85,7 @@
         {
             "name": "an entry of 257 bytes in 129 characters",
             "user": "{\"retention\":{\"transient_tools\":[\"vault\",\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééée\"]}}",
-            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 2 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "65 entries",
@@ -115,52 +115,52 @@
         {
             "name": "an entry that is no text",
             "user": "{\"retention\":{\"transient_tools\":[1]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "an empty entry",
             "user": "{\"retention\":{\"transient_tools\":[\"\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "a star alone",
             "user": "{\"retention\":{\"transient_tools\":[\"*\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "a star ahead of the end",
             "user": "{\"retention\":{\"transient_tools\":[\"mcp__*__read\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "two stars",
             "user": "{\"retention\":{\"transient_tools\":[\"mcp__**\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "a control character",
             "user": "{\"retention\":{\"transient_tools\":[\"va\\u0007ult\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "a control character past ASCII",
             "user": "{\"retention\":{\"transient_tools\":[\"vault\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "a reference to a variable",
             "user": "{\"retention\":{\"transient_tools\":[\"{env:MADE_UP_TOOL}\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "a reference to a file",
             "user": "{\"retention\":{\"transient_tools\":[\"{file:~/tool.txt}\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "a reference that is not closed, beside another setting",
             "user": "{\"enabled\":false,\"retention\":{\"transient_tools\":[\"{env:MADE_UP_TOOL\"]}}",
-            "cause": "entry 0 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
+            "cause": "entry 1 of /retention/transient_tools is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references"
         },
         {
             "name": "a token of another key that is not closed, so that no plugin can parse the file",
@@ -175,7 +175,7 @@
         {
             "name": "a duplicate",
             "user": "{\"retention\":{\"transient_tools\":[\"vault\",\"ledger\",\"vault\"]}}",
-            "cause": "entry 2 of /retention/transient_tools repeats an earlier one"
+            "cause": "entry 3 of /retention/transient_tools repeats an earlier one"
         },
         {
             "name": "a file that is cut off",
