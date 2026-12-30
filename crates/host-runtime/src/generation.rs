@@ -1863,7 +1863,7 @@ impl GenerationStore {
         if named.contains(&digest) {
             return Err(invalid("generation is a member of a retained composition"));
         }
-        // A reader that opened the directory ahead of the rename is refused its lock until the files are gone.
+        // While this call runs, a reader that opened the directory ahead of the rename is refused its lock.
         let _pin = match rustix::fs::statat(
             &self.generations_fd,
             digest.as_str(),
@@ -1889,7 +1889,7 @@ impl GenerationStore {
         self.verify_named_identity()
     }
 
-    /// Renames the entry `digest` to a fresh staging-temp name, syncs the rename, and answers that name. `prune` removes it, and `discard_unselected` leaves it to its sweep. The digest's name leaves in this one step, so a process that ends inside the removal leaves a temp and no part of a generation under a digest. The caller holds the directory's exclusive lock, which stays with the renamed directory.
+    /// Renames the entry `digest` to a fresh staging-temp name, syncs the rename, and answers that name. `prune` removes it, and `discard_unselected` leaves it to its sweep. The digest's name leaves in this one step, so a process that ends inside the removal leaves a temp and no part of a generation under a digest. The caller holds the directory's exclusive lock, which stays with the renamed directory while the caller holds it.
     ///
     /// An overlay mount that redirects no directory answers `EXDEV` for one of a lower layer. That one is removed under its own name, and the answered name holds nothing.
     fn rename_to_temp(&self, digest: &str) -> Result<String, GenerationError> {
@@ -1921,11 +1921,13 @@ impl GenerationStore {
             .map_err(|_| invalid("directory listing failed"))?;
         // A removal that was cut may not have synced its rename, and the digest's name must not come back over a part of the files.
         fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
+        #[cfg(test)]
+        tests::ahead_of_the_sweep(self);
         names.retain(|name| {
             is_staging_temp_name(name) && remove_tree(&self.generations_fd, name).is_err()
         });
         fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
-        Ok(names)
+        self.verify_named_identity().map(|()| names)
     }
 
     /// `prune` removes complete generations outside `protected` and owned incomplete staging temps.
@@ -1987,7 +1989,7 @@ impl GenerationStore {
             if owner_quarantined || protected.contains(&name) {
                 continue;
             }
-            let _pin = match lock_for_reclamation(&self.generations_fd, &name) {
+            let pin = match lock_for_reclamation(&self.generations_fd, &name) {
                 Ok(pin) => pin,
                 Err(Reclamation::Pinned) => {
                     report.retained_pinned += 1;
@@ -2010,9 +2012,10 @@ impl GenerationStore {
             if self.is_quarantined_schema(&name) {
                 report.quarantined += 1;
             } else {
-                // Behind the rename no later pass meets the digest, so its check goes first.
+                // Behind the rename no later pass meets the digest, so its check goes first. A file or a link goes in one step under its own name, behind the removal's check of its owner.
                 let _ = self.forget_start_check(&name);
-                let renamed = self.rename_to_temp(&name);
+                let own = Ok(name.clone());
+                let renamed = pin.as_ref().map_or(own, |_| self.rename_to_temp(&name));
                 match renamed.and_then(|temp| remove_tree(&self.generations_fd, &temp)) {
                     Ok(()) => report.removed_generations += 1,
                     Err(err) => {
@@ -3321,6 +3324,14 @@ mod tests {
     thread_local! {
         /// What a test of this thread runs behind the rename of a generation that is removed, with the temp's name.
         static BEHIND_RENAME: std::cell::Cell<Option<BehindRename>> = const { std::cell::Cell::new(None) };
+        /// What a test of this thread runs once, between a sweep's first sync and its first removal.
+        static AHEAD_OF_SWEEP: std::cell::Cell<Option<fn(&GenerationStore)>> = const { std::cell::Cell::new(None) };
+    }
+
+    pub(super) fn ahead_of_the_sweep(store: &GenerationStore) {
+        if let Some(run) = AHEAD_OF_SWEEP.take() {
+            run(store);
+        }
     }
 
     pub(super) fn behind_retirement_rename(
@@ -3362,9 +3373,9 @@ mod tests {
 
     /// A removal that ends behind its rename, with none to all of the generation's files gone, leaves a temp and nothing
     /// under the digest, and the same removal sent again leaves neither; so does one that is not cut. The renamed directory
-    /// still refuses a reader's lock. It rejects a removal under the digest's own name, a replay that finds the digest gone
-    /// and leaves the temp for the next stager, a rename without the lock on the directory, and a prune that leaves the start
-    /// check of a digest that no later pass meets.
+    /// still refuses a reader's lock, and does so until an uncut discard has removed it. It rejects a removal under the
+    /// digest's own name, a replay that finds the digest gone and leaves the temp for the next stager, a removal without the
+    /// lock on the directory, and a prune that leaves the start check of a digest that no later pass meets.
     #[test]
     fn a_removal_cut_behind_its_rename_ends_when_it_is_sent_again() {
         let files = ["bin/eidnara-host", "notices.txt", GENERATION_MANIFEST_NAME];
@@ -3418,7 +3429,15 @@ mod tests {
                     std::fs::remove_file(temp.join(file)).unwrap();
                 }
             }
+            if cut.is_none() && !by_prune {
+                AHEAD_OF_SWEEP.set(Some(|store| {
+                    let temp = names(store).into_iter().find(|it| is_staging_temp_name(it));
+                    let renamed = open_child_dir(&store.generations_fd, &temp.unwrap()).unwrap();
+                    assert!(pin_dir(&renamed).is_err(), "a reader locks the temp");
+                }));
+            }
             remove().unwrap_or_else(|error| panic!("{case}: {error}"));
+            assert!(AHEAD_OF_SWEEP.take().is_none(), "{case}");
             assert_eq!(names(&store), std::slice::from_ref(&kept), "{case}");
             assert!(!by_prune || !check.exists(), "{case}");
             store.validate(&kept).unwrap();
@@ -3517,6 +3536,89 @@ mod tests {
         std::fs::set_permissions(&inner, std::fs::Permissions::from_mode(0o700)).unwrap();
         let left = store.remove_staging_temps(&transaction).unwrap();
         assert_eq!((left, names(&store)), (Vec::new(), Vec::new()));
+    }
+
+    /// A generation that production renamed and then cannot remove: the discard ends well with the digest's name gone and
+    /// the files under a temp's name, and the same call sent again takes them once they can go. It rejects a discard that
+    /// fails for its own temp.
+    #[test]
+    fn a_generation_that_cannot_be_removed_behind_its_rename_is_left_as_a_temp() {
+        assert!(
+            !rustix::process::geteuid().is_root(),
+            "the mode below stops no removal of root's"
+        );
+        let (root, src) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = store_at(root.path());
+        let transaction = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+        let none = BTreeSet::new();
+        let digest = store
+            .stage(&sources_in(src.path()), &meta(), &none)
+            .unwrap();
+        let manifest = store.validate(&digest).unwrap().manifest;
+        BEHIND_RENAME.set(Some(|store, temp_name| {
+            let bin = store.root().join(GENERATIONS_DIR_NAME).join(temp_name);
+            std::fs::set_permissions(bin.join("bin"), std::fs::Permissions::from_mode(0o500))
+                .unwrap();
+            Ok(())
+        }));
+        let discarded = store.discard_unselected(&manifest, &transaction, &none);
+        BEHIND_RENAME.set(None);
+        discarded.unwrap();
+        let left = names(&store);
+        assert!(
+            left.len() == 1 && is_staging_temp_name(&left[0]),
+            "{left:?}"
+        );
+        let bin = store.root().join(GENERATIONS_DIR_NAME).join(&left[0]);
+        let bin = bin.join("bin");
+        assert!(bin.join("eidnara-host").is_file());
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let discarded = store.discard_unselected(&manifest, &transaction, &none);
+        discarded.unwrap();
+        assert_eq!(names(&store), Vec::<String>::new());
+    }
+
+    /// A sweep whose store is replaced under it is an error and no empty list, which a disable takes for a clean store.
+    #[test]
+    fn a_sweep_of_a_store_that_is_replaced_under_it_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let store = store_at(root.path());
+        let transaction = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+        AHEAD_OF_SWEEP.set(Some(|store| {
+            let generations = store.root().join(GENERATIONS_DIR_NAME);
+            std::fs::rename(&generations, store.root().join("aside")).unwrap();
+            std::fs::create_dir(&generations).unwrap();
+            std::fs::set_permissions(&generations, std::fs::Permissions::from_mode(0o700)).unwrap();
+            plant_temp(store, "0123456789abcdef");
+        }));
+        let swept = store.remove_staging_temps(&transaction);
+        assert!(
+            AHEAD_OF_SWEEP.take().is_none(),
+            "the store was not replaced"
+        );
+        let refused = matches!(
+            swept,
+            Err(GenerationError::NativePayloadInvalid {
+                detail: "lifecycle store was replaced under the mutator"
+            })
+        );
+        assert!(refused, "{swept:?}");
+    }
+
+    /// A file or a link under a digest's name is unlinked under that name, behind the check of its owner. It rejects a
+    /// prune that gives an entry of a foreign owner a temp's name, which each later sweep would report.
+    #[test]
+    fn prune_renames_no_file_or_link_under_a_digests_name() {
+        let root = tempfile::tempdir().unwrap();
+        let store = store_at(root.path());
+        let generations = store.root().join(GENERATIONS_DIR_NAME);
+        std::fs::write(generations.join("a".repeat(64)), b"").unwrap();
+        std::os::unix::fs::symlink("nowhere", generations.join("b".repeat(64))).unwrap();
+        BEHIND_RENAME.set(Some(|_, _| Err(invalid("renamed"))));
+        let pruned = store.prune(&BTreeSet::new());
+        BEHIND_RENAME.set(None);
+        assert_eq!(pruned.unwrap().removed_generations, 2);
+        assert_eq!(names(&store), Vec::<String>::new());
     }
 
     #[test]
