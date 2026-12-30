@@ -439,7 +439,7 @@ export async function resolveContests(args: {
     const isCurrent = () => args.client.connectionIdentity() === connection;
     for (let from = 0; from < candidates.length; from += CHAIN_IDS) {
         const asked = candidates.slice(from, from + CHAIN_IDS);
-        // A daemon that did not give the rows is asked nothing about them.
+        // A daemon that comes between two of these calls is asked nothing more. One that came ahead of them is not told apart here: the list reads its page once more behind it.
         const marks = isCurrent()
             ? await args.client.contestMarks({
                   objectIds: asked,
