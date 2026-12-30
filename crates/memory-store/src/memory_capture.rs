@@ -205,6 +205,11 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 /// The rows of [`UNPREPARED_IN_QUEUE_SQL`] over every project of one harness, `?1`, each with its project.
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
+/// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
+/// and a message id. The read runs one search of a session's rows for each named pair, so its cost is the number of
+/// pairs times the messages of each pair's session behind that row, finished ones among them, and its answer grows
+/// with the messages named: neither grows with the rows of any other session.
+const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid) FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
 
 /// Whether a capture row of `session_id` stands under another project value than `project`, also one whose text is gone.
 fn is_captured_elsewhere(
@@ -1381,6 +1386,27 @@ impl MemoryStore {
             .with_conn(|conn| {
                 conn.prepare_cached(QUEUED_ROWIDS_SQL)?
                     .query_map(params![project, harness], |row| row.get(0))?
+                    .collect()
+            })
+            .map_err(Into::into)
+    }
+
+    /// The messages of `named`, each a session and a message id, that have a row of the project behind `rowid`, in
+    /// whatever harness and state, each with the number of its last row. An enqueue gives a row a number
+    /// above every row the table holds, so of two rows the higher number arrived later, whatever the clock read.
+    pub fn memory_captures_queued_behind(
+        &self,
+        project: &str,
+        rowid: i64,
+        named: &[(String, String)],
+    ) -> Result<HashMap<(String, String), i64>, MemoryStoreError> {
+        let named = serde_json::to_string(named).expect("pairs of strings serialize");
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(QUEUED_BEHIND_SQL)?
+                    .query_map(params![project, rowid, named], |row| {
+                        Ok(((row.get(0)?, row.get(1)?), row.get(2)?))
+                    })?
                     .collect()
             })
             .map_err(Into::into)
@@ -4774,6 +4800,98 @@ mod tests {
         );
     }
 
+    /// Seven rows behind one source, each queued at an earlier reading of the clock than the row before it: two
+    /// completed in the other harness, one of another project, one abandoned, one pending, one with a frozen plan,
+    /// and one of the completed messages queued again with other words, which counts at its last row. A drain window
+    /// of further rows follows them. The read returns the named messages alone, and each of them that has a row of the
+    /// project behind the source: none for a message ahead of it, for the source itself, for a message of another
+    /// project or for one never queued. It goes by the named sessions' rows, so a queue that keeps thirty days of
+    /// finished rows adds nothing to it.
+    #[test]
+    fn the_rows_behind_a_source_are_the_projects_each_message_at_its_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let queue = |project, harness, session_id, message_id, text, now_ms| {
+            let queued = CaptureSource {
+                project,
+                harness,
+                session_id,
+                message_id,
+                role: "user",
+                text,
+            };
+            accepted(store.enqueue_memory_capture(queued, now_ms).unwrap())
+        };
+        let fact = "Keep this project fact.";
+        queue("/project", "pi", "session", "ahead", fact, 90);
+        let source = queue("/project", "pi", "session", "source", fact, 80);
+        let completed = queue("/project", "opencode", "other", "edited", fact, 70);
+        let settled = queue("/project", "opencode", "other", "settled", fact, 65);
+        queue("/elsewhere", "pi", "elsewhere", "elsewhere", fact, 60);
+        let abandoned = queue("/project", "pi", "session", "abandoned", fact, 50);
+        let pending = queue("/project", "pi", "session", "pending", fact, 40);
+        let frozen = queue("/project", "pi", "session", "frozen", fact, 30);
+        let edited = queue("/project", "opencode", "other", "edited", "Keep it so.", 20);
+        let row = |id| store.capture_row_for_test("/project", id);
+        for id in [&completed, &settled] {
+            store.prepare_memory_capture(row(id), "[]").unwrap();
+            assert!(store.complete_memory_capture(row(id), 7).unwrap());
+        }
+        for _ in 0..MAX_CAPTURE_ATTEMPTS {
+            store
+                .begin_memory_capture_attempt(row(&abandoned), 0)
+                .unwrap();
+            store
+                .fail_memory_capture(row(&abandoned), "model_failed", 0, true, 0)
+                .unwrap();
+        }
+        assert_eq!(store.memory_capture_status("/project").unwrap().failed, 1);
+        store.prepare_memory_capture(row(&frozen), "[]").unwrap();
+
+        let pair = |session: &str, message: &str| (session.to_owned(), message.to_owned());
+        let mut named: Vec<(String, String)> =
+            ["ahead", "source", "abandoned", "pending", "frozen", "never"]
+                .map(|message| pair("session", message))
+                .into();
+        named.extend(["edited", "settled"].map(|message| pair("other", message)));
+        named.push(pair("elsewhere", "elsewhere"));
+        let behind = |id, named: &[(String, String)]| {
+            store
+                .memory_captures_queued_behind("/project", row(id).rowid, named)
+                .unwrap()
+        };
+        let queued = |session: &str, message: &str, id| (pair(session, message), row(id).rowid);
+        assert!(row(&edited).rowid > row(&frozen).rowid);
+        assert_eq!(
+            behind(&source, &named),
+            HashMap::from([
+                queued("other", "edited", &edited),
+                queued("other", "settled", &settled),
+                queued("session", "abandoned", &abandoned),
+                queued("session", "pending", &pending),
+                queued("session", "frozen", &frozen),
+            ])
+        );
+        assert_eq!(behind(&edited, &named), HashMap::new());
+
+        let late: Vec<String> = (0..MAX_CAPTURE_BATCH_JOBS)
+            .map(|index| format!("late-{index}"))
+            .collect();
+        for message_id in &late {
+            queue("/project", "pi", "session", message_id, fact, 10);
+        }
+        assert_eq!(
+            behind(&source, &named[2..4]),
+            HashMap::from([
+                queued("session", "abandoned", &abandoned),
+                queued("session", "pending", &pending),
+            ]),
+            "the rows behind hold a drain window of other messages"
+        );
+        named.extend(late.iter().map(|message| pair("session", message)));
+        assert_eq!(behind(&source, &named).len(), 5 + MAX_CAPTURE_BATCH_JOBS);
+    }
+
     #[test]
     fn non_model_failures_never_abandon_a_source() {
         let dir = tempfile::tempdir().unwrap();
@@ -4871,6 +4989,12 @@ mod tests {
             plan(UNPREPARED_IN_QUEUE_SQL, &["", "pi", "", ""])[0]
                 .starts_with("SEARCH memory_capture_jobs USING INDEX idx_memory_capture_pending (project=? AND harness=?"),
             "a refused call must read its own queue alone"
+        );
+        let behind = plan(QUEUED_BEHIND_SQL, &["", "0", "[]"]);
+        let by_session = "SEARCH job USING INDEX idx_memory_capture_session_project (session_id=? AND project=? AND rowid>?)";
+        assert!(
+            behind.iter().any(|step| step == by_session),
+            "the read must visit the named sessions' rows behind the given one alone: {behind:?}"
         );
         let counts = plan(PENDING_COUNTS_SQL, &[""]);
         assert_eq!(

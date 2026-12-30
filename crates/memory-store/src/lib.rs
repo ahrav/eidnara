@@ -3287,7 +3287,8 @@ pub struct HistorySegmentsAbove {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M1RevisionSnapshot {
     pub max_history_segment_seq: i64,
-    pub note_status_version: i64,
+    /// `None` where the project holds no note. A note that nobody has changed is at 0.
+    pub note_status_version: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -14927,7 +14928,7 @@ impl MemoryStore {
                     |row| row.get(0),
                 )?;
                 let note_status_version = transaction.query_row(
-                    "SELECT COALESCE(MAX(status_version), 0) FROM notes WHERE project_path = ?1",
+                    "SELECT MAX(status_version) FROM notes WHERE project_path = ?1",
                     params![note_project_path],
                     |row| row.get(0),
                 )?;
@@ -17735,8 +17736,8 @@ impl MemoryStore {
     /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
     /// nothing.
     ///
-    /// The versions of the note stay as they are: no render and no evaluation depends on the mark, and what a session
-    /// was shown already stays.
+    /// The versions of the note stay as they are, so no stored render is made anew for the mark and no evaluation runs
+    /// again. What a session was shown already stays.
     pub fn mark_undone_note(
         &self,
         project_path: &str,
@@ -17745,12 +17746,8 @@ impl MemoryStore {
         gone: &str,
         last_known: Option<&str>,
     ) -> Result<bool, MemoryStoreError> {
-        let mut write = PreparedWrite::new(DurableWriteFamily::Notes);
-        write.domain_owner("project", project_path, note_id.to_string());
-        write.existing_identity("project_path", project_path)?;
-        write.existing_identity("session_id", session_id)?;
-        self.with_prepared_note_conn_fenced(project_path, write, |coordinated| {
-            let changed = coordinated.tx.execute(
+        self.write_note_anchor(project_path, session_id, note_id, |tx| {
+            tx.execute(
                 "UPDATE notes SET anchor_block_id = ?1
                   WHERE id = ?2 AND project_path = ?3 AND session_id = ?4
                     AND NOT EXISTS (
@@ -17766,8 +17763,43 @@ impl MemoryStore {
                     gone,
                     last_known
                 ],
-            )?;
-            Ok(if changed == 0 {
+            )
+        })
+    }
+
+    /// Takes from a note the `block` behind which it was written, once the message of it is gone and nothing shows an undo.
+    /// No undo behind that marks the note. One that names another block by now, or that is marked, stays as it is, and so do
+    /// the versions, as [`Self::mark_undone_note`] says.
+    pub fn forget_note_anchor(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        note_id: i64,
+        block: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        self.write_note_anchor(project_path, session_id, note_id, |tx| {
+            tx.execute(
+                "UPDATE notes SET anchor_block_id = NULL
+                  WHERE id = ?1 AND project_path = ?2 AND session_id = ?3 AND anchor_block_id = ?4",
+                params![note_id, project_path, session_id, block],
+            )
+        })
+    }
+
+    /// Runs `update` of one note's anchor and returns whether it changed the note.
+    fn write_note_anchor(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        note_id: i64,
+        update: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<usize>,
+    ) -> Result<bool, MemoryStoreError> {
+        let mut write = PreparedWrite::new(DurableWriteFamily::Notes);
+        write.domain_owner("project", project_path, note_id.to_string());
+        write.existing_identity("project_path", project_path)?;
+        write.existing_identity("session_id", session_id)?;
+        self.with_prepared_note_conn_fenced(project_path, write, |coordinated| {
+            Ok(if update(coordinated.tx())? == 0 {
                 WriteDisposition::Replay(false)
             } else {
                 WriteDisposition::Applied(true)
@@ -32066,6 +32098,49 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    /// A note forgets the block that it names once, and one that is marked by then keeps the mark. No other session and no
+    /// other project takes a block from it, and another note behind the same block keeps its own.
+    #[test]
+    fn a_note_forgets_no_block_but_the_one_that_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let write = || {
+            store
+                .insert_note(NoteInput {
+                    project_path: "git:proj",
+                    route_project_root: None,
+                    session_id: "writes",
+                    content: "Go on with the parser.",
+                    surface_condition: None,
+                    anchor_block_id: Some("p1#0"),
+                    now_ms: 1,
+                })
+                .unwrap()
+                .id
+        };
+        let forget = |note, block| store.forget_note_anchor("git:proj", "writes", note, block);
+        let read = |note| {
+            let stored = store.get_note_by_id("git:proj", "writes", note).unwrap();
+            stored.unwrap()
+        };
+        let (note, beside) = (write(), write());
+        assert!(!forget(note, "p2#0").unwrap());
+        for (project, session) in [("git:proj", "another"), ("git:another", "writes")] {
+            let forgets = store.forget_note_anchor(project, session, note, "p1#0");
+            assert!(!forgets.unwrap(), "{project} {session}");
+        }
+        assert_eq!(read(note).anchor_block_id.as_deref(), Some("p1#0"));
+        assert!(forget(note, "p1#0").unwrap());
+        assert!(!forget(note, "p1#0").unwrap());
+        assert_eq!(read(note).anchor_block_id, None);
+        assert_eq!(read(beside).anchor_block_id.as_deref(), Some("p1#0"));
+        store
+            .mark_undone_note("git:proj", "writes", beside, "p1", None)
+            .unwrap();
+        assert!(!forget(beside, "p1#0").unwrap());
+        assert!(read(beside).is_undone());
     }
 
     #[test]

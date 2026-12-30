@@ -1387,7 +1387,7 @@ fn contest_id(id: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// The contested line: the statement, the day it was first recorded, the day
-/// of its newest contest, and the contesting memory with its excerpt, both cut
+/// of the commit that wrote its row, and the contesting memory with its excerpt, both cut
 /// from the id and the text as this build gives them out. A day
 /// the commit log cannot supply reads `unknown date`.
 fn contested_line(
