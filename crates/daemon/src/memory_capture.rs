@@ -50,7 +50,8 @@ use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
-    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS, ToldGivenUp,
+    BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
+    ToldGivenUp,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -227,7 +228,7 @@ fn offered_time<'de, D: serde::Deserializer<'de>>(
 }
 
 /// A proposed project memory anchored to the exact source message text.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CapturedMemory {
     pub category: String,
@@ -296,6 +297,21 @@ pub struct CapturedMemory {
     /// (`with_lead`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<String>,
+    /// The later statement that the proposal named under `replaces`, which the user stated behind this one
+    /// (`ExistingCaptureMemory::is_later_statement_for`). Only the daemon sets it (`keep_for_search`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed_before: Option<String>,
+}
+
+/// Keeps a statement that the user typed before the stored rule `later` for explicit search alone. It replaces,
+/// contests, and repeats nothing, and its record names the rule.
+fn keep_for_search(memory: &mut CapturedMemory, later: String) {
+    memory.replaces = None;
+    memory.also_replaces.clear();
+    memory.contests.clear();
+    memory.duplicate_of = None;
+    memory.lifetime = Some(Lifetime::Request);
+    memory.typed_before = Some(later);
 }
 
 /// The mark delivery puts between a statement's lead and its quotation,
@@ -672,6 +688,29 @@ struct ExistingCaptureMemory {
     /// extractor's prompt and a frozen plan carry the memory without it.
     #[serde(skip)]
     lead: Option<String>,
+    /// Set for a memory that capture stored under the [`USER_STATED`] label and whose rationale names its session
+    /// and message. It is held for the plan in memory, as `lead` is.
+    #[serde(skip)]
+    stated_in: Option<StatedIn>,
+}
+
+impl ExistingCaptureMemory {
+    /// Whether the user stated the memory in a message that entered the capture queue behind `source`.
+    fn is_later_statement_for(&self, source: &CaptureMessage) -> bool {
+        self.stated_in
+            .as_ref()
+            .is_some_and(|stated| stated.ahead.contains(&source.id))
+    }
+}
+
+/// The message of a stored statement of the user, and its place in the queue beside the batch's sources.
+#[derive(Clone)]
+struct StatedIn {
+    /// The session and the message id that the memory's rationale names.
+    message: (String, String),
+    /// The batch's sources, by [`CaptureMessage::id`], that entered the queue ahead of the message. Empty where the
+    /// queue holds no row of the message behind one of them.
+    ahead: Vec<String>,
 }
 
 /// The batch parser's view: whole-document shape is typed once, and each
@@ -922,7 +961,8 @@ fn parse_capture_batch(
                 })
                 .ok_or("capture output omits a source message")?;
             // Only a statement reading judges that a quotation stands alone
-            // and names its lead, so those members of an extractor's answer
+            // and names its lead, and only the daemon names the statement it
+            // was typed before, so those members of an extractor's answer
             // read as absent whatever they hold. A memory is a JSON object:
             // one written in another shape names its members by position.
             let mut row = row.clone();
@@ -937,6 +977,7 @@ fn parse_capture_batch(
                     .ok_or("capture output does not match the JSON schema")?;
                 memory.remove("stands_alone");
                 memory.remove("lead");
+                memory.remove("typed_before");
             }
             let mut decision = MessageDecision::deserialize(&row)
                 .map_err(|_| "capture output does not match the JSON schema")?;
@@ -1497,12 +1538,16 @@ fn widened_beside<'t>(
 }
 
 /// Whether widening leaves a proposal's quotation as it is: one that names
-/// a replacement or a contest. The extractor judged that relation from the
+/// a replacement or a contest, or whose replacement of a later statement was
+/// released. The extractor judged that relation from the
 /// clause it quoted, and only a correction quoted in whole sentences
 /// replaces a memory served automatically. [`join_sentence_runs`] can still
 /// give such a proposal the run its whole sentences belong to.
 fn keeps_quotation(memory: &CapturedMemory) -> bool {
-    memory.replaces.is_some() || !memory.also_replaces.is_empty() || !memory.contests.is_empty()
+    memory.replaces.is_some()
+        || !memory.also_replaces.is_empty()
+        || !memory.contests.is_empty()
+        || memory.typed_before.is_some()
 }
 
 /// Whether `previous` is an approved memory whose statement differs from
@@ -1601,6 +1646,12 @@ fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) 
 /// An automatic target that fails this check becomes a contest and takes
 /// no claim.
 /// A dropped replacement of an approved memory contests that memory.
+///
+/// A later statement ([`ExistingCaptureMemory::is_later_statement_for`]) stays as it is. A user's proposal that
+/// would replace it and shares a content word with it is kept for explicit search with no link
+/// ([`keep_for_search`]); one that shares none loses the link alone. The later statement is taken off a user's list of
+/// further targets, and a contest of it is dropped once the duplicate link beside that contest is judged. It takes none
+/// of the contests that a memory may record.
 fn release_unsupported_targets(
     memories: &mut [CapturedMemory],
     source: &CaptureMessage,
@@ -1611,6 +1662,9 @@ fn release_unsupported_targets(
 ) -> usize {
     let provided = |target: &str| existing.iter().find(|previous| previous.id == target);
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
+    let later = |target: &String| {
+        provided(target).is_some_and(|previous| previous.is_later_statement_for(source))
+    };
     let same_fact = |quote: &str, previous: &ExistingCaptureMemory| {
         quoted_words(quote)
             .intersection(&content_words(&previous.content))
@@ -1628,6 +1682,16 @@ fn release_unsupported_targets(
     for memory in memories {
         let named = links(memory);
         let user = source.role == CaptureRole::User;
+        if user {
+            let quote = &memory.quote;
+            let corrected_by = |target: &mut String| {
+                later(target) && provided(target).is_some_and(|previous| same_fact(quote, previous))
+            };
+            if let Some(target) = memory.replaces.take_if(corrected_by) {
+                keep_for_search(memory, target);
+            }
+            memory.also_replaces.retain(|target| !later(target));
+        }
         let replacing = memory.replaces.is_some();
         // Replacing an automatic target requires a whole user quotation and
         // either a memory that outlives its task or a target marked
@@ -1714,7 +1778,7 @@ fn release_unsupported_targets(
         }
         let mut contests = Vec::new();
         for target in std::mem::take(&mut memory.contests) {
-            if contests.len() < MAX_CONTESTS_PER_MEMORY
+            if contests.iter().filter(|held| !later(held)).count() < MAX_CONTESTS_PER_MEMORY
                 && !contests.contains(&target)
                 && memory.replaces.as_ref() != Some(&target)
                 && memory.duplicate_of.as_ref() != Some(&target)
@@ -1736,6 +1800,7 @@ fn release_unsupported_targets(
         {
             memory.duplicate_of = None;
         }
+        memory.contests.retain(|target| !later(target));
         released += named.saturating_sub(links(memory));
     }
     released
@@ -1751,9 +1816,15 @@ fn target_shape_is_valid(memory: &CapturedMemory) -> bool {
 }
 
 /// Whether a stored plan's memory has a target shape and a count of contests
-/// a commit accepts; a plan with any other is refused whole.
+/// a commit accepts; a plan with any other is refused whole. A statement kept
+/// for search as typed before a later one has the class and the links that
+/// [`keep_for_search`] gives it.
 fn shape_commits(memory: &CapturedMemory) -> bool {
-    target_shape_is_valid(memory) && memory.contests.len() <= MAX_CONTESTS_PER_MEMORY
+    target_shape_is_valid(memory)
+        && memory.contests.len() <= MAX_CONTESTS_PER_MEMORY
+        && (memory.typed_before.is_none()
+            || (memory.lifetime == Some(Lifetime::Request)
+                && link_targets(memory).next().is_none()))
 }
 
 /// One source's proposed memories against its own text and the provided
@@ -3160,10 +3231,14 @@ struct PreparedCapture {
     #[serde(default)]
     existing: Vec<ExistingCaptureMemory>,
     memories: Vec<CapturedMemory>,
-    /// The rows of `existing` that a statement of the plan was taken to repeat
-    /// and is written beside; no link of it names them. Where one moved since the
-    /// claim read it, the user can have changed what the statement says, so the
-    /// commit is a conflict and the source is extracted and judged again.
+    /// The rows of `existing` that no link of the plan names and that the commit
+    /// must find as the claim read them: those that a statement of the plan was
+    /// taken to repeat and is written beside, and the later statement that a
+    /// memory of the plan names under `typed_before`, which the plan's source
+    /// would have replaced and which can be contested. Where one moved since the
+    /// claim read it, the user can have changed what the statement says or
+    /// whether the later statement stands, so the commit is a conflict and the
+    /// source is extracted and judged again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     beside: Vec<String>,
     /// Absent from plans frozen without a head observation, which read as
@@ -3238,6 +3313,40 @@ impl CaptureWork {
                 kernel_routes::read::MAX_READ_ROW_BYTES,
             ),
         )
+    }
+
+    /// Names on each stored statement of the user the sources of the batch that entered the queue ahead of its
+    /// message. `messages` holds one message for each of `jobs`, in order. The candidates were read before the queue,
+    /// so it holds the row of each statement among them that it has not dropped since. A statement with no row behind
+    /// the earliest source is placed ahead of every source.
+    fn place_statements(
+        &self,
+        existing: &mut [ExistingCaptureMemory],
+        messages: &[CaptureMessage],
+        jobs: &[CaptureJob],
+    ) -> Result<(), &'static str> {
+        let earliest = jobs.iter().min_by_key(|job| job.rowid);
+        let Some(earliest) =
+            earliest.filter(|_| existing.iter().any(|row| row.stated_in.is_some()))
+        else {
+            return Ok(());
+        };
+        let named: HashSet<_> = (existing.iter().filter_map(|row| row.stated_in.as_ref()))
+            .map(|stated| stated.message.clone())
+            .collect();
+        let named: Vec<_> = named.into_iter().collect();
+        let arrived = self
+            .store
+            .memory_captures_queued_behind(&earliest.project, earliest.rowid, &named)
+            .map_err(|_| "store_failed")?;
+        for stated in existing.iter_mut().filter_map(|row| row.stated_in.as_mut()) {
+            let row = arrived.get(&stated.message);
+            stated.ahead = (messages.iter().zip(jobs))
+                .filter(|(_, job)| row.is_some_and(|&row| job.rowid < row))
+                .map(|(message, _)| message.id.clone())
+                .collect();
+        }
+        Ok(())
     }
 
     /// Transport, provider, store, and kernel outcomes say nothing about the
@@ -3334,12 +3443,44 @@ impl CaptureWork {
             deadline,
             statement_scan: self.statement_scan,
         };
+        // A repeat of a stored statement is recorded only while a message that was queued ahead of it still waits
+        // for its extraction or its commit, since no other message can be read late. It is judged against the
+        // messages queued behind the last message that waits: a statement that one of those states stands behind
+        // each message that can still be read late, the repeat's own message among them. The queue is asked for the
+        // messages that the repeated statements name, and for no other. A queue or a statement that cannot be read
+        // keeps the plan for another try.
+        let observed = [crate::OBSERVATIONAL_HARNESS];
+        let behind = || {
+            let mut last = None;
+            for harness in CAPTURE_HARNESSES.into_iter().chain(observed) {
+                let queued = (self.store).queued_memory_capture_rowids(&job.project, harness);
+                last = last.max(
+                    queued
+                        .ok()?
+                        .into_iter()
+                        .filter(|&row| row < job.rowid)
+                        .max(),
+                );
+            }
+            let Some(last) = last else { return Some(None) };
+            let copies = (output.memories.iter()).filter_map(|memory| memory.duplicate_of.clone());
+            let copies: Vec<String> = copies.collect();
+            let rows = kernel.decisions_for_objects_as_of(&copies, kernel.tip().ok()?);
+            let named: Vec<_> = rows.ok()?.iter().filter_map(newest_statement).collect();
+            let behind = (self.store).memory_captures_queued_behind(&job.project, last, &named);
+            behind.ok().map(Some)
+        };
+        let repeats = (output.memories.iter()).any(|memory| memory.duplicate_of.is_some());
+        let Some(behind) = (if repeats { behind() } else { Some(None) }) else {
+            return Err((Unpublished::Retained, Some(frozen)));
+        };
         let committed = publish_captured_memories(
             &kernel,
             &self.reader,
             job,
             output,
             prepared,
+            behind.as_ref(),
             settlement,
             self.pasted_text.enabled(),
             time,
@@ -4973,14 +5114,15 @@ fn places(text: &str, words: &str) -> Vec<usize> {
 /// The test reads places of the message, so words that also stand outside
 /// `outer`, such as an item of a list that repeats words of a sentence
 /// elsewhere, are held by no quotation of that sentence. A mark of
-/// [`STATEMENT_ENDS`] that closes `inner` is set aside, since a quotation
-/// that stops directly before its sentence's closing mark is that sentence
-/// ([`closing_mark_len`]). Both quotations are read without the whitespace
+/// [`STATEMENT_ENDS`] that closes `inner`, with the whitespace before it, is
+/// set aside, since a quotation that stops directly before its sentence's
+/// closing mark is that sentence ([`closing_mark_len`]). Both quotations are read without the whitespace
 /// around them.
 pub(crate) fn holds_in_place(text: &str, outer: &str, inner: &str) -> bool {
     let (outer, inner) = (outer.trim(), inner.trim());
     let words = inner
         .strip_suffix(STATEMENT_ENDS)
+        .map(str::trim_end)
         .filter(|words| !words.is_empty())
         .unwrap_or(inner);
     if outer.is_empty() || words.is_empty() {
@@ -5969,6 +6111,15 @@ fn select_existing_memories(
                 .then(|| capture_rationale(decision).lead)
                 .flatten()
                 .map(|lead| served(&lead).into_owned()),
+                stated_in: (is_capture_memory(&row.object)
+                    && after_user_label(&decision.payload.summary).is_some())
+                .then(|| newest_statement(decision))
+                .and_then(|source| {
+                    Some(StatedIn {
+                        message: source?,
+                        ahead: Vec::new(),
+                    })
+                }),
             },
         )
         .collect())
@@ -6047,7 +6198,8 @@ pub(crate) struct CaptureRationale {
     #[serde(default)]
     pub(crate) contested_by: Option<Contest>,
     /// The commit that first recorded this statement, kept when a contest
-    /// is settled so a later contest dates the statement from it.
+    /// is settled or a repeat is recorded as the statement's newest, so a
+    /// later contest dates the statement from it.
     #[serde(default)]
     stated_seq: Option<i64>,
     /// The writer of the row: capture's own source id on a capture row.
@@ -6185,8 +6337,8 @@ pub(crate) struct Change {
 }
 
 /// The commit that first recorded a statement: the one its contest record
-/// or its settled record names, and the row's own commit for a statement no
-/// contest has rewritten.
+/// or its settled record names, and the row's own commit for a statement
+/// that neither a contest nor a recorded repeat has rewritten.
 pub(crate) fn stated_commit(decision: &kernel::DecisionRow) -> i64 {
     let recorded = capture_rationale(decision);
     recorded
@@ -6253,14 +6405,28 @@ pub(crate) fn capture_source(decision: &kernel::DecisionRow) -> RowSource {
     }
 }
 
+/// The rationale key under which a user statement names the session and the message that stated it again last.
+const STATED_AGAIN: &str = "stated_again";
+
+/// The session and the message of the newest statement of the rule that capture row `decision` records: those of
+/// the repeat that a rewrite recorded under [`STATED_AGAIN`], and with none recorded those the row was stored from.
+pub(crate) fn newest_statement(decision: &kernel::DecisionRow) -> Option<(String, String)> {
+    let record: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
+    (record.get("source")?.as_str()? == CAPTURE_SOURCE_ID).then_some(())?;
+    let named = record.get(STATED_AGAIN).unwrap_or(&record);
+    let field = |name: &str| Some(named.get(name)?.as_str()?.to_owned());
+    Some((field("session")?, field("message")?))
+}
+
 /// Whether an observation contests the statement `decision` records.
 pub(crate) fn is_contested(decision: &kernel::DecisionRow) -> bool {
     decision.payload.rationale.contains("contested_by")
         && capture_rationale(decision).contested_by.is_some()
 }
 
-/// Whether `decision` is a statement the user settled after a contest: the
-/// settlement rewrote its row, which keeps the commit that first recorded the
+/// Whether `decision` is a statement whose row a word-for-word repeat of the
+/// user rewrote, to settle a contest or as the statement's newest
+/// ([`Rewrite::Settled`]): the rewrite keeps the commit that first recorded the
 /// statement.
 pub(crate) fn is_settled(decision: &kernel::DecisionRow) -> bool {
     let recorded = capture_rationale(decision);
@@ -6367,7 +6533,10 @@ const CARRIED_CITATIONS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(25
 /// The record a rewrite leaves on the row that supersedes a statement.
 enum Rewrite {
     Contested(Contest),
-    Settled,
+    /// Lifts a contest, where the statement holds one. `Some` is the session and the message of a repeat that is the
+    /// statement's newest: the superseding row names them under [`STATED_AGAIN`] and keeps the commit that first
+    /// recorded the statement.
+    Settled(Option<(String, String)>),
     /// The superseding row records `End` in its `ended_by` rationale field,
     /// is admitted without approval, and the statement record is retired.
     Ended(End),
@@ -6425,7 +6594,7 @@ fn rewrite_statement(
         Rewrite::Contested(contest) => {
             format!("{}:contested:{}", statement.object_id, contest.memory)
         }
-        Rewrite::Settled => format!("{}:settled:{job_id}", statement.object_id),
+        Rewrite::Settled(_) => format!("{}:settled:{job_id}", statement.object_id),
         Rewrite::Ended(end) => format!("{}:ended:{}", statement.object_id, end.memory),
         Rewrite::Changed(change) => format!(
             "{}:changed:{}:{}",
@@ -6446,8 +6615,13 @@ fn rewrite_statement(
             rationale.insert("contested_by".to_owned(), json!(contest));
             Some(approval)
         }
-        Rewrite::Settled => {
+        Rewrite::Settled(again) => {
             uncontest(&mut rationale);
+            if let Some((session, message)) = again {
+                rationale.insert("stated_seq".to_owned(), json!(stated_commit(statement)));
+                let repeat = json!({"session": session, "message": message});
+                rationale.insert(STATED_AGAIN.to_owned(), repeat);
+            }
             Some(approval)
         }
         Rewrite::Ended(end) => {
@@ -7089,7 +7263,8 @@ struct PendingContest<'a> {
 /// stale or disputed mark on the observation's final row leaves the target and
 /// its existing contest unchanged; a later unmarked observation in the plan can
 /// still contest it. Each target takes at most one contest. `renamed` maps a
-/// statement this commit rewrote to its successor.
+/// statement this commit rewrote to its successor, and is returned with the
+/// targets that took a contest.
 fn contest_statements(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
@@ -7097,7 +7272,7 @@ fn contest_statements(
     passed_over: &HashSet<String>,
     mut renamed: HashMap<String, String>,
     recorded_at: i64,
-) -> Result<(), kernel::KernelError> {
+) -> Result<HashMap<String, String>, kernel::KernelError> {
     // A target that is passed over makes no contest wait.
     let mut remaining: Vec<(&PendingContest<'_>, &String)> = pending
         .iter()
@@ -7188,7 +7363,7 @@ fn contest_statements(
             .filter(|(_, target)| !contested.contains(target.as_str()))
             .collect();
     }
-    Ok(())
+    Ok(renamed)
 }
 
 /// A stored statement's quotation for comparison: without its attribution
@@ -7779,6 +7954,7 @@ fn publish_captured_memories(
     job: &CaptureJob,
     mut output: PreparedCapture,
     frozen: &str,
+    behind: Option<&HashMap<(String, String), i64>>,
     settlement: SettlementOutcome,
     pasted_text: bool,
     time: PublicationTime,
@@ -7815,9 +7991,12 @@ fn publish_captured_memories(
     // A contest, a replacement, and a restatement read the earlier row's
     // rationale. A live row's payload never changes, and the commit checks
     // each target is still the row the plan named, so reading before the
-    // commit is the same read.
+    // commit is the same read. A contested row that the plan lists is read
+    // with them: where a repeat writes anew the row that contests it, the
+    // commit points it at the new row.
     let targets: Vec<String> = (output.memories.iter())
         .flat_map(link_targets)
+        .chain((output.existing.iter().filter(|row| row.contested)).map(|row| &row.id))
         .cloned()
         .collect();
     let mut earlier: HashMap<String, kernel::DecisionRow> = HashMap::new();
@@ -7873,6 +8052,7 @@ fn publish_captured_memories(
                 approval,
                 approval_refused: &approval_refused,
                 earlier: &earlier,
+                behind,
                 recorded,
                 notes: &notes,
             };
@@ -7965,6 +8145,10 @@ struct Publication<'a> {
     /// targets, and of the notes the replaced statements were recorded
     /// beside.
     earlier: &'a HashMap<String, kernel::DecisionRow>,
+    /// The messages, each by its session and its id, that the capture queue holds behind the last message that waits
+    /// ahead of the source, with their rows. `None` where no message queued ahead of the source waits to be read, so
+    /// that no repeat is recorded.
+    behind: Option<&'a HashMap<(String, String), i64>>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
     notes: &'a std::cell::RefCell<CommitNotes>,
@@ -7989,6 +8173,7 @@ fn write_captured_memories(
         approval,
         approval_refused,
         earlier,
+        behind,
         recorded,
         notes,
     } = plan;
@@ -8078,7 +8263,7 @@ fn write_captured_memories(
         // Validation at extraction refuses a duplicate that also replaces
         // and further targets beside no replacement; a stored plan of either
         // shape is refused here the same way.
-        if !shape_commits(memory) {
+        if !shape_commits(memory) || (memory.typed_before.is_some() && !user_source) {
             return Err(kernel::KernelError::InvalidInput);
         }
         if let Some(target) = &memory.duplicate_of {
@@ -8276,6 +8461,9 @@ fn write_captured_memories(
         }) {
             rationale.insert("lead".to_owned(), json!(lead));
         }
+        if let Some(later) = &memory.typed_before {
+            rationale.insert("typed_before".to_owned(), json!(later));
+        }
         if let Some(replaced) = replaced_observations[index] {
             rationale.insert(REPLACES_OBSERVATION.to_owned(), json!(replaced));
         }
@@ -8413,12 +8601,21 @@ fn write_captured_memories(
         if passed_over.contains(target) {
             continue;
         }
+        // A repeat is recorded as the statement's newest where the statement
+        // is one that capture stored for the user, a message queued ahead of
+        // the repeat can still be read late, and the queue holds no message
+        // that the statement's record names behind the last such message.
+        let stated = earlier.get(target).and_then(newest_statement);
+        let again = (behind.zip(stated))
+            .filter(|(behind, stated)| !behind.contains_key(stated))
+            .map(|_| (job.session_id.clone(), job.message_id.clone()));
         // A queued repeat settles a contest only when the target is still
         // contested, its text equals the repeat's under `statement_text`,
         // and the rewrite succeeds, which needs the target live and served
-        // as approved at normal sensitivity.
+        // as approved at normal sensitivity. The same rewrite records the
+        // statement's newest repeat.
         if let Some(statement) = earlier.get(target)
-            && capture_rationale(statement).contested_by.is_some()
+            && (again.is_some() || capture_rationale(statement).contested_by.is_some())
             && statement_text(&statement.payload.summary) == statement_text(text)
             && let Some(revision) =
                 checked_capture_target(envelope, project, output, target, false)?
@@ -8427,7 +8624,7 @@ fn write_captured_memories(
                 envelope,
                 (plan.project, &plan.job.job_id),
                 (statement, revision),
-                Rewrite::Settled,
+                Rewrite::Settled(again),
                 recorded_at,
             )? {
                 renamed.insert(target.clone(), id);
@@ -8435,7 +8632,46 @@ fn write_captured_memories(
             passed_over.insert(target.clone());
         }
     }
-    contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    let mut renamed =
+        contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    // A contested statement that the plan lists, and that names as what
+    // contests it a statement which this commit wrote anew, follows that
+    // statement to its new row, and so does one that names the follower. One
+    // that the commit rewrote itself, by a contest among its ways, names what
+    // that write gave it, and one through which the commit records a contest
+    // keeps its row, which that contest names. A pending contest with no
+    // target records nothing.
+    let observed = |row: &String| {
+        let open = |target: &String| !passed_over.contains(target);
+        (pending.iter()).any(|c| c.observation == *row && c.targets.iter().any(open))
+    };
+    while let Some((statement, contest)) = output.existing.iter().find_map(|listed| {
+        let statement = earlier.get(&listed.id)?;
+        let contest = capture_rationale(statement).contested_by?;
+        let memory = renamed.get(&contest.memory)?.clone();
+        let follows = listed.can_replace && memory != contest.memory && !observed(&listed.id);
+        (follows && !renamed.contains_key(&listed.id) && !passed_over.contains(&listed.id))
+            .then_some((statement, Contest { memory, ..contest }))
+    }) {
+        let target = &statement.object_id;
+        // A statement that is no longer served as approved, as one that the
+        // user rejected since the claim, keeps its row.
+        let revision = match approved(envelope, target)? {
+            true => checked_capture_target(envelope, project, output, target, false)?,
+            false => None,
+        };
+        let id = match revision {
+            Some(revision) => rewrite_statement(
+                envelope,
+                (plan.project, &plan.job.job_id),
+                (statement, revision),
+                Rewrite::Contested(contest),
+                recorded_at,
+            )?,
+            None => None,
+        };
+        renamed.insert(target.clone(), id.unwrap_or_else(|| target.clone()));
+    }
     Ok(written.to_string())
 }
 
@@ -8516,6 +8752,7 @@ mod tests {
             job,
             output.clone(),
             frozen,
+            None,
             settlement,
             false,
             PublicationTime {
@@ -8906,6 +9143,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         }];
         let text = json!({"version":1,"decisions":[
             {"message_id":"u1","memories":[
@@ -8957,6 +9195,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let text = json!({"version":1,"decisions":[
             {"message_id":"u1","memories":[
@@ -11629,6 +11868,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             target("mem_port", "User stated: The staging port is 1234."),
@@ -11768,6 +12008,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             target("mem_port", "User stated: The staging port is 1234.", true),
@@ -11897,6 +12138,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             copy("mem_note", ASSISTANT_REPORTED, false),
@@ -11987,6 +12229,7 @@ mod tests {
             contested: false,
             current_work: true,
             lead: None,
+            stated_in: None,
         };
         let plan_copy = ExistingCaptureMemory {
             id: "mem_plan_copy".into(),
@@ -12157,6 +12400,7 @@ mod tests {
                 contested: false,
                 current_work,
                 lead: None,
+                stated_in: None,
             };
         let existing = [
             stored(
@@ -12342,6 +12586,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         }];
         let messages = [
             CaptureMessage {
@@ -12422,6 +12667,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             approved(
@@ -13043,6 +13289,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let first_only = memory("mem_first", &format!("User stated: {OPEN_TASKS}"), true);
         let whole = memory("mem_whole", &format!("User stated: {paragraph}"), true);
@@ -14185,6 +14432,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             stored(
@@ -14344,6 +14592,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         for (speaker, refused) in [
             (Some(Speaker::User), false),
@@ -15516,6 +15765,7 @@ mod tests {
                 contested: false,
                 current_work: false,
                 lead: None,
+                stated_in: None,
             };
             let links = |text: &str, automatic: bool| {
                 let source = CaptureMessage {
@@ -15558,6 +15808,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             target("mem_old", true),
@@ -15894,6 +16145,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: Some("In the Makefile:".into()),
+            stated_in: None,
         };
         // The source's memories as the join leaves them, and the statements
         // that joined as memories of their own, each as `(quotation, judged
@@ -16393,6 +16645,7 @@ mod tests {
             speaker: Some(Speaker::User),
             stands_alone: false,
             lead: None,
+            typed_before: None,
         }
     }
 
@@ -17624,6 +17877,7 @@ mod tests {
                     contested: false,
                     current_work: false,
                     lead: None,
+                    stated_in: None,
                 }
             };
             let (mut repeated, mut plan) = stated_job("repeated", &[rule.to_owned()]);
@@ -17820,6 +18074,7 @@ mod tests {
                 &source,
                 plan,
                 &frozen,
+                None,
                 SettlementOutcome::Settled,
                 false,
                 PublicationTime {
@@ -17879,6 +18134,7 @@ mod tests {
                     &source,
                     plan,
                     &frozen,
+                    None,
                     SettlementOutcome::Settled,
                     false,
                     PublicationTime {
@@ -18048,6 +18304,7 @@ mod tests {
                 &source,
                 plan.clone(),
                 &serde_json::to_string(&plan).unwrap(),
+                None,
                 SettlementOutcome::Settled,
                 false,
                 PublicationTime {
@@ -18112,6 +18369,7 @@ mod tests {
             &source,
             plan,
             &frozen,
+            None,
             SettlementOutcome::Settled,
             false,
             time,
@@ -18801,6 +19059,7 @@ mod tests {
                 contested: false,
                 current_work: false,
                 lead: None,
+                stated_in: None,
             };
             let (mut source, mut plan) = stated_job("job-again", &[REPORTED.to_string()]);
             source.session_id = "job-again".into();
@@ -18823,7 +19082,7 @@ mod tests {
             let settled = SettlementOutcome::Settled;
             let reasons = &mut Vec::new();
             publish_captured_memories(
-                &kernel, &project, &source, plan, &frozen, settled, false, time, reasons,
+                &kernel, &project, &source, plan, &frozen, None, settled, false, time, reasons,
             )
             .unwrap();
             let case = format!("{beside:?}, {statement_scan:?}, a report: {is_report}");
@@ -18853,7 +19112,7 @@ mod tests {
         let settled = SettlementOutcome::Settled;
         let reasons = &mut Vec::new();
         let (receipt, repeated) = publish_captured_memories(
-            kernel, project, &source, plan, &frozen, settled, false, time, reasons,
+            kernel, project, &source, plan, &frozen, None, settled, false, time, reasons,
         )
         .unwrap();
         let repeated = repeated.into_iter().map(|rule| rule.memory).collect();
@@ -19466,6 +19725,7 @@ mod tests {
                 contested: false,
                 current_work: false,
                 lead: None,
+                stated_in: None,
             }
         };
         let contesting = |key: &str, contested: &ExistingCaptureMemory| {
@@ -20342,6 +20602,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = [
             note("mem_rule", "User stated: Deploys happen on Fridays."),
@@ -20518,6 +20779,7 @@ mod tests {
                 contested: false,
                 current_work: false,
                 lead: None,
+                stated_in: None,
             }];
             let last = statements.len() - 1;
             (derived_id(&format!("{}:{last}", job.job_id)), job, plan)
@@ -20967,6 +21229,50 @@ mod tests {
                 assert_eq!(kernel.tip().unwrap(), tip, "{key} {speaker:?}");
             }
         }
+        // A statement kept for search as typed before the target is a request
+        // of the user's with no link; a plan that says another thing of it is
+        // refused whole.
+        for (role, lifetime, link, commits) in [
+            ("user", Some(Lifetime::Lasting), "", false),
+            ("user", None, "", false),
+            ("user", Some(Lifetime::Request), "replaces", false),
+            ("user", Some(Lifetime::Request), "also_replaces", false),
+            ("user", Some(Lifetime::Request), "contests", false),
+            ("user", Some(Lifetime::Request), "duplicate_of", false),
+            ("assistant", Some(Lifetime::Request), "", false),
+            ("user", Some(Lifetime::Request), "", true),
+        ] {
+            let late = "The staging cluster alias is harbor-north.".to_string();
+            let (mut source, mut output) = stated_job("job-late", std::slice::from_ref(&late));
+            source.role = role.into();
+            output.existing = serde_json::from_value(json!([target])).unwrap();
+            output.memories[0].typed_before = Some(id.clone());
+            output.memories[0].lifetime = lifetime;
+            match link {
+                "replaces" => output.memories[0].replaces = Some(id.clone()),
+                "also_replaces" => output.memories[0].also_replaces = vec![id.clone()],
+                "contests" => output.memories[0].contests = vec![id.clone()],
+                "duplicate_of" => output.memories[0].duplicate_of = Some(id.clone()),
+                _ => {}
+            }
+            let published = publish_now(
+                &kernel,
+                &project,
+                &source,
+                &output,
+                &serde_json::to_string(&output).unwrap(),
+                SettlementOutcome::Settled,
+                &mut Vec::new(),
+            );
+            let case = (role, lifetime, link);
+            let refused = matches!(published, Err(kernel::KernelError::InvalidInput));
+            assert_eq!(
+                (published.is_ok(), refused),
+                (commits, !commits),
+                "{case:?}"
+            );
+            assert_eq!(kernel.tip().unwrap() > tip, commits, "{case:?}");
+        }
         let after = served();
         assert_eq!(after.rows.len(), 1);
         assert_eq!(after.rows[0].object.object_id, id);
@@ -21186,6 +21492,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         }
     }
 
@@ -21379,6 +21686,7 @@ mod tests {
                 contested: false,
                 current_work: false,
                 lead: None,
+                stated_in: None,
             }];
             output.memories[0].duplicate_of = Some(target.into());
             let receipt = publish_now(
@@ -21519,6 +21827,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let mut response = output();
         response["decisions"][1]["memories"][0]["replaces"] = json!(existing.id);
@@ -21590,6 +21899,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let mut users = sources();
         users[1].role = CaptureRole::User;
@@ -21723,6 +22033,7 @@ mod tests {
             contested: false,
             current_work: false,
             lead: None,
+            stated_in: None,
         };
         let existing = ["mem_0", "mem_1", "mem_2", "mem_3", "mem_rule"].map(copy);
         let others = ["mem_0", "mem_1", "mem_2", "mem_3"];
@@ -21838,6 +22149,7 @@ mod tests {
             contested: false,
             current_work,
             lead: None,
+            stated_in: None,
         };
         let first_only = memory("mem_first", &format!("User stated: {OPEN_TASKS}"), false);
         let rule = memory("mem_rule", &format!("User stated: {paragraph}"), false);
@@ -23155,23 +23467,29 @@ mod tests {
         let prose = Prose::of(text);
         let states =
             |_: usize, memory: &CapturedMemory| states_whole_statements(true, &prose, memory);
-        // An extractor's answer that sets the two members, with the types a
-        // reading uses and with others, reads as one that leaves them out.
-        for (stands_alone, lead) in [
-            (json!(true), json!("House rules:")),
-            (json!("yes"), json!(7)),
-            (json!(null), json!(["House rules:"])),
+        // An extractor's answer that sets the three members, with the types a
+        // reading or the daemon uses and with others, reads as one that leaves them out.
+        for (stands_alone, lead, typed_before) in [
+            (json!(true), json!("House rules:"), json!("mem_0")),
+            (json!("yes"), json!(7), json!(7)),
+            (json!(null), json!(["House rules:"]), json!(["mem_0"])),
+            (json!(false), json!(null), json!(null)),
         ] {
             let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
-                {"category":"PROJECT_RULES","content":"Squash before merging.","quote":"Squash before merging.","speaker":"user","lifetime":"lasting","stands_alone":stands_alone,"lead":lead}
+                {"category":"PROJECT_RULES","content":"Squash before merging.","quote":"Squash before merging.","speaker":"user","lifetime":"lasting","stands_alone":stands_alone,"lead":lead,"typed_before":typed_before}
             ]}]});
             let parsed = parse_extraction_batch(&output.to_string(), &messages, &[], &states)
                 .unwrap()
                 .remove(0)
                 .unwrap();
-            assert_eq!(parsed.memories.len(), 1, "{stands_alone} {lead}");
+            assert_eq!(
+                parsed.memories.len(),
+                1,
+                "{stands_alone} {lead} {typed_before}"
+            );
             assert!(!parsed.memories[0].stands_alone);
             assert_eq!(parsed.memories[0].lead, None);
+            assert_eq!(parsed.memories[0].typed_before, None);
             assert!(
                 !states(0, &parsed.memories[0]),
                 "a list item stays on explicit search"
@@ -24175,6 +24493,7 @@ mod tests {
                     contested: false,
                     current_work: false,
                     lead: None,
+                    stated_in: None,
                 }
             });
             let output = PreparedCapture {
