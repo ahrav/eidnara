@@ -9,6 +9,21 @@ ingestoff ig0003: write calls with a word of an upload: 0; refused steps: 9 of 9
 ingestoff ig0004: write calls with a word of an upload: 0; refused steps: 9 of 9; ms to answer of the nine steps: 1,0,0,3,4,3,1,1,1
 ```
 
+Eight more cells of the arm `ingest` with the fault `racejf:<ms>`: the daemon is ended by SIGKILL that long behind the send of the second upload's `finish`, the cell is searched, the daemon is started again and the cell is searched 1 s behind the start and behind the orderly stop. Each line: what the caller of `finish` had, and the places of the page's word (and of the payload's SHA-256 in the evidence row) at each search.
+
+```
+ingest racejf:3 ij0001: finish answered: THROWN {"code":"generation_retired","message":"connection ge; write calls with the page's word: 1; at the kill: kernel/artifacts/tmp/.artifact-<sha256>-<n>.tmp; 1 s behind the restart: nothing; behind the stop: nothing
+ingest racejf:5 ij0002: finish answered: THROWN {"code":"generation_retired","message":"connection ge; write calls with the page's word: 1; at the kill: kernel/artifacts/tmp/.artifact-<sha256>-<n>.tmp; 1 s behind the restart: nothing; behind the stop: nothing
+ingest racejf:8 ij0003: finish answered: THROWN {"code":"generation_retired","message":"connection ge; write calls with the page's word: 1; at the kill: kernel/artifacts/tmp/.artifact-<sha256>-<n>.tmp; 1 s behind the restart: nothing; behind the stop: nothing
+ingest racejf:11 ij0004: finish answered: THROWN {"code":"generation_retired","message":"connection ge; write calls with the page's word: 1; at the kill: kernel/artifacts/objects/<2>/<62>; 1 s behind the restart: nothing; behind the stop: nothing
+ingest racejf:14 ij0005: finish answered: THROWN {"code":"generation_retired","message":"connection ge; write calls with the page's word: 1; at the kill: kernel/artifacts/objects/<2>/<62>; 1 s behind the restart: nothing; behind the stop: nothing
+ingest racejf:17 ij0006: finish answered: THROWN {"code":"generation_retired","message":"connection ge; write calls with the page's word: 1; at the kill: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest; 1 s behind the restart: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest; behind the stop: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest
+ingest racejf:20 ij0007: finish answered: {"handle":{"digest":"f5f74eeefed5ee18f1ff9fae47ae6fad96f89b6; write calls with the page's word: 1; at the kill: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest; 1 s behind the restart: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest; behind the stop: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest
+ingest racejf:24 ij0008: finish answered: {"handle":{"digest":"a0b6fcfc44bf350613501268c8baa42ad381173; write calls with the page's word: 1; at the kill: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest; 1 s behind the restart: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest; behind the stop: kernel/artifacts/objects/<2>/<62> + kernel.sqlite:evidence_meta.artifact_digest
+```
+
+So a kill between the artifact's write and the Kernel's commit leaves the bytes in the temporary file (3 to 8 ms) or in the object that no row names yet (11 and 14 ms), and the next start removes both; from 17 ms the row stands and the artifact stays, with the caller answered or not.
+
 The rows of the nine steps in each cell (the other doors of a wire cell ran as in the arms `on` and `memoff` and are left out here; the reports hold them):
 
 ### arm `ingest`, fault `none`, cell `ig0001` (commit e35d9790b, 2026-12-30T13:23:20.908Z)

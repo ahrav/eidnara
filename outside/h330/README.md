@@ -25,7 +25,7 @@ for the word.
   nine steps of three artifact uploads added: one that is paged and not finished ahead of the kill, one whose route
   closes behind its begin, one whole with a search between its page and its finish). Faults: `race:<ms>` ends the daemon with SIGKILL `<ms>`
   behind the send of each hand-in, searches, and starts it again; `pause:<ms>` holds it by SIGSTOP in the kill's
-  place, searches, and lets it go on; `racews:<ms>` does the kill for the work's hand-back alone. Each cell also searches at rest, behind a SIGKILL, behind the restart and behind the orderly stop.
+  place, searches, and lets it go on; `racews:<ms>` does the kill for the work's hand-back alone, `racejf:<ms>` for the finish of an artifact upload alone. Each cell also searches at rest, behind a SIGKILL, behind the restart and behind the orderly stop.
 - `pi.ts`: one short scripted day in Pi 1.10.0 (`PiRpcClient`, the scripted provider): a typed line, the assistant's
   answer, a pasted block, an unlisted tool's result, a listed (transient) tool's result, a file that the agent reads,
   a named file's path, a project document, the memory tool, the note tool, a conditional note, a search's question,
@@ -74,10 +74,10 @@ rig by `H330_FIXTURE`, as the comparison of the two builds did.
 
 - `tables/`: `wire.md` (18 cells at rest), `race.md` (39 cells with kills and 20 with holds), `plan.md` (25 cells), `pi.md` (20 cells),
   `gateway.md` (6 cells), `opencode.md` (4 cells) and `probe-notes.md` (the probe's own output): the final run: 132 cells, 1,878 searches, 64,554 files and 4.17 GB read, and 4,362 write calls of
-  the daemon that carried a word. `ingest.md`: four cells that ran behind the final run for the artifact ingest.
+  the daemon that carried a word. `ingest.md`: twelve cells that ran behind the final run for the artifact ingest, eight of them with a kill behind an upload's finish.
 - `records/reports.tar.gz`: each cell's report and its log; `records/profile-prototype-reports.tar.gz` and
   `records/closed-doors-reports.tar.gz`: those of the cells of the two comparisons; `records/ingest-reports.tar.gz`:
-  those of the four cells of the artifact ingest.
+  those of the twelve cells of the artifact ingest.
 - `proto/`: `close-the-unsent-doors.patch` (14 lines out of the daemon's dispatch), the `dead_code` warnings that
   `cargo check -p daemon --lib` gives behind it, and the functions among them with their lines; and for the prototype
   that refuses the member `user_profile` of `state_sync` (a commit of its own on this branch, 11 lines in

@@ -7,7 +7,7 @@
 // is no JSON), flip (on, then the user's file turns capture off between the hand-in and the work), flipmem (on, then the
 // user's file turns memory off), flipwork (on, then the user's file turns capture off between the work's lease and its hand-back).
 // Fault: none, or race:<ms> (the daemon is ended <ms> behind the send of each hand-in, with no wait for its answer), or
-// racews:<ms> (the same for the work's hand-back alone), or pause:<ms> (the daemon is held by SIGSTOP that long behind
+// racews:<ms> (the same for the work's hand-back alone), or racejf:<ms> (for the finish of an artifact upload alone), or pause:<ms> (the daemon is held by SIGSTOP that long behind
 // the send of each hand-in, searched while it is held, and let go on). The arm slow puts a FIFO where the user's file stood.
 // The arms ingest (as on) and ingestoff (as memoff) add the artifact ingest: two pages of an upload that is not finished
 // ahead of the kill, its finish behind the restart, and a second upload whose finish follows a search of its staged page.
@@ -111,7 +111,7 @@ const A: Identity = { project_root: work, harness: "pi", session: `s-a-${tag}` }
 async function door(code: string, what: string, identity: Identity, body: Record<string, unknown>, word: string, text: string, send?: Send): Promise<string> {
     scanner.note(code, text, word);
     // In a race the client's connection is made by a request ahead of the hand-in, so the delay counts from a send on an open connection.
-    const raced = fault.startsWith("race:") || (fault.startsWith("racews:") && code === "ws");
+    const raced = fault.startsWith("race:") || (fault.startsWith("racews:") && code === "ws") || (fault.startsWith("racejf:") && code === "jf");
     if (raced) await stack.contextRequest(identity, { method: "session.status", session_id: identity.session }, 10_000).catch(() => undefined);
     const sentMs = Date.now();
     let answer: string;
