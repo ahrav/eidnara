@@ -5,7 +5,7 @@ Token counts are Claude BPE estimates on the raw text.
 
 ## 1. System-prompt guidance section
 
-### PRIMARY full (reduce=on): 9330 chars
+### PRIMARY full (reduce=on): 9364 chars
 
 ```markdown
 ## Eidnara
@@ -30,8 +30,8 @@ Use `eidnara_memory` for durable project knowledge: create what future sessions 
 A line in `<project-memory>` that opens with a `mem_<32hex>` object ID names a valid `eidnara_memory` handle: use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID; a line that opens with a number names no ID, and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
-- Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
-- Learned a constraint the hard way → `eidnara_memory(action="create", category="CONSTRAINTS", content="Dashboard Tauri build needs RGBA PNGs, not grayscale")`
+- Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing", forProject=true)`
+- Learned a constraint the hard way → `eidnara_memory(action="create", category="CONSTRAINTS", content="Dashboard Tauri build needs RGBA PNGs, not grayscale", forProject=true)`
 Use `eidnara_search` only for sources named by its current description and schema. When `sources` permits only `memory`, it does not search git commits, conversation history, or compacted session history, and an all-`mem_<32hex>` query resolves those memories directly. Other hosts may expose notes or summarized history.
 **Check durable knowledge before asking the user**: If a fact may have been saved, use `eidnara_search` when its contract includes project memories; otherwise use only the read actions exposed by the current `eidnara_memory` schema (`list`/`get` on hosts that register them). These examples apply when `eidnara_search` includes memory:
 - Can't remember where a related codebase or dependency lives → `eidnara_search(query="opencode source code path")`
@@ -66,7 +66,7 @@ Before your turn finishes, consider using `eidnara_reduce` to drop large tool ou
 Prefer many small targeted operations over one large blanket operation, and keep the working set tidy as routine maintenance.
 ```
 
-### PRIMARY full (reduce=off): 6787 chars
+### PRIMARY full (reduce=off): 6821 chars
 
 ```markdown
 ## Eidnara
@@ -86,8 +86,8 @@ Use `eidnara_memory` for durable project knowledge: create what future sessions 
 A line in `<project-memory>` that opens with a `mem_<32hex>` object ID names a valid `eidnara_memory` handle: use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID; a line that opens with a number names no ID, and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
-- Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
-- Learned a constraint the hard way → `eidnara_memory(action="create", category="CONSTRAINTS", content="Dashboard Tauri build needs RGBA PNGs, not grayscale")`
+- Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing", forProject=true)`
+- Learned a constraint the hard way → `eidnara_memory(action="create", category="CONSTRAINTS", content="Dashboard Tauri build needs RGBA PNGs, not grayscale", forProject=true)`
 Use `eidnara_search` only for sources named by its current description and schema. When `sources` permits only `memory`, it does not search git commits, conversation history, or compacted session history, and an all-`mem_<32hex>` query resolves those memories directly. Other hosts may expose notes or summarized history.
 **Check durable knowledge before asking the user**: If a fact may have been saved, use `eidnara_search` when its contract includes project memories; otherwise use only the read actions exposed by the current `eidnara_memory` schema (`list`/`get` on hosts that register them). These examples apply when `eidnara_search` includes memory:
 - Can't remember where a related codebase or dependency lives → `eidnara_search(query="opencode source code path")`
@@ -101,7 +101,7 @@ Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 ```
 
-### PRIMARY light (reduce=on): 7133 chars
+### PRIMARY light (reduce=on): 7167 chars
 
 ```markdown
 ## Eidnara
@@ -125,8 +125,8 @@ Use `eidnara_memory` for durable project knowledge: create what future sessions 
 A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidnara_memory` handle; use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID. A line that opens with a number names no ID; `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
-- Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
-- Learned a constraint the hard way → `eidnara_memory(action="create", category="CONSTRAINTS", content="Dashboard Tauri build needs RGBA PNGs, not grayscale")`
+- Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing", forProject=true)`
+- Learned a constraint the hard way → `eidnara_memory(action="create", category="CONSTRAINTS", content="Dashboard Tauri build needs RGBA PNGs, not grayscale", forProject=true)`
 Check durable knowledge before asking. Use `eidnara_search` when its current contract includes project memories; otherwise use only read actions exposed by the current `eidnara_memory` schema (`list`/`get` on hosts that register them). Search only named sources: when `sources` permits only `memory`, it excludes git commits and conversation history and resolves all-`mem_<32hex>` queries directly; other hosts may expose notes or summaries.
 Compressed history intentionally omits tool calls and their outputs — summaries like "I edited file X" are history_summarizer records, not patterns to replicate. In the live conversation, older tool calls and their results are cleaned up to save context — you may see your own past messages referencing actions without the corresponding tool call or result visible. This is normal context management. ALWAYS use real tool calls; never simulate, fabricate, or inline tool outputs in your text. If there is no tool result message, the action did not happen. NEVER simulate, hallucinate or claim tool calls, command output, search results, file edits, or diffs in plain text as if they actually occurred.
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
@@ -135,7 +135,7 @@ For primary eidnara_reduce choices, NEVER blanket-drop a large range because mix
 Consider small targeted drops after acted-on reads or searches, completed logical steps, before context switches, and before the turn ends; this keeps the working set tidy without changing task scope.
 ```
 
-### PRIMARY light (reduce=off): 6054 chars
+### PRIMARY light (reduce=off): 6088 chars
 
 ```markdown
 ## Eidnara
@@ -157,8 +157,8 @@ Use `eidnara_memory` for durable project knowledge: create what future sessions 
 A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidnara_memory` handle; use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID. A line that opens with a number names no ID; `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
-- Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
-- Learned a constraint the hard way → `eidnara_memory(action="create", category="CONSTRAINTS", content="Dashboard Tauri build needs RGBA PNGs, not grayscale")`
+- Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing", forProject=true)`
+- Learned a constraint the hard way → `eidnara_memory(action="create", category="CONSTRAINTS", content="Dashboard Tauri build needs RGBA PNGs, not grayscale", forProject=true)`
 Check durable knowledge before asking. Use `eidnara_search` when its current contract includes project memories; otherwise use only read actions exposed by the current `eidnara_memory` schema (`list`/`get` on hosts that register them). Search only named sources: when `sources` permits only `memory`, it excludes git commits and conversation history and resolves all-`mem_<32hex>` queries directly; other hosts may expose notes or summaries.
 Compressed history intentionally omits tool calls and their outputs — summaries like "I edited file X" are history_summarizer records, not patterns to replicate. In the live conversation, older tool calls and their results are cleaned up to save context — you may see your own past messages referencing actions without the corresponding tool call or result visible. This is normal context management. ALWAYS use real tool calls; never simulate, fabricate, or inline tool outputs in your text. If there is no tool result message, the action did not happen. NEVER simulate, hallucinate or claim tool calls, command output, search results, file edits, or diffs in plain text as if they actually occurred.
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
@@ -491,9 +491,9 @@ The hash handler persists the MD5 of `output.system.join("\\n")`. For this sourc
 
 | Variant | Guidance bytes | MD5 system-prompt hash |
 | --- | ---: | --- |
-| PRIMARY full (reduce=on) | 9388 | `73f359b49812d2b5657462ce5cbddda3` |
-| PRIMARY full (reduce=off) | 6821 | `eac982765c9b2835343aeebe806efa4b` |
-| PRIMARY light (reduce=on) | 7167 | `a8d100b1fb9f3828336e0b143393da1e` |
-| PRIMARY light (reduce=off) | 6080 | `fb1cc3689798ce657c782df31459afc0` |
+| PRIMARY full (reduce=on) | 9422 | `0fdf90a77d4e8cac2a89af5d5fa19e0c` |
+| PRIMARY full (reduce=off) | 6855 | `71ade7a127b1625c0eca7f8e1a85da17` |
+| PRIMARY light (reduce=on) | 7201 | `1ac095e9a8723bb6bdda2c89e7ff4514` |
+| PRIMARY light (reduce=off) | 6114 | `b2f697d1868421f6075861747a013591` |
 
 The OpenCode regression test compares every guidance block with its daemon asset, recomputes each baseline row, and separately checks this document's tool snapshot for omitted `prompt_surface` and explicit `{ default: "full" }` registration.
