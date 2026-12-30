@@ -514,6 +514,7 @@ fn a_seed_names_its_sequence() {
             directory: directory.map(str::to_owned),
             existing_project,
             unresolved: false,
+            without_repository: false,
         })
     };
     let first = [

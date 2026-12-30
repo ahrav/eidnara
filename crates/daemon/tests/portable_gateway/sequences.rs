@@ -280,6 +280,7 @@ fn workspace(
         directory: directory.map(str::to_owned),
         existing_project,
         unresolved,
+        without_repository: false,
     })
 }
 
@@ -699,6 +700,7 @@ impl Side<'_> {
                     directory,
                     existing_project: statement.existing_project,
                     resolves: !statement.unresolved,
+                    has_repository: !statement.without_repository,
                 })
             }
             Step::Put(put) => {

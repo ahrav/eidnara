@@ -21,7 +21,7 @@
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
-//! keeps no `write_id`, so it judges a `write` sent again as a first one, where the contract gives it the first answer.
+//! keeps what each `write` that took effect sent, and answers it, sent again, as the first time.
 //! `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
@@ -92,7 +92,7 @@ pub struct ScriptedProvider {
 }
 
 /// The memory a workspace reaches: its own, or the memory of the existing project at a directory.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Owner {
     Workspace(String),
     Project(String),
@@ -136,6 +136,8 @@ struct Store {
     rows: Vec<Row>,
     /// How many puts and corrections the store has applied.
     writes: u64,
+    /// What each `write` that took effect sent and was answered, by the memory, the principal and the `write_id`.
+    receipts: HashMap<(Owner, String, String), (WriteForm, Stored)>,
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
@@ -209,9 +211,10 @@ impl ScriptedProvider {
     }
 
     /// The same provider with version 2 and with `write`, over a fresh store: it lists `write` of `memory` for every binding,
-    /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. It keeps no
-    /// `write_id`, so it tells no `write` sent again: it judges each as a first one, and a client's retry of a `put` stores a
-    /// second record.
+    /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. A `write` that
+    /// took effect leaves a receipt under the memory it wrote to, the binding's principal and its `write_id`, which stands for
+    /// as long as the store. The same form, pair and content under them are answered as the first time and write nothing, on
+    /// any gateway and behind a restart, and others are refused with `write_id_reused`.
     #[must_use]
     pub fn with_write(self) -> Self {
         let mut listed = Self::listing(self.capabilities).with_version_2();
@@ -775,6 +778,7 @@ impl Provider for ScriptedProvider {
                 directory,
                 existing_project,
                 resolves,
+                has_repository: _,
             } => {
                 let owner = Owner::of(workspace, directory.as_ref(), *existing_project);
                 if *resolves {
@@ -978,10 +982,25 @@ impl Provider for ScriptedProvider {
         let binding = self
             .binding(gateway, &request.handle)
             .filter(|binding| self.serves_write(binding, &request.source));
+        let request_id = Some(request.request_id.clone());
         let outcome = match binding {
             None => WriteOutcome::Denied,
             Some(_) if self.store.unavailable => WriteOutcome::Unavailable,
             Some(binding) => {
+                let owner = binding.owner.clone();
+                let author = binding.request.principal.clone();
+                let identity = (owner, author, request.write_id.clone());
+                // The first effect answers for its `write_id`, ahead of every judgment of the pair.
+                if let Some((form, written)) = self.store.receipts.get(&identity) {
+                    let body = if *form == request.form {
+                        let Stored { key, revision } = written.clone();
+                        WriteBody::Answered(WriteOutcome::Written { key, revision })
+                    } else {
+                        let refusal = Refusal::WriteIdReused;
+                        WriteBody::Refused { refusal }
+                    };
+                    return Ok(WriteAnswer { request_id, body });
+                }
                 let pair = match &request.form {
                     WriteForm::Put(_) => None,
                     WriteForm::Correct(form) => Some((&form.key, form.revision)),
@@ -998,19 +1017,19 @@ impl Provider for ScriptedProvider {
                             }),
                         },
                     );
-                let author = Some(binding.request.principal.clone());
-                let owner = binding.owner.clone();
                 match unmet {
                     Some(outcome) => outcome,
                     None => {
-                        let written = self.apply(owner, author, request.form.clone())?;
+                        let (owner, author, _) = identity.clone();
+                        let written = self.apply(owner, Some(author), request.form.clone())?;
+                        let receipt = (request.form.clone(), written.clone());
+                        self.store.receipts.insert(identity, receipt);
                         let Stored { key, revision } = written;
                         WriteOutcome::Written { key, revision }
                     }
                 }
             }
         };
-        let request_id = Some(request.request_id.clone());
         let body = WriteBody::Answered(outcome);
         Ok(WriteAnswer { request_id, body })
     }

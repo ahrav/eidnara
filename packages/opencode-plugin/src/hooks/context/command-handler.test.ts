@@ -1950,7 +1950,7 @@ describe("createEidnaraCommandHandler", () => {
                 memoryNotice: "Memory extraction waits for a summarizer model.",
             });
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
-                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+                "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
             );
         });
 
@@ -2133,14 +2133,18 @@ describe("createEidnaraCommandHandler", () => {
         ])("the mark preview asks and answers nothing after routes go in reply %i", async (endsAt) => {
             const kernel = new FakeKernel();
             const observed = `mem_${"b".repeat(32)}`;
-            for (const [object_id, contest] of [
-                [observed, {}],
-                [RULE, { contested_by: { memory: observed, stated_seq: 1 } }],
+            for (const [object_id, summary, contest] of [
+                [observed, "Assistant reported: The limit is 500.", {}],
+                [
+                    RULE,
+                    "User stated: The limit is 300.",
+                    { contested_by: { memory: observed, stated_seq: 1 } },
+                ],
             ] as const)
                 kernel.seedDecision({
                     object_id,
                     decision_kind: "PROJECT_RULES",
-                    summary: "User stated: The limit is 300.",
+                    summary,
                     labeled: false,
                     rationale: JSON.stringify({
                         source: "memory_capture",
@@ -2154,7 +2158,11 @@ describe("createEidnaraCommandHandler", () => {
             });
             const marking = h.run(COMMAND, "ses-mark", `mark_stale ${RULE}`);
             if (endsAt === 0) {
-                expect(await answerOf(marking)).toContain("  block, contested: User stated: ");
+                const asked = await answerOf(marking);
+                expect(asked).toContain("  block, contested: User stated: ");
+                expect(asked).toContain(
+                    `\n  contested by ${observed}: "Assistant reported: The limit is 500."\n`,
+                );
             } else {
                 await expectSentinel(marking, COMMAND);
             }
