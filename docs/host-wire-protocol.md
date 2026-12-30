@@ -1658,8 +1658,8 @@ first entry of the configured model chain; a call on a route with an empty
 chain starts none. The judgements decide only which lasting memories a block
 leaves out, so the run asks only where the project's lasting memories, as a block
 that lists a file prints and charges them, with a date on each statement of the
-user, take more than three quarters of the room of one of its
-blocks: `memory.injection_budget_tokens` as the calling session was bound with it, and
+user, take more than three quarters of the room that one of its
+blocks has where a pass states no window: `memory.injection_budget_tokens` as the calling session was bound with it, and
 as each other open session of the project with memory on was, a subagent's among
 them. The rooms are those of the sessions that are open as the queue runs empty: a
 session that opens later with a smaller room can leave memories out by their age
