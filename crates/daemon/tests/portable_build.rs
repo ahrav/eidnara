@@ -1782,7 +1782,7 @@ fn a_script_that_names_no_program_leaves_it_empty_and_a_named_one_that_changed_f
 
     let binary = sha2::Sha256::digest(std::fs::read(BIN).expect("the binary reads"));
     let neither = recorded.scratch.path().join("neither");
-    std::fs::write(&neither, "abc").expect("a file that is neither");
+    std::fs::write(&neither, "neither of the two").expect("a file that is neither");
     for (launcher, program) in [
         (neither, None),
         (PathBuf::from(BIN), Some(format!("{binary:x}"))),
