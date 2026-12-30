@@ -7,6 +7,7 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -5136,7 +5137,9 @@ describe("eidnara hook", () => {
 
             it("sends a deletion ahead of the drain that was noted by another name of its connection file, which is gone", async () => {
                 const { hook, fake, created, claims } = openingHook({ store: "managed-default" });
-                const home = process.env.XDG_DATA_HOME as string;
+                // A data home below a link can be refused, and then has no connection file.
+                const home = realpathSync(process.env.XDG_DATA_HOME as string);
+                process.env.XDG_DATA_HOME = home;
                 mkdirSync(join(home, "eidnara/run"), { recursive: true });
                 symlinkSync(home, join(home, "link"));
                 const refuse = async () => {
