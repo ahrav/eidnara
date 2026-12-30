@@ -201,7 +201,7 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 }
 
 /** The attribution that capture puts ahead of a quotation in a summary (host wire protocol, section 7.9): `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. The list is a copy and changes with those. */
-const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
+export const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
 
 /**
  * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its label

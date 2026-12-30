@@ -7,6 +7,7 @@
 import { shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    CAPTURE_LABEL,
     captureRecordOf,
     contestMemoryId,
     isCaptureRow,
@@ -40,10 +41,12 @@ const MASK = /<REDACTED:|_REDACTED>/;
 /** A text without the blanks at its edges, by the daemon's `str::trim`: JavaScript's `trim` leaves U+0085. */
 const TRIMMED = /\P{White_Space}(?:.*\P{White_Space})?/su;
 
-/** Whether a memory's text no longer holds the quotation of its capture record. A session review trims the text alone, and the text and the record are masked apart, so neither difference tells of a rewrite. */
+/** Whether a memory's text is another than capture stores for the quotation of its record: one of its labels, the quotation, and behind a line end any lines, where it puts those of a failure. A session review trims the text alone, and the text and the record are masked apart, so neither difference tells of a rewrite. */
 function isRewritten(text: string, quote: unknown): boolean {
     if (typeof quote !== "string" || MASK.test(text) || MASK.test(quote)) return false;
-    return !text.includes(TRIMMED.exec(quote)?.[0] ?? "");
+    if (!CAPTURE_LABEL.test(text)) return true;
+    const said = `${text.replace(CAPTURE_LABEL, "")}\n`;
+    return ![quote, TRIMMED.exec(quote)?.[0] ?? ""].some((own) => said.startsWith(`${own}\n`));
 }
 
 /** A writer's text on one line, whole. */
@@ -76,10 +79,10 @@ function sourceLines(row: ReadRow): string[] {
     const speaker = text.startsWith("Assistant reported: ")
         ? "the assistant (by capture's label)"
         : (SPEAKER.get(line.speaker) ?? NOT_RECORDED);
-    // The label that told a report apart went with the old text, so the quotation of a rewritten one has no speaker either.
+    // An agent can keep, write or drop the label that tells a report apart, so the quotation of a rewritten text has no speaker either.
     const opening = isRewritten(text, line.quote)
         ? [
-              "This text is not the sentence that capture recorded: it was written later, and this answer cannot say by whom.",
+              "This text is not the one that capture stored: it was written later, and this answer cannot say by whom.",
               "Rewritten from, as capture recorded it:",
           ]
         : ["Source, as the stored line names it:", `  who spoke: ${speaker}`];

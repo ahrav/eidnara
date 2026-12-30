@@ -96,7 +96,7 @@ describe("the source", () => {
                 `- ${id(1)}`,
                 `  not in block: ${summary}`,
                 "",
-                "This text is not the sentence that capture recorded: it was written later, and this answer cannot say by whom.",
+                "This text is not the one that capture stored: it was written later, and this answer cannot say by whom.",
                 "Rewritten from, as capture recorded it:",
                 "  session: ses-source",
                 "  message: msg-source",
@@ -116,8 +116,10 @@ describe("the source", () => {
         ["in the case of a letter", "User stated: Always run Clippy."],
         ["in one blank", "User stated: Always  run clippy."],
         ["in its last mark", "User stated: Always run clippy!"],
-        ["by what it leaves out", "Always run"],
-    ])("of a captured memory whose text differs from the quotation %s names no speaker", async (_kind, summary) => {
+        ["by what it leaves out", "User stated: Always run"],
+        ["by the label that it lacks", "Always run clippy."],
+        ["by a sentence behind it", "User stated: Always run clippy. It may skip web/."],
+    ])("of a captured memory whose text differs from what capture stored %s names no speaker", async (_kind, summary) => {
         const h = harness();
         h.capture(1, {}, { summary, labeled: true });
         const shown = await h.show(id(1));
@@ -156,7 +158,6 @@ describe("the source", () => {
             { quote: ' Join  with "\t" or \\t." It can enter the block. ' },
             '  quoted sentence: " Join  with \\"\\t\\" or \\\\t.\\" It can enter the block. "',
         ],
-        ["a quotation of blanks alone", { quote: "\t" }, "  who spoke: the user"],
         // Capture's own rows whose text differs from their quotation name their speaker still.
         [
             "a sentence that a review trimmed in the text alone",
@@ -167,6 +168,12 @@ describe("the source", () => {
             },
             "  who spoke: not the user",
             "Relayed text: Always run clippy.",
+        ],
+        [
+            "a sentence whose text keeps the blanks at its edges",
+            { quote: " Always run clippy.\n" },
+            "  who spoke: the user",
+            "User stated:  Always run clippy.\n",
         ],
         [
             "a sentence with blanks inside, behind which capture stored a line of a failure",
