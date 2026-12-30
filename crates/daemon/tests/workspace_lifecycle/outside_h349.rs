@@ -522,3 +522,42 @@ async fn h349_churn() {
         }
     }
 }
+
+/// What stands of one reference behind its retirement, beside the order and a digest of its key: its revision, in the
+/// receipt of its hand-in. The revision's digits are searched under the data root ahead of the retirement and behind it.
+#[tokio::test]
+#[ignore = "a measurement of the outside seat h349"]
+async fn h349_revision_behind_a_retire() {
+    use super::support::data_files::holding;
+
+    const REVISION: i64 = 777_123_456;
+    let digits = REVISION.to_string();
+    let daemon = KernelDaemon::start().await;
+    let root = daemon.data_home();
+    let reader = Host::open(&daemon, 100, "reader-0").await;
+    let answer = reader
+        .send(refer("ledger/41", REVISION, 5, &["owner brackenwell"]))
+        .await;
+    println!("H349 revision refer={}", answer["reference"]);
+    let report = |phase: &str| {
+        let _ = settled(&daemon);
+        let files = holding(root, &[digits.as_str(), "ledger/41", "brackenwell"]);
+        let sql = format!(
+            "SELECT COUNT(*) FROM operation_receipts WHERE CAST(result_payload AS TEXT) LIKE '%{digits}%'"
+        );
+        let receipts = count(root, &sql);
+        println!(
+            "H349 revision phase={phase} files_holding: revision={:?} key={:?} field={:?} receipts_with_the_revision={receipts}",
+            files[0], files[1], files[2]
+        );
+    };
+    report("handed_in");
+    let answer = reader.send(retire("ledger/41", REVISION)).await;
+    println!("H349 revision retire={}", answer["reference"]);
+    report("retired");
+    let sql = format!(
+        "SELECT CAST(result_payload AS TEXT) FROM operation_receipts WHERE CAST(result_payload AS TEXT) LIKE '%{digits}%'"
+    );
+    let kept: String = (super::scene::kernel(root).query_row(&sql, [], |row| row.get(0))).unwrap();
+    println!("H349 revision receipt_behind_the_retire={kept}");
+}
