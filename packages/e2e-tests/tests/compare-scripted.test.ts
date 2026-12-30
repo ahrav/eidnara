@@ -646,7 +646,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             }
             for (const said of [SAID.limitBefore, SAID.limit])
                 expect(textOf(keyed?.stages.retrieval)).toContain(said);
-            expect(eidnara?.stages.retrieval).toHaveProperty("unseen");
+            // The statements that memory serves to a block: the user's own, the corrected one among them.
+            for (const said of [SAID.limitBefore, SAID.limit])
+                expect(textOf(eidnara?.stages.retrieval)).toContain(said);
             const { prompt } = WORKFLOW.tasks[1] as Task;
             expect(textOf(keyed?.stages.capture)).toContain(SAID.port);
             expect(textOf(keyed?.stages.capture)).not.toContain(prompt);

@@ -4776,9 +4776,12 @@ as it stands ahead of the task's turn, `retrieval` the rows that the task's call
 log's tools returned (`unseen` where each of them failed), and `selection` the results
 of those tools in the task's last request, those of an earlier task of the session
 among them. Under `eidnara` and
-`eidnara_off`, `capture` is the statements that memory serves to a search, `retrieval`
-is `unseen`, since no surface returns the candidates of a pass, and `selection` is the
-memory block of the first message of the task's last request. `model_input` is what
+`eidnara_off`, `capture` is the statements that memory serves to a search; `retrieval`
+is those of them that it serves to a block, with what the product's search returned in
+the task's last request; and `selection` is the memory block of that request's first
+message, with the same results of the search. No surface returns the candidates of a
+pass, so a statement that memory serves to a block and the block lacks is lost at
+`selection`. `model_input` is what
 that request shows the model beside its tool list, and `final_action` is the answer.
 
 A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
