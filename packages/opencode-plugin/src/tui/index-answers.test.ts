@@ -449,6 +449,9 @@ describe("answers in OpenCode's terminal", () => {
 });
 
 describe("the wait of /eidnara-aug in OpenCode's terminal", () => {
+    // Longer than a test runs, so that no slow machine brings the notice of a wait that nobody showed in time.
+    beforeEach(() => __setAnswerWaitForTests(60_000));
+
     test("Escape ends the researcher's call, sends nothing and gives the prompt back", async () => {
         const { pressEscape, screen, toasts } = await terminal(NOTHING_YET);
         const logged = everyLogCall(spyOn);
@@ -791,6 +794,24 @@ describe("the wait of /eidnara-aug in OpenCode's terminal", () => {
         await server.start();
         await waitFor(() => isTuiConnected(SESSION), "the terminal's next hello");
         expect(screen.dialog).toBe(true);
+    });
+
+    test("a wait that still runs keeps its dialog and its keys where the socket opens anew", async () => {
+        const { pressEscape, screen, server, toasts } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && waiting() === 0 && aug.calls.length > 0, "the wait");
+        server.stop();
+        await waitFor(() => !isTuiConnected(SESSION), "the end of the server");
+        await server.start();
+        await waitFor(() => isTuiConnected(SESSION), "the terminal's next hello");
+        notifySession("toast", { message: "behind the hello" }, SESSION);
+        await waitFor(() => toasts.length === 1, "the toast behind the hello");
+        expect(screen).toEqual({ dialog: true, opened: 1 });
+        pressEscape();
+
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+        expect(aug.session.promptAsync).not.toHaveBeenCalled();
     });
 
     test("a cancel that comes behind the send ends nothing and no answer says that it did", async () => {

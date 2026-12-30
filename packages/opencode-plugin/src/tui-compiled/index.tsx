@@ -1493,13 +1493,10 @@ const tui = async (api, _options, _meta) => {
     getSessionId: () => getSessionId(api),
     onNotification: handleNotification,
     isDialogOpen: () => api.ui.dialog.open,
+    getShownWait: () => shownWait,
     // The socket opens only once the server is reachable, so the configured duration loads then and
     // again after each reconnect; the socket holds that connection's backlog until the load settles.
-    // The end of a wait can have come while no socket was open, and its dialog would say what no longer holds.
-    onConnected: () => {
-      if (shownWait !== undefined) api.ui.dialog.clear();
-      return refreshToastDurationMs();
-    }
+    onConnected: refreshToastDurationMs
   });
   api.lifecycle.onDispose(() => {
     sidebarSlot.dispose();

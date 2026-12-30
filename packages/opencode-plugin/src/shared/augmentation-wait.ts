@@ -34,10 +34,18 @@ export function beginAugmentationWait(sessionId: string, onUnshown: () => void) 
         end() {
             waits.delete(id);
             takeBack();
-            // To every terminal, since one can have gone to another session with the dialog open. The id tells it nothing.
-            broadcastLiveNotification("action", { action: "close-wait-dialog", id });
+            closeOverWait(id);
         },
     };
+}
+
+/**
+ * Says that the wait is over, where it is. To every terminal, since one can have gone to another session with the dialog
+ * open. An id that is over tells it nothing.
+ */
+export function closeOverWait(id: unknown): void {
+    if (typeof id === "string" && !waits.has(id))
+        broadcastLiveNotification("action", { action: "close-wait-dialog", id });
 }
 
 /** Answers whether a wait had this `id`. One that is over has none, and nothing is done. */

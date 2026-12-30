@@ -207,7 +207,8 @@ export function notifySession(
  * The answer has been shown when a TUI of protocol 2 acknowledges it, and at no other time: a socket can
  * take a frame that its TUI declines, for its route or for an open dialog. Until then it waits, and each
  * TUI that names the session is offered it. A legacy TUI cannot acknowledge one by its id, so there the
- * socket that took it counts. `onUnshown` runs once `answerWaitMs` has passed without an acknowledgement,
+ * socket that took it counts, but for the dialog of a wait, which
+ * none of them draws. `onUnshown` runs once `answerWaitMs` has passed without an acknowledgement,
  * at once where no TUI of protocol 2 is connected, and for an answer that a cap drops while that time
  * runs; its argument says whether the answer still waits. `onShown` runs once it has been shown, which can be behind
  * `onUnshown`. The deletion of the session drops its answers, and the end of the server all, without a word. An answer
@@ -230,7 +231,7 @@ export function answerSession(answer: {
     );
     const payload = { ...answer.payload, answer: true };
     const notification = { ...liveNotification(answer.type, payload), sessionId };
-    if (sendToSession(notification, isLegacySink)) {
+    if (sendToSession(notification, isLegacySink) && answer.payload.action !== "show-wait-dialog") {
         onShown?.();
         return () => undefined;
     }

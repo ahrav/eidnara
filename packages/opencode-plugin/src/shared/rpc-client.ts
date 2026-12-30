@@ -163,7 +163,6 @@ export class EidnaraRpcClient {
             for (const entry of readdirSync(this.portDir)) {
                 if (!entry.startsWith("port-") || !entry.endsWith(".json")) continue;
                 const record = readPortFileRecord(join(this.portDir, entry));
-                if (this.instanceId && record?.instance_id !== this.instanceId) continue;
                 if (record && isDiscoveryCandidate(record)) records.push(record);
             }
         } catch {
@@ -172,6 +171,7 @@ export class EidnaraRpcClient {
 
         const legacy = readPortFileRecord(this.legacyPortFilePath);
         if (legacy && isDiscoveryCandidate(legacy)) records.push(legacy);
+        if (this.instanceId) return records.filter((own) => own.instance_id === this.instanceId);
 
         // Discovery prefers the current process's server before another live OpenCode instance for the project.
         records.sort((a, b) => {

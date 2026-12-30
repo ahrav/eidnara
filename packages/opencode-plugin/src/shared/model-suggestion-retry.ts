@@ -323,8 +323,8 @@ function isNonRetryable(error: unknown, externalSignal?: AbortSignal): boolean {
 }
 
 /**
- * The kind of `error` alone: its message can quote the prompt, which the user can still take back between two attempts.
- * The researcher is the one caller, and logs the error whole once it has failed for good.
+ * The kind of `error` alone. Its message can quote the prompt, which the user can still take back between two attempts.
+ * Of a chain that failed for good its caller, the researcher, logs the first error whole; no other error is logged whole.
  */
 function shortErr(error: unknown): string {
     return errorName(unwrapValidationError(error)) ?? "an error";

@@ -2705,8 +2705,28 @@ describe("createEidnaraCommandHandler", () => {
             });
         }
 
+        for (const protocol of [undefined, 1])
+            it(`gives a terminal of protocol ${protocol} the notice, which cannot draw the dialog`, async () => {
+                const sessionId = "ses-aug-old";
+                const received: RpcNotification[] = [];
+                registerNotificationSink({
+                    sessionId,
+                    protocol,
+                    send: (frame) => received.push(frame),
+                });
+                const { run, session } = researcher(async () => undefined, "It is in src/.");
+                await expectSentinel(run("eidnara-aug", sessionId, "Ship it."), "eidnara-aug");
+                expect(received.map(({ type, payload }) => [type, payload])).toEqual([
+                    ["action", expect.objectContaining({ action: "show-wait-dialog" })],
+                    ["toast", PREPARING],
+                    ["action", expect.objectContaining({ action: "close-wait-dialog" })],
+                ]);
+                expect(session.promptAsync).toHaveBeenCalledTimes(1);
+            });
+
         it("ends the wait and sends the prompt where the session's directory cannot be read", async () => {
             const sessionId = "ses-aug-lookup";
+            __setAnswerWaitForTests(60_000);
             const received = connectTui(sessionId);
             const { run, session } = researcher(
                 async () => undefined,
