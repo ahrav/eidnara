@@ -279,6 +279,77 @@ const CASES: Record<string, () => Promise<void>> = {
             });
         }),
 
+    /** E2: the codes of 7.10.4's table that the 39 probes did not reach, as far as a consumer can reach them: an unbound route, a session under another root, a paged request. */
+    codes: () =>
+        cell("codes", async (c) => {
+            const rows = [row(1, "first typed message"), row(2, "first answer"), row(3, "second typed message")];
+            const valid = (session: string): Json => ({
+                kind: "transform",
+                session_id: session,
+                boundary: null,
+                base_revision: `rev-${session}`,
+                serializer_profile: "pi",
+                render_config: "h365",
+                native_messages: rows,
+            });
+            const ask = async (name: string, identity: Json, requestBody: Json): Promise<void> => {
+                const { native_messages: sentRows, ...scalars } = requestBody;
+                const record: Json = { name, identity, sent: scalars, rows: Array.isArray(sentRows) ? sentRows.length : sentRows };
+                try {
+                    const answer = await c.stack.contextRequest(identity as never, requestBody, 20_000);
+                    const { operations, timings, host_directives, project_memory, history_summarizer, ...rest } = answer;
+                    record.answer = rest;
+                } catch (error) {
+                    record.error = errorOf(error);
+                }
+                c.note(JSON.stringify(record));
+            };
+            // route_unbound: a route whose identity names no session.
+            await ask("a route whose identity names no session", { project_root: c.root, harness: "pi" }, valid("u1"));
+            await ask("a route whose identity names an empty session", { project_root: c.root, harness: "pi", session: "" }, valid("u2"));
+            // session_unresolved: a session that was served under one root, asked on a route of another root.
+            const other = `${c.root}-other`;
+            const { mkdirSync, rmSync } = await import("node:fs");
+            mkdirSync(other, { recursive: true });
+            try {
+                await ask("the session's first pass under its own root", { project_root: c.root, harness: "pi", session: "two-roots" }, valid("two-roots"));
+                // 7.2: such a transform is accepted only where its window "shows the conversation that the daemon holds".
+                await ask("the same session on a route of another root, a window of other messages", { project_root: other, harness: "pi", session: "two-roots" }, {
+                    ...valid("two-roots"),
+                    native_messages: [{ ...row(1, "another conversation"), id: "x1" }, { ...row(2, "its answer"), id: "x2", parentId: "x1" }],
+                });
+                await ask("the same session on a route of another root, the window that the daemon holds", { project_root: other, harness: "pi", session: "two-roots" }, valid("two-roots"));
+            } finally {
+                rmSync(other, { recursive: true, force: true });
+            }
+            // The paging rule of 7.10.3: "each carrying the digest of its own content in `transform_page_digest`"; the
+            // document does not say which digest of which bytes. A reader's guess: SHA-256 of the page's array as JSON text.
+            const { createHash } = await import("node:crypto");
+            const guess = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+            const paging = (index: number, complete: boolean) => ({
+                transform_page_id: "h365-series-1",
+                transform_generation: 1,
+                transform_page_index: index,
+                transform_page_total: 2,
+                transform_page_complete: complete,
+            });
+            const paged = { project_root: c.root, harness: "pi", session: "paged" };
+            await ask("page 0 of 2, a guessed digest", paged, {
+                method: "transform",
+                session_id: "paged",
+                ...paging(0, false),
+                transform_page_digest: guess(rows.slice(0, 2)),
+                native_messages: rows.slice(0, 2),
+            });
+            await ask("page 1 of 2 (the final page), a guessed digest", paged, {
+                ...valid("paged"),
+                ...paging(1, true),
+                transform_page_digest: guess(rows.slice(2)),
+                native_messages: rows.slice(2),
+            });
+            await ask("an unpaged pass of the same session behind the series", paged, valid("paged"));
+        }),
+
     /** R: the one place where the document says "confirm" (7.8), and the acknowledgment that `transform` names (7.10.5), asked on a route of a session that has folded. */
     confirm: () =>
         cell("confirm", async (c) => {
