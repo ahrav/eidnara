@@ -991,7 +991,7 @@ allowlist with zero transport calls; the pi tests cover a disallowed action
 (`packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`), the default
 schema without `dispute` and `candidates` and the default allowlist refusing
 both (`:423-436`), and the registration omission
-(`packages/pi-plugin/src/tools/index.test.ts:40-70`). The #1168
+(`packages/pi-plugin/src/tools/index.test.ts:52-82`). The #1168
 `candidates` test (`tools.test.ts:1751`) runs a read without a tool-call
 id.
 Guarantee: the action vocabulary is the closed list
@@ -1016,7 +1016,8 @@ Required faults and enabling state: each action under an empty, partial, and
 omitted allowlist; a call with `agent: "context-researcher"`; a pi
 registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
-Read `types.ts:6-44`, `tools.ts:50-60`, `:116-157`, `:171-173`,
+Read `types.ts:6-44`, `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#actionField`,
+`packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#createEidnaraMemoryTool`,
 `packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,

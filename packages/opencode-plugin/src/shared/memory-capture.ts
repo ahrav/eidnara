@@ -19,7 +19,7 @@ import { type AskedModelsConfig, activeReviewer } from "./asked-models";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
-import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
@@ -208,6 +208,52 @@ export function piUserOffer(
     const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
     const { text } = paired ?? latest ?? { text: stored };
     return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+}
+
+/**
+ * A command's name whose end can label the value behind it for the daemon's scan for secrets (`crates/secret-scanner`):
+ * `=` or `:` at its end, a word behind one of them, as in `Authorization: Basic`, in its last word an option, which
+ * the scan begins at any `-` with no ASCII letter, digit or `_` ahead of it, or the label `Authorization:Bearer` or
+ * `Authorization:Basic` in letters of either case, which two rules of the scan read with no white space at the colon.
+ * The scan folds case by Unicode, which adds one form to the label: a long s (U+017F) for the `s` of `Basic`.
+ */
+const LABELS_A_VALUE =
+    /(?:^|\W)-\S*$|[=:]$|[=:]\s+\S+$|\bauthorization\s*:\s*(?:bearer|ba[s\u017f]ic)$/i;
+
+/**
+ * Words that the scan can read otherwise with a command's name ahead of them: they hold an option, as those of `curl` and
+ * `mysql` do, open with `=` or `:`, or hold a mark that sets a value apart ahead of eight characters or more, since a rule
+ * takes a service's name some words ahead of such a mark. Three rules take the name of Vault, Airtable or Facebook with no
+ * mark, and each of their tokens holds 24 letters, digits, `_` or `-` in a row.
+ */
+const CAN_NEED_THE_NAME = /(?:^|\s)-|^\s*[=:]|[=:>|,][\s"'`=:>|]{0,8}\S{8}|[\w-]{24}/;
+
+/** What is offered of the line of the known command `name` with `words` behind it: the whole line where the words alone
+ * could leave a value unmasked that the scan masks in the line. */
+function offeredBehind(name: string, words: string, line: string): string {
+    const isWhole = LABELS_A_VALUE.test(name) || CAN_NEED_THE_NAME.test(words);
+    return isWhole && words.trim() ? line : words;
+}
+
+/**
+ * What counts as typed in an input line of Pi's: the words behind the name where the line names a prompt template or a
+ * skill of `commands`, Pi's own list, `null` where no word stands there, and else the line. It reads the name as Pi
+ * 1.10.0 does, a skill's up to the first space and a template's up to the first white space, so it finds none that Pi does
+ * not run. The words of a skill go without the blanks at their ends, as Pi hands them on.
+ */
+export function piTypedWords(
+    line: string,
+    commands: Iterable<{ name: string; source: string }>,
+): string | null {
+    const [, skill, args = ""] = /^\/([^ ]+)(?: ([\s\S]*))?$/.exec(line) ?? [];
+    const [, template, rest = ""] = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(line) ?? [];
+    for (const { name, source } of commands) {
+        if (source === "skill" && name === skill)
+            return typedText(offeredBehind(name, args.trim(), line));
+        if (source === "prompt" && name === template)
+            return typedText(offeredBehind(name, rest, line));
+    }
+    return line;
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -428,6 +474,20 @@ export function captureStatusText(status: unknown, offers: boolean): string | un
     return undefined;
 }
 
+/** The notice of a line that was passed over since no listing names its command. Of the line it holds the name alone.
+ * An earlier process can have read the line, and nothing tells this one. */
+export function unlistedCommandNotice(name: string): string {
+    return `A line you typed behind /${name} may not have been read for memory: that command is no longer listed. Type the rule as a message of its own to keep it.`;
+}
+
+/** What the status says of the `count` messages passed over so. */
+export function unreadCommandLinesText(count: number | undefined): string | undefined {
+    if (!count) return undefined;
+    return count === 1
+        ? "1 typed line was passed over: its command is no longer listed."
+        : `${count} typed lines were passed over: their commands are no longer listed.`;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Three days are left then, and a weekend alone is no reason to speak. */
 const UNREAD_DAYS_BEFORE_NOTICE = 4;
@@ -639,7 +699,7 @@ export function piMessageText(message: { content?: unknown }): string {
 
 /**
  * Native text only: no tool results, reasoning, synthetic summaries, or failed responses. A user
- * entry offers what counts as typed, as Pi's `input` event gave it or, for a message
+ * entry offers what counts as typed, as Pi's `input` event gave it ({@link piTypedWords}) or, for a message
  * `/eidnara-aug` sent, the prompt given to the command: the pairing `typed` kept in this
  * process, else the latest record among `entries` that names the entry with another text than the
  * stored one ({@link piUserOffer}), else the stored text.
@@ -717,18 +777,20 @@ export function* openCodeCaptureMessages(
 
 type OpenCodeCaptureOptions = CaptureSourceOptions & {
     commands?: ReadonlySet<string>;
-    unknown?: (id: string) => void;
+    /** Hears a message's id and its command's name, up to the first white space or control character of the line, and
+     * no name where no word stands behind it. */
+    unknown?: (id: string, name: string | undefined) => void;
     /** Whether the host serves an editor, which attaches files and selections as text parts. */
     editor?: boolean;
 };
 
 /**
  * What a message itself offers. A user message offers what each of its text parts' marks says, as
- * `typedMark` reads them: the line the user typed in place of a command's body, once for the
- * message, or nothing; a message with no mark that counts offers its stored text, less what
+ * `typedMark` reads them: the words the user typed behind a command's name in place of its body,
+ * once for the message, or nothing; a message with no mark that counts offers its stored text, less what
  * `userWords` leaves out. Behind it comes the comment of each of its line-comment parts, which a
- * message whose marks offer nothing keeps back too. `unknown` hears the id of each message that
- * offers nothing only for a line of a command not in `commands`, which a later listing may name.
+ * message that nobody typed, or of a command not in `commands`, keeps back too. `unknown` hears the id
+ * of each message that offers nothing only for a line of such a command, which a later listing may name.
  */
 function* openCodeOwnMessages(
     id: string,
@@ -757,19 +819,20 @@ function* openCodeOwnMessages(
               )
             : [];
     // One part's `false`, or line of an unknown command, offers nothing, whatever the other
-    // parts hold; only the second may offer the typed line once a listing names the command.
+    // parts hold; only the second may offer the typed words once a listing names the command.
     if (marks.includes(false)) return;
-    if (marks.includes(null)) {
-        options.unknown?.(id);
+    const unlisted = marks.find((mark) => typeof mark === "object");
+    if (unlisted) {
+        options.unknown?.(id, unlisted.name);
         return;
     }
-    // The command's line stands for the whole message, so its body is not read.
-    const line = marks.find((mark): mark is string => typeof mark === "string");
+    // The words behind the command's name stand for the whole message, so its body is not read.
+    const typed = marks.find((mark): mark is string => typeof mark === "string");
     const words = () =>
         role === "user"
             ? parts.flatMap((part) => userWords(part, options.editor === true))
             : parts.map((part) => part.text);
-    const text = line ?? words().join("\n");
+    const text = typed ?? words().join("\n");
     if (text.trim()) yield { id, role, text, ...said };
     if (role !== "user") return;
     for (const value of stored) {
@@ -947,21 +1010,30 @@ const COMMAND_LINE = /^\/\S/;
 /**
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
  * counts only where it is `false`, which says nobody typed the message, or a command line:
- * - the line of a known command, `/<name>` and, after a space, its arguments, is the typed text;
+ * - of the line of a known command, `/<name>` and, after a space, its arguments, the arguments are
+ *   the typed text ({@link offeredBehind}), empty where there are none;
  * - `false` is `false`, and a line of that shape that names no known command (one this instance
- *   may not know) is `null`; each offers nothing for the message;
+ *   may not know) gives its name up to the first white space or control character, `undefined`
+ *   where no word stands behind white space, so a bare name that holds white space reads as a
+ *   name with words; each offers nothing for the message;
  * - any other value is `undefined`, which leaves the part's stored text offered.
  */
 function typedMark(
     value: unknown,
     commands: ReadonlySet<string> | undefined,
-): string | false | null | undefined {
+): string | false | { name: string | undefined } | undefined {
     if (value === false) return false;
     if (typeof value !== "string") return undefined;
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
-    for (const name of commands ?? [])
-        if (value === `/${name}` || value.startsWith(`/${name} `)) return value;
-    return COMMAND_LINE.test(value) ? null : undefined;
+    let words: string | undefined;
+    for (const name of commands ?? []) {
+        if (value !== `/${name}` && !value.startsWith(`/${name} `)) continue;
+        const behind = offeredBehind(name, value.slice(name.length + 2), value);
+        // Where two known names fit, the longer rest leaves every word that can have been typed.
+        if (words === undefined || behind.length > words.length) words = behind;
+    }
+    if (words !== undefined || !COMMAND_LINE.test(value)) return words;
+    return { name: /\s\S/.test(value) ? /^\/([^\s\p{Cc}]*)/u.exec(value)?.[1] : undefined };
 }
 
 /**
@@ -977,7 +1049,7 @@ function typedMark(
  *
  * A command that runs in a subagent has one `subtask` part, which takes no metadata. Where no text
  * part took the mark beside it, the arguments are not blank and the line has the readers' shape,
- * the line is returned: no later read of the message offers it.
+ * the arguments are returned: no later read of the message offers them.
  */
 export function markOpenCodeCommandParts(
     command: string,
@@ -990,7 +1062,8 @@ export function markOpenCodeCommandParts(
     const line = `/${command}${typed}`;
     const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
     const subtask = parts.some((part) => record(part)?.type === "subtask");
-    return COMMAND_LINE.test(line) && subtask && typed && !marked ? line : undefined;
+    if (!COMMAND_LINE.test(line) || !subtask || !words?.trim() || marked) return undefined;
+    return offeredBehind(command, words, line);
 }
 
 /**
@@ -1421,16 +1494,49 @@ function isLossTold({ count, lastAtMs }: GivenUp): boolean {
     return lastAtMs !== undefined && told?.count === count && told.lastAtMs === lastAtMs;
 }
 
-/** The most rejected memories the daemon names in one answer. */
-const MAX_REJECTED_REPEATS = 64;
+/** The most memories the daemon names in one member of an answer. */
+const MAX_NAMED_MEMORIES = 64;
 
-/** The memories a `ready` or `pending` answer names, each once: the user of the calling session
- * stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
-function rejectedRepeats(response: unknown): string[] {
-    const ids = record(response)?.rejected_repeats;
+/** The memories a `ready` or `pending` answer names in `member`, each once. In `rejected_repeats` the user of the
+ * calling session stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
+function namedMemories(response: unknown, member: string, form = /^mem_[0-9a-f]{32}$/): string[] {
+    const ids = record(response)?.[member];
     if (!Array.isArray(ids)) return [];
-    const memories = ids.filter((id) => typeof id === "string" && /^mem_[0-9a-f]{32}$/.test(id));
-    return [...new Set<string>(memories)].slice(0, MAX_REJECTED_REPEATS);
+    const memories = ids.filter((id) => typeof id === "string" && form.test(id));
+    return [...new Set<string>(memories)].slice(0, MAX_NAMED_MEMORIES);
+}
+
+/** What the user is told of a correction: `notice` in the session where they made it, and `elsewhere` where only another
+ * session's terminal can show it, so it names no memory. */
+export type CorrectionNotice = { notice: string; elsewhere: string };
+
+/** By the member of the answer: how the notice opens for one memory and for several, and what is said elsewhere. */
+const CORRECTIONS = {
+    replaced: [
+        "Memory replaced this rule with what you said:",
+        "Memory replaced these rules with what you said:",
+        "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
+    ],
+    not_replaced: [
+        "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
+        "Memory kept what you said for search and did not replace these rules, which still stand; a correction in a plain sentence of its own can replace one:",
+        "Memory kept what you said in another session for search and did not replace a rule. Eidnara's log names it.",
+    ],
+} as const;
+
+/** What `response` tells of corrections, empty where it tells of none. It is one notice, since a toast covers the one
+ * before it. Each id has a line to itself, to be copied as a word. */
+export function correctionNotice(response: unknown): CorrectionNotice {
+    const told = Object.entries(CORRECTIONS).flatMap(([member, [one, several, elsewhere]]) => {
+        // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
+        const memories = namedMemories(response, member, /^\P{Cs}+$/u).map(markableId);
+        const notice = [memories.length === 1 ? one : several, ...memories].join("\n");
+        return memories.length === 0 ? [] : [{ notice, elsewhere }];
+    });
+    return {
+        notice: told.map(({ notice }) => notice).join("\n"),
+        elsewhere: told.map(({ elsewhere }) => elsewhere).join(" "),
+    };
 }
 
 /** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
@@ -1478,7 +1584,8 @@ export function rejectedRepeatNotice(
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each loss that an answer carries, but for one that this process has shown: the
  * daemon names each to two calls that a user sees. `onRepeats` receives the rejected
- * memories the session's user stated again, where the last answer has any. Each hears
+ * memories the session's user stated again, where the last answer has any, and `onCorrection` what became of a
+ * correction. Each hears
  * whether the call was unattended: the daemon tells the next one that is not of the same. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
@@ -1488,6 +1595,7 @@ export async function flushMemoryCapture(
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
     onGivenUp?: (loss: GivenUp, isUnattended: boolean) => void,
     onRepeats?: (memories: string[], isUnattended: boolean, starts: RepeatStarts) => void,
+    onCorrection?: (told: CorrectionNotice, isUnattended: boolean) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1543,9 +1651,12 @@ export async function flushMemoryCapture(
         if (outcome !== "work") {
             // `stale` counts as `pending` for the drain and names no memories.
             const names = state === "ready" || state === "pending";
-            const repeats = names ? rejectedRepeats(response) : [];
-            if (repeats.length > 0 && !signal?.aborted)
+            if (!names || signal?.aborted) return outcome;
+            const repeats = namedMemories(response, "rejected_repeats");
+            if (repeats.length > 0)
                 onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
+            const told = correctionNotice(response);
+            if (told.notice) onCorrection?.(told, answered.isUnattended);
             return outcome;
         }
         let lease: string;
@@ -1645,6 +1756,8 @@ export interface MemoryCaptureDrainHooks {
         isUnattended: boolean,
         starts: RepeatStarts,
     ): void;
+    /** Receives what became of the corrections that the user of `scope.sessionId` made. */
+    onCorrection?(scope: MemoryCaptureScope, told: CorrectionNotice, isUnattended: boolean): void;
 }
 
 export interface MemoryCaptureDrain {
@@ -1710,6 +1823,7 @@ export function createMemoryCaptureDrain(
                             guarded(() => hooks.onGivenUp(scope, ...givenUp));
                         },
                         (...repeats) => notify(() => hooks.onRepeats?.(scope, ...repeats)),
+                        (...told) => notify(() => hooks.onCorrection?.(scope, ...told)),
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));

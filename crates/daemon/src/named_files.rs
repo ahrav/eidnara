@@ -42,6 +42,7 @@ use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::memory_capture::switch::CaptureWord;
 use crate::memory_render::NAMED_FILES_SECTION;
 use crate::tool_vocabulary::{self, PiOperand};
+use crate::transient::TransientAnswers;
 use crate::{HandlerCore, SessionBinding};
 
 pub(crate) mod changes;
@@ -427,12 +428,14 @@ fn states_success(row: &Value) -> bool {
 /// no other call of `messages` and of one result, which follows the call,
 /// is text, JSON, or content that carries no error, and whose Pi row states
 /// its success ([`states_success`]). `native` holds the Pi row of each
-/// message of `messages`, in order.
+/// message of `messages`, in order. Of a call that stands in a `transient` answer
+/// no argument is read.
 fn used_by_calls(
     root: &Path,
     messages: &[Arc<crate::wire::IngressMessage>],
     native: &[Arc<Value>],
     named: &[String],
+    transient: &TransientAnswers,
 ) -> Vec<String> {
     if native.len() != messages.len() {
         return Vec::new();
@@ -462,11 +465,12 @@ fn used_by_calls(
         named.iter().find(|file| *file == path)
     };
     let mut used: Vec<&String> = Vec::new();
-    for (id, _, kind) in &identified {
+    for (id, row, kind) in &identified {
         let BlockKind::ToolCall { name, input, .. } = kind else {
             continue;
         };
-        if !ids.get(id).is_some_and(Answers::is_one_answered_call) {
+        let is_withheld = crate::codec::pi::row_id(row).is_some_and(|mid| transient.include(mid));
+        if is_withheld || !ids.get(id).is_some_and(Answers::is_one_answered_call) {
             continue;
         }
         let files: Vec<&String> = match tool_vocabulary::pi_operand(name, input) {
@@ -540,12 +544,14 @@ impl NamedFileRecord {
     /// is held, one deadline of [`COMMIT_WAIT`] bounds the wait for the
     /// Kernel's writer over all the paths: a path whose commit the Kernel
     /// refuses or that deadline ends stays unrecorded, and the paths after
-    /// it are tried under the same deadline. Returns how many it wrote.
+    /// it are tried under the same deadline. Nothing is written where `is_read`,
+    /// asked under the gate, says no. Returns how many it wrote.
     pub(crate) fn write(
         self,
         kernel: &KernelOpenCoordinator,
         gate: &crate::memory_capture::CommitGate,
         files: &NamedFiles,
+        is_read: impl FnOnce() -> bool,
     ) -> usize {
         let Ok(store) = kernel.kernel_store() else {
             reportln!("daemon: named file records dropped: the Kernel is unavailable");
@@ -557,7 +563,7 @@ impl NamedFileRecord {
             let _gate = gate
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if files.memo().deletes != self.deletes {
+            if files.memo().deletes != self.deletes || !is_read() {
                 return 0;
             }
             let deadline = Instant::now() + COMMIT_WAIT;
@@ -882,7 +888,13 @@ impl HandlerCore {
         if named.is_empty() {
             return None;
         }
-        let paths = used_by_calls(project.root(), calls, &native[opener + 1..], &named);
+        let paths = used_by_calls(
+            project.root(),
+            calls,
+            &native[opener + 1..],
+            &named,
+            &request.transient_answers,
+        );
         let made_at_ms = request.messages[opener].ck.meta.created_at_ms;
         (!paths.is_empty()).then_some(Observed {
             paths,
@@ -914,16 +926,16 @@ impl HandlerCore {
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
+        let last_restore = self.last_restore(binding);
         let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
-                CaptureWord::Yes { read_from, .. }
-                    if read_from.takes(said_at_ms)
-                        && (made_at_ms.is_none() || read_from.takes(made_at_ms)) =>
-                {
-                    record.write(&kernel, &gate, &files)
-                }
+                CaptureWord::Yes { read_from, .. } => record.write(&kernel, &gate, &files, || {
+                    last_restore.floor(read_from).is_some_and(|floor| {
+                        floor.takes(said_at_ms) && (made_at_ms.is_none() || floor.takes(made_at_ms))
+                    })
+                }),
                 _ => 0,
             });
     }
@@ -1059,6 +1071,7 @@ pub(crate) fn delivered(
             Some(CanonicalMemory {
                 object_id: file.id,
                 category: NAMED_FILES_SECTION.to_owned(),
+                mark: String::new(),
                 content: format!(
                     "{} (the agent used it in {} earlier session{}, last on {}{LAST_CHANGE_CLAUSE}{})",
                     crate::served_text::served(path),
@@ -1143,20 +1156,15 @@ const HISTORY_UNREAD: &str = "at a time the read history does not show";
 pub(crate) const CHARGED_CLAUSE: &str = "; last changed 2888-08-28T18:58Z on disk)";
 
 /// A statement of the user that a read serves: its id, the commit that
-/// first recorded it, the commit that wrote its row, and the length of its
-/// stored text.
+/// first recorded it, and the commit that wrote its row.
 pub(crate) struct UserStatement {
     id: String,
     stated_seq: i64,
     row_seq: i64,
-    stored_len: usize,
 }
 
 /// The user's statements `response` serves: the visible rows capture wrote
 /// whose text opens with the label capture gives the user's words and `: `.
-/// Taken once a pass has written the two-span line of each statement with
-/// a lead and before it rewrites any other line, so each holds the length
-/// of that text.
 pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> Vec<UserStatement> {
     response
         .rows
@@ -1174,19 +1182,18 @@ pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> V
                     id: decision.object_id.clone(),
                     stated_seq: crate::memory_capture::stated_commit(decision),
                     row_seq: row.object.created_commit_seq,
-                    stored_len: summary.len(),
                 })
         })
         .collect()
 }
 
-/// Appends ` [<minute>]` to the line of each of `statements` in
-/// `response`: the UTC minute of the commit that first recorded the
-/// statement, read from the store in one statement for the pass. Capture
+/// Marks each of `statements` in `response` with ` [<minute>]`: the UTC
+/// minute of the commit that first recorded the statement, read from the
+/// store in one statement for the pass. Capture
 /// records a statement after the user made it, so the statement was made at
-/// that minute or before it. A failed read fails the pass. The rewritten
-/// lines are the pass's facts wherever the pass's read serves them: the
-/// block, and the summarizer prompt of a firing that read serves, as a
+/// that minute or before it. A failed read fails the pass. The marks are
+/// on the lines wherever the pass's read serves them: in the
+/// block, and in the summarizer prompt of a firing that read serves, as a
 /// contest mark is.
 pub(crate) fn date_statements(
     store: &kernel::KernelStore,
@@ -1207,12 +1214,12 @@ pub(crate) fn date_statements(
     Ok(())
 }
 
-/// Appends to the line of each of `statements` the minute `recorded_ms`
-/// holds for the commit that first recorded it. A line another mark
-/// already rewrote, which is longer than the stored text, is left as that
-/// mark wrote it: a contest mark dates its statement itself. A statement
+/// Marks each of `statements` with the minute `recorded_ms`
+/// holds for the commit that first recorded it. A statement with a mark
+/// keeps that one alone: the mark of a contest or of a replaced
+/// value dates its statement itself. A statement
 /// whose commit `recorded_ms` holds no time for, or whose commit is later
-/// than the one that wrote its row, keeps its stored text.
+/// than the one that wrote its row, takes no minute.
 pub(crate) fn mark_recorded(
     response: &mut kernel_routes::read::ReadResponse,
     statements: &[UserStatement],
@@ -1222,15 +1229,9 @@ pub(crate) fn mark_recorded(
         let recorded = recorded_ms
             .get(&statement.stated_seq)
             .filter(|_| statement.stated_seq <= statement.row_seq);
-        let (Some(decision), Some(at_ms)) = (response.decisions.get_mut(&statement.id), recorded)
-        else {
-            continue;
-        };
-        if decision.payload.summary.len() == statement.stored_len {
-            decision
-                .payload
-                .summary
-                .push_str(&format!(" [{}]", minute(*at_ms)));
+        if let Some(at_ms) = recorded {
+            let entry = response.line_marks.entry(statement.id.clone());
+            entry.or_insert_with(|| format!(" [{}]", minute(*at_ms)));
         }
     }
 }
@@ -1339,7 +1340,13 @@ mod bounds_tests {
     /// The files of `named` that the calls of `rows` used.
     fn used(rows: &[Row], named: &[String]) -> Vec<String> {
         let (messages, native): (Vec<_>, Vec<_>) = rows.iter().cloned().unzip();
-        used_by_calls(root(), &messages, &native, named)
+        used_by_calls(
+            root(),
+            &messages,
+            &native,
+            named,
+            &TransientAnswers::default(),
+        )
     }
 
     const ROOT: &str = "/work/project";
@@ -1429,7 +1436,13 @@ mod bounds_tests {
             .into_iter()
             .unzip();
         assert_eq!(
-            used_by_calls(top, &messages, &native, &["docs/a.md".to_owned()]),
+            used_by_calls(
+                top,
+                &messages,
+                &native,
+                &["docs/a.md".to_owned()],
+                &TransientAnswers::default()
+            ),
             ["docs/a.md"]
         );
     }
@@ -1624,7 +1637,13 @@ mod bounds_tests {
                 .into_iter()
                 .map(Arc::new)
                 .collect();
-            used_by_calls(root(), &messages, &rows, &named)
+            used_by_calls(
+                root(),
+                &messages,
+                &rows,
+                &named,
+                &TransientAnswers::default(),
+            )
         };
         assert_eq!(
             used(vec![
@@ -1771,7 +1790,16 @@ mod bounds_tests {
         let (messages, native): (Vec<_>, Vec<_>) = call("read", json!({"path": "docs/a.md"}))
             .into_iter()
             .unzip();
-        assert!(used_by_calls(root(), &messages, &native[..1], &named).is_empty());
+        assert!(
+            used_by_calls(
+                root(),
+                &messages,
+                &native[..1],
+                &named,
+                &TransientAnswers::default()
+            )
+            .is_empty()
+        );
     }
 
     /// A result shows its call's success when its Pi row states it: the

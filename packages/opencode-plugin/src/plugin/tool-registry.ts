@@ -68,6 +68,7 @@ export function createToolRegistry(args: {
                 (captureNoStands(pluginConfig, args.directory, args.named.get(session), route) &&
                     captureOffCause(pluginConfig)) ||
                 (projectConfigDisabled() ? "OPENCODE_DISABLE_PROJECT_CONFIG is set" : undefined),
+            namesPerson: pluginConfig.principal !== undefined,
         }),
     };
 

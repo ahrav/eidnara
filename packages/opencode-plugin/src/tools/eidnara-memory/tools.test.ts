@@ -1640,6 +1640,15 @@ describe("eidnara_memory dispute", () => {
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("active");
     });
 
+    test("beside a transient result it is refused at its preview in the ruled sentence", async () => {
+        const h = disputeHarness();
+        h.kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
+        expect(await h.execute(byId, "call-beside")).toBe(
+            "Error: dispute refused at preview: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you. (invalid:unsupported_retention)",
+        );
+        expect(commits(h.transport)).toHaveLength(1);
+    });
+
     test("is refused on a memory that rests on a stored approval", async () => {
         const h = disputeHarness();
         h.kernel.seedApproval("approval-1");
@@ -2640,24 +2649,33 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     });
 
     test("a row under the id that the call writes under is no target and is not named", async () => {
-        for (const args of [
-            { action: "revise", objectId: "mem_labeled", ...written },
-            { action: "merge", objectIds: ["mem_labeled", "mem_labeled_too"], ...written },
-        ]) {
+        const revise = { action: "revise", objectId: "mem_own", ...written };
+        const merge = { action: "merge", objectIds: ["mem_own", "mem_own_too"], ...written };
+        for (const [args, labeled] of [
+            [revise, false],
+            [revise, true],
+            [merge, false],
+            [merge, true],
+        ] as const) {
             const { kernel, tool, refused } = refusing();
-            kernel.seedDecision({
-                object_id: "mem_labeled_too",
-                decision_kind: "PROJECT_RULES",
-                summary: "Another.",
-                ...CAPTURED_RULE,
-                labeled: true,
-            });
+            // The tool's own rows: it sends no such rewrite of a labeled row of capture's to the daemon.
+            for (const object_id of ["mem_own", "mem_own_too"])
+                kernel.seedDecision({
+                    object_id,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Note ${object_id}.`,
+                    source_id: "eidnara_memory",
+                    labeled: true,
+                });
             // The id derives from the call's own id, so a write under the same one stands where the refused call reads.
             const { objectId } = parseJson<CommitJson>(
                 await tool.execute(createArgs("Another."), "call-refused"),
             );
-            Object.assign(kernel.objects.get(objectId as string) ?? {}, CAPTURED_RULE);
-            expect(await refused(args)).toStartWith("Error: Admission policy rejected the request");
+            const own = kernel.objects.get(objectId as string) as object;
+            Object.assign(own, { ...CAPTURED_RULE, labeled });
+            const answer = await refused(args);
+            expect(answer).toStartWith("Error: Admission policy rejected the request");
+            expect(answer).not.toContain(objectId as string);
         }
     });
 
@@ -2940,5 +2958,76 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             const cause = "memory.auto_capture = false in the project's file /p/eidnara.jsonc";
             expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
         });
+    });
+});
+
+describe("eidnara_memory on an install whose user file names a person", () => {
+    function install(namesPerson?: boolean, name?: string) {
+        const transport = new FakeKernelTransport();
+        if (name) transport.person = { name, file: "/home/u/eidnara.jsonc", readAtMs: 0 };
+        const definition = createEidnaraMemoryTools({
+            kernelClient: ({ sessionId, projectRoot }) =>
+                new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
+            resolveProjectPath: () => PROJECT,
+            allowedActions: [...EIDNARA_MEMORY_ACTIONS],
+            ...(namesPerson === undefined ? {} : { namesPerson }),
+        }).eidnara_memory;
+        const execute = (args: Record<string, unknown>) =>
+            definition.execute(
+                args as never,
+                {
+                    sessionID: SESSION,
+                    directory: ROOT,
+                    callID: "call-1",
+                    agent: "primary",
+                } as never,
+            ) as Promise<string>;
+        return { definition, execute, transport };
+    }
+
+    // Rejects an argument or a sentence shown on every install, and a sentence ahead of what an allowed action appends.
+    test("the schema holds the argument and the description ends with its sentence there alone", () => {
+        const plain = install().definition;
+        const off = install(false).definition;
+        expect([off.description, Object.keys(off.args)]).toEqual([
+            plain.description,
+            Object.keys(plain.args),
+        ]);
+        expect(plain.args).not.toHaveProperty("forProject");
+        const { description, args } = install(true).definition;
+        expect(description).toBe(
+            `${plain.description}\n\nWhere this session's route names the user, a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`,
+        );
+        const { forProject, ...others } = args as typeof args & {
+            forProject: { isOptional(): boolean; unwrap(): { type: string }; description?: string };
+        };
+        expect(Object.keys(others)).toEqual(Object.keys(plain.args));
+        expect(forProject.isOptional()).toBe(true);
+        expect(forProject.unwrap().type).toBe("boolean");
+        expect(forProject.description).toBe(
+            "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name",
+        );
+    });
+
+    // Rejects a schema that decides whom a memory is for, and an argument that the wrapper of a reduced call loses.
+    test("the route decides and not the install, also for a reduced call", async () => {
+        const args = createArgs("Made up: use tabs.");
+        for (const namesPerson of [true, false]) {
+            for (const [name, forProject, member] of [
+                ["alice", undefined, true],
+                ["alice", true, undefined],
+                [undefined, undefined, undefined],
+                [undefined, false, undefined],
+            ] as const) {
+                for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                    const { execute, transport } = install(namesPerson, name);
+                    parseJson<CommitJson>(await execute(shape({ ...args, forProject })));
+                    const { operations } = transport.calls[0]?.body as {
+                        operations: { spec: { principal_only?: boolean } }[];
+                    };
+                    expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
+                }
+            }
+        }
     });
 });

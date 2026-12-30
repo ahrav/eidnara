@@ -9,6 +9,7 @@ pub(crate) mod cite;
 mod deleted;
 mod failures;
 mod head;
+mod held;
 mod native;
 mod queue_health;
 mod reading;
@@ -20,10 +21,12 @@ pub(crate) use cite::CITATION_EVENT_KIND;
 pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
-pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
+pub(crate) use failures::{DeleteFence, FailureMemo, execution_id, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
 pub(crate) use head::{FrozenHead, observe_head, observe_head_in};
+pub(crate) use held::{Hold, RouteHold, Shown, hold_budget, lock_hold};
+use held::{Offered, Queue};
 #[cfg(test)]
 pub(crate) use native::CaptureWaits;
 #[cfg(test)]
@@ -91,12 +94,14 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and at their own bounds the failure recorder's memo and
-/// checkpoints, the readings, the ends without an answer, and the ids of deleted sessions.
+/// checkpoints, the readings, the ends without an answer, the quotations of dropped links, the ids of deleted sessions,
+/// and what waits for a pass.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
     + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND
-    + native::RETAINED_BYTES_BOUND;
+    + native::RETAINED_BYTES_BOUND
+    + held::RETAINED_BYTES_BOUND;
 
 /// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
 /// was counted for. Within one process a later message always stands above it.
@@ -750,7 +755,12 @@ pub struct CapturedMessage {
     pub given_way: Vec<(String, String)>,
     /// The validated repeat targets that were matched to only part of the final quotation.
     repeated_parts: Vec<RepeatPart>,
+    /// The targets that quotations would replace or retire if they were whole statements with standing.
+    unlinked: Vec<Unlinked>,
 }
+
+/// A quotation, and a memory that it names as replaced and cannot replace.
+type Unlinked = (String, String);
 
 #[derive(Clone)]
 struct RepeatPart {
@@ -1154,10 +1164,16 @@ fn parse_capture_batch(
             let evidence: Vec<CapturedMemory> = decision.memories.drain(evidence).collect();
             // Links are dropped before any is checked, so a quotation without
             // standing claims no target.
+            let mut unlinked = Vec::new();
             if message.role == CaptureRole::User {
                 let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
-                    if !has_standing(message.own_id, &prose, memory) {
+                    let has_standing = has_standing(message.own_id, &prose, memory);
+                    // The release below turns what other words than a whole statement replace into contests.
+                    if !(has_standing && states(index, memory)) {
+                        unlinked.extend(dropped_links(memory, message, &prose, existing));
+                    }
+                    if !has_standing {
                         clear_links(memory, existing);
                     }
                 }
@@ -1206,6 +1222,7 @@ fn parse_capture_batch(
                 evidence,
                 given_way,
                 repeated_parts,
+                unlinked,
             })
         })
         .collect())
@@ -1806,6 +1823,69 @@ fn release_unsupported_targets(
     released
 }
 
+/// The replacements that `memory`, a quotation that is no whole statement with standing, would make if it were one. Words that are not the user's
+/// own correct nothing, nor does a question, and a link that fails another check of a replacement is that of no
+/// correction. The links are checked on a copy, which claims no target.
+fn dropped_links(
+    memory: &CapturedMemory,
+    source: &CaptureMessage,
+    prose: &Prose<'_>,
+    existing: &[ExistingCaptureMemory],
+) -> Vec<Unlinked> {
+    let is_users = speaks_for_user(memory) && prose.holds_in_user_prose(&memory.quote);
+    if memory.replaces.is_none() || !is_users || !states_on(&source.text, memory.quote.trim()) {
+        return Vec::new();
+    }
+    let mut checked = memory.clone();
+    release_unsupported_targets(
+        std::slice::from_mut(&mut checked),
+        source,
+        existing,
+        &BTreeSet::new(),
+        &|_| true,
+        &mut Vec::new(),
+    );
+    let targets = checked.replaces.into_iter().chain(checked.also_replaces);
+    targets.map(|id| (memory.quote.clone(), id)).collect()
+}
+
+/// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
+/// next word that ends one says whether the sentence asks: a word that closes on a terminator, with any marks behind that.
+/// A dot in a version, a name or an abbreviation that [`is_abbreviation`] knows ends none, but behind a dotted
+/// abbreviation a capital letter opens a new sentence, so the proper noun of "5 p.m. Tuesday?" is read as one. A line feed
+/// ends a sentence where the next line is blank, is a list item or opens with a capital letter; ahead of another line it
+/// wraps one in its middle. An ellipsis reads as an end, and so does a dot that ends a word of code.
+fn states_on(text: &str, quote: &str) -> bool {
+    let is_mark = |ch: char| !ch.is_alphanumeric() && !is_terminator(ch);
+    let parts = |ch: char| ch.is_whitespace() || (!ch.is_ascii() && is_terminator(ch));
+    let ends = |word: &str, behind: &str| {
+        let is_new = behind.trim_start().starts_with(char::is_uppercase);
+        let is_dotted = word.matches('.').count() > 1;
+        word.trim_end_matches(is_mark).ends_with(is_terminator)
+            && (asks(word) || (is_new && is_dotted) || !is_abbreviation(word, behind))
+    };
+    let opens = |line: &str| {
+        let line = line.trim_start();
+        line.is_empty() || is_list_item(line) || line.starts_with(char::is_uppercase)
+    };
+    let last = quote.split_whitespace().next_back().unwrap_or_default();
+    let asks_on = |(at, _): (usize, &str)| {
+        let behind = &text[at + quote.len()..];
+        let is_end =
+            |&(at, _): &(usize, &str)| opens(behind[at + 1..].lines().next().unwrap_or_default());
+        let end = behind.match_indices('\n').take(1024).find(is_end);
+        let behind = &behind[..end.map_or(behind.len(), |(at, _)| at)];
+        let mut read = 0;
+        let mut words = behind.split_inclusive(parts).take(1024);
+        let closes = words.find(|word| {
+            read += word.len();
+            ends(word, &behind[read..])
+        });
+        !ends(last, behind) && closes.is_some_and(asks)
+    };
+    paragraph_reads_as_statement(quote) && !text.match_indices(quote).any(asks_on)
+}
+
 /// The target shapes one memory may carry: further targets only beside a
 /// replacement, and a duplicate target beside neither. Extraction and
 /// publication of a stored plan apply this one rule.
@@ -1951,6 +2031,7 @@ pub(crate) fn unattributed(content: &str) -> &str {
 /// three or more characters, and runs of two that hold a digit, so the `22`
 /// of `1.22` and a port such as `80` count. A single character, such as the
 /// `1` many versions share, and a short word such as `is` or `Go` do not.
+/// Japanese and Chinese text gives the pairs of [`word_runs`].
 fn content_words(content: &str) -> BTreeSet<String> {
     words(unattributed(content))
 }
@@ -1969,15 +2050,42 @@ fn quoted_words(text: &str) -> BTreeSet<String> {
 /// The words of a mark count for nothing: two texts that hide a password each
 /// are not about one thing for that.
 fn words(text: &str) -> BTreeSet<String> {
-    context_core::redaction::without_redaction_tokens(text)
-        .split(|ch: char| !ch.is_alphanumeric())
+    word_runs(&context_core::redaction::without_redaction_tokens(text))
         .filter(|word| {
             let length = word.chars().count();
-            length >= 3 || (length == 2 && word.chars().any(char::is_numeric))
+            length >= 3
+                || (length == 2 && word.contains(char::is_numeric))
+                || word.contains(is_unspaced_letter)
         })
         .map(str::to_lowercase)
         .filter(|word| !FUNCTION_WORDS.contains(&word.as_str()))
         .collect()
+}
+
+/// The runs of letters and digits of `text`. Japanese and Chinese put no space
+/// between two words, so a whole clause of theirs is one run, and a correction
+/// that changes one word of it would share no run with it. A stretch of such
+/// letters ([`is_unspaced_letter`]) therefore ends the run beside it and gives
+/// each pair of its neighbouring letters, so one such letter alone gives
+/// nothing. A pair of hiragana, the script of Japanese particles and endings,
+/// is left out: unrelated sentences share it.
+fn word_runs(text: &str) -> impl Iterator<Item = &str> {
+    let hiragana = |ch: char| matches!(ch, '\u{3040}'..='\u{309f}');
+    text.split(|ch: char| !ch.is_alphanumeric())
+        .flat_map(move |run| {
+            let pairs = run
+                .char_indices()
+                .zip(run.chars().skip(1))
+                .filter(move |&((_, first), second)| {
+                    is_unspaced_letter(first)
+                        && is_unspaced_letter(second)
+                        && !(hiragana(first) && hiragana(second))
+                })
+                .map(|((at, first), second)| &run[at..at + first.len_utf8() + second.len_utf8()]);
+            run.split(is_unspaced_letter)
+                .filter(|other| !other.is_empty())
+                .chain(pairs)
+        })
 }
 
 fn restates(primary: &ExistingCaptureMemory, further: &ExistingCaptureMemory) -> bool {
@@ -2084,11 +2192,12 @@ fn source_digest(message: &crate::wire::IngressMessage) -> [u8; 32] {
 
 /// `id` names the fragment by its place in a source with the digest `source`. What is stored of
 /// a fragment depends on the text beside it, so a change anywhere in the source offers each of
-/// its fragments again; the store answers an unchanged one as a replay.
-fn fragment_digest(id: &str, role: &str, source: &[u8; 32]) -> FragmentDigest {
+/// its fragments again; the store answers an unchanged one as a replay. What one project passes over behind its restore
+/// another one takes, so the digest is of the queue `project` too.
+fn fragment_digest(project: &str, id: &str, role: &str, source: &[u8; 32]) -> FragmentDigest {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
-    for part in [id.as_bytes(), role.as_bytes(), source] {
+    for part in [project.as_bytes(), id.as_bytes(), role.as_bytes(), source] {
         hash.update((part.len() as u64).to_le_bytes());
         hash.update(part);
     }
@@ -2382,6 +2491,7 @@ pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
 /// memo epoch is current, so pre-delete work cannot land after the sweep.
 pub(crate) struct CaptureCheckpoint {
     consent: UserConsent<CaptureWord>,
+    last_restore: switch::LastRestore,
     store: Arc<MemoryStore>,
     commit_gate: Arc<CommitGate>,
     project: String,
@@ -2396,6 +2506,7 @@ impl CaptureCheckpoint {
     pub(crate) async fn run(self) -> usize {
         let Self {
             consent,
+            last_restore,
             store,
             commit_gate,
             project,
@@ -2426,6 +2537,9 @@ impl CaptureCheckpoint {
             {
                 return 0;
             }
+            let Some(read_from) = last_restore.floor(read_from) else {
+                return 0;
+            };
             let mut accepted = Vec::with_capacity(fragments.len());
             let mut enqueued = 0;
             for fragment in fragments {
@@ -2467,6 +2581,13 @@ impl CaptureCheckpoint {
 }
 
 impl HandlerCore {
+    /// The last restore of the project that the route of `binding` serves.
+    pub(crate) fn last_restore(&self, binding: &SessionBinding) -> switch::LastRestore {
+        let digest = binding.kernel_project.digest().to_owned();
+        let bindings = Arc::clone(&self.bindings);
+        switch::LastRestore { bindings, digest }
+    }
+
     /// Checkpoints admitted raw text before any transform can fold it away.
     /// Reasoning/tool blocks and synthetic summaries never enter extraction.
     ///
@@ -2489,6 +2610,8 @@ impl HandlerCore {
     /// plugin's own derivation is authoritative there; a daemon copy would
     /// enqueue different text for the same message id and store scaffolding as
     /// user statements.
+    ///
+    /// A transient answer ([`crate::transient`]) is no source.
     ///
     /// Each retained fragment, headers and buffers included, and the text it is cut
     /// from are charged to `reserve` before they are copied, so detached checkpoints
@@ -2527,6 +2650,7 @@ impl HandlerCore {
             let mut memo = self.capture_memo.lock().expect("capture memo mutex");
             for (index, message) in request.messages.iter().enumerate().skip(start) {
                 if message.ck.role != "assistant"
+                    || request.transient_answers.include(&message.mid)
                     || !native_role_is_a_source(index)
                     || message.ck.meta.synthetic
                     || message.ck.meta.summary
@@ -2545,7 +2669,7 @@ impl HandlerCore {
                     if text.trim().is_empty() {
                         return Ok(());
                     }
-                    let digest = fragment_digest(id, role, &revision);
+                    let digest = fragment_digest(&project, id, role, &revision);
                     if memo.contains(&binding.session, &digest) {
                         return Ok(());
                     }
@@ -2590,6 +2714,7 @@ impl HandlerCore {
             consent: self
                 .capture_consent
                 .for_session(&binding.config.session_keys),
+            last_restore: self.last_restore(binding),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2710,12 +2835,16 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let project = capture_project(&binding);
-        let harness = binding.harness.clone();
+        let queue = Arc::new(Queue {
+            project: capture_project(&binding),
+            harness: binding.harness.clone(),
+            session,
+            consent: (self.capture_consent).for_session(&binding.config.session_keys),
+        });
         let gate = Arc::clone(&self.capture_commit_gate);
-        let consent = self
-            .capture_consent
-            .for_session(&binding.config.session_keys);
+        let last_restore = self.last_restore(&binding);
+        let hold = self.route_hold(channel).unwrap_or_default();
+        let (tools, budget) = (binding.config.transient_tools, self.hold_budget.clone());
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
         //
@@ -2727,9 +2856,9 @@ impl HandlerCore {
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
-            let word = word_for_a_hand_in(&consent);
+            let word = word_for_a_hand_in(&queue.consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if deleted.contains(&session) {
+            if deleted.contains(&queue.session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
@@ -2739,29 +2868,24 @@ impl HandlerCore {
                 }
                 _ => return word.refusal(),
             };
+            let Some(read_from) = last_restore.floor(read_from) else {
+                return respond(json!({"state":"disabled"}));
+            };
+            let mut offered: Vec<Offered> = offered
+                .map(|(message, beside)| Offered {
+                    queue: Arc::clone(&queue),
+                    message,
+                    beside,
+                    charge: None,
+                })
+                .filter(|offered| read_from.takes(offered.beside.said_at_ms))
+                .collect();
+            if !tools.is_empty() {
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
+            }
             let mut accepted = Vec::new();
-            for (message, beside) in offered {
-                if !read_from.takes(beside.said_at_ms) {
-                    continue;
-                }
-                match store.enqueue_memory_capture_fragment(
-                    CaptureSource {
-                        project: &project,
-                        harness: &harness,
-                        session_id: &session,
-                        message_id: &message.id,
-                        role: match message.role {
-                            CaptureRole::User => "user",
-                            CaptureRole::Assistant => "assistant",
-                        },
-                        text: &message.text,
-                    },
-                    BesideFragment {
-                        lead: &beside.lead,
-                        tail: &beside.tail,
-                    },
-                    now_ms(),
-                ) {
+            for offered in &offered {
+                match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -3420,7 +3544,11 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
-        let erases = (self.native.lock().expect("native capture leases mutex")).erases;
+        let native = self.native.lock().expect("native capture leases mutex");
+        let erases = native.erases;
+        let links = native.unlinked.iter().filter(|held| held.0 == job.rowid);
+        let unlinked: Vec<_> = links.map(|held| held.2.clone()).collect();
+        drop(native);
         let time = PublicationTime {
             deadline,
             statement_scan: self.statement_scan,
@@ -3467,6 +3595,7 @@ impl CaptureWork {
             self.pasted_text.enabled(),
             time,
             &mut reasons,
+            &unlinked,
         );
         #[cfg(test)]
         step_for_test(&self.native, "hold");
@@ -3482,18 +3611,18 @@ impl CaptureWork {
                 .forget_reading(job.rowid);
             return Ok(Published::Recovered);
         }
-        let (receipt, repeated) = match committed {
+        let (receipt, told) = match committed {
             Ok(published) => published,
             Err(error) => return Err((unpublished(error), Some(frozen))),
         };
         if !receipt.replayed {
             self.source_capture.record_capture_decisions(&reasons);
         }
-        if !repeated.is_empty() {
+        if !told.is_empty() {
             self.native
                 .lock()
                 .expect("native capture leases mutex")
-                .hold_repeats(job, repeated, erases);
+                .hold(job, told, erases);
         }
         if self
             .store
@@ -5871,8 +6000,8 @@ fn select_existing_memories(
     let mut batch: HashMap<String, BatchWord> = HashMap::new();
     for word in messages
         .iter()
-        .flat_map(|message| message.text.split(|ch: char| !ch.is_alphanumeric()))
-        .filter(|word| word.chars().count() >= 3)
+        .flat_map(|message| word_runs(&message.text))
+        .filter(|word| word.chars().count() >= 3 || word.contains(is_unspaced_letter))
     {
         batch.entry(word.to_lowercase()).or_default().shared = true;
     }
@@ -5933,9 +6062,7 @@ fn select_existing_memories(
     // The words of a stored summary after its attribution label, lowercased
     // into `lowered` one at a time.
     fn summary_words(summary: &str) -> impl Iterator<Item = &str> {
-        unattributed(summary)
-            .split(|ch: char| !ch.is_alphanumeric())
-            .filter(|word| !word.is_empty())
+        word_runs(unattributed(summary))
     }
     fn lower<'l>(word: &str, lowered: &'l mut String) -> &'l str {
         lowered.clear();
@@ -7927,8 +8054,9 @@ fn capture_intent(
 /// on explicit search and the refusal is counted. Both commits wait for the
 /// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
 ///
-/// Beside the receipt it returns the rejected memories that a statement of the
-/// user in this commit repeats, once for each statement; a replayed receipt names none.
+/// Beside the receipt it returns the memories that the session of the source is
+/// to be told of ([`NamedMemory`]), once for each statement; a replayed receipt names none.
+/// `unlinked` holds the links that the parse of the source dropped.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -7941,7 +8069,8 @@ fn publish_captured_memories(
     pasted_text: bool,
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
-) -> Result<(kernel::CommitReceipt, Vec<RepeatedRule>), kernel::KernelError> {
+    unlinked: &[Unlinked],
+) -> Result<(kernel::CommitReceipt, Vec<NamedMemory>), kernel::KernelError> {
     let intent = || capture_intent(project, job, frozen);
     // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
     // left to the commit, which replays its receipt, so that it waits for no reader.
@@ -8036,6 +8165,7 @@ fn publish_captured_memories(
                 earlier: &earlier,
                 behind,
                 recorded,
+                unlinked,
                 notes: &notes,
             };
             write_captured_memories(envelope, &plan, reasons)
@@ -8054,13 +8184,13 @@ fn publish_captured_memories(
     if receipt.replayed {
         return Ok((receipt, Vec::new()));
     }
-    let CommitNotes { lines, repeated } = notes.into_inner();
+    let CommitNotes { lines, told } = notes.into_inner();
     for note in lines {
         reportln!("daemon: memory capture {note}");
         #[cfg(test)]
         LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note));
     }
-    Ok((receipt, repeated))
+    Ok((receipt, told))
 }
 
 /// What a commit tells beside its receipt.
@@ -8068,17 +8198,21 @@ fn publish_captured_memories(
 struct CommitNotes {
     /// Lines for the daemon's log.
     lines: Vec<String>,
-    /// The rejected memories a statement of the user repeats.
-    repeated: Vec<RepeatedRule>,
+    /// The memories that the session is told of.
+    told: Vec<NamedMemory>,
 }
 
-/// A rejected memory that a statement of the user repeats.
-struct RepeatedRule {
+/// A memory that a statement of the user names, and that its session is told of.
+struct NamedMemory {
+    /// The member of the answer that names it: `rejected_repeats` for a rejected memory that the statement repeats,
+    /// `replaced` for one that the commit superseded or retired, and `not_replaced` for one that a correction left as it was.
+    /// Whether that one still stands is asked when the session is answered ([`CaptureWork::look_at_left`]).
+    member: &'static str,
     memory: String,
-    /// The row that holds the statement.
+    /// The row that holds the repeat, empty in another member.
     row: String,
-    /// The first characters of the statement's quotation, as the Kernel stored it after redaction. The rejected memory
-    /// gives none of its own text.
+    /// Of a repeat, the first characters of the statement's quotation, as the Kernel stored it after redaction. The
+    /// rejected memory gives none of its own text.
     start: Option<String>,
 }
 
@@ -8133,6 +8267,8 @@ struct Publication<'a> {
     behind: Option<&'a HashMap<(String, String), i64>>,
     /// See [`recorded_statements`].
     recorded: &'a StatementRecords,
+    /// The links that the parse of the source dropped.
+    unlinked: &'a [Unlinked],
     notes: &'a std::cell::RefCell<CommitNotes>,
 }
 
@@ -8157,6 +8293,7 @@ fn write_captured_memories(
         earlier,
         behind,
         recorded,
+        unlinked,
         notes,
     } = plan;
     // The version is judged inside the commit, so a plan of another
@@ -8206,6 +8343,21 @@ fn write_captured_memories(
     for row in &output.beside {
         checked_capture_target(envelope, project, output, row, false)?;
     }
+    let tell = |member, memory: &str, row: &str, start| {
+        notes.borrow_mut().told.push(NamedMemory {
+            member,
+            memory: memory.to_owned(),
+            row: row.to_owned(),
+            start,
+        });
+    };
+    // The memory that each quotation of a dropped link is stored as: settlement can have widened it, so it is the shortest
+    // one that holds the words, whether the loop writes that one or not.
+    let owner = |quote: &str| {
+        let holds = (output.memories.iter().enumerate()).filter(|(_, it)| it.quote.contains(quote));
+        let closest = holds.min_by_key(|(_, it)| it.quote.len());
+        closest.map(|(index, _)| index)
+    };
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
     // Each restatement decision uses the committed state before the plan
     // writes, regardless of memory order.
@@ -8482,6 +8634,7 @@ fn write_captured_memories(
         for target in superseded.into_iter().chain(retired) {
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
+            tell("replaced", target, "", None);
         }
         for (target, statement, revision) in ended {
             let end = Rewrite::Ended(End {
@@ -8519,10 +8672,17 @@ fn write_captured_memories(
             });
         }
         for target in kept {
+            tell("not_replaced", target, "", None);
             pending.push(PendingContest {
                 targets: std::slice::from_ref(target),
                 observation: id.to_owned(),
             });
+        }
+        // One that is kept out of memory corrects nothing.
+        for (quote, target) in unlinked {
+            if rejected.is_none() && owner(quote) == Some(index) {
+                tell("not_replaced", target, "", None);
+            }
         }
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
         // A policy refusal of the statement record, or of the admission that
@@ -8556,8 +8716,7 @@ fn write_captured_memories(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
             if attributed {
-                let (memory, row) = (row.clone(), id.to_owned());
-                (notes.borrow_mut().repeated).push(RepeatedRule { memory, row, start });
+                tell("rejected_repeats", row, id, start);
             }
         }
         if unread {
@@ -8742,8 +8901,9 @@ mod tests {
                 statement_scan: STATEMENT_SCAN,
             },
             reasons,
+            &[],
         )
-        .map(|(receipt, _)| receipt)
+        .map(|(receipt, ..)| receipt)
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {
@@ -15718,6 +15878,196 @@ mod tests {
         );
     }
 
+    const SAKURA_RULE: &str = "テストは必ず桜サーバーで実行してください。";
+    const UME_CORRECTION: &str = "訂正：テストは必ず梅サーバーで実行してください。";
+    const SAKURA_RULE_AMONG_OTHERS: &str = "テストは必ず桜サーバーで実行してください。配布は毎週木曜日に行う。障害の記録は翌朝までに共有する。";
+
+    /// The memory parsed from a proposal that quotes all of `typed` and names
+    /// `mem_rule`, the user's memory `rule`, as replaced and each of `further`, an
+    /// id and a text, as a further target.
+    fn correction_of(rule: &str, further: &[(&str, &str)], typed: &str) -> CapturedMemory {
+        let existing: Vec<_> = std::iter::once(&("mem_rule", rule))
+            .chain(further)
+            .map(|(id, text)| ExistingCaptureMemory {
+                id: (*id).into(),
+                category: "PROJECT_RULES".into(),
+                content: format!("{USER_STATED}: {text}"),
+                can_replace: true,
+                source_revision: 1,
+                created_commit_seq: 1,
+                automatic: true,
+                contested: false,
+                current_work: false,
+                lead: None,
+                stated_in: None,
+            })
+            .collect();
+        let messages = [CaptureMessage {
+            id: "m".into(),
+            role: CaptureRole::User,
+            text: typed.into(),
+            own_id: true,
+        }];
+        let further: Vec<_> = further.iter().map(|(id, _)| id).collect();
+        let response = json!({"version": 1, "decisions": [{"message_id": "m", "memories": [{
+            "category": "PROJECT_RULES", "content": typed, "quote": typed, "speaker": "user",
+            "replaces": "mem_rule", "also_replaces": further,
+        }]}]});
+        parse_batch(&response.to_string(), &messages, &existing)
+            .unwrap()
+            .remove(0)
+            .unwrap()
+            .memories
+            .remove(0)
+    }
+
+    /// The clause of a rule and that of its correction are one run of letters each
+    /// and differ in one word, so a comparison of whole runs finds no shared word.
+    #[test]
+    fn a_correction_written_without_spaces_replaces_its_rule() {
+        for (rule, typed) in [
+            (SAKURA_RULE, UME_CORRECTION),
+            (
+                "测试必须在樱花服务器上运行。",
+                "更正：测试必须在梅花服务器上运行。",
+            ),
+        ] {
+            let memory = correction_of(rule, &[], typed);
+            assert_eq!(
+                (memory.replaces, memory.contests),
+                (Some("mem_rule".to_string()), vec![]),
+                "{typed}"
+            );
+        }
+    }
+
+    /// What one shared pair decides. The polite ending of a Japanese sentence is
+    /// hiragana and relates nothing. Three limits stand beside it: this Thai clause
+    /// is one run, so its correction shares no word with it, two sentences about
+    /// different things are read as related where they share one common Chinese
+    /// word, and so are two that share a Japanese particle with the letter before
+    /// it, or an adverb such as `必ず`.
+    #[test]
+    fn a_shared_pair_relates_two_texts_and_a_shared_polite_ending_does_not() {
+        for (rule, typed, replaces) in [
+            (SAKURA_RULE, "毎朝ログを確認してください。", None),
+            ("ทดสอบบนระบบซากุระทุกวัน", "แก้ไข: ทดสอบบนระบบอุเมะทุกวัน", None),
+            (
+                "测试必须在樱花服务器上运行。",
+                "提交前必须更新文档。",
+                Some("mem_rule"),
+            ),
+            (
+                SAKURA_RULE,
+                "レポートは毎週金曜日に提出する。",
+                Some("mem_rule"),
+            ),
+            (
+                SAKURA_RULE,
+                "レポートは必ず金曜日に提出する。",
+                Some("mem_rule"),
+            ),
+            (SAKURA_RULE, "鍵を必ず金庫に戻す。", Some("mem_rule")),
+        ] {
+            let memory = correction_of(rule, &[], typed);
+            assert_eq!(
+                (memory.replaces.as_deref(), memory.contests),
+                (replaces, vec![]),
+                "{typed}"
+            );
+        }
+    }
+
+    /// The rule has fourteen words. A further target that holds seven of them
+    /// restates it, whatever else it holds, and one that holds six does not.
+    #[test]
+    fn a_further_target_without_spaces_is_retired_at_half_of_the_rules_pairs() {
+        let memory = correction_of(
+            SAKURA_RULE,
+            &[
+                ("mem_seven", "テストは必ず桜サイトで。"),
+                ("mem_six", "テストは必ず桜で動かす。"),
+                ("mem_long", SAKURA_RULE_AMONG_OTHERS),
+            ],
+            UME_CORRECTION,
+        );
+        assert_eq!(memory.replaces.as_deref(), Some("mem_rule"));
+        assert_eq!(memory.also_replaces, ["mem_seven", "mem_long"]);
+    }
+
+    /// A limit of the half rule, in either script: two rules built on one phrase
+    /// share most of their words while they ask for different things, so the second
+    /// goes with a correction of the first where the extractor names it as a
+    /// restatement.
+    #[test]
+    fn a_rule_built_on_the_same_phrase_is_retired_where_it_is_named_as_a_restatement() {
+        for (rule, sign, typed) in [
+            (
+                "每次发布前必须备份。",
+                "每次发布前必须签名。",
+                "更正：每次发布前必须归档。",
+            ),
+            (
+                "Always back up before each release.",
+                "Always sign before each release.",
+                "Always archive before each release.",
+            ),
+        ] {
+            let memory = correction_of(rule, &[("mem_sign", sign)], typed);
+            assert_eq!(memory.also_replaces, ["mem_sign"], "{typed}");
+        }
+    }
+
+    /// The words are worked by hand. A stretch of Japanese or Chinese letters
+    /// gives its pairs of neighbouring letters less those of hiragana alone and
+    /// ends the run beside it, one such letter gives none, and the middle dot is
+    /// no letter. Other text gives its runs. No run is empty, since the offer counts
+    /// each one in a memory's length.
+    #[test]
+    fn content_words_of_text_without_spaces_are_its_pairs_of_letters() {
+        for (text, words) in [
+            (
+                "User stated: テストは必ず桜サーバーで実行してください。",
+                &[
+                    "テス", "スト", "トは", "は必", "必ず", "ず桜", "桜サ", "サー", "ーバ", "バー",
+                    "ーで", "で実", "実行", "行し",
+                ][..],
+            ),
+            (
+                "测试必须在樱花服务器上运行。",
+                &[
+                    "测试", "试必", "必须", "须在", "在樱", "樱花", "花服", "服务", "务器", "器上",
+                    "上运", "运行",
+                ],
+            ),
+            ("npmは使わない", &["npm", "は使", "使わ"]),
+            ("DB接続", &["接続"]),
+            (
+                "桜v2サーバーを使う",
+                &["v2", "サー", "ーバ", "バー", "ーを", "を使", "使う"],
+            ),
+            ("3月", &[]),
+            ("ありがとうございます。", &[]),
+            ("人々", &["人々"]),
+            ("学問のすゝめ", &["学問", "問の"]),
+            ("𠮷野家", &["𠮷野", "野家"]),
+            ("らーめん", &["らー", "ーめ"]),
+            (
+                "サーバー・テスト",
+                &["サー", "ーバ", "バー", "テス", "スト"],
+            ),
+            ("ทดสอบบนระบบซากุระทุกวัน", &["ทดสอบบนระบบซากุระทุกวัน"]),
+            (
+                "User stated: The staging port is 1234 on host v2.",
+                &["staging", "port", "1234", "host", "v2"],
+            ),
+        ] {
+            let expected: BTreeSet<String> = words.iter().map(|word| word.to_string()).collect();
+            assert_eq!(content_words(text), expected, "{text}");
+            assert!(word_runs(text).all(|run| !run.is_empty()), "{text}");
+        }
+    }
+
     /// The model takes two statements for one because each hides a secret of
     /// one kind. The older one stays, approved or not, and no contest is
     /// written down for it.
@@ -17930,6 +18280,49 @@ mod tests {
         }
     }
 
+    /// The note that the user's rule restated goes with the rule where each holds
+    /// half of the other's words. The first note holds ten of the rule's
+    /// fourteen words among fourteen of its own, the second all fourteen among
+    /// thirty-five, and the third five among six.
+    #[test]
+    fn a_note_without_spaces_is_retired_with_its_rule_only_where_it_states_the_rule() {
+        for (note, retired) in [
+            ("テストは桜サーバーで必ず実行する。", true),
+            (SAKURA_RULE_AMONG_OTHERS, false),
+            ("テストサーバー。", false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (mut report, mut plan) = stated_job("report", &[note.to_owned()]);
+            report.role = "assistant".into();
+            plan.memories = vec![memory(note)];
+            publish_plan(&kernel, &project, &report, &plan);
+            let report = published_id(&report, 0);
+
+            let (rule, mut plan) = stated_job("rule", &[SAKURA_RULE.to_owned()]);
+            plan.existing = offered_to(&kernel, &project, SAKURA_RULE);
+            plan.memories[0].duplicate_of = Some(report.clone());
+            publish_plan(&kernel, &project, &rule, &plan);
+            let rule = published_id(&rule, 0);
+            let row = kernel
+                .decisions_for_objects_as_of(std::slice::from_ref(&rule), kernel.tip().unwrap())
+                .unwrap()
+                .remove(0);
+            assert_eq!(capture_rationale(&row).restates.as_ref(), Some(&report));
+
+            let (corrected, mut plan) = stated_job("corrected", &[UME_CORRECTION.to_owned()]);
+            plan.existing = offered_to(&kernel, &project, UME_CORRECTION);
+            plan.memories[0].replaces = Some(rule.clone());
+            publish_plan(&kernel, &project, &corrected, &plan);
+            let live = |id: &str| {
+                let state = object_state(&kernel, id).unwrap();
+                state.object.invalidated_commit_seq.is_none()
+            };
+            assert_eq!((live(&rule), live(&report)), (false, !retired), "{note}");
+        }
+    }
+
     /// Writes `count` statement records of the project, newer than every row
     /// `kernel` holds, the one at `index` with the words `text(index)`.
     /// Each has a source message of its own: the Kernel accepts 64 statement
@@ -18064,6 +18457,7 @@ mod tests {
                     statement_scan: STATEMENT_SCAN,
                 },
                 &mut Vec::new(),
+                &[],
             )
             .unwrap();
             let repeated: Vec<String> = repeated.into_iter().map(|rule| rule.memory).collect();
@@ -18124,6 +18518,7 @@ mod tests {
                         statement_scan: STATEMENT_SCAN,
                     },
                     &mut Vec::new(),
+                    &[],
                 )
                 .unwrap();
                 let id = published_id(&source, 0);
@@ -18155,14 +18550,74 @@ mod tests {
         let mut state = native::NativeCaptureState::default();
         let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
         for named in [&ids[..], &ids[64..]] {
-            let repeated = named.iter().map(|id| RepeatedRule {
+            let repeated = named.iter().map(|id| NamedMemory {
+                member: "rejected_repeats",
                 memory: id.clone(),
                 row: String::new(),
                 start: None,
             });
-            state.hold_repeats(&job("job-a"), repeated.collect(), 0);
+            state.hold(&job("job-a"), repeated.collect(), 0);
         }
         assert_eq!(state.held_repeats_for_test(), ids[1..]);
+    }
+
+    /// Each member is bounded by itself: past 64 ids of one the oldest of that one goes, and what waits in another
+    /// stays, also where it is the oldest of all.
+    #[test]
+    fn the_ids_held_of_one_member_push_out_none_of_another() {
+        for member in ["replaced", "not_replaced"] {
+            let mut state = native::NativeCaptureState::default();
+            let hold = |state: &mut native::NativeCaptureState, member, id: &str| {
+                let named = NamedMemory {
+                    member,
+                    memory: id.to_owned(),
+                    row: String::new(),
+                    start: None,
+                };
+                state.hold(&job("job-a"), vec![named], 0);
+            };
+            hold(&mut state, "rejected_repeats", "waits");
+            let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
+            for id in &ids {
+                hold(&mut state, member, id);
+            }
+            // One memory can wait in two members, each for its own notice.
+            hold(&mut state, "rejected_repeats", &ids[64]);
+            assert_eq!(state.held_ids_for_test(member), ids[1..]);
+            assert_eq!(state.held_repeats_for_test(), ["waits", ids[64].as_str()]);
+        }
+    }
+
+    /// The dropped links are bounded as the ids are: past 64 the oldest go. Those of a later parse of a source take the
+    /// place of the earlier ones, and those of a deleted session go with it.
+    #[test]
+    fn the_held_links_keep_the_newest() {
+        let mut state = native::NativeCaptureState::default();
+        let source = |rowid| CaptureJob {
+            rowid,
+            session_id: format!("s{}", rowid % 2),
+            ..job("job-a")
+        };
+        let link = |target: String| vec![("Use tabs.".to_owned(), target)];
+        for rowid in 0..65 {
+            state.hold_unlinked(&source(rowid), link(format!("m{rowid}")));
+        }
+        state.hold_unlinked(&source(3), link("again".to_owned()));
+        let kept = (1..65).filter(|rowid| *rowid != 3);
+        let mut targets: Vec<String> = kept.map(|rowid| format!("m{rowid}")).collect();
+        targets.push("again".to_owned());
+        let held = |state: &native::NativeCaptureState| -> Vec<String> {
+            let links = state.unlinked.iter();
+            links.map(|(.., (_, target))| target.clone()).collect()
+        };
+        assert_eq!(held(&state), targets);
+        state.forget_session("s1");
+        assert_eq!(held(&state).len(), 32);
+        state.forget_reading(64);
+        assert_eq!(held(&state).len(), 31);
+        // An erase drops the quotations.
+        state.drop_starts("another project", |_| false);
+        assert!(held(&state).is_empty());
     }
 
     /// The records of one text are read in batches, so a rejected statement is
@@ -18280,7 +18735,7 @@ mod tests {
         let state = |key: &str, statement_scan: Duration| {
             let (mut source, plan) = stated_job(key, &[rule.to_string()]);
             source.session_id = key.into();
-            let (receipt, _) = publish_captured_memories(
+            let (receipt, ..) = publish_captured_memories(
                 &kernel,
                 &project,
                 &source,
@@ -18294,6 +18749,7 @@ mod tests {
                     statement_scan,
                 },
                 &mut Vec::new(),
+                &[],
             )
             .unwrap();
             (published_id(&source, 0), receipt.result)
@@ -18356,6 +18812,7 @@ mod tests {
             false,
             time,
             &mut Vec::new(),
+            &[],
         )
         .unwrap();
         assert!(repeated.is_empty(), "no session is told of a report");
@@ -19064,7 +19521,17 @@ mod tests {
             let settled = SettlementOutcome::Settled;
             let reasons = &mut Vec::new();
             publish_captured_memories(
-                &kernel, &project, &source, plan, &frozen, None, settled, false, time, reasons,
+                &kernel,
+                &project,
+                &source,
+                plan,
+                &frozen,
+                None,
+                settled,
+                false,
+                time,
+                reasons,
+                &[],
             )
             .unwrap();
             let case = format!("{beside:?}, {statement_scan:?}, a report: {is_report}");
@@ -19094,7 +19561,17 @@ mod tests {
         let settled = SettlementOutcome::Settled;
         let reasons = &mut Vec::new();
         let (receipt, repeated) = publish_captured_memories(
-            kernel, project, &source, plan, &frozen, None, settled, false, time, reasons,
+            kernel,
+            project,
+            &source,
+            plan,
+            &frozen,
+            None,
+            settled,
+            false,
+            time,
+            reasons,
+            &[],
         )
         .unwrap();
         let repeated = repeated.into_iter().map(|rule| rule.memory).collect();
@@ -19930,6 +20407,88 @@ mod tests {
         let hidden = rewrite("hunter-two", "harbor-lantern", &format!("%{left_out}%"));
         assert!(hidden > 0);
         assert_eq!(offered(), before);
+    }
+
+    /// The memories that a batch of the user's one message `typed` is offered.
+    fn offered_to(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        typed: &str,
+    ) -> Vec<ExistingCaptureMemory> {
+        let batch = [CaptureMessage {
+            id: "source_1".into(),
+            role: CaptureRole::User,
+            text: typed.into(),
+            own_id: true,
+        }];
+        select_existing_memories(kernel, project, &batch, &[None], (1_000, 1 << 20)).unwrap()
+    }
+
+    /// The texts of [`offered_to`] in a project where the user stated `oldest`
+    /// and, behind it, each of `newer`.
+    fn offered_beside(
+        oldest: &str,
+        newer: impl Iterator<Item = String>,
+        typed: &str,
+    ) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        for (index, statement) in std::iter::once(oldest.to_string()).chain(newer).enumerate() {
+            let (source, plan) = stated_job(&format!("job-{index}"), &[statement]);
+            publish_plan(&kernel, &project, &source, &plan);
+        }
+        offered_to(&kernel, &project, typed)
+            .into_iter()
+            .map(|candidate| candidate.content)
+            .collect()
+    }
+
+    /// The extractor can name no memory that it is not offered, and a project
+    /// holds more memories than one batch is offered.
+    #[test]
+    fn a_rule_written_without_spaces_is_offered_to_its_correction() {
+        let offered = offered_beside(
+            SAKURA_RULE,
+            (0..68).map(|index| format!("Host number {index} signs the nightly build.")),
+            UME_CORRECTION,
+        );
+        assert_eq!(offered.len(), 64);
+        assert!(
+            offered.contains(&format!("{USER_STATED}: {SAKURA_RULE}")),
+            "{offered:?}"
+        );
+    }
+
+    /// Half of the offer ranks by the words shared with the whole batch. The
+    /// oldest memory shares five pairs with the message and each newer one two or
+    /// three, and more than 32 short newer ones rank ahead of it by relevance. Words
+    /// of two letters and pairs of hiragana that both sides hold are no shared words.
+    #[test]
+    fn a_long_memory_without_spaces_is_offered_for_the_pairs_it_shares_with_the_batch() {
+        let long = "テストとサーバーの手順。配布は毎週木曜日に行う。障害の記録は翌朝までに共有する。鍵は年に一度変える。";
+        let offered = offered_beside(
+            long,
+            (0..68).map(|index| {
+                let kind = ["テスト", "サーバー"][index % 2];
+                format!("It is up to {index}: {kind}してください。")
+            }),
+            "It is up to us: テストのサーバーを替えてください。",
+        );
+        assert_eq!(offered.len(), 64);
+        assert_eq!(offered[32], format!("{USER_STATED}: {long}"));
+    }
+
+    /// Two memories hold the same five pairs among nine. The older one holds the
+    /// pair that the message asks for three times and the newer one twice.
+    #[test]
+    fn a_pair_that_a_memory_repeats_ranks_it_ahead_of_a_newer_one() {
+        let (thrice, twice) = ("試験試験試験手順手順。", "試験試験手順手順手順。");
+        let offered = offered_beside(thrice, std::iter::once(twice.to_string()), "試験を行う。");
+        assert_eq!(
+            offered,
+            [thrice, twice].map(|text| format!("{USER_STATED}: {text}"))
+        );
     }
 
     /// The extractor and the reading of changes get their existing memories
