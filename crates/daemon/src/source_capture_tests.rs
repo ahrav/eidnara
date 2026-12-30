@@ -2198,15 +2198,7 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
             .unwrap()
     );
     // Each message as `id|text|prepared answer|state`, where the state of an ended one is the word it keeps. The status counts one under this word as neither failed nor pending.
-    let messages = || {
-        let rows = "SELECT group_concat(message_id||'|'||text||'|'||ifnull(prepared_json,'')||'|'||
-            iif(commit_seq IS NOT NULL,'stored',iif(abandoned_at_ms IS NULL,'waits',last_error)),char(10) ORDER BY rowid)
-            FROM memory_capture_jobs";
-        let read = |row: &rusqlite::Row| row.get::<_, String>(0);
-        store
-            .with_conn_for_test(|conn| conn.query_row(rows, [], read))
-            .unwrap()
-    };
+    let messages = || queued_messages(&store);
     let ended = || {
         let overview = store
             .memory_capture_overview(now_ms(), &HashSet::new())
@@ -2287,12 +2279,25 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
     assert_eq!(ended(), (3, 0));
 }
 
+/// Every row of the queue as `id|text|prepared answer|state`, one to a line in the order they were queued. The state of
+/// an ended row is the word it keeps.
+fn queued_messages(store: &MemoryStore) -> String {
+    let rows = "SELECT group_concat(message_id||'|'||text||'|'||ifnull(prepared_json,'')||'|'||
+        iif(commit_seq IS NOT NULL,'stored',iif(abandoned_at_ms IS NULL,'waits',last_error)),char(10) ORDER BY rowid)
+        FROM memory_capture_jobs";
+    let read = |row: &rusqlite::Row| row.get::<_, String>(0);
+    store
+        .with_conn_for_test(|conn| conn.query_row(rows, [], read))
+        .unwrap()
+}
+
 /// Two projects each have a waiting message under one session id, and the first deletes its session. Where nothing proves
 /// the session on the first's route, the delete is stopped between the stores and sent again: the second's message waits
 /// as it was behind each, is handed out, and a later one is taken. Where the session has had a pass on the first alone,
-/// a delete ends both messages, one that is stopped there too, and one that is not stores no later message of the second
-/// either. It rejects a write ahead of the Kernel's step that goes by the id alone or by the route's own rows alone, and
-/// a delete that forgets the projects whose messages that write ended.
+/// the second's message has a prepared answer. A delete that is stopped there ends both messages: each row stands with
+/// its id, with no text and no prepared answer. One that is not stopped stores no later message of the second either.
+/// It rejects a write ahead of the Kernel's step that goes by the id alone or by the route's own rows alone, and a
+/// delete that forgets the projects whose messages that write ended.
 #[tokio::test]
 async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_no_more() {
     const THEIRS: &str = "Keep each commit small.";
@@ -2337,11 +2342,21 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
             })
         };
         let left = if is_proven { vec![] } else { vec![THEIRS] };
+        if is_proven {
+            let theirs = store.pending_memory_captures(&capture_key(&other), "pi", now_ms());
+            let plan = r#"{"version":3,"model":"custom-native/model","existing":[],"memories":[]}"#;
+            let frozen = store.prepare_memory_capture(theirs.unwrap()[0].row(), plan);
+            assert_eq!(frozen.unwrap().as_deref(), Some(plan));
+        }
         if is_cut {
             let stop = &handler.source_capture.stop_after_retirement;
             stop.store(true, std::sync::atomic::Ordering::Release);
             let stopped = delete_session(&handler, SESSION).await;
             assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+            if is_proven {
+                let ended = "theirs|||dropped_by_user\nown|||dropped_by_user";
+                assert_eq!(queued_messages(&store), ended);
+            }
             assert_eq!(waiting(), [vec![], left.clone()]);
         }
         let deleted = delete_session(&handler, SESSION).await;
