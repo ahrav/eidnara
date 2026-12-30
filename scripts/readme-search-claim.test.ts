@@ -51,8 +51,8 @@ describe("README network claim", () => {
 // wire contract keeps the named-file records out of the search projection. Ranked search permits a rule only
 // while its state is current (`judge_selected_for_surface` in `crates/retrieval/src/claims.rs`), so a stale
 // mark takes a rule out of the ranked results and the block. Long prose and the unavailable-route
-// fallback read the canonical rows, where a stale rule may match and is tagged `stale`. Pi's recorder is
-// bounded by `crates/daemon/src/named_files.rs`.
+// fallback read the canonical rows, where a stale rule may match and is tagged `stale`. A search with no
+// query reads them too, and may list one. Pi's recorder is bounded by `crates/daemon/src/named_files.rs`.
 describe("README search claim", () => {
     test("the wire contract keeps named-file records out of search", () => {
         expect(joined(read("docs/host-wire-protocol.md"))).toContain(

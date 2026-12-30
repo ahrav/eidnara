@@ -194,7 +194,7 @@ export interface SnapshotWords {
     readonly takesAll?: true;
 }
 
-/** What a search with no query looks for. */
+/** What a search with no query looks for. With no term in it a scan ends behind its first page, and the daemon serves the newest rows first. */
 export const NEWEST_ROWS: SnapshotWords = { terms: [], total: 0, whole: "", takesAll: true };
 
 /** Prepare one word list for every page and the final rank; count distinct terms before the cap. */

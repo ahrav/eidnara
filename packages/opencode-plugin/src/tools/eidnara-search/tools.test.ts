@@ -780,6 +780,23 @@ describe("eidnara_search with no query", () => {
             summary: "Hidden from every reader.",
             disposition: "quarantined",
         });
+        // The daemon serves these two, and the search leaves them out: a rejection behind its expiry and a row of another domain.
+        harness.kernel.seedDecision({
+            object_id: id("g"),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({
+                trigger: "Hidden trigger",
+                rejectedStrategy: "Hidden strategy",
+                rejectionReason: "Hidden reason",
+                expiresAt: 1_700_000_000_000,
+            }),
+        });
+        harness.kernel.seedDecision({
+            object_id: id("h"),
+            decision_kind: "PROJECT_RULES",
+            summary: "Hidden list of files.",
+            domain_id: "named-files",
+        });
         const scopes: object[] = [];
         const deps: EidnaraSearchToolDeps = {
             ...harness.deps,
@@ -817,6 +834,28 @@ describe("eidnara_search with no query", () => {
             surface: "explicit_search",
             gated: true,
         });
+    });
+
+    // Rejects a listing for a query that the search cannot read, which would hide that the question was lost.
+    it("refuses a query that is there and cannot be read", async () => {
+        const harness = fiveMemories();
+        for (const args of [
+            { query: 42 },
+            { query: ["tabs"] },
+            { reduced: true, summary: "tabs and invoices" },
+            { reduced: true, summary: JSON.stringify({ query: "tabs", sources: ["notes"] }) },
+        ]) {
+            expect(await executeEidnaraSearch(harness.deps, args as never, toolContext())).toEqual({
+                status: "invalid",
+                text: "Error: 'query' is required.",
+            });
+        }
+        expect(harness.transport.calls).toHaveLength(0);
+        // A null query is an absent one, and so is a wrapped call that names none.
+        for (const args of [{ query: null }, { reduced: true, summary: "{}" }]) {
+            const { text } = await executeEidnaraSearch(harness.deps, args as never, toolContext());
+            expect(idsOf(text)).toBe("dcaeb");
+        }
     });
 
     // Rejects a search with words that fills its places with the newest rows, and a call with no query that asks the route.
@@ -917,8 +956,9 @@ describe("eidnara_search with no query", () => {
         seedMany(harness.kernel, 32, (index) => `Rule ${index} ${"staging import ".repeat(60)}`);
         const execution = await executeEidnaraSearch(harness.deps, { limit: 32 }, toolContext());
         if (execution.status !== "complete") throw new Error(execution.text);
-        const shown = execution.delivered.length;
+        const shown = idsOf(execution.text).length;
         expect(shown).toBeGreaterThan(1);
+        expect(execution.delivered).toHaveLength(shown);
         expect(execution.omittedCount).toBe(32 - shown);
         expect(execution.omittedCount).toBeGreaterThan(0);
         expect(execution.text).toStartWith(`${listed(shown)}\n\n[1] `);

@@ -161,7 +161,10 @@ export async function executeEidnaraSearch(
     toolContext: EidnaraSearchCallContext,
 ): Promise<EidnaraSearchExecution> {
     const args = normalizeEidnaraSearchArgs(rawArgs);
-    // Non-string model-supplied `query` values are treated as missing rather than throwing.
+    // A query that is there and cannot be read is refused: only an absent and a blank one ask for the newest memories.
+    if (typeof args.query !== "string" && (args.query != null || args.reduced === true)) {
+        return { status: "invalid", text: "Error: 'query' is required." };
+    }
     let preflight: ExplicitQueryPreparation;
     try {
         preflight = prepareQueryFromNormalizedArgs(args);
@@ -431,7 +434,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
             `Memory: unresolved object id${unresolvedObjectIds.length === 1 ? "" : "s"} (the daemon read stayed truncated): ${unresolvedObjectIds.join(", ")}`,
         );
     }
-    // The truncation note marks results as partial because unread memories may contain lexical matches.
+    // The truncation note marks results as partial: unread memories may match, or fill places that a listing leaves empty.
     if (memoryTruncated) {
         notes.push("Memory: the memory read was truncated; older memories were not searched.");
     }
