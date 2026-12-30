@@ -360,11 +360,22 @@ function waitingStatusText(
  * with capture off. `undefined` where one of the two says nothing, and where capture is off, which
  * {@link memoryStatusText} tells.
  */
-export function captureStatusText(status: unknown, offers: boolean): string | undefined {
+export function captureStatusText(
+    status: unknown,
+    offers: boolean,
+    sessionId?: string,
+): string | undefined {
     if (!offers) return undefined;
     const capture = record(status)?.capture;
-    if (capture === "on")
+    if (capture === "on") {
+        // A session that the queue refuses is told so here as well: capture is on, and nothing of this session is taken.
+        const byName = sessionId === undefined ? undefined : refusedSessions.get(sessionId);
+        if (byName === true)
+            return "Capture is on, but not for this session: its memory was taken under another name than the one you have now, or under none, so what you say here is not taken for memory. Start a new session to save memory under this name.";
+        if (byName === false)
+            return "Capture is on, but not for this session: its memory belongs to another folder, so what you say here is not taken for memory.";
         return "Capture is on: Eidnara takes in what you say in this session for memory.";
+    }
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     return undefined;
@@ -1706,15 +1717,37 @@ export function refusesForeignSession(error: unknown): boolean {
     return error instanceof Error && caughtField(error, "code") === "project_mismatch";
 }
 
+/** Whether the daemon named the user's `principal` as what keeps the session out: its earlier sources stand in the
+ * same folder under another name, or under none. */
+export function refusedForName(error: unknown): boolean {
+    return refusesForeignSession(error) && caughtField(error, "refusedBy") === "principal";
+}
+
+/** The sessions that the queue refuses in this process, each with whether a name is the cause. A status reads it. */
+const refusedSessions = new Map<string, boolean>();
+
+/** Keeps the refusal of `sessionId` for its status; answers whether a name is the cause. */
+export function noteRefusedSession(sessionId: string, error: unknown): boolean {
+    const byName = refusedForName(error);
+    refusedSessions.set(sessionId, byName);
+    return byName;
+}
+
 /** What the user is told of such a session; `remedy` is what the harness offers. The queue alone refuses it. The files
  * that the user named, and with source capture on the messages and the failed commands, are still kept for the folder. */
-export function foreignSessionNotice(remedy: string): string {
+export function foreignSessionNotice(remedy: string, byName = false): string {
+    if (byName)
+        return `This session's memory was taken under another name than the one you have now, or under none ("principal" in your eidnara.jsonc), so its messages are not queued for new memory under this name. What was taken from it stays as it is. To save memory under this name, ${remedy}.`;
     return `This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${remedy}.`;
 }
 
 /** What a terminal is told that does not show the session. */
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
     "Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there.";
+
+/** The same where a name keeps the session out. */
+export const FOREIGN_NAME_ELSEWHERE_NOTICE =
+    'Another session goes on under another name than its memory was taken under ("principal" in your eidnara.jsonc), so its messages are not queued for new memory. To save memory under the name you have now, start a new session.';
 
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
@@ -1795,7 +1828,9 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         ? state
                         : "invalid_response";
                 const refusal = new Error(`Memory capture checkpoint not accepted (${code})`);
-                throw Object.assign(refusal, { code });
+                // The daemon says where the session's earlier sources stand under another name in the same folder.
+                const byName = caughtField(response, "cause") === "principal";
+                throw Object.assign(refusal, byName ? { code, refusedBy: "principal" } : { code });
             }
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);

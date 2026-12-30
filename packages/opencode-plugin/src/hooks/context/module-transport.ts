@@ -482,6 +482,16 @@ export function configurePrincipal(principal: string | undefined): void {
     configuredPrincipal = principal;
 }
 
+/**
+ * What a status says of the name that this process opens its routes under. No other surface names it: the list, the
+ * search and the doctor answer the same words under every name, and a name set while the process runs is not read.
+ */
+export function principalStatusText(): string {
+    return configuredPrincipal === undefined
+        ? 'Name: none. What you state here is kept for the project. A "principal" in your eidnara.jsonc is read when this process starts.'
+        : `Name: ${JSON.stringify(configuredPrincipal)} ("principal" in your eidnara.jsonc, as this process read it when it started). What you state here is kept for this name alone, and statements kept for another name are not shown.`;
+}
+
 function errorChainSome(
     error: unknown,
     predicate: (value: Record<string, unknown>) => boolean,

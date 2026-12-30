@@ -41,6 +41,7 @@ import {
     type CaptureOffer,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    FOREIGN_NAME_ELSEWHERE_NOTICE,
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     foreignSessionNotice,
     givenUpNotice,
@@ -54,6 +55,7 @@ import {
     memoryExtractionNotice,
     NativeCaptureError,
     noteLossTold,
+    noteRefusedSession,
     noticeFailedExtraction,
     noticeUnreadText,
     openCodeCaptureMessages,
@@ -550,10 +552,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * is named once. Where the other terminals alone could be told, the first one that shows the session is told as well. */
     const foreignWarned: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const foreignWarnedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
-    const warnForeignSession = (sessionId: string): void => {
+    const warnForeignSession = (sessionId: string, byName = false): void => {
         if (foreignWarned.has(sessionId)) return;
-        const here = () => foreignSessionNotice("start a new session");
-        const elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE;
+        const here = () => foreignSessionNotice("start a new session", byName);
+        const elsewhere = byName ? FOREIGN_NAME_ELSEWHERE_NOTICE : FOREIGN_SESSION_ELSEWHERE_NOTICE;
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };
     // Model batches run detached from the checkpoint or the opening that schedules them, so the event
@@ -912,7 +914,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     if (captureClosed && !offer.handed) return closed();
                     tell(failureName(error), error);
                     if (isCaptureClosing) return;
-                    if (refusesForeignSession(error)) warnForeignSession(sessionId);
+                    if (refusesForeignSession(error))
+                        warnForeignSession(sessionId, noteRefusedSession(sessionId, error));
                     else
                         warnCaptureIncomplete(
                             sessionDirectoryBySession.get(sessionId) ?? deps.directory,
@@ -1176,7 +1179,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 armFurtherCheckpoints();
             }
             if (refusesForeignSession(error)) {
-                warnForeignSession(sessionId);
+                warnForeignSession(sessionId, noteRefusedSession(sessionId, error));
                 // Each later checkpoint would meet this refusal again.
                 waitingSessions.delete(sessionId);
             } else if (!isFurther) {

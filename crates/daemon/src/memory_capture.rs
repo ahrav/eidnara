@@ -2696,7 +2696,16 @@ impl HandlerCore {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
                     Ok(CaptureEnqueue::ProjectMismatch) => {
-                        return respond(json!({"state":"project_mismatch","accepted":accepted}));
+                        // The same project under another principal, or under none, is no other folder: the
+                        // answer says which of the two keeps the session out, and a plugin words them apart.
+                        let cause =
+                            match store.memory_capture_of_other_principal(&project, &session) {
+                                Ok(true) => "principal",
+                                _ => "project",
+                            };
+                        return respond(
+                            json!({"state":"project_mismatch","cause":cause,"accepted":accepted}),
+                        );
                     }
                     Err(_) => {
                         return respond(json!({"state":"store_failed","accepted":accepted}));

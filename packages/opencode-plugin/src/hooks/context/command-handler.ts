@@ -64,7 +64,7 @@ import {
 } from "../../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
-import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { MAX_WRAPUP_REQUEST_BUDGET_MS, principalStatusText } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
 import type { NotificationParams, TuiToast } from "./send-session-notification";
 import { PromptRefusedError, sendUserPrompt, wholeToast } from "./send-session-notification";
@@ -935,10 +935,11 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const memory = [
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers),
+                    captureStatusText(rustStatus, offers, sessionId),
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
+                lines.push("", `**${principalStatusText()}**`);
                 const named = await deps.namedProjectRoot?.(sessionId);
                 const usage = modelUsageLines(rustStatus, named === projectRoot);
                 if (usage.length > 0) lines.push("", ...usage);

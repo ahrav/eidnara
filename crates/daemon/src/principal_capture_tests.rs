@@ -1278,11 +1278,12 @@ async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
 }
 
 /// A session belongs to the queue that first took a source of it: under another name, or under none, it is told
-/// `project_mismatch`, and nothing of what it offers is stored.
+/// `project_mismatch` with the cause `principal`, since the folder is the same one, and nothing of what it offers is
+/// stored.
 #[tokio::test]
 async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismatch() {
     let rig = Rig::new().await;
-    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+    let mismatch = json!({"state": "project_mismatch", "cause": "principal", "accepted": []});
     for (first, others) in [
         (ALICE, [Some("bob"), None]),
         (NOBODY, [Some("alice"), Some("bob")]),

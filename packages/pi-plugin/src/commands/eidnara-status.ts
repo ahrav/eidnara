@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { principalStatusText } from "@eidnara/opencode/hooks/context/module-transport";
 import {
     isStatusNotUp,
     NOT_UP_STATUS,
@@ -149,7 +150,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     model: ctx.model,
                 });
                 const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
-                const lines = ["## Eidnara Status"];
+                const lines = ["## Eidnara Status", "", `**${principalStatusText()}**`];
                 if (deps.compactionOff) {
                     lines.push(
                         "",
@@ -202,7 +203,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 const memory = [
                     dialogDeps.storedMemoryOff,
                     dialogDeps.standingNotice,
-                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
+                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true, sessionId),
                     memoryStatusText(
                         daemonStatus,
                         dialogDeps.memoryNotice,

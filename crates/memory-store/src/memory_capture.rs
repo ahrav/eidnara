@@ -182,6 +182,9 @@ fn ripe_sources_sql() -> String {
     )
 }
 const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
+/// A source of the session `?1` whose key is not `?2` and names the same project: the 64 characters of the project's
+/// digest, ahead of a `:` and the principal's term, or the whole key where it names no principal.
+const OF_OTHER_PRINCIPAL_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND substr(project,1,64)=substr(?2,1,64))";
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
 /// The pending sources of the project `?1` and of each principal in it, whose key is the project's digest, a `:` and the
 /// principal's term. No other project's key begins so: each digest has 64 characters, and none of them is a `:`. The first
@@ -1346,6 +1349,23 @@ impl MemoryStore {
                     .query_row(params![row.project, row.job_id, row.rowid], |row| {
                         row.get(0)
                     })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Whether the store keeps a source of `session_id` under the project of the key `project` and under another
+    /// principal than the key names, under none where it names one, or under one where it names none. A
+    /// [`CaptureEnqueue::ProjectMismatch`] with such a source refuses a session of the same folder whose user set, changed
+    /// or took out a name.
+    pub fn memory_capture_of_other_principal(
+        &self,
+        project: &str,
+        session_id: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(OF_OTHER_PRINCIPAL_SQL)?
+                    .query_row(params![session_id, project], |row| row.get(0))
             })
             .map_err(Into::into)
     }

@@ -103,6 +103,7 @@ import {
     memoryOffNotice,
     NativeCaptureError,
     noteLossTold,
+    noteRefusedSession,
     noticeFailedExtraction,
     noticeUnreadText,
     type PiTyped,
@@ -2025,14 +2026,26 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** The sessions the daemon refuses because their memory belongs to another folder, each with
      * the folder it was refused in and whether its user was told. Pi can take one session through
      * several folders, and its own folder still accepts it. */
-    const foreignSessions = new Map<string, { projectRoot: string; told: boolean }>();
-    function tellForeignSession(ctx: ExtensionContext, scope: MemoryCaptureScope): void {
+    const foreignSessions = new Map<
+        string,
+        { projectRoot: string; told: boolean; byName: boolean }
+    >();
+    function tellForeignSession(
+        ctx: ExtensionContext,
+        scope: MemoryCaptureScope,
+        byName: boolean,
+    ): void {
         const told = foreignSessions.get(scope.sessionId)?.told ?? false;
-        const refused = { projectRoot: scope.projectRoot, told };
+        const refused = { projectRoot: scope.projectRoot, told, byName };
         foreignSessions.set(scope.sessionId, refused);
         if (!ctx.hasUI || told) return;
         try {
-            ctx.ui.notify(foreignSessionNotice("fork this session"), "warning");
+            ctx.ui.notify(
+                byName
+                    ? foreignSessionNotice("start a new session", true)
+                    : foreignSessionNotice("fork this session"),
+                "warning",
+            );
             refused.told = true;
         } catch {
             // A UI that cannot show it now is asked again at the next checkpoint.
@@ -2045,7 +2058,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     ): string | undefined {
         const refused = sessionId ? foreignSessions.get(sessionId) : undefined;
         if (projectRoot && refused?.projectRoot === projectRoot)
-            return "Memory capture: refused, session of another folder";
+            return refused.byName
+                ? "Memory capture: refused, session of another name"
+                : "Memory capture: refused, session of another folder";
         return projectRoot && unconfirmedCheckpoints.has(projectRoot)
             ? "Memory capture: unconfirmed"
             : undefined;
@@ -2282,7 +2297,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (scope && refusesForeignSession(error)) {
-                tellForeignSession(ctx, scope);
+                tellForeignSession(ctx, scope, noteRefusedSession(scope.sessionId, error));
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
             } else {
                 if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
