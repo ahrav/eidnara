@@ -445,7 +445,7 @@ function waitingUnderNoNameText(status: unknown): string | undefined {
     const what = `${count} ${messages} here with no name set ("principal" in your eidnara.jsonc)`;
     const way = `take the name out, restart and open a session here; what comes of ${them} is kept for the project.`;
     if (record(status)?.capture === "off")
-        return `${what} ${are} still stored for memory, ${oldest}since ${since}.${countsParts(count)} No session reads ${them} while capture is off. To have ${them} read, turn capture on, ${way}`;
+        return `${what} ${are} still stored for memory, ${oldest}since ${since}.${countsParts(count)} No session reads ${them} while capture is off. To have ${them} read, turn capture on (or have the project's memory restored, if its operator archived it), ${way}`;
     return `${what} still ${wait} to be read for memory, ${oldest}since ${since}.${countsParts(count)} A session with a name does not read ${them}. To have ${them} read, ${way}`;
 }
 

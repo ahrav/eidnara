@@ -486,6 +486,19 @@ describe("registerRpcHandlers", () => {
         expect(detail.memoryNotice).toStartWith("2 messages from sessions here with no name set (");
     });
 
+    test("status-detail names an archive's end where the daemon calls capture off, as it does for an archived project", async () => {
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const status = { ...DAEMON_STATUS, waiting_under_no_name, capture: "off" };
+        const { handlers } = register(chain, status);
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-archived",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toEndWith(
+            " No session reads them while capture is off. To have them read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of them is kept for the project.",
+        );
+    });
+
     test("status-detail tells what waits under no name of the folder that OpenCode named alone", async () => {
         const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
         const status = { ...DAEMON_STATUS, waiting_under_no_name };

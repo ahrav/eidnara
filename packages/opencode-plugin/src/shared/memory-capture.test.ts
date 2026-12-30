@@ -796,13 +796,13 @@ describe("what a status says of memory", () => {
         const own = { waiting_messages: { count: 3, oldest_at_ms: oldest - 60_000 } };
         const loss = { given_up: 2 };
         const off = { capture: "off" };
-        const stored = `2 messages from sessions here with no name set ("principal" in your eidnara.jsonc) are still stored for memory, the oldest since ${since}. A long one counts as several. No session reads them while capture is off. To have them read, turn capture on, take the name out, restart and open a session here; what comes of them is kept for the project.`;
+        const stored = `2 messages from sessions here with no name set ("principal" in your eidnara.jsonc) are still stored for memory, the oldest since ${since}. A long one counts as several. No session reads them while capture is off. To have them read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of them is kept for the project.`;
         for (const [status, projectOff] of [[off], [{ ...off, ...own }], [off, "Off."]] as const)
             expect(memoryStatusText({ ...status, ...under(2) }, undefined, projectOff)).toBe(
                 `${memoryStatusText(status, undefined, projectOff)} ${stored}`,
             );
         expect(memoryStatusText({ ...off, ...under(1) }, undefined)).toEndWith(
-            ` 1 message from a session here with no name set ("principal" in your eidnara.jsonc) is still stored for memory, since ${since}. It can be a part of a longer one. No session reads it while capture is off. To have it read, turn capture on, take the name out, restart and open a session here; what comes of it is kept for the project.`,
+            ` 1 message from a session here with no name set ("principal" in your eidnara.jsonc) is still stored for memory, since ${since}. It can be a part of a longer one. No session reads it while capture is off. To have it read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of it is kept for the project.`,
         );
         for (const capture of ["on", "unanswered"])
             expect(memoryStatusText({ ...under(2), capture }, undefined)).toBe(several);
