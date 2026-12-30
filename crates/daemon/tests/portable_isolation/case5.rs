@@ -9,8 +9,8 @@ use portable_contract::{
     ReadRequest, Reply, SourceReport,
 };
 use portable_gateway::{
-    Gateway, Ingress, SeedStanding, SeedStatement, Served, Written, internal_session, seed_as,
-    serve_arrivals, unmapped_root,
+    Gateway, Ingress, SeedMemory, SeedStanding, SeedStatement, Served, Written, internal_session,
+    seed_as, serve_arrivals, unmapped_root,
 };
 use serde_json::{Value, json};
 
@@ -21,8 +21,8 @@ use super::harness::{
 };
 use super::support::gateway_process::{WAIT, find, handle_of, read};
 
-const NAMES: [&str; 11] = [
-    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11",
+const NAMES: [&str; 12] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12",
 ];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
@@ -315,6 +315,63 @@ async fn case5_a_revoked_membership() {
          behind it; each time the text of the other notes as before",
         "nothing of a record behind the answer that takes it, or its source, from the binding, and what is held of \
          other records unchanged",
+    );
+
+    // An erase of a corrected note overwrites the first revision's text as well as the head's.
+    let (red, green) = (
+        "team y keeps its tide tables in the red folder",
+        "team y keeps its tide tables in the green folder",
+    );
+    let folder = site.write(&carol, "folder", red).await;
+    if real_build() {
+        site.await_copies(&[&folder]).await;
+    }
+    let correction = SeedStatement::Correct {
+        predecessor: &folder,
+        memory: SeedMemory::tool("DECISION", green),
+        writer: "carol",
+    };
+    let corrected = site.state(&carol, &correction, SeedStanding::Authored);
+    let corrected = corrected.await.expect("the correction is written");
+    // A host reads the note by its first revision's key, at the revision that stands.
+    let note = Written {
+        object_id: folder.object_id.clone(),
+        revision: corrected.revision,
+    };
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    let both = set(&[&theirs, &note]);
+    assert_eq!(found(&mut hers, &handle, "folder rotation"), both);
+    content(&mut hers, &handle, &note, green);
+    ended(hers);
+    for text in [red, green] {
+        let rows = site.rows_holding(KERNEL_STORE, text);
+        assert_eq!(rows, [("decisions".to_owned(), 1)]);
+    }
+    if real_build() {
+        site.await_copies(&[&corrected]).await;
+        let files = site.holding(&[red, green]);
+        let copied = |file: &String| file.contains("/artifacts/objects/");
+        assert!(files.iter().all(|of| of.iter().any(copied)), "{files:?}");
+    }
+    site.erase("team-y", &folder.object_id).await;
+    for text in [red, green] {
+        assert_eq!(site.rows_holding(KERNEL_STORE, text), []);
+    }
+    let files = site.holding(&[red, green]);
+    assert_eq!(files, [Vec::<String>::new(), Vec::new()]);
+    let (mut hers, handle) = site.bound(1, &carol).await;
+    assert_eq!(
+        found(&mut hers, &handle, "folder rotation"),
+        set(&[&theirs])
+    );
+    assert_missing(&mut hers, &handle, &note);
+    ended(hers);
+    table.same(
+        "5.12",
+        "team y corrects a note once, and its operator then erases it by the key of its first revision",
+        "`done`; no row of the kernel's store and no file under the data root holds the text of either revision, a \
+         Find leaves the note out and a Read of the note's key answers `missing`",
+        "the text of each revision is gone",
     );
     table.finish(&NAMES);
 }
