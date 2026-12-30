@@ -707,8 +707,9 @@ function revalidateBootstrapFile(
 /**
  * Gives the staged copy the launcher's name. Where a whole launcher already has it, as one that a neighbour published
  * a moment ago, that file stays: a rename over it puts another file under the name while the neighbour checks it, and
- * of processes that start at once each fails the other's check. Anything else at the name is replaced, and so is the
- * name where the link fails for another reason, as on a file system without links. The caller removes the staged name.
+ * of processes that start at once each fails the other's check. Any other file at the name is replaced, and so is the
+ * name where the link fails for another reason, as on a file system without links. A directory there cannot be replaced
+ * by a file and refuses the start. The caller removes the staged name.
  */
 function publishStaged(
     directory: number,
