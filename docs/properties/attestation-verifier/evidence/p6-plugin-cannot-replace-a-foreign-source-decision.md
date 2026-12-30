@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-The route builds the replacement spec with `plan.source_kind` and calls `supersede_decision` (`crates/daemon/src/kernel_routes/commit.rs:1279`); `validate_successor` (`crates/kernel/src/slice/write.rs#validate_successor`) refuses a different source kind or id, and for a fold compares the stored survivor's. On a route that names a principal, the admission policy refuses a decision that stands under the project alone, of another lineage than the memory tool's, ahead of that (`crates/daemon/tests/principal_records.rs#an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools`). `refuse_succession_events` (`crates/kernel/src/admission.rs#refuse_succession_events`) refuses `Correct`, `Replace`, and `ApprovalRevoked` submitted as admission events.
+The route builds the replacement spec with `plan.source_kind` and calls `supersede_decision` (`crates/daemon/src/kernel_routes/commit.rs:1307`); `validate_successor` (`crates/kernel/src/slice/write.rs#validate_successor`) refuses a different source kind or id, and for a fold compares the stored survivor's. On a route that names a principal, the admission policy refuses a decision that stands under the project alone, of another lineage than the memory tool's, ahead of that (`crates/daemon/tests/principal_records.rs#an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools`). `refuse_succession_events` (`crates/kernel/src/admission.rs#refuse_succession_events`) refuses `Correct`, `Replace`, and `ApprovalRevoked` submitted as admission events.
 
 ## Failure scenario
 
