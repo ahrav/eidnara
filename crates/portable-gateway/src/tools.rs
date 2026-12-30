@@ -111,8 +111,8 @@ pub async fn serve_tools<D: Daemon>(
                         let instructions = if opening_chars == 0 {
                             None
                         } else {
-                            let selected =
-                                (gateway.opening(&handle, launch.deadline_ms, from_block)).await;
+                            let within = launch.deadline_ms.min(OPENING_MS);
+                            let selected = (gateway.opening(&handle, within, from_block)).await;
                             let (text, shown) =
                                 opening_text(selected.as_ref(), opening_chars, from_block);
                             let (selected, chars) = (
@@ -351,6 +351,12 @@ const OPENING_CUT: &str = "More rules stand in the memory than the lines above s
 const OPENING_WORK: &str = "Each line from here on is work the user left open in earlier sessions, which no later \
     statement of the user ended. It sets no standing rule and may be finished already: check the repository before \
     resuming it.";
+
+/// The most milliseconds the handshake gives the selection, whatever deadline the launch gives its calls: behind them
+/// the answer is the guidance alone. Claude Code 2.1.358 waits about 2,000 for a server's handshake and starts a run's
+/// first turn without the server's tools behind that, and a daemon that does not answer held the handshake for the
+/// calls' whole deadline, 5,000 by default, before this bound stood.
+const OPENING_MS: u32 = 500;
 
 /// Second prototype of outside seat h352: whether the selection is the daemon's block of a new session, which the
 /// daemon of the same prototype answers, where the variable holds `block`; else it is the gateway's own.
