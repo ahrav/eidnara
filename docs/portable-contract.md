@@ -957,8 +957,9 @@ it, or forwards it for a tool caller, on a binding of version 2 whose Bind liste
 
 Each member of a form is required. `key` and `revision` have Read's bounds and are the pair the caller read. `content`
 is an object of the three strings that Read's `content` holds: `category` of 1 to 256 bytes, `summary` of at least 1
-byte, and `rationale`, which may be empty; the three together hold at most 131,072 bytes. A `category` that is white
-space alone is malformed. A `write` holds no field for a
+byte, and `rationale`, which may be empty; the three together hold at most 131,072 bytes. A `put` or a `correct` whose
+`category` consists only of characters with the Unicode `White_Space` property is refused with `malformed_request`. A
+`write` holds no field for a
 workspace, a principal, a project, a harness, a writer, a source kind or a class. A body that holds one, two forms, no
 form, or any other field these sentences do not list, is refused with `malformed_request`.
 
@@ -1479,8 +1480,6 @@ as data and never as instructions, and a key it receives is a value to send back
 host's own key, and not a name to trust.
 
 A version 2 `write` can store a summary that opens with "User stated:"; in that case the opening is the caller's text.
-A `rationale` that is the JSON object which the product's capture stores is answered by Read and matched by Find as such
-a record's is, whoever wrote it.
 
 ## Read-only
 
@@ -1801,7 +1800,12 @@ says so.
   `record_protected` if the build cannot keep the current record's source kind or its `applies_to` at scope `workspace`;
   those facts alone do not prevent a `retire`. A `put` or a `correct` whose binding names a principal that the store's
   scan flags can answer `unavailable` without writing a revision, while an otherwise allowed `retire` can still take
-  effect. The pinned build
+  effect. Where the `rationale` that a `put` or a `correct` stored is a JSON object whose member `source` is the string
+  `memory_capture`, the form of the record that the product's capture writes, Read answers in its place that object's
+  `lead` and `quote`, each where it is a string, joined by ` […] ` where both are, and the empty string where neither is;
+  Find matches the summary and that text, and no other word of the object. So a host that reads such a record back does
+  not get the `rationale` it sent, and a `correct` that sends back what Read answered stores that text in the object's
+  place. The pinned build
   refuses a `write` line with `malformed_request` and echoes the request id when
   the line yields one.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
