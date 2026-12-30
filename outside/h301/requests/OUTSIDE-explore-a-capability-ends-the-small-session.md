@@ -42,4 +42,4 @@ What the person is shown in Pi at 8,000 with the four on: the footer `eidnara: 5
 
 ### Limits
 
-A scripted model whose answer is 145 tokens and whose day reads files of 1 to 6 KB; a day of smaller tool results would let Pi alone answer more than 31 turns at 8,000, and the order of the arms would stay. Two runs alike. Pi's reserve and recent-tokens settings at windows up to 32,000 are the seat's (the output limit and a quarter of the window), since Pi's defaults do not fit such a window.
+A scripted model whose answer is 142 tokens and whose day reads files of 1 to 6 KB; a day of smaller tool results would let Pi alone answer more than 31 turns at 8,000, and the order of the arms would stay. Two runs alike. Pi's reserve and recent-tokens settings at windows up to 32,000 are the seat's (the output limit and a quarter of the window), since Pi's defaults do not fit such a window.

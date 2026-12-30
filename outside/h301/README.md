@@ -28,9 +28,9 @@ x86_64 host, behind a scripted model.
 - `rig/run-cells.sh`, `rig/matrix.list`: the cells of a list, some at a time; the matrix of 84 cells.
 - `rig/table.ts`: the tables of the requests `OUTSIDE-explore-table-2` to `-4` from a run directory
   (`bun outside/h301/rig/table.ts outside/h301/runs/r1`), with `--json` the records and with `--compare` two runs.
-- `rig/rule.ts`, `rig/cfg/`, `rig/compare-rule.ts`, `rig/rule-digest.ts`: the one rule set from outside by the
-  product's own keys, the configuration files it wrote, the table of the tip beside the rule for each run, and the
-  digest of both summarizers.
+- `rig/rule.ts`, `rig/cfg/`, `rig/compare-rule.ts`, `rig/rule-digest.ts`, `rig/with-rule.ts`: the one rule set from
+  outside by the product's own keys, the configuration files it wrote, the table of the tip beside the rule for each
+  run, the digest of both summarizers, and the whole table under the rule beside the tip's.
 - `rig/short-summary.ts`, `rig/summarizer-digest.ts`: a summarizer that shortens, for the fixture daemon's
   `EIDNARA_FIXTURE_SUMMARIZER_COMMAND` (`--summarizer <path>`), and the table of the two summarizers.
 - `rig/blockless.ts`, `rig/block-cost.ts`, `rig/answering.ts`, `rig/day-spread.ts`: the answered turns without the
@@ -48,7 +48,8 @@ x86_64 host, behind a scripted model.
   surface), `rule20`, `rule10`, `room`, `rule20room` (the arm `all` under one share of 20 and of 10 percent, under
   the fold's line over the room, and under both), `short` and `short-rule20`, `short-rule10`, `short-room`,
   `short-rule20room` (the same with the shortening summarizer), `r300-tip`, `r300-rule20`, `r300-rule20room` (a
-  memory of 300 rules), `edge-rule20`, `edge-room`, `edge-rule20room` (the rule at 20,000 and 24,000).
+  memory of 300 rules), `edge-rule20`, `edge-room`, `edge-rule20room` (the rule at 20,000 and 24,000), `ruleall20`
+  (every arm under the share of 20 percent).
 - `out/`: the tables and records as printed from `runs/` by the programs above.
 - `requests/`: the seat's requests to the lead as filed.
 

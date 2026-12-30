@@ -26,7 +26,7 @@ In Pi with history editing alone (`H`) at a window of 64,000 tokens, both runs o
 
 So the marks dropped nothing: at turn 50 every one of the 50 file results stood whole, 37 of them queued since turns 12 to 42. And while they were queued no fold began: the request grew past the line of 65 percent (36,275 tokens) at turn 34 and went on to 59,624 tokens at turn 55, where Pi's own clamp had taken the answer limit from 8,192 down to 80 tokens, the answer was cut, and Pi's recovery from a cut answer started the compaction that the fold then served. The person's footer read 100 percent and more in nine status lines. With the four on (`all`) at 64,000 the same calls let the request reach 47,286 tokens against 37,261 without them, 11 summaries against 20, and the first cut of the person's text was made by Pi's own compaction (the plugin's log: `session_before_compact: native Pi compaction proceeds after a declined pass`). At 128,000 and 200,000 the marks dropped nothing either (50 of 50 results whole at turn 50 in `H` and `all`); the fold began in time there.
 
-In OpenCode the same nine calls take effect: 13 of 50 file results whole at turn 50 with `H` at 64,000 and at 128,000, and the fold runs as without them (26 summaries begun at 64,000, largest request 43,008).
+In OpenCode the same nine calls take effect: 13 of 50 file results whole at turn 50 with `H` at 64,000 and at 128,000, and the fold runs nearly as without them (at 64,000: 26 summaries begun against 23, largest request 43,008 against 37,928).
 
 Commands, from the repository's root on the branch `eid-outside/eid-1/outside-h301-system`:
 
@@ -52,4 +52,4 @@ One of two, and the measurement cannot choose between them: apply the queued dro
 
 ### Limits
 
-A scripted model that marks on a fixed plan; a real model marks less regularly. One day, one build, two runs alike in every figure above. The cause was read from the code and not proved by a changed build. The session survived (100 of 100 turns answered) because Pi recovers from a cut answer; with an answer longer than this day's 145 tokens more turns would have been cut before turn 55 (the limit was under 4,096 from turn 52 on).
+A scripted model that marks on a fixed plan; a real model marks less regularly. One day, one build, two runs alike in every figure above. The cause was read from the code and not proved by a changed build. The session survived (100 of 100 turns answered) because Pi recovers from a cut answer; with an answer longer than this day's 142 tokens more turns would have been cut before turn 55 (the limit was under 4,096 from turn 52 on).
