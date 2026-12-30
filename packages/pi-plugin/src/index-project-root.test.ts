@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     MEMORY_EXTRACTION_WAITS_STATUS,
@@ -246,6 +247,15 @@ describe("Pi names a settings file below the checkout root that it does not read
         expect((await start(nested, { reason: "reload" })).shared).toEqual([]);
         for (const directory of [root, outside])
             expect((await start(directory)).shared).toEqual([]);
+        // A home directory that is itself a checkout is no project, so a folder there has no memory to share.
+        __setProjectIdentityTestHooks({ homeDirectory: () => root });
+        try {
+            await shutdown();
+            const atHome = await runtimeIn(nested, true);
+            expect((await atHome.start(nested)).shared).toEqual([]);
+        } finally {
+            __setProjectIdentityTestHooks({});
+        }
     });
 
     it.each([

@@ -284,6 +284,9 @@ type Declined = Extract<TransformPassOutcome, { kind: "declined" }>;
 /** The notice of one kind that each session was told or waits for. */
 type Noticed = BoundedSessionMap<object>;
 
+/** What each session of this process was told of its folder. A terminal can show a session of another directory's instance. */
+const folderNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+
 /**
  * Notes a notice for the session. The answer says whether it is still the one that is noted there: while it waits it can
  * be taken back, and another one noted in its place.
@@ -360,17 +363,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deletedSessions,
     };
     const sessionDirectoryFor: SessionDirectoryResolver = (sessionId, fallbackDirectory) =>
-        resolveSessionDirectory(
-            sessionDirectoryDeps,
-            sessionId,
-            fallbackDirectory ?? namedDirectoryBySession.get(sessionId),
-        );
-    const sessionRootFor = async (sessionId: string, fallbackDirectory?: string) =>
-        knownSessionRoot(
-            sessionDirectoryDeps,
-            sessionId,
-            await sessionDirectoryFor(sessionId, fallbackDirectory),
-        );
+        resolveSessionDirectory(sessionDirectoryDeps, sessionId, fallbackDirectory);
+    const sessionRootFor = async (sessionId: string, fallbackDirectory?: string) => {
+        const directory = await sessionDirectoryFor(sessionId, fallbackDirectory);
+        return knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+    };
     const commandLifetimes = createCommandLifetimes();
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
@@ -1202,8 +1199,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 // Each later checkpoint would meet this refusal again.
                 waitingSessions.delete(sessionId);
             } else if (!isFurther) {
-                const root =
-                    scope?.projectRoot ?? knownSessionRoot(sessionDirectoryDeps, sessionId);
+                const root = knownSessionRoot(sessionDirectoryDeps, sessionId);
                 // A waiting session's user was told at the end of the turn that failed. A read of OpenCode's own that
                 // failed says nothing of the daemon.
                 warnCaptureIncomplete(root, sessionId, sessionId, isOffering && error);
@@ -1557,16 +1553,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => isTold && memoryNoticed.set(sessionId, message));
     };
-    const folderNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     /** Says once in a session that its folder shares the memory of the checkout which holds it: as the session opens or, where
      * nothing told of that, at its first prompt. Where OpenCode has not named the folder, the next of these asks again. */
     const noticeFolder = async (sessionId: string): Promise<void> => {
-        if (folderNoticed.has(sessionId)) return;
+        if (folderNoticed.has(sessionId) || isUnattended()) return;
         const isNoted = note(folderNoticed, sessionId);
         const root = await namedProjectRoot(sessionId);
         if (root === undefined) return void folderNoticed.delete(sessionId);
         const message = sharedFolderNotice(sessionDirectoryBySession.get(sessionId) ?? root, root);
         if (message === undefined || subagentSessions.has(sessionId)) return;
+        if (goesByHome(root) && !deps.config.allow_home_project) return;
         const toast = { title: "Eidnara memory", message, variant: "info" } as const;
         const show = () =>
             (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
@@ -1700,7 +1696,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             isInternalChildSession: (sessionId) => internalChildSessions.has(sessionId),
             lifetime: deps.lifetime,
         },
-        // No `projectRoot` option: the transform routes each session by its own resolved directory.
+        // No `projectRoot` option: the transform routes each session by the root of its own directory.
         { moduleClient },
     );
 

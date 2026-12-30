@@ -4,11 +4,7 @@ import { isCompactionEnabled } from "../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
 import type { EidnaraConfig } from "../config/schema/eidnara";
-import {
-    readGitEntry,
-    resolveProjectIdentity,
-    resolveProjectRootDirectory,
-} from "../features/context/project-identity";
+import { readGitEntry, resolveProjectIdentity } from "../features/context/project-identity";
 import {
     computeOpenCodeWorkMetricsIncremental,
     emptyWorkMetricsCarry,
@@ -487,7 +483,6 @@ export function buildSidebarSnapshot(
 ): SidebarSnapshot {
     try {
         const projectIdentity = resolveProjectIdentity(directory);
-        const root = memory?.projectRoot ?? directory;
 
         const activeModel = resolveActiveModel(sessionId, liveSessionState, requestedModelKey);
         const activeProviderID = activeModel?.providerID;
@@ -639,7 +634,7 @@ export function buildSidebarSnapshot(
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
             ...(memory && memory.state.kind !== "disabled"
-                ? { memoryRoot: shownRootEnd(root, ROOT_COLUMNS, Bun.stringWidth) }
+                ? { memoryRoot: shownRootEnd(directory, ROOT_COLUMNS, Bun.stringWidth) }
                 : {}),
             pendingOpsCount,
             history_summarizerRunning: summarizing,
@@ -897,7 +892,7 @@ export function registerRpcHandlers(
         async (sessionId: string, dir: string, looks: boolean): Promise<DaemonAnswers> => {
             // The status surface reports what an explicit search would see, lag included,
             // so the sidebar shows `stale` when the projector is behind.
-            const projectRoot = resolveProjectRootDirectory(dir);
+            const projectRoot = knownSessionRoot(liveSessionState, sessionId, dir);
             const readMemory = async (): Promise<KernelMemorySnapshot> => {
                 if (memoryOff) return { state: disabled(), rows: [], knownAsOf: null };
                 return memorySnapshotCache.getOrLoad(
@@ -912,7 +907,13 @@ export function registerRpcHandlers(
                 );
             };
             const [moduleStatus, memory] = await Promise.all([
-                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
+                loadRustSessionStatus(
+                    rustModeModuleClient,
+                    sessionId,
+                    projectRoot,
+                    registration,
+                    looks,
+                ),
                 readMemory(),
             ]);
             return { moduleStatus, memory: { ...memory, projectRoot } };
@@ -961,8 +962,8 @@ export function registerRpcHandlers(
         deletedSessions: liveSessionState.deletedSessions,
     };
     /**
-     * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
-     * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
+     * Who runs the session, and its directory, whose root its hooks name to the daemon. Only a directory that OpenCode
+     * named picks an owner. Without one the poll shows what the daemon and
      * OpenCode's database know, and none of this terminal's own settings.
      */
     const locate = async (
@@ -1001,9 +1002,7 @@ export function registerRpcHandlers(
         publish: boolean,
     ): Promise<(DaemonAnswers & { ownership: CompactionOwnership }) | string> => {
         try {
-            const live = owner?.liveSessionState ?? liveSessionState;
-            const root = knownSessionRoot(live, sessionId, dir);
-            const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, root, !publish);
+            const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, dir, !publish);
             const summary = answers.moduleStatus?.summary;
             if (!owner) {
                 const enabled = parseDaemonFoldAuthority(summary).applied !== "native";

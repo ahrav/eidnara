@@ -1919,6 +1919,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             return shown;
         };
         try {
+            await roots(named, "ses-named-late");
             elsewhere.namedDirectoryBySession.set("ses-named-late", tree.linked);
             for (const [handlers, sessionId] of [
                 [unnamed, "ses-unnamed-below"],

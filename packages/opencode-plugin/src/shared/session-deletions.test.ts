@@ -95,7 +95,12 @@ describe("deletions the daemon has not confirmed", () => {
         );
         const notes = noteFiles().map((file) => JSON.parse(readFileSync(file, "utf8")));
         expect(notes).toEqual([
-            { sessionId: "cut-off", projectRoot: project, notedAt: expect.any(Number) },
+            {
+                sessionId: "cut-off",
+                projectRoot: project,
+                directory: project,
+                notedAt: expect.any(Number),
+            },
         ]);
     });
 
@@ -197,6 +202,7 @@ describe("deletions the daemon has not confirmed", () => {
             ["earlier", new Set([folder])],
             ["now", new Set([project])],
             ["open-across", new Set([project, folder])],
+            ["ahead-of-git-init", new Set([project])],
         ]);
         const deleteSession = mock(async (sessionId: string, root: string) => {
             const roots = kept.get(sessionId) ?? new Set();
@@ -205,11 +211,21 @@ describe("deletions the daemon has not confirmed", () => {
             roots.delete(root);
         });
         const client = { deleteSession, closeSession: mock(() => undefined) };
-        await expect(deleteDaemonSession(off(), "earlier", folder)).rejects.toThrow("off");
-        expect([project, folder].map(isDeletionOpen)).toEqual([true, true]);
-        await resendDeletions(client);
-        for (const sessionId of ["now", "open-across"])
-            await deleteDaemonSession(client, sessionId, folder);
+        await expect(deleteDaemonSession(off(), "earlier", project, folder)).rejects.toThrow("off");
+        expect(isDeletionOpen(project)).toBe(true);
+        const [file = ""] = noteFiles();
+        const { directory: _, ...note } = JSON.parse(readFileSync(file, "utf8"));
+        for (const noted of [note, { ...note, projectRoot: folder }]) {
+            kept.set("earlier", new Set([noted.projectRoot]));
+            writeFileSync(file, JSON.stringify(noted));
+            await resendDeletions(client);
+            expect(kept.get("earlier")).toEqual(new Set());
+        }
+        kept.set("earlier", new Set([folder]));
+        for (const sessionId of ["earlier", "now", "open-across"])
+            await deleteDaemonSession(client, sessionId, project, folder);
+        mkdirSync(join(folder, ".git"));
+        await deleteDaemonSession(client, "ahead-of-git-init", folder);
         expect([...kept.values()].flatMap((roots) => [...roots])).toEqual([]);
         expect(noteFiles()).toEqual([]);
     });

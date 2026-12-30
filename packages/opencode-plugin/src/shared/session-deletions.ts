@@ -4,15 +4,16 @@
  * file under Eidnara's data directory ahead of its request, and sent again at the end of later turns,
  * as a session opens, and ahead of a checkpoint that memory capture makes again, of any project, until
  * the daemon has answered that the session is gone. One that the daemon itself refuses is given up: at once where the
- * session is another project's, and else behind thirty days. A note holds the session's id and its
- * project's directory, and none of its text.
+ * session is another project's, and else behind thirty days. A note holds the session's id, its
+ * directory and the root of its routes, and none of its text.
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
     physicalIdentityPath,
+    readGitEntry,
     resolveProjectRootDirectory,
 } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -39,9 +40,23 @@ const ROUND_MS = 2_000;
 
 interface Deletion {
     sessionId: string;
-    /** The session's directory, which can lie below the root that its routes name. */
+    /** The root that the session's routes named. */
     projectRoot: string;
+    /** The session's directory, which can lie below that root. A note of an earlier release names it as the root. */
+    directory: string;
     notedAt: number;
+}
+
+/**
+ * Where the daemon can keep the session. Its directory comes first, where an earlier release kept it: a deletion at the root
+ * of its routes takes what proves the session there. The checkout around the directory comes last. It is the root where
+ * the folder has become a repository since and an earlier process ran the session.
+ */
+function rootsOf({ projectRoot, directory }: Deletion): Set<string> {
+    const physical = (path: string) => physicalIdentityPath(path) ?? path;
+    const above = resolveProjectRootDirectory(dirname(physical(directory)));
+    const around = readGitEntry(above) ? [above] : [];
+    return new Set([physical(directory), physical(projectRoot), ...around]);
 }
 
 type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession">;
@@ -88,7 +103,8 @@ function readNote(file: string): Deletion | undefined {
             typeof note.notedAt === "number"
         ) {
             const { sessionId, projectRoot, notedAt } = note;
-            return { sessionId, projectRoot, notedAt };
+            const directory = String(note.directory ?? projectRoot);
+            return { sessionId, projectRoot, directory, notedAt };
         }
     } catch {
         // The line below says so.
@@ -104,23 +120,20 @@ export function isDeletionOpen(projectRoot: string): boolean {
     const own = resolveProjectRootDirectory(projectRoot);
     return noteFiles().some((file) => {
         const note = readNote(file);
-        return note ? resolveProjectRootDirectory(note.projectRoot) === own : existsSync(file);
+        return note ? rootsOf(note).has(own) : existsSync(file);
     });
 }
 
 /**
- * Deletes the session at the checkout's root and, where its directory lies below that, also there: an earlier release kept
- * a session of such a folder under the folder's key, and the daemon deletes no other project's session. So one of the two
- * can refuse it, and only a refusal by both is one.
+ * Deletes the session at each of its roots. The daemon refuses it where only another root keeps it, so one that refuses
+ * holds nothing of it, and only a refusal by all is one.
  */
 async function deleteAtEachRoot(client: DeletingClient, deletion: Deletion): Promise<void> {
-    const { sessionId, projectRoot: directory } = deletion;
-    const own = physicalIdentityPath(directory) ?? directory;
-    const roots = new Set([resolveProjectRootDirectory(directory), own]);
+    const roots = rootsOf(deletion);
     let refusals = 0;
     for (const root of roots) {
         try {
-            await client.deleteSession?.(sessionId, root);
+            await client.deleteSession?.(deletion.sessionId, root);
         } catch (error) {
             refusals += 1;
             if (!isAnotherProjects(error) || refusals === roots.size) throw error;
@@ -152,11 +165,12 @@ export async function deleteDaemonSession(
     client: DeletingClient,
     sessionId: string,
     projectRoot: string,
+    directory = projectRoot,
 ): Promise<void> {
     if (!client.deleteSession) return;
     const name = createHash("sha256").update(sessionId).digest("hex");
     const file = join(notesDirectory(), `${name}.json`);
-    const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now() };
+    const deletion: Deletion = { sessionId, projectRoot, directory, notedAt: Date.now() };
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));

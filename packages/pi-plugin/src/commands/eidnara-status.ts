@@ -184,7 +184,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
+                // The root of before the daemon was asked: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) {
                     const [heading = "", own = "", ...notes] = statusProjectLines(ctx.cwd, root);
                     lines.push("", heading, own);

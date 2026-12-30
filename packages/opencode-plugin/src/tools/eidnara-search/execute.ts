@@ -183,7 +183,9 @@ export async function executeEidnaraSearch(
     if (!projectPath) {
         return { status: "invalid", text: "Error: Could not resolve project identity for search." };
     }
-    const projectRoot = resolveProjectRootDirectory(directory);
+    const projectRoot = deps.resolveSessionDirectory
+        ? directory
+        : resolveProjectRootDirectory(directory);
 
     const requestedSources = normalizeSources(args.sources);
     const asks = (source: EidnaraSearchSource) =>

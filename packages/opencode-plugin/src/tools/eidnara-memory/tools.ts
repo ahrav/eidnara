@@ -175,7 +175,9 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 }
                 const client = deps.kernelClient({
                     sessionId: toolContext.sessionID,
-                    projectRoot: resolveProjectRootDirectory(directory),
+                    projectRoot: deps.resolveSessionDirectory
+                        ? directory
+                        : resolveProjectRootDirectory(directory),
                 });
                 return await executeEidnaraMemory({
                     client,

@@ -48,7 +48,8 @@ export type SessionDirectoryResolver = (
 ) => Promise<string> | string;
 
 export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: string): string {
-    return deps.sessionDirectoryBySession?.get(sessionId) ?? deps.directory ?? process.cwd();
+    const { sessionDirectoryBySession: pinned, namedDirectoryBySession: named } = deps;
+    return pinned?.get(sessionId) ?? named?.get(sessionId) ?? deps.directory ?? process.cwd();
 }
 
 /**
@@ -61,12 +62,7 @@ export function knownSessionRoot(
     sessionId: string,
     directory = knownSessionDirectory(deps, sessionId),
 ): string {
-    const known = deps.projectRootBySession?.get(sessionId);
-    if (known !== undefined) return known;
-    const root = resolveProjectRootDirectory(directory);
-    if (deps.sessionDirectoryBySession?.has(sessionId))
-        deps.projectRootBySession?.set(sessionId, root);
-    return root;
+    return deps.projectRootBySession?.get(sessionId) ?? resolveProjectRootDirectory(directory);
 }
 
 /**
@@ -171,5 +167,6 @@ function pin(deps: SessionDirectoryDeps, sessionId: string, directory: string): 
     const installed = cache.get(sessionId);
     if (installed !== undefined) return installed;
     cache.set(sessionId, directory);
+    deps.projectRootBySession?.set(sessionId, resolveProjectRootDirectory(directory));
     return directory;
 }

@@ -1,7 +1,7 @@
 /**
  * The words by which each surface names the project whose memory it read. Memory is kept under a root: that of the
  * checkout which holds the session's directory, or the directory itself outside of one. Both harnesses go by it for all
- * of a session, and where the two differ they say so in one sentence.
+ * of a session, and in a folder below it they say so in one sentence.
  */
 
 import { resolve } from "node:path";

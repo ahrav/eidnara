@@ -94,11 +94,11 @@ describe("the root that a search of the memories goes by", () => {
                 expect(await search(directory, "staging import")).toStartWith(hit);
             }
             expect(roots).toEqual(Array(4).fill(tree.first));
-            // The directory is the one that the session is held to, and not that of the tool's call.
+            // The session's root is taken as it is: a `.git` that came above it later does not move the session.
             const pinned = { ...deps, resolveSessionDirectory: async () => tree.below };
             const context = { sessionID: "ses-search", directory: tree.plain };
             const held = await executeEidnaraSearch(pinned, { query: "unrelated" }, context);
-            expect(held.text).toBe(miss);
+            expect(held.text).toBe(miss.replace(tree.first, tree.below));
         } finally {
             tree.remove();
         }

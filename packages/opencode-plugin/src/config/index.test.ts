@@ -1281,14 +1281,20 @@ describe("tier readers name the refused file and key path", () => {
             const rootsFile = '{ "toast_duration_ms": 4321 }';
             writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), rootsFile);
             const toastOf = () => loadSessionConfigDetailed(sub).config.toast_duration_ms;
+            const memoryOf = () => loadSessionConfigDetailed(sub).config.memory;
+            fs.mkdirSync(join(sub, ".eidnara"));
+            const own = '{ "memory": { "enabled": false, "auto_capture": false } }';
+            writeFileSync(join(sub, ".eidnara", "eidnara.jsonc"), own);
             expect(sessionConfigRoot(sub)).toBe(root);
             expect(toastOf()).toBe(4321);
+            expect(memoryOf()).toMatchObject({ enabled: true });
 
             const owner = fs.statSync(root).uid;
             const user = spyOn(process, "getuid").mockReturnValue(owner + 1);
             try {
                 expect(sessionConfigRoot(sub)).toBe(sub);
                 expect(toastOf()).toBe(5000);
+                expect(memoryOf()).toMatchObject({ enabled: false, auto_capture: false });
                 writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), "{");
                 expect(loadSessionAdmission(sub)).toEqual({ status: "admitted" });
                 // The root goes between the search for it and the look at its owner.

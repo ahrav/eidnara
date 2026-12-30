@@ -55,7 +55,6 @@ import { isRawCompactionSummaryInfo, readStoredPartFromDb } from "./read-session
 import { isLengthRefusal } from "./refusals";
 import type { SummaryWait } from "./request-ahead";
 import {
-    knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
     type SessionDirectoryDeps,
@@ -1190,13 +1189,10 @@ export function createRustModeTransform(
             shown.set(sessionId, [messageId, ...others].slice(0, PROMPTS_KEPT));
         },
         clearSession(sessionId: string): void {
-            // The deletion goes by the session's directory, under whose own key an earlier release kept it. Without one that is known, by the root that `run` used or would have used, so the daemon's durable state is still addressed.
-            const routed = client.clear(sessionId);
-            const directory =
-                options.projectRoot ??
-                deps.sessionDirectoryBySession?.get(sessionId) ??
-                routed ??
-                knownSessionDirectory(deps, sessionId);
+            // The deletion goes to the root that `run` used or would have used, and to the session's directory, under whose own key an earlier release kept it.
+            const projectRoot =
+                client.clear(sessionId) ?? options.projectRoot ?? knownSessionRoot(deps, sessionId);
+            const at = deps.sessionDirectoryBySession?.get(sessionId);
             turns.delete(sessionId);
             shown.delete(sessionId);
             summarizing.delete(sessionId);
@@ -1207,7 +1203,7 @@ export function createRustModeTransform(
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             const { moduleClient } = options;
             moduleClient.closeSession?.(sessionId);
-            void deleteDaemonSession(moduleClient, sessionId, directory).catch((error) => {
+            void deleteDaemonSession(moduleClient, sessionId, projectRoot, at).catch((error) => {
                 sessionLog.warn(sessionId, "rust module session deletion failed:", error);
             });
         },
