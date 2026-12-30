@@ -95,29 +95,35 @@ describe("review command against the direct host", () => {
             const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
             try {
                 const before = await stack.backendCounters();
-                const status = commandDependencies(root);
-                expect(await runReviewCommand(["status", "--json"], status.deps)).toBe(0);
-                const snapshot = JSON.parse(status.out[0]) as {
-                    kind: string;
-                    memory_reviewer_state: string | null;
-                    counters: Record<string, unknown>;
+                const readStatus = async () => {
+                    const status = commandDependencies(root);
+                    expect(await runReviewCommand(["status", "--json"], status.deps)).toBe(0);
+                    expect(status.clients[0]?.isClosed).toBe(true);
+                    return JSON.parse(status.out[0]) as {
+                        kind: string;
+                        memory_reviewer_state: string | null;
+                        counters: Record<string, unknown>;
+                    };
                 };
-                expect(snapshot.kind).toBe("status");
-                expect(["ready", "starting", "unavailable"]).toContain(
-                    snapshot.memory_reviewer_state ?? "unreported",
-                );
-                expect(Object.keys(snapshot.counters)).toHaveLength(40);
-                if (snapshot.memory_reviewer_state === "ready") {
-                    expect(
-                        Object.values(snapshot.counters).some((value) => typeof value === "number"),
-                    ).toBe(true);
-                    expect(snapshot.counters).toMatchObject({
-                        session_passes: 0,
-                        session_requests: 0,
-                        sessions_given_up: 0,
-                    });
+                // The first sample lands moments after the start, and one that fails comes again after five seconds.
+                let snapshot = await readStatus();
+                for (
+                    let look = 0;
+                    look < 60 && snapshot.memory_reviewer_state !== "ready";
+                    look++
+                ) {
+                    await Bun.sleep(500);
+                    snapshot = await readStatus();
                 }
-                expect(status.clients[0]?.isClosed).toBe(true);
+                expect(snapshot.kind).toBe("status");
+                expect(snapshot.memory_reviewer_state).toBe("ready");
+                expect(Object.keys(snapshot.counters)).toHaveLength(40);
+                expect(snapshot.counters).toMatchObject({
+                    jobs_ready: 0,
+                    session_passes: 0,
+                    session_requests: 0,
+                    sessions_given_up: 0,
+                });
 
                 const project = join(root, "project");
                 const list = commandDependencies(root);
@@ -142,7 +148,7 @@ describe("review command against the direct host", () => {
                 expect(show.err).toEqual([]);
                 expect(show.out[0]).not.toContain("Action:");
                 expect(show.clients[0]?.isClosed).toBe(true);
-                // Two observational routes opened and closed and one status read: no background work started on the host.
+                // Two observational routes opened and closed and the status read: no background work started on the host.
                 expect(await stack.backendCounters()).toEqual(before);
             } finally {
                 await stack.stop();
