@@ -1,0 +1,38 @@
+# Phase J3: the agent corrects the host's note for Alice, the host corrects again, and the host retires (build 33bded449b, 2026-12-30T23:26:06Z)
+## J15-alice-agent-revises-hosts-own
+call: harness=opencode principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p2 session=ses_j3 toolCallId=call_J15 action=revise args={"objectId":"mem_81312e687475eb58f28e28c59c38d23c","content":"The potoroo note for alice, corrected by her agent","category":"FACT","reason":"agent"}
+{"threw":"MemoryInputError: unknown claim category: FACT (expected one of PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, FINDING, REJECTED_APPROACH)"}
+count: {"memories":4,"kept_for_one_person":2,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J16-host-corrects-its-older-print
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"alice","own":true,"write":{"correct":{"predecessor":{"object_id":"mem_81312e687475eb58f28e28c59c38d23c","revision":2},"memory":{"category":"FACT","summary":"The potoroo host corrects once more","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_6734aa365fe33d307c5b7a2ee837ddb2","revision":3}
+stderr: 
+status: 0
+## J17-retire-bobs-own-no-author
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"write":{"retire":{"memory":{"object_id":"mem_7b7abab35876b3003639b33f8c76b16d","revision":1}}}}
+stdout: 
+stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written
+status: 1
+## J18-retire-bobs-own-as-alice
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"alice","write":{"retire":{"memory":{"object_id":"mem_7b7abab35876b3003639b33f8c76b16d","revision":1}}}}
+stdout: 
+stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written
+status: 1
+## J19-retire-bobs-own-as-bob-author-alone
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"bob","write":{"retire":{"memory":{"object_id":"mem_7b7abab35876b3003639b33f8c76b16d","revision":1}}}}
+stdout: {"object_id":"mem_7b7abab35876b3003639b33f8c76b16d","revision":1}
+stderr: 
+status: 0
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J20-retire-bobs-own-again
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"bob","write":{"retire":{"memory":{"object_id":"mem_7b7abab35876b3003639b33f8c76b16d","revision":1}}}}
+stdout: {"object_id":"mem_7b7abab35876b3003639b33f8c76b16d","revision":1}
+stderr: 
+status: 0
+count: {"memories":3,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J21-bob-retires-alices-workspace-note
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"bob","write":{"retire":{"memory":{"object_id":"mem_a5917dc86dd21a6945c407a96dae8bc0","revision":1}}}}
+stdout: {"object_id":"mem_a5917dc86dd21a6945c407a96dae8bc0","revision":1}
+stderr: 
+status: 0
+count: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}

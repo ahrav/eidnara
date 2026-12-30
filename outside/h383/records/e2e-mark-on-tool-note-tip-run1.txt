@@ -1,0 +1,18 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/named-person-mark-on-tool-note-pi.test.ts:
+161 |                     wait.fail(error instanceof Error ? error : new Error(String(error)));
+162 |                 }
+163 |             });
+164 |             const timer = setTimeout(() => {
+165 |                 wait.fail(
+166 |                     new Error(`Timed out after ${timeoutMs}ms waiting for Pi RPC event${label}`),
+                              ^
+error: Timed out after 60000ms waiting for Pi RPC event (/eidnara-memory-mark mark_stale mem_320d6a67aa49233865fa9b698d82ca21)
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/src/pi-runner/rpc-client.ts:166:25)
+(fail) a named person's mark on a note of the project's > asks before it writes, and says in the question that the mark holds for every session of the project [61022.00ms]
+
+ 0 pass
+ 1 fail
+ 4 expect() calls
+Ran 1 test across 1 file. [63.44s]

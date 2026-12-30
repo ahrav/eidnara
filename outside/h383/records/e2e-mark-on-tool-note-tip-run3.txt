@@ -1,0 +1,38 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/named-person-mark-on-tool-note-pi.test.ts:
+144 |         expect(list.message).toContain(`the project's: ${NOTE}`);
+145 |         expect(list.message).toContain("You confirm it first");
+146 | 
+147 |         const shown = await firstShown(`/eidnara-memory-mark mark_stale ${id}`);
+148 |         // The README: "a mark on one of the project's says before you confirm that it holds for all of them".
+149 |         expect(shown, "what Pi showed first for the mark with no --yes").toEqual({
+                                                                               ^
+error: what Pi showed first for the mark with no --yes
+
+  {
+-   "message": StringContaining "This memory is kept for the project and not under the name "bob": a mark on it holds for every session of this project, whatever name it has.",
+-   "method": "confirm",
++   "message": 
++ "## Eidnara Memory: Applied
++ 
++ mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
++ Disposition active -> stale, by mark_stale on mem_08929c771fea649539fb9a20fe25c079
++ To have it back, state the rule again. A rule stored again has a new id.
++ Receipt #2.
++ This memory is kept for the project and not under the name "bob": a mark on it holds for every session of this project, whatever name it has.
++ This mark does not hold the rule back in a session that names a person: captured there again, it is kept under that session's name, and sessions of another name, or of none, stay without it."
++ ,
++   "method": "entry",
+  }
+
+- Expected  - 2
++ Received  + 11
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/named-person-mark-on-tool-note-pi.test.ts:149:74)
+(fail) a named person's mark on a note of the project's > asks before it writes, and says in the question that the mark holds for every session of the project [1047.58ms]
+
+ 0 pass
+ 1 fail
+ 5 expect() calls
+Ran 1 test across 1 file. [3.48s]

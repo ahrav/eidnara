@@ -1,0 +1,82 @@
+# Phase J: the seeding statement with an author, as the README's lines 1158 to 1161 word it (build 33bded449b, 2026-12-30T23:25:22Z)
+count before: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J1-put-own-alice
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"alice","own":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"The potoroo host keeps a note for alice alone","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_bb601fb1d096e2b5f9df25b6a9981d8f","revision":1}
+stderr: 
+status: 0
+count: {"memories":1,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J2-put-own-alice-again
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"alice","own":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"The potoroo host keeps a note for alice alone","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_bb601fb1d096e2b5f9df25b6a9981d8f","revision":1}
+stderr: 
+status: 0
+count: {"memories":1,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J3-put-same-name-alice-not-own
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"alice","write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"The potoroo host keeps a note of alice for the workspace","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_a5917dc86dd21a6945c407a96dae8bc0","revision":1}
+stderr: 
+status: 0
+count: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J4-put-same-name-bob-own
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"author":"bob","own":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"The potoroo host keeps a note for bob alone","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_7b7abab35876b3003639b33f8c76b16d","revision":1}
+stderr: 
+status: 0
+count: {"memories":3,"kept_for_one_person":2,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J5-put-same-name-no-author
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"The potoroo host keeps a note with no author","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_a2e6e0e87c3c4df38b96b2db50dfbb1f","revision":1}
+stderr: 
+status: 0
+count: {"memories":4,"kept_for_one_person":2,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}
+## J6-put-own-without-author
+statement: {"workspace":"w2","directory":"/data/tsw/tmp/h383.p3Cubs/proj/p2","existing_project":true,"own":true,"write":{"put":{"name":"n2","memory":{"category":"FACT","summary":"The potoroo host says own and names nobody","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: 
+stderr: eidnara-host: --seed: the statement is its author's own and names no author
+usage: eidnara-host <command>
+
+  serve
+      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)
+  start [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+  stop
+  restart [--payload-dir <dir>] [--payload-manifest-digest <sha256>]
+      (start and restart: a release build takes --payload-dir only with the digest)
+  status
+      (the lifecycle observation; also asks a running daemon's host.status once)
+  probe [--payload-manifest-digest <sha256>]
+      (the lifecycle observation alone; with the digest, a daemon of another payload is named)
+  release-info
+  input-lock-digest
+  build-profile
+  install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  search <status|rebuild|disable>
+  search recover --authorization <ref>
+  search abandon --operator <id> --reason <text>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+      (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (prints a line only where the erase is applied, and exits 0 only where that line says done)
+  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+      (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>]
+      (prints how many memories one workspace holds and how many of them are kept for one person)
+      (writes nothing)
+  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+      (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
+       but a mark of theirs is refused as well)
+  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (ends the archive; the workspace is served the memory that it holds)
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      (writes one archived workspace's memories to a file with their keys and revisions)
+      (changes nothing in the store)
+  gateway [--scan-bound <rows>]
+  gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
+      (the options in this order)
+  gateway --seed <statement-json> [--seed <rest of it>]...
+      (the parts joined as given, with nothing between them)
+  --version
+  --help | -h (also behind gateway)
+status: 2
+count: {"memories":4,"kept_for_one_person":2,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p2"}

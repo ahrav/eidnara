@@ -1,0 +1,23 @@
+# Phase A: Alice in Pi (build 33bded449b, fixture daemon, 2026-12-30T23:14:51Z)
+count before: {"memories":0,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+eidnara-host workspace: read; nothing was written
+## A1-own-create
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p1 session=pi-a1 toolCallId=toolu_A1 action=create args={"content":"Alice prefers quokka-width four tabs in zig files","category":"PROJECT_RULES"}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_53e2fe34be8c1be835e53975021abca9\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_53e2fe34be8c1be835e53975021abca9\"]}"}
+count: {"memories":1,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+eidnara-host workspace: read; nothing was written
+## A2-project-create
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p1 session=pi-a1 toolCallId=toolu_A2 action=create args={"content":"The wombat deploy script lives in tools/deploy.zig","category":"ARCHITECTURE","forProject":true}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_edcc9081e8b2af998d16be139e55c403\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_edcc9081e8b2af998d16be139e55c403\"]}"}
+count: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+eidnara-host workspace: read; nothing was written
+## A3-own-create-again-same-call
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p1 session=pi-a1 toolCallId=toolu_A1 action=create args={"content":"Alice prefers quokka-width four tabs in zig files","category":"PROJECT_RULES"}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_53e2fe34be8c1be835e53975021abca9\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_53e2fe34be8c1be835e53975021abca9\"]}"}
+count: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+eidnara-host workspace: read; nothing was written
+## A4-project-create-again-same-call
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p1 session=pi-a1 toolCallId=toolu_A2 action=create args={"content":"The wombat deploy script lives in tools/deploy.zig","category":"ARCHITECTURE","forProject":true}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_edcc9081e8b2af998d16be139e55c403\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_edcc9081e8b2af998d16be139e55c403\"]}"}
+count: {"memories":2,"kept_for_one_person":1,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+eidnara-host workspace: read; nothing was written

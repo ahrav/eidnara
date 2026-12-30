@@ -1,0 +1,41 @@
+# Phase I2: the operator's erase of a note of Alice's own, and the write sent again behind it (build 33bded449b, 2026-12-30T23:22:59Z)
+## I6-erase-without-principal
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h383.p3Cubs/proj/p1 --key mem_deed7bd93170279b2166a1575428e942 --operator op-h383
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>
+status: 1
+count: {"memories":9,"kept_for_one_person":6,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+## I7-erase-as-bob
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h383.p3Cubs/proj/p1 --key mem_deed7bd93170279b2166a1575428e942 --operator op-h383 --principal bob
+stdout: 
+stderr: eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>
+status: 1
+count: {"memories":9,"kept_for_one_person":6,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+## I8-erase-as-alice
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h383.p3Cubs/proj/p1 --key mem_deed7bd93170279b2166a1575428e942 --operator op-h383 --principal alice
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+status: 0
+count: {"memories":8,"kept_for_one_person":5,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+## I9-erase-as-alice-again
+command: eidnara-host workspace erase-record --workspace w --directory /data/tsw/tmp/h383.p3Cubs/proj/p1 --key mem_deed7bd93170279b2166a1575428e942 --operator op-h383 --principal alice
+stdout: {"joined":[],"state":"done"}
+stderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed
+status: 0
+count: {"memories":8,"kept_for_one_person":5,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+## I10-create-again-same-call-behind-erase
+call: harness=pi principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p1 session=pi-a4 toolCallId=toolu_I5 action=create args={"content":"Alice keeps the dunnart token in the file named secrets.env","category":"CONFIG_VALUES"}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":8,"kept_for_one_person":5,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+## I11-get-erased
+call: harness=opencode principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p1 session=ses_a3 toolCallId=read action=get args={"objectIds":["mem_deed7bd93170279b2166a1575428e942"]}
+{"answer":"{\"action\":\"get\",\"knownAsOf\":27,\"memories\":[],\"missingObjectIds\":[\"mem_deed7bd93170279b2166a1575428e942\"]}"}
+count: {"memories":8,"kept_for_one_person":5,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
+## I12-search-erased
+search: harness=opencode principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p1 session=ses_a3 query=dunnart token
+{"search":"Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"dunnart token\" in the memories of /data/tsw/tmp/h383.p3Cubs/proj/p1."}
+bytes of the word dunnart under the data root: 0 lines in 0 files
+## I13-same-words-new-call
+call: harness=opencode principal=alice project=/data/tsw/tmp/h383.p3Cubs/proj/p1 session=ses_a3 toolCallId=call_I13 action=create args={"content":"Alice keeps the dunnart token in the file named secrets.env","category":"CONFIG_VALUES"}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":28,\"knownAsOf\":28,\"objectId\":\"mem_ec6cbbfed5c0dd3fc4ec73eec952b368\",\"served\":\"search_only\",\"note\":\"Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ec6cbbfed5c0dd3fc4ec73eec952b368\"]}"}
+count: {"memories":9,"kept_for_one_person":6,"state":"open","root":"/data/tsw/tmp/h383.p3Cubs/proj/p1"}
