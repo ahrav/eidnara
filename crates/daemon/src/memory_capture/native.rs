@@ -1124,7 +1124,7 @@ impl HandlerCore {
             retained: false,
             decided: None,
         };
-        let counted = self.count_harness_call(&binding, error, request.get("usage"));
+        let counted = self.count_harness_call(&binding, error, request.get("usage"), cut.is_some());
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
@@ -1173,14 +1173,20 @@ impl HandlerCore {
     /// the harness reports, or as a call without one. A cancelled call was given up. A plugin says
     /// `provider_unavailable` also where it sent no request, so that counts by its tally alone. A contract host counts
     /// its work on its own meter. Returns the call where the parser can still refuse its answer.
+    ///
+    /// Outside seat h379, prototype: a submit that names a cut beside a text (`was_cut`) says that an answer began, so
+    /// its request was sent and is the provider's to charge. It is counted as a call whatever word names the cut,
+    /// with the harness's tally or as one with no report.
     fn count_harness_call(
         &self,
         binding: &SessionBinding,
         error: Option<&str>,
         usage: Option<&Value>,
+        was_cut: bool,
     ) -> Option<Call> {
         let tally = usage.and_then(TokenUsage::from_wire);
         let is_call = match error {
+            Some("cancelled" | "provider_unavailable") if was_cut => true,
             Some("cancelled") => false,
             Some("provider_unavailable") => tally.is_some(),
             _ => true,
