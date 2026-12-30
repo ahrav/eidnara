@@ -1513,12 +1513,13 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the store's log was written back behind this run, that the log's file is empty, and that no search file
-stands that may have been built before the erase, and that no copy made for search stands, unless something else in
-the store holds the same words. With `"state":"pending"` it exits 1:
+says that the logs of both stores, the one that holds your memories and the one that holds your sessions, were written
+back behind this run and were empty then, that no search file stands that may have been built before the erase, and that
+no copy made for search stands, unless something else in the store holds the same words. With `"state":"pending"` it
+exits 1:
 
-- The memory's text is replaced in the store, and with the cause `write_ahead_log` the store's log may still hold
-  it. Run the same command again.
+- The memory's text is replaced in the store, and with the cause `write_ahead_log` a log of one of the two stores may
+  still hold it. Run the same command again.
 - The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have been
   built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until its
   `record` has the state `current`, and run the same command again. Where the status keeps saying `did not advance`,
@@ -1598,9 +1599,9 @@ an earlier release erased holds for a delete too.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
 
-A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
-workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
-the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
+A delete does not reach what an erase does not reach, but for three things that it takes: every statement of the
+workspace, whoever it is kept for; the list of files that your messages named; and the text of each message that waited.
+Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
 histories and summaries, the project's notes, the source messages of its sessions, which are stored where source
 capture or memory review was turned on, and the record of which memories each session was shown. A source message of a
