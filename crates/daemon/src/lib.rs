@@ -367,7 +367,7 @@ fn binding_intent(
     first_pass: bool,
 ) -> FoldAuthorityIntent {
     FoldAuthorityIntent {
-        eidnara_folds: binding.config.eidnara_folds(),
+        eidnara_folds: binding.config.serves_edits(),
         admitted: binding.config.admission == config::ConfigAdmission::Admitted,
         sibling_bound,
         first_pass,
@@ -8662,7 +8662,10 @@ impl HandlerCore {
         };
         let plan = fold_authority::plan(record, intent);
         let applied = match record.applied {
-            Some(true) if let Some(why) = stalled_by(summarizer.last_no_fire.as_deref()) => {
+            Some(true)
+                if !binding.config.edits_alone()
+                    && let Some(why) = stalled_by(summarizer.last_no_fire.as_deref()) =>
+            {
                 format!("eidnara, summarizer stalled ({why} at the last pass)")
             }
             Some(applied) => fold_authority::authority_name(applied).to_string(),
@@ -9026,6 +9029,7 @@ impl HandlerCore {
             && record
                 .applied
                 .unwrap_or_else(|| binding.config.eidnara_folds())
+            && !binding.config.edits_alone()
         {
             let summarizer = &mut response["history_summarizer"];
             if let Some(failures) = &loaded.meta.history_summarizer.model_failures {
@@ -9328,7 +9332,7 @@ impl HandlerCore {
             }
         };
         let eidnara_folds = applied.unwrap_or_else(|| binding.config.eidnara_folds());
-        if !eidnara_folds {
+        if !eidnara_folds || binding.config.edits_alone() {
             return respond(json!({
                 "ok": false,
                 "disposition": "failed",
@@ -10727,6 +10731,9 @@ impl HandlerCore {
             };
         }
         if let Ok(binding) = self.resolve_binding(channel, &parsed.session_id) {
+            if binding.config.edits_alone() {
+                parsed.todo_tool_present = Some(false);
+            }
             parsed.transient_tools = binding.config.transient_tools;
         }
         let derive_ck = match derive_native_window(entry.meter, &mut parsed, serializer_profile) {
@@ -11488,6 +11495,7 @@ impl HandlerCore {
             memory_project: binding.kernel_project.digest(),
             memory_reader: reader.principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
+            agent_drops_alone: binding.config.edits_alone(),
             folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -11851,6 +11859,18 @@ impl HandlerCore {
         if !summarizer.eidnara_folds {
             return PreparedHistorySummarizerAction::Complete(
                 HistorySummarizerDiagnostics::disabled(NATIVE_AUTHORITY),
+            );
+        }
+        // Ahead of the archive too, which takes messages out of a full window.
+        let config = &env.binding.config;
+        if config.edits_alone() {
+            let no_fire = if config.model_chain.is_empty() {
+                "no_models"
+            } else {
+                "compaction_off"
+            };
+            return PreparedHistorySummarizerAction::Complete(
+                HistorySummarizerDiagnostics::disabled(no_fire),
             );
         }
         self.prepare_history_summarizer_fire(
@@ -32811,6 +32831,7 @@ mod tests {
             model_chain: vec!["test/model".to_string()],
             execute_threshold_percentage: 65.0,
             compaction_enabled: true,
+            compaction_edits: false,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
@@ -56251,6 +56272,7 @@ mod tests {
                 memory_project: transform::tests::PROJECT_DIGEST,
                 memory_reader: None,
                 smart_drops: false,
+                agent_drops_alone: false,
                 folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,

@@ -621,6 +621,8 @@ pub struct ProducerContext<'a> {
     pub memory_reader: Option<String>,
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
+    /// [`crate::config::DaemonConfig::edits_alone`]: a pass takes out what the agent named and makes no cut of its own.
+    pub agent_drops_alone: bool,
     /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
     pub folding_epoch_hold: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -5385,6 +5387,9 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
+    // Without them the selection below holds what the agent named alone: `EmergencyForce` evicts from a full window,
+    // pressure drops old outputs in a batch, and `smart_drops` takes calls that a later one supersedes.
+    let makes_own_cuts = !ctx.agent_drops_alone;
     let frozen = frozen_red_targets(&loaded.core);
     let droppable_block_ids =
         crate::selection::droppable_block_ids(&tail_for_selection, &frozen, &protected_block_ids);
@@ -5420,7 +5425,10 @@ fn apply_once(
             &tail_for_selection,
             &frozen,
             &SelectionContext {
-                pass_class: selection_class,
+                pass_class: match selection_class {
+                    PassClass::EmergencyForce if !makes_own_cuts => PassClass::Execute,
+                    class => class,
+                },
                 current_total_input_tokens: usage_input_tokens,
                 ceiling_tokens,
                 protected_cutoff_ordinal: protected_tail_cutoff_ordinal(
@@ -5432,7 +5440,7 @@ fn apply_once(
                 } else {
                     loaded.meta.last_execute_ordinal
                 },
-                scheduler_pressure_execute: scheduler_outcome.pressure_execute,
+                scheduler_pressure_execute: scheduler_outcome.pressure_execute && makes_own_cuts,
                 prior_input_sample: loaded.meta.last_emergency_input_sample,
                 has_prior_drop: loaded.meta.has_prior_emergency_drop,
                 prior_ceiling_tokens: loaded.meta.last_emergency_ceiling_tokens,
@@ -5445,7 +5453,7 @@ fn apply_once(
                 exempt_message_protected_block_ids,
             },
             &SelectionConfig {
-                smart_drops: ctx.smart_drops,
+                smart_drops: ctx.smart_drops && makes_own_cuts,
             },
         )
     } else {
@@ -5739,8 +5747,9 @@ fn apply_once(
         }
     }
     timings.user_hint = elapsed_ms(user_hint_started_at);
+    let is_cutting_pass = is_bust_pass && makes_own_cuts;
     let reasoning_clear_cutoff =
-        reasoning_clear_cutoff_with_tags(req, serializer_profile, is_bust_pass, &tag_numbers);
+        reasoning_clear_cutoff_with_tags(req, serializer_profile, is_cutting_pass, &tag_numbers);
     if let Some(cutoff) = reasoning_clear_cutoff {
         meta.reasoning_cleared_through_tag = meta.reasoning_cleared_through_tag.max(cutoff);
         meta.reasoning_cleared_through_ordinal = meta.reasoning_cleared_through_ordinal.max(cutoff);
@@ -5751,7 +5760,7 @@ fn apply_once(
         req,
         &tag_numbers,
         reasoning_clear_cutoff,
-        is_bust_pass,
+        is_cutting_pass,
         lineage_anchor_mid,
     );
     // This pass serves the texts of an edited message as they are, in each of its runs, so a later one cuts and shortens
@@ -5783,7 +5792,7 @@ fn apply_once(
         &tag_rows,
         &live,
         loaded.meta.coverage_ordinal,
-        is_bust_pass,
+        is_cutting_pass,
         terse_text_compression_age_basis_tag,
     );
     new_terse_text_compression_units.retain(|unit| !is_of_an_edit(unit));
@@ -6788,6 +6797,7 @@ fn apply_once(
         req,
         &built_output.messages,
         is_provider_prefix_mutation_pass,
+        makes_own_cuts,
     );
     if !new_merged_reasoning_units.is_empty() {
         core.frozen_units.extend(new_merged_reasoning_units);
@@ -13560,6 +13570,7 @@ fn new_merged_reasoning_strip_units(
     req: &TransformIngress<'_>,
     rendered_messages: &[ServedMessage],
     can_mutate_provider_prefix: bool,
+    makes_own_cuts: bool,
 ) -> Vec<FrozenUnit> {
     if !can_mutate_provider_prefix {
         return Vec::new();
@@ -13567,6 +13578,15 @@ fn new_merged_reasoning_strip_units(
     let Some(profile) = SerializerProfile::parse(&req.serializer_profile) else {
         return Vec::new();
     };
+    let is_output = |block: &WireBlock| matches!(block.kind(), wire::BlockKind::ToolResult { .. });
+    let live: Vec<_> = req.projection.live_messages().collect();
+    // A pass without cuts of its own strips only what a drop of the agent's made adjacent: the output between the two
+    // steps is gone, and the provider would refuse the turn that they make together.
+    let came_behind_output: HashSet<&str> = live
+        .windows(2)
+        .filter(|pair| pair[0].ck.content().iter().any(is_output))
+        .map(|pair| pair[1].mid.as_str())
+        .collect();
     let existing_keys = core
         .frozen_units
         .iter()
@@ -13579,7 +13599,9 @@ fn new_merged_reasoning_strip_units(
         let first_assistant_in_run = rendered.role == "assistant" && !prev_assistant;
         if let Some(mid) = rendered.meta.harness_id.as_deref() {
             let key = format!("strip:merged_reasoning:{mid}");
-            if !existing_keys.contains(key.as_str()) {
+            let may_strip =
+                makes_own_cuts || (!first_assistant_in_run && came_behind_output.contains(mid));
+            if may_strip && !existing_keys.contains(key.as_str()) {
                 let mut candidate = rendered.clone().into_message();
                 let mutation_exempt = mutation_exempt_mid == Some(mid);
                 if apply_serializer_residual_to_message(
@@ -13595,6 +13617,7 @@ fn new_merged_reasoning_strip_units(
             }
         }
         prev_assistant = rendered.role == "assistant";
+        prev_assistant &= makes_own_cuts || !rendered.content().iter().any(is_output);
     }
     units
 }
@@ -14664,6 +14687,9 @@ mod aged_goldens;
 
 #[cfg(test)]
 mod surface_census;
+
+#[cfg(test)]
+mod edits_alone;
 
 #[cfg(test)]
 mod must_not_wait;
@@ -16379,6 +16405,7 @@ pub(crate) mod tests {
             memory_project: PROJECT_DIGEST,
             memory_reader: None,
             smart_drops: false,
+            agent_drops_alone: false,
             folding_epoch_hold: FOLDING_EPOCH_HOLD,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,

@@ -209,6 +209,42 @@ describe("foldAuthorityStatus", () => {
         );
     });
 
+    it("says who compacts where the agent has its drops alone, and not where a summarizer was named since", () => {
+        const said =
+            "Eidnara makes no summary here; the agent can drop tool output, and OpenCode compacts.";
+        const none = { kind: "native", reason: "no summarizer" } as const;
+        const editsAlone = { editsAlone: true, readDisk: () => none };
+        // A pass of an earlier configuration left the stall of the last one.
+        const left = "eidnara; last history_summarizer: no fire: no_models";
+        for (const applied of ["eidnara", "unadopted (intent eidnara)", left]) {
+            const status = foldAuthorityStatus(plugin(editsAlone), summary(applied));
+            expect(status.label).toBe(said);
+            const lines = formatFoldAuthorityLines(status);
+            expect(lines).toContain(`- ${said}`);
+            expect(lines.join("\n")).not.toMatch(/Daemon applied|stalled/);
+        }
+        const named = { kind: "eidnara", reason: "summarizer chain: test/model" } as const;
+        const since = { ...editsAlone, readDisk: () => named };
+        const stall = "eidnara, summarizer stalled (no models at the last pass)";
+        for (const [authority, applied, label] of [
+            [since, "eidnara", undefined],
+            [editsAlone, stall, "summarizer stalled at the last pass: no summarizer model"],
+        ] as const) {
+            const status = foldAuthorityStatus(plugin(authority), summary(applied));
+            expect(status.label).toBe(label);
+            expect(formatFoldAuthorityLines(status)).toContain(
+                "- Daemon applied (session.status): Eidnara folds",
+            );
+        }
+        // The harness's own array goes out there, or nobody knows what does.
+        for (const applied of ["native", "unadopted (intent native)", undefined]) {
+            const summarized = applied === undefined ? TAIL : summary(applied);
+            const status = foldAuthorityStatus(plugin(editsAlone), summarized);
+            expect(status.label).toBeUndefined();
+            expect(formatFoldAuthorityLines(status).join("\n")).toContain("- Daemon applied");
+        }
+    });
+
     it("parses every daemon segment in the shared status fixture and names its step", () => {
         expect(STATUS_FIXTURE.pending.map((row) => row.reason)).toEqual([
             "sibling_bound",

@@ -4,6 +4,7 @@ import {
     parseRefusedModels,
     type RustModeModuleClient,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
+import type { PluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import {
     awsCredentialsHealth,
@@ -20,6 +21,8 @@ export interface DaemonSessionDeps {
     moduleClient: RustModeModuleClient;
     /** Why compaction is off, or `undefined` while it is on. It is fixed at the start, and no command looks for it anew. */
     compactionOff?: string;
+    /** The configuration of the start and a look at the user's file, by which the daemon can fold by now. */
+    foldAuthority?: PluginFoldAuthority;
     /** What the daemon does not call for this process's sessions, by its answer to their latest route. */
     unservedAddresses?: () => UnservedAddresses | undefined;
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */

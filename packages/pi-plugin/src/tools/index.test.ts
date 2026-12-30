@@ -865,6 +865,24 @@ describe("a session that was opened without Eidnara", () => {
         expect(logged).toEqual([]);
     });
 
+    it("has eidnara_reduce again with compaction off where compaction.edits is true, and says where it is off", async () => {
+        const config = { compaction: { enabled: false, edits: true } };
+        expect(await open([eidnara], { config })).toEqual(NINE.toSorted());
+        await open([]);
+        const behindFirst = async (pi: Pi, session: Session) => {
+            expect(session.getActiveToolNames()).toContain("eidnara_reduce");
+            drop("eidnara_reduce")(pi);
+            await session.prompt("/eidnara-status");
+        };
+        await open([eidnara], { config, behindFirst });
+        const said = sessionAt()
+            .getEntries()
+            .flatMap((entry) => (entry.type === "custom" ? [entry.data as { text?: string }] : []))
+            .flatMap(({ text = "" }) => text.split("\n"))
+            .filter((line) => line.startsWith("Tools of "));
+        expect(said).toEqual(["Tools of Eidnara's that are off in this session: eidnara_reduce."]);
+    });
+
     // Rejects a mark that a tool which the session never had breaks.
     it("has its tools again where compaction was off at the first opening", async () => {
         const config = { compaction: { enabled: false } };

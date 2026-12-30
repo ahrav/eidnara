@@ -22,7 +22,7 @@ export function contextResearcherOffText(config: {
 }
 
 interface FoldingConfig {
-    compaction?: { enabled?: boolean } | null;
+    compaction?: { enabled?: boolean; edits?: boolean } | null;
     history_summarizer?: unknown;
 }
 
@@ -36,4 +36,16 @@ export function compactionOffCause(config: FoldingConfig): string | undefined {
 
 export function isCompactionEnabled(config: FoldingConfig): boolean {
     return compactionOffCause(config) === undefined;
+}
+
+/**
+ * Whether the agent has `eidnara_reduce` in a session that Eidnara does not summarize; `edits_alone` of
+ * `crates/daemon/src/config.rs`.
+ */
+export function isEditsAlone(config: FoldingConfig): boolean {
+    return config.compaction?.edits === true && !isCompactionEnabled(config);
+}
+
+export function isReduceOffered(config: FoldingConfig): boolean {
+    return config.compaction?.edits === true || isCompactionEnabled(config);
 }

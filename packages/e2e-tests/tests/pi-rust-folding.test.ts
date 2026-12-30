@@ -373,6 +373,7 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
                 clearReasoningAge: 50,
                 cacheTtl: "5m",
                 compactionOff,
+                reduceOff: compactionOff,
                 directory: project,
                 sessionDirectoryBySession: new Map(),
                 isSubagentSession: () => false,

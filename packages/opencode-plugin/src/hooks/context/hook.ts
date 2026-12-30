@@ -5,6 +5,7 @@ import {
     contextResearcherOffText,
     isCompactionEnabled,
     isContextResearcherRunnable,
+    isReduceOffered,
 } from "../../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../../config/fold-authority";
 import type { LoadedOffSources } from "../../config/project-security";
@@ -415,6 +416,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     // Compaction-off mode is resolved once here and threaded to every phase as a boolean.
     const compactionOff = !isCompactionEnabled(deps.config);
+    const reduceOff = !isReduceOffered(deps.config);
     const context_researcherConfig = isContextResearcherRunnable(deps.config)
         ? deps.config.context_researcher
         : undefined;
@@ -1446,7 +1448,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
-        compactionOff,
+        compactionOff: reduceOff,
         resolveModel: resolveLiveModel,
         fetchGuidance,
         isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -1674,6 +1676,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             },
             cacheTtl: deps.config.cache_ttl,
             compactionOff,
+            reduceOff,
             modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),

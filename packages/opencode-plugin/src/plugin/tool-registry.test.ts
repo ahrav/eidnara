@@ -235,6 +235,21 @@ describe("createToolRegistry — compaction-off mode (#266 S4)", () => {
         expect(Object.keys(noChain).sort()).toEqual(Object.keys(modeOff).sort());
     });
 
+    it("compaction.edits keeps eidnara_reduce where Eidnara makes no summary", () => {
+        for (const config of [
+            { history_summarizer: undefined, compaction: { enabled: true, edits: true } },
+            {
+                history_summarizer: { ...FOLDING_SUMMARIZER, disable: true },
+                compaction: { enabled: true, edits: true },
+            },
+            { compaction: { enabled: false, edits: true } },
+        ] as Partial<EidnaraPluginConfig>[]) {
+            expect(Object.keys(buildRegistry(config)).sort()).toEqual(
+                [...REGISTERED_TOOL_IDS].sort(),
+            );
+        }
+    });
+
     it("compaction { enabled: true } is identical to default (back-compat)", () => {
         const implicit = buildRegistry({});
         const explicit = buildRegistry({ compaction: { enabled: true } as never });

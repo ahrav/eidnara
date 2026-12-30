@@ -7,6 +7,7 @@ import {
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
+import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
@@ -165,7 +166,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (deps.compactionOff) {
                     lines.push(
                         "",
-                        `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
+                        editsAloneText(deps.foldAuthority, "Pi", daemonStatus?.summary) ??
+                            `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
                     );
                 }
                 if (daemonStatus) {
@@ -229,7 +231,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const spent = modelUsageLines(daemonStatus, true);
                 if (spent.length > 0) lines.push("", ...spent);
-                const isOff = Boolean(deps.compactionOff);
+                const isOff = Boolean(deps.compactionOff) && !deps.foldAuthority?.editsAlone;
                 const file = ctx.sessionManager.getSessionFile?.();
                 const inactive = inactiveToolsLine(pi, isOff, file);
                 if (inactive !== undefined) lines.push("", inactive);

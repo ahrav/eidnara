@@ -290,6 +290,7 @@ describe("EidnaraConfigSchema", () => {
                 },
                 compaction: {
                     enabled: true,
+                    edits: false,
                 },
             } satisfies EidnaraConfig;
 

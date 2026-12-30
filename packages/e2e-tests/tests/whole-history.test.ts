@@ -482,6 +482,7 @@ async function openCodeTalk(
                     clearReasoningAge: 50,
                     cacheTtl: "5m",
                     compactionOff,
+                    reduceOff: compactionOff,
                     directory: project,
                     sessionDirectoryBySession: new Map(),
                     isSubagentSession: () => subagent,

@@ -928,7 +928,7 @@ describe("Rust mode transform request", () => {
             expect(await sent([refused()], { compacting: true })).toBe(0);
             expect(await sent([], { compacting: true })).toBe(0);
             // A session that OpenCode compacts goes by the usage alone.
-            const native = { ...makeDeps(), compactionOff: true };
+            const native = { ...makeDeps(), compactionOff: true, reduceOff: true };
             expect(await sent([refused()], { deps: native })).toBeUndefined();
             geometry.mockReturnValue(
                 deriveWindowGeometry(
@@ -1380,7 +1380,7 @@ describe("Rust mode transform request", () => {
                 () => ({ anchors: [] }),
             );
             const transform = createRustModeTransform(
-                { ...makeDeps(), compactionOff },
+                { ...makeDeps(), compactionOff, reduceOff: compactionOff },
                 { moduleClient: client },
             );
             const rows = rowMessages(sessionId, rawRows(5));
@@ -3443,7 +3443,7 @@ describe("bounded transform ownership", () => {
             return recipeResponse(body, body.native_messages as unknown[]);
         });
         const transform = createRustModeTransform(
-            { ...makeDeps(), compactionOff },
+            { ...makeDeps(), compactionOff, reduceOff: compactionOff },
             { moduleClient: client, captureAdmission: admission },
         );
         const output = { messages: [...messages] as unknown[] };

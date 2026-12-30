@@ -51,6 +51,7 @@ let harness: TestAgentSession | undefined;
 let serves: ReturnType<typeof spyOn>;
 
 const CHAIN = { history_summarizer: { model: "fixture/deterministic" } };
+const EDITS = { compaction: { edits: true } };
 const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
 const COMPACTION_OFF_MODES: [string, Json][] = [
     ["an empty summarizer chain", {}],
@@ -2181,11 +2182,12 @@ describe("Pi tag strips at the edges of a message", () => {
 
 describe("Pi's tool list and the pass", () => {
     it.each([
-        ["both", ["read", "eidnara_reduce", "todowrite"], [true, true]],
-        ["neither", ["read", "eidnara_search"], [false, false]],
-        ["the task list alone", ["read", "todowrite"], [false, true]],
-    ])("reports the tools a tool list of Pi's keeps: %s", async (_, tools, kept) => {
-        writeUserConfig(CHAIN);
+        ["both", ["read", "eidnara_reduce", "todowrite"], [true, true], CHAIN],
+        ["neither", ["read", "eidnara_search"], [false, false], CHAIN],
+        ["the task list alone", ["read", "todowrite"], [false, true], CHAIN],
+        ["both, for drops alone", ["eidnara_reduce", "todowrite"], [true, true], EDITS],
+    ])("reports the tools a tool list of Pi's keeps: %s", async (_, tools, kept, config) => {
+        writeUserConfig(config);
         const { call, transforms } = daemon(keepWindow);
         try {
             harness = await createTestAgentSession({
@@ -2205,10 +2207,11 @@ describe("Pi's tool list and the pass", () => {
     });
 
     it.each([
-        ["without its marks beside eidnara_reduce", ["read", "eidnara_reduce"], SHOWN],
-        ["as written where the list leaves eidnara_reduce out", ["read"], STREAMED],
-    ])("streams and saves a folding session's answer %s", async (_, tools, shown) => {
-        writeUserConfig(CHAIN);
+        ["without its marks beside eidnara_reduce", ["read", "eidnara_reduce"], SHOWN, CHAIN],
+        ["without its marks where it has drops alone", ["read", "eidnara_reduce"], SHOWN, EDITS],
+        ["as written where the list leaves eidnara_reduce out", ["read"], STREAMED, CHAIN],
+    ])("streams and saves a session's answer %s", async (_, tools, shown, config) => {
+        writeUserConfig(config);
         const { call } = daemon((body) =>
             additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 }),
         );

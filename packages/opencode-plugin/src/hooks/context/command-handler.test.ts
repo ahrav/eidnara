@@ -685,6 +685,31 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("says who compacts in the place of the line on compaction where the agent has its drops alone", async () => {
+            const native = { kind: "native", reason: "a cause" } as const;
+            const said =
+                "\n\nEidnara makes no summary here; the agent can drop tool output, and OpenCode compacts.\n\n";
+            for (const [applied, editsAlone, isSaid] of [
+                ["eidnara", true, true],
+                ["eidnara", false, false],
+                ["native", true, false],
+            ] as const) {
+                const summary = `fold authority ${applied}; user config none; ${STATUS_RESPONSE.summary}`;
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, summary }), {
+                    compactionOff: "a cause",
+                    foldAuthority: {
+                        startup: native,
+                        editsAlone,
+                        readDisk: () => native,
+                        publish: () => {},
+                    },
+                });
+                const text = await answerOf(run("eidnara-status", "ses-status"));
+                expect(text.includes(said)).toBe(isSaid);
+                expect(text.includes("**Compaction:** disabled")).toBe(!isSaid);
+            }
+        });
+
         it("renders the fold authorities by source, with a pending one, and publishes none of it", async () => {
             const published: unknown[] = [];
             const { run } = setup(

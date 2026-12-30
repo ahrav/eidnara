@@ -22,6 +22,7 @@ import type {
 import {
     contextResearcherOffText,
     isCompactionEnabled,
+    isReduceOffered,
 } from "@eidnara/opencode/config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import {
@@ -76,6 +77,7 @@ import {
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
+import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -723,6 +725,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Pi registers tools once per process, so compaction registration does not follow later /cd config changes.
     const compactionRequested = isCompactionEnabled(config);
     const compactionOff = !PI_TRANSFORM_AVAILABLE || !compactionRequested;
+    const reduceOff = !PI_TRANSFORM_AVAILABLE || !isReduceOffered(config);
     // Pi configures child-runner extensions once at boot because the allowlist is user-tier only.
     // The returned merged config strips project-level subagent extension settings.
     configurePiSubagentExtensions(config.pi?.subagent_extensions);
@@ -771,6 +774,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff: compactionOffText(foldAuthorityOf(loaded)),
+        foldAuthority: pluginFoldAuthority(projectDir, loaded, () => {}),
         unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
     };
@@ -873,7 +877,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         isLoading: true,
         todowriteEnabled,
         todowriteCommandEnabled: true,
-        compactionOff,
+        compactionOff: reduceOff,
         foldsIn: (projectRoot) =>
             PI_TRANSFORM_AVAILABLE &&
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
@@ -882,7 +886,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
     });
     info(
-        compactionOff
+        reduceOff
             ? todowriteEnabled
                 ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)"
                 : "registered tools: eidnara_search, eidnara_memory, eidnara_note (eidnara_reduce unavailable in compaction-off mode; todowrite disabled)"
@@ -897,7 +901,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
         const isStart = event.type === "session_start";
         try {
-            const names = giveBackTools(pi, ctx, { isStart, compactionOff }).join(", ");
+            const names = giveBackTools(pi, ctx, { isStart, compactionOff: reduceOff }).join(", ");
             if (names === "") return;
             info(`gave back tools: ${names} (they were off in this session)`);
             const shown = globalThis as Record<symbol, unknown>;
@@ -1291,7 +1295,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const deps = resolveCurrentProjectDeps(ctx);
             const eidnaraFolds = isCompactionEnabled(deps.config);
-            if (!eidnaraFolds && !deps.projectIdentity) {
+            if (!isReduceOffered(deps.config) && !deps.projectIdentity) {
                 showPass(ctx, sessionId, false);
                 return undefined;
             }
@@ -1361,7 +1365,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         providerId: model?.provider ?? null,
                         modelKey,
                         systemPromptHash,
-                        reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
+                        reduceRegistered: !reduceOff && hostKeepsTool(pi, "eidnara_reduce"),
                         todowriteRegistered: keepsOwnTodowrite(pi),
                         messages,
                         completedAtMs,
@@ -2646,7 +2650,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
 
     const servesTags = (ctx: unknown): boolean => {
-        if (compactionOff) return false;
+        if (reduceOff) return false;
         const sessionId = sessionIdFromContext(ctx);
         return sessionId !== undefined && taggedSessions.has(sessionId);
     };
