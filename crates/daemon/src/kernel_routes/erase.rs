@@ -11,14 +11,14 @@ use std::time::{Duration, Instant};
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
-    CommitIntent, CommitReadIncarnation, Envelope, KernelError, KernelStore, ObjectRow,
-    ObjectState, RemediationTarget, SupersessionPredecessor, SupersessionPredecessors,
+    CommitIntent, CommitReadIncarnation, ConsumerTipSnapshot, Envelope, KernelError, KernelStore,
+    ObjectRow, ObjectState, RemediationTarget, SupersessionPredecessor, SupersessionPredecessors,
     is_forgotten_address,
 };
 use memory_store::MemoryStore;
 use serde_json::{Value, json};
 
-use super::commit::{caller_target, names_bound_project, scoped_object_state};
+use super::commit::{DEFAULT_DEADLINE, caller_target, names_bound_project, scoped_object_state};
 use super::project::{ProjectBinding, ScopeFilter};
 use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
@@ -32,7 +32,7 @@ pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 /// The kind of the step that retires a record's claims ([`retire_claims`]), which leads its operation key.
 pub(crate) const CLAIMS: &str = "claims";
 /// How long each read behind the commit waits for a reader, also where the request's deadline has passed: the commit
-/// stands, and its answer needs them.
+/// stands, and its answer needs them. The repeated looks of [`await_consumer`] have the end of its wait instead.
 pub(super) const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
@@ -227,7 +227,7 @@ pub(super) fn settle(
     (object_id, commit_seq): (&str, i64),
     waiting: &WaitingMessages,
     data_home: Option<&Path>,
-    deadline: Instant,
+    budget: &SharedBudget,
 ) -> Result<Value, KernelError> {
     let read = store.preview(Instant::now() + READ_WAIT, |preview| {
         Record::read(preview, &mut ScopeFilter::new(project), object_id)
@@ -240,8 +240,10 @@ pub(super) fn settle(
     waiting.drop_starts(project, |id| {
         decisions.iter().any(|row| row.object_id == id)
     });
-    let until: Until = (deadline, &|| false);
-    let cause = left_outside(store, &decisions, false, commit_seq, data_home, true, until);
+    let behind = consumer_behind(store, commit_seq, budget);
+    // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
+    let until: Until = (budget.deadline(), &|| false);
+    let cause = left_outside(store, &decisions, false, behind, data_home, true, until);
     Ok(erase_member(cause, &record.joined))
 }
 
@@ -257,25 +259,22 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 
 /// Clears what the overwritten `decisions` left outside their rows, those of one record or of a whole `project`, and names
 /// the first cause for which a file may still hold a text of theirs, or a row its address. `commit_seq` is the commit
-/// that the claim consumer must have passed and a projection's snapshot must hold. Where `stopped` says so, the claims'
-/// step ends early and no checkpoint runs. Only where no cause is left are the addresses overwritten: until then a repeat
-/// finds a late publication, an ingest in flight and an unreadable object file by them. `memory_log_is_empty` says of a
-/// project's delete whether the log of the store that held its waiting messages was truncated; a cause like the Kernel's.
+/// that the claim consumer must have passed and a projection's snapshot must hold; `consumer` is the read that says so
+/// ([`consumer_behind`]). Where `stopped` says so, the claims' step ends early and no checkpoint runs. Only where no
+/// cause is left are the addresses overwritten: until then a repeat finds a late publication, an ingest in flight and an
+/// unreadable object file by them. `memory_log_is_empty` says of a project's delete whether the log of the store that held
+/// its waiting messages was truncated; a cause like the Kernel's.
 fn left_outside(
     store: &KernelStore,
     decisions: &[ObjectRow],
     project: bool,
-    commit_seq: i64,
+    (commit_seq, consumer): ConsumerBehind,
     data_home: Option<&Path>,
     memory_log_is_empty: bool,
     (deadline, stopped): Until,
 ) -> Option<&'static str> {
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
     // the decisions. Read the other way round, a late publication could land between the two.
-    let budget = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
-    let consumer = store
-        .capture_consumer_tip_within_budget(&budget, CLAIM_CONSUMER)
-        .ok();
     let passed = consumer.as_ref().is_some_and(|read| {
         let written = commit_seq..=read.target.through_commit;
         (read.consumer_checkpoint).is_none_or(|checkpoint| written.contains(&checkpoint))
@@ -311,12 +310,55 @@ fn left_outside(
     }
 }
 
-/// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
-/// the messages for the sessions they came from.
+/// The commit that the claim consumer must have passed, and the read of its checkpoint that decides, `None` for one that
+/// failed.
+type ConsumerBehind = (i64, Option<ConsumerTipSnapshot>);
+
+/// Waits for the claim consumer to pass `commit_seq` as [`await_consumer`] does, on the store's own reads.
+fn consumer_behind(store: &KernelStore, commit_seq: i64, budget: &SharedBudget) -> ConsumerBehind {
+    let read = |budget: &_| store.capture_consumer_tip_within_budget(budget, CLAIM_CONSUMER);
+    (commit_seq, await_consumer(read, commit_seq, budget))
+}
+
+/// Reads the claim consumer's checkpoint with `read`, and again while it lags behind `commit_seq`, until the budget is
+/// spent or what is left of it is what a request with the default deadline has in all: that is for the steps behind this
+/// one. Where the wait ends with the consumer still behind, one more read is the answer, as the only one is of a request
+/// that has no time to wait; `None` where that one failed. A checkpoint above the tip is damage and no lag: it ends the
+/// wait, since a later tip could make it read as passed. So does the history of a store that was restored meanwhile, and
+/// the first read then stands.
+fn await_consumer(
+    read: impl Fn(&EvalBudget) -> Result<ConsumerTipSnapshot, KernelError>,
+    commit_seq: i64,
+    budget: &SharedBudget,
+) -> Option<ConsumerTipSnapshot> {
+    let settled = || {
+        let until = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
+        read(&until).ok()
+    };
+    let lags = |it: &ConsumerTipSnapshot| it.consumer_checkpoint.is_some_and(|at| at < commit_seq);
+    let first = settled()?;
+    let end = budget.deadline().checked_sub(DEFAULT_DEADLINE);
+    let Some(end) = end.filter(|end| lags(&first) && Instant::now() < *end) else {
+        return Some(first);
+    };
+    let is_first = |it: &ConsumerTipSnapshot| it.target.incarnation == first.target.incarnation;
+    // Linked, so that its end spends no more than itself; the request's cancel ends it, also inside a look.
+    let looks = budget.eval().linked().bounded_by(end);
+    let seen = wait_write_gate(&|| looks.is_exhausted(), || match read(&looks) {
+        Ok(look) => (!lags(&look) || !is_first(&look)).then_some(Some(look)),
+        Err(_) => Some(None),
+    });
+    let last = seen.flatten().or_else(settled)?;
+    Some(if is_first(&last) { last } else { first })
+}
+
+/// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
+/// the messages for the sessions they came from, and the routes, which hold those that no pass has shown.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
     pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
+    pub(super) routes: Arc<Mutex<crate::RouteBindings>>,
 }
 
 impl WaitingMessages {
@@ -340,6 +382,9 @@ impl WaitingMessages {
                 Err(TryLockError::WouldBlock) => None,
             })?;
             let deadline = budget.deadline();
+            let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
+            routes.drop_held_of(project);
+            drop(routes);
             store
                 .abandon_captures_of_project(project, crate::now_ms(), deadline, &stopped)
                 .ok()?
@@ -439,12 +484,13 @@ pub(super) fn erase_project(
             .filter_map(|row| row.invalidated_commit_seq);
         retired.chain(newest).fold(commit_seq, i64::max)
     };
+    let behind = consumer_behind(store, ended, budget);
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
     answer(left_outside(
         store,
         &decisions,
         true,
-        ended,
+        behind,
         data_home,
         log_is_truncated,
         until,
@@ -833,6 +879,13 @@ mod tests {
         (store, decisions)
     }
 
+    /// One read of the claim consumer, for a call that does not wait for it, behind the commit 1.
+    fn behind(store: &KernelStore) -> ConsumerBehind {
+        let budget = EvalBudget::unbounded();
+        let read = store.capture_consumer_tip_within_budget(&budget, CLAIM_CONSUMER);
+        (1, read.ok())
+    }
+
     /// How many rows of evidence are overwritten, and how many hold a length.
     fn overwritten(store: &Connection) -> (i64, i64) {
         let sql = "SELECT SUM(byte_length=0),SUM(byte_length>0) FROM evidence_meta";
@@ -858,7 +911,15 @@ mod tests {
         let writer = Connection::open(store.db_path_for_test()).unwrap();
         let left = |stopped: &dyn Fn() -> bool| {
             let until = (Instant::now() + Duration::from_secs(120), stopped);
-            left_outside(&store, &decisions, true, 1, Some(dir.path()), true, until)
+            left_outside(
+                &store,
+                &decisions,
+                true,
+                behind(&store),
+                Some(dir.path()),
+                true,
+                until,
+            )
         };
         // The tries that the store had made in vain when the writer was taken, and the looks that were told of the cancel.
         let (taken, told) = (Cell::new(None), Cell::new(0));
@@ -896,7 +957,15 @@ mod tests {
         let reader = || Connection::open(store.db_path_for_test()).unwrap();
         let left = |deadline: Instant| {
             let until: Until = (deadline, &|| false);
-            left_outside(&store, &decisions, false, 1, Some(dir.path()), true, until)
+            left_outside(
+                &store,
+                &decisions,
+                false,
+                behind(&store),
+                Some(dir.path()),
+                true,
+                until,
+            )
         };
         let late = (0..10).find_map(|doubled| {
             let deadline = Instant::now() + Duration::from_millis(250 << doubled);
@@ -952,6 +1021,7 @@ mod tests {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
                 held: Arc::default(),
+                routes: Arc::default(),
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -981,13 +1051,162 @@ mod tests {
             holder.join()
         });
         assert!(poisoned.is_err() && gate.is_poisoned());
-        // The consumer stands at its registration, ahead of the request's commit: the call that found the message waits for
-        // it, and the next one finds nothing.
+        // The consumer stands at its registration, ahead of the request's commit: the call that found the message is pending
+        // for it, with a deadline that leaves no time to wait, and the next one finds nothing.
         crate::claim_sources::ClaimMaterializer::register(&kernel, 1).unwrap();
-        let found = asked(Some(&queue), 30_000, false);
+        let found = asked(Some(&queue), 5_000, false);
         assert_eq!(found["cause"], "claim_artifacts");
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
         assert_eq!(pending(), 0);
+    }
+
+    /// The wait on scripted reads, the erase's commit at 5 and the tip at 9. Each row holds what the reads answer in turn and the
+    /// place of the read that the wait has to answer, `None` for no answer. A wait that ends at another read answers another
+    /// place, or finds no read left.
+    #[test]
+    fn the_wait_answers_the_read_that_decides() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = |name: &str| {
+            let store = KernelStore::open(dir.path().join(name)).unwrap();
+            let budget = EvalBudget::unbounded();
+            store.capture_consumer_tip_within_budget(&budget, CLAIM_CONSUMER)
+        };
+        let (own, other) = (read("own").unwrap(), read("other").unwrap());
+        assert_ne!(own.target.incarnation, other.target.incarnation);
+        let at = |checkpoint| {
+            let mut read = own.clone();
+            (read.target.through_commit, read.consumer_checkpoint) = (9, checkpoint);
+            Ok(read)
+        };
+        let elsewhere = |checkpoint| {
+            let mut read = other.clone();
+            (read.target.through_commit, read.consumer_checkpoint) = (9, checkpoint);
+            Ok(read)
+        };
+        let failed = || Err(KernelError::Deadline);
+        let (behind, passed, above) = (|| at(Some(4)), || at(Some(5)), || at(Some(10)));
+        let cancel = usize::MAX;
+        for (row, within_ms, cancelled_at, reads, answer) in [
+            (
+                "passed at once",
+                30_000,
+                cancel,
+                vec![passed(), behind()],
+                Some(0),
+            ),
+            (
+                "none is registered",
+                30_000,
+                cancel,
+                vec![at(None), behind()],
+                Some(0),
+            ),
+            (
+                "the look that passed",
+                30_000,
+                cancel,
+                vec![behind(), behind(), passed(), behind()],
+                Some(2),
+            ),
+            (
+                "deregistered meanwhile",
+                30_000,
+                cancel,
+                vec![behind(), at(None), behind()],
+                Some(1),
+            ),
+            (
+                "the default deadline",
+                5_000,
+                cancel,
+                vec![behind(), passed()],
+                Some(0),
+            ),
+            (
+                "above the tip at once",
+                30_000,
+                cancel,
+                vec![above(), passed()],
+                Some(0),
+            ),
+            (
+                "above the tip meanwhile",
+                30_000,
+                cancel,
+                vec![behind(), above(), passed()],
+                Some(1),
+            ),
+            (
+                "another history",
+                30_000,
+                cancel,
+                vec![behind(), elsewhere(Some(5)), passed()],
+                Some(0),
+            ),
+            (
+                "another history behind the wait",
+                30_000,
+                cancel,
+                vec![behind(), failed(), elsewhere(None)],
+                Some(0),
+            ),
+            (
+                "a first read that fails",
+                30_000,
+                cancel,
+                vec![failed(), passed()],
+                None,
+            ),
+            (
+                "a look that fails",
+                30_000,
+                cancel,
+                vec![behind(), failed(), passed()],
+                Some(2),
+            ),
+            (
+                "a look and the read behind it that fail",
+                30_000,
+                cancel,
+                vec![behind(), failed(), failed()],
+                None,
+            ),
+            (
+                "a cancel, and a pass behind it",
+                30_000,
+                1,
+                vec![behind(), behind(), passed()],
+                Some(2),
+            ),
+            (
+                "a cancel ends the looks",
+                30_000,
+                1,
+                vec![behind(), behind(), behind(), passed()],
+                Some(2),
+            ),
+        ] {
+            let idle = CancelSignal::observing(CancellationToken::new());
+            let budget =
+                RequestBudget::derive(idle, Some(within_ms), Some(Duration::from_secs(30)))
+                    .unwrap();
+            let budget = budget.shared();
+            let next = std::cell::Cell::new(0);
+            let read = |_: &EvalBudget| {
+                let place = next.replace(next.get() + 1);
+                if place == cancelled_at {
+                    // As the bridge of the request does.
+                    budget.eval().cancel();
+                }
+                let mut read = reads[place].clone()?;
+                // Tells the places apart.
+                read.database_incarnation_id = place.to_string();
+                Ok(read)
+            };
+            let answered = await_consumer(read, 5, budget);
+            let place = answered.map(|read| read.database_incarnation_id);
+            assert_eq!(place, answer.map(|place: usize| place.to_string()), "{row}");
+        }
     }
 
     /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
@@ -1002,6 +1221,7 @@ mod tests {
             store: None,
             gate: Arc::default(),
             held: Arc::default(),
+            routes: Arc::default(),
         };
         let other = ProjectBinding::new(&dir.path().join("kernel"));
         std::thread::scope(|scope| {
@@ -1015,8 +1235,10 @@ mod tests {
             assert!(holder.join().is_err());
         });
         assert!(waiting.held.is_poisoned());
-        let deadline = Instant::now() + READ_WAIT;
-        let settled = settle(&kernel, &project, ("absent", 1), &waiting, None, deadline);
+        let idle = CancelSignal::observing(CancellationToken::new());
+        let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
+        let budget = budget.shared();
+        let settled = settle(&kernel, &project, ("absent", 1), &waiting, None, budget);
         assert_eq!(settled, Err(KernelError::NotFound));
         let held = waiting.held.lock().unwrap_or_else(PoisonError::into_inner);
         assert_eq!(held.held_starts_for_test(), ["elsewhere"]);

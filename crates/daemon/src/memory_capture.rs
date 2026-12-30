@@ -9,6 +9,7 @@ pub(crate) mod cite;
 mod deleted;
 mod failures;
 mod head;
+mod held;
 mod native;
 mod queue_health;
 mod reading;
@@ -20,10 +21,12 @@ pub(crate) use cite::CITATION_EVENT_KIND;
 pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
-pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
+pub(crate) use failures::{DeleteFence, FailureMemo, execution_id, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
 pub(crate) use head::{FrozenHead, observe_head, observe_head_in};
+pub(crate) use held::{Hold, RouteHold, Shown, hold_budget, lock_hold};
+use held::{Offered, Queue};
 #[cfg(test)]
 pub(crate) use native::CaptureWaits;
 #[cfg(test)]
@@ -91,12 +94,13 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and at their own bounds the failure recorder's memo and
-/// checkpoints, the readings, the ends without an answer, and the ids of deleted sessions.
+/// checkpoints, the readings, the ends without an answer, the ids of deleted sessions, and what waits for a pass.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
     + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
     + reading::RETAINED_BYTES_BOUND
-    + native::RETAINED_BYTES_BOUND;
+    + native::RETAINED_BYTES_BOUND
+    + held::RETAINED_BYTES_BOUND;
 
 /// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
 /// was counted for. Within one process a later message always stands above it.
@@ -2518,6 +2522,8 @@ impl HandlerCore {
     /// enqueue different text for the same message id and store scaffolding as
     /// user statements.
     ///
+    /// A transient answer ([`crate::transient`]) is no source.
+    ///
     /// Each retained fragment, headers and buffers included, and the text it is cut
     /// from are charged to `reserve` before they are copied, so detached checkpoints
     /// stay inside the scratch pool however small the fragments are. A refused charge
@@ -2555,6 +2561,7 @@ impl HandlerCore {
             let mut memo = self.capture_memo.lock().expect("capture memo mutex");
             for (index, message) in request.messages.iter().enumerate().skip(start) {
                 if message.ck.role != "assistant"
+                    || request.transient_answers.include(&message.mid)
                     || !native_role_is_a_source(index)
                     || message.ck.meta.synthetic
                     || message.ck.meta.summary
@@ -2738,12 +2745,15 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let project = capture_project(&binding);
-        let harness = binding.harness.clone();
+        let queue = Arc::new(Queue {
+            project: capture_project(&binding),
+            harness: binding.harness.clone(),
+            session,
+            consent: (self.capture_consent).for_session(&binding.config.session_keys),
+        });
         let gate = Arc::clone(&self.capture_commit_gate);
-        let consent = self
-            .capture_consent
-            .for_session(&binding.config.session_keys);
+        let hold = self.route_hold(channel).unwrap_or_default();
+        let (tools, budget) = (binding.config.transient_tools, self.hold_budget.clone());
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
         //
@@ -2755,9 +2765,9 @@ impl HandlerCore {
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
-            let word = word_for_a_hand_in(&consent);
+            let word = word_for_a_hand_in(&queue.consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if deleted.contains(&session) {
+            if deleted.contains(&queue.session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
@@ -2767,29 +2777,21 @@ impl HandlerCore {
                 }
                 _ => return word.refusal(),
             };
+            let mut offered: Vec<Offered> = offered
+                .map(|(message, beside)| Offered {
+                    queue: Arc::clone(&queue),
+                    message,
+                    beside,
+                    charge: None,
+                })
+                .filter(|offered| read_from.takes(offered.beside.said_at_ms))
+                .collect();
+            if !tools.is_empty() {
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
+            }
             let mut accepted = Vec::new();
-            for (message, beside) in offered {
-                if !read_from.takes(beside.said_at_ms) {
-                    continue;
-                }
-                match store.enqueue_memory_capture_fragment(
-                    CaptureSource {
-                        project: &project,
-                        harness: &harness,
-                        session_id: &session,
-                        message_id: &message.id,
-                        role: match message.role {
-                            CaptureRole::User => "user",
-                            CaptureRole::Assistant => "assistant",
-                        },
-                        text: &message.text,
-                    },
-                    BesideFragment {
-                        lead: &beside.lead,
-                        tail: &beside.tail,
-                    },
-                    now_ms(),
-                ) {
+            for offered in &offered {
+                match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
