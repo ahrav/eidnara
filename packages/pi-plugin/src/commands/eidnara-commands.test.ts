@@ -407,9 +407,9 @@ describe("Pi /eidnara-status", () => {
             const says =
                 "\n- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n";
             expect(entry?.text?.includes(says)).toBe(model_usage !== undefined);
-            expect(
-                entry?.text?.includes("### Model calls of Eidnara since its daemon started, "),
-            ).toBe(model_usage !== undefined);
+            const heading = "### Model calls of Eidnara";
+            if (model_usage === undefined) expect(entry?.text).not.toContain(heading);
+            else expect(entry?.text).toContain(`${heading} since its daemon started, `);
         }
     });
 
