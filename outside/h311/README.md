@@ -33,21 +33,26 @@ TMPDIR=<…> H311_WINDOW=200000 bun ../../outside/h311/rig/walk-pi.ts <out> pi-F
 Acts `a01` to `a20` are the first half (a listed tool's result); acts `f01` to `f08` are the other half (a retention
 that the terms forbid) and run only where the command line names them.
 
+The branch's second commit is a prototype in production code (`crates/daemon/src/tool_outcome.rs`, its tests and
+two sentences of the documents); the requests say what it is and what it was measured against.
+
 ## The records
 
 - `run/<walk>.json`: each act with `person` (the lines a surface showed), `model` (what the model was given) and
   `facts`. `run/<walk>.log` is the walk's console, `run/<walk>.ui.txt` every line that Pi's RPC mode showed.
-- `run/first/`, `run/second/`: the two earlier whole runs of the four walks `pi-L`, `pi-U`, `oc-L`, `oc-U`, and the
-  first run of `pi-F`.
+- `run/first/`, `run/second/`, `run/third/`: the earlier whole runs of the four walks `pi-L`, `pi-U`, `oc-L`, `oc-U`
+  (the third of Pi's two alone), and the first run of `pi-F`.
+- `run/proto/`: `pi-L` and `oc-L` on the build of the branch's second commit, the prototype in which the line that
+  stands for a transient result ends in `; output not kept`.
 - `run/requests-and-summarizer-dumps.tar.xz`: every request of the scripted model and every request of the
-  summarizer, of the runs in `run/`.
+  summarizer, of the runs in `run/` and `run/proto/`.
 - `gateway/`: the walk of the transient source `host_records` through `eidnara-host gateway` and its tool mode
   (`walk.ts` with `lib.ts`, `gw.ts`, `ask.ts`, `acts1.ts` to `acts4.ts`), written and run twice by a helper agent
   and once more by the seat; `table.md` is the helper's table, `transcripts.tar.xz` holds every request, answer and
   log line of the quoted run and the seat's rerun, `try-memory-alone.ts` and its log the tool mode launched with
   `memory` alone.
 - `requests/`: the seat's requests to the lead as they stood at its end: the bet, three parts of the table in four
-  files, three findings, the three sentences for the README, and the result.
+  files, three findings, the three sentences for the README, the prototype's note, and the result.
 
 | Walk | What it is |
 |---|---|

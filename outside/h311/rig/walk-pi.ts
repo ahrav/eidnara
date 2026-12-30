@@ -200,14 +200,24 @@ async function calls(line: string, tool: string, inputs: Array<Record<string, un
     return ids.map((id) => toolResultIn(lastBody(), id) ?? "(no result of that call in the next request)");
 }
 
+/** The texts of the entries that Eidnara's commands appended to the session, in order. */
+async function statusEntries(): Promise<string[]> {
+    const { entries } = await command<{ entries: Array<{ type: string; customType?: string; data?: { title?: string; text?: string } }> }>("get_entries");
+    return entries.filter((entry) => entry.type === "custom" && entry.customType === "eidnara-status").map((entry) => `${entry.data?.title ?? ""}: ${entry.data?.text ?? ""}`);
+}
+
 /** A command of the plugin's that the person types, and every line that a surface showed for it. */
 async function slash(line: string, waitMs = 2_500, answers: Array<Record<string, unknown>> = []): Promise<string[]> {
     const from = ui.length;
+    const entriesFrom = (await statusEntries()).length;
     dialogAnswers.push(...answers);
     const done = await command<{ disposition?: string }>("prompt", { message: line }).catch((error) => ({ disposition: `failed: ${String(error).slice(0, 300)}` }));
     await Bun.sleep(waitMs);
     dialogAnswers.length = 0;
     const shown = ui.slice(from).filter((item) => !item.startsWith("(setStatus)") && !item.startsWith("(setWidget)"));
+    // Some commands answer with an entry of their own in the session, which the terminal draws and RPC mode does not announce.
+    const entries = (await statusEntries()).slice(entriesFrom).map((entry) => `(session entry) ${entry}`);
+    shown.push(...entries);
     return shown.length > 0 ? shown : [`(no line shown; the prompt was ${done.disposition ?? "taken"})`];
 }
 
