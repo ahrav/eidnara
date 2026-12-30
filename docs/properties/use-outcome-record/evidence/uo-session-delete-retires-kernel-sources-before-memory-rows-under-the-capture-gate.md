@@ -73,6 +73,15 @@ which resolve in the current tree.
   memory alone. Without the write, a daemon that starts again behind a delete
   that was cut between the stores reads those messages and stores memories of
   them.
+- Since [#2455](https://github.com/ahrav/eidnara/issues/2455) the delete asks the
+  stored lineage rows again under the gate, ahead of its fence and of either
+  step, and once more in the Memory Store's own transaction
+  (`crates/memory-store/src/memory_capture.rs#refuses_deletion`). A pass takes no
+  gate, so another project's or another person's first pass for the session id
+  can commit between the two. A delete that these rows refuse, where the lineage
+  check has not proven the root or seen the person's mark, then answers
+  `session_unresolved` behind the Kernel step, and the Memory Store's rows stand
+  but for the messages that step had ended.
 - Existing check:
   `crates/daemon/src/source_capture_tests.rs#a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`;
@@ -81,6 +90,10 @@ which resolve in the current tree.
   `crates/daemon/src/memory_auto_delivery_tests.rs#an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session`;
   `crates/daemon/src/use_outcome_lifecycle_tests.rs#a_delete_step_with_an_unknown_outcome_converges_on_retry`;
   `crates/daemon/tests/portable_gateway_thread_shortage.rs#gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread`;
+  `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_nothing_of_it`;
+  `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it`;
+  `crates/daemon/src/session_delete_race_tests.rs#a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons`;
+  `crates/daemon/src/lib.rs#a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`;
   `crates/daemon/src/source_capture_tests.rs#a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`;

@@ -5,6 +5,8 @@ use super::*;
 
 #[path = "principal_capture_tests.rs"]
 mod principal_capture_tests;
+#[path = "session_delete_race_tests.rs"]
+mod session_delete_race_tests;
 
 const FIRST: u16 = 21;
 const SECOND: u16 = 22;

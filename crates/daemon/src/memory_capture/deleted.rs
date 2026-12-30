@@ -49,7 +49,7 @@ struct Deletion {
 
 impl DeletedSessions {
     /// A session that is deleted again is the newest once more, and keeps the projects of its earlier deletions.
-    pub(super) fn insert(&mut self, session: &str, number: u64, mut projects: BTreeSet<String>) {
+    pub(crate) fn insert(&mut self, session: &str, number: u64, mut projects: BTreeSet<String>) {
         let at = self.0.iter().position(|earlier| earlier.session == session);
         let earlier = at.and_then(|at| self.0.remove(at));
         let earlier = earlier.map_or_else(|| Some(Box::default()), |earlier| earlier.projects);
