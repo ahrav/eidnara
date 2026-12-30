@@ -70,7 +70,7 @@ export const MEMORY_MARK_USAGE = [
     "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.",
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
-    "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also for a mark other than mark_stale, explicit_reject and quarantine where the daemon alone has memory off for this project), class_over_declared, operation_key_reused.",
+    "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also for a mark other than mark_stale, explicit_reject and quarantine where the daemon alone has memory off for this project, and for every mark while the workspace is archived), class_over_declared, operation_key_reused.",
     "The preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.",
 ].join("\n");
 
