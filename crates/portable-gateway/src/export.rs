@@ -98,12 +98,26 @@ impl WorkspaceExport {
     }
 }
 
+/// The operator's line for an open workspace. One of which the daemon answers no row and counts no record that it left
+/// out holds nothing, as a mistyped id does: the advice to archive it would archive an id that no memory stands under.
+fn refused_open(answer: &Value) -> String {
+    let counts_none =
+        |counts: &serde_json::Map<String, Value>| counts.values().all(|count| count == 0);
+    let holds_nothing = answer["rows"].as_array().is_some_and(Vec::is_empty)
+        && answer["left_out"].as_object().is_some_and(counts_none);
+    if holds_nothing {
+        "nothing is stored under this workspace; nothing was written".to_owned()
+    } else {
+        "archive the workspace first; nothing was written".to_owned()
+    }
+}
+
 /// The file and the operator's line for an answer that holds an archived workspace's memory.
 fn held(mut answer: Value) -> Result<(String, Exported), String> {
     let state = &answer["state"];
     match archived(&answer["archive"]).filter(|_| state["kind"] == AVAILABLE) {
         Some(Some(_)) => {}
-        Some(None) => return Err("archive the workspace first; nothing was written".to_owned()),
+        Some(None) => return Err(refused_open(&answer)),
         None => {
             let reason = state["reason"].as_str().unwrap_or("unrecognized_answer");
             return Err(refused(&worded(reason)));
@@ -117,7 +131,7 @@ fn held(mut answer: Value) -> Result<(String, Exported), String> {
     };
     if let Some(most) = most {
         return Err(format!(
-            "the workspace holds more than one export can carry ({most} at most); nothing was written"
+            "the workspace holds more than one export can carry ({most} at most); it stays archived until `workspace restore`; nothing was written"
         ));
     }
     let rows = serde_json::from_value::<Vec<Revision>>(answer["rows"].take());

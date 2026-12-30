@@ -1626,7 +1626,11 @@ stored](#removing-what-eidnara-stored) says, removes these too.
 
 To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
 workspace export --workspace <id> --operator <id> --to <file>`. For a project that a harness works in, give the
-archive and the export `--directory` with the project's root, which then names the project in the id's place. This
+archive and the export `--directory` with the project's root, which then names the project in the id's place. Read the
+workspace first with `eidnara-host workspace show`: an open id under which nothing is stored is refused with `nothing is
+stored under this workspace`, and an archived one gives a file that holds no memory. One file carries at most 8,192
+revisions or 8 MiB of them, and a correction and a retired memory count: a workspace that holds more is refused once it
+is archived, and stays archived until `workspace restore`. This
 build writes the file; the command that reads one into another data root is not in it yet. Name a place on a file
 system that has hard links, which FAT and exFAT have not, and carry the file from there. The file holds each memory
 that it carries under its key with every revision, the retired ones and the earlier texts among them. It holds no

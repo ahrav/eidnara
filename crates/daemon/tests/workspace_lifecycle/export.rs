@@ -274,11 +274,11 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
 }
 
 /// A workspace that was never archived and one whose archive has ended are refused alike, and no file is made. The route
-/// answers an archived one with who archived it and when. An archived id under which nothing is stored gives a file of two
-/// lines.
+/// answers an archived one with who archived it and when. An open id under which nothing is stored is told that, and an
+/// archived one gives a file of two lines.
 ///
-/// Rejects a command that exports what a write can still change, one that takes an archive which has ended for one, and one
-/// that fails where no scope stands.
+/// Rejects a command that exports what a write can still change, one that takes an archive which has ended for one, one
+/// that fails where no scope stands, and one that tells the operator of a mistyped id to archive it.
 #[tokio::test]
 async fn an_export_of_an_open_workspace_is_refused() {
     let state = tempfile::tempdir().expect("a state root");
@@ -308,8 +308,10 @@ async fn an_export_of_an_open_workspace_is_refused() {
     assert_eq!(answer["archive"], archived(&root));
     assert_eq!(answer["rows"][0]["object_id"], "note");
     let nothing = ["--workspace", "never-written"];
-    set(&root, "archive", &nothing);
     let empty = scratch.path().join("empty");
+    let unwritten = refused("nothing is stored under this workspace");
+    assert_eq!(export_of(&root, &nothing, &empty), unwritten);
+    set(&root, "archive", &nothing);
     let (status, stdout, _) = export_of(&root, &nothing, &empty);
     let told = r#"{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")));
@@ -472,7 +474,7 @@ async fn an_export_that_fails_leaves_no_file() {
     assert_eq!(answer, past("rows"));
     archive(&root);
     let stood = names(scratch.path());
-    let more = "the workspace holds more than one export can carry (8192 revisions at most)";
+    let more = "the workspace holds more than one export can carry (8192 revisions at most); it stays archived until `workspace restore`";
     assert_eq!(export_in(&root, &place("more")), refused(more));
 
     let wide = unmapped_root("wide");
@@ -490,7 +492,7 @@ async fn an_export_that_fails_leaves_no_file() {
     }
     set(&root, "archive", &named);
     let stood = [stood, vec!["light".to_owned()]].concat();
-    let heavy = "the workspace holds more than one export can carry (8 MiB of revisions at most)";
+    let heavy = "the workspace holds more than one export can carry (8 MiB of revisions at most); it stays archived until `workspace restore`";
     let weighed = export_of(&root, &named, &place("heavy"));
     assert_eq!(weighed, refused(heavy));
     let mut past = past("bytes");
