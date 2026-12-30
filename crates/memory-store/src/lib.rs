@@ -9011,8 +9011,10 @@ impl MemoryStore {
         Ok(persons)
     }
 
-    /// Writes the row of `project_root` and the mark of `person` for an accepted transform that had nothing to commit, so
-    /// that no [`Self::commit_transform`] wrote them. A session with no cache row gets neither, and the answer is `false`.
+    /// Writes the row of `project_root` and the mark of `person` for an accepted transform where no
+    /// [`Self::commit_transform`] wrote them there: one that had nothing to commit, and one whose commit stands under
+    /// another root than its route's bind resolved, where an error of this write refuses a pass whose commit stands. A
+    /// session with no cache row gets neither, and the answer is `false`.
     /// The transform is activity of the session, dated `observed_at`, so that retention takes the root's row and the mark
     /// at once. A scan receipt is of the root's text: where that row stands already, the mark is written and no receipt.
     pub fn mark_transform_session_root(

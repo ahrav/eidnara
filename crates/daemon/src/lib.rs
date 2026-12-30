@@ -42696,9 +42696,11 @@ mod tests {
     }
 
     /// A delete that overtakes an accepted pass takes the session and its marks, and the pass that ends behind it leaves
-    /// no mark, in the process or in the store: another person makes the session anew. The delete runs whole where the pass
-    /// is accepted and has marked nobody yet. Where the pass had nothing to commit, a method has made the session's row anew
-    /// by then, so a row that stands does not say whose it is.
+    /// no mark, in the process or in the store: another person makes the session anew. The delete runs whole behind the
+    /// pass's commit, where there is one, and ahead of the mark that the pass writes by itself. A pass that commits has
+    /// stored its mark with the commit by then, and the delete takes that mark with the session's rows. One that had nothing
+    /// to commit has marked nobody yet, and a method has made the session's row anew by then, so a row that stands does not
+    /// say whose it is.
     #[tokio::test(flavor = "current_thread")]
     async fn a_pass_that_a_delete_overtook_marks_nothing() {
         for commits in [true, false] {
