@@ -1,7 +1,8 @@
 import { expect, it, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resetKernelClientsForTest } from "@eidnara/opencode/hooks/context/kernel-transport";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
 
@@ -41,26 +42,35 @@ it("a child in a subdirectory goes by the project's file at the checkout's root,
     }
 });
 
-// Rejects a child whose tool asks the daemon under no name once the user's file can be read, one that sets a name for a tool
-// call's root, and one that stays off behind a start that read the file.
-it("a child whose start could not read the user's file has memory off at the root of each tool call", async () => {
-    const home = mkdtempSync(join(tmpdir(), "eidnara-pi-subagent-unread-"));
+// Rejects a child whose tool asks the daemon under no name once the user's file names a person, one that sets a name for a tool
+// call's root, one that stays off for a file that names nobody or behind a start that read the file, and one that turns
+// memory on at the root of its start.
+it("a child whose start could not read the user's file has memory off at each root while the file names a person, and one that read it goes by each project's own file", async () => {
+    const home = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-subagent-unread-")));
     const previousEnv = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
     process.env.HOME = home;
     process.env.XDG_CONFIG_HOME = join(home, ".config");
     const file = join(home, ".config", "eidnara", "eidnara.jsonc");
     mkdirSync(join(home, ".config", "eidnara"), { recursive: true });
-    writeFileSync(file, '{ "principal": "alice" }');
+    const named = '{ "principal": "alice" }';
+    writeFileSync(file, named);
     const later = join(home, "later");
     mkdirSync(join(later, ".git"), { recursive: true });
+    // Its own file turns memory off, so a child that goes by the configuration of its start asks there.
+    const optedOut = join(home, "opted-out");
+    for (const dir of [".git", ".eidnara"]) mkdirSync(join(optedOut, dir), { recursive: true });
+    const no = join(optedOut, ".eidnara", "eidnara.jsonc");
+    writeFileSync(no, '{ "memory": { "enabled": false } }');
     const asked: string[] = [];
     const call = spyOn(moduleTransport.HostModuleTransport.prototype, "call").mockImplementation(
-        async ({ method }) => {
-            asked.push(method);
+        async ({ projectRoot }) => {
+            asked.push(projectRoot);
             return { state: { kind: "unavailable", reason: "store_starting" } };
         },
     );
     const names = spyOn(moduleTransport, "configurePrincipal");
+    // The process keeps one transport for the memory tools, which an earlier test can have made without a start.
+    resetKernelClientsForTest();
     const read = regularFile.readRegularFileBytesSync;
     let isUnreadable = false;
     const reads = spyOn(regularFile, "readRegularFileBytesSync").mockImplementation(
@@ -77,25 +87,34 @@ it("a child whose start could not read the user's file has memory off at the roo
             isUnreadable = isUnreadAtStart;
             for (const handler of allHandlers.get("session_start") ?? []) await handler();
             isUnreadable = false;
-            const answer = await toolDefinitions
-                .get("eidnara_search")
-                ?.execute(
-                    "call",
-                    { query: "clippy", sources: ["memory"] } as never,
-                    undefined,
-                    undefined,
-                    fakeContext("ses-child", later) as never,
-                );
+            const search = async (cwd: string) => {
+                const query = { query: "clippy", sources: ["memory"] } as never;
+                const ctx = fakeContext("ses-child", cwd) as never;
+                const tool = toolDefinitions.get("eidnara_search");
+                const answer = await tool?.execute("call", query, undefined, undefined, ctx);
+                const text = JSON.stringify(answer?.content);
+                return { text, asks: [...new Set(asked.splice(0))] };
+            };
             const cause = `Eidnara cannot read your own file ${file}`;
+            const { text, asks } = await search(later);
+            const refused = await search(optedOut);
             expect({
-                isOff: JSON.stringify(answer?.content).includes(cause),
-                asks: asked.splice(0).length > 0,
+                isOff: text.includes(cause),
+                asks,
                 names: names.mock.calls.splice(0).map(([person]) => person?.name),
             }).toEqual({
                 isOff: isUnreadAtStart,
-                asks: !isUnreadAtStart,
+                asks: isUnreadAtStart ? [] : [realpathSync.native(later)],
                 names: [isUnreadAtStart ? undefined : "alice"],
             });
+            expect(refused.text).toContain(`memory.enabled = false in the project's file ${no}`);
+            expect(refused.asks).toEqual([]);
+            writeFileSync(file, "{}");
+            expect((await search(later)).asks).toEqual([realpathSync.native(later)]);
+            const atStart = await search(process.cwd());
+            expect(atStart.text.includes(cause)).toBe(isUnreadAtStart);
+            expect(atStart.asks.length > 0).toBe(!isUnreadAtStart);
+            writeFileSync(file, named);
         }
     } finally {
         reads.mockRestore();

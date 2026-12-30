@@ -71,7 +71,7 @@ export type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 
 export interface LoadPiConfigOptions {
     cwd?: string;
-    /** {@link LoadPiConfigResult.unreadUserFile} of the start of the run, whose routes name nobody for it: memory stays off. */
+    /** {@link LoadPiConfigResult.unreadUserFile} of the start of the run, whose routes name nobody for it: memory stays off where the file names a person by now. */
     unreadAtStart?: string;
 }
 
@@ -559,15 +559,12 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const optOutTiers = mergeFiles.map((file) =>
         memoryOptOutTier(file.scope, file, file.loadOutcome),
     );
-    const { unreadAtStart: unreadPath } = opts;
-    if (unreadPath !== undefined) {
-        // The user's tier stands first where there is one.
-        const own = optOutTiers[0]?.tier === "user" ? optOutTiers.shift() : undefined;
-        optOutTiers.unshift({ raw: {}, ...own, tier: "user", unread: true, unreadPath });
-    }
     const userTier = optOutTiers.find(({ tier }) => tier === "user");
     const userLoaded = mergeFiles.find((f) => f.scope === "user");
     const userRaw = userLoaded?.config;
+    // The run's routes name nobody, which is right for a file that names nobody.
+    if (userTier && opts.unreadAtStart && userRaw?.principal !== undefined)
+        Object.assign(userTier, { unread: true, unreadPath: opts.unreadAtStart });
     if (userLoaded) {
         warnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map(

@@ -63,20 +63,22 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
             environment: started,
         });
         try {
+            const startRoot = resolveProjectRootDirectory(process.cwd());
             const {
                 config: cfg,
                 person,
                 unreadUserFile: unreadAtStart,
                 registrationPromptSurface,
-            } = loadPiConfig({
-                cwd: resolveProjectRootDirectory(process.cwd()),
-            });
+            } = loadPiConfig({ cwd: startRoot });
             configurePrincipal(person);
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(
-                    // The resolver loads configuration from `projectRoot`; a `/cd` into another project dials with that project's `memory.enabled` and connection file, not the startup ones.
-                    (projectRoot) => loadPiConfig({ cwd: projectRoot, unreadAtStart }).config,
+                    // The resolver loads configuration from `projectRoot`; a `/cd` into another project dials with that project's `memory.enabled` and connection file, not the startup ones. Where the start could not read the user's file, its own configuration, with memory off, holds at its root, and memory stays off at each other one while the file names a person.
+                    (projectRoot) =>
+                        unreadAtStart !== undefined && projectRoot === startRoot
+                            ? cfg
+                            : loadPiConfig({ cwd: projectRoot, unreadAtStart }).config,
                 ),
                 rustToolBackends: {},
                 resolveProjectIdentity: (ctx) =>

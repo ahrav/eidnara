@@ -15,7 +15,7 @@ const DIFFERS: ReadonlyArray<{ why: string; opencode?: string[]; pi?: string[] }
     {
         why: "Pi's loader alone is told of the file that the start of its run did not read. A process of OpenCode keeps the name that an instance before had read.",
         pi: [
-            "loadPiConfig > turns every memory switch off behind a start that did not read the user's file, whatever stands there now",
+            "loadPiConfig > turns every memory switch off behind a start that did not read the user's file, where the file names a person by now",
         ],
     },
     {

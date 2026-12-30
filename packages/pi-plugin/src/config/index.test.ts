@@ -1158,9 +1158,9 @@ describe("loadPiConfig", () => {
         );
     });
 
-    // Rejects a later load that goes by the user's file of now alone, one that needs a user's file to say no for, and one that
-    // names the file of now in the place of the start's.
-    it("turns every memory switch off behind a start that did not read the user's file, whatever stands there now", () => {
+    // Rejects a later load that goes by the user's file of now alone, one that keeps memory off for a file that names nobody,
+    // and one that names the file of now in the place of the start's.
+    it("turns every memory switch off behind a start that did not read the user's file, where the file names a person by now", () => {
         const home = makeTempRoot("eidnara-pi-home-");
         const cwd = makeTempRoot("eidnara-pi-project-");
         withHome(home);
@@ -1171,17 +1171,26 @@ describe("loadPiConfig", () => {
         const off = '{ "memory": { "enabled": false } }';
         const project = { tier: "project", shownPath: writeProjectConfig(cwd, off) };
         const loads = () => loadPiConfig({ cwd, unreadAtStart });
-        writeUserConfig(home, '{ "memory": { "auto_search": { "enabled": true } } }');
+        const unrepaired = loads();
+        const named = '{ "principal": "alice", "memory": { "auto_search": { "enabled": true } } }';
+        writeUserConfig(home, named);
         const repaired = loads();
+        writeUserConfig(home, "{}");
+        const unnamed = loads();
         rmSync(file);
-        writeConfig(file.slice(0, -1), "{}");
-        const beside = loads();
-        rmSync(file.slice(0, -1));
-        for (const { config, unreadUserFile } of [repaired, beside, loads()]) {
+        const gone = loads();
+        writeConfig(file.slice(0, -1), named);
+        for (const { config, unreadUserFile } of [unrepaired, repaired, loads()]) {
             expect(config.memory).toEqual(MEMORY_OFF);
             expect(config.memoryOffSources).toEqual([user, project] as never);
             expect(unreadUserFile).toBe(file);
         }
+        // The project's file alone says no then, to memory and not to what is captured beside it.
+        for (const { config } of [unnamed, gone]) {
+            expect(config.memory).toEqual({ ...MEMORY, enabled: false, auto_search: AUTO_SEARCH });
+            expect(config.memoryOffSources).toEqual([project] as never);
+        }
+        rmSync(file.slice(0, -1));
         // A start that found no file, one that read a no in it, and one that did not read the project's file alone name none.
         const start = () => loadPiConfig({ cwd }).unreadUserFile;
         expect(start()).toBeUndefined();
