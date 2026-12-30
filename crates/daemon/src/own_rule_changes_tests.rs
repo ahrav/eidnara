@@ -873,6 +873,30 @@ async fn a_new_rule_is_told_by_what_its_row_records() {
     }
 }
 
+/// What took the rule's place is a memory for search alone, which the store serves with no caution. It is named, and not
+/// quoted as a rule.
+#[tokio::test(flavor = "current_thread")]
+async fn a_memory_for_search_alone_is_not_quoted_as_the_new_rule() {
+    let s = OwnSession::new().await;
+    s.state(1, OwnSession::said_in(1));
+    let scope = s.0.bound.kernel_project.scope_id();
+    s.0.change("reject", |envelope| {
+        let mut spec = statement(&scope, "mem-own-9", 1_009);
+        spec.decision_kind = "REJECTED_APPROACH".to_owned();
+        spec.payload.summary = stored(9);
+        envelope.supersede_decision("mem-own-1", spec)?;
+        verify_on(
+            envelope,
+            "mem-own-9",
+            ("assistant", "memory_capture", 1_009),
+        )
+    });
+    assert_eq!(
+        lines_of(&look(&s, &[OwnSession::id(1)], &[])),
+        ["mem-own-1: replaced by mem-own-9"]
+    );
+}
+
 /// A rule is folded into another one of the session that is older and stands. It was replaced, and not written again.
 #[tokio::test(flavor = "current_thread")]
 async fn a_rule_that_was_folded_into_an_older_one_is_told_of() {
