@@ -6,7 +6,6 @@
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
-import { composed } from "../tools/eidnara-search/bounds";
 import {
     isPlainContestId,
     type KernelMemorySearchResult,
@@ -78,7 +77,7 @@ export const BLOCK_CATEGORIES: ReadonlySet<string> = new Set([
 export interface MemoryListRequest {
     /** Counted from 1. A page past the last one shows the last. */
     page: number;
-    /** Search terms are lowercase and unique. Each term must occur in the memory's text or id, as it is typed or `composed`, except when `listedNewest` resolves a lone id. */
+    /** Search terms are lowercase and unique. Each term must occur in the memory's text or id, as it is typed or in Unicode's Normalization Form C, except when `listedNewest` resolves a lone id. */
     words: string[];
 }
 
@@ -183,11 +182,11 @@ function listedText(row: ReadRow): string {
         : summary;
 }
 
-/** An id is found as the list prints it and as it is stored, which is how a search result shows it. */
+/** An id is found as the list prints it and as it is stored, which is how a search result shows it. A word is looked for as it is typed and in Unicode's Normalization Form C, whole and whatever its length, since the list has no terms: the search's `composed` leaves some words as typed. */
 function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     const id = row.object.object_id;
     const text = `${id} ${markableId(id)} ${listedText(row)}`.toLowerCase();
-    return words.every((word) => text.includes(word) || text.includes(composed(word)));
+    return words.every((word) => text.includes(word) || text.includes(word.normalize("NFC")));
 }
 
 /** What a `moot` record names replaced nothing, so that id is not printed. A caller can have written the record, so a replacing memory's id that is not plain is left out. */

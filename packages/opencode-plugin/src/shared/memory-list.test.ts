@@ -1009,9 +1009,11 @@ describe("renderMemoryList", () => {
         // Each word is judged by itself: this row holds one as it is typed and the other composed.
         h.capture(8, `User stated: Une ${decomposed} par \u00e9t\u00e9.`, false);
         expect(ids(await h.list(`list ${decomposed} e\u0301te\u0301`))).toEqual([id(8)]);
-        // A word of one letter is no term of a search and is a word of the list, so it is composed too.
+        // The list has no shortest word: it finds a word of one letter by its form, which is no term of a search.
         h.capture(9, "User stated: Va \u00e0 Lyon.", false);
         expect(ids(await h.list("list a\u0300"))).toEqual([id(9)]);
+        h.capture(10, "User stated: \ud55c.", false);
+        expect(ids(await h.list("list \u1112\u1161\u11ab"))).toEqual([id(10)]);
         // An id is stored as its writer gave it and is looked for as it is typed.
         h.kernel.seedDecision({
             object_id: `note-${decomposed}`,
