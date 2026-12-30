@@ -131,7 +131,8 @@ pub trait Provider {
     /// Sends a `capture`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
     /// `reach`. Each `work_id` that a `work` is answered is one that no earlier `work` of the run was answered, over every
     /// case, and never the suite's own, `conformance-no-lease`. The run seeks the text of each part that the case offered in a
-    /// piece's `system` and `prompt`, as the case writes it. A piece may hold that text where a part that was handed in under
+    /// piece's `system` and `prompt`, as the case writes it, but the parts of an `offer` that is answered `malformed_request`,
+    /// which it does not keep. A piece may hold that text where a part that was handed in under
     /// the same workspace, principal and host session as its binding's holds it, on whichever gateway, or a quotation of a
     /// `result` that was taken in its binding's memory. Else a piece that holds it fails: another workspace, principal or host
     /// session handed it in, or its `offer` was denied. A piece whose `result` quotes parts holds one of the quotations, as

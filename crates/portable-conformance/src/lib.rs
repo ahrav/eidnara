@@ -54,7 +54,9 @@
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice` and `capture-work-of-another-binding`. The second to the
 //! fourth expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
-//! nothing of what was stored. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and the last one
+//! nothing of what was stored. Those three, and `capture-by-tool-and-assistant`, which expects none, take the opening
+//! `User stated:` of a summary as the mark of a statement that is stored as the user's own; the contract names the opening
+//! and asks no provider to write it. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and the last one
 //! lease of a workspace at a time; the contract leaves both to the provider. Each case that quotes a part expects its words
 //! in the piece as they stand, where the contract gives a `prompt` no form.
 //!
