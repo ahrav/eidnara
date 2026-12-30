@@ -22,7 +22,8 @@ which resolve in the current tree.
 
 - Guarantee under test: `session.delete` holds the capture commit gate, ends the
   session's waiting messages in the Memory Store ahead of whatever the Kernel
-  step commits first, retires the session's Kernel sources in pages with the
+  step commits first, with the exception that the entry of #2455 names, retires
+  the session's Kernel sources in pages with the
   evidence that no other live row cites, marks the use-outcome records, then
   deletes the Memory Store rows. What fails ahead of the first page and of the
   mark returns before the Memory Store is touched; a page commit, a later
@@ -83,9 +84,17 @@ which resolve in the current tree.
   the store held a cache row of the session then and no other deletion of it has
   ended since. A delete that these rows refuse behind the Kernel step answers
   `session_unresolved` and writes nothing itself: the step's own earlier write has
-  ended the waiting messages, with the scan rows of their text and prepared
+  ended the waiting messages that it took, with the scan rows of their text and
+  prepared
   answers, the sources are retired and the use-outcome records marked. A repeat on
   the route is refused ahead of either step while the other lineage or mark stands.
+  Where the route names a person and the proof carried into the deletion did not
+  establish an accepted transform of theirs on the route's root, another person's
+  first pass can still have the deletion refused. The write ahead of the Kernel
+  step then ends only the messages of the route's own project and person and those
+  of that project that name nobody. The others that the deletion takes go in the
+  Memory Store's delete: until it commits they can be handed out, and where it is
+  refused or does not commit they can still publish a memory.
 - Existing check:
   `crates/daemon/src/source_capture_tests.rs#a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`;
@@ -99,6 +108,8 @@ which resolve in the current tree.
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons`;
   `crates/daemon/src/session_delete_race_tests.rs#a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session`;
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`;
+  `crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`;
+  `crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`;
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session`;
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_served_as_before`;
   `crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`;

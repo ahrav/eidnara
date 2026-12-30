@@ -592,22 +592,27 @@ three of them with the evidence of the session's captures; two delivery tests
 cover an answer that was out and a memory that was committed already; two race
 tests cover another project's first pass at the gate and behind the Kernel step,
 and another person's first pass at the gate and ahead of the Memory Store's
-delete with no Kernel, and two more a delete that another delete overtook; one
+delete with no Kernel, and two more a delete that another delete overtook; two
+cover what the write ahead of the Kernel step spares, at a refusal for another
+person's pass and at a stop between the stores; one
 lays a proof with no stored row behind it, one a live use-outcome record, and one
 a lineage read that fails at the gate and in the Memory Store's delete; the
 use-outcome step runs in the same Kernel step. Four more reach what the
 maintenance pass asks for again: the state that a stop between a page's commit
 and the hand-over leaves, laid with no stop of a process; a capture under a live
 twin, a pin and a reservation; a consumer that lags; and a hold that a rebuild
-ends. Unexercised: another person's first pass behind a Kernel step that ran; a
-waiting message where a page's commit or a later inventory
+ends. Unexercised: a waiting message where a page's commit or a later inventory
 read fails transiently, and one behind a daemon that was killed inside the
 delete and started again; a hand-over behind a lock of another process, and a
 panic: under the gate it makes no hand-over, and behind the gated block the
 hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, ends the session's
 waiting messages in the Memory Store ahead of whatever the Kernel step commits
-first, retires the session's Kernel sources in pages, each source with its
+first, with one exception: where the route names a person and the proof carried
+into the deletion did not establish an accepted transform of theirs on the
+route's root, that write ends only the messages of the route's own project and
+person and those of that project that name nobody, and the others that the
+deletion takes go with the Memory Store rows. It then retires the session's Kernel sources in pages, each source with its
 evidence where no other live row cites it, then the uncited evidence of sources
 that ended earlier, then marks the use-outcome records, then deletes the Memory
 Store rows. A Kernel that is not Ready and an inventory read that fails, each
@@ -627,9 +632,10 @@ names was retired unless, as its page's commit or the last inventory read it, a
 live row outside the session's sources cited it; after `kernel_unavailable` the
 session's memory rows are in place, those of its waiting messages untouched where
 the refusal came ahead of the first page and of the mark, and else ended with no
-text and no prepared answer. After a stop between the stores no session is handed
-a message of the deleted session that waited when the delete began, no answer
-that was out stores anything of such a message, and another session's own
+text and no prepared answer, under the same exception. After a stop between the stores no session is handed
+a message that the write ahead of the Kernel step ended, no answer
+that was out stores anything of such a message, one that it spared can still be
+handed out and stored, and another session's own
 messages wait as before. A delete whose lineage check did not prove the root, or
 proved it with no cache row of the session in the store, or whose proof another
 deletion of the session has followed, answers `session_unresolved` where another
@@ -639,7 +645,7 @@ mark the lineage check had not seen, or saw under the same two conditions,
 answers it where another person's first pass has marked that root and the
 person's own mark is not there. Ahead of the Kernel step nothing has changed
 then. Behind it the refused delete writes nothing in the Memory Store: the step's
-own earlier write has ended the waiting messages, with the scan rows of their
+own earlier write has ended the waiting messages that it took, with the scan rows of their
 text and prepared answers, the sources are retired and the use-outcome records
 marked. A repeat on that route is refused ahead of either step while the other
 lineage or mark stands. Evidence whose descriptor's
@@ -722,6 +728,10 @@ whose waiting messages stand behind a listing that did not start;
 (`crates/daemon/src/session_delete_race_tests.rs#a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session`);
 `a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`);
+`a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`);
+`a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`
+(`crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`);
 `a_delete_whose_read_fails_takes_no_row_of_the_session`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session`);
 `a_delete_that_nothing_overtakes_is_served_as_before`

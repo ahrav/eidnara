@@ -298,7 +298,8 @@ fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_sessi
 /// Bob's first accepted pass marks the root during alice's delete: of a session that a route naming nobody made, which her
 /// delete was let in to by its root, and of one that begins with his pass. Hers is refused, and his session stands. A pass
 /// of her own refuses her nothing, nor does one of his a route that names nobody, as outside the race. Fails for a read
-/// in either place that asks for the root alone, and for one that refuses for each row it finds.
+/// in either place that asks for the root alone, and for one that refuses for each row it finds. It runs with no Kernel;
+/// `a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone` runs with one.
 #[test]
 fn a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it() {
     for place in PLACES {
@@ -341,6 +342,164 @@ fn a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothi
                 assert!(held(&handler, &store) == held_before, "{case}");
             }
         }
+    }
+}
+
+/// A session that a route naming nobody made, on a handler with a Kernel, and four messages of its id that wait: alice's,
+/// nobody's and bob's in her project, and one of another project, whose route is `OTHER_PROJECTS`, with a frozen plan.
+/// `HERS` has no mark, but where `is_hers`.
+async fn four_messages_wait(
+    is_hers: bool,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, [String; 2]) {
+    let producer = Arc::new(ProducerState::default());
+    let opened = handler_with_store_and_kernel(producer, default_test_config()).await;
+    let (handler, store, dir, project) = opened;
+    bind_persons(&handler, &project, &capture_config());
+    let other = beside_the_project(&project);
+    let binding = SessionBinding {
+        config: capture_config(),
+        ..binding_with_harness(other.to_str().unwrap(), OPENCODE_HARNESS, "ses")
+    };
+    handler.bind_route(test_route(OTHER_PROJECTS), binding);
+    let maker = if is_hers { HERS } else { NOBODYS };
+    accepted_pass(&handler, maker, request(vec![ck("m1", 1, "a")])).await;
+    assert_eq!(rows_of(&store, "ses").2.len(), 1 + usize::from(is_hers));
+    let [own, theirs] = [&project, &other].map(|root| capture_key(root));
+    let his = format!("{own}:{BOBS_TERM}");
+    let hers = format!("{own}:{ALICES_TERM}");
+    for (id, queue) in [
+        ("hers", &hers),
+        ("nobodys", &own),
+        ("his", &his),
+        ("theirs", &theirs),
+    ] {
+        let row = format!(
+            "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+             VALUES ('{}','{queue}','{OPENCODE_HARNESS}','ses','{id}','user','{THURSDAY}',{});",
+            crate::sha256_hex(id.as_bytes()),
+            now_ms()
+        );
+        store.execute_tag_sql_for_test(&row).unwrap();
+    }
+    let waits = store.pending_memory_captures(&theirs, OPENCODE_HARNESS, now_ms());
+    let frozen = store.prepare_memory_capture(waits.unwrap()[0].row(), PLAN);
+    assert_eq!(frozen.unwrap().as_deref(), Some(PLAN));
+    (handler, store, dir, [his, theirs])
+}
+
+/// The route of the other project in the tests of persons.
+const OTHER_PROJECTS: u16 = 12;
+const PLAN: &str = r#"{"version":3,"model":"custom-native/model","existing":[],"memories":[]}"#;
+/// The four rows of [`four_messages_wait`] behind a write that took the first two of them.
+fn two_are_spared() -> String {
+    let ended = "hers|||dropped_by_user\nnobodys|||dropped_by_user";
+    format!("{ended}\nhis|{THURSDAY}||waits\ntheirs|{THURSDAY}|{PLAN}|waits")
+}
+
+fn messages_left(store: &MemoryStore) -> i64 {
+    let rows = "SELECT COUNT(*) FROM memory_capture_jobs";
+    let left = store.with_conn_for_test(|conn| conn.query_row(rows, [], |row| row.get(0)));
+    left.unwrap()
+}
+
+/// Bob's message is handed out, and the other project's plan is published at the next request for work.
+async fn assert_the_spared_go_on(handler: &Handler, store: &MemoryStore, theirs: &str) {
+    let (_, prompt) = issue(handler, HIS, "ses").await;
+    assert_eq!(prompt_texts(&prompt), [THURSDAY]);
+    let next = json!({"method": "memory.capture.next", "session_id": "ses", "model": "custom-native/model"});
+    let next = handler.handle_native_capture_next(test_route(OTHER_PROJECTS), &next);
+    assert_eq!(body(next.await)["state"], "ready");
+    let status = store.memory_capture_status(theirs).unwrap();
+    assert_eq!((status.pending, status.completed), (0, 1));
+}
+
+/// Alice deletes a session of which she has no mark, so bob's first pass can still have her refused behind the Kernel's
+/// step. Where it does, the write ahead of that step has ended her message and nobody's, and bob's and the other
+/// project's go on. With no pass those two stand until the store's delete, which then takes all four and counts each
+/// once, and one that is handed out between the two writes stores nothing. Fails for a write that takes what only the
+/// store's delete may, and for a served delete that forgets the project of a message that the write spared.
+#[test]
+fn a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone() {
+    for beside in ["his pass", "nothing", "his claim"] {
+        let runtime = a_runtime();
+        let (handler, store, _dir, [_, theirs]) = runtime.block_on(four_messages_wait(false));
+        let messages = || super::super::source_capture_tests::queued_messages(&store);
+        let ended = || {
+            let overview = store.memory_capture_overview(now_ms(), &HashSet::new());
+            overview.unwrap().ended_since_open
+        };
+        let ended_before = ended();
+        let mut claimed = None;
+        let behind = (HERS, Place::BehindTheKernelStep);
+        let answer = deleted_beside(&runtime, &handler, behind, |_| {
+            assert_eq!(messages(), two_are_spared(), "{beside}");
+            match beside {
+                "his pass" => {
+                    let window = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]);
+                    first_pass(&runtime, &handler, HIS, window);
+                }
+                "his claim" => claimed = Some(runtime.block_on(issue(&handler, HIS, "ses")).0),
+                _ => {}
+            }
+        });
+        if beside == "his pass" {
+            assert_eq!(answer, json!(ANOTHER_ROOTS_SESSION));
+            assert_eq!(messages(), two_are_spared());
+            assert!(!handler.capture_commit_gate.lock().unwrap().contains("ses"));
+            runtime.block_on(assert_the_spared_go_on(&handler, &store, &theirs));
+            continue;
+        }
+        assert_eq!(answer["ok"], json!(true), "{beside}: {answer}");
+        assert_eq!(
+            (messages_left(&store), ended() - ended_before),
+            (0, 4),
+            "{beside}"
+        );
+        let later = [("u2", "user", TUESDAY)];
+        let later = runtime.block_on(enqueue(&handler, OTHER_PROJECTS, "ses", &later));
+        assert_eq!(later, [""; 0], "{beside}");
+        if let Some(work) = claimed {
+            let kernel = handler.kernel.kernel_store().unwrap();
+            let tip = kernel.tip().unwrap();
+            let fact = json!({"category": "PROJECT_RULES", "content": THURSDAY, "quote": THURSDAY, "speaker": "user"});
+            let decision = json!({"message_id": "source_1", "memories": [fact]});
+            let output = json!({"version": 1, "decisions": [decision]}).to_string();
+            let submission = json!({"method": "memory.capture.submit", "session_id": "ses",
+                "lease": work["lease"], "model": work["model"], "output": output});
+            let submitted = handler.handle_native_capture_submit(test_route(HIS), &submission);
+            runtime.block_on(submitted);
+            assert_eq!(kernel.tip().unwrap(), tip, "the answer stores nothing");
+        }
+    }
+}
+
+/// A delete that is cut between the stores leaves waiting what only the store's delete may take, where another person's
+/// pass could still have it refused: bob's message is handed out and the other project's plan is published. The delete
+/// sent again takes what is left of them. Where alice's own mark stands, nobody can have her refused, and the cut delete
+/// has ended all four. Fails for a write that goes by the proof of the root alone, and for one that always spares them.
+#[tokio::test]
+async fn a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused() {
+    for (is_hers, go_on) in [(false, true), (false, false), (true, false)] {
+        let (handler, store, _dir, [_, theirs]) = four_messages_wait(is_hers).await;
+        let messages = || super::super::source_capture_tests::queued_messages(&store);
+        let stop = &handler.source_capture.stop_after_retirement;
+        stop.store(true, Ordering::Release);
+        let stopped = answer_on(&handler, HERS, delete_ses()).await;
+        assert!(stopped.starts_with("injected_stop"), "{stopped}");
+        if is_hers {
+            let ended =
+                ["hers", "nobodys", "his", "theirs"].map(|id| format!("{id}|||dropped_by_user"));
+            assert_eq!(messages(), ended.join("\n"));
+            continue;
+        }
+        assert_eq!(messages(), two_are_spared());
+        if go_on {
+            assert_the_spared_go_on(&handler, &store, &theirs).await;
+            continue;
+        }
+        let again = answer_on(&handler, HERS, delete_ses()).await;
+        assert!(again.contains("\"ok\":true"), "{again}");
+        assert_eq!(messages_left(&store), 0);
     }
 }
 

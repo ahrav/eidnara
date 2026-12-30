@@ -2045,7 +2045,8 @@ impl MemoryStore {
     }
 
     /// Abandons every pending source that a deletion of `session_id` takes, on a route whose queues are `own` and with the
-    /// lineage rule's answer `is_proven` as [`Self::delete_session_of`] says, those with a frozen plan too. The deletion
+    /// lineage rule's answer `is_proven` as [`Self::delete_session_of`] says, those with a frozen plan too. A host whose
+    /// deletion can still be refused hands `false`, and the sources of other queues are left to that call. The deletion
     /// does so right ahead of the first thing it commits elsewhere: one that then ends partway leaves none of these
     /// sources to be read or published. The text and the plan go as [`Self::abandon_captures_of_project`] says, with the
     /// mark of a cleared text. Each counts as ended with its session here, and [`Self::delete_session_of`], which deletes
