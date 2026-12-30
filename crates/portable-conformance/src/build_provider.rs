@@ -38,7 +38,6 @@ const SEEDING_MARKER: &str = "portable-seeding.marker";
 const MAX_ARGUMENT_BYTES: usize = 131_071;
 const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 const MAX_OUTPUT_BYTES: u64 = 1 << 20;
-const SEED_REFUSED: &str = "seeding refused with ";
 const SEED_UNKNOWN: &str = "seeding outcome unknown (";
 /// The seeding mode prints a withheld reason or code as `reason_withheld` or `unavailable: reason_withheld`, so one
 /// withheld word can stand for different reasons or codes across sends.
@@ -640,9 +639,7 @@ impl BuildProvider {
             let said = String::from_utf8_lossy(&ran.stderr).trim().to_owned();
             // The outcome is the first line; a line behind it can name a path that holds any words.
             let line = said.lines().next().unwrap_or_default();
-            let refused =
-                (line.split_once(SEED_REFUSED)).and_then(|(_, rest)| rest.split_once(';'));
-            if refused.is_some_and(|(word, _)| retryable(word)) && Instant::now() < deadline {
+            if refused_unwritten(line) && Instant::now() < deadline {
                 unknown = None;
                 thread::sleep(RESEND_PAUSE);
                 continue;
@@ -777,8 +774,8 @@ fn retryable(word: &str) -> bool {
     serde_json::from_value::<Refusal>(json!(word)).is_ok_and(Refusal::retryable)
 }
 
-/// Whether the first line of an operator's command that printed no answer says that the act reached no daemon that took it:
-/// a busy or an unreachable one, where nothing was written.
+/// Whether the first line of a seed or of an operator's command that printed no answer says that a busy or an unreachable
+/// daemon refused it, where nothing was written.
 fn refused_unwritten(line: &str) -> bool {
     let refused = (line.split_once(" refused with ")).and_then(|(_, rest)| rest.split_once(';'));
     refused.is_some_and(|(word, _)| retryable(word))

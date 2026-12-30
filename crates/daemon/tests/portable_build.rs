@@ -1603,6 +1603,25 @@ fn recorded_put(workspace: &str) -> Statement {
     }
 }
 
+/// A workspace with a directory, which `mapped` alone maps as an existing project.
+fn recorded_workspace(workspace: &str) -> Statement {
+    Statement::Workspace {
+        workspace: workspace.to_owned(),
+        directory: Some("/made-up/p".to_owned()),
+        existing_project: workspace == "mapped",
+        resolves: false,
+        has_repository: true,
+    }
+}
+
+/// The erase of the memory that the launcher gave this object id at its put.
+fn recorded_erase(key: &str) -> Statement {
+    Statement::Erase {
+        key: key.to_owned(),
+        revision: 1,
+    }
+}
+
 /// The recording launcher under a scratch directory, with a data root and a link to it.
 struct Recorded {
     scratch: tempfile::TempDir,
@@ -2050,18 +2069,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
 /// today alone, and one that forgets the pair of an erase that failed.
 #[test]
 fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
-    let stated = |workspace: &str| Statement::Workspace {
-        workspace: workspace.to_owned(),
-        directory: Some("/made-up/p".to_owned()),
-        existing_project: workspace == "mapped",
-        resolves: false,
-        has_repository: true,
-    };
-    let erased_at = |key: &str| Statement::Erase {
-        key: key.to_owned(),
-        revision: 1,
-    };
-    let erase = erased_at("o-1");
+    let erase = recorded_erase("o-1");
     let delete = Statement::Delete {
         workspace: "plain".to_owned(),
     };
@@ -2175,9 +2183,9 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
         let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok o-2/1"), ("ACTS", answers)]);
         provider.open(None).expect("the launcher starts");
         for statement in [
-            stated("plain"),
-            stated("mapped"),
-            stated("beside"),
+            recorded_workspace("plain"),
+            recorded_workspace("mapped"),
+            recorded_workspace("beside"),
             recorded_put(home),
             recorded_put("beside"),
         ] {
@@ -2194,7 +2202,7 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
                 assert_eq!(acted.expect(answers), None);
                 let again = provider.seed(&erase).expect_err("the memory is gone").0;
                 assert!(again.contains("under that pair"), "{answers}: {again}");
-                let beside = provider.seed(&erased_at("o-2"));
+                let beside = provider.seed(&recorded_erase("o-2"));
                 beside.expect("the memory of another workspace stands");
             }
             Some(words) => {
@@ -2216,22 +2224,17 @@ fn an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending() {
 fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case() {
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok o-2/1"), ("ACTS", "done")]);
-    let stated = |workspace: &str| Statement::Workspace {
-        workspace: workspace.to_owned(),
-        directory: Some("/made-up/p".to_owned()),
-        existing_project: workspace == "mapped",
-        resolves: false,
-        has_repository: true,
-    };
     let delete = |workspace: &str| Statement::Delete {
         workspace: workspace.to_owned(),
     };
     provider.open(None).expect("the launcher starts");
-    provider.seed(&stated("earlier")).expect("a workspace");
+    provider
+        .seed(&recorded_workspace("earlier"))
+        .expect("a workspace");
     provider.open(None).expect("the next case opens");
     for statement in [
-        stated("plain"),
-        stated("mapped"),
+        recorded_workspace("plain"),
+        recorded_workspace("mapped"),
         recorded_put("mapped"),
         recorded_put("plain"),
     ] {
@@ -2241,10 +2244,6 @@ fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_cas
         let refused = provider.seed(&delete(workspace)).expect_err(workspace).0;
         assert!(refused.contains("a stated workspace"), "{refused}");
     }
-    let erase = |key: &str| Statement::Erase {
-        key: key.to_owned(),
-        revision: 1,
-    };
     let acts = || {
         let calls = recorded.calls();
         calls
@@ -2256,7 +2255,7 @@ fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_cas
     let kept = recorded.scratch.path().join("kept");
     std::fs::rename(&root, &kept).expect("the root moves");
     std::fs::create_dir(&root).expect("another root in its place");
-    for act in [&erase("o-2"), &delete("plain")] {
+    for act in [&recorded_erase("o-2"), &delete("plain")] {
         assert!(provider.seed(act).is_err(), "on another root: {act:?}");
     }
     assert!(!root.join("calls").exists());
@@ -2266,19 +2265,25 @@ fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_cas
     provider
         .set_store(&StoreState::Restarted)
         .expect("a restart");
-    let mapped = provider.seed(&erase("o-1"));
+    let mapped = provider.seed(&recorded_erase("o-1"));
     mapped.expect("the mapped workspace's memory stands, behind a restart too");
     assert_eq!(acts(), 1);
     provider.stop().expect("the daemon stops");
     let sent = recorded.calls();
-    for write in [&erase("o-2"), &delete("plain"), &recorded_put("plain")] {
+    for write in [
+        &recorded_erase("o-2"),
+        &delete("plain"),
+        &recorded_put("plain"),
+    ] {
         assert!(provider.seed(write).is_err(), "behind the stop: {write:?}");
     }
     assert_eq!(recorded.calls(), sent);
     let unmarked = Recorded::new();
     let mut provider = unmarked.provider(&[]);
     provider.open(None).expect("the launcher starts");
-    provider.seed(&stated("plain")).expect("a workspace");
+    provider
+        .seed(&recorded_workspace("plain"))
+        .expect("a workspace");
     provider.stop().expect("the daemon stops");
     assert!(provider.seed(&recorded_put("plain")).is_err());
     let marker = "data/eidnara/portable-seeding.marker";
