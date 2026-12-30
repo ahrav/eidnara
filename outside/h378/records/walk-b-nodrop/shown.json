@@ -1,0 +1,26 @@
+[
+ {
+  "id": "que_2c95e3f33001PQ1UGsVQYjN24R",
+  "sessionID": "ses_d36a1d9e2ffel75Wt6QbCZ3WtK",
+  "questions": [
+   {
+    "question": "What should I do before a merge?",
+    "header": "Merge",
+    "options": [
+     {
+      "label": "Nothing",
+      "description": "Merge as it is"
+     },
+     {
+      "label": "Ask",
+      "description": "Ask each time"
+     }
+    ]
+   }
+  ],
+  "tool": {
+   "messageID": "msg_2c95e3f08001iN3gUPSsRKRK2B",
+   "callID": "tooluse_h378_1"
+  }
+ }
+]

@@ -1,0 +1,28 @@
+[
+ {
+  "label": "after the fold, request 1",
+  "taipan_typed_message": 2,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 1,
+  "spent_log_lines": 1,
+  "block": [
+   "mem_0dfd13b4abf39a93db0a4f8b6ab70136: User stated: Always squash with the taipan-1012 template."
+  ],
+  "results": [],
+  "dropped": []
+ },
+ {
+  "label": "after the fold, request 2",
+  "taipan_typed_message": 2,
+  "wallaby_typed_answer": 1,
+  "kookaburra_printed_line": 1,
+  "emu_printed_line_named_question": 1,
+  "spent_log_lines": 1,
+  "block": [
+   "mem_0dfd13b4abf39a93db0a4f8b6ab70136: User stated: Always squash with the taipan-1012 template."
+  ],
+  "results": [],
+  "dropped": []
+ }
+]

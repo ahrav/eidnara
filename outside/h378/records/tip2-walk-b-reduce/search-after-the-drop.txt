@@ -1,0 +1,7 @@
+§40§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.
+
+Found 1 result for "What should I do before a merge? rebase branch":
+
+[1] [memory] score=0.29 id=mem_d3f475590e9a37a5b4884f3722f2bb34 category=PROJECT_RULES match=lexical
+  User stated: Always rebase onto the wallaby-1013 branch first.
+  {"anchor":"head_unavailable","citation":"source_capture_off","lifetime":"lasting","message":"opencode-question-answer#prt_2c9620498001ZWFinC6brYGw2G#0#0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Always rebase onto the wallaby-1013 branch first.","session":"ses_d369e27d3ffeBIwCnNWVBfZcja","source":"memory_capture","speaker":"user"}

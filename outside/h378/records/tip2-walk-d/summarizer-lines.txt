@@ -1,0 +1,2 @@
+[3] U: «s3»Always run the quokka-1001 suite before a commit.
+[6-7] A: «s6»TC: Remove the lockfile; error; bytes=128; output="The user rejected permission to use this specific tool call with the following feedback: Always keep the platypus-1014 lockfile." / «s7»Noted.

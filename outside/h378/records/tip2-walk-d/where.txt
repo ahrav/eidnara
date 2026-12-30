@@ -1,0 +1,3 @@
+data root /data/tsw/tmp/opencode-e2e-myasmmwmx04z/data
+project /data/tsw/tmp/opencode-e2e-myasmmwmx04z/work
+base /data/tsw/tmp/opencode-e2e-myasmmwmx04z

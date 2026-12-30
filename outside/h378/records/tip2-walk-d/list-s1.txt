@@ -1,0 +1,13 @@
+===== page 1 =====
+Eidnara Memory
+
+1 memory of /data/tsw/tmp/opencode-e2e-myasmmwmx04z/work, page 1 of 1.
+
+- mem_f55fe73bdef76a5dcc2059836c891b48
+  block: User stated: Always run the quokka-1001 suite before a commit.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

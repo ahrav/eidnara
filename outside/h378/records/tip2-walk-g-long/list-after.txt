@@ -1,0 +1,15 @@
+===== page 1 =====
+Eidnara Memory
+
+2 memories of /data/tsw/tmp/opencode-e2e-myasmmwp4dgl/work, page 1 of 1.
+
+- mem_fc673b087a34ec7c465801387d2b6811
+  block: User stated: Always rebase onto the wallaby-1013 branch first.
+- mem_069f11ed2818a136cb59e30d0a72cf5e
+  block: User stated: Always keep the galah-1007 header in this file.
+
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID

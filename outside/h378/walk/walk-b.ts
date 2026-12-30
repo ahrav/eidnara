@@ -68,7 +68,7 @@ try {
     });
     const table: unknown[] = [];
     if (MODE === "reduce") {
-        await s.prompt(DROP);
+        if (process.env.H378_NODROP === "1") await s.prompt("Go on with the next step."); else await s.prompt(DROP);
         g.dump("drop");
         const answer = g.conversations().findLast((raw) => JSON.stringify(raw.body).includes(DROP) && toolResults(raw.body).some((text) => /Queued|Error|eligible/.test(text)));
         g.save("reduce-tags.txt", `tags named to eidnara_reduce, in the order: typed answer (question tool's result), typed message, spent log, printed line\n${dropped}\n`);
@@ -76,14 +76,14 @@ try {
         g.save("status-queued.txt", await s.command("eidnara-status", ""));
         table.push(look("behind the call, before pressure", answer?.body));
         // The provider now reports a nearly full window, as it would behind large outputs.
-        for (let turn = 1; turn <= 8; turn++) {
+        for (let turn = 1; turn <= Number(process.env.H378_FILLERS ?? 8); turn++) {
             g.peer.conversationInputTokens = Math.min(21_000, 9_000 + 3_000 * turn);
             const line = `Filler turn ${turn}: go on with the next step. ${ballast(process.env.H378_BALLAST ? Number(process.env.H378_BALLAST) : 60)}`;
             await s.prompt(line);
             const body = g.lastConversation(line)?.body;
             g.save(`request-filler-${turn}.json`, body);
             table.push(look(`filler ${turn}`, body));
-            if (turn === 3 || turn === 6) {
+            if (turn % 3 === 0) {
                 for (const end = Date.now() + 60_000; Date.now() < end; await Bun.sleep(2_000)) if (g.store.summaries(s.sessionId).length > 0) break;
                 await Bun.sleep(3_000);
                 say("summaries behind filler 3:", g.store.summaries(s.sessionId).length);

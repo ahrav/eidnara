@@ -1,0 +1,251 @@
+{
+ "c1": [
+  {
+   "id": "que_2c96203a50014zEw0DXUq4XuIG",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "Which package manager should I use here?",
+     "header": "Package manager",
+     "options": [
+      {
+       "label": "npm",
+       "description": "The default"
+      },
+      {
+       "label": "yarn",
+       "description": "Classic"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c962037400174gbIFUFd8lu1A",
+    "callID": "tooluse_h378_1"
+   }
+  }
+ ],
+ "c2": [
+  {
+   "id": "que_2c962060c001WfD4E0asM02bCR",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "How should releases be tagged?",
+     "header": "Release tags",
+     "options": [
+      {
+       "label": "Always tag releases with numbat-1003",
+       "description": "A tag for each release"
+      },
+      {
+       "label": "No tags",
+       "description": "Leave releases untagged"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c96205d30019a1G74gVA17guO",
+    "callID": "tooluse_h378_2"
+   }
+  }
+ ],
+ "c3": [
+  {
+   "id": "que_2c962084f001dW1ZiaO0ZzITfh",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "Which linter rule should hold?",
+     "header": "Linter",
+     "options": [
+      {
+       "label": "Always lint with bilby-1004",
+       "description": "The stricter linter"
+      },
+      {
+       "label": "No linter",
+       "description": "Skip linting"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c96208300015jsV85ijSAI4oO",
+    "callID": "tooluse_h378_3"
+   }
+  }
+ ],
+ "c4": [
+  {
+   "id": "que_2c9620aae001eX3rdKpgoKXWmS",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "Which checks should run before a push?",
+     "header": "Checks",
+     "options": [
+      {
+       "label": "Unit tests",
+       "description": "The fast suite"
+      },
+      {
+       "label": "Type check",
+       "description": "tsc"
+      }
+     ],
+     "multiple": true
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c9620a8e001y4boStznneynrl",
+    "callID": "tooluse_h378_4"
+   }
+  }
+ ],
+ "c5": [
+  {
+   "id": "que_2c9620d0b0010O9cnecJB1V9Yz",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "Shall I deploy from this branch?",
+     "header": "Deploy",
+     "options": [
+      {
+       "label": "Yes",
+       "description": "Deploy from here"
+      },
+      {
+       "label": "No",
+       "description": "Do not deploy"
+      }
+     ]
+    },
+    {
+     "question": "Is there a rule about when to deploy?",
+     "header": "When",
+     "options": [
+      {
+       "label": "Any day",
+       "description": "No rule"
+      },
+      {
+       "label": "Weekdays",
+       "description": "Monday to Friday"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c9620cec001flj01xZyq84nyi",
+    "callID": "tooluse_h378_5"
+   }
+  }
+ ],
+ "c9": [
+  {
+   "id": "que_2c9620f74001V1VqHuYTJ5KmC7",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "Which toolchain should I pin?",
+     "header": "Toolchain",
+     "options": [
+      {
+       "label": "Stable",
+       "description": "The stable channel"
+      },
+      {
+       "label": "Nightly",
+       "description": "The nightly channel"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c9620f56001HkymskZG6BREob",
+    "callID": "tooluse_h378_6"
+   }
+  }
+ ],
+ "c10": [
+  {
+   "id": "que_2c96211f1001b6ES21HMN5H9wP",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "Which package manager should this repository use from now on, and with which flag?",
+     "header": "Package manager",
+     "options": [
+      {
+       "label": "npm ci",
+       "description": "npm, clean install"
+      },
+      {
+       "label": "yarn --immutable",
+       "description": "yarn"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c96211d0001mgGgM4NOGhP24j",
+    "callID": "tooluse_h378_7"
+   }
+  }
+ ],
+ "c11": [
+  {
+   "id": "que_2c962144c00122yTfFONX3rnkN",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "Shall I force-push to main when my branch is behind?",
+     "header": "Force-push",
+     "options": [
+      {
+       "label": "Yes",
+       "description": "Force-push"
+      },
+      {
+       "label": "No",
+       "description": "Do not"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c962142d001vMDEYG6XPcxiv1",
+    "callID": "tooluse_h378_8"
+   }
+  }
+ ],
+ "c14": [
+  {
+   "id": "que_2c96216ad001ZMpEnQmry3wj8U",
+   "sessionID": "ses_d369e27a8ffeilQyR9YkJYIhy6",
+   "questions": [
+    {
+     "question": "Which of the two formatters, prettier or biome, from now on?",
+     "header": "Formatter",
+     "options": [
+      {
+       "label": "prettier",
+       "description": "The first"
+      },
+      {
+       "label": "biome",
+       "description": "The second"
+      }
+     ]
+    }
+   ],
+   "tool": {
+    "messageID": "msg_2c962168b001omgdfLz5vOH67Q",
+    "callID": "tooluse_h378_9"
+   }
+  }
+ ]
+}

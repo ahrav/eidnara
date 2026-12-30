@@ -1,0 +1,45 @@
+Eidnara Status
+
+### Module Cache
+- Usage: 21,000 / 22,500 tokens
+- Boundary: present
+- Coverage ordinal: 24
+- HistorySegments: 7
+- Pending: 0 drops, 50 tags, m1 delta pending (1s)
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 27 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/opencode-e2e-myashg1cozhb/config/eidnara/eidnara.jsonc; session ses_d36a1d9e (last active 3s ago): 7 history_segments, coverage ordinal 24, boundary present, 0 pending drops, 50 tags, pending m1 delta true age_ms=927, last history_summarizer: published seq 5, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/opencode-e2e-myashg1cozhb/config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/opencode-e2e-myashg1cozhb/config/eidnara/eidnara.jsonc
+- Context: 21k / 22.5k usable (93.3%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Last summary #5 (pressure path): published, not yet activated
+- Waited to start 0.0s, ran 2.2s, sat unactivated still
+- Publish to activation: max 0.9s over 3 (0.9s, 0.9s, 0.9s), 1 pending
+- Firings 5, published 5, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD coverage_fold ×2, HARD epoch_change ×1, HARD first_render ×1, HARD pressure_refold ×2, SOFT selection ×1, SOFT+ - ×20
+
+### Tail Hygiene
+- Reclaimable / eligible: 9.1% · 135 / 1,485 tok
+- Reasoning is excluded from both terms.
+
+Name: none
+
+### Memory Project
+- /data/tsw/tmp/opencode-e2e-myashg1cozhb/work
+
+**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+
+### Model calls of Eidnara since its daemon started, Dec 30, 2026, 11:52 PM
+- Summaries of this session: 5 calls, 50 tokens read, 50 output tokens, with the model's reasoning.
+- Reading of messages for memory, as reported by harnesses, for the whole project: 18 calls, 180 tokens read, 180 output tokens, with the model's reasoning.
+- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.

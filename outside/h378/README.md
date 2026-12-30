@@ -29,6 +29,8 @@ user instruction stays distinct from untrusted tool output) and the records that
 | `walk-g.ts` | a comment on a line, a typed answer and the line of a refused permission under one `eidnara_reduce`; with `H378_FILLERS=14` as far as the refusal's drop | `records/walk-g`, `walk-g-long` |
 | `walk-h.ts` | the turn with the typed answer taken back, at once and (`H378_WAIT=1`) behind memory's read | `records/walk-h`, `walk-h-wait` |
 | `walk-i.ts` | a fold that is published while the answer box is open; with `H378_WRAPUP=1` the person's own `/eidnara-wrapup 2` meanwhile | `records/walk-i`, `walk-i-wrapup` |
+| `walk-b.ts` with `H378_MODE=reduce H378_NODROP=1 H378_FILLERS=16` | the session of walk B with no call of `eidnara_reduce`, sixteen turns | `records/walk-b-nodrop` |
+| walks A, B (both modes), D and G again | on an install of the default branch's tip of 23:51 UTC, `f33db02f65` (`walk/build-tip2.sh`) | `records/tip2-*` |
 
 The branch also holds two commits on the product's tree, both on `crates/daemon/src/transform.rs`: a failing test
 (`an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue`, which fails at `7230f25668`) and a
