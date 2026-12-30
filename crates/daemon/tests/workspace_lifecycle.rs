@@ -34,6 +34,8 @@ mod evidence;
 mod files;
 #[path = "workspace_lifecycle/isolation.rs"]
 mod isolation;
+#[path = "workspace_lifecycle/outside_h328_rebuild.rs"]
+mod outside_h328_rebuild;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
 #[path = "workspace_lifecycle/route.rs"]
