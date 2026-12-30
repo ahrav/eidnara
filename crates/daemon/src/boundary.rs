@@ -169,7 +169,8 @@ pub struct BoundaryContext {
     pub usage_percentage: f64,
     /// Fractional inputs are rounded to the nearest token.
     pub usage_input_tokens: f64,
-    /// `last_published_end_ordinal` is `None` before the first history_segment; ordinal 0 can be a published end.
+    /// The greatest end of the session's stored summaries, also of one that no pass has folded yet; ordinal 0 is an end.
+    /// The daemon hands in `None` where none is stored, and also for an end of 0 and where its read failed.
     pub last_history_segment_end_ordinal: Option<u64>,
     /// Previous boundary ordinal from an earlier calculation; retained so that floor can be reapplied.
     pub prior_boundary_ordinal: u64,
@@ -2462,6 +2463,7 @@ mod tests {
             .collect::<Vec<_>>();
         // The target is 48.75 percent, three quarters of the execute threshold.
         const ENOUGH: f64 = 40.0;
+        const JUST_ENOUGH: f64 = 48.75;
         const TOO_LITTLE: f64 = 60.0;
         let forced = Some(TriggerReason::ForceBand);
         let headroom = Some(TriggerReason::ProjectedHeadroom);
@@ -2471,6 +2473,7 @@ mod tests {
             (85.0, Some(0), ENOUGH, None),
             (85.0, Some(0), TOO_LITTLE, forced),
             (85.0, Some(10), ENOUGH, None),
+            (85.0, Some(10), JUST_ENOUGH, None),
             (85.0, Some(10), TOO_LITTLE, forced),
             (84.9, None, ENOUGH, None),
             (84.9, None, TOO_LITTLE, headroom),

@@ -204,26 +204,30 @@ describe.skipIf(!rustPrereqs.ok)(
 
 /** What one request shows of the files that the agent has read, each by its number. */
 interface Shown {
-    summarized: boolean;
-    /** The files whose output stands whole. */
+    /** The last message that a summary in the request covers; 0 without a summary. */
+    covered: number;
+    /** The files whose output stands. */
     whole: number[];
-    /** The files whose output has left while the call that read it stands. */
-    cut: number[];
-    /** The files whose output the agent had marked before this request. */
+    /** The files whose mark the daemon has answered as queued. */
     marked: number[];
+    /** The highest tag in the request. */
+    newestTag: number;
 }
 
-/** The output of each file in the request, with the tag ahead of it. */
-function fileOutputs(messages: unknown): Map<number, string> {
-    const outputs = new Map<number, string>();
-    for (const { content } of messages as { content: unknown }[]) {
-        if (!Array.isArray(content)) continue;
-        for (const block of content as { tool_use_id?: string; content?: unknown }[]) {
-            const file = /^toolu_narrow_(\d+)$/.exec(block.tool_use_id ?? "")?.[1];
-            if (file !== undefined) outputs.set(Number(file), JSON.stringify(block.content));
-        }
-    }
-    return outputs;
+/** How many rows each file holds. */
+const ROWS = 560;
+const rowOf = (file: number) =>
+    `worker ${file} took a job from the queue and went on with the next one`;
+
+/** The results of the reads or of the marks in the request, each by the number in its call's id. */
+function toolResults(messages: unknown, call: "narrow" | "mark"): [number, string][] {
+    const blocks = (messages as { content: unknown }[]).flatMap(({ content }) =>
+        Array.isArray(content) ? (content as { tool_use_id?: string; content?: unknown }[]) : [],
+    );
+    return blocks.flatMap(({ tool_use_id, content }) => {
+        const [, kind, file] = /^toolu_(narrow|mark)_(\d+)$/.exec(tool_use_id ?? "") ?? [];
+        return kind === call ? [[Number(file), JSON.stringify(content)]] : [];
+    });
 }
 
 /** A provider that refuses a request above `window` tokens and says no word of its size. */
@@ -232,6 +236,11 @@ class NarrowProvider {
     readonly shown: Shown[] = [];
     /** Whether the agent marks each output with `eidnara_reduce` in the step that reads the next file. */
     marks = false;
+    /** The files that a request has shown with some of their rows and not with all. */
+    readonly partial: number[] = [];
+    /** The tag of each file's output. */
+    readonly tagOf = new Map<number, number>();
+    private readonly asked = new Set<number>();
     private readonly marked = new Set<number>();
     /** How many files the agent reads in its next step; 0 ends the turn. */
     reads: (tokens: number) => number = () => 0;
@@ -249,13 +258,19 @@ class NarrowProvider {
         const bytes = Buffer.byteLength(JSON.stringify({ system, tools, messages }));
         const tokens = Math.ceil(bytes / 4);
         this.refused.push(tokens > this.window);
-        const outputs = [...fileOutputs(messages)];
-        const isWhole = (output: string) => output.length > 10_000;
+        const whole = this.noteOutputs(messages);
+        for (const [, answer] of toolResults(messages, "mark")) {
+            const tag = Number(/Queued: (?:deferred )?drop §(\d+)§/.exec(answer)?.[1]);
+            for (const [file, own] of this.tagOf) if (own === tag) this.marked.add(file);
+        }
+        const wire = JSON.stringify(messages);
+        const last = (pattern: RegExp) =>
+            Math.max(0, ...[...wire.matchAll(pattern)].map(([, number]) => Number(number)));
         this.shown.push({
-            summarized: JSON.stringify(messages).includes("Fixture-authored"),
-            whole: outputs.filter(([, output]) => isWhole(output)).map(([file]) => file),
-            cut: outputs.filter(([, output]) => !isWhole(output)).map(([file]) => file),
+            covered: last(/Fixture-authored filler for messages \d+ to (\d+)/g),
+            whole,
             marked: [...this.marked],
+            newestTag: last(/§(\d+)§/g),
         });
         if (tokens > this.window) {
             const message = "Your input exceeds the context window of this model.";
@@ -264,25 +279,37 @@ class NarrowProvider {
         const usage = { input_tokens: tokens, output_tokens: 10 };
         const reads = this.reads(tokens);
         if (reads === 0) return { text: "ok", usage };
-        const spent = outputs.filter(([file]) => this.marks && !this.marked.has(file));
+        const spent = this.marks ? whole.filter((file) => !this.asked.has(file)) : [];
         const content: unknown[] = Array.from({ length: reads }, () => {
             this.files += 1;
             const filePath = join(this.h.env.workdir, `worker-${this.files}.log`);
-            const line = `worker ${this.files} took a job from the queue and went on with the next one`;
+            const line = rowOf(this.files);
             writeFileSync(
                 filePath,
-                Array.from({ length: 560 }, (_, n) => `${n} ${line}`).join("\n"),
+                Array.from({ length: ROWS }, (_, n) => `${n} ${line}`).join("\n"),
             );
             const id = `toolu_narrow_${this.files}`;
             return { type: "tool_use", id, name: "read", input: { filePath } };
         });
         if (spent.length > 0) {
-            const drop = spent.map(([, output]) => /§(\d+)§/.exec(output)?.[1]).join(",");
+            const drop = spent.map((file) => this.tagOf.get(file)).join(",");
             const id = `toolu_mark_${this.files}`;
             content.push({ type: "tool_use", id, name: "eidnara_reduce", input: { drop } });
-            for (const [file] of spent) this.marked.add(file);
+            for (const file of spent) this.asked.add(file);
         }
         return { content, stop_reason: "tool_use", usage };
+    }
+
+    /** Notes the tag of each output that stands in the request, and returns their files. */
+    private noteOutputs(messages: unknown): number[] {
+        return toolResults(messages, "narrow").flatMap(([file, output]) => {
+            const rows = output.split(rowOf(file)).length - 1;
+            if (rows === 0) return [];
+            if (rows !== ROWS) this.partial.push(file);
+            const tag = /§(\d+)§/.exec(output)?.[1];
+            if (tag !== undefined) this.tagOf.set(file, Number(tag));
+            return [file];
+        });
     }
 }
 
@@ -306,7 +333,9 @@ async function withProvider(
     });
     try {
         await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
-        await body(h, await h.createSession(), new NarrowProvider(h, window));
+        const provider = new NarrowProvider(h, window);
+        await body(h, await h.createSession(), provider);
+        expect(provider.partial).toEqual([]);
     } finally {
         await h.dispose();
     }
@@ -376,6 +405,9 @@ describe.skipIf(!rustPrereqs.ok)(
             await h.sendPrompt(sessionId, "Read the next worker log.");
         }
 
+        /** The message that reads a file: each turn is a prompt, a step with the calls, and an answer. */
+        const messageOf = (file: number) => 3 * file - 1;
+
         it("leaves with the summary that a session with no pause gets ahead of the provider's refusal", async () => {
             await withProvider(
                 window,
@@ -383,24 +415,20 @@ describe.skipIf(!rustPrereqs.ok)(
                 async (h, sessionId, provider) => {
                     provider.marks = true;
                     const { refused, shown } = provider;
-                    const isOver = () =>
-                        refused.at(-1) === true || shown.at(-1)?.summarized === true;
-                    for (let turn = 1; turn <= 40 && !isOver(); turn += 1)
+                    const first = () => shown.findIndex(({ covered }) => covered > 0);
+                    for (let turn = 1; turn <= 40 && !refused.at(-1) && first() < 0; turn += 1)
                         await readNext(h, sessionId, provider);
                     expect(refused).not.toContain(true);
+                    expect(first()).toBeGreaterThan(0);
 
-                    const first = shown.findIndex(({ summarized }) => summarized);
-                    expect(first).toBeGreaterThan(0);
-                    const ahead = shown.slice(0, first);
+                    const ahead = shown.slice(0, first());
                     expect(ahead.at(-1)?.marked.length).toBeGreaterThan(1);
                     // A request without a summary takes no marked output out.
                     for (const { marked, whole } of ahead)
                         expect(marked.filter((file) => !whole.includes(file))).toEqual([]);
-                    const behind = shown[first] as Shown;
+                    // None is left. The forced level cuts old output by itself too, so this does not say what took each.
+                    const behind = shown[first()] as Shown;
                     expect(behind.whole.filter((file) => behind.marked.includes(file))).toEqual([]);
-                    // Behind what the summary covers, the forced level takes old outputs by itself and spares
-                    // the newest, so the newest marked one leaves by its mark.
-                    expect(behind.cut).toContain(behind.marked.at(-1) as number);
                 },
             );
         }, 300_000);
@@ -408,21 +436,32 @@ describe.skipIf(!rustPrereqs.ok)(
         it("stays through that rewrite among the newest 20 tags, as the default keeps them, and leaves at a later one", async () => {
             await withProvider(window, { modelContextLimit }, async (h, sessionId, provider) => {
                 provider.marks = true;
-                const { refused, shown } = provider;
-                const kept = () => {
-                    const first = shown.find(({ summarized }) => summarized);
-                    return first?.whole.filter((file) => first.marked.includes(file));
-                };
-                const isOver = () =>
-                    refused.at(-1) === true ||
-                    kept()?.some((file) => !shown.at(-1)?.whole.includes(file)) === true;
-                for (let turn = 1; turn <= 40 && !isOver(); turn += 1)
+                const { refused, shown, tagOf } = provider;
+                const first = () => shown.findIndex(({ covered }) => covered > 0);
+                for (let turn = 1; turn <= 40 && !refused.at(-1) && first() < 0; turn += 1)
                     await readNext(h, sessionId, provider);
                 expect(refused).not.toContain(true);
-                expect(kept()?.length).toBeGreaterThan(0);
-                // Their marks take them out together, the newest too; later summaries alone would cover a few at a time.
-                expect(kept()?.filter((file) => shown.at(-1)?.whole.includes(file))).toEqual([]);
-                expect(shown.at(-1)?.cut).toContain(kept()?.at(-1) as number);
+                expect(first()).toBeGreaterThan(0);
+
+                // The daemon counts the tags that are still active, so what lies near the 20th is left out.
+                const { covered, marked, newestTag, whole } = shown[first()] as Shown;
+                const age = (file: number) => newestTag - (tagOf.get(file) as number);
+                const inside = marked.filter((file) => age(file) < 16);
+                const outside = marked.filter(
+                    (file) => age(file) > 24 && messageOf(file) > covered,
+                );
+                expect(inside.length).toBeGreaterThan(0);
+                expect(inside.filter((file) => !whole.includes(file))).toEqual([]);
+                expect(outside.length).toBeGreaterThan(0);
+                expect(outside.filter((file) => whole.includes(file))).toEqual([]);
+
+                const newest = inside.at(-1) as number;
+                const left = () => shown.slice(first()).find((one) => !one.whole.includes(newest));
+                for (let turn = 1; turn <= 40 && !refused.at(-1) && !left(); turn += 1)
+                    await readNext(h, sessionId, provider);
+                expect(refused).not.toContain(true);
+                // No summary covers the read yet.
+                expect(left()?.covered).toBeLessThan(messageOf(newest));
             });
         }, 300_000);
 
@@ -435,21 +474,21 @@ describe.skipIf(!rustPrereqs.ok)(
                 async (h, sessionId, provider) => {
                     provider.marks = true;
                     const { refused, shown } = provider;
-                    const isMarked = () => shown.at(-1)?.marked.includes(1) === true;
-                    for (let turn = 1; turn <= 8; turn += 1) {
+                    const left = () => {
+                        const read = shown.findIndex(({ whole }) => whole.includes(1));
+                        return shown.slice(read).find(({ whole }) => !whole.includes(1));
+                    };
+                    for (let turn = 1; turn <= 8 && (turn === 1 || !left()); turn += 1)
                         await readNext(h, sessionId, provider);
-                        if (isMarked() && !shown.at(-1)?.whole.includes(1)) break;
-                    }
                     expect(refused).not.toContain(true);
-                    const { whole, cut, marked, summarized } = shown.at(-1) as Shown;
-                    expect(summarized).toBe(true);
-                    expect([...whole, ...cut]).not.toContain(1);
-                    // A marked output behind what the summary covers stays, as each of these few tags is kept.
-                    expect(whole.some((file) => marked.includes(file))).toBe(true);
-                    const tags = h.lastMainWireSerialized().matchAll(/§(\d+)§/g);
-                    const newest = Math.max(...[...tags].map(([, tag]) => Number(tag)));
-                    expect(newest).toBeGreaterThan(0);
-                    expect(newest).toBeLessThan(20);
+                    const { covered, marked, newestTag, whole } = left() as Shown;
+                    expect(marked).toContain(1);
+                    expect(covered).toBeGreaterThanOrEqual(messageOf(1));
+                    expect(newestTag).toBeGreaterThan(0);
+                    expect(newestTag).toBeLessThan(20);
+                    const others = marked.filter((file) => messageOf(file) > covered);
+                    expect(others.length).toBeGreaterThan(0);
+                    expect(others.filter((file) => !whole.includes(file))).toEqual([]);
                 },
             );
         }, 300_000);
@@ -468,7 +507,7 @@ describe.skipIf(!rustPrereqs.ok)(
                     expect(provider.shown.at(-1)).toMatchObject({
                         marked,
                         whole: [3],
-                        summarized: false,
+                        covered: 0,
                     });
                 },
             );
