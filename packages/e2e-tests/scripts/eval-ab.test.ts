@@ -23,7 +23,7 @@ import { Arm, armSpec, MODEL, type PromptResult } from "../src/ab-eval/arms";
 import { BedrockGateway, type Upstream } from "../src/ab-eval/gateway";
 import { appendRow, search } from "../src/ab-eval/keyed-log";
 import { readJsonl } from "../src/ab-eval/results";
-import { sandboxAvailable, shellQuote } from "../src/ab-eval/sandbox";
+import { launcher, sandboxAvailable, shellQuote } from "../src/ab-eval/sandbox";
 import { scriptedModel } from "../src/ab-eval/scripted-model";
 import { buildWorld, type Fact, TIERS, type Turn, type World } from "../src/ab-eval/world";
 import { pinnedNodeOnPath } from "../src/bedrock-peer/harness-runtime";
@@ -108,12 +108,13 @@ function childEnv(path: string, endpoint?: string) {
 function run(
     root: string,
     args: string[],
-    extra: { path?: string; cwd?: string; out?: string } = {},
+    extra: { path?: string; cwd?: string; out?: string; preload?: string } = {},
 ) {
+    const loaded = extra.preload ? { BUN_OPTIONS: `--preload=${extra.preload}` } : {};
     return spawnSync(process.execPath, [SCRIPT, ...args, "--out", extra.out ?? join(root, "run")], {
         encoding: "utf8",
         // Without `opencode` on PATH an OpenCode arm fails as its first session opens.
-        env: childEnv(extra.path ?? "/usr/bin:/bin"),
+        env: { ...childEnv(extra.path ?? "/usr/bin:/bin"), ...loaded },
         cwd: extra.cwd,
         timeout: 60_000,
     });
@@ -726,18 +727,29 @@ describe("eval-ab", () => {
         fresh();
         const bin = join(root, "bin");
         mkdirSync(bin);
-        // A sudo that refuses namespace creation, as a restricted container's would.
+        // A sudo that refuses namespace creation, as a restricted container's would, and writes down that it was asked.
+        const asked = join(root, "asked");
         writeFileSync(
             join(bin, "sudo"),
-            '#!/bin/sh\ncase "$*" in *unshare*) echo "unshare: Operation not permitted" >&2; exit 1;; esac\nexit 0\n',
+            `#!/bin/sh\ncase "$*" in *unshare*) echo >> ${shellQuote(asked)}; echo "unshare: Operation not permitted" >&2; exit 1;; esac\nexit 0\n`,
             { mode: 0o755 },
+        );
+        // The launcher looks for `sudo` on a PATH of its own, where the host's own may well make the namespaces. So the
+        // command's process takes this directory for that PATH, ahead of the command's own module.
+        const preload = join(root, "launcher.ts");
+        const sandbox = JSON.stringify(join(import.meta.dir, "../src/ab-eval/sandbox.ts"));
+        writeFileSync(
+            preload,
+            `import { launcher } from ${sandbox}; launcher.path = ${JSON.stringify(bin)};`,
         );
         const result = run(root, ["--arms", "pi-off", "--sandbox", "on"], {
             path: `${bin}:/usr/bin:/bin`,
+            preload,
         });
         try {
             expectRefusal(result);
             expect(result.stderr).toContain("--sandbox on");
+            expect(existsSync(asked)).toBe(true);
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
             cleanup();
@@ -840,10 +852,21 @@ describe("what the commands say of themselves", () => {
         for (const name of ["sudo", "git", "npm", "node", "opencode", "cargo", "tsc", "rm"])
             writeFileSync(join(bin, name), note, { mode: 0o755 });
         if (!existsSync(join(bin, "bun"))) symlinkSync(process.execPath, join(bin, "bun"));
+        // The launcher looks for `sudo` on a PATH of its own.
+        const preload = join(root, "launcher.ts");
+        const sandbox = JSON.stringify(join(PACKAGE, "src/ab-eval/sandbox.ts"));
+        writeFileSync(
+            preload,
+            `import { launcher } from ${sandbox}; launcher.path = ${JSON.stringify(bin)};`,
+        );
         const command = ["run", "--silent", "--cwd", PACKAGE, script, ...args];
         const { status, stdout } = spawnSync(process.execPath, command, {
             encoding: "utf8",
-            env: { ...offline(), HOME: root, PATH: bin, TMPDIR: temp },
+            env: {
+                ...offline(),
+                ...{ HOME: root, PATH: bin, TMPDIR: temp },
+                BUN_OPTIONS: `--preload=${preload}`,
+            },
             timeout: 60_000,
         });
         const made = readdirSync(temp).filter((name) => name.startsWith("ab-eval"));
@@ -1286,7 +1309,7 @@ describe("a run of eval-ab", () => {
             const refused = join(root, "refused");
             const sudo = `#!/bin/sh\necho >> ${shellQuote(refused)}\nexit 1\n`;
             writeFileSync(join(root, "sudo"), sudo, { mode: 0o755 });
-            const path = process.env.PATH;
+            const { path } = launcher;
             const heard = heardConsole();
             TIERS.invented = {
                 name: "invented",
@@ -1295,7 +1318,7 @@ describe("a run of eval-ab", () => {
                 factsPerSession: 1,
             };
             try {
-                process.env.PATH = `${root}:${path}`;
+                launcher.path = root;
                 const args = ["--tier", "invented", "--arms", "pi-off", "--out", out];
                 const status = await main([...args, "--pace-ms", "0", "--session-gap-ms", "0"], {
                     upstream: model,
@@ -1308,7 +1331,7 @@ describe("a run of eval-ab", () => {
                 const options = JSON.parse(readFileSync(join(out, "options.json"), "utf8"));
                 expect(options.sandbox).toBe(false);
             } finally {
-                process.env.PATH = path;
+                launcher.path = path;
                 delete TIERS.invented;
                 heard.restore();
                 rmSync(root, { recursive: true, force: true });
