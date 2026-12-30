@@ -10,7 +10,7 @@ Seat h299 (explore, fields), the bet "the name that came later". Build `origin/m
 
 **What I saw.** The capture queue is one queue a name (the key of `memory_capture_jobs.project` is the project's digest, or the digest, a `:` and the principal's term). A message that waits when the person sets, changes or takes out the `principal` stays in the queue of the name it was typed under. Under the new name no session reads it, `/eidnara-status` does not count it, `/eidnara-memory-mark drop-waiting` answers `Nothing Waits`, and nothing says that it is there. The README says the rule ("tries text already queued for the project under the same `principal`"); it says nowhere that a name set later leaves the earlier text unread, and its paragraph on `principal` reads the other way: "What was captured before you set it ... still belongs to the project." By the same README such a message can be dropped after 30 days.
 
-It does not take a switched-off summarizer. In OpenCode it is the ordinary case for the last thing a person typed: a rule typed as the last line before OpenCode closes waits in the queue until the next session opens, and if a name was set meanwhile, that session is another queue's.
+It does not take a switched-off summarizer. In OpenCode it is enough to close the terminal before the last message was read for memory: a rule typed as the last line before OpenCode closes waits in the queue until the next session opens, and if a name was set meanwhile, that session is another queue's.
 
 **The smallest story** (round 3, `bun story.ts s14 opencode <port>`, record `outside/h299/out/s14-oc.json`, 00:46 to 00:48 UTC):
 

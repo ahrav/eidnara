@@ -71,6 +71,6 @@ Checked on it: `cargo fmt`, `cargo clippy` for the two crates with no warning, `
 - A wire member is one contract's change: the document, the Rust peer and both plugins moved here, the TUI's compiled copy did not change, and no other reader of `memory.capture` was looked for. The wording alone, "another folder, or another name", would need none of it and would name no cause either.
 - The folder's own case was not run on the prototype: the seat's control (story s20, a Pi session opened from another folder) did not reach a refusal, because Pi kept the session's folder. The code keeps the old words wherever the daemon says no cause or `project`.
 - The status knows the refusal only behind the first refused message of the process, and forgets it with the process. The daemon could say it in `session.status` instead; that is a second wire member and was not built.
-- "under this name" reads oddly where the name was taken out and the person has none now (s15).
+- "under this name" reads oddly where the name was taken out and the person has none now (s15), and "as this process read it when it started" is not exact for Pi, which reads the name anew for a new session inside a running process (story 16).
 - The repository's whole set of checks was not run, and no review panel (it is blocked on this worker).
 - The measured install was built from the commit's tree but for a comment, the test's expectation and the document's sentence, which were written behind the runs.
