@@ -28,6 +28,7 @@ use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 
 use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows, ScopePart};
+use crate::{AVAILABLE, MEMORY_DOMAIN};
 
 /// Prototype of the outside seat h366: whether a Find reads each source of a version 2 binding in two parts, its
 /// principal's own rows ahead of the workspace's ([`memories`]). It is read once from the environment of the gateway's
@@ -36,7 +37,6 @@ fn own_first() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("EIDNARA_OUTSIDE_H366_OWN_FIRST").is_some())
 }
-use crate::{AVAILABLE, MEMORY_DOMAIN};
 
 /// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
 /// memory whose served or answered text holds a term it takes from its query, and stops at the next one, with
