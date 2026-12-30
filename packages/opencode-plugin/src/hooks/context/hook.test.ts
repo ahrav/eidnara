@@ -13511,6 +13511,7 @@ describe("rust-mode guidance fetch", () => {
                     store?: string;
                     status?: (call: RecordedCall) => void;
                     home?: string;
+                    processArgv?: string[];
                 } = {},
             ) {
                 const home = client.home ?? realpathSync(useTempDataHome("hook-noted-"));
@@ -13536,7 +13537,7 @@ describe("rust-mode guidance fetch", () => {
                     const failure = failing.get(sessionId);
                     if (failure) throw failure;
                 };
-                const { store } = client;
+                const { store, processArgv } = client;
                 const host = createClientMock(undefined, project);
                 host.session.messages = mock(async ({ path }: { path: { id: string } }) => {
                     const time = { created: Date.now() };
@@ -13547,7 +13548,12 @@ describe("rust-mode guidance fetch", () => {
                     store === undefined ? fake.client : { ...fake.client, store };
                 const hook = requireHook(
                     createEidnaraHook(
-                        createDeps({ client: host, directory: project, rustModeModuleClient }),
+                        createDeps({
+                            client: host,
+                            directory: project,
+                            rustModeModuleClient,
+                            ...(processArgv && { processArgv }),
+                        }),
                     ),
                 );
                 const showToast = host.tui.showToast as unknown as ReturnType<typeof mock>;
@@ -13855,12 +13861,19 @@ describe("rust-mode guidance fetch", () => {
                     );
                     await session.turnEnds(BACK);
                 }
+                // A try goes with a prompt, and none with each request and tool call of its turn.
+                const before = sent();
+                await session.requests(BACK);
+                await session.writes(BACK);
+                expect(sent()).toEqual([]);
                 expect(await session.writes(BACK, "dismiss")).toBe(
                     "Error: Session was deleted before eidnara_note could run; the note was not dismissed.",
                 );
                 for (const command of ["eidnara-status", "eidnara-flush", "eidnara-wrapup"])
                     expect(await session.commands(BACK, command)).toEndWith(`\n\n${HELD}`);
-                expect(new Set(sent())).toEqual(new Set([`session.delete ${BACK}`]));
+                expect(new Set([...before, ...sent()])).toEqual(
+                    new Set([`session.delete ${BACK}`]),
+                );
                 expect([noted(), saysSo()]).toEqual([1, 1]);
                 // Each directory has an instance of its own in one process.
                 const beside = laterProcess({ home: session.home });
@@ -13874,6 +13887,38 @@ describe("rust-mode guidance fetch", () => {
                     `memory.capture ${BACK}`,
                 ]);
                 expect([noted(), saysSo()]).toEqual([0, 1]);
+            });
+
+            // Rejects a notice that counts as told where nobody could see it, or where another session's terminal took it.
+            it("leaves both notices untold where no terminal is there, or one that shows another session", async () => {
+                const serve = ["bun", "/$bunfs/root/opencode", "serve"];
+                const unseen = laterProcess({ store: "managed-default", processArgv: serve });
+                const run = join(unseen.home, "eidnara/run");
+                mkdirSync(run, { recursive: true });
+                writeFileSync(join(run, "connection.json"), "");
+                const other = join(unseen.home, "other/connection.json");
+                await unseen.note("ses-elsewhere", other);
+                await unseen.note(BACK);
+                unseen.failing.set(BACK, off());
+                await unseen.prompts(BACK);
+                await unseen.turnEnds("ses-next");
+                expect(unseen.told()).toEqual([]);
+                const { home } = unseen;
+                const seen = laterProcess({ store: "managed-default", home });
+                seen.failing.set(BACK, off());
+                const send = mock(() => true);
+                const elsewhereShown = { sessionId: "ses-another", protocol: 2, send } as const;
+                const disconnect = registerNotificationSink(elsewhereShown);
+                try {
+                    await seen.prompts(BACK);
+                    await Bun.sleep(0);
+                } finally {
+                    disconnect();
+                }
+                expect([seen.told(), send.mock.calls]).toEqual([[], []]);
+                await seen.prompts(BACK);
+                await seen.turnEnds("ses-next");
+                expect(seen.told()).toEqual([HELD, elsewhere(other)]);
             });
 
             // Rejects a hold that ends by the answer to its own request alone.
