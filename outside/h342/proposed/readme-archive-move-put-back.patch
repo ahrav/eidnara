@@ -1,0 +1,52 @@
+diff --git a/README.md b/README.md
+index 27db9ca4b..d7ca88ebe 100644
+--- a/README.md
++++ b/README.md
+@@ -358,14 +358,19 @@ To take the memory to another machine:
+ 2. On both machines close every OpenCode and Pi, and run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that
+    the harness has.
+ 3. On both run `eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`. A harness
+-   that you open now starts the daemon again, so leave them all closed until the copy is in its place.
++   that you open now starts the daemon again, and so does the next message in a session that is still open, of any
++   project under that data root: leave them all closed until the copy is in its place.
+ 4. On the new machine remove `$XDG_DATA_HOME/eidnara/context`, or move it out of `eidnara` to keep it: two stores cannot
+    be joined, so what that machine remembered is not in the copy. Then put a whole copy of the `context` from here in
+    its place, made with `cp -a` or the like. A file of the former store that stays beside the copy can damage it. Where
+    `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
+ 5. Open the harness on the new machine.
+ 
+-Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. These steps are for the
++Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. The copy holds the memory
++of every project under the data root, and what was typed in each of their sessions: no command moves one project alone.
++On the new machine a project's memories can be deleted, as
++[Deleting one project's memory](#deleting-one-projects-memory) says; what its sessions typed stays in the copy, since
++neither harness has those sessions there to delete. These steps are for the
+ daemon that your harness starts. One that `host.connection_file` names has its store where it was started: stop it, look
+ at it and copy it there.
+ 
+@@ -1353,6 +1358,16 @@ memory off for every workspace of the data root. An id under which nothing is st
+ workspace first with `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host
+ mapped, add `--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose
+ memory is meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
++Give any id for `--workspace` beside `--directory`: it is not read there, and no command runs without it. Where the
++project's folder is gone, the three answer `directory_unresolved`: make an empty directory at the old path first, as
++[Erasing one memory](#erasing-one-memory) says. An archive, like a delete, does not reach what OpenCode captured in a
++session that started in a directory below the checkout's root: that memory is served and written on, `show` given such a
++directory prints the root's memory and state, and no command archives it. No session is told of an archive or of its
++restore: the status line stays as it is, and `/eidnara-status` and `/eidnara-memory-mark list` say when asked that
++memory is off. What a person types while the workspace is archived is not stored then; it is read for memory at the
++first turn that the same session takes behind the restore, and `/eidnara-memory-mark drop-waiting` does not drop it. To
++keep it out, change your user file once behind the restore and before such a session goes on: what was typed before the
++last change of that file is not read, as [Configuration](#configuration) says.
+ 
+ Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
+ you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
+@@ -1579,7 +1594,7 @@ command again; every other cause is one of an erase, and that section says what
+ script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
+ too.
+ 
+-To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
++To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them. A memory that is put back so is found by a search and read by its key, as one that the agent wrote with the memory tool; it stands in no session's `<project-memory>` block, also where it stood there before the delete. A rule that is to stand in the block again is stated again in a session.
+ 
+ A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
+ workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
