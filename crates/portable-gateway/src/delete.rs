@@ -8,14 +8,14 @@ use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{self, Cause, Failure, Wire};
+use crate::route::{self, Cause, Failure, NotOpened, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
 /// The domain tag of the digest a delete's operation key is taken from.
 const DELETE_TAG: &[u8] = b"eidnara.delete.v1";
 
-/// The producer of a delete, and the principal of its Bind.
+/// The producer of a delete, and the principal of the Bind that [`operator_bind`] gives an operator's act.
 const PRODUCER: &str = "eidnara-host";
 
 /// The audit cause of a delete, and the host session and the request id of its Bind.
@@ -51,29 +51,15 @@ impl MemoryDelete {
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Value, String> {
-        let refused = |refusal: &Refusal| refused_with(&word(refusal));
-        let bind = BindRequest {
-            request_id: CAUSE.to_owned(),
-            versions: vec![CONTRACT_VERSION],
-            workspace: self.workspace.clone(),
-            principal: PRODUCER.to_owned(),
-            host_session: CAUSE.to_owned(),
-            sources: vec![MEMORY_SOURCE.to_owned()],
-            operations: vec!["read".to_owned()],
-            directory: self.directory.clone(),
-            existing_project: self.directory.is_some(),
-        };
-        let identity = Identity::of(&bind).map_err(|_| refused(&Refusal::MalformedRequest))?;
+        let bind = operator_bind(CAUSE, &self.workspace, self.directory.as_deref());
+        let identity =
+            Identity::of(&bind).map_err(|_| refused_with(&word(&Refusal::MalformedRequest)))?;
         if let (Some(given), Some(root)) = (&self.directory, identity.root_above(config)) {
             return Err(refused_below(Path::new(given), &root));
         }
         let daemon = Wire::new(config.connection_file());
-        let (route, root) = route::open(&daemon, config, &identity).await.map_err(
-            |(refusal, cause)| match cause {
-                Some(cause @ Cause::AnotherBuild) => refused_with(&word(&cause)),
-                _ => refused(&refusal),
-            },
-        )?;
+        let (route, root) = (route::open(&daemon, config, &identity).await)
+            .map_err(|failed| refused_with(&not_opened(&failed)))?;
         // A Bind applies `..` ahead of each link, and the directory can be another one since the check above. So behind the
         // open the path as it was given has to lead to the root that the route serves.
         if let Some(given) = &self.directory
@@ -94,6 +80,29 @@ impl MemoryDelete {
         let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
         route.close().await;
         begun(answer, &[&self.workspace, &self.operator])
+    }
+}
+
+/// The Bind of the operator's act `act` on the workspace, or on the existing project at `directory`.
+pub(crate) fn operator_bind(act: &str, workspace: &str, directory: Option<&str>) -> BindRequest {
+    BindRequest {
+        request_id: act.to_owned(),
+        versions: vec![CONTRACT_VERSION],
+        workspace: workspace.to_owned(),
+        principal: PRODUCER.to_owned(),
+        host_session: act.to_owned(),
+        sources: vec![MEMORY_SOURCE.to_owned()],
+        operations: vec!["read".to_owned()],
+        directory: directory.map(str::to_owned),
+        existing_project: directory.is_some(),
+    }
+}
+
+/// The word for a route that did not open: Bind's refusal, but the daemon of another build by its own.
+pub(crate) fn not_opened((refusal, cause): &NotOpened) -> String {
+    match cause {
+        Some(cause @ Cause::AnotherBuild) => word(cause),
+        _ => word(refusal),
     }
 }
 

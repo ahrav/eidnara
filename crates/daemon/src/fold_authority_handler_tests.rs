@@ -794,11 +794,7 @@ async fn an_emergency_rerun_after_publication_keeps_the_change_pending() {
         handler.test_client_prepare_request(request_with_usage(messages, 48_000, 50_000));
     let mut blocked =
         Box::pin(handler.handle_transform_with_runner(test_route(7), emergency.clone(), &runner));
-    std::future::poll_fn(|cx| {
-        assert!(blocked.as_mut().poll(cx).is_pending());
-        std::task::Poll::Ready(())
-    })
-    .await;
+    blocking_unit_tests::park(&mut blocked).await;
     wait_for_count(&runner.completed, 1).await;
     producer.block_output.store(false, Ordering::SeqCst);
     producer.notify.notify_waiters();
@@ -835,11 +831,7 @@ async fn a_pass_whose_route_is_unbound_while_it_waits_keeps_its_binding_intent()
     let mut request = request(big_messages());
     request["session_id"] = json!(session);
     let mut waiting = Box::pin(call_transform_request_on_channel(&handler, 8, request));
-    std::future::poll_fn(|cx| {
-        assert!(waiting.as_mut().poll(cx).is_pending());
-        std::task::Poll::Ready(())
-    })
-    .await;
+    blocking_unit_tests::park(&mut waiting).await;
 
     handler.unbind_route(test_route(8));
     drop(units);

@@ -28,8 +28,8 @@ use super::support::gateway_process::{
     put, read,
 };
 
-const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
-const PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
+const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
+const PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
 const NO_MEMORY: &str = "eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>\n";
 
 /// Runs the command for `key` in `workspace`: its status, the member `erase` it printed, `null` for none, and its
@@ -995,6 +995,37 @@ pub struct Scripted {
     pub routes: Arc<Mutex<Vec<String>>>,
 }
 
+impl Scripted {
+    /// Runs the host on the data root `root` with `wire` as its word for the wire it speaks: once it answers, the token
+    /// that stops it and its task.
+    pub async fn serve(
+        &self,
+        root: &Path,
+        wire: Option<String>,
+    ) -> (
+        CancellationToken,
+        tokio::task::JoinHandle<Result<(), host_runtime::HostError>>,
+    ) {
+        let config = HostConfig {
+            data_dir: Some(root.to_owned()),
+            wire_digest: wire,
+            ..HostConfig::default()
+        };
+        let stop = CancellationToken::new();
+        let running = tokio::spawn(host_runtime::run(self.clone(), config, stop.clone()));
+        let publication = host_runtime::runtime_dir_path(Some(root)).unwrap();
+        let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
+        let up = async {
+            while host_runtime::Client::connect(&publication).await.is_err() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let up = tokio::time::timeout(Duration::from_secs(20), up).await;
+        up.expect("the host answers");
+        (stop, running)
+    }
+}
+
 impl HostHandler for Scripted {
     fn manifests(&self) -> Vec<ManifestSnapshot> {
         vec![ManifestSnapshot {
@@ -1112,25 +1143,6 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     };
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
-    // The host with `wire` as its word for the wire it speaks, once it answers.
-    let serve = async |wire: Option<String>| {
-        let config = HostConfig {
-            data_dir: Some(root.clone()),
-            wire_digest: wire,
-            ..HostConfig::default()
-        };
-        let stop = CancellationToken::new();
-        let running = tokio::spawn(host_runtime::run(host.clone(), config, stop.clone()));
-        let up = async {
-            while host_runtime::Client::connect(&publication).await.is_err() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(20), up)
-            .await
-            .expect("the host answers");
-        (stop, running)
-    };
     // A daemon that names another wire, or none, is asked for no route, and neither is one that refuses the question.
     let own = Some(host_runtime::wire_digest().to_owned());
     for (wire, word) in [
@@ -1139,7 +1151,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         (own.clone(), "daemon_unreachable"),
     ] {
         let named = wire == own;
-        let (stop, running) = serve(wire).await;
+        let (stop, running) = host.serve(&root, wire).await;
         if named {
             let published = host_runtime::read_connection_file(&publication).unwrap();
             host_runtime::refuse_host_status_for_test(published.daemon_id);
@@ -1152,7 +1164,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         stop.cancel();
         running.await.unwrap().expect("the host ends");
     }
-    let (stop, running) = serve(own).await;
+    let (stop, running) = host.serve(&root, own).await;
 
     let state = |kind: &str, reason: &str| Ok(json!({"state": {"kind": kind, "reason": reason}}));
     let whole = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},

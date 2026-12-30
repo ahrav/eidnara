@@ -63,7 +63,7 @@ import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-c
 import {
     BARE_NOTICE,
     NOT_UP_NOTICE,
-    OVER_LIMIT_NOTICE,
+    overLimitNotice,
     refusedNotice,
     UP_AGAIN_NOTICE,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
@@ -103,6 +103,7 @@ import {
     memoryOffNotice,
     NativeCaptureError,
     noteLossTold,
+    noticeFailedExtraction,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -142,6 +143,7 @@ import {
     summarizerOffNotice,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
+import { noWindowNotice, windowUnderFloor } from "@eidnara/opencode/shared/window-geometry";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
@@ -167,7 +169,13 @@ import { stripStreamedTags } from "./stream-tag-strip";
 import { stripTagPrefixFromAssistantMessage } from "./strip-tag-prefix";
 import { configurePiSubagentExtensions, EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
-import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./tools";
+import {
+    giveBackTools,
+    hostKeepsTool,
+    isTodowriteTaken,
+    keepsOwnTodowrite,
+    registerEidnaraTools,
+} from "./tools";
 import {
     parseTodos,
     registerTodoOverlay,
@@ -683,6 +691,9 @@ export default async function (pi: ExtensionAPI): Promise<void> {
     }
 }
 
+/** As `PI_HOME_NOTICE_SHOWN`, for the notice that a session has its tools again. */
+const PI_TOOLS_BACK_NOTICE_SHOWN = Symbol.for("eidnara.pi.tools-back-notice-shown");
+
 /** Returns `true` once every hook, tool, and command is registered; `false` when configuration disables the runtime. */
 async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean): Promise<boolean> {
     // The boot project affects only initial config loading and logging.
@@ -702,7 +713,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return false;
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
-    configurePrincipal(config.principal);
+    configurePrincipal(loaded.person);
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });
@@ -879,6 +890,30 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
               ? "registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite, eidnara_reduce; registered /todos"
               : "registered tools: eidnara_search, eidnara_memory, eidnara_note, eidnara_reduce (todowrite disabled)",
     );
+
+    // Behind the handler that registers todowrite, by which the name is Eidnara's or taken. A step in the tree restores the
+    // tools of its point, which can lie where the session had lost them. Pi's terminal draws the chat anew behind such a
+    // step, and a notice of it would be gone.
+    const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
+        const isStart = event.type === "session_start";
+        try {
+            const names = giveBackTools(pi, ctx, { isStart, compactionOff }).join(", ");
+            if (names === "") return;
+            info(`gave back tools: ${names} (they were off in this session)`);
+            const shown = globalThis as Record<symbol, unknown>;
+            const isRedrawn = !isStart && ctx.mode === "tui";
+            if (isRedrawn || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN]) return;
+            ctx.ui.notify(
+                `Eidnara's tools were off in this session and are on again: ${names}. To keep one off, open the session with \`--tools -<name>\` each time.`,
+                "warning",
+            );
+            shown[PI_TOOLS_BACK_NOTICE_SHOWN] = true;
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "tools not given back, or not said:", error);
+        }
+    };
+    pi.on("session_start", giveBack);
+    pi.on("session_tree", giveBack);
 
     pi.on("session_start", async (event, ctx) => {
         await handlePiCloneSessionStart(event, ctx, {});
@@ -1232,10 +1267,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
+    const stateNoticed = new Set<string>();
     // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
-    const stateNoticed = new Set<string>();
+    const noWindowNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
@@ -1342,6 +1378,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
             const refused = outcome && refusedNotice(outcome, "pi");
+            const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
             if (refused && !ctx.signal?.aborted) {
                 refusedNotices.set(sessionId, refused);
@@ -1362,13 +1399,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
+            const statedWindow = windowUnderFloor(model?.contextWindow);
+            const noWindow =
+                statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
             for (const [isDue, noticed, notice] of [
-                [!lacksMemory && declined?.overLimit, overLimitNoticed, OVER_LIMIT_NOTICE],
+                [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
+                [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
@@ -2055,6 +2096,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /** What kept the latest attempt from its model. A drain that ends pending can have asked none, as while a message
          * rests, and says nothing of it. */
         let obstacle: string | undefined;
+        /** The notice of unread text says more than that of a failed extraction, which is not told beside it. */
+        let isUnreadTold = false;
+        const tell = (notice: string): boolean => {
+            if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
+            return latest.ctx.hasUI;
+        };
         const drain = createMemoryCaptureDrain(
             captureClient,
             async (work, signal) => {
@@ -2065,6 +2112,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             {
                 onSettled: (scope, result: MemoryCaptureFlushResult) => {
                     if (result !== "pending") obstacle = undefined;
+                    // With capture off nobody has looked whether work is left.
+                    if (result === "ready") isUnreadTold = false;
                     setCaptureStatus(
                         latest.ctx,
                         result === "pending"
@@ -2088,17 +2137,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     )
                         ctx.ui.notify(rejectedRepeatNotice(memories, starts), "warning");
                 },
-                onFailed: ({ sessionId }, error) => {
+                onFailed: ({ sessionId }, error, isLossTold) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
-                    obstacle = error instanceof NativeCaptureError ? error.obstacle : undefined;
+                    const failed = error instanceof NativeCaptureError ? error : undefined;
+                    obstacle = failed?.obstacle;
                     const failure = obstacle ?? captureFailure(sessionId, error);
                     setCaptureStatus(latest.ctx, `Memory capture: ${failure}`);
+                    // A message that was given up is tried no more, and its own notice has just said so.
+                    if (failed && !isLossTold && !isUnreadTold)
+                        noticeFailedExtraction(failed, tell);
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
                     noticeUnreadText({ ...unread, config }, (notice) => {
-                        if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
-                        return latest.ctx.hasUI;
+                        isUnreadTold = tell(notice);
+                        return isUnreadTold;
                     });
                 },
                 onGivenUp: (_scope, loss, isUnattended) => {

@@ -249,7 +249,7 @@ const server: Plugin = async (ctx) => {
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
     const read = loadedPluginConfig.sources.userConfig;
     if (read !== "project-file-io-error" && read !== "project-file-parse-error")
-        configurePrincipal(pluginConfig.principal);
+        configurePrincipal(loadedPluginConfig.person);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
@@ -413,7 +413,8 @@ const server: Plugin = async (ctx) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
         rpcServer.onSocketClosed = liveSessionState.isRefusalShown;
-        rpcServer.setHelloHandoff((send) => {
+        rpcServer.setHelloHandoff((send, sessionId) => {
+            if (sessionId !== undefined) eidnara.drainForOpening(sessionId);
             const show = (toast: TuiToast) =>
                 send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
             // It comes at once here too, and what a route was answered with leaves it its time.

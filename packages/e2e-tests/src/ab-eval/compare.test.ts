@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import type { Arm } from "./arms";
 import {
     type Comparison,
+    checkModel,
     compare,
     fusedOf,
     livedRun,
@@ -170,11 +171,75 @@ describe("compare", () => {
             const stop = { messageStop: { stopReason: "end_turn" } };
             const bare = comparison(silent, answering(stop));
             await expect(compare(bare)).rejects.toThrow("does not answer");
-            const whole = answering(stop, { metadata: { usage: {} } });
+            const usage = { metadata: { usage: {} } };
+            // An answer that an exception of the provider's stream broke is none, whatever came behind it.
+            const failed = { modelStreamErrorException: { message: "invented" } };
+            const broke = comparison(silent, answering(failed, stop, usage));
+            await expect(compare(broke)).rejects.toThrow("does not answer");
+            const whole = answering(stop, usage);
             await expect(compare(comparison(dir, whole))).rejects.toThrow("an earlier run");
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+
+    // A wait that nothing ends would hang the suite in place of failing it.
+    const late = (signal: AbortSignal) =>
+        Promise.race([
+            new Promise((done) => signal.addEventListener("abort", done)),
+            Bun.sleep(1_000),
+        ]);
+    /** Gives `events` and holds the stream open to the abort, at which the provider's client ends it and throws nothing. */
+    const holding =
+        (...events: object[]): Comparison["upstream"] =>
+        async (_, { abortSignal }) => ({
+            stream: (async function* () {
+                yield* events;
+                await late(abortSignal);
+            })(),
+        });
+
+    it.each<[string, Comparison["upstream"]]>([
+        ["its answer began and did not end", holding({ messageStart: { role: "assistant" } })],
+        [
+            "it does not hear the signal and gives up long behind the deadline",
+            () => new Promise((_, reject) => setTimeout(reject, 1_000, new Error("too late"))),
+        ],
+        [
+            "its client gives the call up",
+            async (_, { abortSignal }) => {
+                await late(abortSignal);
+                throw new Error("Request aborted");
+            },
+        ],
+        [
+            "its answer began and its stream does not hear the signal",
+            async () => ({
+                stream: (async function* () {
+                    yield { messageStart: { role: "assistant" } };
+                    await Bun.sleep(1_000);
+                    throw new Error("too late");
+                })(),
+            }),
+        ],
+    ])("names the deadline of a model where %s, and ends its call", async (_name, upstream) => {
+        let call: AbortSignal | undefined;
+        const asked: Comparison["upstream"] = (command, sent) => {
+            call = sent.abortSignal;
+            return upstream(command, sent);
+        };
+        await expect(checkModel("invented.model", 20, asked)).rejects.toThrow("timed out");
+        expect(call?.aborted).toBe(true);
+    });
+
+    it("takes a whole answer, however late its stream closes, and ends its call", async () => {
+        let call: AbortSignal | undefined;
+        const whole = holding({ messageStop: { stopReason: "end_turn" } }, { metadata: {} });
+        await checkModel("invented.model", 20, (command, sent) => {
+            call = sent.abortSignal;
+            return whole(command, sent);
+        });
+        expect(call?.aborted).toBe(true);
     });
 
     it("refuses inputs that no file of a run can state, ahead of asking the model", async () => {

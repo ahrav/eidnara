@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
+import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -24,6 +25,8 @@ import {
     memoryExtractionStatus,
     memoryOffNotice,
     memoryStatusText,
+    NativeCaptureError,
+    noticeFailedExtraction,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -561,6 +564,60 @@ describe("the notice of text that no model reads", () => {
     });
 });
 
+describe("the notice of a failed extraction", () => {
+    const SHOWN = Symbol.for("eidnara.failed-extraction-notice-shown");
+    const kept = globalThis as Record<symbol, unknown>;
+    beforeEach(() => {
+        delete kept[SHOWN];
+    });
+    afterEach(() => {
+        delete kept[SHOWN];
+    });
+    const notice = (cause: string) =>
+        `Eidnara could not read your last messages for memory: ${cause}. What still waits is tried again. \`/eidnara-status\` says how many.`;
+
+    it.each([
+        ["provider_unavailable", undefined, false, "the model's provider gave no answer"],
+        // What the user can change stands in Pi's footer. No key was sent, so none was refused.
+        [
+            "provider_unavailable",
+            "Pi has no model a/b",
+            false,
+            "the model's provider gave no answer",
+        ],
+        ["provider_unavailable", undefined, true, "the provider refused the key"],
+        ["model_failed", undefined, false, "the model failed on a message"],
+        ["output_limit", undefined, false, "the model failed on a message"],
+    ] as const)("names the kind of cause of %s, with the obstacle %j and a refused key %p", (code, obstacle, isKeyRefused, cause) => {
+        const notices: string[] = [];
+        noticeFailedExtraction(
+            new NativeCaptureError(code, obstacle, isKeyRefused),
+            (text) => notices.push(text) > 0,
+        );
+        expect(notices).toEqual([notice(cause)]);
+    });
+
+    it("comes once in a process, whatever the cause of the next one", () => {
+        const notices: string[] = [];
+        const show = (text: string) => notices.push(text) > 0;
+        noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
+        noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
+        noticeFailedExtraction(new NativeCaptureError("provider_unavailable"), show);
+        expect(notices).toEqual([notice("the model failed on a message")]);
+    });
+
+    it("comes again behind one that could not be shown", async () => {
+        const answers = [() => false, () => Promise.reject(new Error("no terminal")), () => true];
+        let asked = 0;
+        const show = async () => (answers[asked++] ?? (() => true))();
+        for (const count of [1, 2, 3, 3]) {
+            noticeFailedExtraction(new NativeCaptureError("model_failed"), show);
+            await Bun.sleep(0);
+            expect(asked).toBe(count);
+        }
+    });
+});
+
 describe("what is told of messages that were given up", () => {
     const lost =
         "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. ";
@@ -584,7 +641,7 @@ describe("what is told of messages that were given up", () => {
         const setup =
             " Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
         const isRead =
-            "Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ";
+            "What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message. ";
         expect(givenUpNotice({ count: 2 })).toBe(`${lost}${unsaved}${setup}`);
         expect(givenUpNotice({ count: 2, elsewhere: 1 })).toBe(
             `${lost}${elsewhereOf2(1)}${isRead}${unsaved}${setup}`,
@@ -788,6 +845,24 @@ describe("what a status says of memory", () => {
             expect(captureStatusText({ capture }, true)).toBeUndefined();
         for (const capture of ["on", "unanswered"])
             expect(captureStatusText({ capture }, false)).toBeUndefined();
+    });
+
+    it("still counts what waits and what is lost where this process hands nothing in, with no word on a model", () => {
+        const waits = {
+            waiting_messages: { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) },
+            given_up: 2,
+        };
+        const counted = memoryStatusText({ ...waits, capture: "on" }, undefined);
+        expect(counted).toStartWith("3 messages wait to be read for memory");
+        expect(counted).toContain("Eidnara gave up on 2 messages");
+        for (const capture of ["on", "unanswered"])
+            expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
+                `${CAPTURE_IS_OFF} ${counted}`,
+            );
+        // A daemon that says nothing of capture leaves the text as it is.
+        expect(memoryStatusText(waits, "A notice.", undefined, false)).toBe(
+            memoryStatusText(waits, "A notice."),
+        );
     });
 });
 

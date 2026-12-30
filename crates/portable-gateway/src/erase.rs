@@ -33,7 +33,9 @@ pub struct RecordErase {
     /// The principal whose own memories the erase reaches beside the workspace's, in 1 to 256 bytes with no NUL.
     /// It is a claim of the operator's, which nothing checks. The operation key leaves it out, and yet it is a part of what
     /// makes an erase the same: the daemon keeps the receipts of each principal's route apart, so a memory of the workspace
-    /// that is erased again under another principal, or none, takes one more commit, which changes no row.
+    /// that is erased again under another principal, or none, takes one more commit, which changes no row. Behind an erase
+    /// that was `done` and left no evidence live, the daemon changes no row after that commit either, but for the address
+    /// that an earlier release's erase left, which it overwrites.
     pub principal: Option<String>,
 }
 
