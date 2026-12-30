@@ -57,6 +57,9 @@ loader's rule at `src/case.rs:195`, "a case that needs another source binds vers
 at `src/case.rs:1398` and `:2242`). The scripted provider puts a source behind only where it is named `derived`
 (`src/scripted.rs:530` and `:841`): a `{"store": {"behind": {"source": "memory"}}}`, which the loader takes, fails
 at its step with `the provider failed: "memory" is no source this provider serves from derived state`.
+The gateway library's own tests of the cautions and of the hiding events, against a fixture daemon, bind version 1
+as well (`crates/daemon/tests/portable_gateway/label.rs:131`, `bind_request("b-1", &[1], workspace, "p-1")`); I did
+not read every other test of that directory for a version 2 binding beside a mark.
 
 **What a prototype shows can be stated today, and what cannot.**
 
