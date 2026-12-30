@@ -180,7 +180,8 @@ longer than its deadline and the client's grace: a client that keeps the client 
 provider counts that wait from its own read of the line or later, on a clock that leaves out the time the machine is
 suspended, so the wait it counts is never longer than the client's; a provider with no such clock sheds no line. The
 provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
-move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts.
+move; the expiry rule reads the system clock, once, at the instant the provider's budget starts, and an `offer` may
+date its parts by it.
 
 The deadline ends no check: a request that fails a check answers `malformed_request` or `denied` however much of
 its budget is spent. A request that passes the checks with its budget spent reads no record and answers as the
