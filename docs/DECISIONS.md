@@ -1668,7 +1668,8 @@ repository.
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
   window. The daemon keeps the same rule for its own wait of three seconds at a full window: the request that starts a
   summary run or first meets it waits, and no later request of the session waits for that run; a new run is waited for
-  once again. Where the daemon has
+  once again. Where the wait for an earlier run has used up the three seconds, a request that then starts a run does not
+  wait for it, and the next request does. Where the daemon has
   named a fold of the session and the two requests cannot be compared, the text of the whole request counts, by the
   measure of D84. That is so behind a return to another branch, where the summaries that an edit took away are gone and
   the messages stand in the request themselves, all of them where no summary is left, and behind a start.
