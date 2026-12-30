@@ -409,7 +409,8 @@ fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String
     format!("{:x}", Sha256::digest(fingerprint.to_string().as_bytes()))
 }
 
-/// The members of a commit's intent that its writer chooses.
+/// The members of a commit's intent that its writer chooses: the family its receipts stand in, the key by which the daemon
+/// tells the commit sent again, and for the store's log the party it is made for and its cause.
 pub struct Intent<'a> {
     pub producer: &'a str,
     pub operation_key: &'a str,

@@ -5,13 +5,13 @@
 
 use std::path::Path;
 
-use daemon::kernel_route_fixtures::{commit_request, route_identity, sha256_hex};
-use host_runtime::{ClientRoute, RouteTarget, TargetKind};
+use daemon::kernel_route_fixtures::{commit_request, sha256_hex};
+use host_runtime::ClientRoute;
 use serde_json::{Value, json};
 
 use super::captured::{REPORTED, capture};
 use super::write_effects::object_of;
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, insert_decision, request_json};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, insert_decision, request_json, route_on};
 
 const SESSION: &str = "s-1";
 
@@ -22,14 +22,8 @@ pub(super) async fn named_route(
     session: &str,
     principal: Option<&str>,
 ) -> ClientRoute {
-    let mut identity = route_identity(Path::new(ALPHA_ROOT), harness, session);
-    identity.principal = principal.map(str::to_owned);
-    let target = RouteTarget {
-        module_id: "context".to_owned(),
-        kind: TargetKind::ToolProvider,
-    };
-    let opened = daemon.client.open_route(target, identity).await;
-    opened.expect("route opens")
+    let root = Path::new(ALPHA_ROOT);
+    route_on(&daemon.client, root, [harness, session], principal).await
 }
 
 /// The answer to `operation` alone under `key` and the digest of `digested`, with a token at snapshot 0 for `probed`.
@@ -111,8 +105,11 @@ async fn a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_n
         ("foreign", state("invalid", "not_found")),
     ] {
         for operation in [supersede(id, "another", "eidnara_memory"), retire(id)] {
+            let look_up = commit(&daemon, route, ["k-9", "a"], operation.clone(), Some("k-9"));
             let answer = commit(&daemon, route, ["k-9", "a"], operation, Some(id)).await;
             assert_eq!(answer, refusal, "{id}");
+            // The gateway's own token names the key, and no record's state decides over it.
+            assert_eq!(look_up.await, state("invalid", "not_found"), "{id}");
         }
     }
     assert_eq!(daemon.tip().await, tip);

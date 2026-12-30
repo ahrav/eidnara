@@ -301,8 +301,11 @@ impl Rows<'_> {
 pub struct Commit<'a> {
     /// Its actor is the principal of the binding.
     pub intent: Intent<'a>,
+    /// Over the members of the request alone, and nothing that was read from the store.
     pub request_digest: &'a str,
+    /// The memory tool's, but for a `correct` of a head that was read, which keeps the head's.
     pub source_kind: &'a str,
+    /// One operation of `kernel.commit`, as its body holds it.
     pub operation: Value,
     /// The object id of the commit's one token, at snapshot 0. No object stands there, so the daemon refuses such a commit
     /// ahead of its operation, and answers it only where its key is spent.
@@ -489,7 +492,8 @@ impl Daemon for Wire {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let (intent, digest, kind) = (&commit.intent, commit.request_digest, commit.source_kind);
-        let mut body = body_of(route, intent, digest, kind, json!([commit.operation]));
+        let operations = Value::Array(vec![commit.operation]);
+        let mut body = body_of(route, intent, digest, kind, operations);
         body["deadline_ms"] = json!(limit.as_millis() as u64);
         if let Some(object_id) = commit.probed {
             body["tokens"] = json!([{"object_id": object_id, "known_as_of": 0}]);

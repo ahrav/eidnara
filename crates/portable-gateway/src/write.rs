@@ -2,7 +2,8 @@
 //! workspace, the principal and the `write_id`, so the daemon's receipt tells the write sent again for as long as the
 //! store stands. The gateway keeps nothing of a `write`, and the commit alone decides whether the head still stands.
 //!
-//! A `correct` and a `retire` ask for the receipt ahead of the pair, and once more where the pair is not the head's:
+//! A `correct` and a `retire` ask for the receipt ahead of the pair, and once more where the pair is not the head's or its
+//! record is protected:
 //! `written` and `write_id_reused` come ahead of what a Read of the pair says, and an earlier send of the same write can
 //! land between the two. A `put` names no pair, and its commit is its own look-up of the receipt.
 
@@ -187,9 +188,11 @@ impl<D: Daemon> Sending<'_, D> {
             ids: &[],
             as_of: Some(1),
         };
-        let answer = self.daemon.read(self.writer.source.route, rows, left).await;
-        let page: Value = decoded(self.budget, true, answer, |_| true).ok()??;
-        let known_as_of = page["known_as_of"].as_u64();
+        let source = &self.writer.source;
+        let answer = self.daemon.read(source.route, rows, left).await;
+        let page: Value = decoded(self.budget, source.is_own, answer, |_| true).ok()??;
+        let is_whole = page["rows"] == json!([]) && page["truncated"] == false;
+        let known_as_of = page["known_as_of"].as_u64().filter(|_| is_whole);
         let is_on = match (page["state"]["kind"].as_str(), known_as_of) {
             (Some(AVAILABLE), Some(0)) => false,
             (Some(AVAILABLE), Some(1)) | (Some("unavailable"), _) => true,
@@ -215,27 +218,23 @@ impl<D: Daemon> Sending<'_, D> {
             return Some(earlier);
         }
         let (mut outcome, head) = read().await?;
+        let mut is_protected = false;
         if let ReadOutcome::Content { provenance, .. } = &outcome {
             let is_unkept = change.content.is_some() && cannot_keep(change.revision, provenance);
-            if is_unkept || is_of_capture(&provenance.lineage) {
-                return Some(refused(Refusal::RecordProtected));
-            }
-            let said = self.commit_change(change, Some((&head, provenance)));
-            match said.await? {
-                Ok(answer) => return Some(answer),
-                Err(reason) => {
-                    let is_protected = match &*reason {
+            is_protected = is_unkept || is_of_capture(&provenance.lineage);
+            if !is_protected {
+                let said = self.commit_change(change, Some((&head, provenance)));
+                is_protected = match said.await? {
+                    Ok(answer) => return Some(answer),
+                    Err(reason) => match &*reason {
                         "invalid:admission_policy" => true,
                         "invalid:not_found" | "invalid:revision_not_advanced" => false,
                         _ => return None,
-                    };
-                    // Between the Read and the commit another write can take the head, and a person's mark can hide it, which
-                    // a `correct`'s commit refuses as its policy too: the pair is judged again.
-                    outcome = read().await?.0;
-                    if is_protected && matches!(outcome, ReadOutcome::Content { .. }) {
-                        return Some(refused(Refusal::RecordProtected));
-                    }
-                }
+                    },
+                };
+                // Between the Read and the commit another write can take the head, and a person's mark can hide it, which
+                // a `correct`'s commit refuses as its policy too: the pair is judged again.
+                outcome = read().await?.0;
             }
         }
         if let Some(earlier) = self.earlier(change).await? {
@@ -244,6 +243,9 @@ impl<D: Daemon> Sending<'_, D> {
         let outcome = match outcome {
             ReadOutcome::Changed { key, revision } => WriteOutcome::Changed { key, revision },
             ReadOutcome::Missing => WriteOutcome::Missing,
+            ReadOutcome::Content { .. } if is_protected => {
+                return Some(refused(Refusal::RecordProtected));
+            }
             _ => return None,
         };
         Some(WriteBody::Answered(outcome))
@@ -319,13 +321,16 @@ impl<D: Daemon> Sending<'_, D> {
             operation,
             probed,
         };
-        let sent = self.daemon.commit(self.writer.source.route, commit, left);
-        let answer: Value = decoded(self.budget, true, sent.await, |_| true).ok()??;
+        let source = &self.writer.source;
+        let sent = self.daemon.commit(source.route, commit, left);
+        let answer: Value = decoded(self.budget, source.is_own, sent.await, |_| true).ok()??;
+        // Only a stored receipt answers a look-up, which writes nothing itself.
+        let is_told = probed.is_none() || answer["receipt"]["replayed"] == true;
         match rejection(&answer) {
             // The key is spent under another digest, or the text that its write stored was erased.
             Some(("invalid", "operation_key_reused")) => Some(Ok(refused(Refusal::WriteIdReused))),
             Some((kind, reason)) => Some(Err(format!("{kind}:{reason}"))),
-            None => confirms(&answer, object_id).then_some(Ok(written)),
+            None => (is_told && confirms(&answer, object_id)).then_some(Ok(written)),
         }
     }
 }
@@ -340,7 +345,8 @@ mod tests {
     const ROOT: &str = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
 
     /// Stores hold receipts under the producer and the key, and tell a write sent again by the digest, so a build that
-    /// changes one of the three writes a second time what an earlier build wrote. The digests are worked with `sha256sum`
+    /// changes one of the three does not know the write of an earlier build again. Under another key a `put` is written a
+    /// second time, and under another digest it is refused as another write. The digests are worked with `sha256sum`
     /// over the domain's tag and each part behind its length in bytes, as eight big-endian bytes.
     #[test]
     fn the_identity_of_a_write_never_changes() {

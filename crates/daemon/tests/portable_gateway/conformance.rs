@@ -495,7 +495,7 @@ impl Provider for Library {
                 let session = "plugin-session";
                 runtime.block_on(async {
                     let client = connected(config.connection_file()).await?;
-                    let route = route_on(&client, &root, "opencode", session).await;
+                    let route = route_on(&client, &root, ["opencode", session], None).await;
                     let marks = vec![disposition(head, event)];
                     let answer =
                         commit_answer(&client, route, &root, session, &sent_as, marks).await;
@@ -629,8 +629,9 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
+        let line = request.line();
         let received = Instant::now();
-        let request = match decode_request(&request.line()) {
+        let request = match decode_request(&line) {
             Ok(Request::Write(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(

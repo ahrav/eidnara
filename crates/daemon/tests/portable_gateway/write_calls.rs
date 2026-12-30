@@ -5,9 +5,9 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use portable_contract::Request;
+use portable_contract::{Request, RetireForm, WriteForm, WriteRequest};
 use portable_gateway::{
     Arrival, CallFailed, Commit, Daemon as Seam, Gateway, Route, Rows, Served, Unreachable, Wire,
     serve_arrivals,
@@ -16,12 +16,14 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::label::disposition;
+use super::support::gateway_process::WAIT;
 use super::write_effects::{
     Pair, WORKSPACE, Writer, correct, named, next, pair_of, protect, put, refused, retire, said,
     write_request, writing,
 };
 use super::{
-    ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, decoded, handle_of, request_json, start,
+    ALPHA_ROOT, ALPHA_SESSION, Daemon, ScriptedHost, decoded, handle_of, insert_decision,
+    request_json, start,
 };
 
 /// What happens at one call of a write, by its place among them.
@@ -54,6 +56,8 @@ struct Turns {
 }
 
 impl Script {
+    /// Notes the `limit` that the write gives the call. The call itself has [`WAIT`], so no test here rests on how fast the
+    /// daemon answers.
     async fn call(
         &self,
         limit: Duration,
@@ -94,7 +98,7 @@ impl Seam for Script {
         rows: Rows<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.call(limit, self.wire.read(route, rows, limit)).await
+        self.call(limit, self.wire.read(route, rows, WAIT)).await
     }
 
     async fn chain(
@@ -103,7 +107,7 @@ impl Seam for Script {
         ids: &[&str],
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.call(limit, self.wire.chain(route, ids, limit)).await
+        self.call(limit, self.wire.chain(route, ids, WAIT)).await
     }
 
     async fn commit(
@@ -112,7 +116,7 @@ impl Seam for Script {
         commit: Commit<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.call(limit, self.wire.commit(route, commit, limit))
+        self.call(limit, self.wire.commit(route, commit, WAIT))
             .await
     }
 }
@@ -262,6 +266,8 @@ async fn a_record_hidden_ahead_of_the_commit_is_missing_and_not_protected() {
         };
         assert_eq!(answer, expected, "{event}");
         assert_eq!(daemon.tip().await, tip + commits, "{event}");
+        let head = chain(&daemon, &first.0).await;
+        assert_eq!(head["head_live"], !is_retire, "{event}: {head}");
         assert_eq!(other.read(&first).await, said("missing"), "{event}");
     }
     other.gateway.close().await;
@@ -348,7 +354,7 @@ async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
                 Head if form == PUT => ("written", 2),
                 Head => ("written", 5),
                 Stale => ("changed", 5),
-                Protected => ("record_protected", 7),
+                Protected => ("record_protected", 8),
             };
             let word = |answer: &Value| answer.get("outcome").or(answer.get("refusal")).cloned();
             let (sent, _) = forms(&first, "a velvet harbor")[form].clone();
@@ -376,22 +382,27 @@ async fn a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend() {
     other.gateway.close().await;
 }
 
-/// Nothing but `merged` tells the first of these answers to a `retire` from the second: a fold kept another record's
-/// content, and an answer that names one is no `written`.
+/// What an `available` answer has to say for a `retire`: at its commit it names the head that was read and no fold, by
+/// which another record's content was kept, and at the look-up of a receipt it is a replay, since a look-up writes nothing.
 #[tokio::test]
-async fn an_answer_that_names_a_fold_is_unavailable() {
+async fn an_answer_that_is_not_the_retires_own_is_unavailable() {
     let daemon = Daemon::start().await;
     let other = Writer::bound(&daemon, "p-1", "s-other").await;
     let first = pair_of(&other.write("put", put("a kite")).await);
-    for (merged, expected) in [
-        (json!(["mem_of_another"]), said("unavailable")),
-        (json!([]), named("written", &first)),
+    let (own, unavailable) = (&*first.0, said("unavailable"));
+    for (at, object, merged, replayed, expected) in [
+        (COMMIT, own, json!(["mem_of_another"]), false, &unavailable),
+        (COMMIT, "mem_of_another", json!([]), false, &unavailable),
+        (COMMIT, own, json!([]), false, &named("written", &first)),
+        (1, own, json!([]), false, &unavailable),
+        (1, own, json!([]), true, &named("written", &first)),
     ] {
         let answer = json!({"state": {"kind": "available"}, "known_as_of": 9, "merged": merged,
-            "tokens": [{"object_id": first.0, "known_as_of": 9}],
-            "receipt": {"commit_seq": 9, "replayed": false}});
-        let (writer, _) = scripted(&daemon, COMMIT, Act::Answer(answer)).await;
-        assert_eq!(writer.write("retire", retire(&first)).await, expected);
+            "tokens": [{"object_id": object, "known_as_of": 9}],
+            "receipt": {"commit_seq": 9, "replayed": replayed}});
+        let (writer, _) = scripted(&daemon, at, Act::Answer(answer.clone())).await;
+        let said = writer.write("retire", retire(&first)).await;
+        assert_eq!(said, *expected, "{at} {answer}");
     }
     other.gateway.close().await;
 }
@@ -414,6 +425,11 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
     let unavailable = said("unavailable");
     let (reused, protected) = (refused("write_id_reused"), refused("record_protected"));
     let switch = |known_as_of: u64| json!({"state": {"kind": "available"}, "known_as_of": known_as_of, "rows": [], "truncated": false});
+    let broken = |at: u64, member: &str, value: Value| {
+        let mut page = switch(at);
+        page[member] = value;
+        page
+    };
     let closed = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
     for (row, (at, answer, expected)) in [
         (COMMIT, invalid("operation_key_reused"), &reused),
@@ -431,6 +447,10 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
         (1, closed.clone(), &unavailable),
         (0, switch(0), &said("denied")),
         (0, switch(2), &unavailable),
+        // A page of no object is empty and whole.
+        (0, broken(0, "rows", Value::Null), &unavailable),
+        (0, broken(1, "rows", json!([{}])), &unavailable),
+        (0, broken(1, "truncated", json!(true)), &unavailable),
         (0, invalid("project_mismatch"), &unavailable),
     ]
     .into_iter()
@@ -524,47 +544,114 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
     other.gateway.close().await;
 }
 
-/// KTD7: what a `put` and the look-ups of two `retire`s send, whole, as a scripted host reads it: the commit goes on Bind's
-/// route with the principal as its actor and the time that is left as its bound, and a look-up holds one token at snapshot
-/// 0, which names its own operation key and so is the same for every pair under one `write_id`.
+/// Two corrections go under one `write_id`: one of the revision behind the last lands ahead of the other's Read, which then
+/// finds its pair at the last revision, where nothing is corrected. The spent `write_id` is told ahead of that.
+#[tokio::test]
+async fn a_write_id_spent_ahead_of_the_read_of_a_protected_pair_is_reused() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let last = ("a-kite".to_owned(), 9_007_199_254_740_991_u64);
+    let before = (last.0.clone(), last.1 - 1);
+    let near = insert_decision("a-kite", "a tin kite", json!({"source_revision": before.1}));
+    let root = Path::new(ALPHA_ROOT);
+    daemon.commit(root, "a-kite", vec![near]).await;
+    let tip = daemon.tip().await;
+    let lands = other.write("lamp", correct(&before, "a wool kite"));
+    let sent = ("lamp", correct(&last, "a wax kite"));
+    let (answer, landed) = overtaken(&daemon, 2, sent, lands).await;
+    assert_eq!(landed, Some(named("written", &last)));
+    assert_eq!(answer, refused("write_id_reused"));
+    let answer = other.write("unspent", correct(&last, "a wax kite"));
+    assert_eq!(answer.await, refused("record_protected"));
+    assert_eq!(daemon.tip().await, tip + 1);
+    other.gateway.close().await;
+}
+
+/// A request built in code that the contract's decoder would refuse is refused as its line would be, ahead of the handle
+/// and with no call, so no store holds a text or a name past the contract's bounds.
+#[tokio::test]
+async fn a_write_built_in_code_is_held_to_the_contracts_bounds() {
+    let daemon = Daemon::start().await;
+    let (writer, turns) = scripted(&daemon, usize::MAX, Act::Wait).await;
+    let sound = write_request(&writer.handle, "lamp", put("a kite"), 5000);
+    let with = |change: &dyn Fn(&mut WriteRequest)| {
+        let mut request = sound.clone();
+        change(&mut request);
+        request
+    };
+    let past = |request: &mut WriteRequest| {
+        let WriteForm::Put(put) = &mut request.form else {
+            unreachable!("a `put`");
+        };
+        put.content.rationale = "a".repeat(131_072);
+    };
+    let of_no_revision = |request: &mut WriteRequest| {
+        let (key, revision) = ("a-key".to_owned(), u64::MAX);
+        request.form = WriteForm::Retire(RetireForm { key, revision });
+    };
+    for request in [
+        with(&|request| request.write_id.clear()),
+        with(&|request| request.write_id = "a".repeat(129)),
+        with(&past),
+        with(&of_no_revision),
+        with(&|request| (request.handle, request.deadline_ms) = ("another".to_owned(), 0)),
+    ] {
+        let answer = json!(writer.gateway.write(&request, start()).await);
+        let malformed = json!({"request_id": "w-1", "refusal": "malformed_request"});
+        assert_eq!(answer, malformed, "{request:?}");
+    }
+    assert_eq!(turns.calls.load(Ordering::SeqCst), 0);
+    let answer = json!(writer.gateway.write(&sound, start()).await);
+    assert_eq!(answer["outcome"], "written");
+}
+
+/// KTD5, KTD7: what a `put` and the look-ups of two `retire`s send, whole, as a scripted host reads it: the commit goes on
+/// Bind's route with the principal as its actor, and with the time that is left of the write's deadline as its bound, and a
+/// look-up holds one token at snapshot 0, which names its own operation key and so is the same for every pair under one
+/// `write_id`. The key and the digests are worked with `sha256sum`, as the gateway's own test of them says.
 #[tokio::test]
 async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
+    const KEY: &str = "b97a31caecaa5294b165e9bb6cf21814d686f92120ae1dbf967bfb1ac713841c";
     let host = ScriptedHost::start();
-    let mut gateway = Gateway::new(host.config());
+    let mut gateway = Gateway::new(host.config()).with_clock(start);
     let handle = handle_of(&gateway.bind(&writing(WORKSPACE, "p-1", "s-1")).await);
     host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
     let pairs = ["mem_of_a_kite", "mem_of_a_lamp"].map(|key| (key.to_owned(), 3));
-    for form in [put("a velvet harbor"), retire(&pairs[0]), retire(&pairs[1])] {
-        let request = write_request(&handle, "a-lamp", form, 4000);
-        let answer = json!(gateway.write(&request, Instant::now()).await);
+    for (form, deadline) in [
+        (put("a velvet harbor"), 5000),
+        (retire(&pairs[0]), 4000),
+        (retire(&pairs[1]), 2500),
+    ] {
+        let request = write_request(&handle, "lamp", form, deadline);
+        let received = start() - Duration::from_millis(1234);
+        let answer = json!(gateway.write(&request, received).await);
         assert_eq!(answer["outcome"], "unavailable");
     }
-    let mut sent = host.script.requests.lock().unwrap().clone();
+    let sent = host.script.requests.lock().unwrap().clone();
     assert_eq!(sent[0]["method"], "kernel.read");
-    let key = sent[1]["intent"]["operation_key"].clone();
-    for commit in &mut sent[1..] {
-        let bound = commit["deadline_ms"].take().as_u64().expect("a bound");
-        assert!((1..=4000).contains(&bound), "{bound}");
-        assert_eq!(commit["intent"]["operation_key"].take(), key);
-        let digest = commit["intent"]["request_digest"].take();
-        assert!(digest.is_string() && digest != key, "{digest}");
-    }
-    let id = sent[1]["operations"][0]["spec"]["object_id"].clone();
-    sent[1]["operations"][0]["spec"]["decision_id"].take();
-    let commit = |operation: Value, tokens: Value| {
+    let commit = |digest: &str, tokens: Value, operation: Value, left: u32| {
         json!({"method": "kernel.commit", "session_id": ALPHA_SESSION, "project_root": ALPHA_ROOT,
-            "intent": {"producer": "plugin", "operation_key": null, "request_digest": null,
+            "intent": {"producer": "plugin", "operation_key": KEY, "request_digest": digest,
                 "actor": "p-1", "cause": "portable_write"},
-            "tokens": tokens, "operations": [operation], "source_kind": "assistant", "deadline_ms": null})
+            "tokens": tokens, "operations": [operation], "source_kind": "assistant", "deadline_ms": left})
     };
-    let insert = json!({"op": "insert_decision", "spec": {"decision_id": null, "object_id": id,
+    let insert = json!({"op": "insert_decision", "spec": {
+        "decision_id": "dec_b97a31caecaa5294b165e9bb6cf21814", "object_id": "mem_b97a31caecaa5294b165e9bb6cf21814",
         "domain_id": "memory", "decision_kind": "DECISION", "source_id": "eidnara_memory", "source_revision": 1,
         "payload": {"summary": "a velvet harbor", "rationale": "a copper reason"}}});
-    let look_ups = pairs.map(|(key_of_pair, _)| {
-        let operation = json!({"op": "retire_decision", "object_id": key_of_pair});
-        commit(operation, json!([{"object_id": key, "known_as_of": 0}]))
-    });
-    assert_eq!(sent[1], commit(insert, json!([])));
-    assert_eq!(sent[2..], look_ups);
+    let look_up = |digest: &str, (key, _): &Pair, left: u32| {
+        let token = json!([{"object_id": KEY, "known_as_of": 0}]);
+        let operation = json!({"op": "retire_decision", "object_id": key});
+        commit(digest, token, operation, left)
+    };
+    let of_put = "a80e22283e66488dfee8325dbf286091f3e07cac1346afd989690abae54085aa";
+    let of_kite = "36b4f1587812ccdc6f1035c91e9acc2e3b8dfc2911254315d48efe9634d53e1e";
+    let of_lamp = "63d9511348d6a73cd150b9b665bf4c13011d64a969e6395105e6692833e019a8";
+    let expected = [
+        commit(of_put, json!([]), insert, 3766),
+        look_up(of_kite, &pairs[0], 2766),
+        look_up(of_lamp, &pairs[1], 1266),
+    ];
+    assert_eq!(sent[1..], expected);
     gateway.close().await;
 }

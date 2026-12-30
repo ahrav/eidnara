@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use portable_contract::{BindRequest, Request, WriteRequest, decode_request};
+use portable_contract::{BindRequest, Operation, Request, WriteRequest, decode_request};
 use portable_gateway::{
     Daemon as Seam, Gateway, RecordErase, SeedMemory, SeedStanding, SeedStatement, Wire, seed_as,
 };
@@ -12,14 +12,15 @@ use rusqlite::config::DbConfig;
 use rustix::process::Signal;
 use serde_json::{Value, json};
 
-use super::captured::{REPORTED, STATED, capture_for};
+use super::captured::{REPORTED, STATED, capture_for, found};
 use super::find::find_request;
 use super::label::{disposition, read_request};
 use super::memory_off::{OFF, ON, checkout, end, project_tier, switch_memory, user_tier};
 use super::own::flagged;
 use super::process::started;
+use super::support::gateway_process::{self, WAIT};
 use super::write_receipts::named_route;
-use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, mapped};
+use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, insert_decision, mapped};
 use super::{request_json, start};
 
 pub(super) const WORKSPACE: &str = "ws-alpha";
@@ -48,6 +49,11 @@ impl Writer {
         let request = writing(WORKSPACE, principal, host_session);
         Self::of(daemon.gateway(), &request).await
     }
+
+    /// The keys that a `complete` Find of `query` answers.
+    pub(super) async fn found(&self, query: &str) -> Vec<String> {
+        found(&self.gateway, &self.handle, query).await
+    }
 }
 
 impl<D: Seam> Writer<D> {
@@ -64,11 +70,7 @@ impl<D: Seam> Writer<D> {
 
     pub(super) async fn write_within(&self, write_id: &str, form: Value, deadline: u32) -> Value {
         let request = write_request(&self.handle, write_id, form, deadline);
-        self.answer(&request, start()).await
-    }
-
-    async fn answer(&self, request: &WriteRequest, received: Instant) -> Value {
-        let answer = self.gateway.write(request, received).await;
+        let answer = self.gateway.write(&request, start()).await;
         let mut answer = serde_json::to_value(answer).unwrap();
         assert_eq!(
             answer.as_object_mut().unwrap().remove("request_id"),
@@ -84,15 +86,6 @@ impl<D: Seam> Writer<D> {
         let mut answer = serde_json::to_value(answer).unwrap();
         answer.as_object_mut().unwrap().remove("request_id");
         answer
-    }
-
-    /// The keys that a `complete` Find of `query` answers.
-    pub(super) async fn found(&self, query: &str) -> Vec<String> {
-        let answer = decoded(&find(&self.gateway, &find_request(&self.handle, query, 32)).await);
-        assert_eq!(answer["sources"][0]["outcome"], "complete", "{answer}");
-        let results = answer["results"].as_array().unwrap();
-        let key = |result: &Value| result["key"].as_str().unwrap().to_owned();
-        results.iter().map(key).collect()
     }
 }
 
@@ -187,9 +180,9 @@ fn plant(daemon: &Daemon, id: &str, [table, column, at]: [&str; 3], value: &str)
 
 /// Protects the record of the object `id` as an accepted statement protects one, by the class of its admission.
 pub(super) fn protect(daemon: &Daemon, id: &str) {
-    let classes = "source_class = 'explicit_user', taint_class";
-    let of_object = ["admission_decisions", classes, "subject_object_id"];
-    plant(daemon, id, of_object, "user_explicit");
+    let set = "UPDATE admission_decisions SET source_class = 'explicit_user', taint_class = 'user_explicit' \
+               WHERE subject_object_id = ?1";
+    assert_eq!(store(daemon).execute(set, [id]).unwrap(), 1);
 }
 
 /// The object id of the one live memory whose summary is `summary`, whoever may read it.
@@ -236,7 +229,13 @@ async fn a_denied_write_moves_no_commit_whatever_it_names() {
     ] {
         let mut gateway = daemon.gateway();
         let bound = match bind {
-            Some(bind) => handle_of(&gateway.bind(bind).await),
+            Some(bind) => {
+                let bound = handle_of(&gateway.bind(bind).await);
+                let binding = gateway.binding(&bound).unwrap();
+                let is_taken = handle.is_some();
+                assert_eq!(binding.allows(source, Operation::Write), is_taken);
+                bound
+            }
             None => String::new(),
         };
         let mut forms = vec![put("a velvet harbor")];
@@ -260,7 +259,8 @@ async fn a_denied_write_moves_no_commit_whatever_it_names() {
 }
 
 /// R5: what the store holds of a record that a `put` started, less its texts, ids and times, equals what it holds of the
-/// one that the memory tool's `create` started, but for the producer's audit words and the author. The kinds and classes
+/// one that the memory tool's `create` started, but for the producer's audit words and the author. The fixture sends the
+/// `create` as the plugin's own tests hold the tool to it. The kinds and classes
 /// are named here, so a change of both fails too.
 #[tokio::test]
 async fn a_put_is_stored_as_the_memory_tools_create_is() {
@@ -465,11 +465,6 @@ async fn behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_
     again.gateway.close().await;
 }
 
-/// The gateway that a Bind of `request` under the present configuration makes.
-async fn bound_now(daemon: &Daemon, request: &BindRequest) -> Writer {
-    Writer::of(daemon.gateway(), request).await
-}
-
 /// KTD4: a binding made while memory is off writes nothing, by the project's own file and, over a workspace that no
 /// statement maps, by the user's; it answers `denied` also for a write that took effect, which a binding made while memory
 /// is on answers as before. A binding keeps the switch that it was made under, whichever way the file changes behind it,
@@ -487,11 +482,11 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         } else {
             user_tier(&daemon, &directory)
         };
-        let made_on = bound_now(&daemon, &request).await;
+        let made_on = Writer::of(daemon.gateway(), &request).await;
         switch_memory(&daemon, &directory, &tier, OFF).await;
-        let made_off = bound_now(&daemon, &request).await;
+        let made_off = Writer::of(daemon.gateway(), &request).await;
         // Its first write comes once the file turns memory on again.
-        let silent = bound_now(&daemon, &request).await;
+        let silent = Writer::of(daemon.gateway(), &request).await;
         assert_eq!(commits(&daemon), 0, "the store holds a commit");
         assert_eq!(
             made_off.write("put", put("a velvet harbor")).await,
@@ -512,7 +507,7 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
                 assert_eq!(off.write("put", form.clone()).await, said("denied"));
             }
         }
-        let again = bound_now(&daemon, &request).await;
+        let again = Writer::of(daemon.gateway(), &request).await;
         let answer = again.write("put", put("a velvet harbor")).await;
         assert_eq!(answer, named("written", &first));
         assert_eq!(commits(&daemon), tip, "a write sent again");
@@ -557,8 +552,9 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
     writer.gateway.close().await;
 }
 
-/// The first pass of a session of the harness `pi` that starts now at the workspace's root, as its plugin asks for it.
-async fn first_pass(daemon: &Daemon, session: &str, principal: Option<&str>) -> String {
+/// The first pass of a session of the harness `pi` that starts now at the workspace's root, as its plugin asks for it:
+/// its whole answer, and the memory's block in it.
+async fn first_pass(daemon: &Daemon, session: &str, principal: Option<&str>) -> (String, String) {
     let route = named_route(daemon, "pi", session, principal).await;
     let asked = json!([{"kind": {"type": "text", "text": "what holds here?"}}]);
     let pass = json!({
@@ -572,7 +568,11 @@ async fn first_pass(daemon: &Daemon, session: &str, principal: Option<&str>) -> 
     });
     let answer = request_json(&daemon.client, route, pass).await;
     assert_eq!(answer["committed"], true, "{answer}");
-    answer.to_string()
+    let answer = answer.to_string();
+    let from = answer.split_once("<project-memory>");
+    let block = from.and_then(|(_, from)| from.split_once("</project-memory>"));
+    let block = block.expect("the memory's block").0.to_owned();
+    (answer, block)
 }
 
 /// KTD10, I1: no `write` changes what capture recorded, whether the person typed it or the assistant reported it, nor what
@@ -624,12 +624,15 @@ async fn a_rule_the_person_typed_stands_in_the_next_session_behind_every_write()
             }
         }
         assert_eq!(daemon.tip().await, tip);
-        pair_of(&writer.write("new", put("a velvet harbor")).await);
-        let block = first_pass(&daemon, "the-next-session", principal).await;
+        // Of a category that the block shows, as the person's rule is.
+        let mut unasked = put("a velvet harbor");
+        unasked["put"]["content"]["category"] = json!("CONSTRAINTS");
+        pair_of(&writer.write("new", unasked).await);
+        let (pass, block) = first_pass(&daemon, "the-next-session", principal).await;
         assert!(block.contains(STATED), "{block}");
         assert!(
-            !block.contains("velvet") && !block.contains("copper"),
-            "{block}"
+            !pass.contains("velvet") && !pass.contains("copper"),
+            "{pass}"
         );
         writer.gateway.close().await;
     }
@@ -637,7 +640,8 @@ async fn a_rule_the_person_typed_stands_in_the_next_session_behind_every_write()
 
 /// A `correct` that the commit could not write as the record's next revision is refused and commits nothing: at the last
 /// revision, of a source kind that the commit does not take, and of a shared record that names whom it applies to. A
-/// `retire` of each goes to the daemon. Each source kind that the commit takes is corrected and kept.
+/// `retire` of each goes to the daemon. Each source kind that the commit takes is corrected and kept, and so is the scope
+/// of the principal's own record; sent again, each is known again.
 #[tokio::test]
 async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
     let daemon = Daemon::start().await;
@@ -667,16 +671,41 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
         plant(&daemon, &pair.0, of_class, kind);
         pair
     };
-    for kind in ["assistant", "model", "memory_classifier", "user"] {
-        let pair = of_kind(kind).await;
-        let answer = writer
-            .write(&format!("correct {kind}"), correct(&pair, "a wool kite"))
-            .await;
-        assert_eq!(answer, named("written", &next(&pair)), "{kind}");
-        assert_eq!(
-            writer.read(&next(&pair)).await["provenance"]["source_kind"],
-            kind
+    let note = SeedStatement::Put {
+        name: "own",
+        memory: SeedMemory::tool("DECISION", "a silk kite"),
+        writer: "p-1",
+    };
+    let bind = bind_request("s", &[1], WORKSPACE, "p-1");
+    let own = seed_as(&daemon.config(), &bind, &note, SeedStanding::Own).await;
+    let own = (own.expect("the note is written").object_id, 1);
+    for (kind, scope) in [
+        ("assistant", "workspace"),
+        ("model", "workspace"),
+        ("memory_classifier", "workspace"),
+        ("user", "workspace"),
+        ("assistant", "principal"),
+    ] {
+        let pair = if scope == "principal" {
+            own.clone()
+        } else {
+            of_kind(kind).await
+        };
+        let (id, form) = (
+            format!("correct {kind} {scope}"),
+            correct(&pair, "a wool kite"),
         );
+        let written = named("written", &next(&pair));
+        assert_eq!(writer.write(&id, form.clone()).await, written, "{id}");
+        let provenance = writer.read(&next(&pair)).await["provenance"].clone();
+        assert_eq!(
+            (&provenance["source_kind"], &provenance["scope"]),
+            (&json!(kind), &json!(scope))
+        );
+        // The look-up that knows it again names neither.
+        let tip = daemon.tip().await;
+        assert_eq!(writer.write(&id, form).await, written, "{id} again");
+        assert_eq!(daemon.tip().await, tip, "{id} again");
     }
     let kind = of_kind("memory_reviewer_proposal").await;
     let names = pair_of(&writer.write("names", put("a wax kite")).await);
@@ -759,9 +788,9 @@ async fn a_put_with_the_statement_and_one_without_it_are_two_writes() {
     let daemon = Daemon::start().await;
     let mut request = writing(WORKSPACE, "p-1", "s-1");
     request.directory = mapped("b-1", WORKSPACE, &checkout(&daemon, "checkout")).directory;
-    let unmapped = bound_now(&daemon, &request).await;
+    let unmapped = Writer::of(daemon.gateway(), &request).await;
     request.existing_project = true;
-    let of_project = bound_now(&daemon, &request).await;
+    let of_project = Writer::of(daemon.gateway(), &request).await;
     let mut keys = vec![];
     for writer in [&unmapped, &of_project] {
         let (key, _) = pair_of(&writer.write("put", put("a velvet harbor")).await);
@@ -773,16 +802,24 @@ async fn a_put_with_the_statement_and_one_without_it_are_two_writes() {
     of_project.gateway.close().await;
 }
 
-/// A summary that opens as capture's readings of a user do is stored as the caller sent it, and labeled as any `put` is.
+/// A summary that opens as capture's readings of a user do is stored as the caller sent it, and labeled as any `put` is. A
+/// rationale in the form that capture stores is answered, and matched, as a captured record's is: by what was said.
 #[tokio::test]
-async fn a_put_that_opens_as_a_users_statement_is_the_callers_text() {
+async fn a_put_that_reads_as_captures_own_is_the_callers_text() {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     let summary = "User stated: the harbor is velvet";
-    let pair = pair_of(&writer.write("put", put(summary)).await);
+    let mut form = put(summary);
+    let record = json!({"source": "memory_capture", "lead": "a brass bell", "quote": "rings twice", "turn": "kestrel"});
+    form["put"]["content"]["rationale"] = json!(record.to_string());
+    let pair = pair_of(&writer.write("put", form).await);
     let read = writer.read(&pair).await;
-    assert_eq!(read["content"]["summary"], summary, "{read}");
+    let content = json!({"category": "DECISION", "summary": summary,
+        "rationale": "a brass bell [\u{2026}] rings twice"});
+    assert_eq!(read["content"], content, "{read}");
     assert_eq!(read["provenance"]["label"], "inferred");
+    assert_eq!(writer.found("brass").await, [&*pair.0]);
+    assert_eq!(writer.found("kestrel").await, [""; 0]);
     writer.gateway.close().await;
 }
 
@@ -820,22 +857,26 @@ async fn a_write_whose_answer_was_lost_with_its_gateway_is_written_once() {
     let bind = json!(Request::Bind(writing(WORKSPACE, "p-1", "s-1")));
     let form = put("a velvet harbor");
     let mut lost = started(&daemon, &[]).await;
-    let handle = handle_on(&lost.exchange(&bind));
+    let handle = gateway_process::handle_of(&lost.exchange(&bind), "b-1");
     let tip = daemon.tip().await;
     lost.send(
         line("w-1", &handle, "lamp", form.clone())
             .to_string()
             .as_bytes(),
     );
-    while daemon.tip().await == tip {
-        tokio::task::yield_now().await;
-    }
+    let moves = async {
+        while daemon.tip().await == tip {
+            tokio::task::yield_now().await;
+        }
+    };
+    let moves = tokio::time::timeout(WAIT, moves).await;
+    moves.expect("the first send is committed");
     lost.signal(Signal::KILL);
     lost.wait_for_exit("the gateway was killed");
     let moved = daemon.tip().await;
 
     let mut again = started(&daemon, &[]).await;
-    let handle = handle_on(&again.exchange(&bind));
+    let handle = gateway_process::handle_of(&again.exchange(&bind), "b-1");
     let written = again.exchange(&line("w-2", &handle, "lamp", form));
     assert_eq!(
         (&written["outcome"], &written["revision"]),
@@ -853,13 +894,6 @@ async fn a_write_whose_answer_was_lost_with_its_gateway_is_written_once() {
     assert_eq!(again.finish().0, 0);
 }
 
-fn handle_on(bound: &Value) -> String {
-    bound["handle"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{bound}"))
-        .to_owned()
-}
-
 /// KTD13: the gateway's log names each write by its request id and the word it answered, and holds no text, key,
 /// `write_id`, handle or name of one.
 #[tokio::test]
@@ -867,7 +901,7 @@ async fn the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told(
     let daemon = Daemon::start().await;
     let mut gateway = started(&daemon, &[]).await;
     let bind = writing(WORKSPACE, "a-tall-principal", "a-long-session");
-    let handle = handle_on(&gateway.exchange(&json!(Request::Bind(bind))));
+    let handle = gateway_process::handle_of(&gateway.exchange(&json!(Request::Bind(bind))), "b-1");
     let first = gateway.exchange(&line("w-0", &handle, "a-lamp", put("a velvet harbor")));
     let first = pair_of(&first);
     let unwritten = ("a-key-of-nobody".to_owned(), 7);
@@ -936,7 +970,7 @@ async fn a_write_that_finds_the_daemon_gone_ends_the_gateway() {
     let mut daemon = Daemon::start().await;
     let mut gateway = started(&daemon, &[]).await;
     let bind = json!(Request::Bind(writing(WORKSPACE, "p-1", "s-1")));
-    let handle = handle_on(&gateway.exchange(&bind));
+    let handle = gateway_process::handle_of(&gateway.exchange(&bind), "b-1");
     let first = gateway.exchange(&line("w-1", &handle, "lamp", put("a velvet harbor")));
     pair_of(&first);
     daemon.fixture.kill();

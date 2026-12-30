@@ -1517,6 +1517,7 @@ case "$1" in
       [ "$GATEWAY" = exit3 ] && exit 3
       bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws","principal":"p"}}'
       [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
+      case "$line" in *'"write"'*) bound=$(echo "$bound" | sed 's/"version":1/"version":2/') ;; esac
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
         partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
@@ -2317,14 +2318,15 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         })
     };
     let find = move || find_by("kilo", 1000);
-    let bound = |gateway: &str| {
+    let bound_by = |gateway: &str, bind: BindRequest| {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
         provider.open(None).expect("the launcher starts");
-        let answer = provider.bind("g", &sent(bind_ws())).expect("the Bind");
+        let answer = provider.bind("g", &sent(bind)).expect("the Bind");
         assert!(matches!(answer.body, BindBody::Bound { .. }), "{answer:?}");
         (recorded, provider)
     };
+    let bound = move |gateway: &str| bound_by(gateway, bind_ws());
     // Each row runs on a thread of its own beside the checks below, since a gateway that stays past the probe for its
     // exit (`lost1`, `lost3`, `shut`, `slow`) costs its next call that probe's whole bound of 6 s.
     let rows = [
@@ -2478,18 +2480,24 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     }
     // A `capture` and a `write` give leave to end where they are answered `unavailable` under their own request id with the
     // store down. One with the store up gives none, nor does one answered under another id (`stray`) or `denied`
-    // (`denies`).
+    // (`denies`), nor a `write` that the binding, here of version 1, does not allow.
     let leaves = [
         ("away", true, "unavailable", true),
         ("away", false, "unavailable", false),
         ("stray", true, "unavailable", false),
         ("denies", true, "denied", false),
     ];
-    for (is_write, (gateway, is_down, outcome, leave)) in [false, true]
+    let writing = BindRequest {
+        versions: vec![2],
+        operations: vec!["find".to_owned(), "write".to_owned()],
+        ..bind_ws()
+    };
+    let of_version_1 = (true, bind_ws(), ("away", true, "unavailable", false));
+    let allowing = [(false, bind_ws()), (true, writing)]
         .into_iter()
-        .flat_map(|is_write| leaves.map(|row| (is_write, row)))
-    {
-        let (_recorded, mut provider) = bound(gateway);
+        .flat_map(|(is_write, bind)| leaves.map(|row| (is_write, bind.clone(), row)));
+    for (is_write, bind, (gateway, is_down, outcome, leave)) in allowing.chain([of_version_1]) {
+        let (_recorded, mut provider) = bound_by(gateway, bind);
         if is_down {
             provider
                 .set_store(&StoreState::Unavailable)

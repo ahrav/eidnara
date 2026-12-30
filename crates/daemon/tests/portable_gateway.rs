@@ -203,7 +203,7 @@ impl Daemon {
 
     /// A route opened at `root` with `harness`, as a plugin opens one with `opencode`.
     async fn route(&self, root: &Path, harness: &str, session: &str) -> ClientRoute {
-        route_on(&self.client, root, harness, session).await
+        route_on(&self.client, root, [harness, session], None).await
     }
 
     /// The row `object_id` as a route at `root` reads it, or `None` where the route is served no such row.
@@ -408,14 +408,21 @@ async fn open_stores(state: &Path, scratch: &Path) -> (FixtureProcess, Client) {
     (fixture, client)
 }
 
-/// [`Daemon::route`] on `client`.
-async fn route_on(client: &Client, root: &Path, harness: &str, session: &str) -> ClientRoute {
+/// [`Daemon::route`] on `client`, for `principal` where there is one.
+async fn route_on(
+    client: &Client,
+    root: &Path,
+    [harness, session]: [&str; 2],
+    principal: Option<&str>,
+) -> ClientRoute {
+    let mut identity = route_identity(root, harness, session);
+    identity.principal = principal.map(str::to_owned);
     let target = RouteTarget {
         module_id: "context".to_owned(),
         kind: TargetKind::ToolProvider,
     };
     client
-        .open_route(target, route_identity(root, harness, session))
+        .open_route(target, identity)
         .await
         .expect("route opens")
 }
@@ -587,8 +594,9 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     other.close().await;
 }
 
-/// The text of what the build lists at each Bind of version 1, whatever the request allowed: no retention class, so a
-/// host of that version reads the line it read before version 2 named one.
+/// The text of what the build lists at each Bind of version 1, whatever the request allowed: no retention class, which that
+/// version does not define, and `write`, which a client of the release leaves out as a word it does not know and a
+/// binding of version 1 is denied.
 const SERVED: &str = r#"[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
 fn served() -> Value {

@@ -966,11 +966,15 @@ impl Provider for BuildProvider {
         let wait = with_grace(request.request.deadline_ms);
         let answer = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)?;
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))?;
+        let answering = self.store.gateways.get_mut(gateway).expect("called");
+        let request = &request.request;
+        let grant = answering.grant(&request.handle);
+        // A `write` that the binding does not allow is `denied` with no call, so it finds no daemon lost.
         let lost = !self.ready
-            && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
+            && grant.is_some_and(|grant| grant.allows(&request.source, Operation::Write))
+            && answer.request_id.as_deref() == Some(request.request_id.as_str())
             && answer.body == WriteBody::Answered(WriteOutcome::Unavailable);
-        let gateways = &mut self.store.gateways;
-        gateways.get_mut(gateway).expect("called").may_end |= lost;
+        answering.may_end |= lost;
         Ok(answer)
     }
 

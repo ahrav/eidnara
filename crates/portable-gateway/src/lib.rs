@@ -17,7 +17,7 @@
 //! background work.
 //!
 //! Bind, `reach`, `end`, Find, Read, `write`, `capture` and [`seed`] take a request the contract crate's `decode_request`
-//! accepted, or one built in code that it would accept; Bind, `reach`, `end` and [`seed`] refuse a request built in code outside those
+//! accepted, or one built in code that it would accept; Bind, `reach`, `end`, `write` and [`seed`] refuse a request built in code outside those
 //! rules with `malformed_request`.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind and one for each entry
@@ -876,15 +876,19 @@ impl<D: Daemon> Gateway<D> {
         EndAnswer { request_id, body }
     }
 
-    /// Answers a `write` received at `received`, an instant of the gateway's clock. An unknown handle, a `write` before
+    /// Answers a `write` received at `received`, an instant of the gateway's clock. It answers `malformed_request` for a
+    /// request the contract's decoder would refuse. An unknown handle, a `write` before
     /// Bind and one that the binding does not take ([`Binding::allows`]) answer `denied`, decided from the binding's fields
-    /// with no daemon call. So does every `write` of a binding made while memory was off, which the first of them asks the
-    /// daemon and the binding then holds.
+    /// with no daemon call. A `write` of a binding made while memory was off answers `denied` too, once one of the
+    /// binding's has learned it from the daemon, which the binding then holds. One whose question to the daemon fails, or
+    /// comes too late to be asked, is `unavailable` and sends no commit, and the next asks again; so do those that overlap
+    /// ahead of the first answer.
     ///
     /// Otherwise a `put` adds a record as the memory tool writes one, with the binding's principal as its author, a
     /// `correct` writes the next revision of the pair's record under its source kind, lineage and scope, and a `retire`
-    /// retires that record, each by one `kernel.commit` on Bind's own route. A `write` that took effect before under the
-    /// same workspace, principal and `write_id` answers `written` as it did, and one with other members, or whose text was
+    /// retires that record, each by one `kernel.commit` on Bind's own route. A `write` that took effect before in the same
+    /// store, under the same workspace identity, principal and `write_id`, answers `written` as it did, and one with other
+    /// members, or whose text was
     /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. A pair that is not the
     /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
     /// record that capture wrote, and a
@@ -902,6 +906,20 @@ impl<D: Daemon> Gateway<D> {
     /// A call that a `write` sends through [`Wire`] panics outside a Tokio runtime with its time driver enabled.
     #[must_use = "the answer is the only output of a `write`"]
     pub async fn write(&self, request: &WriteRequest, received: std::time::Instant) -> WriteAnswer {
+        if let Err(Malformed { request_id }) = identity::decodes(&Request::Write(request.clone())) {
+            let refusal = Refusal::MalformedRequest;
+            let body = WriteBody::Refused { refusal };
+            return WriteAnswer { request_id, body };
+        }
+        self.write_decoded(request, received).await
+    }
+
+    /// [`Gateway::write`] of a request that decoded, for a caller that decoded it.
+    pub(crate) async fn write_decoded(
+        &self,
+        request: &WriteRequest,
+        received: std::time::Instant,
+    ) -> WriteAnswer {
         let binding = self.binding(&request.handle).ok();
         let allowed = binding.and_then(|it| Some((it, it.write_source(&request.source)?)));
         let body = match allowed {

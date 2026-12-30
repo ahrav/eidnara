@@ -511,7 +511,9 @@ pub(crate) async fn answer<D: Daemon>(
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Write(request)) => {
-            let answer = gateway.write(&request, start(request.deadline_ms).at).await;
+            let answer = gateway
+                .write_decoded(&request, start(request.deadline_ms).at)
+                .await;
             let outcome = match &answer.body {
                 WriteBody::Refused { refusal } => word(refusal),
                 WriteBody::Answered(outcome) => word(outcome),
