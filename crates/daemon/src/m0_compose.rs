@@ -134,10 +134,10 @@ impl HandleCharge {
     /// The tokens admitting `memory` costs with its line break. Under
     /// [`RowHandle::ObjectId`] a line costs its rendered line. Under
     /// [`RowHandle::Number`] a line that carries a handle costs its line less
-    /// the number, its line break counted apart, and the tokens of the number
-    /// it is admitted as; in the block a number or a closing tag follows the
-    /// break, so a line that ends in whitespace does not merge that
-    /// whitespace with the break there.
+    /// the number, and the tokens of the number it is admitted as. In the block
+    /// a handle or a closing tag follows the break, so a line that ends in
+    /// whitespace does not merge that whitespace with the break there: the
+    /// break of such a line, and of each numbered one, is counted apart.
     fn line(&self, memory: &CanonicalMemory, estimate_tokens: impl Fn(&str) -> usize) -> u64 {
         match self.handle {
             RowHandle::Number if line_carries_handle(&memory.category) => {
@@ -145,7 +145,14 @@ impl HandleCharge {
                     + estimate_tokens("\n") as u64
                     + estimate_tokens(&(self.numbered.get() + 1).to_string()) as u64
             }
-            _ => estimate_tokens(&(render_memory_line(memory) + "\n")) as u64,
+            _ => {
+                let line = render_memory_line(memory);
+                if line.ends_with(char::is_whitespace) {
+                    (estimate_tokens(&line) + estimate_tokens("\n")) as u64
+                } else {
+                    estimate_tokens(&(line + "\n")) as u64
+                }
+            }
         }
     }
 
@@ -2907,6 +2914,43 @@ mod numbered_block_tests {
                 );
             }
             assert!(admitted, "{tail:?}");
+        }
+    }
+
+    /// Lines of object ids that end in whitespace stay inside the budget as well: with 40 of them in a block, a charge
+    /// that merges the whitespace with the break is up to 40 tokens short.
+    #[test]
+    fn lines_of_object_ids_that_end_in_whitespace_fit_their_charge() {
+        let estimate = tokenizer::estimate_tokens;
+        for tail in ["", " ", "  ", "\t", "\r"] {
+            let lasting: Vec<_> = (0..40)
+                .map(|n| {
+                    let text = format!("User stated: keep handler {n} small.{tail}");
+                    row(n, "PROJECT_RULES", &text)
+                })
+                .collect();
+            let mut most = 0;
+            for budget in (1..2_000).step_by(7) {
+                let kept = trim_block_to_budget_with(
+                    &[],
+                    &lasting,
+                    &[],
+                    f64::from(budget),
+                    estimate,
+                    RowHandle::ObjectId,
+                );
+                most = most.max(kept.len());
+                if kept.is_empty() {
+                    continue;
+                }
+                let block = render_delivered_memory_block_with(&kept, RowHandle::ObjectId);
+                let tokens = estimate(&block);
+                assert!(
+                    tokens <= budget as usize,
+                    "{tail:?} at {budget}: {tokens} tokens"
+                );
+            }
+            assert_eq!(most, 40, "{tail:?}");
         }
     }
 
