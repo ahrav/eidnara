@@ -45,6 +45,8 @@ interface Cell {
     agent: string;
     /** The Eidnara tools among the tools of the turn's first request to the model. */
     published: string[];
+    /** How often the turn's first request names `eidnara_memory` outside that tool's own declaration. */
+    mentions: number;
     /** Whether the scripted model called the tool though it was not among the published ones. */
     forced: boolean;
     asked: Asked[];
@@ -84,6 +86,19 @@ function eidnaraTools(body: Record<string, unknown>): string[] {
         .sort();
 }
 
+function toolNames(body: Record<string, unknown>): string[] {
+    const tools = Array.isArray(body.tools) ? body.tools : [];
+    return tools.map((tool) => String((tool as { name?: unknown } | null)?.name));
+}
+
+/** The system text and the declarations of the other tools: what tells the model of `eidnara_memory` where it has none. */
+function mentionsOutsideTheTool(body: Record<string, unknown>): number {
+    const tools = (Array.isArray(body.tools) ? body.tools : []).filter(
+        (tool) => (tool as { name?: unknown } | null)?.name !== "eidnara_memory",
+    );
+    return JSON.stringify([body.system ?? "", tools]).split("eidnara_memory").length - 1;
+}
+
 function isMain(body: Record<string, unknown>): boolean {
     return JSON.stringify(body.system ?? "").includes("## Eidnara");
 }
@@ -98,6 +113,8 @@ async function pending(h: RustTestHarness<HermeticHostStack>): Promise<Asked[]> 
 
 interface Step {
     label: string;
+    /** The tool that the scripted model calls; `eidnara_memory` where none is named. */
+    tool?: string;
     input: Record<string, unknown>;
     /** What the person answers where OpenCode asks; with none the rig waits 6 s and then says no, to end the turn. */
     reply?: Reply;
@@ -115,21 +132,24 @@ async function call(
     step: Step,
 ): Promise<Cell> {
     const callId = `toolu_h373_${++calls}`;
+    const tool = step.tool ?? "eidnara_memory";
     const before = count(h);
     let published: string[] | null = null;
     let called = false;
     let forced = false;
+    let mentions: number | null = null;
     h.resetMock();
     h.mock.addMatcher((body) => {
         if (!isMain(body)) return null;
         if (published === null) published = eidnaraTools(body);
         if (called) return null;
-        const has = published.includes("eidnara_memory");
+        if (mentions === null) mentions = mentionsOutsideTheTool(body);
+        const has = toolNames(body).includes(tool);
         if (!has && !step.force) return null;
         called = true;
         forced = !has;
         return {
-            content: [{ type: "tool_use", id: callId, name: "eidnara_memory", input: step.input }],
+            content: [{ type: "tool_use", id: callId, name: tool, input: step.input }],
             stop_reason: "tool_use" as const,
             usage: DEFAULT_SCRIPTED_TOOL_USAGE,
         };
@@ -203,6 +223,7 @@ async function call(
         label: step.label,
         agent: step.agent ?? "build",
         published: published ?? [],
+        mentions: mentions ?? 0,
         forced,
         asked,
         replied,
@@ -276,6 +297,23 @@ const RULES: Rule[] = [
     { name: "no rule, the plan agent", config: {}, agent: "plan", expects: "no write" },
     { name: '"permission": {"edit": "deny"}', config: { permission: { edit: "deny" } }, expects: "no write" },
     { name: '"permission": "deny"', config: { permission: "deny" }, expects: "no write" },
+    // The README's row on `memory.auto_capture`: the switch `"tools": {"eidnara_memory": false}`, "which a `permission` of
+    // yours that allows every tool undoes".
+    {
+        name: '"tools": {"eidnara_memory": false}, "permission": {"*": "allow"}',
+        config: { tools: { eidnara_memory: false }, permission: { "*": "allow" } },
+        expects: "written",
+    },
+    {
+        name: '"tools": {"eidnara_memory": false}, "permission": "allow"',
+        config: { tools: { eidnara_memory: false }, permission: "allow" },
+        expects: "written",
+    },
+    {
+        name: '"tools": {"eidnara_memory": false}, "permission": {"bash": "allow"}',
+        config: { tools: { eidnara_memory: false }, permission: { bash: "allow" } },
+        expects: "no write",
+    },
 ];
 
 const only = process.env.H373_ONLY;
@@ -330,4 +368,35 @@ describe.skipIf(!prereqs.ok)("the person's say over the agent's eidnara_memory c
             }
         }, 600_000);
     }
+});
+
+// The control of the rig: under the same rule OpenCode puts a question before its own `bash`, and the rig sees it.
+describe.skipIf(!prereqs.ok || (Boolean(only) && only !== "controls"))("the rig sees a question where OpenCode asks one", () => {
+    it('"permission": "ask": one question before bash, none before eidnara_memory', async () => {
+        const rule = 'control, "permission": "ask"';
+        const h = await RustTestHarness.createWithHost(
+            { modelContextLimit: 200_000, openCodeConfigExtra: { permission: "ask" } },
+            async (env) =>
+                HermeticHostStack.start({ dataDir: env.dataDir, fixtureBin: await buildDirectHostFixture() }),
+        );
+        try {
+            const sessionId = await h.createSession();
+            const bash = await call(h, sessionId, rule, {
+                label: "OpenCode's own bash",
+                tool: "bash",
+                input: { command: "echo one", description: "print one word" },
+                reply: "once",
+            });
+            const memory = await call(h, sessionId, rule, {
+                label: "create A",
+                input: { action: "create", category: "PROJECT_RULES", content: RULE_A },
+                reply: "once",
+            });
+            expect(bash.asked.map((asked) => asked.permission)).toEqual(["bash"]);
+            expect(bash.told).toContain("one");
+            expect(memory.asked.map((asked) => asked.permission)).toEqual(["eidnara_memory"]);
+        } finally {
+            await h.dispose();
+        }
+    }, 600_000);
 });
