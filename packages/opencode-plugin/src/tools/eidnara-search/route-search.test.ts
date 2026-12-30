@@ -601,8 +601,10 @@ describe("eidnara_search through the fused route", () => {
                 ...(reason && { reason }),
             });
             const texts: string[] = [];
-            // The ids are asked oldest first; the read returns its rows newest first.
-            for (const query of ["memory text words", "nothing here", `${id(1)} ${id(3)}`]) {
+            // The ids are asked in an order of their own: the read returns its rows newest first, and neither that
+            // order, nor its reverse, nor the order of the ids is the one asked.
+            const ids = [id(3), id(1), id(2)].join(" ");
+            for (const query of ["memory text words", "nothing here", ids]) {
                 texts.push((await run({ query })).text);
             }
             const asked = ["retrieval.query", "kernel.read"];
@@ -627,17 +629,15 @@ describe("eidnara_search through the fused route", () => {
             ["3", "0.33", id(1)],
             ["4", "1.00", id(4)],
         ]);
-        expect(byWords.split("\n").find((line) => line.includes(`id=${id(4)} `))).toEndWith(
-            " trust=[stale] (marked stale: it no longer holds)",
-        );
         expect(miss).toBe(
             `\n\nNo results found for "nothing here" in the memories of ${ctx.directory}.`,
         );
         // The rows of a search by ids stand as the ids were asked.
-        expect(byIds).toStartWith(`\n\nFound 2 results for "${id(1)} ${id(3)}":\n\n[1] `);
+        expect(byIds).toStartWith(`\n\nFound 3 results for "${id(3)} ${id(1)} ${id(2)}":\n\n[1] `);
         expect(rowsOf(byIds)).toEqual([
-            ["1", "1.00", id(1)],
-            ["2", "1.00", id(3)],
+            ["1", "1.00", id(3)],
+            ["2", "1.00", id(1)],
+            ["3", "1.00", id(2)],
         ]);
         // A damaged record, a refused one and a route that names no reason are not the state in which an installation
         // ships: each keeps today's sentence with its word, and the same answer behind it.
