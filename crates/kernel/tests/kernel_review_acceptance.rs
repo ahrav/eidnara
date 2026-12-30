@@ -520,7 +520,7 @@ impl Fixture {
         target: ProposalTarget,
     ) -> Result<kernel::AcceptanceOutcome, AcceptanceError> {
         self.store
-            .accept_review_proposal(&self.acceptance(key, staged, run, target))
+            .accept_review_proposal(&self.acceptance(key, staged, run, target), |_| Ok(()))
     }
 
     fn acceptance(
@@ -685,18 +685,21 @@ fn retain_settles_once_without_a_canonical_change_and_replays_across_keys_and_af
         Some(first.settlement.clone())
     );
     // A reused caller key with other input conflicts.
-    let reused = fixture.store.accept_review_proposal(&ProposalAcceptance {
-        intent: CommitIntent {
-            request_digest: "c".repeat(64),
-            ..intent("caller-1")
+    let reused = fixture.store.accept_review_proposal(
+        &ProposalAcceptance {
+            intent: CommitIntent {
+                request_digest: "c".repeat(64),
+                ..intent("caller-1")
+            },
+            run: staged.run.clone(),
+            proposal: staged.reference.clone(),
+            selected_at: fixture.now,
+            target: staged.target.clone(),
+            scope_id: None,
+            question_template_revision: TEMPLATE_REVISION.to_string(),
         },
-        run: staged.run.clone(),
-        proposal: staged.reference.clone(),
-        selected_at: fixture.now,
-        target: staged.target.clone(),
-        scope_id: None,
-        question_template_revision: TEMPLATE_REVISION.to_string(),
-    });
+        |_| Ok(()),
+    );
     assert_eq!(
         reused,
         Err(AcceptanceError::Refused(AcceptanceRefusal::Conflict))
@@ -815,6 +818,15 @@ fn create_inserts_one_decision_admitted_as_model_inference_with_durable_support(
             owner_revision: None,
         }],
     );
+    // The caller's check runs inside the acceptance's own transaction, and where it refuses, nothing is written.
+    let tip = fixture.store.tip().unwrap();
+    let (run, target) = (staged.run.clone(), staged.target.clone());
+    let acceptance = fixture.acceptance("caller-1", &staged, run, target);
+    let refuses = |_: &kernel::Envelope<'_>| Err(kernel::KernelError::AdmissionPolicy);
+    let refused = fixture.store.accept_review_proposal(&acceptance, refuses);
+    let policy = AcceptanceError::Store(kernel::KernelError::AdmissionPolicy);
+    assert_eq!(refused, Err(policy));
+    assert_eq!(fixture.store.tip().unwrap(), tip);
     let outcome = fixture.accept("caller-1", &staged).unwrap();
     let SettlementEffect::Created {
         object_id,
@@ -1211,15 +1223,18 @@ fn revise_writes_a_fresh_successor_that_inherits_no_maturity_and_supersedes_the_
     // The caller's scope is for a create; a revise keeps the predecessor's.
     let outcome = fixture
         .store
-        .accept_review_proposal(&ProposalAcceptance {
-            scope_id: Some("project:b".to_string()),
-            ..fixture.acceptance(
-                "caller-1",
-                &staged,
-                staged.run.clone(),
-                staged.target.clone(),
-            )
-        })
+        .accept_review_proposal(
+            &ProposalAcceptance {
+                scope_id: Some("project:b".to_string()),
+                ..fixture.acceptance(
+                    "caller-1",
+                    &staged,
+                    staged.run.clone(),
+                    staged.target.clone(),
+                )
+            },
+            |_| Ok(()),
+        )
         .unwrap();
     let SettlementEffect::Revised {
         object_id,
@@ -1881,7 +1896,9 @@ fn create_needs_a_scope_of_the_runs_project_and_no_change_on_a_subject_writes_no
             ..fixture.acceptance("caller", &staged, staged.run.clone(), staged.target.clone())
         };
         assert_eq!(
-            fixture.store.accept_review_proposal(&acceptance),
+            fixture
+                .store
+                .accept_review_proposal(&acceptance, |_| Ok(())),
             Err(AcceptanceError::Refused(refusal))
         );
         assert_eq!(fixture.store.tip().unwrap(), tip);
@@ -1916,7 +1933,9 @@ fn a_selection_past_the_queue_deadline_is_expired_but_a_settlement_still_replays
         ..fixture.acceptance(key, &staged, staged.run.clone(), staged.target.clone())
     };
     assert_eq!(
-        fixture.store.accept_review_proposal(&late("caller-late")),
+        fixture
+            .store
+            .accept_review_proposal(&late("caller-late"), |_| Ok(())),
         Err(AcceptanceError::Refused(AcceptanceRefusal::Expired))
     );
     let early = ProposalAcceptance {
@@ -1929,14 +1948,14 @@ fn a_selection_past_the_queue_deadline_is_expired_but_a_settlement_still_replays
         )
     };
     assert_eq!(
-        fixture.store.accept_review_proposal(&early),
+        fixture.store.accept_review_proposal(&early, |_| Ok(())),
         Err(AcceptanceError::Refused(AcceptanceRefusal::Invalid)),
         "a selection before the row was sealed cannot be a receipt's"
     );
     let settled = fixture.accept("caller-1", &staged).unwrap();
     let replay = fixture
         .store
-        .accept_review_proposal(&late("caller-2"))
+        .accept_review_proposal(&late("caller-2"), |_| Ok(()))
         .unwrap();
     assert_eq!(
         (replay.replayed, replay.settlement),
@@ -2221,7 +2240,7 @@ fn a_caller_key_reused_for_another_proposal_conflicts() {
         ..fixture.acceptance("unused", &second, second.run.clone(), second.target.clone())
     };
     assert_eq!(
-        fixture.store.accept_review_proposal(&reserved),
+        fixture.store.accept_review_proposal(&reserved, |_| Ok(())),
         Err(AcceptanceError::Refused(AcceptanceRefusal::Invalid)),
         "a caller cannot claim the settlement producer"
     );
@@ -2320,7 +2339,7 @@ fn a_union_read_under_another_question_template_revision_refuses_and_writes_noth
         )
     };
     assert_eq!(
-        fixture.store.accept_review_proposal(&edited),
+        fixture.store.accept_review_proposal(&edited, |_| Ok(())),
         Err(AcceptanceError::Refused(AcceptanceRefusal::Changed))
     );
     assert_eq!(fixture.store.tip().unwrap(), tip);
@@ -2487,14 +2506,14 @@ fn a_reference_naming_another_incarnation_than_its_run_is_invalid_settled_or_not
     assert_eq!(
         fixture
             .store
-            .accept_review_proposal(&mismatched("caller-before")),
+            .accept_review_proposal(&mismatched("caller-before"), |_| Ok(())),
         Err(invalid)
     );
     fixture.accept("caller", &staged).unwrap();
     assert_eq!(
         fixture
             .store
-            .accept_review_proposal(&mismatched("caller-after")),
+            .accept_review_proposal(&mismatched("caller-after"), |_| Ok(())),
         Err(invalid)
     );
     assert_eq!(
@@ -2529,7 +2548,9 @@ fn a_malformed_caller_intent_is_refused_as_invalid() {
             ..fixture.acceptance("unused", &staged, staged.run.clone(), staged.target.clone())
         };
         assert_eq!(
-            fixture.store.accept_review_proposal(&acceptance),
+            fixture
+                .store
+                .accept_review_proposal(&acceptance, |_| Ok(())),
             Err(AcceptanceError::Refused(AcceptanceRefusal::Invalid)),
             "{:?}",
             acceptance.intent
@@ -2738,7 +2759,9 @@ fn a_run_of_another_kernel_incarnation_is_unavailable_before_any_replay() {
             ..fixture.acceptance(key, &staged, elsewhere.clone(), staged.target.clone())
         };
         assert_eq!(
-            fixture.store.accept_review_proposal(&acceptance),
+            fixture
+                .store
+                .accept_review_proposal(&acceptance, |_| Ok(())),
             Err(AcceptanceError::Refused(AcceptanceRefusal::Unavailable)),
             "{key}"
         );
