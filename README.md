@@ -181,9 +181,9 @@ sessions, and a long session keeps working inside its context window where the h
   turns it back on, or nothing compacts the session by itself. The same goes where you take the summarizer's model out
   by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
   To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
-  with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes no tags into the request. It
-  still makes its own cuts of old tool output. OpenCode has no such switch: turning the tool off there leaves the tags
-  in the requests of your own session.
+  with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
+  `§12§`, into the request. It still makes its own cuts of old tool output. OpenCode has no such switch: turning the
+  tool off there leaves the tags in the requests of your own session.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, counted
   behind the room that is kept for the model's answer. With a window of 200,000 and 50,000 kept for the answer that is
   some 14,600 tokens (`history_budget_percentage`, a fraction: 0.15). A first summary can start well before a session has
