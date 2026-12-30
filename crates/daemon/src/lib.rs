@@ -21881,6 +21881,8 @@ mod tests {
     mod request_budget_host_tests;
     #[path = "source_capture_tests.rs"]
     mod source_capture_tests;
+    #[path = "outside_h382_tests.rs"]
+    mod outside_h382_tests;
     #[path = "source_corpus.rs"]
     mod source_corpus;
     #[path = "source_corpus_tests.rs"]
