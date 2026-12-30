@@ -1375,6 +1375,32 @@ fn a_list_changed_at_the_next_bind_holds_from_there() {
     assert_ne!(identities["r3"][0].byte_fingerprint, TRANSIENT_DIGEST);
 }
 
+/// The rule of outside seat h298's prototype: what a pass has withheld stays withheld. The tool is listed at the first
+/// bind and off the list at the second, as behind a start of the harness that goes on with the session. The pass of the
+/// second bind takes the result for a transient one as the first did: its identity keeps the fixed word, so the
+/// summarizer is shown its size and nothing of it goes into a row. On the default branch at a611e993f the second pass
+/// takes the result for one that is kept, and stores a digest of its bytes in the place of the word.
+#[test]
+fn a_result_that_a_pass_withheld_stays_withheld_once_its_tool_is_off_the_list() {
+    use crate::transform::tests::{pctx, store};
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    // Another tool's name keeps this one's results as an empty list does.
+    for (bind, tools) in [listed(&[VAULT]), listed(&["abacus"])].iter().enumerate() {
+        let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+        ctx.transient_tools = tools;
+        let window = made_window(1, "made up result 1");
+        let passed = transform::transform_with_projection(&store, &window, &ctx).unwrap();
+        let result = (passed.projection.blocks.iter())
+            .find(|block| block.id == "r1#0")
+            .unwrap();
+        assert!(result.transient, "bind {bind}: the pass holds the result");
+        let identities = store.all_block_identities_for_test(SESSION);
+        let word = &identities["r1"][0].byte_fingerprint;
+        assert_eq!(word, TRANSIENT_DIGEST, "bind {bind}");
+    }
+}
+
 /// The counters of source capture as `host.status` gives them to a client.
 async fn counts_in_host_status(handler: &Handler) -> Value {
     let metrics = handler.health().await.metrics.expect("context metrics");
