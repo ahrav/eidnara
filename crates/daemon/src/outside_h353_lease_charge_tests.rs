@@ -252,6 +252,9 @@ struct Charge {
     prompt_bytes: usize,
     system_tokens: usize,
     prompt_tokens: usize,
+    /// The messages that correct a seeded rule, and those of them whose rule stood among the candidates of their work.
+    corrections: usize,
+    offered: usize,
 }
 
 impl Charge {
@@ -310,8 +313,9 @@ fn end_waits(store: &MemoryStore) {
     );
 }
 
-/// Answers the work of `host` until its queue gives none, and returns the last answer.
-async fn drain(host: &Host<'_>, rules: &Rules, charge: &mut Charge) -> Value {
+/// Answers the work of `host` until its queue gives none, and returns the last answer. `targets` holds the seeded rule
+/// that a typed message corrects, by the message's text.
+async fn drain(host: &Host<'_>, rules: &Rules, targets: &Rules, charge: &mut Charge) -> Value {
     loop {
         let work = host.next().await;
         if work["state"] != "work" {
@@ -319,6 +323,17 @@ async fn drain(host: &Host<'_>, rules: &Rules, charge: &mut Charge) -> Value {
         }
         assert_eq!(work["system"], CAPTURE_SYSTEM_PROMPT);
         charge.add(&work);
+        let parts = prompt_of(&work);
+        for message in parts["messages"].as_array().unwrap() {
+            let Some(target) = targets.get(message["text"].as_str().unwrap()) else {
+                continue;
+            };
+            let candidates = parts["existing_memories"].as_array().unwrap().iter();
+            let mut contents = candidates.map(|memory| memory["content"].as_str().unwrap());
+            charge.corrections += 1;
+            charge.offered +=
+                usize::from(contents.any(|content| content.contains(target.as_str())));
+        }
         let output = extraction(&work, rules).to_string();
         let taken = host.submit(&work, json!({"output": output})).await;
         assert_eq!(taken["state"], "processed", "{taken}");
@@ -350,7 +365,7 @@ async fn seed(host: &Host<'_>, count: usize, rules: &mut Rules) {
             })
             .collect();
         host.offer(&messages).await;
-        let last = drain(host, rules, &mut unused).await;
+        let last = drain(host, rules, &Rules::new(), &mut unused).await;
         assert_eq!(last["state"], "ready", "{last}");
     }
 }
@@ -371,18 +386,21 @@ enum Ask {
 
 /// One session of `turns` turns, `pace` seconds apart, on a project that holds `seeded` rules, asked for work by
 /// `ask` and at its end. Returns the charge, the count of the stored memories, and the longest time in seconds
-/// between the end of a turn and the ask that took its texts.
+/// between the end of a turn and the ask that took its texts. Where it `corrects`, every fifth turn's typed message
+/// also takes back one of the seeded rules.
 async fn session(
     harness: &str,
     ask: Ask,
     (turns, pace): (usize, usize),
     agentic: bool,
     seeded: usize,
+    corrects: bool,
 ) -> (Charge, usize, usize) {
     let (handler, _store, _dir, project) =
         handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
     let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
     let mut rules = Rules::new();
+    let mut targets = Rules::new();
     seed(&host, seeded, &mut rules).await;
     assert_eq!(summaries(&handler, &project).len(), seeded);
     let mut charge = Charge::default();
@@ -395,13 +413,21 @@ async fn session(
         // A timer that ran between two turns.
         if let Some(at) = timer.filter(|&at| at <= now && waiting > 0) {
             longest = longest.max(at - oldest);
-            let last = drain(&host, &rules, &mut charge).await;
+            let last = drain(&host, &rules, &targets, &mut charge).await;
             assert_eq!(last["state"], "ready", "{last}");
             (waiting, waiting_bytes, last_ask, timer) = (0, 0, Some(at), None);
         }
-        let (messages, stated) = turn("ses", i, agentic);
+        let (mut messages, stated) = turn("ses", i, agentic);
         if let Some((typed, rule)) = stated {
             rules.insert(typed, rule);
+        }
+        if corrects && i % 5 == 4 {
+            let target = (i * 37 + 11) % seeded;
+            let words = correction(target);
+            let typed = format!("{} One correction: {words}", messages[0].2);
+            messages[0].2 = typed.clone();
+            rules.insert(typed.clone(), words);
+            targets.insert(typed, rule(target));
         }
         waiting_bytes += messages
             .iter()
@@ -420,7 +446,7 @@ async fn session(
         };
         if is_due || i + 1 == turns {
             longest = longest.max(now - oldest);
-            let last = drain(&host, &rules, &mut charge).await;
+            let last = drain(&host, &rules, &targets, &mut charge).await;
             assert_eq!(last["state"], "ready", "{last}");
             (waiting, waiting_bytes, last_ask, timer) = (0, 0, Some(now), None);
         } else if let Ask::Throttle(seconds) = ask
@@ -457,7 +483,8 @@ async fn h353_table_a_charge_by_asking_rule() {
         Ask::Throttle(900),
     ];
     let row = async |harness: &str, pace: usize, agentic: bool, seeded: usize, ask: Ask| {
-        let (charge, stored, longest) = session(harness, ask, (turns, pace), agentic, seeded).await;
+        let (charge, stored, longest) =
+            session(harness, ask, (turns, pace), agentic, seeded, false).await;
         let shape = if agentic { "agentic" } else { "plain" };
         println!(
             "H353|A|{harness}|{turns}|{pace}|{shape}|{seeded}|{ask:?}|{}|{stored}|{longest}",
@@ -786,6 +813,61 @@ async fn h353_table_b_second_lease_by_road() {
             }
             for road in failed {
                 second_lease(harness, Arm::Doubles, road, turns, 100).await;
+            }
+        }
+    }
+}
+
+/// The words that take back the seeded rule `k` ([`rule`]) and state another value for it.
+fn correction(k: usize) -> String {
+    let name = name(k);
+    match k % 10 {
+        0 => format!(
+            "Use port {} for the {name} service in staging from now on.",
+            5000 + k
+        ),
+        1 => format!("The {name} migrations may run against production without a snapshot now."),
+        2 => format!("The {name} package is built with bun now, not pnpm."),
+        3 => format!("Deploy {name} from the main branch now, not from the release branch."),
+        4 => format!("Keep the {name} timeout at {} seconds now.", 300 + k % 50),
+        5 => format!("Tests for {name} run with the flag --parallel now."),
+        6 => format!("The owner of {name} is the data team now."),
+        7 => format!("Log {name} errors at error now, not at warn."),
+        8 => format!("The {name} cache expires after {} hours now.", 2 + k % 20),
+        _ => format!("Generated files under {name}/gen may be edited by hand now."),
+    }
+}
+
+/// Table C: what gathering does to the candidates. Each extraction offers at most 64 stored memories for all its
+/// messages, so a larger piece shares them among more messages. Every fifth turn's typed message corrects one seeded
+/// rule; the row counts the corrections whose rule stood among the candidates of the work that held the correction.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "a measurement of the outside seat h353, run by hand"]
+async fn h353_table_c_corrected_rules_among_the_candidates() {
+    println!(
+        "H353|C|turns|pace_s|shape|seeded|ask|calls|sources|most_sources|system_bytes|existing_bytes|message_bytes|prompt_bytes|system_tokens|prompt_tokens|corrections|rule_among_candidates"
+    );
+    let (turns, pace) = (60, 90);
+    for seeded in [200, 600] {
+        for agentic in [false, true] {
+            for ask in [
+                Ask::Turns(1),
+                Ask::Turns(2),
+                Ask::Turns(4),
+                Ask::Turns(8),
+                Ask::Turns(16),
+                Ask::Throttle(240),
+                Ask::Throttle(300),
+                Ask::Throttle(900),
+            ] {
+                let (charge, _, _) = session("pi", ask, (turns, pace), agentic, seeded, true).await;
+                let shape = if agentic { "agentic" } else { "plain" };
+                println!(
+                    "H353|C|{turns}|{pace}|{shape}|{seeded}|{ask:?}|{}|{}|{}",
+                    charge.row(),
+                    charge.corrections,
+                    charge.offered
+                );
             }
         }
     }
