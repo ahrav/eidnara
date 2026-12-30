@@ -7,24 +7,28 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
+import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/bounds";
 import { publishJsonAtomically, realDirectory } from "../atomic-publish";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
-import { memoryBlock, storedStatements } from "../standing-rules";
+import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
 import { CommandArm, toolDirs } from "./command-arm";
 import { within } from "./deadline";
 import {
     type CallRecord,
+    type ConverseBody,
     converseRequest,
     PRODUCT_CALLERS,
+    promptAt,
     type ReportedUsage,
     requestText,
     resultText,
     type ToolExchange,
     turnExchanges,
     type Upstream,
+    unwrapped,
 } from "./gateway";
 import { type HarnessFile, MEANS, parseHarness, parseInputs } from "./harness-file";
 import { type KeyedRow, rowText } from "./keyed-log";
@@ -374,28 +378,150 @@ const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean
 const NO_REQUEST = { unseen: "the agent's last request was not seen with the prompt in it" };
 
 /**
+ * What an Eidnara arm could give a task: the block that the task's request holds, each stored text that the daemon named
+ * as without room in a new session's block, and what the task's reads of memory `found`. The daemon fits that block
+ * behind the task, so it is no record of the task's own pass; no line of the text says so, since a score looks for a
+ * label's value in all of it. It is `unseen` where the request was not seen, which is a `block` of `undefined`, and
+ * where no answer named what has no room; an empty list is an answer. It throws for an id that `texts` lacks.
+ */
+export function retrievalStage(
+    { texts, leftOut, asks }: AskedMemory,
+    block: string | undefined,
+    found: readonly string[],
+): StageText {
+    const unknown = leftOut?.find((id) => !texts.has(id));
+    if (unknown !== undefined) throw new Error(`the daemon's read holds no row ${unknown}`);
+    if (block === undefined) return NO_REQUEST;
+    if (!leftOut) {
+        const reason = "the daemon gave no answer on the room of a new session's block";
+        return { unseen: `${reason} in ${asks} asks` };
+    }
+    return { text: [block, ...leftOut.map((id) => texts.get(id)), ...found].join("\n") };
+}
+
+/** The block that a search hint puts behind what the user typed. A line of it that begins with a dash is a stored text. */
+const HINT = /<eidnara-search-hint>\n[\s\S]*?\n<\/eidnara-search-hint>/g;
+
+/**
+ * What stands in a search's answer around a text of a memory or a summary, by the forms in which the product writes it: the
+ * head of a result or of the summaries, what a record says of a memory, what is left out, and that the summaries failed.
+ */
+const FRAME = new RegExp(
+    [
+        /^\[\d+\] \[(?:memory|anti-memory warning)\] score=.*$/,
+        /^\(\d+ results? omitted to fit the output budget .*\)$/,
+        /^(?:Ended|Changed \((?:replaced|moot)\)) by mem[\w-]+$|^Changed \((?:replaced|moot)\)$/,
+        /^Contested by mem[\w-]+(?::|$)|^(?:Evidence|Rationale): |^\[messages [\d-]+\] /,
+        /^A model wrote these summaries\. .*$|^\(\d+ summar(?:y|ies) of this session .*\)$/,
+        /^The summaries of this session could not be searched\.$/,
+    ]
+        .map(({ source }) => source)
+        .join("|"),
+    "m",
+);
+
+/** The texts of the memories in the answer to a read by id, or none where it is no whole answer. */
+function textsOf(answer: string): string[] {
+    try {
+        return JSON.parse(answer).memories.map(({ content }: { content: string }) => content);
+    } catch {
+        return [];
+    }
+}
+
+/** The value of a text of JSON, or `undefined` where it is none. */
+function parsed(json: string): unknown {
+    try {
+        return JSON.parse(json);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * How a record of capture opens: with the member that stands first where the daemon writes a record's members in their
+ * order, which is `anchor` for a memory that capture wrote and one of the others for a sentence that a session review
+ * recorded. The list is a copy, and changes with the daemon's `memory_capture.rs`.
+ */
+const RECORD_OPENS = /^\{"(?:anchor|changed_by|contested_by|ended_by|lifetime)":/;
+
+/**
+ * A text of a search's answer as the memory or the summary has it. The product stands each of its lines two spaces in,
+ * under its head or its first line, and writes capture's own record as JSON behind a captured memory's text: from the
+ * last line that begins as an object to the text's end, which is one line unless the record holds a line end that JSON
+ * leaves as it is. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its
+ * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one line
+ * that opens as a record does and does not parse, in a text of the bound's length, the `lead` and the `quote` are kept
+ * where they are whole, and nothing else. That length is counted with three bytes for each line end, so a memory's own
+ * last line of that kind is dropped as well, in a text that the product cut and in a whole one that counts so many
+ * bytes. Every other text stands as the answer shows it, a memory's own JSON with it, whole or cut.
+ */
+function ownWords(shown: string): string {
+    const text = shown.replace(/^ {2}/gm, "");
+    const lines = text.trimEnd().split("\n");
+    const at = lines.map((line) => line.startsWith('{"')).lastIndexOf(true);
+    const last = lines.slice(at);
+    const record = parsed(last.join(" ")) as Record<string, unknown> | undefined;
+    // The answer shows each line end of a text as a line break and two spaces: three bytes, the most that a line end
+    // has. So this length is no less than that of the text as the product cut it, and a cut can leave three bytes
+    // fewer than the bound, ahead of a character that it would have split.
+    const stored = shown.replace(/^\n {2}|\n+$/g, "");
+    const isLong = Buffer.byteLength(stored) >= MAX_RENDER_FIELD_BYTES - 3;
+    const isCut = last.length === 1 && isLong && RECORD_OPENS.test(last[0] ?? "");
+    if (at < 0 || (record ? record.source !== "memory_capture" : !isCut)) return text;
+    const whole = (last[0] ?? "").matchAll(/"(?:lead|quote)":("(?:[^"\\]|\\.)*")/g);
+    const said = record ? [record.lead, record.quote] : [...whole].map(([, json]) => parsed(json));
+    return [...lines.slice(0, at), ...said].filter((line) => typeof line === "string").join("\n");
+}
+
+/**
+ * What the product's reads of memory gave the model behind `prompt`, or in all of `messages` where none is given: the
+ * texts that its search and its read by id answered, and then those of the search hints. What an answer says beside
+ * them, as the query that it repeats, is no memory's. The prompt of a turn that was stopped can stand ahead of `prompt`
+ * in one message with it.
+ */
+function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = ""): string[] {
+    const calls = turnExchanges(messages, promptAt(messages, prompt));
+    const read = calls.flatMap(({ name, input, output }) => {
+        const answer = unwrapped(output);
+        if (name === "eidnara_search") return answer.split(FRAME).slice(1).map(ownWords);
+        const isGet = (input as { action?: unknown } | null)?.action === "get";
+        return name === "eidnara_memory" && isGet ? textsOf(answer) : [];
+    });
+    const typed = messages.filter(({ role }) => role === "user");
+    const text = converseRequest({ messages: typed }).messages;
+    const unhinted = text.replace(HINT, (hint) => " ".repeat(hint.length));
+    const hints = text.slice(prompt ? unhinted.lastIndexOf(prompt) : 0).match(HINT) ?? [];
+    const hinted = hints.flatMap((hint) => hint.match(/^- .*$/gm) ?? []);
+    return [...read, ...hinted].map((text) => text.trim()).filter(Boolean);
+}
+
+/**
  * What stood at the stages ahead of the model under the turn `key`, whose keyed calls are those behind `before`, and
  * how many distinct texts Eidnara's statements held.
  */
-async function memoryStages(
+export async function memoryStages(
     arm: Arm,
     key: string,
     before: number,
+    prompt: string,
 ): Promise<Pick<RecordRow["stages"], "capture" | "retrieval" | "selection"> & { stored?: number }> {
     const { spec, main } = arm;
     const body = main.mainRequest(key);
     if (runsEidnara(spec)) {
         const { host, identity } = daemonOf(arm);
-        const stored = await storedStatements(host, identity);
+        const stored = await storedAndLeftOut(host, identity);
         // The product puts its block ahead of the first message; one that a later message quotes is none of it.
         const first = body && { ...body, messages: body.messages?.slice(0, 1) };
+        const block = first && memoryBlock({ request: converseRequest(first) });
+        const messages = body?.messages ?? [];
+        const found = memoryReads(messages, prompt);
+        const shown = memoryReads(messages);
         return {
-            stored: stored.size,
-            capture: { text: [...stored.keys()].join("\n") },
-            retrieval: { unseen: "no surface returns the candidates of a pass" },
-            selection: first
-                ? { text: memoryBlock({ request: converseRequest(first) }) }
-                : NO_REQUEST,
+            stored: stored.statements.size,
+            capture: { text: [...stored.statements.keys()].join("\n") },
+            retrieval: retrievalStage(stored, block, found),
+            selection: block === undefined ? NO_REQUEST : { text: [block, ...shown].join("\n") },
         };
     }
     if (spec.memory !== "keyed") {
@@ -490,7 +616,7 @@ async function taskRow(
     if (offered !== undefined && offered !== stated) {
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
     }
-    const { stored, ...stages } = await memoryStages(arm, at.id, before);
+    const { stored, ...stages } = await memoryStages(arm, at.id, before, task.prompt);
     const isAnswered = hasAnswer({ answer, error });
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
