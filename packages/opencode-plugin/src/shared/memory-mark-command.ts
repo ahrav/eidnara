@@ -643,7 +643,11 @@ function takeBack(disposition: string, objectId: string, noWayBack?: true): stri
 function repeatCanTell(state: MemoryState): boolean {
     if (state.kind === "invalid") return state.reason === "internal";
     if (state.kind === "unavailable")
-        return state.reason !== "store_unsupported" && state.reason !== "daemon_unconfirmed";
+        return (
+            state.reason !== "store_unsupported" &&
+            state.reason !== "daemon_unconfirmed" &&
+            state.reason !== "daemon_of_another_build"
+        );
     return state.kind !== "disabled";
 }
 

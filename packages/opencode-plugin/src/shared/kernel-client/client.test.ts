@@ -19,6 +19,7 @@ import {
     StoreLifecycleError,
 } from "./client";
 import { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
+import { MEMORY_STATE_GUIDANCE } from "./state";
 import { MAX_COMMIT_OPERATIONS, MAX_COMMIT_TOKENS, MAX_READ_OBJECT_IDS } from "./wire";
 
 const PROJECT = "/repo/project";
@@ -546,6 +547,27 @@ describe("KernelClient transport mapping", () => {
         const sent = new HostCallError("outcome_unknown", "deadline", "request_deadline");
         const second = await write(new FakeTransport().queue(sent, refused()));
         expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+    });
+
+    test("a named daemon of another build is daemon_of_another_build for a write and a read, also behind the transport's own refusal", async () => {
+        // What the transport throws for a `host.connection_file` daemon whose wire word is another build's: a code and no state.
+        const other = () =>
+            Object.assign(new Error("no route was asked for"), { code: "incompatible_daemon" });
+        const later = () =>
+            Object.assign(new Error("backoff"), {
+                code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+                behind: other(),
+            });
+        const state = { kind: "unavailable", reason: "daemon_of_another_build" };
+        const write = await client(new FakeTransport().queue(other())).create(spec, intent);
+        expect(write.state).toEqual(state);
+        const read = await client(new FakeTransport().queue(later())).read({
+            surface: "auto_inject",
+        });
+        expect(read.state).toEqual(state);
+        expect(MEMORY_STATE_GUIDANCE["unavailable:daemon_of_another_build"].tool).toContain(
+            "is of another build",
+        );
     });
 
     test("a full lane is outcome_unknown for a write behind one that was sent, and lane_full for a read", async () => {

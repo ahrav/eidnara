@@ -69,3 +69,20 @@ export function unconfirmedDaemonOf(error: unknown): string | undefined {
     const failure = caughtField(error, "behind") ?? error;
     return unconfirmedDaemon(caughtField(failure, "state"), caughtField(failure, "code"));
 }
+
+/**
+ * What a memory call is told of the daemon that `host.connection_file` names where its wire word is another build's.
+ * That daemon has no `state`, so {@link unconfirmedDaemon} says nothing of it, and `eidnara daemon restart` does not go
+ * by that file: the words are the start notice's, for a call.
+ */
+export const NAMED_DAEMON_OF_ANOTHER_BUILD =
+    "Memory is off in this process: the daemon that host.connection_file names is of another build. Stop it where it was started and start this install's there.";
+
+/** Whether a call failed on such a daemon, by the error's `code` with no `state`, also behind the transport's own refusal of later calls. */
+export function isNamedDaemonOfAnotherBuild(error: unknown): boolean {
+    const failure = caughtField(error, "behind") ?? error;
+    return (
+        caughtField(failure, "state") === undefined &&
+        caughtField(failure, "code") === "incompatible_daemon"
+    );
+}

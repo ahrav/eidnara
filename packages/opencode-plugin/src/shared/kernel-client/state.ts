@@ -9,7 +9,10 @@
  */
 
 import type { MemoryOffSource } from "../../config/project-security";
-import { buildRefusalAdvice } from "../host-lifecycle/unconfirmed-daemon";
+import {
+    buildRefusalAdvice,
+    NAMED_DAEMON_OF_ANOTHER_BUILD,
+} from "../host-lifecycle/unconfirmed-daemon";
 
 export const UNAVAILABLE_REASONS = [
     "store_starting",
@@ -47,11 +50,12 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent`, `daemon_unconfirmed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
+/** `daemon_absent`, `daemon_unconfirmed`, `daemon_of_another_build`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, that it is the daemon of another build, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
 export type UnavailableReason =
     | DaemonUnavailableReason
     | "daemon_absent"
     | "daemon_unconfirmed"
+    | "daemon_of_another_build"
     | "lane_full"
     | "outcome_unknown";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
@@ -155,6 +159,9 @@ export const MEMORY_STATE_GUIDANCE = {
         get tool() {
             return buildRefusalAdvice();
         },
+    },
+    "unavailable:daemon_of_another_build": {
+        tool: NAMED_DAEMON_OF_ANOTHER_BUILD,
     },
     "unavailable:lane_full": {
         tool: "Memory is busy with other calls. Nothing is wrong: send this call again by itself.",
