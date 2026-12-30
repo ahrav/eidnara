@@ -9,6 +9,7 @@
  */
 
 import { type KernelClient, renderToolStateText, stateKey } from "../../shared/kernel-client";
+import { UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
 import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { EIDNARA_MEMORY_DISPUTE_EVENTS, type EidnaraMemoryArgs } from "./types";
 
@@ -83,13 +84,8 @@ export async function executeDispute(input: ExecuteDisputeArgs): Promise<string>
             });
         case "refused": {
             const key = stateKey(outcome.state);
-            const unsent = [
-                "unavailable:lane_full",
-                "unavailable:daemon_silent",
-                "unavailable:deadline_passed",
-            ];
             // The preview saw the receipt of this dispute, and the send for its verdict found no place, or no answer in time.
-            if (outcome.open === "sent" && unsent.includes(key))
+            if (outcome.open === "sent" && UNSENT_WRITE_STATES.has(key))
                 return `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (${key})`;
             return `Error: dispute refused at ${outcome.step}: ${renderToolStateText(outcome.state)} (${key})`;
         }

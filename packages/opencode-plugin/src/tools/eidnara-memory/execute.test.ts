@@ -331,7 +331,7 @@ describe("executeEidnaraMemory", () => {
         );
     });
 
-    test("a start or a daemon that gives no answer in time says so for every action, and names no id", async () => {
+    test("a start or a daemon that gives no answer in time says so for every action, and only a create names an id", async () => {
         const silent = Object.assign(new Error("refused"), {
             code: "startup_timeout",
             state: "running",
@@ -366,10 +366,52 @@ describe("executeEidnaraMemory", () => {
                     defaultDeadlineMs,
                 });
                 const answer = await run(client, action, args as EidnaraMemoryArgs, "call-silent");
-                expect([action, answer]).toEqual([action, said]);
+                const isCreate = action === "create";
+                // A create can have been delivered before; its own test says which id it names.
+                expect([action, isCreate ? answer.slice(0, said.length) : answer]).toEqual([
+                    action,
+                    said,
+                ]);
+                expect(/`mem_\w+`/.test(answer)).toBe(isCreate);
                 expect(transport.calls).toHaveLength(calls);
             }
         }
+    });
+
+    test("a create delivered again that the daemon never had names the memory that the first delivery stored", async () => {
+        const { kernel, transport } = harness();
+        let now = 0;
+        const client = new KernelClient({
+            transport,
+            enabled: true,
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+            clock: () => now,
+        });
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        const create = () => run(client, "create", text, "call-again");
+        expect(JSON.parse(await create())).toMatchObject({ outcome: "applied" });
+        const [stored] = kernel.liveRows();
+        const silent = { code: "startup_timeout", state: "running" };
+        for (const [error, said] of [
+            [
+                Object.assign(new Error("refused"), silent),
+                "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
+            ],
+            [
+                new HostCallError("not_sent", "late", "deadline_expired"),
+                "The daemon did not answer in time; nothing was written.",
+            ],
+        ] as const) {
+            transport.call = async () => {
+                if (error instanceof HostCallError) now += 60_000;
+                throw error;
+            };
+            expect(await create()).toBe(
+                `Error: ${said} If an earlier delivery of this call was stored, its memory is \`${stored?.object_id}\`: read it before you send the call again.`,
+            );
+        }
+        expect(kernel.liveRows()).toHaveLength(1);
     });
 
     test("a create, a revise and a merge whose answer was lost name the memory to read, and an archive names none", async () => {

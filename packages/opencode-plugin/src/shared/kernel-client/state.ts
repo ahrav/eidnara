@@ -269,6 +269,13 @@ export const cancelled = (): MemoryState => ({ kind: "cancelled" });
 export const stale = (lag: LagFacts): MemoryState => ({ kind: "stale", ...lag });
 export const abstained = (lag: LagFacts): MemoryState => ({ kind: "abstained", ...lag });
 
+/** What a write reads that never got to the store. It says nothing of an earlier delivery of the same call. */
+export const UNSENT_WRITE_STATES: ReadonlySet<string> = new Set<StateKey>([
+    "unavailable:lane_full",
+    "unavailable:daemon_silent",
+    "unavailable:deadline_passed",
+]);
+
 const CANONICAL_ROW_STATES: ReadonlySet<string> = new Set<StateKey>([
     "stale",
     "unavailable:no_required_consumer",

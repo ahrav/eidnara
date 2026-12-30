@@ -35,6 +35,7 @@ import {
     parseAntiMemoryContent,
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
+import { UNSENT_WRITE_STATES } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
 import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
@@ -834,7 +835,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         const answer = renderCommit(action, result, [], spec.object_id);
         // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
-        return stateKey(result.state) === "unavailable:lane_full"
+        return UNSENT_WRITE_STATES.has(stateKey(result.state))
             ? `${answer} If an earlier delivery of this call was stored, its memory is \`${spec.object_id}\`: read it before you send the call again.`
             : answer;
     }
@@ -864,9 +865,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
             if (
                 refusal === "invalid:admission_policy" ||
-                refusal === "unavailable:lane_full" ||
-                refusal === "unavailable:daemon_silent" ||
-                refusal === "unavailable:deadline_passed" ||
+                UNSENT_WRITE_STATES.has(refusal) ||
                 refusal === "unavailable:outcome_unknown"
             ) {
                 // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, so none of these answers tells of the target or of an earlier delivery.
