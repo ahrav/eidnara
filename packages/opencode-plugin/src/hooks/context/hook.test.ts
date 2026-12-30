@@ -76,6 +76,7 @@ import { TimeoutError } from "../../shared/with-timeout";
 import {
     CAPTURE_OFF_FILES,
     CAPTURE_IS_OFF as OFF,
+    saidWhileOff,
     writeCaptureOffFiles,
 } from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
@@ -2312,7 +2313,12 @@ describe("eidnara hook", () => {
                 const loaded = loadedOver(LINE, { user: atLoad ? no : {} });
                 loaded.writeUser(now ? no : {});
                 loaded.writeProject(file);
-                expect(await loaded.firstTurn()).toEqual({ offered: [], memory: OFF });
+                // The load read memory as off by the user's file, which stands until the server is started anew.
+                const ahead =
+                    key === "enabled" && atLoad
+                        ? "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. "
+                        : "";
+                expect(await loaded.firstTurn()).toEqual({ offered: [], memory: ahead + OFF });
             });
 
         // As the server starts, a no there leaves no hook to ask.
@@ -2576,11 +2582,15 @@ describe("eidnara hook", () => {
             loaded.writeProject(after);
             const { offered, memory } = await loaded.firstTurn();
             expect(offered).toEqual([]);
-            // A file that the load could not read has a sentence of its own ahead.
-            const ahead =
+            // A file that the load could not read, or that turned memory off, has a sentence of its own ahead.
+            const cause =
                 before === "[]"
-                    ? "Memory is off (Eidnara cannot read the project's file eidnara.jsonc; `eidnara doctor` says why), and nothing you say in this session is stored as a memory while it is off. "
-                    : "";
+                    ? "Eidnara cannot read the project's file eidnara.jsonc; `eidnara doctor` says why"
+                    : JSON.stringify(before) === '{"memory":{"enabled":false}}' &&
+                      "memory.enabled = false in the project's file eidnara.jsonc";
+            const ahead = cause
+                ? `Memory is off (${cause}), and nothing you say in this session is stored as a memory while it is off. `
+                : "";
             expect(memory).toBe(`${ahead}${OFF}`);
         });
 
@@ -13037,16 +13047,17 @@ describe("eidnara hook", () => {
     });
 
     it.each([
-        // The sign of memory that a `false` turned off is Pi's alone.
+        // The project's file counts for a session of its project, and OpenCode names no directory for this one.
         [
-            "holds no sign of its own for memory that a file turned off",
+            "names the switch and the user's own file, with no directory, for memory that the file turned off",
             {
                 memory: { enabled: false, injection_budget_tokens: 4_000 },
                 memoryOffSources: [
+                    { tier: "user", shownPath: "/home/u/eidnara.jsonc" },
                     { tier: "project", shownPath: "/project/.eidnara/eidnara.jsonc" },
                 ],
             },
-            undefined,
+            "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing",
             NO_SUMMARIZER_CAUSE,
         ],
         [
@@ -13104,9 +13115,82 @@ describe("eidnara hook", () => {
         expect(answer).toStartWith("Eidnara Status\n\n");
         expect(answer.includes("**Memory:**")).toBe(notice !== undefined);
         if (notice !== undefined) expect(answer).toContain(`**Memory:** ${notice}`);
+        expect(answer.split("Memory is off (")).toHaveLength(
+            notice?.startsWith("Memory is off (") ? 2 : 1,
+        );
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
             expect([text, answer.includes(text)]).toEqual([text, text === notice]);
         expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);
+    });
+
+    // Rejects a status or a toast that tells a session of the file of another project that could not be read, and one that
+    // loses such a file, or the user's own, in a session that it counts for.
+    it("/eidnara-status goes by the unread file of the session's own project, also in the toast of a start", async () => {
+        const root = useTempDataHome("hook-status-unread-");
+        const [project, other] = [join(root, "project"), join(root, "other")];
+        const below = join(project, "below");
+        for (const made of [join(project, ".git"), below, other])
+            mkdirSync(made, { recursive: true });
+        const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
+        const loaded = { tier: "project", shownPath: join(project, "project.jsonc") } as const;
+        const unread = { unread: true } as const;
+        const ofUser = "memory.enabled = false in your own file eidnara.jsonc";
+        const ofProject =
+            "Eidnara cannot read the project's file project.jsonc; `eidnara doctor` says why";
+        const unreadUser =
+            "Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why";
+        for (const [memoryOffSources, at, cause] of [
+            [[user, { ...loaded, ...unread }], project, `${ofProject}, and ${ofUser}`],
+            [[user, { ...loaded, ...unread }], below, `${ofProject}, and ${ofUser}`],
+            [[user, { ...loaded, ...unread }], other, ofUser],
+            [[user, { ...loaded, ...unread }], undefined, ofUser],
+            [[{ ...loaded, ...unread }], project, ofProject],
+            [[{ ...loaded, ...unread }], other, undefined],
+            [[{ ...user, ...unread }], project, unreadUser],
+            [[{ ...user, ...unread }, loaded], other, unreadUser],
+            [[{ ...user, ...unread }], undefined, unreadUser],
+        ] as const) {
+            for (const isUp of [true, false]) {
+                const fake = createFakeModuleClient(() => {
+                    if (isUp) return { result: {} };
+                    throw new WaiterDetachedError("deadline");
+                });
+                const hook = requireHook(
+                    createEidnaraHook(
+                        createDeps({
+                            client: createClientMock(undefined, at),
+                            directory: project,
+                            rustModeModuleClient: { ...fake.client, hasSessionRoute: () => isUp },
+                            config: {
+                                protected_tags: 3,
+                                cache_ttl: "5m",
+                                memory: { enabled: false, injection_budget_tokens: 4_000 },
+                                memoryOffSources,
+                            },
+                        }),
+                    ),
+                );
+                const answer = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID: "ses-unread", arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+                const place = [at, isUp];
+                if (isUp) {
+                    const said = [...answer.matchAll(/Memory is off \((.*?)\), and nothing/g)];
+                    expect([...place, said.map(([, named]) => named)]).toEqual([
+                        ...place,
+                        cause === undefined ? [] : [cause],
+                    ]);
+                } else {
+                    expect([
+                        ...place,
+                        answer.includes("a settings file could not be read"),
+                    ]).toEqual([...place, cause?.includes("cannot read") === true]);
+                }
+            }
+        }
     });
 
     it.each(
@@ -13125,17 +13209,20 @@ describe("eidnara hook", () => {
             // A checkout, whose root holds the file, and two directories below it.
             const [below, beside] = ["below", "beside"].map((name) => join(project, name));
             for (const made of [join(project, ".git"), below, beside]) mkdirSync(made);
-            const own = "Automatic capture is off: it takes nothing";
+            const own =
+                "Automatic capture is off: it takes nothing from what you say in this session now.";
+            const user = "eidnara.jsonc";
+            const both = { user, project: "eidnara.jsonc" };
             for (const [directory, parentID, said, launched = project] of [
                 // The answer can stand in a log, so the file has no directory in it.
-                [project, undefined, files.said("eidnara.jsonc")],
+                [project, undefined, saidWhileOff(files, files.said("eidnara.jsonc"), both)],
                 // An instance that was started below the root loaded the root's file, and so did the session beside it.
-                [beside, undefined, files.said("eidnara.jsonc"), below],
-                // The settings are not those of another project, nor of one that OpenCode did not name, and a subagent's
-                // words are never taken.
-                [other, undefined, own],
-                [undefined, undefined, own],
-                [project, "ses-parent", own],
+                [beside, undefined, saidWhileOff(files, files.said("eidnara.jsonc"), both), below],
+                // The project's settings are not those of another project, nor of one that OpenCode did not name.
+                [other, undefined, saidWhileOff(files, own, { user })],
+                [undefined, undefined, saidWhileOff(files, own, { user })],
+                // A subagent's words are never taken, so nothing says that they can be read later, and its file is named.
+                [project, "ses-parent", saidWhileOff(files, own, both)],
             ] as const) {
                 const client = createClientMock();
                 client.session.get = mock(async () => {
@@ -13153,11 +13240,41 @@ describe("eidnara hook", () => {
                 // The capture that is off is that of the session's own directory, or of the launch's where none is named.
                 expect(fake.calls.at(-1)?.projectRoot).toBe(directory ?? launched);
                 const memory = answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
-                expect(said === own ? memory?.slice(0, own.length) : memory).toBe(said);
+                expect(memory).toBe(said);
             }
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
+        }
+    });
+
+    it("/eidnara-status says that a session is still summarized while capture is off, and not of a subagent's", async () => {
+        useTempDataHome("hook-status-summarized-");
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const fake = createFakeModuleClient(() => ({ result: { capture: "off", summary } }));
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        for (const [parentID, said] of [
+            [
+                undefined,
+                `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`,
+            ],
+            ["ses-parent", off],
+        ] as const) {
+            const client = createClientMock();
+            client.session.get = mock(async () => ({
+                data: { ...hostSession("ses-summarized", "/tmp"), parentID },
+            })) as never;
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            const answer = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-summarized", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+            expect(answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1]).toBe(said);
         }
     });
 
