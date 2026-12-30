@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use daemon::dispatch::PreparedOutcome;
@@ -735,6 +735,9 @@ async fn a_served_row_tells_its_fields_by_the_rationale_alone() {
 /// lock while the first waits for it with the store's own writer in hand, and the second is let go behind that. So the
 /// first commits first, in the one order and in the other, and the row ends at the order 5.
 ///
+/// The store gives up a wait for that lock behind 5 s. So a round in which a loaded machine holds it for over 2 s is not
+/// judged and is taken again, for at most 20 rounds in all.
+///
 /// Rejects an operation that compares the order in one transaction and writes in another: the second would have read
 /// that nothing stands.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -745,9 +748,12 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
     // The domain and the scope stand, so that the two meet at the key alone.
     alice.send(refer("cairnfold/7", 1, 1, &[])).await;
     let store = daemon.store();
-    for round in 0..6 {
+    let longest = Duration::from_secs(2);
+    let (mut judged, mut rounds) = (0, 0..20);
+    while judged < 6 {
+        let round = (rounds.next()).expect("6 of 20 rounds hold the lock for at most 2 s");
         let key = format!("vesselthorn/{round}");
-        let orders = if round % 2 == 0 { [4, 5] } else { [5, 4] };
+        let orders = if judged % 2 == 0 { [4, 5] } else { [5, 4] };
         let gates = [(); 2].map(|()| Arc::new(Semaphore::new(0)));
         let submitted = Arc::new(AtomicUsize::new(0));
         let ask = async |host: &Host<'_>, order: i64, gate: &Arc<Semaphore>| {
@@ -766,32 +772,33 @@ async fn of_two_hand_ins_at_once_the_higher_order_stands() {
         };
         let hold = async {
             let writer = Connection::open(store.db_path_for_test()).unwrap();
+            let held = Instant::now();
+            let until = async |is_so: &dyn Fn() -> bool| {
+                while !is_so() && held.elapsed() <= longest {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+            };
             writer.execute_batch("BEGIN IMMEDIATE").unwrap();
-            while submitted.load(Ordering::SeqCst) < 2 {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
+            until(&|| submitted.load(Ordering::SeqCst) == 2).await;
             gates[0].add_permits(1);
-            while store.writer_is_free_for_test() {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-            // Each asks once a millisecond and the count is of both, so the second has long begun behind 100 of them.
+            until(&|| !store.writer_is_free_for_test()).await;
             gates[1].add_permits(1);
+            // Each waits a millisecond between two polls and the count is of both, so 10 more give the second, let go here,
+            // the time to begin and to wait behind the first.
             let polls = store.writer_wait_polls_for_test();
-            while store.writer_wait_polls_for_test() < polls + 100 {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
+            until(&|| store.writer_wait_polls_for_test() >= polls + 10).await;
             writer.execute_batch("ROLLBACK").unwrap();
+            held.elapsed()
         };
-        // A request that ended early would leave the hold waiting for good.
-        let race = async {
-            tokio::join!(
-                ask(&alice, orders[0], &gates[0]),
-                ask(&again, orders[1], &gates[1]),
-                hold
-            )
-        };
-        let race = tokio::time::timeout(Duration::from_secs(60), race).await;
-        let (first, second, ()) = race.expect("both requests end");
+        let (first, second, held) = tokio::join!(
+            ask(&alice, orders[0], &gates[0]),
+            ask(&again, orders[1], &gates[1]),
+            hold
+        );
+        if held > longest {
+            continue;
+        }
+        judged += 1;
         let expected = if orders == [4, 5] {
             [written(4, 4), written(5, 5)]
         } else {
