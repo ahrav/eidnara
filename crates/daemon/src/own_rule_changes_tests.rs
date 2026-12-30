@@ -280,6 +280,25 @@ async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
     }
 }
 
+/// A rule is marked while its message is still sent, so the block never had its line. The session is told nothing of it, then
+/// and behind the summary that takes the message.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_that_the_block_had_not_taken_back_is_not_told_of() {
+    for event in [MarkStale, MarkDisputed] {
+        let mut s = OwnSession::new().await;
+        for turn in 1..=4 {
+            s.turn(turn, turn <= 2).await;
+        }
+        s.mark(1, event);
+        assert_eq!(changes(&s.pass().await), Vec::<String>::new());
+        s.summarize(1, (1, 4));
+        let (lines, changes, _) = told(&s.flushed().await);
+        assert!(lines.contains(&line(2)), "{lines:?}");
+        assert_eq!(changes, Vec::<String>::new(), "{event:?}");
+        assert_eq!(s.kept(), ["mem-own-2"]);
+    }
+}
+
 /// Eight rules of the session change under a block that is at its budget. The rules of other sessions take the room that
 /// they leave, to the line, and the eight lines stand behind the notice of what found no room, outside the budget.
 #[tokio::test(flavor = "current_thread")]
