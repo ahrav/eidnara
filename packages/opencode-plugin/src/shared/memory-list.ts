@@ -516,7 +516,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const pages = Math.ceil(ordered.length / pageRows);
     const shown = ordered.slice((page - 1) * pageRows, page * pageRows);
     const deadline = client.startDeadline(MARKS_DEADLINE_MS);
-    const stale = await readStaleMarks(client, shown, input.signal, deadline.remainingMs());
+    const stale = await readStaleMarks(client, shown, input.signal);
     const listed = shown.map((row) => ({
         row,
         result: memoryResultFromRow(row, 0, "exact"),
