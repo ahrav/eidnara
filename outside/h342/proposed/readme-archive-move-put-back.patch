@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 27db9ca4b..d7ca88ebe 100644
+index 27db9ca4b..deca58331 100644
 --- a/README.md
 +++ b/README.md
 @@ -358,14 +358,19 @@ To take the memory to another machine:
@@ -24,7 +24,7 @@ index 27db9ca4b..d7ca88ebe 100644
  daemon that your harness starts. One that `host.connection_file` names has its store where it was started: stop it, look
  at it and copy it there.
  
-@@ -1353,6 +1358,16 @@ memory off for every workspace of the data root. An id under which nothing is st
+@@ -1353,6 +1358,13 @@ memory off for every workspace of the data root. An id under which nothing is st
  workspace first with `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host
  mapped, add `--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose
  memory is meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
@@ -34,14 +34,11 @@ index 27db9ca4b..d7ca88ebe 100644
 +session that started in a directory below the checkout's root: that memory is served and written on, `show` given such a
 +directory prints the root's memory and state, and no command archives it. No session is told of an archive or of its
 +restore: the status line stays as it is, and `/eidnara-status` and `/eidnara-memory-mark list` say when asked that
-+memory is off. What a person types while the workspace is archived is not stored then; it is read for memory at the
-+first turn that the same session takes behind the restore, and `/eidnara-memory-mark drop-waiting` does not drop it. To
-+keep it out, change your user file once behind the restore and before such a session goes on: what was typed before the
-+last change of that file is not read, as [Configuration](#configuration) says.
++memory is off.
  
  Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
  you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
-@@ -1579,7 +1594,7 @@ command again; every other cause is one of an erase, and that section says what
+@@ -1579,7 +1591,7 @@ command again; every other cause is one of an erase, and that section says what
  script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
  too.
  

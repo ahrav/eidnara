@@ -1364,10 +1364,7 @@ project's folder is gone, the three answer `directory_unresolved`: make an empty
 session that started in a directory below the checkout's root: that memory is served and written on, `show` given such a
 directory prints the root's memory and state, and no command archives it. No session is told of an archive or of its
 restore: the status line stays as it is, and `/eidnara-status` and `/eidnara-memory-mark list` say when asked that
-memory is off. What a person types while the workspace is archived is not stored then; it is read for memory at the
-first turn that the same session takes behind the restore, and `/eidnara-memory-mark drop-waiting` does not drop it. To
-keep it out, change your user file once behind the restore and before such a session goes on: what was typed before the
-last change of that file is not read, as [Configuration](#configuration) says.
+memory is off.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
