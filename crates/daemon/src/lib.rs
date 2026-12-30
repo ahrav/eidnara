@@ -40468,6 +40468,157 @@ mod tests {
         );
     }
 
+    /// The messages of an answered call of the tool `name`, as `harness` sends them: OpenCode one, Pi the call and its
+    /// result.
+    fn answered_call(
+        harness: &str,
+        mid: &str,
+        ordinal: u64,
+        name: &str,
+        input: Value,
+    ) -> Vec<IngressMessage> {
+        let [mut call, result] = named_files_tests::answered(mid, ordinal, name, input);
+        if harness == PI_HARNESS {
+            return vec![call, result];
+        }
+        let done = result.ck.content().to_vec();
+        call.ck.content_mut().extend(done);
+        vec![call]
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_second_session_of_a_project_is_given_no_list_and_no_note_of_the_first() {
+        // The daemon hears of a fork as of any new session, under a session id of its own, so what this holds of the notes
+        // goes for a fork too. A fork's list comes with the messages that it copies.
+        for harness in [OPENCODE_HARNESS, PI_HARNESS] {
+            let (handler, _store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let bind = |channel, session: &str| {
+                let binding = binding_with_harness(project.to_str().unwrap(), harness, session);
+                handler.bind_route(test_route(channel), binding);
+            };
+            let pass = async |channel, session: &str, messages| {
+                let mut pass = request(messages);
+                pass["session_id"] = json!(session);
+                pass["todo_tool_present"] = json!(true);
+                call_transform_request_on_channel(&handler, channel, pass)
+                    .await
+                    .to_string()
+            };
+            let note = async |channel, arguments| {
+                tool_text(
+                    call_facade_on_channel(&handler, channel, "eidnara_note", arguments).await,
+                )
+            };
+
+            bind(7, "first");
+            let todos = json!([
+                { "content": "Paint the fence", "status": "pending", "priority": "high" }
+            ]);
+            let mut messages = vec![ck("m1", 1, "Plan the work.")];
+            let todos = json!({ "todos": todos });
+            messages.extend(answered_call(harness, "m2", 2, "todowrite", todos));
+            let first = pass(7, "first", messages).await;
+            assert!(first.contains("synthetic_todo_"), "{first}");
+            let write = json!({ "action": "write", "content": "Ask for the colour." });
+            assert_eq!(note(7, write).await, "Saved session note #1.");
+
+            bind(8, "second");
+            let second = pass(8, "second", vec![ck("n1", 1, "Go on with the work.")]).await;
+            assert!(second.contains("Go on with the work."), "{second}");
+            for of_the_first in ["synthetic_todo_", "Paint the fence", "Ask for the colour."] {
+                assert!(!second.contains(of_the_first), "{second}");
+            }
+            for read in [
+                json!({ "action": "read" }),
+                json!({ "action": "read", "filter": "all" }),
+            ] {
+                let none = "## Notes\n\nNo session notes or conditional notes.";
+                assert_eq!(note(8, read).await, none);
+            }
+            // The refused call leaves the note, and the same call changes it where the first session sends it.
+            for (before, change, refused, done) in [
+                (
+                    "Ask for the colour.",
+                    json!({ "action": "update", "note_id": 1, "content": "Take red." }),
+                    "Error: Note #1 not found in your session/project or has no compatible fields to update.",
+                    "Updated note #1: Take red.",
+                ),
+                (
+                    "Take red.",
+                    json!({ "action": "dismiss", "note_id": 1 }),
+                    "Error: Note #1 not found in your session/project or already dismissed.",
+                    "Note #1 dismissed.",
+                ),
+            ] {
+                assert_eq!(note(8, change.clone()).await, refused);
+                let kept = note(7, json!({ "action": "read" })).await;
+                assert!(kept.contains(before), "{kept}");
+                assert_eq!(note(7, change).await, done);
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_of_a_folded_turn_is_read_back_as_written_with_memory_on_and_off() {
+        for memory_enabled in [true, false] {
+            // Capture is off in both.
+            let config = DaemonConfig {
+                memory_enabled,
+                ..default_test_config()
+            };
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::clone(&producer), config.clone());
+            let project = project.to_str().unwrap();
+            let mut binding = binding_with_harness(project, PI_HARNESS, "ses");
+            binding.config = config;
+            handler.bind_route(test_route(7), binding);
+            let pass = async |messages: &[IngressMessage]| {
+                let pass = request_with_usage(messages.to_vec(), 1, 200_000);
+                call_transform_request(&handler, pass).await.to_string()
+            };
+
+            let content = "The rule is: \"Paint each fence red.\"\nAsk again in May.";
+            let write = json!({ "action": "write", "content": content });
+            let mut messages = wrapup_messages(20, 400);
+            let noted = answered_call(PI_HARNESS, "m2", 2, "eidnara_note", write.clone());
+            messages.splice(1..3, noted);
+            messages[4] = ck("m5", 5, "From now on paint each fence blue.");
+            messages.push(ck("m21", 21, "Go on."));
+            // The note is written behind the pass that sends the prompt of its turn, and names that prompt.
+            pass(&messages[..1]).await;
+            let written = call_facade(&handler, "eidnara_note", write).await;
+            assert_eq!(tool_text(written), "Saved session note #1.");
+            let note = store.get_note_by_id(project, "ses", 1).unwrap().unwrap();
+            assert_eq!(note.anchor_block_id.as_deref(), Some("m1#0"));
+            assert!(pass(&messages).await.contains("Paint each fence red."));
+
+            let wrapup = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 5 });
+            let folded = call_dispatch_request(&handler, wrapup).await;
+            assert_eq!(folded["disposition"], "completed", "{folded}");
+            let segments = store.load_history_segments("ses").unwrap();
+            assert_eq!(segments[0].start_message, 1);
+            assert!(segments.last().unwrap().end_message >= 5, "{segments:?}");
+            // The summarizer is shown a plain write without the note's text.
+            let shown = producer.prompts.lock().unwrap().concat();
+            assert!(shown.contains("TC: eidnara_note"), "{shown}");
+            assert!(shown.contains("paint each fence blue"), "{shown}");
+            messages.push(wire_with_role("m22", 22, "assistant", "Done."));
+            messages.push(ck("m23", 23, "And the next fence?"));
+            let next = pass(&messages).await;
+            assert!(next.contains("And the next fence?"), "{next}");
+            for of_the_note in ["Paint each fence red.", "Ask again in May."] {
+                assert!(!shown.contains(of_the_note), "{shown}");
+                assert!(!next.contains(of_the_note), "{next}");
+            }
+            let read = call_facade(&handler, "eidnara_note", json!({ "action": "read" })).await;
+            let hint = "To dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)";
+            let whole = format!("## Session Notes\n\n- **#1**: {content}\n\n{hint}");
+            assert_eq!(tool_text(read), whole);
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn opencode_cache_provenance_cannot_rebind_a_second_project_root() {
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::None)]);
