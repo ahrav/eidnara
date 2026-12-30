@@ -27,6 +27,7 @@ import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
+import { captureGatherMs, gatherTurnDrains } from "../../shared/gather-turn-drains";
 import { caughtField } from "../../shared/guarded-read";
 import { isHostCallError } from "../../shared/host-client/errors";
 import {
@@ -566,7 +567,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // returns before any extraction work. The drain of a completed turn sees the user's message and the
     // answer together. That of an opening can meet the session's first prompt by itself, ahead of its answer.
     let isUnreadLogged = false;
-    const memoryCaptureDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
+    const everyTurnDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
         onSettled: (scope, result) => {
             // With capture off nobody has looked whether work is left.
             if (result !== "ready") return;
@@ -691,6 +692,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 return isShown;
             }),
     });
+    const memoryCaptureDrain = gatherTurnDrains(everyTurnDrain, captureGatherMs());
     const liveModelKey = (sessionId: string): string | undefined => {
         const model = resolveLiveModel(sessionId);
         return model ? `${model.providerID}/${model.modelID}` : undefined;

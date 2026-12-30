@@ -76,6 +76,7 @@ import {
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
+import { captureGatherMs, gatherTurnDrains } from "@eidnara/opencode/shared/gather-turn-drains";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -2207,7 +2208,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 },
             },
         );
-        return { latest, drain };
+        return { latest, drain: gatherTurnDrains(drain, captureGatherMs()) };
     }
     /** Model work runs detached from the lifecycle hook that scheduled it. */
     function scheduleMemoryDrain(ctx: ExtensionContext, scope: MemoryCaptureScope): void {
