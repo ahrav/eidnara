@@ -1,0 +1,552 @@
+{
+ "run": "s12-oc",
+ "story": "s12",
+ "title": "a session deleted under another name than it was written under",
+ "harness": "opencode",
+ "commit": "a611e993f",
+ "started": "2026-12-30T00:36:59.811Z",
+ "epochs": [
+  {
+   "tag": "e1",
+   "harness": "opencode",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:36:59",
+   "acts": [
+    {
+     "act": "c:zq12c1",
+     "at": "00:38:09",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "onDisk": "alice",
+     "ms": 14831
+    },
+    {
+     "act": "say:zq12h1",
+     "at": "00:38:24",
+     "answer": "Noted.",
+     "ms": 99
+    },
+    {
+     "act": "read",
+     "at": "00:38:24",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc; session ses_d3b9df51 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 39 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 30, 2026, 12:38 AM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+     "waiting": "1",
+     "listCount": "1",
+     "memories": null,
+     "list": [
+      "zq12c1"
+     ],
+     "listOwn": [],
+     "listText": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s12-oc/proj, page 1 of 1.\n\n- mem_21951ca7a844d78bf8dcbddf97368f97\n  block: User stated: We always keep the zqwalk rule zq12c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq12c1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_21951ca7a844d78bf8dcbddf97368f97 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq12c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c4620d05001Fa88PjRaVpYqAK\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq12c1 in mind.\",\"session\":\"ses_d3b9df512ffegjqDi0KJ34zN3c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq12c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_21951ca7a844d78bf8dcbddf97368f97\":\n\n[1] [memory] score=1.00 id=mem_21951ca7a844d78bf8dcbddf97368f97 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq12c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c4620d05001Fa88PjRaVpYqAK\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq12c1 in mind.\",\"session\":\"ses_d3b9df512ffegjqDi0KJ34zN3c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq12c1"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq12c1",
+       "zq12h1"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "sessionId": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq12c1",
+      "decisions": [
+       {
+        "id": "mem_21951ca7a844d78bf8dcbddf97368f97",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       },
+       {
+        "id": "stm_21951ca7a844d78bf8dcbddf97368f97",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "3c4169bb alice",
+        "harness": "opencode",
+        "session": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq12h1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 1
+      }
+     },
+     {
+      "mark": "zq12w2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "3c4169bb alice",
+      "harness": "opencode",
+      "session": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+      "waiting": 1,
+      "done": 7,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 20071,
+    "marks": [
+     "zq12c1",
+     "zq12h1"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:38:27"
+  },
+  {
+   "tag": "e2",
+   "harness": "opencode",
+   "fileName": "alice",
+   "who": null,
+   "hold": true,
+   "session": "resume",
+   "root": "main",
+   "started": "00:38:27",
+   "acts": [
+    {
+     "act": "w:zq12w2",
+     "at": "00:38:28",
+     "answer": "Noted.",
+     "extractorAsked": false,
+     "extractorAnswered": false,
+     "onDisk": "queue of alice: waiting",
+     "ms": 7146
+    },
+    {
+     "act": "status",
+     "at": "00:38:35",
+     "status": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 9 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 6 received, 0 rejected\n- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc; session ses_d3b9df51 (last active 5s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 9 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `\n- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)\n- Daemon applied (session.status): OpenCode's native compaction folds\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×2, SOFT+ - ×3\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 3 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:38 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "3"
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+   "told": [],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq12c1",
+      "decisions": [
+       {
+        "id": "mem_21951ca7a844d78bf8dcbddf97368f97",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       },
+       {
+        "id": "stm_21951ca7a844d78bf8dcbddf97368f97",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "3c4169bb alice",
+        "harness": "opencode",
+        "session": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq12h1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 1
+      }
+     },
+     {
+      "mark": "zq12w2",
+      "decisions": [],
+      "jobs": [
+       {
+        "queue": "3c4169bb alice",
+        "harness": "opencode",
+        "session": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+        "role": "user",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "3c4169bb alice",
+      "harness": "opencode",
+      "session": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+      "waiting": 3,
+      "done": 7,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 22930,
+    "marks": [
+     "zq12c1",
+     "zq12h1",
+     "zq12w2"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:38:37"
+  },
+  {
+   "tag": "e3",
+   "harness": "opencode",
+   "fileName": null,
+   "who": null,
+   "hold": true,
+   "session": "new",
+   "root": "main",
+   "started": "00:38:37",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:38:39",
+     "status": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent native); user config encoded:/data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc; session ses_d3b9d807 (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `\n- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "0"
+    },
+    {
+     "act": "del",
+     "at": "00:38:40",
+     "target": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+     "answer": "DELETE /session/ses_d3b9df512ffegjqDi0KJ34zN3c: 200 true",
+     "told": [
+      "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+     ],
+     "before": {
+      "rowsThatNameIt": {
+       "kernel.commit_log": 1,
+       "kernel.operation_receipts": 1,
+       "kernel.use_outcome_sessions": 1,
+       "kernel.use_outcomes": 1,
+       "store.cache_state": 1,
+       "store.pass_trace": 1,
+       "store.tags": 9,
+       "store.user_hints": 3,
+       "store.overlay_frontiers": 1,
+       "store.temporal_marks": 4,
+       "store.transform_session_roots": 1
+      },
+      "memoriesThatNameIt": [
+       "mem_21951ca7 alice",
+       "stm_21951ca7 alice"
+      ],
+      "queue": [
+       {
+        "queue": "3c4169bb alice",
+        "harness": "opencode",
+        "session": "ses_d3b9df512ffegjqDi0KJ34zN3c",
+        "waiting": 3,
+        "done": 7,
+        "abandoned": 0,
+        "errors": null
+       }
+      ]
+     },
+     "behind": {
+      "rowsThatNameIt": {
+       "kernel.commit_log": 1,
+       "kernel.operation_receipts": 1,
+       "kernel.use_outcome_sessions": 1,
+       "kernel.use_outcomes": 1
+      },
+      "memoriesThatNameIt": [
+       "mem_21951ca7 alice",
+       "stm_21951ca7 alice"
+      ],
+      "queue": []
+     }
+    },
+    {
+     "act": "status",
+     "at": "00:38:46",
+     "status": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent native); user config encoded:/data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc; session ses_d3b9d807 (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `\n- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "0"
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "ses_d3b9d8076ffeH4ujx4eGsPMO03",
+   "told": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq12c1",
+      "decisions": [
+       {
+        "id": "mem_21951ca7a844d78bf8dcbddf97368f97",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       },
+       {
+        "id": "stm_21951ca7a844d78bf8dcbddf97368f97",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq12h1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq12w2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": []
+   },
+   "exported": {
+    "bytes": 618,
+    "marks": [],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:38:49"
+  },
+  {
+   "tag": "e4",
+   "harness": "opencode",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:38:49",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:38:50",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc; session ses_d3b9d54e (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0"
+    },
+    {
+     "act": "wait:8",
+     "at": "00:38:51"
+    },
+    {
+     "act": "read",
+     "at": "00:38:59",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc; session ses_d3b9d54e (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s12-oc/.config/eidnara/eidnara.jsonc\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": null,
+     "list": [
+      "zq12c1"
+     ],
+     "listOwn": [],
+     "listText": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s12-oc/proj, page 1 of 1.\n\n- mem_21951ca7a844d78bf8dcbddf97368f97\n  block: User stated: We always keep the zqwalk rule zq12c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq12c1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_21951ca7a844d78bf8dcbddf97368f97 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq12c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c4620d05001Fa88PjRaVpYqAK\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq12c1 in mind.\",\"session\":\"ses_d3b9df512ffegjqDi0KJ34zN3c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq12c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_21951ca7a844d78bf8dcbddf97368f97\":\n\n[1] [memory] score=1.00 id=mem_21951ca7a844d78bf8dcbddf97368f97 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq12c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c4620d05001Fa88PjRaVpYqAK\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq12c1 in mind.\",\"session\":\"ses_d3b9df512ffegjqDi0KJ34zN3c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": true,
+      "marks": [
+       "zq12c1"
+      ],
+      "ownMarks": [
+       "zq12c1"
+      ],
+      "outsideMarks": [],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_21951ca7a844d78bf8dcbddf97368f97: (for this user alone) User stated: We always keep the zqwalk rule zq12c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     },
+     "lastBlock": {
+      "has": true,
+      "marks": [
+       "zq12c1"
+      ],
+      "ownMarks": [
+       "zq12c1"
+      ],
+      "outsideMarks": [
+       "zq12c1"
+      ],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_21951ca7a844d78bf8dcbddf97368f97: (for this user alone) User stated: We always keep the zqwalk rule zq12c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "ses_d3b9d54ecffe7GcyJhRiOTStnZ",
+   "told": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq12c1",
+      "decisions": [
+       {
+        "id": "mem_21951ca7a844d78bf8dcbddf97368f97",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       },
+       {
+        "id": "stm_21951ca7a844d78bf8dcbddf97368f97",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "3c4169bb alice",
+        "harness": "opencode",
+        "session": "ses_d3b9d54ecffe7GcyJhRiOTStnZ",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": "cancelled"
+       },
+       {
+        "queue": "3c4169bb alice",
+        "harness": "opencode",
+        "session": "ses_d3b9d54ecffe7GcyJhRiOTStnZ",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 3
+      }
+     },
+     {
+      "mark": "zq12h1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq12w2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "3c4169bb alice",
+      "harness": "opencode",
+      "session": "ses_d3b9d54ecffe7GcyJhRiOTStnZ",
+      "waiting": 4,
+      "done": 0,
+      "abandoned": 0,
+      "errors": "cancelled"
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 14365,
+    "marks": [
+     "zq12c1"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:39:03"
+  }
+ ],
+ "ended": "2026-12-30T00:39:04.912Z"
+}

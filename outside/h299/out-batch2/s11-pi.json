@@ -1,0 +1,353 @@
+{
+ "run": "s11-pi",
+ "story": "s11",
+ "title": "a drop of what waits, under another name",
+ "harness": "pi",
+ "commit": "a611e993f",
+ "started": "2026-12-30T00:36:59.650Z",
+ "epochs": [
+  {
+   "tag": "e1",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": true,
+   "session": "new",
+   "root": "main",
+   "started": "00:36:59",
+   "acts": [
+    {
+     "act": "w:zq11w1",
+     "at": "00:37:00",
+     "answer": "Noted.",
+     "extractorAsked": false,
+     "extractorAnswered": false,
+     "onDisk": "-",
+     "ms": 8269
+    },
+    {
+     "act": "status",
+     "at": "00:37:08",
+     "status": "[notify] ## Eidnara Status: Unavailable\n\nEidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.",
+     "waiting": "0"
+    }
+   ],
+   "sessionId": "01a2c460-fb41-720e-ad2d-cdef793c2dcd",
+   "told": [
+    "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara summarizes no session and takes no memory from new messages. What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody works. To keep none of it, set memory.auto_capture to false. Eidnara's log has the rest.",
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "statusLine": "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq11w1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": []
+   },
+   "exported": {
+    "bytes": 17238,
+    "marks": [
+     "zq11w1"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:37:18"
+  },
+  {
+   "tag": "e2",
+   "harness": "pi",
+   "fileName": "bob",
+   "who": null,
+   "hold": true,
+   "session": "new",
+   "root": "main",
+   "started": "00:37:18",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:37:19",
+     "status": "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s11-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "0"
+    },
+    {
+     "act": "drop",
+     "at": "00:37:24",
+     "answer": "",
+     "queues": []
+    },
+    {
+     "act": "status",
+     "at": "00:37:29",
+     "status": "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s11-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "0"
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (lifecycle_busy)\nA copy of the daemon's files is not finished. On a slow disk that takes minutes. A start that still writes it goes on, and a later start finds the files or copies them again.\nRemediation: wait_and_retry\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publ [cut at 300 of 406]",
+   "sessionId": "01a2c461-4586-7380-8511-1fbccb6b39f6",
+   "told": [],
+   "statusLine": "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq11w1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": []
+   },
+   "exported": {
+    "bytes": 0,
+    "marks": [],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:37:34"
+  },
+  {
+   "tag": "e3",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": true,
+   "session": "new",
+   "root": "main",
+   "started": "00:37:34",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:37:35",
+     "status": "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s11-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "0"
+    },
+    {
+     "act": "drop",
+     "at": "00:37:40",
+     "answer": "",
+     "queues": []
+    },
+    {
+     "act": "status",
+     "at": "00:37:45",
+     "status": "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s11-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "0"
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c461-8610-7016-a179-8369e0d9cc35",
+   "told": [],
+   "statusLine": "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq11w1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": []
+   },
+   "exported": {
+    "bytes": 0,
+    "marks": [],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:37:50"
+  },
+  {
+   "tag": "e4",
+   "harness": "pi",
+   "fileName": "bob",
+   "who": null,
+   "hold": false,
+   "session": "resume",
+   "root": "main",
+   "started": "00:37:50",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:37:51",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s11-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0"
+    },
+    {
+     "act": "wait:6",
+     "at": "00:37:56"
+    },
+    {
+     "act": "read",
+     "at": "00:38:02",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s11-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "0",
+     "memories": "0",
+     "list": [],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h299.VbNU/w/s11-pi/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+     "search": [],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"zqwalk\" in the memories of /data/tsw/tmp/h299.VbNU/w/s11-pi/proj.",
+     "direct": [],
+     "directText": "(no named row on disk)",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq11w1"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq11w1"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c460-fb41-720e-ad2d-cdef793c2dcd",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq11w1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 1
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "6ae4095a bob",
+      "harness": "pi",
+      "session": "01a2c460-fb41-720e-ad2d-cdef793c2dcd",
+      "waiting": 0,
+      "done": 2,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 21172,
+    "marks": [
+     "zq11w1"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:38:11"
+  },
+  {
+   "tag": "e5",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:38:11",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:38:12",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s11-pi/proj\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0"
+    },
+    {
+     "act": "wait:6",
+     "at": "00:38:17"
+    },
+    {
+     "act": "read",
+     "at": "00:38:23",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s11-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "0",
+     "memories": "0",
+     "list": [],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h299.VbNU/w/s11-pi/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+     "search": [],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"zqwalk\" in the memories of /data/tsw/tmp/h299.VbNU/w/s11-pi/proj.",
+     "direct": [],
+     "directText": "(no named row on disk)",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c462-1781-76d2-ac02-9d5ab44b270d",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq11w1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 1
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "6ae4095a bob",
+      "harness": "pi",
+      "session": "01a2c460-fb41-720e-ad2d-cdef793c2dcd",
+      "waiting": 0,
+      "done": 2,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "6ae4095a alice",
+      "harness": "pi",
+      "session": "01a2c462-1781-76d2-ac02-9d5ab44b270d",
+      "waiting": 0,
+      "done": 2,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 20167,
+    "marks": [],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:38:33"
+  }
+ ],
+ "ended": "2026-12-30T00:38:34.750Z"
+}

@@ -1,0 +1,589 @@
+{
+ "run": "s15-pi-p",
+ "story": "s15",
+ "title": "a name taken out while the harness runs and a session is open, then the harness restarted",
+ "harness": "pi",
+ "commit": "a611e993f with the prototype of the seat's branch",
+ "started": "2026-12-30T00:55:26.283Z",
+ "epochs": [
+  {
+   "tag": "e1",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:55:26",
+   "acts": [
+    {
+     "act": "c:zq15c1",
+     "at": "00:55:29",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "onDisk": "alice",
+     "ms": 7902
+    },
+    {
+     "act": "read",
+     "at": "00:55:37",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n**Name: \"alice\" (\"principal\" in your eidnara.jsonc, as this process read it when it started). What you state here is kept for this name alone, and statements kept for another name are not shown.**",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": "1",
+     "list": [
+      "zq15c1"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj, page 1 of 1.\n\n- mem_2757ec312b3b3ee97015f51b3b534af7\n  block: User stated: We always keep the zqwalk rule zq15c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq15c1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_2757ec312b3b3ee97015f51b3b534af7 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq15c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3d99c4f6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq15c1 in mind.\",\"session\":\"01a2c471-de65-70c3-99bf-5c21595e15a6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq15c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_2757ec312b3b3ee97015f51b3b534af7\":\n\n[1] [memory] score=1.00 id=mem_2757ec312b3b3ee97015f51b3b534af7 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq15c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3d99c4f6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq15c1 in mind.\",\"session\":\"01a2c471-de65-70c3-99bf-5c21595e15a6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq15c1"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq15c1"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "sessionId": "01a2c471-de65-70c3-99bf-5c21595e15a6",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq15c1",
+      "decisions": [
+       {
+        "id": "mem_2757ec312b3b3ee97015f51b3b534af7",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c1 in mind."
+       },
+       {
+        "id": "stm_2757ec312b3b3ee97015f51b3b534af7",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq15c2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq15c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "031db415 alice",
+      "harness": "pi",
+      "session": "01a2c471-de65-70c3-99bf-5c21595e15a6",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 25131,
+    "marks": [
+     "zq15c1"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:55:46"
+  },
+  {
+   "tag": "e2",
+   "harness": "pi",
+   "fileName": null,
+   "who": null,
+   "hold": false,
+   "session": "same",
+   "root": "main",
+   "started": "00:55:46",
+   "acts": [
+    {
+     "act": "c:zq15c2",
+     "at": "00:55:48",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "onDisk": "alice",
+     "ms": 245
+    },
+    {
+     "act": "read",
+     "at": "00:55:48",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 26 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj\n- Memories: 2\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n**Name: \"alice\" (\"principal\" in your eidnara.jsonc, as this process read it when it started). What you state here is kept for this name alone, and statements kept for another name are not shown.**",
+     "waiting": "0",
+     "listCount": "2",
+     "memories": "2",
+     "list": [
+      "zq15c1",
+      "zq15c2"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n2 memories of /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj, page 1 of 1.\n\n- mem_d2cc79c870ff130337fcc92eed0ff87e\n  block: User stated: We always keep the zqwalk rule zq15c2 in mind.\n- mem_2757ec312b3b3ee97015f51b3b534af7\n  block: User stated: We always keep the zqwalk rule zq15c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq15c1",
+      "zq15c2"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_d2cc79c870ff130337fcc92eed0ff87e category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq15c2 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"467b0e55\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq15c2 in mind.\",\"session\":\"01a2c471-de65-70c3-99bf-5c21595e15a6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=1.00 id=mem_2757ec312b3b3ee97015f51b3b534af7 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq15c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3d99c4f6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq15c1 in mind.\",\"session\":\"01a2c471-de65-70c3-99bf-5c21595e15a6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq15c1",
+      "zq15c2"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"mem_2757ec312b3b3ee97015f51b3b534af7 mem_d2cc79c870ff130337fcc92eed0ff87e\":\n\n[1] [memory] score=1.00 id=mem_2757ec312b3b3ee97015f51b3b534af7 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq15c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3d99c4f6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq15c1 in mind.\",\"session\":\"01a2c471-de65-70c3-99bf-5c21595e15a6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=1.00 id=mem_d2cc79c870ff130337fcc92eed0ff87e category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq15c2 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"467b0e55\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq15c2 in mind.\",\"session\":\"01a2c471-de65-70c3-99bf-5c21595e15a6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq15c1",
+       "zq15c2"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq15c1",
+       "zq15c2"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon restart: running (started)\nEffects: stop_committed=true start_committed=true\nCheck artifact.current_generation: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nVersions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=27d7b7db14270939f3b2c454be02285d7293fc01c72143b2762fe76ce9a41776 context=0.1.0 local_embeddings=0.1.0 model_execut [cut at 400 of 409]",
+   "sessionId": "01a2c471-de65-70c3-99bf-5c21595e15a6",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq15c1",
+      "decisions": [
+       {
+        "id": "mem_2757ec312b3b3ee97015f51b3b534af7",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c1 in mind."
+       },
+       {
+        "id": "stm_2757ec312b3b3ee97015f51b3b534af7",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 8
+      }
+     },
+     {
+      "mark": "zq15c2",
+      "decisions": [
+       {
+        "id": "mem_d2cc79c870ff130337fcc92eed0ff87e",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c2 in mind."
+       },
+       {
+        "id": "stm_d2cc79c870ff130337fcc92eed0ff87e",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c2 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq15c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "031db415 alice",
+      "harness": "pi",
+      "session": "01a2c471-de65-70c3-99bf-5c21595e15a6",
+      "waiting": 0,
+      "done": 12,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 34492,
+    "marks": [
+     "zq15c1",
+     "zq15c2"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:55:58"
+  },
+  {
+   "tag": "e3",
+   "harness": "pi",
+   "fileName": null,
+   "who": null,
+   "hold": false,
+   "session": "resume",
+   "root": "main",
+   "started": "00:55:58",
+   "acts": [
+    {
+     "act": "read",
+     "at": "00:55:59",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 26 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n**Name: none. What you state here is kept for the project. A \"principal\" in your eidnara.jsonc is read when this process starts.**",
+     "waiting": "0",
+     "listCount": "0",
+     "memories": "0",
+     "list": [],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+     "search": [],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"zqwalk\" in the memories of /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj.",
+     "direct": [],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"mem_2757ec312b3b3ee97015f51b3b534af7 mem_d2cc79c870ff130337fcc92eed0ff87e\" in the memories of /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq15c1",
+       "zq15c2"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq15c1",
+       "zq15c2"
+      ],
+      "text": ""
+     }
+    },
+    {
+     "act": "c:zq15c3",
+     "at": "00:56:08",
+     "answer": "Noted.",
+     "extractorAsked": false,
+     "extractorAnswered": false,
+     "onDisk": "-",
+     "ms": 30199
+    },
+    {
+     "act": "read",
+     "at": "00:56:38",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2,785 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj\n- Memories: 0\n\n**Memory:** Capture is on, but not for this session: its memory was taken under another name than the one you have now, or under none, so what you say here is not taken for memory. Start a new session to save memory under this name.\n\n**Name: none. What you state here is kept for the project. A \"principal\" in your eidnara.jsonc is read when this process starts.**",
+     "waiting": "0",
+     "listCount": "0",
+     "memories": "0",
+     "list": [],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+     "search": [],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"zqwalk\" in the memories of /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj.",
+     "direct": [],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"mem_2757ec312b3b3ee97015f51b3b534af7 mem_d2cc79c870ff130337fcc92eed0ff87e\" in the memories of /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq15c1",
+       "zq15c2"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq15c1",
+       "zq15c2",
+       "zq15c3"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c471-de65-70c3-99bf-5c21595e15a6",
+   "told": [
+    "[notify] This session's memory was taken under another name than the one you have now, or under none (\"principal\" in your eidnara.jsonc), so its messages are not queued for new memory under this name. What was taken from it stays as it is. To save memory under this name, start a new session."
+   ],
+   "statusLine": "[setStatus] Memory capture: refused, session of another name",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq15c1",
+      "decisions": [
+       {
+        "id": "mem_2757ec312b3b3ee97015f51b3b534af7",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c1 in mind."
+       },
+       {
+        "id": "stm_2757ec312b3b3ee97015f51b3b534af7",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 9
+      }
+     },
+     {
+      "mark": "zq15c2",
+      "decisions": [
+       {
+        "id": "mem_d2cc79c870ff130337fcc92eed0ff87e",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c2 in mind."
+       },
+       {
+        "id": "stm_d2cc79c870ff130337fcc92eed0ff87e",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c2 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 5
+      }
+     },
+     {
+      "mark": "zq15c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 1
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "031db415 alice",
+      "harness": "pi",
+      "session": "01a2c471-de65-70c3-99bf-5c21595e15a6",
+      "waiting": 0,
+      "done": 12,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 44634,
+    "marks": [
+     "zq15c1",
+     "zq15c2",
+     "zq15c3"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:56:47"
+  },
+  {
+   "tag": "e4",
+   "harness": "pi",
+   "fileName": null,
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:56:47",
+   "acts": [
+    {
+     "act": "read",
+     "at": "00:56:48",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n**Name: none. What you state here is kept for the project. A \"principal\" in your eidnara.jsonc is read when this process starts.**",
+     "waiting": "0",
+     "listCount": "0",
+     "memories": "0",
+     "list": [],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+     "search": [],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"zqwalk\" in the memories of /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj.",
+     "direct": [],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"mem_2757ec312b3b3ee97015f51b3b534af7 mem_d2cc79c870ff130337fcc92eed0ff87e\" in the memories of /data/tsw/tmp/h299.VbNU/w/s15-pi-p/proj.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c473-1e4b-76f1-a521-0ecda768ea7a",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq15c1",
+      "decisions": [
+       {
+        "id": "mem_2757ec312b3b3ee97015f51b3b534af7",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c1 in mind."
+       },
+       {
+        "id": "stm_2757ec312b3b3ee97015f51b3b534af7",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 9
+      }
+     },
+     {
+      "mark": "zq15c2",
+      "decisions": [
+       {
+        "id": "mem_d2cc79c870ff130337fcc92eed0ff87e",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c2 in mind."
+       },
+       {
+        "id": "stm_d2cc79c870ff130337fcc92eed0ff87e",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq15c2 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 5
+      }
+     },
+     {
+      "mark": "zq15c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 1
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "031db415 project",
+      "harness": "pi",
+      "session": "01a2c473-1e4b-76f1-a521-0ecda768ea7a",
+      "waiting": 0,
+      "done": 4,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "031db415 alice",
+      "harness": "pi",
+      "session": "01a2c471-de65-70c3-99bf-5c21595e15a6",
+      "waiting": 0,
+      "done": 12,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 22641,
+    "marks": [],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:56:58"
+  }
+ ],
+ "ended": "2026-12-30T00:57:00.483Z"
+}

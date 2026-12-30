@@ -1,0 +1,984 @@
+{
+ "run": "s04-oc",
+ "story": "s04",
+ "title": "a name taken out and set again",
+ "harness": "opencode",
+ "commit": "a611e993f",
+ "started": "2026-12-30T00:53:16.444Z",
+ "epochs": [
+  {
+   "tag": "e1",
+   "harness": "opencode",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:53:16",
+   "acts": [
+    {
+     "act": "c:zq4c1",
+     "at": "00:54:24",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "onDisk": "alice",
+     "ms": 5185
+    },
+    {
+     "act": "read",
+     "at": "00:54:30",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 0 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 1 tag, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc; session ses_d3b8f124 (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 16 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s04-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": null,
+     "list": [
+      "zq4c1"
+     ],
+     "listOwn": [],
+     "listText": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s04-oc/proj, page 1 of 1.\n\n- mem_d6ad7240f20efa85ba895cea626caeb6\n  block: User stated: We always keep the zqwalk rule zq4c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq4c1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_d6ad7240f20efa85ba895cea626caeb6 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c470efc7001MNespj44bp0xFL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c1 in mind.\",\"session\":\"ses_d3b8f124fffeEnBZocfIOQpxER\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq4c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_d6ad7240f20efa85ba895cea626caeb6\":\n\n[1] [memory] score=1.00 id=mem_d6ad7240f20efa85ba895cea626caeb6 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq4c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c470efc7001MNespj44bp0xFL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c1 in mind.\",\"session\":\"ses_d3b8f124fffeEnBZocfIOQpxER\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq4c1"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq4c1"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "sessionId": "ses_d3b8f124fffeEnBZocfIOQpxER",
+   "told": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq4c1",
+      "decisions": [
+       {
+        "id": "mem_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       },
+       {
+        "id": "stm_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8f124fffeEnBZocfIOQpxER",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq4w2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq4c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8f124fffeEnBZocfIOQpxER",
+      "waiting": 2,
+      "done": 4,
+      "abandoned": 0,
+      "errors": "cancelled"
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 17197,
+    "marks": [
+     "zq4c1"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:54:32"
+  },
+  {
+   "tag": "e2",
+   "harness": "opencode",
+   "fileName": "alice",
+   "who": null,
+   "hold": true,
+   "session": "new",
+   "root": "main",
+   "started": "00:54:32",
+   "acts": [
+    {
+     "act": "w:zq4w2",
+     "at": "00:54:34",
+     "answer": "Noted.",
+     "extractorAsked": false,
+     "extractorAnswered": false,
+     "onDisk": "queue of alice: waiting",
+     "ms": 6917
+    },
+    {
+     "act": "status",
+     "at": "00:54:41",
+     "status": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc; session ses_d3b8eedb (last active 5s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well) `\n- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)\n- Daemon applied (session.status): OpenCode's native compaction folds\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s04-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:54 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "4"
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "ses_d3b8eedbaffeNNlMvrr86nMSCM",
+   "told": [],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq4c1",
+      "decisions": [
+       {
+        "id": "mem_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       },
+       {
+        "id": "stm_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8f124fffeEnBZocfIOQpxER",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq4w2",
+      "decisions": [],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8eedbaffeNNlMvrr86nMSCM",
+        "role": "user",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq4c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8eedbaffeNNlMvrr86nMSCM",
+      "waiting": 2,
+      "done": 0,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8f124fffeEnBZocfIOQpxER",
+      "waiting": 2,
+      "done": 4,
+      "abandoned": 0,
+      "errors": "cancelled"
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 3695,
+    "marks": [
+     "zq4w2"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:54:43"
+  },
+  {
+   "tag": "e3",
+   "harness": "opencode",
+   "fileName": null,
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:54:43",
+   "acts": [
+    {
+     "act": "read",
+     "at": "00:54:44",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc; session ses_d3b8ec41 (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s04-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "0",
+     "memories": null,
+     "list": [],
+     "listOwn": [],
+     "listText": "Eidnara Memory\n\n/data/tsw/tmp/h299.VbNU/w/s04-oc/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+     "search": [],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"zqwalk\" in the memories of /data/tsw/tmp/h299.VbNU/w/s04-oc/proj.",
+     "direct": [],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"mem_d6ad7240f20efa85ba895cea626caeb6\" in the memories of /data/tsw/tmp/h299.VbNU/w/s04-oc/proj.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     }
+    },
+    {
+     "act": "c:zq4c3",
+     "at": "00:54:47",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "onDisk": "project",
+     "ms": 950
+    },
+    {
+     "act": "read",
+     "at": "00:54:48",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 7 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 5 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc; session ses_d3b8ec41 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 7 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×3\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 80 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s04-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": null,
+     "list": [
+      "zq4c3"
+     ],
+     "listOwn": [],
+     "listText": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s04-oc/proj, page 1 of 1.\n\n- mem_d086875e8f6c7a82a14e8a64bd5f801d\n  block: User stated: We always keep the zqwalk rule zq4c3 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq4c3"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_d086875e8f6c7a82a14e8a64bd5f801d category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4c3 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c4714633001aoziYGjztzOb76\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c3 in mind.\",\"session\":\"ses_d3b8ec413ffealnLDIkOANOkBZ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"mem_d6ad7240f20efa85ba895cea626caeb6\" in the memories of /data/tsw/tmp/h299.VbNU/w/s04-oc/proj.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq4c3"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "ses_d3b8ec413ffealnLDIkOANOkBZ",
+   "told": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq4c1",
+      "decisions": [
+       {
+        "id": "mem_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       },
+       {
+        "id": "stm_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8f124fffeEnBZocfIOQpxER",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq4w2",
+      "decisions": [],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8eedbaffeNNlMvrr86nMSCM",
+        "role": "user",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq4c3",
+      "decisions": [
+       {
+        "id": "mem_d086875e8f6c7a82a14e8a64bd5f801d",
+        "kind": "PROJECT_RULES",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c3 in mind."
+       },
+       {
+        "id": "stm_d086875e8f6c7a82a14e8a64bd5f801d",
+        "kind": "adr_accepted",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c3 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 3
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "61f363c4 project",
+      "harness": "opencode",
+      "session": "ses_d3b8ec413ffealnLDIkOANOkBZ",
+      "waiting": 2,
+      "done": 8,
+      "abandoned": 0,
+      "errors": "cancelled"
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8eedbaffeNNlMvrr86nMSCM",
+      "waiting": 2,
+      "done": 0,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8f124fffeEnBZocfIOQpxER",
+      "waiting": 2,
+      "done": 4,
+      "abandoned": 0,
+      "errors": "cancelled"
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 27895,
+    "marks": [
+     "zq4c3"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:54:51"
+  },
+  {
+   "tag": "e4",
+   "harness": "opencode",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:54:51",
+   "acts": [
+    {
+     "act": "read",
+     "at": "00:54:52",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc; session ses_d3b8ea5e (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s04-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:54 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+     "waiting": "4",
+     "listCount": "2",
+     "memories": null,
+     "list": [
+      "zq4c1",
+      "zq4c3"
+     ],
+     "listOwn": [],
+     "listText": "Eidnara Memory\n\n2 memories of /data/tsw/tmp/h299.VbNU/w/s04-oc/proj, page 1 of 1.\n\n- mem_d086875e8f6c7a82a14e8a64bd5f801d\n  block: User stated: We always keep the zqwalk rule zq4c3 in mind.\n- mem_d6ad7240f20efa85ba895cea626caeb6\n  block: User stated: We always keep the zqwalk rule zq4c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq4c1",
+      "zq4c3"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_d086875e8f6c7a82a14e8a64bd5f801d category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4c3 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c4714633001aoziYGjztzOb76\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c3 in mind.\",\"session\":\"ses_d3b8ec413ffealnLDIkOANOkBZ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=1.00 id=mem_d6ad7240f20efa85ba895cea626caeb6 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c470efc7001MNespj44bp0xFL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c1 in mind.\",\"session\":\"ses_d3b8f124fffeEnBZocfIOQpxER\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq4c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_d6ad7240f20efa85ba895cea626caeb6\":\n\n[1] [memory] score=1.00 id=mem_d6ad7240f20efa85ba895cea626caeb6 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq4c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c470efc7001MNespj44bp0xFL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c1 in mind.\",\"session\":\"ses_d3b8f124fffeEnBZocfIOQpxER\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": true,
+      "marks": [
+       "zq4c1",
+       "zq4c3"
+      ],
+      "ownMarks": [
+       "zq4c1"
+      ],
+      "outsideMarks": [],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_d086875e8f6c7a82a14e8a64bd5f801d: User stated: We always keep the zqwalk rule zq4c3 in mind.\nmem_d6ad7240f20efa85ba895cea626caeb6: (for this user alone) User stated: We always keep the zqwalk rule zq4c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     },
+     "lastBlock": {
+      "has": true,
+      "marks": [
+       "zq4c1",
+       "zq4c3",
+       "zq4w2"
+      ],
+      "ownMarks": [
+       "zq4c1",
+       "zq4w2"
+      ],
+      "outsideMarks": [
+       "zq4c1",
+       "zq4c3"
+      ],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_d086875e8f6c7a82a14e8a64bd5f801d: User stated: We always keep the zqwalk rule zq4c3 in mind.\nmem_d4565b2cfa64f90843b42ce644d27701: (for this user alone) User stated: We always keep the zqwalk rule zq4w2 in mind.\nmem_d6ad7240f20efa85ba895cea626caeb6: (for this user alone) User stated: We always keep the zqwalk rule zq4c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     }
+    },
+    {
+     "act": "wait:8",
+     "at": "00:54:55"
+    },
+    {
+     "act": "read",
+     "at": "00:55:03",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 5 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 4 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc; session ses_d3b8ea5e (last active 8s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 5 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, HARD project_memory_epoch ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 858 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s04-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "3",
+     "memories": null,
+     "list": [
+      "zq4c1",
+      "zq4c3",
+      "zq4w2"
+     ],
+     "listOwn": [],
+     "listText": "Eidnara Memory\n\n3 memories of /data/tsw/tmp/h299.VbNU/w/s04-oc/proj, page 1 of 1.\n\n- mem_d4565b2cfa64f90843b42ce644d27701\n  block: User stated: We always keep the zqwalk rule zq4w2 in mind.\n- mem_d086875e8f6c7a82a14e8a64bd5f801d\n  block: User stated: We always keep the zqwalk rule zq4c3 in mind.\n- mem_d6ad7240f20efa85ba895cea626caeb6\n  block: User stated: We always keep the zqwalk rule zq4c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq4c1",
+      "zq4c3",
+      "zq4w2"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 3 results for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_d4565b2cfa64f90843b42ce644d27701 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4w2 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c47113fd001gLxwA6K5mpbnKp\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4w2 in mind.\",\"session\":\"ses_d3b8eedbaffeNNlMvrr86nMSCM\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=1.00 id=mem_d086875e8f6c7a82a14e8a64bd5f801d category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4c3 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c4714633001aoziYGjztzOb76\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c3 in mind.\",\"session\":\"ses_d3b8ec413ffealnLDIkOANOkBZ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=1.00 id=mem_d6ad7240f20efa85ba895cea626caeb6 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c470efc7001MNespj44bp0xFL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep t [cut at 1500 of 1617]",
+     "direct": [
+      "zq4c1",
+      "zq4w2"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"mem_d6ad7240f20efa85ba895cea626caeb6 mem_d4565b2cfa64f90843b42ce644d27701\":\n\n[1] [memory] score=1.00 id=mem_d6ad7240f20efa85ba895cea626caeb6 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq4c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c470efc7001MNespj44bp0xFL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c1 in mind.\",\"session\":\"ses_d3b8f124fffeEnBZocfIOQpxER\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=1.00 id=mem_d4565b2cfa64f90843b42ce644d27701 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq4w2 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c47113fd001gLxwA6K5mpbnKp\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4w2 in mind.\",\"session\":\"ses_d3b8eedbaffeNNlMvrr86nMSCM\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": true,
+      "marks": [
+       "zq4c1",
+       "zq4c3"
+      ],
+      "ownMarks": [
+       "zq4c1"
+      ],
+      "outsideMarks": [],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_d086875e8f6c7a82a14e8a64bd5f801d: User stated: We always keep the zqwalk rule zq4c3 in mind.\nmem_d6ad7240f20efa85ba895cea626caeb6: (for this user alone) User stated: We always keep the zqwalk rule zq4c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     },
+     "lastBlock": {
+      "has": true,
+      "marks": [
+       "zq4c1",
+       "zq4c3",
+       "zq4w2"
+      ],
+      "ownMarks": [
+       "zq4c1",
+       "zq4w2"
+      ],
+      "outsideMarks": [
+       "zq4c1",
+       "zq4c3",
+       "zq4w2"
+      ],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_d086875e8f6c7a82a14e8a64bd5f801d: User stated: We always keep the zqwalk rule zq4c3 in mind.\nmem_d4565b2cfa64f90843b42ce644d27701: (for this user alone) User stated: We always keep the zqwalk rule zq4w2 in mind.\nmem_d6ad7240f20efa85ba895cea626caeb6: (for this user alone) User stated: We always keep the zqwalk rule zq4c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "ses_d3b8ea5e7ffeziGtXkGaTBYrR4",
+   "told": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq4c1",
+      "decisions": [
+       {
+        "id": "mem_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       },
+       {
+        "id": "stm_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8ea5e7ffeziGtXkGaTBYrR4",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.cache_state": 2,
+       "store.tags": 11
+      }
+     },
+     {
+      "mark": "zq4w2",
+      "decisions": [
+       {
+        "id": "mem_d4565b2cfa64f90843b42ce644d27701",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4w2 in mind."
+       },
+       {
+        "id": "stm_d4565b2cfa64f90843b42ce644d27701",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4w2 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8ea5e7ffeziGtXkGaTBYrR4",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 3
+      }
+     },
+     {
+      "mark": "zq4c3",
+      "decisions": [
+       {
+        "id": "mem_d086875e8f6c7a82a14e8a64bd5f801d",
+        "kind": "PROJECT_RULES",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c3 in mind."
+       },
+       {
+        "id": "stm_d086875e8f6c7a82a14e8a64bd5f801d",
+        "kind": "adr_accepted",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c3 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 7
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "61f363c4 project",
+      "harness": "opencode",
+      "session": "ses_d3b8ec413ffealnLDIkOANOkBZ",
+      "waiting": 2,
+      "done": 8,
+      "abandoned": 0,
+      "errors": "cancelled"
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8ea5e7ffeziGtXkGaTBYrR4",
+      "waiting": 2,
+      "done": 6,
+      "abandoned": 0,
+      "errors": "cancelled"
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8eedbaffeNNlMvrr86nMSCM",
+      "waiting": 0,
+      "done": 2,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8f124fffeEnBZocfIOQpxER",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 32262,
+    "marks": [
+     "zq4c1",
+     "zq4c3",
+     "zq4w2"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:55:06"
+  },
+  {
+   "tag": "e5",
+   "harness": "opencode",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:55:06",
+   "acts": [
+    {
+     "act": "read",
+     "at": "00:55:07",
+     "status": "Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc; session ses_d3b8e6ae (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h299.VbNU/hl-s04-oc/.config/eidnara/eidnara.jsonc\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s04-oc/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:55 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+     "waiting": "2",
+     "listCount": "3",
+     "memories": null,
+     "list": [
+      "zq4c1",
+      "zq4c3",
+      "zq4w2"
+     ],
+     "listOwn": [],
+     "listText": "Eidnara Memory\n\n3 memories of /data/tsw/tmp/h299.VbNU/w/s04-oc/proj, page 1 of 1.\n\n- mem_d4565b2cfa64f90843b42ce644d27701\n  block: User stated: We always keep the zqwalk rule zq4w2 in mind.\n- mem_d086875e8f6c7a82a14e8a64bd5f801d\n  block: User stated: We always keep the zqwalk rule zq4c3 in mind.\n- mem_d6ad7240f20efa85ba895cea626caeb6\n  block: User stated: We always keep the zqwalk rule zq4c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq4c1",
+      "zq4c3",
+      "zq4w2"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 3 results for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_d4565b2cfa64f90843b42ce644d27701 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4w2 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c47113fd001gLxwA6K5mpbnKp\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4w2 in mind.\",\"session\":\"ses_d3b8eedbaffeNNlMvrr86nMSCM\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=1.00 id=mem_d086875e8f6c7a82a14e8a64bd5f801d category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4c3 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c4714633001aoziYGjztzOb76\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c3 in mind.\",\"session\":\"ses_d3b8ec413ffealnLDIkOANOkBZ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=1.00 id=mem_d6ad7240f20efa85ba895cea626caeb6 category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq4c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c470efc7001MNespj44bp0xFL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep t [cut at 1500 of 1617]",
+     "direct": [
+      "zq4c1",
+      "zq4w2"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"mem_d6ad7240f20efa85ba895cea626caeb6 mem_d4565b2cfa64f90843b42ce644d27701\":\n\n[1] [memory] score=1.00 id=mem_d6ad7240f20efa85ba895cea626caeb6 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq4c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c470efc7001MNespj44bp0xFL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4c1 in mind.\",\"session\":\"ses_d3b8f124fffeEnBZocfIOQpxER\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=1.00 id=mem_d4565b2cfa64f90843b42ce644d27701 category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq4w2 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c47113fd001gLxwA6K5mpbnKp\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq4w2 in mind.\",\"session\":\"ses_d3b8eedbaffeNNlMvrr86nMSCM\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": true,
+      "marks": [
+       "zq4c1",
+       "zq4c3",
+       "zq4w2"
+      ],
+      "ownMarks": [
+       "zq4c1",
+       "zq4w2"
+      ],
+      "outsideMarks": [],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_d086875e8f6c7a82a14e8a64bd5f801d: User stated: We always keep the zqwalk rule zq4c3 in mind.\nmem_d4565b2cfa64f90843b42ce644d27701: (for this user alone) User stated: We always keep the zqwalk rule zq4w2 in mind.\nmem_d6ad7240f20efa85ba895cea626caeb6: (for this user alone) User stated: We always keep the zqwalk rule zq4c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     },
+     "lastBlock": {
+      "has": true,
+      "marks": [
+       "zq4c1",
+       "zq4c3",
+       "zq4w2"
+      ],
+      "ownMarks": [
+       "zq4c1",
+       "zq4w2"
+      ],
+      "outsideMarks": [
+       "zq4c1",
+       "zq4c3",
+       "zq4w2"
+      ],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_d086875e8f6c7a82a14e8a64bd5f801d: User stated: We always keep the zqwalk rule zq4c3 in mind.\nmem_d4565b2cfa64f90843b42ce644d27701: (for this user alone) User stated: We always keep the zqwalk rule zq4w2 in mind.\nmem_d6ad7240f20efa85ba895cea626caeb6: (for this user alone) User stated: We always keep the zqwalk rule zq4c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "ses_d3b8e6ae8ffeqD1gKr8t268fqk",
+   "told": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq4c1",
+      "decisions": [
+       {
+        "id": "mem_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       },
+       {
+        "id": "stm_d6ad7240f20efa85ba895cea626caeb6",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8e6ae8ffeqD1gKr8t268fqk",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.cache_state": 3,
+       "store.tags": 14
+      }
+     },
+     {
+      "mark": "zq4w2",
+      "decisions": [
+       {
+        "id": "mem_d4565b2cfa64f90843b42ce644d27701",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4w2 in mind."
+       },
+       {
+        "id": "stm_d4565b2cfa64f90843b42ce644d27701",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4w2 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "61f363c4 alice",
+        "harness": "opencode",
+        "session": "ses_d3b8e6ae8ffeqD1gKr8t268fqk",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {
+       "store.cache_state": 2,
+       "store.tags": 6
+      }
+     },
+     {
+      "mark": "zq4c3",
+      "decisions": [
+       {
+        "id": "mem_d086875e8f6c7a82a14e8a64bd5f801d",
+        "kind": "PROJECT_RULES",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c3 in mind."
+       },
+       {
+        "id": "stm_d086875e8f6c7a82a14e8a64bd5f801d",
+        "kind": "adr_accepted",
+        "owner": "project",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq4c3 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.cache_state": 2,
+       "store.tags": 9
+      }
+     }
+    ],
+    "queues": [
+     {
+      "queue": "61f363c4 project",
+      "harness": "opencode",
+      "session": "ses_d3b8ec413ffealnLDIkOANOkBZ",
+      "waiting": 2,
+      "done": 8,
+      "abandoned": 0,
+      "errors": "cancelled"
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8e6ae8ffeqD1gKr8t268fqk",
+      "waiting": 1,
+      "done": 3,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8ea5e7ffeziGtXkGaTBYrR4",
+      "waiting": 0,
+      "done": 8,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8eedbaffeNNlMvrr86nMSCM",
+      "waiting": 0,
+      "done": 2,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "61f363c4 alice",
+      "harness": "opencode",
+      "session": "ses_d3b8f124fffeEnBZocfIOQpxER",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 17687,
+    "marks": [
+     "zq4c1",
+     "zq4c3",
+     "zq4w2"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:55:13"
+  }
+ ],
+ "ended": "2026-12-30T00:55:14.650Z"
+}

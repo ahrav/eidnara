@@ -1,0 +1,511 @@
+{
+ "run": "s06-both",
+ "story": "s06",
+ "title": "one harness has a value for the token, the other has none",
+ "harness": "both",
+ "commit": "a611e993f",
+ "started": "2026-12-30T00:46:05.629Z",
+ "epochs": [
+  {
+   "tag": "e1",
+   "harness": "pi",
+   "fileName": "{env:EIDNARA_WHO}",
+   "who": "alice",
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:46:05",
+   "acts": [
+    {
+     "act": "c:zq6c1",
+     "at": "00:46:06",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "onDisk": "alice",
+     "ms": 24851
+    },
+    {
+     "act": "read",
+     "at": "00:46:30",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s06-both/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": "1",
+     "list": [
+      "zq6c1"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s06-both/proj, page 1 of 1.\n\n- mem_4784fc3b737b5131c016d481e559e5dc\n  block: User stated: We always keep the zqwalk rule zq6c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq6c1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_4784fc3b737b5131c016d481e559e5dc category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq6c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d6d22f71\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq6c1 in mind.\",\"session\":\"01a2c469-5003-73b8-bfd7-d8dcb662b4f1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq6c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_4784fc3b737b5131c016d481e559e5dc\":\n\n[1] [memory] score=1.00 id=mem_4784fc3b737b5131c016d481e559e5dc category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq6c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d6d22f71\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq6c1 in mind.\",\"session\":\"01a2c469-5003-73b8-bfd7-d8dcb662b4f1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq6c1"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq6c1"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "sessionId": "01a2c469-5003-73b8-bfd7-d8dcb662b4f1",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq6c1",
+      "decisions": [
+       {
+        "id": "mem_4784fc3b737b5131c016d481e559e5dc",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq6c1 in mind."
+       },
+       {
+        "id": "stm_4784fc3b737b5131c016d481e559e5dc",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq6c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq6c2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq6c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "6d1c3bd4 alice",
+      "harness": "pi",
+      "session": "01a2c469-5003-73b8-bfd7-d8dcb662b4f1",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 25123,
+    "marks": [
+     "zq6c1"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:46:40"
+  },
+  {
+   "tag": "e2",
+   "harness": "opencode",
+   "fileName": "{env:EIDNARA_WHO}",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:46:40",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:47:49",
+     "status": "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_c47a93b3\"}}",
+     "waiting": "0"
+    },
+    {
+     "act": "c:zq6c2",
+     "at": "00:47:49",
+     "answer": "Noted.",
+     "extractorAsked": false,
+     "extractorAnswered": false,
+     "onDisk": "-",
+     "ms": 31030
+    },
+    {
+     "act": "read",
+     "at": "00:48:20",
+     "status": "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_fa58a921\"}}",
+     "waiting": "0",
+     "listCount": null,
+     "memories": null,
+     "list": [],
+     "listOwn": [],
+     "listText": "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_3bcb5770\"}}",
+     "search": [],
+     "searchText": "Noted.",
+     "direct": [],
+     "directText": "Noted.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq6c2"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq6c2"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "ses_d3b951c49ffe1qG1L1l3lJ99hI",
+   "told": [],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq6c1",
+      "decisions": [
+       {
+        "id": "mem_4784fc3b737b5131c016d481e559e5dc",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq6c1 in mind."
+       },
+       {
+        "id": "stm_4784fc3b737b5131c016d481e559e5dc",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq6c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq6c2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq6c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "6d1c3bd4 alice",
+      "harness": "pi",
+      "session": "01a2c469-5003-73b8-bfd7-d8dcb662b4f1",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 9401,
+    "marks": [
+     "zq6c2"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:48:22"
+  },
+  {
+   "tag": "e3",
+   "harness": "pi",
+   "fileName": "{env:EIDNARA_WHO}",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:48:22",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:48:23",
+     "status": "{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.\",\"tools\":\"<tools>\\n- read: Read file contents\\n- bash: Execute bash commands (ls, grep, find, etc.)\\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\\n- write: Create or overwrite files\\n\\nAdditional tools may be available.\\n</tools>\",\"rules\":\"<rules>\\n- Use bash for file operations like ls, rg, find\\n- Use read to examine files instead of cat or sed.\\n- You can inspect PI_* environment variables for current model and session details.\\n- Use edit for targeted changes. Batch changes to one file in a single call.\\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\\n- Use write only for new files or complete rewrites.\\n- Be concise in your responses\\n- Show file paths clearly when working with files\\n</rules>\",\"docs\":\"<docs>\\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\\n- Main documentation: /data/tsw/tmp/h299.VbNU/g/lib/node_modules/@earendil-works/pi-coding-agent/README.md\\n- Additional docs: /data/tsw/tmp/h299.VbNU/g/lib/node_modules/@earendil-works/pi-coding-agent/docs\\n- Examples: /data/tsw/tmp/h299.VbNU/g/lib/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\\n</docs>\",\"model\":\"<model>\\nYou are powered by the model Claude Haiku 4.5 (US) (id: us.anthropic.claude-haiku-4-5-20251001-v1:0, provider: amazon-bedrock).\\n</model>\",\"cwd\":\"<cwd>\\n/data/tsw/tmp/h299.VbNU/w/s06-both/proj\\n</cwd>\"},\"timestamp\":1798591703465,\"toolsAdded\":[{\"name\":\"read\",\"description\":\"Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path to the file to read (relative or absolute)\"},\"offset\":{\"type\":\"number\",\"description\":\"Line number to start reading from (1-indexed)\"},\"limit\":{\"type\":\"number\",\"description\":\"Maximum number of lines to read\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"bash\",\"description\":\"Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.\",\"parameters\":{\"type\":\"object\",\"required\":[\"command\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Shell command to execute\"},\"timeout\":{\"type\":\"number\",\"description\":\"Timeout in seconds (optional, no default timeout)\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"edit\",\"description\":\"Edit a single file using exact text repl\n{\"role\":\"system\",\"content\":\"\",\"sections\":{\"preamble\":\"You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.\",\"tools\":\"<tools>\\n- read: Read file contents\\n- bash: Execute bash commands (ls, grep, find, etc.)\\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\\n- write: Create or overwrite files\\n\\nAdditional tools may be available.\\n</tools>\",\"rules\":\"<rules>\\n- Use bash for file operations like ls, rg, find\\n- Use read to examine files instead of cat or sed.\\n- You can inspect PI_* environment variables for current model and session details.\\n- Use edit for targeted changes. Batch changes to one file in a single call.\\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\\n- Use write only for new files or complete rewrites.\\n- Be concise in your responses\\n- Show file paths clearly when working with files\\n</rules>\",\"docs\":\"<docs>\\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\\n- Main documentation: /data/tsw/tmp/h299.VbNU/g/lib/node_modules/@earendil-works/pi-coding-agent/README.md\\n- Additional docs: /data/tsw/tmp/h299.VbNU/g/lib/node_modules/@earendil-works/pi-coding-agent/docs\\n- Examples: /data/tsw/tmp/h299.VbNU/g/lib/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-pro [cut at 6000 of 9022]",
+     "waiting": "0"
+    },
+    {
+     "act": "c:zq6c3",
+     "at": "00:48:27",
+     "answer": "Noted.",
+     "extractorAsked": false,
+     "extractorAnswered": false,
+     "onDisk": "-",
+     "ms": 30164
+    },
+    {
+     "act": "read",
+     "at": "00:48:57",
+     "status": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798591737634}\n{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798591737634}\n{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798591737636}\n{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":10,\"output\":10,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":20,\"cost\":{\"input\":0.000011,\"output\":0.000055,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.000066,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798591737636,\"rawStopReason\":\"end_turn\",\"durationMs\":9,\"thinkingLevel\":\"medium\"}",
+     "waiting": "0",
+     "listCount": null,
+     "memories": null,
+     "list": [],
+     "listOwn": [],
+     "listText": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-memory-mark list\"}],\"timestamp\":1798591741637}\n{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-memory-mark list\"}],\"timestamp\":1798591741637}\n{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798591741638}\n{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":10,\"output\":10,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":20,\"cost\":{\"input\":0.000011,\"output\":0.000055,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.000066,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798591741638,\"rawStopReason\":\"end_turn\",\"durationMs\":7,\"thinkingLevel\":\"medium\"}",
+     "search": [],
+     "searchText": "Noted.",
+     "direct": [],
+     "directText": "Noted.",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq6c3"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (already_stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c46b-68d1-7705-a550-553665d3a1c1",
+   "told": [
+    "[notify] Eidnara is off: The \"principal\" in /data/tsw/tmp/h299.VbNU/hl-s06-both/.config/eidnara/eidnara.jsonc cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. Without the name, your statements would be stored as the project's. Correct the file, or take the name out. Restart Pi after fixing the file to retry loading it."
+   ],
+   "statusLine": null,
+   "disk": {
+    "held": [
+     {
+      "mark": "zq6c1",
+      "decisions": [
+       {
+        "id": "mem_4784fc3b737b5131c016d481e559e5dc",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq6c1 in mind."
+       },
+       {
+        "id": "stm_4784fc3b737b5131c016d481e559e5dc",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq6c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq6c2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq6c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "6d1c3bd4 alice",
+      "harness": "pi",
+      "session": "01a2c469-5003-73b8-bfd7-d8dcb662b4f1",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 11045,
+    "marks": [
+     "zq6c3"
+    ],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:49:06"
+  },
+  {
+   "tag": "e4",
+   "harness": "pi",
+   "fileName": "{env:EIDNARA_WHO}",
+   "who": "alice",
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:49:06",
+   "acts": [
+    {
+     "act": "read",
+     "at": "00:49:07",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s06-both/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": "1",
+     "list": [
+      "zq6c1"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s06-both/proj, page 1 of 1.\n\n- mem_4784fc3b737b5131c016d481e559e5dc\n  block: User stated: We always keep the zqwalk rule zq6c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq6c1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_4784fc3b737b5131c016d481e559e5dc category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq6c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d6d22f71\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq6c1 in mind.\",\"session\":\"01a2c469-5003-73b8-bfd7-d8dcb662b4f1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq6c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_4784fc3b737b5131c016d481e559e5dc\":\n\n[1] [memory] score=1.00 id=mem_4784fc3b737b5131c016d481e559e5dc category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq6c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d6d22f71\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq6c1 in mind.\",\"session\":\"01a2c469-5003-73b8-bfd7-d8dcb662b4f1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": true,
+      "marks": [
+       "zq6c1"
+      ],
+      "ownMarks": [
+       "zq6c1"
+      ],
+      "outsideMarks": [],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_4784fc3b737b5131c016d481e559e5dc: (for this user alone) User stated: We always keep the zqwalk rule zq6c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     },
+     "lastBlock": {
+      "has": true,
+      "marks": [
+       "zq6c1"
+      ],
+      "ownMarks": [
+       "zq6c1"
+      ],
+      "outsideMarks": [
+       "zq6c1"
+      ],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_4784fc3b737b5131c016d481e559e5dc: (for this user alone) User stated: We always keep the zqwalk rule zq6c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (already_stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c46c-157f-7050-88a0-5c1ddb1aae98",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq6c1",
+      "decisions": [
+       {
+        "id": "mem_4784fc3b737b5131c016d481e559e5dc",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq6c1 in mind."
+       },
+       {
+        "id": "stm_4784fc3b737b5131c016d481e559e5dc",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq6c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 7
+      }
+     },
+     {
+      "mark": "zq6c2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq6c3",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "6d1c3bd4 alice",
+      "harness": "pi",
+      "session": "01a2c469-5003-73b8-bfd7-d8dcb662b4f1",
+      "waiting": 0,
+      "done": 6,
+      "abandoned": 0,
+      "errors": null
+     },
+     {
+      "queue": "6d1c3bd4 alice",
+      "harness": "pi",
+      "session": "01a2c46c-157f-7050-88a0-5c1ddb1aae98",
+      "waiting": 0,
+      "done": 4,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 24299,
+    "marks": [
+     "zq6c1"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:49:17"
+  }
+ ],
+ "ended": "2026-12-30T00:49:19.459Z"
+}

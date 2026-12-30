@@ -1,0 +1,531 @@
+{
+ "run": "s12-pi",
+ "story": "s12",
+ "title": "a session deleted under another name than it was written under",
+ "harness": "pi",
+ "commit": "a611e993f",
+ "started": "2026-12-30T00:46:05.459Z",
+ "epochs": [
+  {
+   "tag": "e1",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:46:05",
+   "acts": [
+    {
+     "act": "c:zq12c1",
+     "at": "00:46:05",
+     "answer": "Noted.",
+     "extractorAsked": true,
+     "extractorAnswered": true,
+     "onDisk": "alice",
+     "ms": 24835
+    },
+    {
+     "act": "say:zq12h1",
+     "at": "00:46:30",
+     "answer": "Noted.",
+     "ms": 109
+    },
+    {
+     "act": "read",
+     "at": "00:46:30",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 39 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-pi/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": "1",
+     "list": [
+      "zq12c1"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s12-pi/proj, page 1 of 1.\n\n- mem_596f226a8104fa28309f5f51296a2dfb\n  block: User stated: We always keep the zqwalk rule zq12c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq12c1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_596f226a8104fa28309f5f51296a2dfb category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq12c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e4425c4b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq12c1 in mind.\",\"session\":\"01a2c469-4f57-71a0-bba5-33143366516b\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq12c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_596f226a8104fa28309f5f51296a2dfb\":\n\n[1] [memory] score=1.00 id=mem_596f226a8104fa28309f5f51296a2dfb category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq12c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e4425c4b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq12c1 in mind.\",\"session\":\"01a2c469-4f57-71a0-bba5-33143366516b\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq12c1"
+      ],
+      "text": ""
+     },
+     "lastBlock": {
+      "has": false,
+      "marks": [],
+      "ownMarks": [],
+      "outsideMarks": [
+       "zq12c1",
+       "zq12h1"
+      ],
+      "text": ""
+     }
+    }
+   ],
+   "sessionId": "01a2c469-4f57-71a0-bba5-33143366516b",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq12c1",
+      "decisions": [
+       {
+        "id": "mem_596f226a8104fa28309f5f51296a2dfb",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       },
+       {
+        "id": "stm_596f226a8104fa28309f5f51296a2dfb",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "4fe917dc alice",
+        "harness": "pi",
+        "session": "01a2c469-4f57-71a0-bba5-33143366516b",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": "cancelled"
+       }
+      ],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq12h1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 1
+      }
+     },
+     {
+      "mark": "zq12w2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "4fe917dc alice",
+      "harness": "pi",
+      "session": "01a2c469-4f57-71a0-bba5-33143366516b",
+      "waiting": 1,
+      "done": 7,
+      "abandoned": 0,
+      "errors": "cancelled"
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 25972,
+    "marks": [
+     "zq12c1",
+     "zq12h1"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:46:40"
+  },
+  {
+   "tag": "e2",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": true,
+   "session": "resume",
+   "root": "main",
+   "started": "00:46:40",
+   "acts": [
+    {
+     "act": "w:zq12w2",
+     "at": "00:46:41",
+     "answer": "Noted.",
+     "extractorAsked": false,
+     "extractorAnswered": false,
+     "onDisk": "queue of alice: waiting",
+     "ms": 6104
+    },
+    {
+     "act": "status",
+     "at": "00:46:47",
+     "status": "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-pi/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 3 messages wait to be read for memory, the oldest since Dec 30, 2026, 12:46 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "3"
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c469-4f57-71a0-bba5-33143366516b",
+   "told": [
+    "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara summarizes no session and takes no memory from new messages. What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody works. To keep none of it, set memory.auto_capture to false. Eidnara's log has the rest."
+   ],
+   "statusLine": "[setStatus] Memory capture: pending",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq12c1",
+      "decisions": [
+       {
+        "id": "mem_596f226a8104fa28309f5f51296a2dfb",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       },
+       {
+        "id": "stm_596f226a8104fa28309f5f51296a2dfb",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       }
+      ],
+      "jobs": [
+       {
+        "queue": "4fe917dc alice",
+        "harness": "pi",
+        "session": "01a2c469-4f57-71a0-bba5-33143366516b",
+        "role": "assistant",
+        "state": "waiting",
+        "textHolds": true,
+        "error": "cancelled"
+       }
+      ],
+      "elsewhere": {
+       "store.tags": 4
+      }
+     },
+     {
+      "mark": "zq12h1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {
+       "store.tags": 1
+      }
+     },
+     {
+      "mark": "zq12w2",
+      "decisions": [],
+      "jobs": [
+       {
+        "queue": "4fe917dc alice",
+        "harness": "pi",
+        "session": "01a2c469-4f57-71a0-bba5-33143366516b",
+        "role": "user",
+        "state": "waiting",
+        "textHolds": true,
+        "error": null
+       }
+      ],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "4fe917dc alice",
+      "harness": "pi",
+      "session": "01a2c469-4f57-71a0-bba5-33143366516b",
+      "waiting": 3,
+      "done": 7,
+      "abandoned": 0,
+      "errors": "cancelled"
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 27005,
+    "marks": [
+     "zq12c1",
+     "zq12h1",
+     "zq12w2"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:46:52"
+  },
+  {
+   "tag": "e3",
+   "harness": "pi",
+   "fileName": null,
+   "who": null,
+   "hold": true,
+   "session": "new",
+   "root": "main",
+   "started": "00:46:52",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:46:53",
+     "status": "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "0"
+    },
+    {
+     "act": "del",
+     "at": "00:46:57",
+     "target": "01a2c469-4f57-71a0-bba5-33143366516b",
+     "answer": "[input] Pi has no file any more at:\n1. /data/tsw/tmp/h299.VbNU/hl-s12-pi/.pi/agent/sessions/--data-tsw-tmp-h299.VbNU-w-s12-pi-proj--/2026-12-30T00-46-05-656Z_01a2c469-4f57-71a0-bba5-33143366516b.jsonl\nThe session's id is 01a2c469-4f57-71a0-bba5-33143366516b.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: it would store the session anew.\nA yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.\nType yes to delete:\n[input placeholder] yes\n## Eidnara: Deleted Session\n\nDeleted: 1. /data/tsw/tmp/h299.VbNU/hl-s12-pi/.pi/agent/sessions/--data-tsw-tmp-h299.VbNU-w-s12-pi-proj--/2026-12-30T00-46-05-656Z_01a2c469-4f57-71a0-bba5-33143366516b.jsonl",
+     "told": [
+      "[input] Pi has no file any more at:\n1. /data/tsw/tmp/h299.VbNU/hl-s12-pi/.pi/agent/sessions/--data-tsw-tmp-h299.VbNU-w-s12-pi-proj--/2026-12-30T00-46-05-656Z_01a2c469-4f57-71a0-bba5-33143366516b.jsonl\nThe session's id is 01a2c469-4f57-71a0-bba5-33143366516b.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: it would store the session anew.\nA yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.\nType yes to delete:",
+      "[input placeholder] yes"
+     ],
+     "before": {
+      "rowsThatNameIt": {
+       "kernel.commit_log": 1,
+       "kernel.operation_receipts": 1,
+       "kernel.use_outcome_sessions": 1,
+       "kernel.use_outcomes": 1,
+       "store.cache_state": 1,
+       "store.pass_trace": 1,
+       "store.tags": 9,
+       "store.user_hints": 3,
+       "store.overlay_frontiers": 1,
+       "store.temporal_marks": 4,
+       "store.transform_session_roots": 1
+      },
+      "memoriesThatNameIt": [
+       "mem_596f226a alice",
+       "stm_596f226a alice"
+      ],
+      "queue": [
+       {
+        "queue": "4fe917dc alice",
+        "harness": "pi",
+        "session": "01a2c469-4f57-71a0-bba5-33143366516b",
+        "waiting": 3,
+        "done": 7,
+        "abandoned": 0,
+        "errors": "cancelled"
+       }
+      ]
+     },
+     "behind": {
+      "rowsThatNameIt": {
+       "kernel.commit_log": 1,
+       "kernel.operation_receipts": 1,
+       "kernel.use_outcome_sessions": 1,
+       "kernel.use_outcomes": 1
+      },
+      "memoriesThatNameIt": [
+       "mem_596f226a alice",
+       "stm_596f226a alice"
+      ],
+      "queue": []
+     }
+    },
+    {
+     "act": "status",
+     "at": "00:47:12",
+     "status": "[notify] ## Eidnara Status\n\n**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-pi/proj\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.",
+     "waiting": "0"
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c46a-0786-75df-a26e-84d4bacd215c",
+   "told": [
+    "[input] Pi has no file any more at:\n1. /data/tsw/tmp/h299.VbNU/hl-s12-pi/.pi/agent/sessions/--data-tsw-tmp-h299.VbNU-w-s12-pi-proj--/2026-12-30T00-46-05-656Z_01a2c469-4f57-71a0-bba5-33143366516b.jsonl\nThe session's id is 01a2c469-4f57-71a0-bba5-33143366516b.\nA file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.\nIf this session is still open in another Pi, answer no and close that one first: it would store the session anew.\nA yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.\nType yes to delete:",
+    "[input placeholder] yes"
+   ],
+   "statusLine": "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq12c1",
+      "decisions": [
+       {
+        "id": "mem_596f226a8104fa28309f5f51296a2dfb",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       },
+       {
+        "id": "stm_596f226a8104fa28309f5f51296a2dfb",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq12h1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq12w2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": []
+   },
+   "exported": {
+    "bytes": 0,
+    "marks": [],
+    "holdsBlockTag": false,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:47:17"
+  },
+  {
+   "tag": "e4",
+   "harness": "pi",
+   "fileName": "alice",
+   "who": null,
+   "hold": false,
+   "session": "new",
+   "root": "main",
+   "started": "00:47:17",
+   "acts": [
+    {
+     "act": "status",
+     "at": "00:47:19",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-pi/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0"
+    },
+    {
+     "act": "wait:8",
+     "at": "00:47:24"
+    },
+    {
+     "act": "read",
+     "at": "00:47:32",
+     "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h299.VbNU/w/s12-pi/proj\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+     "waiting": "0",
+     "listCount": "1",
+     "memories": "1",
+     "list": [
+      "zq12c1"
+     ],
+     "listOwn": [],
+     "listText": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h299.VbNU/w/s12-pi/proj, page 1 of 1.\n\n- mem_596f226a8104fa28309f5f51296a2dfb\n  block: User stated: We always keep the zqwalk rule zq12c1 in mind.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+     "search": [
+      "zq12c1"
+     ],
+     "searchText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"zqwalk\":\n\n[1] [memory] score=1.00 id=mem_596f226a8104fa28309f5f51296a2dfb category=PROJECT_RULES match=lexical\nUser stated: We always keep the zqwalk rule zq12c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e4425c4b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq12c1 in mind.\",\"session\":\"01a2c469-4f57-71a0-bba5-33143366516b\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "direct": [
+      "zq12c1"
+     ],
+     "directText": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"mem_596f226a8104fa28309f5f51296a2dfb\":\n\n[1] [memory] score=1.00 id=mem_596f226a8104fa28309f5f51296a2dfb category=PROJECT_RULES match=exact\nUser stated: We always keep the zqwalk rule zq12c1 in mind.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e4425c4b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always keep the zqwalk rule zq12c1 in mind.\",\"session\":\"01a2c469-4f57-71a0-bba5-33143366516b\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "firstBlock": {
+      "has": true,
+      "marks": [
+       "zq12c1"
+      ],
+      "ownMarks": [
+       "zq12c1"
+      ],
+      "outsideMarks": [],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_596f226a8104fa28309f5f51296a2dfb: (for this user alone) User stated: We always keep the zqwalk rule zq12c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     },
+     "lastBlock": {
+      "has": true,
+      "marks": [
+       "zq12c1"
+      ],
+      "ownMarks": [
+       "zq12c1"
+      ],
+      "outsideMarks": [
+       "zq12c1"
+      ],
+      "text": "<project-memory>\n<PROJECT_RULES>\nmem_596f226a8104fa28309f5f51296a2dfb: (for this user alone) User stated: We always keep the zqwalk rule zq12c1 in mind.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+     }
+    }
+   ],
+   "daemonSaid": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "sessionId": "01a2c46a-6cfd-717c-828e-363ea24a1a64",
+   "told": [],
+   "statusLine": "[setStatus] eidnara: 20 (0%) · on",
+   "disk": {
+    "held": [
+     {
+      "mark": "zq12c1",
+      "decisions": [
+       {
+        "id": "mem_596f226a8104fa28309f5f51296a2dfb",
+        "kind": "PROJECT_RULES",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       },
+       {
+        "id": "stm_596f226a8104fa28309f5f51296a2dfb",
+        "kind": "adr_accepted",
+        "owner": "alice",
+        "live": true,
+        "summary": "User stated: We always keep the zqwalk rule zq12c1 in mind."
+       }
+      ],
+      "jobs": [],
+      "elsewhere": {
+       "store.cache_state": 1,
+       "store.tags": 3
+      }
+     },
+     {
+      "mark": "zq12h1",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     },
+     {
+      "mark": "zq12w2",
+      "decisions": [],
+      "jobs": [],
+      "elsewhere": {}
+     }
+    ],
+    "queues": [
+     {
+      "queue": "4fe917dc alice",
+      "harness": "pi",
+      "session": "01a2c46a-6cfd-717c-828e-363ea24a1a64",
+      "waiting": 0,
+      "done": 4,
+      "abandoned": 0,
+      "errors": null
+     }
+    ]
+   },
+   "exported": {
+    "bytes": 24302,
+    "marks": [
+     "zq12c1"
+    ],
+    "holdsBlockTag": true,
+    "holdsForThisUserAlone": false
+   },
+   "ended": "00:47:41"
+  }
+ ],
+ "ended": "2026-12-30T00:47:43.053Z"
+}

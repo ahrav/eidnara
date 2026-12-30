@@ -1,0 +1,52 @@
+/data/tsw/tmp/h299.VbNU/out: 10 runs, 48 reads, 86 cells (a row that stands on disk, at one read)
+
+servedToAnotherName: 0
+
+ownRowNotServedToItsName: 1
+  s15-oc-p e1 zq15c1
+
+projectRowNotServed: 1
+  s07-oc-p e1 zq7c1
+
+ownFlagWrong: 0
+
+inHistoryUnderAnotherName: 18
+  s09-oc-p e2 zq9c1: owner alice, session under bob
+  s09-oc-p e2 zq9c1: owner alice, session under bob
+  s09-pi-p e2 zq9c1: owner alice, session under bob
+  s09-pi-p e2 zq9c1: owner alice, session under bob
+  s15-oc-p e3 zq15c1: owner alice, session under project
+  s15-oc-p e3 zq15c2: owner alice, session under project
+  s15-oc-p e3 zq15c1: owner alice, session under project
+  s15-oc-p e3 zq15c2: owner alice, session under project
+  s15-pi-p e3 zq15c1: owner alice, session under project
+  s15-pi-p e3 zq15c2: owner alice, session under project
+  s15-pi-p e3 zq15c1: owner alice, session under project
+  s15-pi-p e3 zq15c2: owner alice, session under project
+  s18-oc-p e3 zq18c1: owner alice, session under bob
+  s18-oc-p e3 zq18c1: owner alice, session under bob
+  s18-oc-p e4 zq18c1: owner alice, session under project
+  s18-pi-p e3 zq18c1: owner alice, session under bob
+  s18-pi-p e3 zq18c1: owner alice, session under bob
+  s18-pi-p e4 zq18c1: owner alice, session under project
+
+fileNameDiffersFromOwner: 4
+  s07-oc-p e2 c:zq7c2: file alice, stored for project
+  s07-pi-p e2 c:zq7c2: file alice, stored for project
+  s15-oc-p e2 c:zq15c2: file none, stored for alice
+  s15-pi-p e2 c:zq15c2: file none, stored for alice
+
+waitsUnderANameTheFileNoLongerHas: 3
+  s07-oc-p: 2 in the queue of project/opencode, the file ends with alice
+  s09-oc-p: 4 in the queue of bob/opencode, the file ends with alice
+  s15-oc-p: 2 in the queue of alice/opencode, the file ends with no name
+
+notOfferedInARefusedSession: 8
+  s07-oc-p e3 c:zq7c3
+  s07-pi-p e3 c:zq7c3
+  s09-oc-p e2 c:zq9c2
+  s09-pi-p e2 c:zq9c2
+  s11-oc-p e4 c:zq11c4
+  s11-pi-p e4 c:zq11c4
+  s15-oc-p e3 c:zq15c3
+  s15-pi-p e3 c:zq15c3

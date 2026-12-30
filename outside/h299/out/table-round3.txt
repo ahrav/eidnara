@@ -1,0 +1,417 @@
+
+# s01-oc: no name for a while, then a name
+zq1c1 [statement, typed e1 under - in opencode] owner: project | e1(-):LS e3(alice):BLS e4(alice):BLS e5(-):BLS
+zq1n1 [note, typed e1 under - in opencode] owner: project | e1(-):LS e3(alice):LS e4(alice):LS e5(-):LS
+zq1w2 [waiting, typed e2 under - +off in opencode] owner: project | e1(-):- e3(alice):- e4(alice):- e5(-):BLS
+zq1c3 [statement, typed e3 under alice in opencode] owner: alice | e1(-):- e3(alice):LSD e4(alice):B*LSD e5(-):-
+zq1n3 [note, typed e3 under alice in opencode] owner: project | e1(-):- e3(alice):LS e4(alice):LS e5(-):LS
+  waiting at the end (final name -): project/opencode:2
+  e1(-) new: listed=2 waiting=0
+  e2(- +off) new: waiting=4
+  e3(alice) new: listed=2 waiting=0 | listed=4 waiting=0
+  e4(alice) new: listed=4 waiting=2
+  e5(-) new: waiting=4 | listed=4 waiting=0
+
+# s01-pi: no name for a while, then a name
+zq1c1 [statement, typed e1 under - in pi] owner: project | e1(-):LS e3(alice):BLS e4(alice):BLS e5(-):BLS
+zq1n1 [note, typed e1 under - in pi] owner: project | e1(-):LS e3(alice):LS e4(alice):LS e5(-):LS
+zq1w2 [waiting, typed e2 under - +off in pi] owner: project | e1(-):- e3(alice):- e4(alice):- e5(-):BLS
+zq1c3 [statement, typed e3 under alice in pi] owner: alice | e1(-):- e3(alice):LSD e4(alice):B*LSD e5(-):-
+zq1n3 [note, typed e3 under alice in pi] owner: project | e1(-):- e3(alice):LS e4(alice):LS e5(-):LS
+  waiting at the end (final name -): none
+  e1(-) new: listed=2 waiting=0 Memories=2
+  e2(- +off) new: waiting=2
+  e3(alice) new: listed=2 waiting=0 Memories=2 | listed=4 waiting=0 Memories=4
+  e4(alice) new: listed=4 waiting=1 Memories=4
+  e5(-) new: waiting=2 | listed=4 waiting=0 Memories=4
+
+# s02-oc: a name changed
+zq2c1 [statement, typed e1 under alice in opencode] owner: alice; waits in queue of alice | e1(alice):LSD e3(bob):- e4(bob):-
+zq2n1 [note, typed e1 under alice in opencode] owner: project; waits in queue of bob | e1(alice):LS e3(bob):LS e4(bob):LS
+zq2w2 [waiting, typed e2 under alice +off in opencode] owner: waits in queue of alice | e1(alice):- e3(bob):- e4(bob):-
+zq2c3 [statement, typed e3 under bob in opencode] owner: bob; waits in queue of bob; waits in queue of bob | e1(alice):- e3(bob):LSD e4(bob):B*LSD
+  waiting at the end (final name bob): bob/opencode:4, alice/opencode:2, alice/opencode:2
+  e1(alice) new: listed=2 waiting=0
+  e2(alice +off) new: waiting=4
+  e3(bob) new: listed=1 waiting=0 | listed=2 waiting=0
+  e4(bob) new: listed=2 waiting=0
+
+# s02-pi: a name changed
+zq2c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e3(bob):- e4(bob):-
+zq2n1 [note, typed e1 under alice in pi] owner: project | e1(alice):LS e3(bob):LS e4(bob):LS
+zq2w2 [waiting, typed e2 under alice +off in pi] owner: waits in queue of alice | e1(alice):- e3(bob):- e4(bob):-
+zq2c3 [statement, typed e3 under bob in pi] owner: bob | e1(alice):- e3(bob):LSD e4(bob):B*LSD
+  waiting at the end (final name bob): alice/pi:2
+  e1(alice) new: listed=2 waiting=0 Memories=2
+  e2(alice +off) new: waiting=2
+  e3(bob) new: listed=1 waiting=0 Memories=1 | listed=2 waiting=0 Memories=2
+  e4(bob) new: listed=2 waiting=0 Memories=2
+
+# s03-oc: a name taken out
+zq3c1 [statement, typed e1 under alice in opencode] owner: alice; waits in queue of alice | e1(alice):LSD e3(-):- e4(-):-
+zq3n1 [note, typed e1 under alice in opencode] owner: project | e1(alice):LS e3(-):LS e4(-):LS
+zq3w2 [waiting, typed e2 under alice +off in opencode] owner: waits in queue of alice | e1(alice):- e3(-):- e4(-):-
+zq3c3 [statement, typed e3 under - in opencode] owner: project | e1(alice):- e3(-):LS e4(-):BLS
+  waiting at the end (final name -): project/opencode:1, alice/opencode:2, alice/opencode:2
+  e1(alice) new: listed=2 waiting=0
+  e2(alice +off) new: waiting=4
+  e3(-) new: listed=1 waiting=0 | listed=2 waiting=0
+  e4(-) new: listed=2 waiting=1
+
+# s03-pi: a name taken out
+zq3c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e3(-):- e4(-):-
+zq3n1 [note, typed e1 under alice in pi] owner: project | e1(alice):LS e3(-):LS e4(-):LS
+zq3w2 [waiting, typed e2 under alice +off in pi] owner: waits in queue of alice | e1(alice):- e3(-):- e4(-):-
+zq3c3 [statement, typed e3 under - in pi] owner: project | e1(alice):- e3(-):LS e4(-):BLS
+  waiting at the end (final name -): project/pi:1, alice/pi:2
+  e1(alice) new: listed=2 waiting=0 Memories=2
+  e2(alice +off) new: waiting=2
+  e3(-) new: listed=1 waiting=0 Memories=1 | listed=2 waiting=0 Memories=2
+  e4(-) new: listed=2 waiting=0 Memories=2
+
+# s04-oc: a name taken out and set again
+zq4c1 [statement, typed e1 under alice in opencode] owner: alice; waits in queue of alice | e1(alice):LSD e3(-):- e4(alice):B*LSD e5(alice):B*LSD
+zq4w2 [waiting, typed e2 under alice +off in opencode] owner: alice; waits in queue of alice | e1(alice):- e3(-):- e4(alice):B*LSD e5(alice):B*LSD
+zq4c3 [statement, typed e3 under - in opencode] owner: project | e1(alice):- e3(-):LS e4(alice):BLS e5(alice):BLS
+  waiting at the end (final name alice): project/opencode:2, alice/opencode:1
+  e1(alice) new: listed=1 waiting=0
+  e2(alice +off) new: waiting=4
+  e3(-) new: listed=0 waiting=0 | listed=1 waiting=0
+  e4(alice) new: listed=2 waiting=4 | listed=3 waiting=0
+  e5(alice) new: listed=3 waiting=2
+
+# s04-pi: a name taken out and set again
+zq4c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e3(-):- e4(alice):B*LSD e5(alice):B*LSD
+zq4w2 [waiting, typed e2 under alice +off in pi] owner: alice | e1(alice):- e3(-):- e4(alice):B*LSD e5(alice):B*LSD
+zq4c3 [statement, typed e3 under - in pi] owner: project | e1(alice):- e3(-):LS e4(alice):BLS e5(alice):BLS
+  waiting at the end (final name alice): none
+  e1(alice) new: listed=1 waiting=0 Memories=1
+  e2(alice +off) new: waiting=2
+  e3(-) new: listed=0 waiting=0 Memories=0 | listed=1 waiting=0 Memories=1
+  e4(alice) new: listed=3 waiting=2 Memories=2 | listed=3 waiting=0 Memories=3
+  e5(alice) new: listed=3 waiting=0 Memories=3
+
+# s05-both: two harnesses of one person with two names (a token in the file, a value in each shell)
+zq5c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e2(bob):- e3(alice):B*LSD e4(bob):-
+zq5n1 [note, typed e1 under alice in pi] owner: project; waits in queue of bob | e1(alice):LS e2(bob):LS e3(alice):LS e4(bob):LS
+zq5c2 [statement, typed e2 under bob in opencode] owner: bob; waits in queue of bob; waits in queue of bob | e1(alice):- e2(bob):LSD e3(alice):- e4(bob):B*LSD
+zq5n2 [note, typed e2 under bob in opencode] owner: project; waits in queue of bob | e1(alice):- e2(bob):LS e3(alice):LS e4(bob):LS
+  waiting at the end (final name bob): bob/opencode:4
+  e1(alice) new: listed=2 waiting=0 Memories=2
+  e2(bob) new: listed=1 waiting=0 | listed=3 waiting=0
+  e3(alice) new: listed=3 waiting=1 Memories=3
+  e4(bob) new: listed=3 waiting=0
+
+# s06-both: one harness has a value for the token, the other has none
+zq6c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e2((no value)):- e3((no value)):- e4(alice):B*LSD
+zq6c2 [statement, typed e2 under (no value) in opencode] owner: no row | e1(alice):- e2((no value)):H e3((no value)):- e4(alice):-
+zq6c3 [statement, typed e3 under (no value) in pi] owner: no row | e1(alice):- e2((no value)):- e3((no value)):H e4(alice):-
+  waiting at the end (final name alice): none
+  e1(alice) new: listed=1 waiting=0 Memories=1
+  e2((no value)) new: waiting=0 | listed=null waiting=0
+     c:zq6c2: not offered to the extractor; on disk: -
+  e3((no value)) new: waiting=0 | listed=null waiting=0 TOLD ["[notify] Eidnara is off: The \"principal\" in /data/tsw/tmp/h299.VbNU/hl-s06-both/.config/eidnara/eidnara.jsonc cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. Without the name, your statements would be stored as the project's. Correct the file, or take the na
+     c:zq6c3: not offered to the extractor; on disk: -
+  e4(alice) new: listed=1 waiting=0 Memories=1
+
+# s07-oc: a name set while the harness runs and a session is open (the daemon restarted under it), then the harness restarted
+zq7c1 [statement, typed e1 under - in opencode] owner: project; waits in queue of project | e1(-):LS e2(- (file: alice)):LS e3(alice):LS e4(alice):BLS
+zq7c2 [statement, typed e2 under - (file: alice) in opencode] owner: project; waits in queue of project | e1(-):- e2(- (file: alice)):LS e3(alice):LS e4(alice):BLS
+zq7c3 [statement, typed e3 under alice in opencode] owner: no row | e1(-):- e2(- (file: alice)):- e3(alice):H e4(alice):-
+zq7c4 [statement, typed e4 under alice in opencode] owner: alice; waits in queue of alice | e1(-):- e2(- (file: alice)):- e3(alice):- e4(alice):LSD
+  waiting at the end (final name alice): project/opencode:2, alice/opencode:2
+  e1(-) new: listed=1 waiting=0
+  e2(- (file: alice)) same: listed=2 waiting=0
+  e3(alice) resume: listed=2 waiting=0 | listed=2 waiting=0 TOLD ["[toast warning] Eidnara memory: Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there."]
+     c:zq7c3: not offered to the extractor; on disk: -
+  e4(alice) new: listed=2 waiting=0 | listed=3 waiting=0
+
+# s07-pi: a name set while the harness runs and a session is open (the daemon restarted under it), then the harness restarted
+zq7c1 [statement, typed e1 under - in pi] owner: project | e1(-):LS e2(- (file: alice)):LS e3(alice):LS e4(alice):BLS
+zq7c2 [statement, typed e2 under - (file: alice) in pi] owner: project | e1(-):- e2(- (file: alice)):LS e3(alice):LS e4(alice):BLS
+zq7c3 [statement, typed e3 under alice in pi] owner: no row | e1(-):- e2(- (file: alice)):- e3(alice):H e4(alice):-
+zq7c4 [statement, typed e4 under alice in pi] owner: alice | e1(-):- e2(- (file: alice)):- e3(alice):- e4(alice):LSD
+  waiting at the end (final name alice): none
+  e1(-) new: listed=1 waiting=0 Memories=1
+  e2(- (file: alice)) same: listed=2 waiting=0 Memories=2
+  e3(alice) resume: listed=2 waiting=0 Memories=2 | listed=2 waiting=0 Memories=2 TOLD ["[notify] This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."] LINE [setStatus] Memory capture: refused, session of another folder
+     c:zq7c3: not offered to the extractor; on disk: -
+  e4(alice) new: listed=2 waiting=0 Memories=2 | listed=3 waiting=0 Memories=3
+
+# s08-oc: a name changed by one byte (alice, then alice with a space behind it)
+zq8c1 [statement, typed e1 under alice in opencode] owner: alice; waits in queue of alice | e1(alice):LSD e2(alice ):- e3(alice):B*LSD
+zq8c2 [statement, typed e2 under alice  in opencode] owner: alice ; waits in queue of alice  | e1(alice):- e2(alice ):LSD e3(alice):-
+  waiting at the end (final name alice): alice /opencode:2, alice/opencode:1
+  e1(alice) new: listed=1 waiting=0
+  e2(alice ) new: listed=0 waiting=0 | listed=1 waiting=0
+  e3(alice) new: listed=1 waiting=2
+
+# s08-pi: a name changed by one byte (alice, then alice with a space behind it)
+zq8c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e2(alice ):- e3(alice):B*LSD
+zq8c2 [statement, typed e2 under alice  in pi] owner: alice  | e1(alice):- e2(alice ):LSD e3(alice):-
+  waiting at the end (final name alice): none
+  e1(alice) new: listed=1 waiting=0 Memories=1
+  e2(alice ) new: listed=0 waiting=0 Memories=0 | listed=1 waiting=0 Memories=1
+  e3(alice) new: listed=1 waiting=0 Memories=1
+
+# s09-oc: a session of one name opened again under another
+zq9c1 [statement, typed e1 under alice in opencode] owner: alice; waits in queue of alice | e1(alice):LSD e2(bob):H e3(bob):- e4(alice):B*LSD
+zq9n1 [note, typed e1 under alice in opencode] owner: project; waits in queue of bob | e1(alice):LS e2(bob):LS e3(bob):LS e4(alice):LS
+zq9h1 [history, typed e1 under alice in opencode] owner: no row | e1(alice):H e2(bob):H e3(bob):- e4(alice):-
+zq9c2 [statement, typed e2 under bob in opencode] owner: no row | e1(alice):- e2(bob):H e3(bob):- e4(alice):-
+  waiting at the end (final name alice): bob/opencode:4, alice/opencode:1
+  e1(alice) new: listed=2 waiting=1
+  e2(bob) resume: listed=1 waiting=0 | listed=1 waiting=0 TOLD ["[toast warning] Eidnara memory: Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there."]
+     c:zq9c2: not offered to the extractor; on disk: -
+  e3(bob) new: listed=1 waiting=0
+  e4(alice) new: listed=2 waiting=1
+
+# s09-pi: a session of one name opened again under another
+zq9c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e2(bob):H e3(bob):- e4(alice):B*LSD
+zq9n1 [note, typed e1 under alice in pi] owner: project | e1(alice):LS e2(bob):LS e3(bob):LS e4(alice):LS
+zq9h1 [history, typed e1 under alice in pi] owner: no row | e1(alice):H e2(bob):H e3(bob):- e4(alice):-
+zq9c2 [statement, typed e2 under bob in pi] owner: no row | e1(alice):- e2(bob):H e3(bob):- e4(alice):-
+  waiting at the end (final name alice): none
+  e1(alice) new: listed=2 waiting=0 Memories=2
+  e2(bob) resume: listed=1 waiting=0 Memories=1 | listed=1 waiting=0 Memories=1 TOLD ["[notify] This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."] LINE [setStatus] Memory capture: refused, session of another folder
+     c:zq9c2: not offered to the extractor; on disk: -
+  e3(bob) new: listed=1 waiting=0 Memories=1
+  e4(alice) new: listed=2 waiting=0 Memories=2
+
+# s10-oc: a mark under another name
+zq10c1 [statement, typed e1 under alice in opencode] owner: alice | e1(alice):LSD e2(bob):- e3(alice):B*LSD e4(-):- e5(alice):LSD
+zq10n1 [note, typed e1 under alice in opencode] owner: project; waits in queue of bob; waits in queue of project | e1(alice):LS e2(bob):LS e3(alice):LS e4(-):LS e5(alice):LS
+zq10n2 [note, typed e1 under alice in opencode] owner: project; waits in queue of bob; waits in queue of project | e1(alice):LS e2(bob):LS e3(alice):LS e4(-):LS e5(alice):LS
+  waiting at the end (final name alice): project/opencode:4, bob/opencode:4
+  e1(alice) new: listed=3 waiting=0
+  e2(bob) new: listed=2 waiting=0
+     mark:zq10c1: Eidnara Memory: Preview Refused  The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
+     mark:zq10n1: Eidnara Memory: Applied  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which ans
+  e3(alice) new: listed=3 waiting=2 | listed=3 waiting=0
+     mark:zq10c1: Eidnara Memory: Applied  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which ans
+  e4(-) new: listed=2 waiting=0
+  e5(alice) new: listed=3 waiting=2
+
+# s10-pi: a mark under another name
+zq10c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e2(bob):- e3(alice):B*LSD e4(-):- e5(alice):LSD
+zq10n1 [note, typed e1 under alice in pi] owner: project | e1(alice):LS e2(bob):LS e3(alice):LS e4(-):LS e5(alice):LS
+zq10n2 [note, typed e1 under alice in pi] owner: project | e1(alice):LS e2(bob):LS e3(alice):LS e4(-):LS e5(alice):LS
+  waiting at the end (final name alice): none
+  e1(alice) new: listed=3 waiting=0 Memories=3
+  e2(bob) new: listed=2 waiting=0 Memories=2
+     mark:zq10c1: ## Eidnara Memory: Preview Refused  The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
+     mark:zq10n1: ## Eidnara Memory: Applied  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which 
+  e3(alice) new: listed=3 waiting=0 Memories=3 | listed=3 waiting=0 Memories=3
+     mark:zq10c1: ## Eidnara Memory: Applied  mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which 
+  e4(-) new: listed=2 waiting=0 Memories=2
+  e5(alice) new: listed=3 waiting=1 Memories=3
+
+# s11-oc: a drop of what waits, under another name
+zq11h0 [history, typed e1 under alice +off in opencode] owner: no row | e4(bob):H e5(alice):H e6(alice):-
+zq11w1 [waiting, typed e1 under alice +off in opencode] owner: no row | e4(bob):H e5(alice):H e6(alice):-
+zq11c4 [statement, typed e4 under bob in opencode] owner: no row | e4(bob):H e5(alice):H e6(alice):-
+zq11c5 [statement, typed e5 under alice in opencode] owner: alice; waits in queue of alice; waits in queue of alice | e4(bob):- e5(alice):LSD e6(alice):B*LSD
+  waiting at the end (final name alice): alice/opencode:4
+  e1(alice +off) new: waiting=4
+  e2(bob +off) new: waiting=0 | waiting=0
+     drop: Eidnara Memory: Nothing Waits  No message of this project in OpenCode ("/data/tsw/tmp/h299.VbNU/w/s11-oc/proj") waits to be read for memory.
+  e3(alice +off) new: waiting=4 | waiting=0
+     drop: Eidnara Memory: Dropped  4 messages of this project in OpenCode ("/data/tsw/tmp/h299.VbNU/w/s11-oc/proj") dropped. A long one counts as several. Captu
+  e4(bob) resume:e1: waiting=0 | listed=0 waiting=0 TOLD ["[toast warning] Eidnara memory: Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there."]
+     c:zq11c4: not offered to the extractor; on disk: -
+  e5(alice) resume:e1: waiting=0 | listed=1 waiting=0
+  e6(alice) new: listed=1 waiting=0
+
+# s11-pi: a drop of what waits, under another name
+zq11h0 [history, typed e1 under alice +off in pi] owner: no row | e4(bob):H e5(alice):H e6(alice):-
+zq11w1 [waiting, typed e1 under alice +off in pi] owner: no row | e4(bob):H e5(alice):H e6(alice):-
+zq11c4 [statement, typed e4 under bob in pi] owner: no row | e4(bob):H e5(alice):H e6(alice):-
+zq11c5 [statement, typed e5 under alice in pi] owner: alice | e4(bob):- e5(alice):LSD e6(alice):B*LSD
+  waiting at the end (final name alice): none
+  e1(alice +off) new: waiting=0
+  e2(bob +off) new: waiting=0 | waiting=0
+     drop: ## Eidnara Memory: Nothing Waits  No message of this project in Pi ("/data/tsw/tmp/h299.VbNU/w/s11-pi/proj") waits to be read for memory.
+  e3(alice +off) new: waiting=4 | waiting=0
+     drop: ## Eidnara Memory: Dropped  4 messages of this project in Pi ("/data/tsw/tmp/h299.VbNU/w/s11-pi/proj") dropped. A long one counts as several. Capture 
+  e4(bob) resume:e1: waiting=0 | listed=0 waiting=0 Memories=0 TOLD ["[notify] This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."] LINE [setStatus] Memory capture: refused, session of another folder
+     c:zq11c4: not offered to the extractor; on disk: -
+  e5(alice) resume:e1: waiting=0 | listed=1 waiting=0 Memories=1
+  e6(alice) new: listed=1 waiting=0 Memories=1
+
+# s12-oc: a session deleted under another name than it was written under
+zq12c1 [statement, typed e1 under alice in opencode] owner: alice; waits in queue of alice; waits in queue of alice | e1(alice):LSD e4(alice):B*LSD
+zq12h1 [history, typed e1 under alice in opencode] owner: no row | e1(alice):H e4(alice):-
+zq12w2 [waiting, typed e2 under alice +off in opencode] owner: no row | e1(alice):- e4(alice):-
+  waiting at the end (final name alice): alice/opencode:4
+  e1(alice) new: listed=1 waiting=1
+  e2(alice +off) resume: waiting=3
+  e3(- +off) new: waiting=0 | waiting=0
+     del: before [{"queue":"3c4169bb alice","harness":"opencode","session":"ses_d3b95a1a9ffeHM3Gr2E3dlmqLz","waiting":3,"done":7,"abandoned":0,"errors":null}] rows 11 tables; behind [] rows 4 tables
+  e4(alice) new: waiting=0 | listed=1 waiting=0
+
+# s12-pi: a session deleted under another name than it was written under
+zq12c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e4(alice):B*LSD
+zq12h1 [history, typed e1 under alice in pi] owner: no row | e1(alice):H e4(alice):-
+zq12w2 [waiting, typed e2 under alice +off in pi] owner: no row | e1(alice):- e4(alice):-
+  waiting at the end (final name alice): none
+  e1(alice) new: listed=1 waiting=0 Memories=1
+  e2(alice +off) resume: waiting=3
+  e3(- +off) new: waiting=0 | waiting=0
+     del: before [{"queue":"4fe917dc alice","harness":"pi","session":"01a2c469-4f57-71a0-bba5-33143366516b","waiting":3,"done":7,"abandoned":0,"errors":"cancelled"}] rows 11 tables; behind [] rows 4 tables
+  e4(alice) new: waiting=0 | listed=1 waiting=0 Memories=1
+
+# s13-pi: one person, two data roots, one name: a fresh root and a copy of the first
+zq13c1 [statement, typed e1 under alice in pi] owner: alice; waits in queue of alice | e1(alice):LSD e2(alice @fresh):- e3(alice @copy):B*LSD e4(alice):B*LSD
+zq13n1 [note, typed e1 under alice in pi] owner: project | e1(alice):LS e2(alice @fresh):- e3(alice @copy):LS e4(alice):LS
+zq13c3 [statement, typed e3 under alice @copy in pi] owner: no row | e1(alice):- e2(alice @fresh):- e3(alice @copy):LSD e4(alice):-
+  waiting at the end (final name alice): alice/pi:1
+  e1(alice) new: listed=2 waiting=0 Memories=2
+  e2(alice @fresh) new: listed=0 waiting=0
+  e3(alice @copy) new: listed=2 waiting=0 | listed=3 waiting=0 Memories=3
+  e4(alice) new: listed=2 waiting=0 Memories=2
+
+# s14-oc: a rule typed as the last thing before the harness closed, then a name
+zq14h0 [history, typed e1 under - in opencode] owner: no row | e2(alice):- e3(alice):- e4(-):-
+zq14c1 [statement, typed e1 under - in opencode] owner: project; waits in queue of alice; waits in queue of alice; waits in queue of project | e2(alice):BLS e3(alice):BLS e4(-):BLS
+zq14q1 [last-typed, typed e1 under - in opencode] owner: no row | e2(alice):- e3(alice):- e4(-):BLS
+  waiting at the end (final name -): project/opencode:2, alice/opencode:2, alice/opencode:2
+  e1(-) new: 
+  e2(alice) new: waiting=0 | listed=1 waiting=0
+  e3(alice) new: listed=1 waiting=2
+  e4(-) new: waiting=2 | listed=2 waiting=0
+
+# s14-pi: a rule typed as the last thing before the harness closed, then a name
+zq14h0 [history, typed e1 under - in pi] owner: no row | e2(alice):- e3(alice):- e4(-):-
+zq14c1 [statement, typed e1 under - in pi] owner: project | e2(alice):BLS e3(alice):BLS e4(-):BLS
+zq14q1 [last-typed, typed e1 under - in pi] owner: no row | e2(alice):BLS e3(alice):BLS e4(-):BLS
+  waiting at the end (final name -): none
+  e1(-) new: 
+  e2(alice) new: waiting=0 | listed=2 waiting=0 Memories=2
+  e3(alice) new: listed=2 waiting=0 Memories=2
+  e4(-) new: waiting=0 | listed=2 waiting=0 Memories=2
+
+# s15-oc: a name taken out while the harness runs and a session is open, then the harness restarted
+zq15c1 [statement, typed e1 under alice in opencode] owner: alice | e1(alice):LSD e2(alice (file: -)):LSD e3(-):H e4(-):-
+zq15c2 [statement, typed e2 under alice (file: -) in opencode] owner: alice | e1(alice):- e2(alice (file: -)):LSD e3(-):H e4(-):-
+zq15c3 [statement, typed e3 under - in opencode] owner: no row | e1(alice):- e2(alice (file: -)):- e3(-):H e4(-):-
+  waiting at the end (final name -): project/opencode:4, alice/opencode:1
+  e1(alice) new: listed=1 waiting=0
+  e2(alice (file: -)) same: listed=2 waiting=0
+  e3(-) resume: listed=0 waiting=0 | listed=0 waiting=0 TOLD ["[toast warning] Eidnara memory: Another session goes on in a folder that its memory does not belong to, so its messages are not queued for new memory. To save memory in that folder, start a new session there."]
+     c:zq15c3: not offered to the extractor; on disk: -
+  e4(-) new: listed=0 waiting=0
+
+# s15-pi: a name taken out while the harness runs and a session is open, then the harness restarted
+zq15c1 [statement, typed e1 under alice in pi] owner: alice; waits in queue of alice | e1(alice):LSD e2(alice (file: -)):LSD e3(-):H e4(-):-
+zq15c2 [statement, typed e2 under alice (file: -) in pi] owner: alice; waits in queue of alice | e1(alice):- e2(alice (file: -)):LSD e3(-):H e4(-):-
+zq15c3 [statement, typed e3 under - in pi] owner: no row | e1(alice):- e2(alice (file: -)):- e3(-):H e4(-):-
+  waiting at the end (final name -): alice/pi:2
+  e1(alice) new: listed=1 waiting=0 Memories=1
+  e2(alice (file: -)) same: listed=2 waiting=0 Memories=2
+  e3(-) resume: listed=0 waiting=0 Memories=0 | listed=0 waiting=0 Memories=0 TOLD ["[notify] This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."] LINE [setStatus] Memory capture: refused, session of another folder
+     c:zq15c3: not offered to the extractor; on disk: -
+  e4(-) new: listed=0 waiting=0 Memories=0
+
+# s16-oc: a name set while the harness runs, then a new session inside the same process
+zq16c1 [statement, typed e1 under - in opencode] owner: project; waits in queue of project; waits in queue of alice | e1(-):LS e2(- (file: alice)):BLS e3(alice):BLS
+zq16c2 [statement, typed e2 under - (file: alice) in opencode] owner: project; waits in queue of project; waits in queue of alice | e1(-):- e2(- (file: alice)):LS e3(alice):BLS
+  waiting at the end (final name alice): project/opencode:2, alice/opencode:2
+  e1(-) new: listed=1 waiting=0
+  e2(- (file: alice)) same: listed=2 waiting=0
+  e3(alice) new: listed=2 waiting=0
+
+# s16-pi: a name set while the harness runs, then a new session inside the same process
+zq16c1 [statement, typed e1 under - in pi] owner: project | e1(-):LS e2(- (file: alice)):BLS e3(alice):BLS
+zq16c2 [statement, typed e2 under - (file: alice) in pi] owner: alice | e1(-):- e2(- (file: alice)):LSD e3(alice):B*LSD
+  waiting at the end (final name alice): none
+  e1(-) new: listed=1 waiting=0 Memories=1
+  e2(- (file: alice)) same: listed=2 waiting=0 Memories=2
+  e3(alice) new: listed=2 waiting=0 Memories=2
+
+# s17-oc: a name changed while the harness runs, then a new session inside the same process
+zq17c1 [statement, typed e1 under alice in opencode] owner: alice | e1(alice):LSD e2(alice (file: bob)):B*LSD e3(bob):-
+zq17n1 [note, typed e1 under alice in opencode] owner: project; waits in queue of bob | e1(alice):LS e2(alice (file: bob)):LS e3(bob):LS
+zq17c2 [statement, typed e2 under alice (file: bob) in opencode] owner: alice | e1(alice):- e2(alice (file: bob)):LSD e3(bob):-
+  waiting at the end (final name bob): bob/opencode:4
+  e1(alice) new: listed=2 waiting=0
+  e2(alice (file: bob)) same: listed=2 waiting=0 | listed=3 waiting=0
+  e3(bob) new: listed=1 waiting=0
+
+# s17-pi: a name changed while the harness runs, then a new session inside the same process
+zq17c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD e2(alice (file: bob)):- e3(bob):-
+zq17n1 [note, typed e1 under alice in pi] owner: project | e1(alice):LS e2(alice (file: bob)):LS e3(bob):LS
+zq17c2 [statement, typed e2 under alice (file: bob) in pi] owner: bob | e1(alice):- e2(alice (file: bob)):LSD e3(bob):B*LSD
+  waiting at the end (final name bob): none
+  e1(alice) new: listed=2 waiting=0 Memories=2
+  e2(alice (file: bob)) same: listed=1 waiting=0 Memories=1 | listed=2 waiting=0 Memories=2
+  e3(bob) new: listed=2 waiting=0 Memories=2
+
+# s18-oc: a session that has a block, opened again under another name, under none, and under its own
+zq18c1 [statement, typed e1 under alice in opencode] owner: alice; waits in queue of alice; waits in queue of alice | e2(alice):B*LSD e3(bob):H e4(-):H e5(alice):B*LSD
+zq18n1 [note, typed e1 under alice in opencode] owner: project; waits in queue of alice | e2(alice):LS e3(bob):LS e4(-):LS e5(alice):LS
+zq18h2 [history, typed e2 under alice in opencode] owner: no row | e2(alice):H e3(bob):H e4(-):H e5(alice):H
+zq18h3 [history, typed e3 under bob in opencode] owner: no row | e2(alice):- e3(bob):H e4(-):H e5(alice):H
+zq18h4 [history, typed e4 under - in opencode] owner: no row | e2(alice):- e3(bob):- e4(-):H e5(alice):H
+zq18h5 [history, typed e5 under alice in opencode] owner: no row | e2(alice):- e3(bob):- e4(-):- e5(alice):H
+  waiting at the end (final name alice): alice/opencode:4
+  e1(alice) new: 
+  e2(alice) new: listed=2 waiting=1
+  e3(bob) resume:e2: listed=1 waiting=0 | listed=1 waiting=0
+  e4(-) resume:e2: listed=1 waiting=0
+  e5(alice) resume:e2: listed=2 waiting=5
+
+# s18-pi: a session that has a block, opened again under another name, under none, and under its own
+zq18c1 [statement, typed e1 under alice in pi] owner: alice | e2(alice):B*LSD e3(bob):H e4(-):H e5(alice):B*LSD
+zq18n1 [note, typed e1 under alice in pi] owner: project | e2(alice):LS e3(bob):LS e4(-):LS e5(alice):LS
+zq18h2 [history, typed e2 under alice in pi] owner: no row | e2(alice):H e3(bob):H e4(-):H e5(alice):H
+zq18h3 [history, typed e3 under bob in pi] owner: no row | e2(alice):- e3(bob):H e4(-):H e5(alice):H
+zq18h4 [history, typed e4 under - in pi] owner: no row | e2(alice):- e3(bob):- e4(-):H e5(alice):H
+zq18h5 [history, typed e5 under alice in pi] owner: no row | e2(alice):- e3(bob):- e4(-):- e5(alice):H
+  waiting at the end (final name alice): none
+  e1(alice) new: 
+  e2(alice) new: listed=2 waiting=0 Memories=2
+  e3(bob) resume:e2: listed=1 waiting=0 Memories=1 | listed=1 waiting=0 Memories=1 TOLD ["[notify] This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."] LINE [setStatus] Memory capture: refused, session of another folder
+  e4(-) resume:e2: listed=1 waiting=0 Memories=1 TOLD ["[notify] This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."] LINE [setStatus] Memory capture: refused, session of another folder
+  e5(alice) resume:e2: listed=2 waiting=0 Memories=2
+
+# s19a-oc: a rule typed last, the harness closed 0 s behind the answer, then a name
+zq19h0 [history, typed e1 under - in opencode] owner: no row | e2(alice):-
+zq19q1 [last-typed, typed e1 under - in opencode] owner: waits in queue of project | e2(alice):-
+  waiting at the end (final name alice): project/opencode:2, alice/opencode:2
+  e1(-) new: 
+  e2(alice) new: waiting=0 | listed=0 waiting=0
+
+# s19b-oc: a rule typed last, the harness closed 1 s behind the answer, then a name
+zq19h0 [history, typed e1 under - in opencode] owner: no row | e2(alice):-
+zq19q1 [last-typed, typed e1 under - in opencode] owner: project; waits in queue of alice | e2(alice):BLS
+  waiting at the end (final name alice): alice/opencode:2
+  e1(-) new: 
+  e2(alice) new: waiting=0 | listed=1 waiting=0
+
+# s19c-oc: a rule typed last, the harness closed 2 s behind the answer, then a name
+zq19h0 [history, typed e1 under - in opencode] owner: no row | e2(alice):-
+zq19q1 [last-typed, typed e1 under - in opencode] owner: project; waits in queue of alice | e2(alice):BLS
+  waiting at the end (final name alice): alice/opencode:2
+  e1(-) new: 
+  e2(alice) new: waiting=0 | listed=1 waiting=0
+
+# s19d-oc: a rule typed last, the harness closed 4 s behind the answer, then a name
+zq19h0 [history, typed e1 under - in opencode] owner: no row | e2(alice):-
+zq19q1 [last-typed, typed e1 under - in opencode] owner: project; waits in queue of alice | e2(alice):BLS
+  waiting at the end (final name alice): alice/opencode:2
+  e1(-) new: 
+  e2(alice) new: waiting=0 | listed=1 waiting=0
+
+# s19e-oc: a rule typed last, the harness closed 8 s behind the answer, then a name
+zq19h0 [history, typed e1 under - in opencode] owner: no row | e2(alice):-
+zq19q1 [last-typed, typed e1 under - in opencode] owner: project; waits in queue of alice | e2(alice):BLS
+  waiting at the end (final name alice): alice/opencode:2
+  e1(-) new: 
+  e2(alice) new: waiting=0 | listed=1 waiting=0
+
+# s20-pi: the control: a session opened again in another folder, the name as it was
+zq20c1 [statement, typed e1 under alice in pi] owner: alice | e1(alice):LSD
+zq20c2 [statement, typed e2 under alice in pi] owner: alice | e1(alice):-
+  waiting at the end (final name alice): none
+  e1(alice) new: listed=1 waiting=0 Memories=1
+  e2(alice) resume:e1: waiting=0 | waiting=0

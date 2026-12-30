@@ -1,0 +1,68 @@
+/data/tsw/tmp/h299.VbNU/out: 39 runs, 150 reads, 308 cells (a row that stands on disk, at one read)
+
+servedToAnotherName: 0
+
+ownRowNotServedToItsName: 1
+  s04-oc e4 zq4w2
+
+projectRowNotServed: 0
+
+ownFlagWrong: 0
+
+inHistoryUnderAnotherName: 18
+  s09-oc e2 zq9c1: owner alice, session under bob
+  s09-oc e2 zq9c1: owner alice, session under bob
+  s09-pi e2 zq9c1: owner alice, session under bob
+  s09-pi e2 zq9c1: owner alice, session under bob
+  s15-oc e3 zq15c1: owner alice, session under project
+  s15-oc e3 zq15c2: owner alice, session under project
+  s15-oc e3 zq15c1: owner alice, session under project
+  s15-oc e3 zq15c2: owner alice, session under project
+  s15-pi e3 zq15c1: owner alice, session under project
+  s15-pi e3 zq15c2: owner alice, session under project
+  s15-pi e3 zq15c1: owner alice, session under project
+  s15-pi e3 zq15c2: owner alice, session under project
+  s18-oc e3 zq18c1: owner alice, session under bob
+  s18-oc e3 zq18c1: owner alice, session under bob
+  s18-oc e4 zq18c1: owner alice, session under project
+  s18-pi e3 zq18c1: owner alice, session under bob
+  s18-pi e3 zq18c1: owner alice, session under bob
+  s18-pi e4 zq18c1: owner alice, session under project
+
+fileNameDiffersFromOwner: 6
+  s07-oc e2 c:zq7c2: file alice, stored for project
+  s07-pi e2 c:zq7c2: file alice, stored for project
+  s15-oc e2 c:zq15c2: file none, stored for alice
+  s15-pi e2 c:zq15c2: file none, stored for alice
+  s16-oc e2 c:zq16c2: file alice, stored for project
+  s17-oc e2 c:zq17c2: file bob, stored for alice
+
+waitsUnderANameTheFileNoLongerHas: 18
+  s02-oc: 2 in the queue of alice/opencode, the file ends with bob
+  s02-oc: 2 in the queue of alice/opencode, the file ends with bob
+  s02-pi: 2 in the queue of alice/pi, the file ends with bob
+  s03-oc: 2 in the queue of alice/opencode, the file ends with no name
+  s03-oc: 2 in the queue of alice/opencode, the file ends with no name
+  s03-pi: 2 in the queue of alice/pi, the file ends with no name
+  s04-oc: 2 in the queue of project/opencode, the file ends with alice
+  s07-oc: 2 in the queue of project/opencode, the file ends with alice
+  s08-oc: 2 in the queue of alice /opencode, the file ends with alice
+  s09-oc: 4 in the queue of bob/opencode, the file ends with alice
+  s10-oc: 4 in the queue of project/opencode, the file ends with alice
+  s10-oc: 4 in the queue of bob/opencode, the file ends with alice
+  s14-oc: 2 in the queue of alice/opencode, the file ends with no name
+  s14-oc: 2 in the queue of alice/opencode, the file ends with no name
+  s15-oc: 1 in the queue of alice/opencode, the file ends with no name
+  s15-pi: 2 in the queue of alice/pi, the file ends with no name
+  s16-oc: 2 in the queue of project/opencode, the file ends with alice
+  s19a-oc: 2 in the queue of project/opencode, the file ends with alice
+
+notOfferedInARefusedSession: 8
+  s07-oc e3 c:zq7c3
+  s07-pi e3 c:zq7c3
+  s09-oc e2 c:zq9c2
+  s09-pi e2 c:zq9c2
+  s11-oc e4 c:zq11c4
+  s11-pi e4 c:zq11c4
+  s15-oc e3 c:zq15c3
+  s15-pi e3 c:zq15c3
