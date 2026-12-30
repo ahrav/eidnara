@@ -23369,6 +23369,10 @@ async fn a_stale_rules_text_is_given_to_the_extracting_model_until_it_is_rejecte
         erase(&handler, &project, id).await;
     }
     assert_eq!(given("Mira owns the glossary.").await, [false; 4]);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let sql = "SELECT COUNT(*) FROM decisions WHERE instr(decision_payload, 'UPLOAD_VAR')";
+    assert_eq!(db.query_row(sql, [], |row| row.get(0)), Ok(0));
 }
 
 /// Behind an erase the next pass of an open session that typed the rule, and of one whose agent was shown it and said it,
