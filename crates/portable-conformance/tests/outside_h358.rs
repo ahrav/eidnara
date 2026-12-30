@@ -119,3 +119,181 @@ fn h358_write_cases() {
         std::fs::write(written, text + "\n").expect("the case file is written");
     }
 }
+
+/// The files of the release's directory that have no form under a version 2 binding: those that name the scripted
+/// provider's source of derived state, and those that need its cautioned source.
+const OF_VERSION_1_ALONE: [(&str, &str); 9] = [
+    (
+        "find-stale",
+        "a source the binding does not allow answers denied",
+    ),
+    (
+        "find-stale-corrected",
+        "a source the binding does not allow answers denied",
+    ),
+    (
+        "find-stale-retired",
+        "a source the binding does not allow answers denied",
+    ),
+    (
+        "find-stale-scan-bound",
+        "a source the binding does not allow answers denied",
+    ),
+    (
+        "shared-case-2-delayed-search",
+        "a source the binding does not allow answers denied",
+    ),
+    ("hide", "the case needs \"cautioned\" of a build"),
+    (
+        "host-records-beside-hidden",
+        "the case needs \"cautioned\" of a build",
+    ),
+    ("label-cautioned", "the case needs \"cautioned\" of a build"),
+    (
+        "shared-case-3-fresh-run-behind-a-hide",
+        "the case needs \"cautioned\" of a build",
+    ),
+];
+
+/// The name of the case that the release's file `stem` holds.
+fn name_of(stem: &str) -> String {
+    let file = portable_conformance::fixtures_dir()
+        .join(stem)
+        .with_extension("json");
+    let text = std::fs::read_to_string(file).expect("a case file");
+    let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
+    case["name"].as_str().expect("a name").to_owned()
+}
+
+/// What the contract says with no version, or of version 1, holds for version 2 too: each case file of the release,
+/// with `[2]` in the place of `[1]` in every Bind, passes on the scripted provider that serves both versions, but the
+/// nine that reach a rule through a source name of version 1 alone, which the loader refuses before a call. Rejects a
+/// provider whose version 2 binding answers a case of the release otherwise than the case expects of version 1, and a
+/// loader that takes one of the nine.
+#[test]
+fn the_release_cases_pass_under_version_2_but_the_nine_that_name_a_source_of_version_1() {
+    use portable_conformance::CaseResult;
+    let cases = portable_conformance::load_cases(&portable_conformance::fixtures_dir());
+    let restated = outside_h358::offering(&cases.expect("the cases load"), 1, &[2], Some(2));
+    let mut provider = ScriptedProvider::both_versions();
+    let report = portable_conformance::run(&mut provider, &restated, "outside-h358");
+    assert_eq!(Vec::from_iter(report.bound_versions), [2]);
+    let refused: std::collections::HashMap<String, &str> = (OF_VERSION_1_ALONE.iter())
+        .map(|(stem, reason)| (name_of(stem), *reason))
+        .collect();
+    for case in &report.cases {
+        match (refused.get(&case.name), &case.result) {
+            (None, CaseResult::Pass) => {}
+            (Some(why), CaseResult::Fail { step: None, reason }) if reason.contains(why) => {}
+            other => panic!("{}: {other:?}", case.name),
+        }
+    }
+    assert_eq!(report.cases.len(), 49);
+}
+
+/// A build that serves both versions binds the highest version that both lists hold: a host that offers `[1, 2]` or
+/// `[2, 1]` is bound at 1 by the provider of version 1 alone, where every case of the release passes as it stands, and at
+/// 2 by the provider of both, where each case passes that passes under `[2]`. Rejects a provider that binds the first
+/// version of the offer, or the lowest.
+#[test]
+fn a_host_that_offers_both_versions_is_bound_at_the_highest_that_the_provider_serves() {
+    use portable_conformance::CaseResult;
+    let cases = portable_conformance::load_cases(&portable_conformance::fixtures_dir());
+    let cases = cases.expect("the cases load");
+    for offer in [[1, 2], [2, 1]] {
+        let at_1 = outside_h358::offering(&cases, 1, &offer, Some(1));
+        let report = portable_conformance::run(&mut ScriptedProvider::new(), &at_1, "outside-h358");
+        assert_eq!(Vec::from_iter(report.bound_versions.clone()), [1]);
+        assert!(report.passed && report.not_served.is_empty(), "{offer:?}");
+        let at_2 = outside_h358::offering(&cases, 1, &offer, Some(2));
+        let mut provider = ScriptedProvider::both_versions();
+        let report = portable_conformance::run(&mut provider, &at_2, "outside-h358");
+        assert_eq!(Vec::from_iter(report.bound_versions.clone()), [2]);
+        let passed = |case: &&portable_conformance::CaseReport| case.result == CaseResult::Pass;
+        assert_eq!(report.cases.iter().filter(passed).count(), 40, "{offer:?}");
+    }
+}
+
+/// The scripted provider of both versions behind one planted fault: it is sent the first version of each offer alone,
+/// so it binds that one where the offer holds a higher one that it serves too.
+struct BindsTheFirstOffered(ScriptedProvider);
+
+impl portable_conformance::Provider for BindsTheFirstOffered {
+    fn build_identity(&self) -> String {
+        self.0.build_identity()
+    }
+
+    fn open(
+        &mut self,
+        scan_bound: Option<u32>,
+    ) -> Result<portable_conformance::Opened, portable_conformance::ProviderError> {
+        self.0.open(scan_bound)
+    }
+
+    fn seed(
+        &mut self,
+        statement: &portable_conformance::Statement,
+    ) -> Result<Option<portable_conformance::Stored>, portable_conformance::ProviderError> {
+        self.0.seed(statement)
+    }
+
+    fn set_store(
+        &mut self,
+        state: &portable_conformance::StoreState,
+    ) -> Result<(), portable_conformance::ProviderError> {
+        self.0.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        request: &portable_conformance::Sent<portable_contract::BindRequest>,
+    ) -> Result<portable_contract::BindAnswer, portable_conformance::ProviderError> {
+        let mut first = request.clone();
+        first.request.versions.truncate(1);
+        self.0.bind(gateway, &first)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        request: &portable_conformance::Sent<portable_contract::FindRequest>,
+    ) -> Result<portable_contract::FindAnswer, portable_conformance::ProviderError> {
+        self.0.find(gateway, request)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        request: &portable_conformance::Sent<portable_contract::ReadRequest>,
+    ) -> Result<portable_contract::ReadAnswer, portable_conformance::ProviderError> {
+        self.0.read(gateway, request)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), portable_conformance::ProviderError> {
+        self.0.close(gateway)
+    }
+}
+
+/// The planted fault of [`BindsTheFirstOffered`] fails, under the offer `[1, 2]` with version 2 stated, each case of the
+/// release that expects a binding and that the loader takes: 38 with "the binding's version 1 is not the expected one",
+/// and `bind-accepted`, whose offer opens with a version that no provider serves. Under `[2, 1]`, where the first is
+/// the highest, it fails `bind-accepted` alone.
+#[test]
+fn a_provider_that_binds_the_first_version_offered_fails_under_the_offer_that_names_the_lower_first()
+ {
+    use portable_conformance::CaseResult;
+    let cases = portable_conformance::load_cases(&portable_conformance::fixtures_dir());
+    let cases = cases.expect("the cases load");
+    let failed_at_a_step = |offer: [u32; 2]| {
+        let restated = outside_h358::offering(&cases, 1, &offer, Some(2));
+        let mut provider = BindsTheFirstOffered(ScriptedProvider::both_versions());
+        let report = portable_conformance::run(&mut provider, &restated, "outside-h358");
+        let at_a_step = |case: &&portable_conformance::CaseReport| {
+            matches!(case.result, CaseResult::Fail { step: Some(_), .. })
+        };
+        report.cases.iter().filter(at_a_step).count()
+    };
+    assert_eq!(failed_at_a_step([2, 1]), 1);
+    assert_eq!(failed_at_a_step([1, 2]), 39);
+}

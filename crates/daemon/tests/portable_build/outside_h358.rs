@@ -230,3 +230,63 @@ fn h358_run_on_a_real_build_that_is_told_a_caution_and_a_hide() {
     (provider.inner.stop()).expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
+
+/// The answers of one run of `cases` on a real build of its own, as the recorder keeps them, beside the run's report.
+fn recorded_on_a_real_build(
+    cases: &[portable_conformance::Case],
+) -> (portable_conformance::Report, Vec<serde_json::Value>) {
+    let build = Build::new();
+    let config = build.scratch.path().join("config");
+    (std::fs::DirBuilder::new().mode(0o700).create(&config)).expect("a configuration directory");
+    let mut launch = build.launch();
+    launch
+        .env
+        .push(("XDG_CONFIG_HOME".into(), config.into_os_string()));
+    let provider = BuildProvider::new(launch, &build.scratch.path().join("link"));
+    let mut recording = shared::Recording::new(provider.expect("the provider"), cases);
+    let report = portable_conformance::run(&mut recording, cases, "outside-h358");
+    (recording.inner.stop()).expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    (report, recording.lines)
+}
+
+/// What the contract says with no version, or of version 1, holds for version 2 too, on a real build: with `[2]` in
+/// the place of `[1]` in every Bind of the release's case files, the real build gives each case the result that the
+/// scripted provider of both versions gives it, and every answer that the scripted provider gives, in each member that
+/// the recorder keeps; and its answers under version 2 differ from its answers to the files as they stand in what
+/// version 2 adds alone: the answer's `version`, a capability's `retention` and a result's `provenance`. Rejects a build
+/// whose version 2 binding ranks, labels, cuts or reports a case of the release otherwise than its version 1 binding.
+#[test]
+fn the_release_cases_answer_under_version_2_as_under_version_1_and_as_on_the_scripted_provider() {
+    use portable_conformance::{CaseResult, ScriptedProvider};
+    let cases = portable_conformance::load_cases(&portable_conformance::fixtures_dir());
+    let cases = cases.expect("the case files load");
+    let under_2 = shared::offering(&cases, 1, &[2], Some(2));
+    let (as_they_stand, of_version_1) = recorded_on_a_real_build(&cases);
+    let (real, of_version_2) = recorded_on_a_real_build(&under_2);
+    let mut scripted = shared::Recording::new(ScriptedProvider::both_versions(), &under_2);
+    let on_scripted = portable_conformance::run(&mut scripted, &under_2, "outside-h358");
+    assert_eq!(real.cases, on_scripted.cases);
+    let passed = |report: &portable_conformance::Report| {
+        (report.cases.iter())
+            .filter(|case| case.result == CaseResult::Pass)
+            .count()
+    };
+    assert_eq!((passed(&as_they_stand), passed(&real)), (40, 40));
+    let between_providers = shared::differences(&scripted.lines, &of_version_2);
+    assert!(between_providers.is_empty(), "{between_providers:#?}");
+    let added = [
+        "bind.version: 1 -> 2",
+        "bind.capabilities[].retention: absent -> \"durable\"",
+        "bind.capabilities[].retention: absent -> \"transient\"",
+        "find.results[].provenance: absent -> {...}",
+        // The first Bind of each case that the build is not served under version 1, which the loader refuses under 2.
+        "bind: the second record holds no call at this place",
+    ];
+    for (what, (count, cases)) in shared::differences(&of_version_1, &of_version_2) {
+        assert!(
+            added.contains(&what.as_str()),
+            "{count} of {what} in {cases:?}"
+        );
+    }
+}
