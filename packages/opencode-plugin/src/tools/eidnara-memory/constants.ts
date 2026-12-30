@@ -39,6 +39,8 @@ const POSITIVE_CATEGORY_LINE = V2_MEMORY_CATEGORIES.map(
 ).join(", ");
 
 export const EIDNARA_MEMORY_TOOL_NAME = "eidnara_memory";
+/** The lineage that a `create` names. A revise and a merge keep their targets' lineage and advance `source_revision`. */
+export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
 /** The schema's `evidence` description in both harnesses. */
 export const EIDNARA_MEMORY_EVIDENCE_DESCRIPTION =
     "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.";
@@ -54,6 +56,7 @@ Actions:
 - merge: objectIds into one survivor + content/category or antiMemory.
 
 A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.
+A memory that memory capture recorded and that is kept for search takes no new text, reason or evidence and no merge. The refusal says what you can do instead: when it can be archived, and for a revise also when it can be filed under another category; a pasted block takes no new category.
 
 Positive categories (exact names): ${POSITIVE_CATEGORY_LINE}.
 ${FINDING_CATEGORY}: a result of an investigation, kept with what showed it; give \`evidence\`.

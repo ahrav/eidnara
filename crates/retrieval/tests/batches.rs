@@ -2340,7 +2340,7 @@ fn batch_status_requires_the_requested_generation_and_batch_effects() {
             Ok(())
         })
         .unwrap();
-    for state in ["pending", "admitted"] {
+    for state in ["pending", "admitted", "failed"] {
         store
             .with_conn_fenced(|conn| {
                 conn.execute(

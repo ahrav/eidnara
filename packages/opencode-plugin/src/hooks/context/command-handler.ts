@@ -28,6 +28,7 @@ import {
     memoryStatusText,
     type sessionMemoryOff,
     TYPED_AT,
+    unreadCommandLinesText,
 } from "../../shared/memory-capture";
 import {
     listedMemory,
@@ -36,6 +37,7 @@ import {
     type MemoryListRequest,
     memoryMarkAnswer,
     parseMemoryListArgs,
+    projectMemoryReach,
     renderMemoryList,
 } from "../../shared/memory-list";
 import {
@@ -52,8 +54,9 @@ import {
 import { statusProjectLines } from "../../shared/memory-project";
 import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
-import type { ModelLimits } from "../../shared/models-dev-cache";
+import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
+import { personLine } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -64,7 +67,7 @@ import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
 } from "../../shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "../../shared/window-geometry";
+import { formatWindowDerivationLine, noWindowLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
@@ -563,6 +566,7 @@ async function executeMemoryMark(
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
         readListed: () => listedMemory(client, parsed.args.objectId, signal),
+        readReach: () => projectMemoryReach(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
@@ -606,11 +610,14 @@ async function executeMemoryList(
         const said = await renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
         return said === undefined || isSessionDeleted() ? throwSentinel(MEMORY_MARK_COMMAND) : said;
     }
+    const isSubagent = await deps.isSubagentSession(sessionId);
+    // As the status asks it, a subagent's session aside.
+    const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         request,
-        memoryNotice: deps.memoryNotice,
+        memoryNotice: offers === false ? undefined : deps.memoryNotice,
         readStatus: async () => {
             const method = "session.status";
             const body = { method, session_id: sessionId };
@@ -654,10 +661,12 @@ interface CommandHandlerDeps extends ReplyDeps {
     standingNotice?: (sessionId: string) => string | undefined;
     /** Whether the session's requests are refused and go out with the block of memories that was served last. */
     keepsOldBlock?: (sessionId: string) => boolean;
-    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
-    offersCapture?: () => boolean;
+    /** Whether this instance hands in what is said in the session, its subagents aside. */
+    offersCapture?: (sessionId: string) => boolean;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
+    /** How many of the session's typed lines were passed over since no listing names their command. */
+    unreadCommandLines?: (sessionId: string) => number | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -673,8 +682,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     isNamedDaemon?: () => boolean;
     /** Whether the daemon can make no summary for this instance's sessions. */
     foldsNothing?: (sessionId: string) => boolean;
-    /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
-    offerCommandLine?: (sessionId: string, line: string) => void;
+    /** Takes the words typed behind the name of a command that runs in a subagent, whose message cannot carry them. */
+    offerCommandLine?: (sessionId: string, words: string) => void;
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
@@ -739,14 +748,14 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
 
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
-                // the mark as the message's text, or as nothing where the line cannot carry it.
-                const line = markOpenCodeCommandParts(
+                // the mark for the message's text, or as nothing where the line cannot carry it.
+                const words = markOpenCodeCommandParts(
                     input.command,
                     input.arguments,
                     output.parts ?? [],
                     deps.servesEditor?.(),
                 );
-                if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
+                if (words !== undefined) deps.offerCommandLine?.(input.sessionID, words);
                 return;
             }
 
@@ -831,9 +840,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     const outage = summaryOutage(status);
                     result +=
                         deps.foldsNothing?.(sessionId) || outage === "key_refused"
-                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
+                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short one behind that, such as "go on".'
                             : outage === "no_answer"
-                              ? '\n\nThe model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.'
+                              ? '\n\nThe model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Send a short message, such as "go on", once the provider answers again. Or try /compact: where it succeeds, OpenCode\'s own summary takes the place of those that Eidnara made of this session.'
                               : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
                 }
                 deps.onFlush?.(sessionId);
@@ -867,14 +876,19 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 statusRead = rustStatus !== undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);
                 const modelSlash = liveModelKey?.indexOf("/") ?? -1;
-                const windowGeometry =
+                const liveModel =
                     liveModelKey && modelSlash > 0
-                        ? resolveContextWindowGeometry(
-                              liveModelKey.slice(0, modelSlash),
-                              liveModelKey.slice(modelSlash + 1),
-                              deps.modelLimits,
-                          )
+                        ? {
+                              providerID: liveModelKey.slice(0, modelSlash),
+                              modelID: liveModelKey.slice(modelSlash + 1),
+                          }
                         : undefined;
+                const windowGeometry = resolveContextWindowGeometry(
+                    liveModel?.providerID,
+                    liveModel?.modelID,
+                    deps.modelLimits,
+                );
+                const statedWindow = getSdkWindowUnderFloor(deps.modelLimits, liveModel);
                 const rustTailHygiene = rustStatus?.tail_hygiene;
                 const tailHygiene = resolveTailHygieneStatus(
                     rustTailHygiene && typeof rustTailHygiene === "object"
@@ -911,6 +925,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             `- ${formatWindowDerivationLine(statusInputTokens(rustStatus), windowGeometry)}`,
                         );
                     }
+                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
                     const timing = formatCompactionTimingLines(
                         summarizeCompactionTiming(sessionId, projectRoot, rustStatus),
                     );
@@ -929,19 +944,21 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
+                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
-                const offers = deps.offersCapture?.() === true && !isSubagent;
+                const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
-                const isUnsummarized =
+                const noFold =
                     isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
                 const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
                 const memory = [
                     unread ?? memoryOffBeside(rustStatus, written, projectOff),
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, isUnsummarized),
+                    captureStatusText(rustStatus, offers === true),
+                    unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers, noFold),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const named = await deps.namedProjectRoot?.(sessionId);

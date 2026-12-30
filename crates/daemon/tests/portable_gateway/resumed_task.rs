@@ -1,0 +1,104 @@
+//! The example `resumed_task` of the conformance crate as the tests of `portable_build` and `portable_gateway` run it:
+//! stopped at its half-way line by its child's handle, and started again to its end. Nothing here waits by a clock.
+
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::os::unix::process::ExitStatusExt as _;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use serde_json::Value;
+
+/// What the example says where it finds again.
+pub const FINDING_AGAIN: &str = "the record is gone or marked outdated; finding again";
+
+/// The lines on standard error that hold `phrases`, one each.
+pub fn said(phrases: &[&str]) -> Vec<String> {
+    let line = |phrase| format!("resumed_task: {phrase}");
+    phrases.iter().map(line).collect()
+}
+
+/// One task, as both of its starts state it.
+pub struct Task<'a> {
+    pub program: &'a Path,
+    pub principal: Option<&'a str>,
+    pub state_file: &'a Path,
+    pub directory: &'a Path,
+    pub query: &'a str,
+    pub data_root: &'a Path,
+}
+
+impl Task<'_> {
+    fn command(&self) -> Command {
+        let mut command = Command::new(self.program);
+        if let Some(principal) = self.principal {
+            command.args(["--principal", principal]);
+        }
+        command
+            .args([self.state_file, self.directory])
+            .args([self.query, env!("CARGO_BIN_EXE_eidnara-host"), "gateway"])
+            .env_clear()
+            .env("XDG_DATA_HOME", self.data_root);
+        command
+    }
+
+    /// Starts the task, reads its standard error to the half-way line, kills it there and returns the text of its state
+    /// file. The gateway has logged the end of its input ahead of that line, so the kill leaves no gateway behind, and the
+    /// first half prints nothing. The task reads its input there: it takes more than a pipe holds, which one that ended or
+    /// sleeps does not. A failed check here ends the task too, by the end of its input.
+    pub fn stopped_half_way(&self) -> String {
+        let mut child = (self.command())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the task starts");
+        let mut errors = BufReader::new(child.stderr.take().expect("standard error"));
+        let half_way = format!(
+            "resumed_task: half way; the state is in `{}`\n",
+            self.state_file.display()
+        );
+        let mut said = String::new();
+        while !said.ends_with(&half_way) {
+            let read = errors.read_line(&mut said).expect("standard error reads");
+            assert_ne!(read, 0, "the task ended with no half-way line: {said}");
+        }
+        let log = said.strip_suffix(&half_way).expect("the half-way line");
+        assert!(log.ends_with("{\"event\":\"input_ended\"}\n"), "{said}");
+        assert!(log.lines().all(is_of_the_log), "{said}");
+        let input = child.stdin.as_mut().expect("standard input");
+        let read = input.write_all(&[b'\n'; 1 << 17]);
+        read.expect("the task reads its input");
+        child.kill().expect("the task takes the signal");
+        let output = child.wait_with_output().expect("the task's status");
+        assert_eq!(output.status.signal(), Some(9), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        std::fs::read_to_string(self.state_file).expect("the state file")
+    }
+
+    /// Runs the task to its end with no input: its status, the JSON lines it printed, and what it said on standard error
+    /// beside its gateway's log.
+    pub fn ended(&self) -> (i32, Vec<Value>, Vec<String>) {
+        let (code, printed, mut said) = ended(self.command());
+        said.retain(|line| !is_of_the_log(line));
+        (code, printed, said)
+    }
+}
+
+/// Whether a line on standard error is one of the gateway's log. An answer or a state that is said there is none.
+pub fn is_of_the_log(line: &str) -> bool {
+    line.starts_with("{\"event\":")
+}
+
+/// [`Task::ended`] for a `command` of the caller's own.
+pub fn ended(mut command: Command) -> (i32, Vec<Value>, Vec<String>) {
+    let output = command.stdin(Stdio::null()).output();
+    let output = output.expect("the task runs");
+    let [printed, said] =
+        [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).expect("UTF-8 output"));
+    let printed = (printed.lines())
+        .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+        .collect();
+    let said = said.lines().map(str::to_owned).collect();
+    let code = output.status.code().expect("an exit code");
+    (code, printed, said)
+}
