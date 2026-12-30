@@ -737,7 +737,8 @@ fn text(memory: &Memory) -> Value {
 
 /// The output of a model that answers `answer` to an extraction which the daemon of this source leased, in the form that
 /// the piece's `system` asks for: one decision for each source of the `prompt`, with each entry of `answer` under the
-/// source that the part it names became, whether or not that one holds the quotation. `offered` holds the parts that the
+/// source that the part it names became, whether or not that one holds the quotation. Where the id names two parts of the
+/// piece, it is the one that holds the quotation. `offered` holds the parts that the
 /// case handed in. An entry of a part of `tool`, of which the daemon makes no source, is left out. A statement or a change
 /// reading, which the daemon leases first where the user's file turns one on, is an error, so a build of that
 /// configuration does not run the cases of `capture`.
@@ -766,14 +767,18 @@ pub fn extraction(
             let is = |part: &&Part| part.by == source.role && part.text == source.text;
             named.iter().any(is)
         };
-        if let Some(place) = sources.iter().position(is_named) {
-            memories[place].push(json!({
+        let mut places: Vec<usize> = (0..sources.len())
+            .filter(|at| is_named(&sources[*at]))
+            .collect();
+        if places.len() > 1 {
+            places.retain(|at| sources[*at].text.contains(quote));
+        }
+        match places[..] {
+            [place] => memories[place].push(json!({
                 "category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": speaker,
-            }));
-        } else if !named.iter().any(|part| part.by == Author::Tool) {
-            return Err(error(
-                "a quotation names no part that the piece is made from",
-            ));
+            })),
+            [] if named.iter().any(|part| part.by == Author::Tool) => {}
+            _ => return Err(error("a quotation names no one part of the piece")),
         }
     }
     let decisions = (sources.iter().zip(memories))
@@ -1528,6 +1533,58 @@ impl Drop for Scratch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The part that a quotation names decides its source, in either order of the parts and whatever the source holds. Of two
+    /// that share the id it is the one that holds the words, and an error where that is not one. A part of `tool` has no
+    /// source, also where another part holds its words.
+    #[test]
+    fn a_quotation_stands_under_the_part_that_it_names() {
+        let part = |id: &str, by, text: &str| Part {
+            id: id.to_owned(),
+            by,
+            text: text.to_owned(),
+        };
+        let (user, assistant) = (Author::User, Author::Assistant);
+        let offered = [
+            part("typed", user, "delta"),
+            part("said", assistant, "delta"),
+            part("counted", Author::Tool, "delta"),
+            part("twice", user, "alpha"),
+            part("twice", user, "gamma"),
+            part("either", user, "beta"),
+            part("either", assistant, "beta"),
+        ];
+        let written = |of: &[usize], id: &str, quote: &str| {
+            let of = of.iter().zip(1..).map(|(at, n)| {
+                json!({"id": format!("source_{n}"), "role": offered[*at].by, "text": offered[*at].text})
+            });
+            let work = LeasedWork {
+                work_id: "w".to_owned(),
+                system: String::new(),
+                prompt: json!({"messages": of.collect::<Vec<_>>()}).to_string(),
+                max_output_tokens: 1,
+                lease_ms: 1,
+            };
+            let quotation = Quotation {
+                id: id.to_owned(),
+                quote: quote.to_owned(),
+                speaker: crate::Speaker::User,
+            };
+            let output = extraction(&work, &offered, &[quotation]).ok()?;
+            let output: Value = serde_json::from_str(&output).unwrap();
+            let decisions = output["decisions"].as_array().unwrap().iter();
+            let counts = decisions.map(|of| of["memories"].as_array().unwrap().len());
+            Some(counts.collect::<Vec<_>>())
+        };
+        assert_eq!(written(&[0, 1], "said", "delta"), Some(vec![0, 1]));
+        assert_eq!(written(&[1, 0], "said", "delta"), Some(vec![1, 0]));
+        assert_eq!(written(&[0, 1], "typed", "of another"), Some(vec![1, 0]));
+        assert_eq!(written(&[0, 1], "counted", "delta"), Some(vec![0, 0]));
+        assert_eq!(written(&[3, 4], "twice", "gamma"), Some(vec![0, 1]));
+        assert_eq!(written(&[3, 4], "twice", "delta"), None);
+        assert_eq!(written(&[5, 6], "either", "beta"), None);
+        assert_eq!(written(&[0], "said", "delta"), None);
+    }
 
     /// The marker is laid as a new file and through no link: a link at its path is refused, to a file, whose bytes stay,
     /// and to nothing, and a marker that stands as a regular file is taken as it is.

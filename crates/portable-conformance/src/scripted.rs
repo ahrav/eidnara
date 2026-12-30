@@ -1276,6 +1276,24 @@ mod tests {
         }
     }
 
+    /// A handle that was denied a `capture` ahead of the builder is denied it behind the builder too, and a new Bind is served
+    /// one. The word is listed once.
+    #[test]
+    fn a_binding_made_ahead_of_capture_does_not_outlive_the_builder() {
+        let names = ["w", "p", "s"];
+        let kite = [["a-kite", "user", "delta"]];
+        let mut provider = ScriptedProvider::both_versions();
+        let handle = bound(&mut provider, "g", names, "capture infer");
+        let denied = CaptureBody::Answered(CaptureOutcome::Denied);
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), denied);
+        let mut provider = provider.with_capture().with_capture();
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), denied);
+        assert_eq!(provider.capabilities[0].operations.len(), 3);
+        let handle = bound(&mut provider, "g", names, "capture infer");
+        let accepted = CaptureBody::Answered(CaptureOutcome::Accepted);
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), accepted);
+    }
+
     /// The answer to an `offer` of parts, each an id, an author and a text, under a request id of its own.
     fn offered(
         provider: &mut ScriptedProvider,

@@ -117,7 +117,8 @@ pub async fn serve<D: Daemon>(
 ///
 /// The gateway takes the lines up in their order, one at a time, and reads both clocks at the take-up as [`serve`]
 /// reads them at its receipt: a line's budget and the instant its expiry rule reads start there. A shed line's
-/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. A Find, a Read or a
+/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. The parts of an `offer`
+/// are dated by its line's arrival. A Find, a Read or a
 /// `capture`
 /// that waited from its arrival to its take-up longer than its deadline plus the client's grace of
 /// [`CLIENT_GRACE_MS`] is shed: a client that keeps the client rules counts both from its handoff of the line, which
