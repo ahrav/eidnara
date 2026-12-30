@@ -616,10 +616,15 @@ async fn a_rule_stated_again_is_no_later_than_the_arrival_of_the_repeat() {
     morning.end(-5 * MINUTE_MS).await;
 }
 
-/// A sentence of two past ten waits in the other harness, and the user edits the message of the rule, typed at ten, but
-/// for the rule's own words. The sentence is read ahead of the edit and replaces nothing: the time of the rule's first
-/// words does not decide beside an edit that is yet to be read. The edit is read then, and the rule still stands. It
-/// rejects a daemon that compares the first words' time with the row of the edit.
+/// A sentence of two past ten of the other harness, and an edit of the message of the rule. In the first case the rule
+/// is of ten, the sentence waits, and it is read ahead of the edit: the time of the first words does not decide beside
+/// an edit that arrived behind the sentence, and the rule stands, as by the order of arrival. In the second the rule is
+/// of five past ten and the sentence is handed in behind the edit: the times decide, and the rule stands. In the third
+/// the edit drops the rule's words and is read ahead of the sentence, so no repeat is recorded: the rule, which no
+/// message replaces, stands as by the order of arrival.
+///
+/// It rejects a daemon that compares the first words' time with the row of the edit, one that sets the times aside
+/// beside every edit, and one that asks whether the edit still waits.
 #[tokio::test]
 async fn a_rule_outlives_a_sentence_that_is_read_ahead_of_an_edit_of_its_message() {
     if ran_in_a_child(
@@ -627,23 +632,42 @@ async fn a_rule_outlives_a_sentence_that_is_read_ahead_of_an_edit_of_its_message
     ) {
         return;
     }
-    let morning = Morning::start().await;
-    let (daemon, opencode) = (&morning.daemon, morning.opencode);
-    morning.store_the_rule(PI_SESSION, Some(0)).await;
-    let sentence = ("typed-2", FIRST);
-    morning.offer(opencode, sentence, Some(2 * MINUTE_MS)).await;
-    morning
-        .offer(PI_SESSION, ("typed-1", EDITED), Some(0))
-        .await;
-    extract_on(daemon, opencode, replaces_the_rule).await;
-    assert_the_correction_stands(daemon).await;
-    extract_on(daemon, PI_SESSION, repeats_the_rule).await;
-    assert_drained(daemon, 3).await;
-    let (_, record) = record_of(daemon, CORRECTION).await;
-    assert_eq!(record["message"], "typed-1", "{record}");
-    assert_eq!(delivered_of(daemon, CORRECTION).await, 1);
-    assert_eq!(delivered_of(daemon, FIRST).await, 0);
-    morning.end(0).await;
+    for (case, rule, edited, is_ahead, is_read) in [
+        ("read ahead of the edit", 0, EDITED, true, false),
+        ("handed in behind the edit", 5, EDITED, false, false),
+        (
+            "read behind an edit that drops the rule",
+            0,
+            OTHER,
+            true,
+            true,
+        ),
+    ] {
+        let morning = Morning::start().await;
+        let (daemon, opencode) = (&morning.daemon, morning.opencode);
+        let hand_in = || morning.offer(opencode, ("typed-2", FIRST), Some(2 * MINUTE_MS));
+        let rule = Some(rule * MINUTE_MS);
+        morning.store_the_rule(PI_SESSION, rule).await;
+        if is_ahead {
+            hand_in().await;
+        }
+        morning.offer(PI_SESSION, ("typed-1", edited), rule).await;
+        if !is_ahead {
+            hand_in().await;
+        }
+        if is_read {
+            extract_on(daemon, PI_SESSION, no_links).await;
+        }
+        extract_on(daemon, opencode, replaces_the_rule).await;
+        assert_the_correction_stands(daemon).await;
+        if !is_read {
+            extract_on(daemon, PI_SESSION, repeats_the_rule).await;
+        }
+        assert_drained(daemon, 3).await;
+        assert_eq!(delivered_of(daemon, CORRECTION).await, 1, "{case}");
+        assert_eq!(delivered_of(daemon, FIRST).await, 0, "{case}");
+        morning.end(0).await;
+    }
 }
 
 /// A message typed at ten holds other words first. A sentence of five past ten waits in the other harness, and the user
