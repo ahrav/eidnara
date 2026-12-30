@@ -20,7 +20,9 @@ lands with a ticket. The seat opened no pull request.
   - `roads.blocks-with-rounds.a5795770c3.txt`: the first form.
   - `roads.lines.txt`: the head's code built with `REPEATS = CutLines`.
   - `roads.blocks.txt`: the head.
-  - `reach.txt`, `time.debug.txt`, `repeat.txt`: the head's binary. `corpus.txt`: the 237 files of the reach, by
+  - `reach.txt`, `time.debug.txt`, `repeat.txt`: the head's binary. `time.release.txt`: the same test on a release
+    build. `time.debug.auto-kind.txt`: the search built with the library's own choice of machine, which is not on
+    the branch. `corpus.txt`: the 237 files of the reach, by
     their paths in the repository; the times read the list of all 2,130 files that the same filter gives.
 - `requests/`: the seat's requests as they stood at its end.
 
