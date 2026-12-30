@@ -39,6 +39,8 @@ import {
 export interface MemoryContest {
     memory: string;
     excerpt?: string;
+    /** Present where the excerpt ends in the ellipsis of its own cut. */
+    isCut?: true;
 }
 
 export interface MemorySearchResult {
@@ -263,6 +265,13 @@ export function contestExcerpt(text: string): string {
     }
 }
 
+/** The excerpt of a contesting text, and whether it lacks a part of it. A text can end in an ellipsis of its writer's, so the excerpt's own end does not tell. */
+function excerptOf(text: string): Pick<MemoryContest, "excerpt" | "isCut"> {
+    const excerpt = contestExcerpt(text);
+    const whole = text.split(UNICODE_WHITESPACE).filter(Boolean).join(" ");
+    return JSON.parse(excerpt) === whole ? { excerpt } : { excerpt, isCut: true };
+}
+
 /** The longest ID of a memory named by a row's record that is shown verbatim (host wire protocol, section 7.9). */
 export const CONTEST_ID_CHARS = 128;
 
@@ -463,7 +472,7 @@ export async function resolveContests(args: {
         } else if (row !== undefined && servesAsObservation(row) && row.decision) {
             result.contestedBy = {
                 memory: result.contestingMemoryId,
-                excerpt: contestExcerpt(row.decision.payload.summary),
+                ...excerptOf(row.decision.payload.summary),
             };
         }
     }

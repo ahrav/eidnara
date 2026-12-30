@@ -1526,12 +1526,13 @@ describe("renderMemoryList", () => {
         );
     });
 
-    // Rejects a joiner kept for the quotation mark or the ellipsis behind it.
-    test("escapes a joiner at the end of the words that a contested row quotes", async () => {
-        // The 240th character of the second report is the first joiner of the emoji.
+    // Rejects a joiner kept for the quotation mark or the cut's ellipsis behind it, and one escaped ahead of the writer's own ellipsis.
+    test("judges a joiner at the end of the words that a contested row quotes by those words alone", async () => {
+        // The 240th character of the third report is the first joiner of the emoji.
         const letters = "a".repeat(218);
         for (const [report, own, quoted] of [
             ["Ship it.\u200D", "Ship it.\\u200d", "Ship it.\\u200d"],
+            ["\u0645\u06CC\u200C\u2026", "\u0645\u06CC\u200C\u2026", "\u0645\u06CC\u200C\u2026"],
             [`${letters}${FAMILY}`, `${letters.slice(0, 70)}…`, `${letters}\u{1F468}\\u200d…`],
         ] as const) {
             const h = harness();
