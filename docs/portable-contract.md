@@ -106,10 +106,12 @@ A provider checks every request in one order and answers the first failure:
    object fails here, at any depth.
 2. **Ranges.** Each value lies within its bounds. Nothing is clamped: a limit of 33 is refused, never read as 32.
    A Find's `candidates` passes only where the section on records the host owns allows it; the build's
-   capabilities are the same for every binding, so this check needs no handle. Version 2 changes that reason and not
-   the check: where a build serves both versions, its capabilities are the same for every binding of one version and
-   can differ between the versions, as `retention` does; which sources take candidates is the same for every binding
-   of the build, whatever its version, so this check needs no handle there either.
+   capabilities are the same for every binding that a host makes, so this check needs no handle. Version 2 changes that
+   reason and not the check: where a build serves both versions, its capabilities are the same for every binding of one
+   version that a host makes and can differ between the versions, as `retention` does; which sources take
+   candidates is the same for every binding that a host makes with the build, whatever its version, so this check needs
+   no handle there either. The binding of a tool mode serves no source that takes candidates, and no call of it can
+   carry `candidates`.
 3. **Handle.** Find, Read, `reach`, `end`, `write` and `capture` name the handle of the binding this gateway holds.
 4. **Binding.** The binding allows the operation. A Read's source fails this step where Bind's `sources` does
    not list it, the build does not serve it, or the build serves it for another operation than Read. A Find weighs
@@ -383,7 +385,9 @@ fourth exception is `unsupported`. A bound answer of version 2 may hold it: a li
 word that Bind's `operations` listed, and `reason`, a word. The binding does not serve an operation that the list
 names, though the request and the capabilities both list it, and the list names an operation once. `needs_inference`
 says that the operation needs model work and that Bind's `operations` did not list `infer`; it is decided from Bind's
-`operations` and the build's capabilities alone, and the provider does that work on no model of its own. `capture` and
+`operations` and the build's capabilities alone, and the provider does that work on no model of its own. The word
+names that one want: a binding whose `sources` lists no `memory` is served no `capture` with `infer` either, and
+`unsupported` does not say so. `capture` and
 `summarize` need model work, and `select` and `edit` do not. A client reads an unknown reason as not served.
 
 A retention class is the build's statement of what it keeps of a source. A host reads it in Bind's answer before it
@@ -631,8 +635,11 @@ coverage rule's sentence on a lost store answers `unavailable`; one refused at t
 did not send, and nothing of the system the host took the candidates from. The setting that turns memory off does not
 reach `host_records`: a binding that reaches no memory, because memory is turned off or because a configuration file
 cannot be read whole, as the section on Bind gives, answers a Find of `host_records` as any other binding does. A
-source that takes candidates and has no entry in the list answers no results, and an absent `candidates` member is no
-candidates.
+source that takes candidates and has no entry in the list answers no results, and, under version 1, an absent
+`candidates` member is no candidates. Under version 2 a Find that names such a source and carries no `candidates`
+member offers no record to search: the source reports `unavailable`, unless the binding check answers `denied` for it,
+and the other sources report as they would without it. An empty list is the host's word that it has no record to rank,
+and the source reports `complete`.
 
 The contract defines one such source, `host_records`, one fixed name for every host: a host that keeps several kinds
 of records tells them apart in its keys. A build that serves it lists it in Bind's capabilities with the operation
@@ -649,7 +656,8 @@ capability, so release 1 refuses every Find that carries the member, an empty li
 A later build that keeps an index of a host's records treats the index as a disposable copy: after a restart it
 reconciles the copy for records that changed or were deleted, and it reports `stale` for a source while the copy
 is behind the source's records that are visible to the binding, except to a Find in whose query it finds no term, which
-reads no record and reports as the rule "No term" under what Find promises gives.
+reads no record and reports as the rule "No term" under what Find promises gives, and to a Find of version 2 that
+carries no `candidates` member, for which the source reports `unavailable`.
 
 ### Find's answer
 
@@ -783,7 +791,9 @@ source.
   run of ASCII letters of the query. In a query that holds ASCII letters and spaces (U+0020) alone, each term is one
   whole run of its letters. For a query in which the provider finds no term, such as the empty query, the provider
   reads no record, and each searched source reports `complete` and `current` with no results, unless the deadline
-  rules apply or the provider sees its store lost, as the coverage rule gives.
+  rules apply or the provider sees its store lost, as the coverage rule gives. A source that takes candidates, in a
+  Find of version 2 that carries no `candidates` member, reports `unavailable` here too, unless the binding check
+  answers `denied` for it.
 - **No listing.** Find is a ranked search, not an enumeration interface: it answers at most `limit` results and no member of a request continues an earlier Find, so even a sequence of `complete` answers can miss a record that falls below the cut in each search in which it matches. A record of `memory` that matches none of the terms of a Find is absent from that Find's results; a host that already has its current key and revision can ask for its content by Read, subject to the usual Read rules.
 - **Coverage.** For a Find of one source, `complete` is answered only when the results for the source are those, the
   same source, key and revision in the same order, that the provider's own ranking of every record of the source that it serves and
@@ -837,7 +847,9 @@ source.
   source that was decided before it, a denied source among them; the check when the answer is made still can,
   under the rule of one state. A source that needs no page, for a query with no term or for candidates, is
   decided once the provider has its result: it reports `complete` where that is before the deadline, unless the
-  provider sees its store lost, as the coverage rule gives, and `unavailable` where the budget is spent first. A
+  provider sees its store lost, as the coverage rule gives, and `unavailable` where the budget is spent first. Under
+  version 2 a source that takes candidates, in a Find that carries no `candidates` member, reports `unavailable` in both
+  cases, unless the binding check answers `denied` for it. A
   source still searched at the deadline reports `partial` with the
   `deadline` gap where it read a page and no earlier cause set its gap, and `unavailable` where it read no page. A
   Find whose line the provider sheds, as the deadline paragraph gives, answers no results, and each source it would
@@ -1144,7 +1156,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 
 | Word | Where | What the caller does |
 | --- | --- | --- |
-| `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match. |
+| `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match. For a source that takes candidates the state searched is the candidates of the request alone, so under version 1 a Find that carries none reads `complete` with nothing searched. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A record that lies past the bound is returned by no such resend, as the section on what a build of release 1 serves states; a Read of its key is under no scan bound. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
@@ -1159,8 +1171,8 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
 | `written` | `write` | The write took effect, now or when it was first sent. For a `put` and a `correct`, keep the key and the revision, and confirm with Read before relying on the pair as current; for a `retire`, drop the key. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
-| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
-| `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. |
+| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For a Read of a source whose capability lists no `read`, and for a `write` of `host_records`, a new binding changes nothing: the host reads and writes that record through its own access. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
+| `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. Under version 2, where the Find named a source that takes candidates and carried no `candidates` member, a resend of the same Find answers the same for that source: send the member, or an empty list where the host has no record to rank. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. |
 | an unknown outcome | Find, Read, `reach`, `end`, `write`, `capture` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. For a `capture`, read it as `unavailable`. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
@@ -1846,9 +1858,12 @@ says so.
 - A tool mode. A gateway started in it reads no line of this contract on its standard input and writes none on its
   standard output. Its one binding is made at its launch, from the fields of Bind's request that the host gives
   there, and a launch that cannot bind ends the gateway. Each call of its two tools is one Find, without
-  `candidates`, or one Read under that binding and returns that request's answer whole. What this document says of
+  `candidates`, or one Read under that binding and returns that request's answer whole. It serves `memory` alone: its
+  Bind's answer lists no capability for `host_records`, and a Find that names that source reports it `denied`. What
+  this document says of
   the Bind that a host sends, of a caller's handle and of the lines on standard input and output is said of a
-  gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both. The
+  gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in both, but that
+  the mode serves `memory` alone, as this entry says. The
   README's section [The gateway's tool mode](../README.md#the-gateways-tool-mode) holds its launch.
 - On a version 2 binding, Bind's answer adds `"retention":"durable"` to the capability for `memory` and
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
