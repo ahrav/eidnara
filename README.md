@@ -81,7 +81,8 @@ sessions, and a long session keeps working inside its context window where the h
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. Its text stays in the
   store and can still be shown to the model that reads your messages for memory; rejecting the rule stops that, and
-  [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
+  [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
+  Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
   unless the rule that it names was stated after it and Eidnara still holds the record of that rule's message; then it is
@@ -1368,8 +1369,8 @@ session file holds the summaries.
    sessions. In each case nothing that you say is taken into memory, no new summary is made and no memory is reviewed,
    until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
    (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
-   switch too. Every route opened behind it, a gateway's as a plugin's, reaches no memory. The operator's `workspace`
-   commands still do. A gateway bound before it keeps the project's memory until its host ends the binding with an `end`
+   switch too. Every route opened behind it, a gateway's as a plugin's, gives a session no memory. The operator's `workspace`
+   commands still reach it. A gateway bound before it keeps the project's memory until its host ends the binding with an `end`
    or the gateway ends, so end it as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled":
    false }`. A host that is to have memory while the plugins are off needs a daemon of its own, started with an
    `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the memory that the
@@ -1385,7 +1386,8 @@ session's file does not say whether Eidnara was on at an opening: where you swit
 was on in one step, and none of Pi's own with them, they come back at the next opening as well.
 
 To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
---operator <id>`. Its people are then served as with memory off, what they type is not read into memory later, and
+--operator <id>`. Its people are then served as with memory off, but a mark of theirs is refused as well and what they
+type is not read into memory later, and
 `eidnara-host workspace restore` with the same arguments brings back what stood. A message that was typed under an archive
 and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
 be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
@@ -1775,7 +1777,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 
 | Key | Default | Effect |
 |---|---|---|
-| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either |
+| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either; `/eidnara-memory-mark list` still shows you what is stored for the project where the harness has read this switch as off, and `mark_stale`, `explicit_reject` and `quarantine` still apply, except while the workspace is archived |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too; a rule that you typed in a session which Eidnara folds is then gone from the session behind the fold, unless the summary repeats it, and `eidnara_search` finds it |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
@@ -1902,7 +1904,7 @@ was off. Capture turned off in a project's file alone does not do it.
 Turning capture off turns no summary off: where a summarizer model is set and Eidnara manages the context window, a long
 session is still summarized by that model, and what you type is still stored with the session's history. Two parts that
 you turn on by themselves go on while capture is off, for they have their own switches.
-`source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
+`source_capture.enabled` stores the text of your messages, the results of tools and the project documents for later lookups, and `memory_reviewer.enabled` stores them
 too. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off or the workspace was
 archived. The review of whole sessions, which is the default, does not.
@@ -1963,7 +1965,7 @@ it names the prompt from which on the model has them: tell it what it needs from
 A user config `"project_docs": { "files": [] }` leaves the block out. An existing session gets the frame line at its
 next composition of the session-start message: the start of a new session or a session's next HARD fold. The daemon
 reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its
-harness process restarts, at its next composition.
+harness process restarts, at its next composition. A file that you delete stays in an open session until that session's next composition. Each session keeps the text of its last composition in the Memory Store, whether source capture is on or off, until the next one replaces it or what Eidnara stored of the session is deleted. Where `source_capture.enabled` or `memory_reviewer.enabled` is on together with `memory.enabled`, Eidnara also keeps the exact text of each listed file of at most 64 KiB in which it recognizes no secret, however old, but not from a session that names its person. That copy ends when a later composition finds the file gone, off the list, or with a newer text that it stores in its place, but not where a memory cites it. A file that Eidnara cannot read, as one whose directory is gone too, that grew past that size or whose newer text holds a secret that Eidnara recognizes, keeps its last copy, until you take it off the list. A list that Eidnara refuses, as one that names a file twice, ends no copy. A session that was open when you changed the list can store a file again until its harness starts anew. Its bytes can lie on the disk for some weeks more, as those of a deleted session can. Turning the switch off removes none: to remove them, empty the list while it and `memory.enabled` are on, start the harness anew, send a message in a new session of the project that names no person, and turn it off once that message is answered. The removal runs in the background and is left out where Eidnara is busy, so a second new session with a message, ahead of turning it off, makes it surer. Sessions that are open when you turn it off go on storing until their harness starts anew. A text that an earlier release left behind stays.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
 store (one of another baseline, or a foreign or corrupt one), or that store could not be opened or read (as with a
