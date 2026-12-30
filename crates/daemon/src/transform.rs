@@ -27434,6 +27434,8 @@ pub(crate) mod tests {
         Followed(&'static str),
         /// A pass of a session that says that it was switched.
         Switched(&'static str),
+        /// A pass of a session whose lineage anchor fails its check.
+        Unproved(&'static str),
         /// The agent writes a note behind the newest message.
         Note,
     }
@@ -27497,6 +27499,14 @@ pub(crate) mod tests {
                     ask(followed)
                 }
                 Step::Switched(names) => ask(switched(request(names))),
+                Step::Unproved(names) => {
+                    let loaded = s.load("writes").unwrap();
+                    let mut meta = loaded.meta;
+                    meta.descent_completed = true;
+                    s.commit("writes", loaded.row_version, &loaded.core, &meta)
+                        .unwrap();
+                    ask(request(names))
+                }
                 Step::Note => {
                     notes.push(write("git:proj", "writes"));
                     others.push(write("git:proj", "another"));
@@ -27676,14 +27686,15 @@ pub(crate) mod tests {
 
     /// Where more messages follow the window, or the array can be another conversation's, a message that is not in it is
     /// not known to be gone, and its turn not known to be taken back. The same arrays as the whole of the session's own
-    /// take the anchor, and mark the note.
+    /// take the anchor, and mark the note, of each note behind the message.
     #[test]
     fn a_note_keeps_its_message_where_the_window_does_not_show_that_it_is_gone() {
-        use Step::{Followed, Note, Pass, Switched};
+        use Step::{Followed, Note, Pass, Switched, Unproved};
         let (without, undone) = ("s p2 a2", "p0 a0 n");
         for (case, last, anchor) in [
             ("a suffix follows", Followed(without), Some("p1#0")),
             ("a switched session", Switched(without), Some("p1#0")),
+            ("an unproved lineage", Unproved(without), Some("p1#0")),
             ("the whole array", Pass(without), None),
             ("an undo, a suffix follows", Followed(undone), Some("p1#0")),
             (
@@ -27693,9 +27704,10 @@ pub(crate) mod tests {
             ),
             ("an undo, the whole array", Pass(undone), Some("undone")),
         ] {
-            let steps = [Pass("p0 a0 p1"), Note, Pass("p0 a0 p1 a1 p2 a2"), last];
-            let held = assert_note_anchors(case, &steps, &[anchor]);
-            assert_eq!(held, [true], "{case}: no fold went");
+            let before = "p0 a0 p1 a1 p2 a2";
+            let steps = [Pass("p0 a0 p1"), Note, Note, Pass(before), last];
+            let held = assert_note_anchors(case, &steps, &[anchor, anchor]);
+            assert_eq!(held, [true, true], "{case}: no fold went");
         }
     }
 
