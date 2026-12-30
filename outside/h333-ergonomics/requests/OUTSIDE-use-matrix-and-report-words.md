@@ -1,4 +1,4 @@
-OUTSIDE use: the support matrix and the comparison's report share no word: eight places where the two (and the two READMEs behind them) name one thing by two words, or two things by one
+OUTSIDE use: the support matrix and the comparison's report share no word: nine places where the two (and the two READMEs behind them) name one thing by two words, or two things by one
 
 ## What I need
 

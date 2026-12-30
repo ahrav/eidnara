@@ -1,4 +1,4 @@
-OUTSIDE use: the defaults on trial, table 1 of 3: every feature that is on with no setting of mine, the report's figure that speaks to it, and what the report said when I turned it off
+OUTSIDE use: the defaults on trial, table 1 of 4: every feature that is on with no setting of mine, the report's figure that speaks to it, and what the report said when I turned it off
 
 ## What I need
 
@@ -37,4 +37,4 @@ Seat h333 (use, ergonomics; the lead's bet "the defaults on trial", for the sour
 | 14 | The listing of project documents in the block (`project_docs.files`), and in Pi the list of files a message named | on; D19 "stays on by default"; README "What it does" | none | no | not run: a list and no switch |
 | 15 | `commit_cluster_trigger.enabled`, `storage.enforce_private_permissions`, `fail_closed_blocking` | `true`; the schema: "Accepted without effect" | none, and none is owed | - | not run |
 
-**Read with** table 2 (what is off until I turn it on), table 3 (every run, with the lines that differed), and the findings named in the result.
+**Read with** table 2 (what is off until I turn it on), table 3 (every run, with the lines that differed), table 4 (what a project's own file can turn with no hook), and the findings named in the result.

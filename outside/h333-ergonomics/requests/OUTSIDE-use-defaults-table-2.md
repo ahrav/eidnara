@@ -1,4 +1,4 @@
-OUTSIDE use: the defaults on trial, table 2 of 3: every feature that is off until I turn it on, the report's figure that shows why, and what the report said when I turned it on
+OUTSIDE use: the defaults on trial, table 2 of 4: every feature that is off until I turn it on, the report's figure that shows why, and what the report said when I turned it on
 
 ## What I need
 

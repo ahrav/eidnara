@@ -1,4 +1,4 @@
-OUTSIDE use: the defaults on trial, table 3 of 3: every run of the arm `eidnara` under one turned default, with what the command said and what the report's page held
+OUTSIDE use: the defaults on trial, table 3 of 4: every run of the arm `eidnara` under one turned default, with what the command said and what the report's page held
 
 ## What I need
 

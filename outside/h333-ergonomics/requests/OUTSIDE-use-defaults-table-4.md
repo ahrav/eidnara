@@ -1,4 +1,4 @@
-OUTSIDE use: the defaults on trial, table 4: what a person can turn for the comparison by the documents alone, through a project's own file in the workflow
+OUTSIDE use: the defaults on trial, table 4 of 4: what a person can turn for the comparison by the documents alone, through a project's own file in the workflow
 
 ## What I need
 
