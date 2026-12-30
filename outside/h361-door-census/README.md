@@ -44,4 +44,6 @@ Over the wire, to a daemon process:
   isolation target's own harness (a route of the test's client on the site's fixture daemon, under Pi's and
   OpenCode's serializer profiles). `cargo nextest run --profile ci -p daemon --all-features --locked --test
   portable_isolation --no-capture -E 'test(doors_that_the_route_does_not_decide)'` prints the `WIRE` lines of
-  `wire.tsv`. The whole target with it: `35 tests run: 35 passed`, and the counts line reads zero four times.
+  `wire.tsv`; with `PORTABLE_ISOLATION_DAEMON=build`, on this workspace's own `eidnara-host`, those of
+  `wire-real-build.tsv`. The whole target with it: `35 tests run: 35 passed`, and the counts line reads zero four
+  times.
