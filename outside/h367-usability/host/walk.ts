@@ -2,6 +2,8 @@
 import { Gateway, bind, type Binding } from "./host.ts";
 import { offer, drain, find, printMeter, type Model, type Piece, type HostLimits } from "./lease.ts";
 
+type Json = Record<string, unknown>;
+
 const [which, ...argv] = process.argv.slice(2);
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
   const timer = setTimeout(resolve, ms);
@@ -97,5 +99,41 @@ if (which === "happy") {
   const late = await gw.send("capture", { handle: binding.handle, deadline_ms: 5000, result: { work_id: first.work_id, output } });
   console.log(`host: the result under the first work_id, ${wait} ms behind its lease's answer -> ${late.outcome}`);
   console.log(`host: find -> ${count(await find(gw, binding, "smoke test"))}`);
+} else if (which === "sentences") {
+  // The Capture section's bounds and rules, one line each, on a binding that is served a capture.
+  const cap = (form: Json) => gw.send("capture", { handle: binding.handle, deadline_ms: 5000, ...form });
+  const say = async (what: string, form: Json) => { const a = await cap(form); console.log(`host: ${what} -> ${a.outcome ?? `refusal ${a.refusal}`}`); return a; };
+  const part = (id: string, text: string, by = "user") => ({ id, by, text });
+  await say("a work with nothing handed in", { work: {} });
+  await say("an offer of 0 parts", { offer: { parts: [] } });
+  await say("an offer of 32 parts", { offer: { parts: Array.from({ length: 32 }, (_, n) => part(`p32-${n}`, `Part ${n} of thirty-two.`)) } });
+  await say("an offer of 33 parts", { offer: { parts: Array.from({ length: 33 }, (_, n) => part(`p33-${n}`, `Part ${n} of thirty-three.`)) } });
+  await say("an offer whose two parts hold one id", { offer: { parts: [part("dup", "One."), part("dup", "Two.")] } });
+  await say("an offer with a part of 0 bytes", { offer: { parts: [part("empty", "")] } });
+  await say("an offer with an id of 129 bytes", { offer: { parts: [part("i".repeat(129), "Long id.")] } });
+  await say("an offer by `system`", { offer: { parts: [part("by-system", "A system text.", "system")] } });
+  await say("an offer whose texts hold 65,536 bytes", { offer: { parts: [part("full", "y".repeat(65_536))] } });
+  await say("an offer whose texts hold 65,537 bytes", { offer: { parts: [part("over", "y".repeat(65_537))] } });
+  await say("a capture with an offer and a work", { offer: { parts: [part("two-forms", "Two forms.")] }, work: {} });
+  await say("a capture with no form", {});
+  await say("a capture with a deadline of 5,001 ms", { deadline_ms: 5001, work: {} });
+  await say("a work that names a piece", { work: { piece: "kite" } });
+  const first = await say("a work behind the offers", { work: {} });
+  console.log(`host: the piece: work_id ${String(first.work_id).length} bytes, system ${String(first.system).length} bytes, prompt ${String(first.prompt).length} bytes, max_output_tokens ${first.max_output_tokens}, lease_ms ${first.lease_ms}`);
+  await say("a second work while the lease stands", { work: {} });
+  await say("a result of 131,073 bytes", { result: { work_id: first.work_id, output: "z".repeat(131_073) } });
+  await say("a result under a work_id that no work gave out", { result: { work_id: "no-such-lease", output: "[]" } });
+  await say("a result with output and outcome", { result: { work_id: first.work_id, output: "[]", outcome: "cancelled" } });
+  await say("a result with neither", { result: { work_id: first.work_id } });
+  await say("a result of 131,072 bytes", { result: { work_id: first.work_id, output: "z".repeat(131_072) } });
+  await say("the same result once more", { result: { work_id: first.work_id, output: "z".repeat(131_072) } });
+  let pieces = 1;
+  for (;;) { const next = await cap({ work: {} }); if (next.outcome !== "work") break; pieces++; await cap({ result: { work_id: next.work_id, output: "[]" } }); }
+  console.log(`host: pieces until idle, the first among them: ${pieces}`);
+  await say("a part handed in again with equal id, by and text", { offer: { parts: [part("p32-0", "Part 0 of thirty-two.")] } });
+  await say("a work behind it", { work: {} });
+  await say("the same id and by with another text", { offer: { parts: [part("p32-0", "Part 0 of thirty-two, said otherwise.")] } });
+  const anew = await say("a work behind it", { work: {} });
+  if (anew.work_id) await say("its result", { result: { work_id: anew.work_id, output: "[]" } });
 }
 console.log(`host: the gateway ended with status ${await gw.close()}`);

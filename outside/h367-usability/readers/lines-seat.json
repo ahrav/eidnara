@@ -1,0 +1,11 @@
+{
+  "bind": "{\"bind\":{\"request_id\":\"b\",\"versions\":[2],\"workspace\":\"acme-app\",\"principal\":\"dana\",\"host_session\":\"sess-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\",\"capture\",\"infer\"]}}",
+  "offer": "{\"capture\":{\"request_id\":\"o\",\"handle\":\"H\",\"deadline_ms\":5000,\"offer\":{\"parts\":[{\"id\":\"m-1\",\"by\":\"user\",\"text\":\"We deploy on Fridays only after the smoke test passes.\"}]}}}",
+  "work": "{\"capture\":{\"request_id\":\"w\",\"handle\":\"H\",\"deadline_ms\":5000,\"work\":{}}}",
+  "tests": {
+    "Q4-text": "{\"capture\":{\"request_id\":\"r\",\"handle\":\"H\",\"deadline_ms\":5000,\"result\":{\"work_id\":\"W\",\"output\":\"T\"}}}",
+    "Q5-nothing": null,
+    "Q5-empty-output": "{\"capture\":{\"request_id\":\"r\",\"handle\":\"H\",\"deadline_ms\":5000,\"result\":{\"work_id\":\"W\",\"output\":\"\"}}}",
+    "Q5-outcome": "{\"capture\":{\"request_id\":\"r\",\"handle\":\"H\",\"deadline_ms\":5000,\"result\":{\"work_id\":\"W\",\"outcome\":\"cancelled\"}}}"
+  }
+}

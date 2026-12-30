@@ -17,17 +17,21 @@ page and the capture case files of `crates/portable-conformance/fixtures-version
 - `host/probe.ts <workspace> <gateway command>` binds with `capture`, `summarize` and `infer` and sends the four
   forms of a `capture` whatever the client rule says, to read what a provider answers.
 - `host/walk.ts <case> <gateway command>` runs one case: `happy`, `prose`, `stop-silent`, `stop-empty_output`,
-  `stop-outcome`, `bill`, `late`, `noinfer`. The head of each branch in the file says what the case does. The model is a
-  stand-in written by hand from the `system` that the scripted provider's first piece held.
+  `stop-outcome`, `bill`, `late`, `noinfer`, `sentences`. The head of each branch in the file says what the case does.
+  The model is a stand-in written by hand from the `system` that the scripted provider's first piece held.
+- `readers/` holds the brief of four fresh readers, who had the contract's document and the README alone, the whole
+  answer of each, and the lines that they wrote as files for `host/replay.ts <lines file> <gateway command>`, which
+  sends a reader's Bind, offer and work and then each tested line on a gateway of its own.
 - `v2_through_program.rs` ran version 2's 72 case files on the scripted provider at the interface and behind
   `ThroughProgram`. It was built as an example of the conformance crate (copied into
   `crates/portable-conformance/examples/` for the build, then taken out again).
 - `runs/` holds what each run wrote. `real-*` ran against `eidnara-host gateway` of a release build of `e39478d2b`
   beside a daemon of the same build that was started by hand under a data root of the seat's own; `pinned-probe.out`
   against the pinned build of release 1; `scripted-*` against the prototype `scripted_gateway`; `v2-through-*` are the
-  two runs of `v2_through_program.rs`, with the crate's example `client_filter` and with `/usr/bin/env` as the program.
-  Lines of `scripted-bill.out` and `scripted-overbound.out` are cut at 700 characters, since a piece's prompt held
-  252,912 bytes. The files name the seat's scratch paths.
+  two runs of `v2_through_program.rs`, with the crate's example `client_filter` and with `/usr/bin/env` as the program;
+  `replay-*` are the readers' lines on the prototype and on the real gateway.
+  Lines of `scripted-bill.out`, `scripted-overbound.out`, `scripted-sentences.out` and the `replay-*` files are cut at
+  700 characters, since a piece's prompt held up to 252,912 bytes. The files name the seat's scratch paths.
 
 To run a case against the prototype:
 

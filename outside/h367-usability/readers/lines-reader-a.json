@@ -1,0 +1,9 @@
+{
+  "bind": "{\"bind\":{\"request_id\":\"b-1\",\"versions\":[2],\"workspace\":\"acme-app\",\"principal\":\"dana\",\"host_session\":\"sess-1\",\"sources\":[\"memory\"],\"operations\":[\"capture\",\"infer\"]}}",
+  "offer": "{\"capture\":{\"request_id\":\"c-2\",\"handle\":\"H\",\"deadline_ms\":2000,\"offer\":{\"parts\":[{\"id\":\"m-1\",\"by\":\"user\",\"text\":\"We deploy on Fridays only after the smoke test passes.\"}]}}}",
+  "work": "{\"capture\":{\"request_id\":\"c-3\",\"handle\":\"H\",\"deadline_ms\":2000,\"work\":{}}}",
+  "tests": {
+    "A-Q4": "{\"capture\":{\"request_id\":\"c-4\",\"handle\":\"H\",\"deadline_ms\":2000,\"result\":{\"work_id\":\"W\",\"output\":\"T\"}}}",
+    "A-Q5-to-Q8": null
+  }
+}
