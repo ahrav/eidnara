@@ -322,7 +322,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness all but the marks that section 7.12 of the wire document excepts; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
 pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
 #[derive(Default)]

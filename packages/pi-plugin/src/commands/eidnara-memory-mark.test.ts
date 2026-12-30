@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { MemoryOffSource } from "@eidnara/opencode/config/project-security";
 import { createEidnaraCommandHandler } from "@eidnara/opencode/hooks/context/command-handler";
-import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-transport";
+import { createKernelClient } from "@eidnara/opencode/hooks/context/kernel-transport";
 import {
     type CommandLifetimes,
     createCommandLifetimes,
@@ -89,6 +89,8 @@ function harness(
         },
     } as unknown as ExtensionAPI;
     const resolver = fakeKernelResolver();
+    const { memoryOffSources } = options;
+    resolver.kernel.memoryOff = memoryOffSources !== undefined;
     const lifetimes = createCommandLifetimes();
     /** What the daemon got for `drop-waiting`. */
     const drops: unknown[] = [];
@@ -116,11 +118,13 @@ function harness(
             },
         },
         drawsEntries: registerCtxStatusEntryRenderer(pi),
-        kernelClient: options.memoryOffSources
-            ? kernelClientResolver({
-                  memory: { enabled: false },
-                  memoryOffSources: options.memoryOffSources,
-              })
+        kernelClient: memoryOffSources
+            ? (scope) =>
+                  createKernelClient({
+                      ...scope,
+                      config: { memory: { enabled: false }, memoryOffSources },
+                      transport: resolver.transport,
+                  })
             : resolver.kernelClient,
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
@@ -1090,7 +1094,7 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.notified).toEqual([]);
     });
 
-    it("says with memory off which files did it, and that a mark needs memory on, and sends nothing", async () => {
+    it("with memory off, lists and takes out what is stored, and sends nothing else", async () => {
         const own = "/home/u/eidnara.jsonc";
         const path = `${PROJECT}/.eidnara/eidnara.jsonc`;
         const h = harness({
@@ -1099,23 +1103,57 @@ describe("Pi /eidnara-memory-mark", () => {
                 { tier: "project", shownPath: path },
             ],
         });
-        const off = `Memory is disabled by configuration (memory.enabled = false in your own file ${own} and in the project's file ${path}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
-        expect((await h.run("list")).text).toBe(
+        const cause = `memory.enabled = false in your own file ${own} and in the project's file ${path}`;
+        const memories = ["mem_a", "mem_b", "mem_c"];
+        for (const object_id of memories) {
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: `User stated: Keep ${object_id}.`,
+                labeled: false,
+            });
+        }
+        const sent = () =>
+            h.transport.calls.splice(0).map(({ method, body }) => {
+                const { user_list, object_ids, preview } = body as Record<string, unknown>;
+                return { method, user_list, object_ids, preview };
+            });
+        expect((await h.run("list")).text).toStartWith(
+            `## Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\n3 memories of ${PROJECT}, page 1 of 1.\n`,
+        );
+        expect(sent()).toEqual([{ method: "kernel.read", user_list: true }]);
+        const judged = { method: "kernel.commit", preview: true };
+        const events = [
+            ["mark_stale", "stale"],
+            ["explicit_reject", "rejected"],
+            ["quarantine", "quarantined"],
+        ] as const;
+        for (const [index, [event, disposition]] of events.entries()) {
+            const id = memories[index] as string;
+            expect((await h.run(`${event} ${id}`)).text).toContain(`active -> ${disposition}`);
+            expect(h.confirmations.at(-1)?.message).toContain(`User stated: Keep ${id}.`);
+            expect(sent()).toEqual([
+                judged,
+                // Whether `mark_stale` could take the mark back is a preview of its own.
+                ...(event === "mark_stale" ? [] : [judged]),
+                // The question's read by id is the only read of a mark's target.
+                { method: "kernel.read", user_list: true, object_ids: [id] },
+                { method: "kernel.commit" },
+            ]);
+            expect(h.kernel.objects.get(id)?.disposition).toBe(disposition);
+        }
+
+        const off = `Memory is disabled by configuration (${cause}). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.`;
+        expect((await h.run("show mem_a")).text).toBe(
             `## Eidnara Memory: Unavailable\n\n${off} (disabled)`,
         );
         const cited = `--path src/a.ts@${"b".repeat(40)}`;
-        for (const mark of [
-            "mark_stale mem_verified",
-            "explicit_reject mem_verified",
-            "quarantine mem_verified",
-            `mark_disputed mem_verified ${cited}`,
-            `contradict mem_verified ${cited}`,
-        ]) {
+        for (const mark of [`mark_disputed mem_a ${cited}`, `contradict mem_a ${cited}`]) {
             expect((await h.run(mark)).text).toBe(
                 `## Eidnara Memory: Preview Refused\n\n${off} A mark needs memory on. (disabled)`,
             );
         }
-        expect([h.drops, h.statuses]).toEqual([[], []]);
+        expect([sent(), h.drops, h.statuses]).toEqual([[], [], []]);
         const unknown = (await harness().run("mark_stale mem_unknown")).text;
         expect(unknown).toContain("(invalid:not_found)");
         expect(unknown).not.toContain("needs memory on");

@@ -69,6 +69,7 @@ function harness(enabled = true, projectRoot = PROJECT) {
     const clock = () => time.ms;
     const scope = { sessionId: "ses-list", projectRoot };
     const client = new KernelClient({ transport, enabled, clock, ...scope });
+    kernel.memoryOff = !enabled;
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
     const capture = (n: number, summary: string, labeled: boolean, rationale: object = {}) =>
         kernel.seedDecision({
@@ -872,6 +873,12 @@ describe("renderMemoryList", () => {
             h.capture(1, "User stated: Always run clippy.", false);
             const named = await h.list("", undefined, { projectRoot: tree.plain });
             expect(named).toContain(`\n${today}\n`);
+            // Where memory is off none of it can be given to the agent, and a second worktree is a project of its own still.
+            const off = harness(false, tree.linked);
+            off.capture(1, "User stated: Always run clippy.", false);
+            const page = await off.list();
+            expect(page).toContain(`\n${OWN_PROJECT_SENTENCE}\n`);
+            expect(page).not.toContain("This checkout was made");
         } finally {
             tree.remove();
         }
@@ -1932,22 +1939,131 @@ describe("renderMemoryList", () => {
         );
     });
 
-    test("answers with the state when memory is off or the daemon is away", async () => {
-        const off = harness(false);
-        off.capture(1, "User stated: Always run clippy.", false);
+    test("answers with the state when the daemon is away, also where memory is off", async () => {
         const title = "Eidnara Memory: Unavailable";
-        expect(await off.answer()).toEqual({
-            title,
-            text: "Memory is disabled by configuration (memory.enabled = false). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew. (disabled)",
-        });
-        const away = harness();
-        away.transport.fileExists = false;
-        expect(await away.answer()).toEqual({
-            title,
-            text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
-        });
+        for (const away of [harness(), harness(false)]) {
+            away.transport.fileExists = false;
+            expect(await away.answer()).toEqual({
+                title,
+                text: "Memory is unavailable because the daemon is not running. (unavailable:daemon_absent)",
+            });
+        }
         // An empty list was read, so its heading says nothing of a failure.
         expect((await harness().answer())?.title).toBe("Eidnara Memory");
+    });
+
+    describe("where the plugin reads memory as off", () => {
+        const FIRST = "Memory is off for this project: memory.enabled = false.";
+        const reads = ({ transport }: ReturnType<typeof harness>) =>
+            transport.calls.map(({ method, body }) => {
+                const { user_list, object_ids } = body as Record<string, unknown>;
+                return { method, user_list, object_ids };
+            });
+        const LIST_READ = { method: "kernel.read", user_list: true, object_ids: undefined };
+
+        test("lists the rows under a line that counts those of the page and says that no session is given them", async () => {
+            const [off, on] = [harness(false), harness()];
+            for (const h of [off, on]) {
+                for (const n of [1, 2, 3, 4]) h.capture(n, `User stated: Rule ${n}.`, false);
+                h.kernel.blockLeftOut = undefined;
+            }
+            const readStatus = mock(async () => ({}));
+            const page = await off.answer("", undefined, { readStatus });
+            expect(page?.title).toBe("Eidnara Memory");
+            const [first, place, ...rest] = (page?.text ?? "").split("\n");
+            expect(first).toBe(`${FIRST} The 3 memories listed here are given to no session.`);
+            expect(place).toBe("4 memories of /repo/project, page 1 of 2.");
+            expect(rest).toContain(`- ${id(4)}`);
+            expect((await off.list("list 2")).split("\n")[0]).toBe(
+                `${FIRST} The 1 memory listed here is given to no session.`,
+            );
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
+            expect(readStatus).not.toHaveBeenCalled();
+            expect(await off.answer("", undefined, { autoInject: false })).toEqual(page);
+
+            // What the page says of the block with memory on is not so here, and every other line stands.
+            const untold =
+                '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
+            const others = (await on.list()).split("\n");
+            expect(others).toContain(untold);
+            expect(others).toContain(CANNOT_TELL);
+            expect([place, ...rest]).toEqual(
+                others.filter((line) => line !== untold && line !== CANNOT_TELL),
+            );
+            expect(on.transport.calls[0]?.body).not.toHaveProperty("user_list");
+        });
+
+        test("says the first sentence alone over an empty list, which asks for no status", async () => {
+            const off = harness(false);
+            const readStatus = mock(async () => ({
+                waiting_messages: { count: 3, oldest_at_ms: 7 },
+            }));
+            const empty = (await off.list("", undefined, { readStatus })).split("\n");
+            const standing = (await harness().list()).split("\n");
+            expect(standing).toContain(DAEMON_MAY_READ_OFF);
+            expect(empty).toEqual([
+                FIRST,
+                ...standing.filter((line) => line !== DAEMON_MAY_READ_OFF),
+            ]);
+            off.capture(1, "User stated: Always run clippy.", false);
+            expect(await off.list("list tabs")).toStartWith(`${FIRST}\nNo memory of /repo/project`);
+            expect(readStatus).not.toHaveBeenCalled();
+            expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
+        });
+
+        test("in a session that names a person, says whose each row is and whom a mark on the project's reaches", async () => {
+            const off = harness(false);
+            off.transport.person = ALICE;
+            for (const n of [1, 2]) off.capture(n, `User stated: Rule ${n}.`, false);
+            off.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
+            const page = await off.list();
+            expect(page).toStartWith(
+                `${FIRST} The 2 memories listed here are given to no session.\n`,
+            );
+            expect(page).toContain(", yours: User stated: Rule 2.");
+            expect(page).toContain(", the project's: User stated: Rule 1.");
+            expect(await projectMemoryReach(off.client, id(1))).toBe(ALICE_REACH);
+            expect(await projectMemoryReach(off.client, id(2))).toBeUndefined();
+            const asked = [1, 2].map((n) => ({ ...LIST_READ, object_ids: [id(n)] }));
+            expect(reads(off)).toEqual([LIST_READ, ...asked]);
+        });
+
+        test("reads what contests a listed statement in the user's name, and asks for no marks", async () => {
+            const off = harness(false);
+            off.capture(1, "Assistant reported: The limit is 500.", true);
+            off.capture(2, "User stated: The limit is 300.", false, {
+                contested_by: { memory: id(1), stated_seq: 1 },
+            });
+            off.kernel.readRowCap = 1;
+            const line = "  block, may be contested: User stated: The limit is 300.";
+            expect((await off.list()).split("\n")).toContain(line);
+            const contesting = { ...LIST_READ, object_ids: [id(1)] };
+            expect(reads(off)).toEqual([LIST_READ, contesting]);
+            expect(await listedMemory(off.client, id(2))).toBe(`- ${id(2)}\n${line}`);
+            expect(reads(off).slice(2)).toEqual([
+                { ...LIST_READ, object_ids: [id(2)] },
+                contesting,
+            ]);
+
+            // A labeled row can be a stale one, and no answer on the marks comes here.
+            off.kernel.readRowCap = null;
+            expect((await off.list()).split("\n")).toContain(
+                "Which of these are marked stale could not be read.",
+            );
+
+            off.kernel.readRowCap = 1;
+            off.transport.calls.length = 0;
+            let daemon = 0;
+            Object.assign(off.transport, { connectionIdentity: () => String(daemon) });
+            const call = off.transport.call.bind(off.transport);
+            off.transport.call = async (request) => {
+                const reply = await call(request);
+                if ((request.body as Record<string, unknown>).object_ids) daemon += 1;
+                return reply;
+            };
+            expect(await off.list()).toContain("(unavailable:snapshot_diverged)");
+            expect(reads(off)).toEqual([LIST_READ, contesting, LIST_READ, contesting]);
+        });
     });
 
     test("lists the stored rows while the search index lags", async () => {

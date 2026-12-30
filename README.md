@@ -83,7 +83,8 @@ sessions, and a long session keeps working inside its context window where the h
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
-  status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
+  status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
+  Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
   unless the rule that it names was stated after it and Eidnara still holds the record of that rule's message; then it is
@@ -1357,8 +1358,8 @@ session file holds the summaries.
    sessions. In each case nothing that you say is taken into memory, no new summary is made and no memory is reviewed,
    until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
    (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
-   switch too. Every route opened behind it, a gateway's as a plugin's, reaches no memory. The operator's `workspace`
-   commands still do. A gateway bound before it keeps the project's memory until its host ends the binding with an `end`
+   switch too. Every route opened behind it, a gateway's as a plugin's, gives a session no memory. The operator's `workspace`
+   commands still reach it. A gateway bound before it keeps the project's memory until its host ends the binding with an `end`
    or the gateway ends, so end it as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled":
    false }`. A host that is to have memory while the plugins are off needs a daemon of its own, started with an
    `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the memory that the
@@ -1374,7 +1375,8 @@ session's file does not say whether Eidnara was on at an opening: where you swit
 was on in one step, and none of Pi's own with them, they come back at the next opening as well.
 
 To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
---operator <id>`. Its people are then served as with memory off, what they type is not read into memory later, and
+--operator <id>`. Its people are then served as with memory off, but a mark of theirs is refused as well and what they
+type is not read into memory later, and
 `eidnara-host workspace restore` with the same arguments brings back what stood. A message that was typed under an archive
 and is offered again behind the restore, after a restart of the daemon and before its store of archives is open, can still
 be read. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns memory off for every
@@ -1749,7 +1751,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 
 | Key | Default | Effect |
 |---|---|---|
-| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either |
+| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either; `/eidnara-memory-mark list` still shows you what is stored for the project where the harness has read this switch as off, and `mark_stale`, `explicit_reject` and `quarantine` still apply, except while the workspace is archived |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too; a rule that you typed in a session which Eidnara folds is then gone from the session behind the fold, unless the summary repeats it, and `eidnara_search` finds it |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
