@@ -216,7 +216,7 @@ fn parted(file: &str) -> (Vec<Case>, Vec<Case>) {
 #[test]
 fn the_case_behind_the_end_fails_a_provider_each_of_whose_faults_the_other_cases_pass() {
     let (case, others) = parted("behind-the-end.json");
-    assert_eq!((case.len(), others.len()), (1, 49));
+    assert_eq!((case.len(), others.len()), (1, 50));
     for (fault, step) in [
         (Fault::LaterFindComplete, 6),
         (Fault::LaterReadMissing, 7),

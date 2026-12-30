@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use portable_conformance::{BindExpect, Case, CaseError, Sent, Step, fixtures_dir, load_cases};
+use portable_conformance::{
+    BindExpect, Case, CaseError, Sent, Step, fixtures_dir, load_cases, make_directory,
+};
 use portable_contract::{
     BindRequest, FindRequest, Malformed, ReadRequest, Refusal, Request, decode_request,
 };
@@ -322,6 +324,40 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
         .collect()
 }
 
+/// The maker of a stated directory makes the entry where one is stated. A directory stated without one is made where none
+/// stands above its real path, and is refused where one does, also by a link to a directory of a checkout, whose spelled
+/// path shows none. Rejects a maker that looks at the directory alone or above the path as it is spelled.
+#[cfg(unix)]
+#[test]
+fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_link() {
+    let name = format!("conformance-directory-{}", std::process::id());
+    let base = std::env::temp_dir().join(name);
+    // A killed run of the same process id leaves its directory.
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("checkout/.git")).unwrap();
+    let real = base.canonicalize().expect("the base resolves");
+    let around = real.ancestors().find(|at| at.join(".git").exists());
+    assert_eq!(around, None, "set TMPDIR outside every checkout");
+    std::fs::create_dir_all(base.join("checkout/inner")).unwrap();
+    std::os::unix::fs::symlink(base.join("checkout/inner"), base.join("link")).unwrap();
+    let made = |of: &str, has_repository| {
+        let path = base.join(of);
+        let made = make_directory(path.to_str().expect("a UTF-8 path"), has_repository);
+        (made, path.is_dir(), path.join(".git").exists())
+    };
+    assert_eq!(made("bare", false), (Ok(()), true, false));
+    assert_eq!(made("marked", true), (Ok(()), true, true));
+    assert_eq!(made("link/marked", true), (Ok(()), true, true));
+    for inside in ["checkout/bare", "link/bare", "checkout", "link"] {
+        let refused = made(inside, false).0.expect_err(inside);
+        assert!(
+            refused.0.contains("holds a .git entry"),
+            "{inside}: {refused}"
+        );
+    }
+    std::fs::remove_dir_all(&base).unwrap();
+}
+
 #[test]
 fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -579,6 +615,19 @@ fn check_refuses_each_case_no_answer_can_meet() {
         (r#", {"retire": {"memory": "lost"}}"#.to_owned(), "\"lost\" is not declared"),
         (r#", {"retire": {"memory": "kept"}}, {"retire": {"memory": "kept"}}"#.to_owned(), "is retired"),
         (r#", {"workspace": {"name": "b", "unresolved": true}}"#.to_owned(), "needs a directory"),
+        (r#", {"workspace": {"name": "b", "without_repository": true}}"#.to_owned(), "needs a directory"),
+        (
+            r#", {"workspace": {"name": "b", "directory": ".git"}}"#.to_owned(),
+            "is the repository entry of the case's root",
+        ),
+        (
+            r#", {"workspace": {"name": "b", "directory": "d", "unresolved": true, "without_repository": true}}"#.to_owned(),
+            "nothing is said of its repository entry",
+        ),
+        (
+            r#", {"workspace": {"name": "b", "directory": "d"}}, {"workspace": {"name": "c", "directory": "d", "without_repository": true}}"#.to_owned(),
+            "both holds a repository entry and does not",
+        ),
         (r#", {"workspace": {"name": "b", "directory": "x\u0000y"}}"#.to_owned(), "not one path component"),
     ];
     for (steps, reason) in refused {
@@ -2769,6 +2818,8 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
             let call = call.replace("\"g\"", "\"h\"");
             row(format!("{bound}, {{{call}}}"), None);
         }
+        let again = r#", {"write": {"gateway": "g", "again": "a-kite", "expect": "denied"}}"#;
+        row(again.to_owned(), Some(HELD));
     }
     let named = |expect: &str| {
         let rest = format!(r#""name": "held", "expect": {expect}"#);

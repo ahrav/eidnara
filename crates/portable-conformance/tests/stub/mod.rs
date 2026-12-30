@@ -421,6 +421,7 @@ impl Provider for Stub {
                 directory,
                 existing_project,
                 resolves,
+                has_repository: _,
             } => {
                 self.called("workspace")?;
                 if !resolves {
