@@ -154,11 +154,13 @@ describe("README kept-text claim", () => {
     });
 
     test("says what a correction replaces and keeps, behind the sentences on a stale rule stated again and on where it is named", () => {
-        const [ahead = "", behind = ""] = bullet(read("README.md"), "Scope and lifetime").split(
-            "The list and the status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. ",
-        );
-        expect(ahead).toContain("stating it again can store it as a new rule. ");
-        expect(behind).toContain("The text of a replaced rule stays in the store. ");
+        const scope = bullet(read("README.md"), "Scope and lifetime");
+        const replaced =
+            "The list and the status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. ";
+        expect(scope).toContain(replaced);
+        const [ahead, behind] = scope.split(replaced);
+        expect(ahead).toContain(" --yes`. A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. ");
+        expect(behind).toContain("The text of a replaced rule stays in the store. A rule stays in memory where you undo");
     });
 
     test("says in the One local store bullet that a dismissed note and a deleted session's notes stay", () => {

@@ -77,13 +77,17 @@ sessions, and a long session keeps working inside its context window.
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. Its text stays in the
-  store and is still shown to the model that reads your messages for memory; rejecting the rule stops that, and
+  store and can still be shown to the model that reads your messages for memory; rejecting the rule stops that, and
   [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
-  value is one that must not be sent again, reject or erase the rule that holds it and do not mark it stale. A rule
-  whose value has a secret's form is stored with a mark in the value's place. State such a rule without the value, by
-  the name of the variable or the file that holds it, in words, or as `${NAME}` behind an equals sign. The text of
+  value is one that must not be sent again, reject or erase the rule that holds it and do not mark it stale: a reject
+  keeps the text, and [Erasing one memory](#erasing-one-memory) gives the order, which a reject needs as well: the
+  sessions that hold the value, the messages that wait, and a rule of its own that a session review replaced. Nothing
+  takes back what was sent, so have a key replaced where it was issued. A rule whose value has a secret's form that the
+  scan knows is stored with a mark in the value's place. State such a rule without the value, by the name of the variable
+  or the file that holds it, in words, or as `${NAME}` behind an equals sign, in single quotes where a shell reads the
+  line. The text of
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
@@ -290,15 +294,16 @@ sessions, and a long session keeps working inside its context window.
   20,000 tokens of text stand behind it, or else with the next fold. A session that went to another branch before that,
   and a session file whose store is gone, do not get them back.
 
-  The scan knows the keys of Anthropic, OpenAI, Hugging Face, GitHub, GitLab, npm, Google, Slack, Stripe, SendGrid and
-  DigitalOcean, and of some other makers, and the access key IDs of AWS, a token behind `Authorization: Bearer`, a
-  private key's body, a password inside a URL, and a value that stands behind a word such as `key=`, `token:` or
-  `password=`. Behind `token:` or `password:` a value can be stored as it stands, also a long one: where no space stands
-  ahead of it, where a comma or more text stands behind it on its line, where it begins with a sign such as `!`, `@` or
-  `$`, and where it holds a bracket, a comma or a semicolon. Behind `=` a value without quotes is taken up to its first
-  sign such as `;`, `&` or `$`, and the rest can be stored. A value of plain words is left behind a colon and in a URL,
-  and behind `=` where dots join the words, and a number is left behind `key=` and `token:`. A bare key of a form that it does
-  not know, such as a client secret of Google or a webhook secret of Stripe, is stored word for word and given to later sessions.
+  The scan knows the usual forms of the following, and can miss one: the keys of Anthropic, OpenAI, Hugging Face, GitHub,
+  GitLab, npm, Google, Slack, Stripe, SendGrid and DigitalOcean, and of some other makers, and the access key IDs of AWS, a
+  token behind `Authorization: Bearer`, a private key's body, a password inside a URL, and a value that stands behind a
+  word such as `key=`, `token:` or `password=`. Behind `token:` or `password:` a value can be stored as it stands, also a
+  long one: where no space stands ahead of it, where a comma or more text stands behind it on its line, where it begins
+  with a sign such as `!`, `@` or `$`, and where it holds a bracket, a comma or a semicolon. Behind `=` a value without
+  quotes can be taken only up to its first sign such as `;`, `&` or `$`, and the rest stored. A value of plain words can be
+  left behind a colon and in a URL, and behind `=` where dots join the words, and a number behind `key=` and `token:`. A
+  bare key of a form that it does not know, such as a client secret of Google or a webhook secret of Stripe, is stored
+  word for word and can be given to later sessions.
 
 ## Supported harnesses and platform
 
@@ -1425,7 +1430,17 @@ written, and its text stays. A principal, a key, a workspace or an operator whos
 command's own options, or like `--help` or `-h`, cannot be given: the command takes it for a value left out, ends with
 status 2 and erases nothing.
 
-For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
+For a value that must not be sent again, take the memory's id from the list first. Set `memory.auto_capture` to `false`,
+and where you turned `memory_reviewer.enabled` on, turn it off and leave it off for 30 days, since its reviews read what
+you said. Then drop the messages that wait to be read, with `/eidnara-memory-mark drop-waiting`, which takes every one of
+the project in that harness. End every session that typed the text or was shown it, or every session of the project where
+you cannot tell, and open none of them again: such a session sends what it holds again with its next turn. Then erase. A
+rejected memory is no longer listed, and its id still erases it. The erase takes the memory's corrections and the rules
+that they replaced out together and brings none of them back: set `memory.auto_capture` to `true` again and, in a new
+session, state the rule that you keep, without the value. A rule that a session review replaced is a memory of its own
+and is erased by its own id.
+
+For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
 which you installed Eidnara:
 
 ```sh
@@ -1462,10 +1477,6 @@ Where the command prints nothing on standard output, standard error says why. A 
 is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
 erase was applied and not printed, or `outcome unknown`, asks for the same command again. Status 2 is for arguments
 that the command does not take.
-
-First end every session that typed the text or was shown it: a session that is still open sends what it holds again with
-its next turn. Erase a memory before you reject it, since a rejected memory is no longer listed and the erase needs its
-id. Erasing a correction does not bring back the rule that it replaced; state that rule again.
 
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
 message that the memory cites, which is stored only where source capture or memory review was turned on, or a page

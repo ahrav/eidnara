@@ -5,7 +5,7 @@
 use context_core::redaction::redact_durable_text;
 use secret_scanner::{ScanProfile, Scanner};
 
-/// One row a kind: its name, the mark that is stored in the place of its value, and the rules that take it.
+/// One row a kind: its name, the mark of each of its samples below, and the rules that take such a value.
 const KINDS: &str = "
 Anthropic | <ANTHROPIC_API_KEY_REDACTED> | anthropic-admin-api-key anthropic-api-key magic-anthropic-api-key
 OpenAI | <OPENAI_API_KEY_REDACTED> | openai-api-key magic-openai-api-key
@@ -31,14 +31,12 @@ AWS access key ID | <AWS_ACCESS_KEY_ID_REDACTED> | aws-access-token magic-aws-ac
 bearer token | <REDACTED:bearer> | magic-bearer-token
 private key | <REDACTED:private_key> | private-key magic-value-private-key-body
 URL password | <REDACTED:url_password> | magic-value-url-userinfo
-behind key= | <REDACTED:key> | generic-api-key magic-keyed-assignment-double-quoted \
-    magic-keyed-assignment-single-quoted magic-keyed-double-quoted magic-keyed-double-single magic-keyed-single-double \
-    magic-keyed-single-quoted
-behind token: | <REDACTED:token> | magic-value-field magic-value-option magic-value-passphrase-field \
-    magic-value-passphrase-option
-behind password= | <REDACTED:password> | magic-keyed-assignment magic-value-digits magic-value-digits-quoted \
-    magic-value-pwd-assignment magic-value-password-assignment magic-value-passphrase-assignment \
-    magic-value-passphrase-digits magic-value-passphrase-quoted";
+named value | <REDACTED:key> <REDACTED:token> <REDACTED:password> | generic-api-key magic-keyed-assignment \
+    magic-keyed-assignment-double-quoted magic-keyed-assignment-single-quoted magic-keyed-double-quoted \
+    magic-keyed-double-single magic-keyed-single-double magic-keyed-single-quoted magic-value-digits \
+    magic-value-digits-quoted magic-value-field magic-value-passphrase-assignment magic-value-passphrase-digits \
+    magic-value-passphrase-field magic-value-passphrase-quoted magic-value-password-assignment \
+    magic-value-pwd-assignment";
 
 /// The other rules: those of another maker, and forms that are no key of a named one, such as a cookie or a webhook.
 const UNNAMED: &str = "
@@ -62,21 +60,21 @@ heroku-api-key-v2 hubspot-api-key infracost-api-token intercom-api-key intra42-c
 jfrog-identity-token jwt jwt-base64 kraken-access-token kubernetes-secret-yaml kucoin-access-token kucoin-secret-key
 launchdarkly-access-token linear-api-key linear-client-secret linkedin-client-id linkedin-client-secret lob-api-key
 lob-pub-api-key looker-client-id looker-client-secret magic-jwt magic-value-basic-authorization
-magic-value-client-attached magic-value-client-option mailchimp-api-key mailgun-private-api-token mailgun-pub-key
-mailgun-signing-key mapbox-api-token mattermost-access-token maxmind-license-key messagebird-api-token
-messagebird-client-id microsoft-teams-webhook netlify-access-token new-relic-browser-api-token new-relic-insert-key
-new-relic-user-api-id new-relic-user-api-key notion-api-token nuget-config-password nytimes-access-token
-octopus-deploy-api-key okta-access-token openshift-user-token perplexity-api-key pkcs12-file plaid-api-token
-plaid-client-id plaid-secret-key planetscale-api-token planetscale-oauth-token planetscale-password postman-api-token
-prefect-api-token privateai-api-token pulumi-api-token pypi-upload-token rapidapi-access-token readme-api-token
-rubygems-api-token scalingo-api-token sendbird-access-id sendbird-access-token sendinblue-api-token sentry-access-token
-sentry-org-token sentry-user-token settlemint-application-access-token settlemint-personal-access-token
-settlemint-service-access-token shippo-api-token sidekiq-secret sidekiq-sensitive-url slack-webhook-url snyk-api-token
-sonar-api-token sourcegraph-access-token square-access-token squarespace-access-token sumologic-access-id
-sumologic-access-token telegram-bot-api-token travisci-access-token twilio-api-key twitch-api-token
-twitter-access-secret twitter-access-token twitter-api-key twitter-api-secret twitter-bearer-token typeform-api-token
-vault-batch-token vault-service-token vault-service-token-legacy yandex-access-token yandex-api-key
-yandex-aws-access-token zendesk-secret-key";
+magic-value-client-attached magic-value-client-option magic-value-option magic-value-passphrase-option mailchimp-api-key
+mailgun-private-api-token mailgun-pub-key mailgun-signing-key mapbox-api-token mattermost-access-token
+maxmind-license-key messagebird-api-token messagebird-client-id microsoft-teams-webhook netlify-access-token
+new-relic-browser-api-token new-relic-insert-key new-relic-user-api-id new-relic-user-api-key notion-api-token
+nuget-config-password nytimes-access-token octopus-deploy-api-key okta-access-token openshift-user-token
+perplexity-api-key pkcs12-file plaid-api-token plaid-client-id plaid-secret-key planetscale-api-token
+planetscale-oauth-token planetscale-password postman-api-token prefect-api-token privateai-api-token pulumi-api-token
+pypi-upload-token rapidapi-access-token readme-api-token rubygems-api-token scalingo-api-token sendbird-access-id
+sendbird-access-token sendinblue-api-token sentry-access-token sentry-org-token sentry-user-token
+settlemint-application-access-token settlemint-personal-access-token settlemint-service-access-token shippo-api-token
+sidekiq-secret sidekiq-sensitive-url slack-webhook-url snyk-api-token sonar-api-token sourcegraph-access-token
+square-access-token squarespace-access-token sumologic-access-id sumologic-access-token telegram-bot-api-token
+travisci-access-token twilio-api-key twitch-api-token twitter-access-secret twitter-access-token twitter-api-key
+twitter-api-secret twitter-bearer-token typeform-api-token vault-batch-token vault-service-token
+vault-service-token-legacy yandex-access-token yandex-api-key yandex-aws-access-token zendesk-secret-key";
 
 fn rows() -> impl Iterator<Item = [&'static str; 3]> {
     let rows = KINDS.lines().skip(1).map(|row| row.splitn(3, " | "));
@@ -90,7 +88,8 @@ fn every_rule_that_scans_a_stored_text_stands_in_one_row_or_is_listed_as_unnamed
         include_str!("../../secret-scanner/conservative_overlay.yaml"),
     ];
     let lines = files.iter().flat_map(|file| file.lines());
-    let names: Vec<&str> = (lines.filter_map(|line| line.strip_prefix("- name:")))
+    let member = |line: &'static str| line.trim_start_matches([' ', '-']).strip_prefix("name:");
+    let names: Vec<&str> = (lines.filter_map(member))
         .map(|name| name.trim().trim_matches(['"', '\'']))
         .collect();
     let lists = rows().map(|[_, _, rules]| rules).chain([UNNAMED]);
@@ -117,6 +116,8 @@ fn each_kind_that_the_readme_names_is_stored_as_a_mark_by_a_rule_of_its_row() {
     let letters = ["QwErTyUiOpAsDfGhJ", "kLzXcVbNmQwErTyUi"].concat();
     let header = ["-----BEGIN ", "PRIVATE KEY-----\n"].concat();
     let aws = ["AKIA", "Q7ZT3KP2LM4XW2VB"].concat();
+    let [key, token, password] =
+        [["key", "="], ["token", ": "], ["password", "="]].map(|name| name.concat());
     // The kind, the text ahead of the value, and the value. Shopify stands for the makers that go without a name.
     let samples = [
         ("Anthropic", "", format!("sk-ant-api03-{}AA", body(93))),
@@ -135,67 +136,80 @@ fn each_kind_that_the_readme_names_is_stored_as_a_mark_by_a_rule_of_its_row() {
         ("bearer token", "Authorization: Bearer ", body(30)),
         ("private key", &header, body(64)),
         ("URL password", "db://app:", body(12)),
-        ("behind key=", "key=", body(24)),
-        ("behind token:", "token: ", body(24)),
-        ("behind password=", "password=", "lantern4482".to_owned()),
+        ("named value", &key, body(24)),
+        ("named value", &token, body(24)),
+        ("named value", &password, "lantern4482".to_owned()),
     ];
-    assert_eq!(rows().count(), samples.len());
+    let mut samples = samples.into_iter();
     let scanner = Scanner::new(ScanProfile::Comprehensive).unwrap();
-    for ([kind, mark, rules], (named, ahead, value)) in rows().zip(samples) {
-        assert_eq!(kind, named);
-        let end = [" ", "@db.internal/app "][usize::from(kind == "URL password")];
-        let text = |value: &str| format!("Use {ahead}{value}{end}for the upload job.");
-        let stored = redact_durable_text(&text(&value)).text;
-        assert!(stored == text(mark), "{kind}: not stored as {mark}");
-        let found = scanner.scan(&text(&value)).unwrap().findings;
-        let of_row = |rule: &str| rules.split_whitespace().any(|name| name == rule);
-        let fired = found.iter().any(|finding| of_row(&finding.rule_id));
-        assert!(fired, "{kind}: no rule of its row");
+    for [kind, marks, rules] in rows() {
+        for mark in marks.split(' ') {
+            let (named, ahead, value) = samples.next().expect("a sample for each mark");
+            assert_eq!(kind, named);
+            let end = [" ", "@db.internal/app "][usize::from(kind == "URL password")];
+            let text = |value: &str| format!("Use {ahead}{value}{end}for the upload job.");
+            let stored = redact_durable_text(&text(&value)).text;
+            assert!(stored == text(mark), "{kind}: not stored as {mark}");
+            let mut found = scanner.scan(&text(&value)).unwrap().findings;
+            found.retain(|one| one.value_span.start() == "Use ".len() + ahead.len());
+            let fired = |rule: &str| found.iter().any(|one| *one.rule_id == *rule);
+            assert!(
+                rules.split_whitespace().any(fired),
+                "{kind}: no rule of its row"
+            );
+        }
     }
+    assert!(samples.next().is_none(), "a sample with no mark");
 }
 
 #[test]
 fn what_the_readme_says_that_the_scan_leaves_is_stored_whole() {
     // Keys whose form no rule knows, with no word such as `key=` ahead of them.
-    let keys = [("gsk_", 52), ("xai-", 80), ("GOCSPX-", 28), ("whsec_", 32)]
+    let bare = [("GOCSPX-", 28), ("whsec_", 32)]
         .map(|(form, length)| format!("Sign in with {form}{}.", body(length)));
     let long = format!("token: {}, for the upload job", body(24));
-    let uuid = ["token: 3f2b8c1e-7a4d-4e09", "-9b6c-5d8e1f0a2b7c for it"].concat();
-    // No space ahead of a value, a comma or more text behind it, a sign at its start or in it, plain words, a number, and
-    // a name in the place of a value.
+    let uuid = ["token: 3f2b8c1e", "-7a4d-4e09-9b6c-", "5d8e1f0a2b7c for it"].concat();
+    // One that the scan misses of a named kind, no space ahead of a value, a comma or more text behind it, a sign at its
+    // start or in it, plain words, and a number.
     let others = [
+        "Authorization: Bearer short7",
+        "db://app:$lantern4482@db.internal/app",
+        "password=Lantern-todo-4482",
         "password:lantern4482",
         &long,
         &uuid,
+        "password: !lantern4482",
         "password: @lantern4482",
+        "password: $lantern4482",
         "password: lantern(4482",
         "token: lantern;4482",
-        "token: lantern",
         "password: lantern",
         "password=blue.lantern.river",
         "db://app:blue-lantern@db.internal/app",
         "key=48213907",
         "token: 48213907",
-        "The upload job reads its key from UPLOAD_VAR in config/upload.env.",
-        "UPLOAD_KEY = ${UPLOAD_VAR}",
-        "UPLOAD_KEY = \"${UPLOAD_VAR}\"",
     ];
-    for text in keys.iter().map(String::as_str).chain(others) {
-        assert_eq!(redact_durable_text(text).text, text);
+    for (case, text) in bare.iter().map(String::as_str).chain(others).enumerate() {
+        assert!(redact_durable_text(text).text == text, "text {case}");
     }
 }
 
-/// The scan takes each of these for the value itself, and ends one without quotes behind `=` at a sign such as `;`.
+/// The scan takes each of these for the value itself. It ends one without quotes behind `=` at a sign such as `;`, but not
+/// under each name, and a quoted name takes a plain word.
 #[test]
 fn what_stands_in_the_place_of_a_value_is_marked() {
-    for (ahead, value, end) in [
-        ("token: ", "lantern4482", ""),
-        ("UPLOAD_TOKEN=", "lantern", ";4482"),
-        ("UPLOAD_TOKEN=", "UPLOAD_VAR", ""),
-        ("UPLOAD_TOKEN=", "/run/secrets/upload", ""),
-        ("UPLOAD_TOKEN=\"", "$UPLOAD_VAR", "\""),
+    for (name, sign, value, end, kind) in [
+        ("token", ": ", "lantern4482", "", "token"),
+        ("token", "=", "lantern", ";4482", "token"),
+        ("token", "=", "lantern", "&4482", "token"),
+        ("token", "=", "lantern", "$4482", "token"),
+        ("token", "=", "UPLOAD_VAR", "", "token"),
+        ("token", "=", "/run/secrets/upload", "", "token"),
+        ("token", "=\"", "$UPLOAD_VAR", "\"", "token"),
+        ("PGPASSWORD", "=", "lantern;4482", "", "password"),
+        ("\"password\"", ": \"", "lantern", "\"", "password"),
     ] {
-        let stored = redact_durable_text(&format!("{ahead}{value}{end}")).text;
-        assert_eq!(stored, format!("{ahead}<REDACTED:token>{end}"));
+        let stored = redact_durable_text(&[name, sign, value, end].concat()).text;
+        assert_eq!(stored, format!("{name}{sign}<REDACTED:{kind}>{end}"));
     }
 }
