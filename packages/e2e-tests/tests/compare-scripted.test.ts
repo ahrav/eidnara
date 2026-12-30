@@ -41,10 +41,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memoryResultFromRow } from "@eidnara/opencode/tools/eidnara-search/kernel-memory-search";
 import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
-import type { Arm } from "../src/ab-eval/arms";
+import { type Arm, makeArm } from "../src/ab-eval/arms";
 import {
     type Age,
     type ArmReport,
+    armPlace,
     type Comparison,
     compare,
     type GivenInputs,
@@ -53,6 +54,7 @@ import {
     type RecordHead,
     type RecordRow,
     recordText,
+    armOf as specOf,
 } from "../src/ab-eval/compare";
 import {
     type Caller,
@@ -65,14 +67,15 @@ import {
     turnExchanges,
     type Upstream,
 } from "../src/ab-eval/gateway";
-import { readHarness } from "../src/ab-eval/harness-file";
+import { MEANS as DRIVER_MEANS, readHarness } from "../src/ab-eval/harness-file";
 import { running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
 import { type Labels, readWorkflow, splitPair } from "../src/ab-eval/workflow";
 import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
-import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
+import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
+import { withVariables } from "../src/installed-release";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
 import {
     buildDaemonExample,
@@ -338,6 +341,8 @@ interface Asked {
     maxTokens: unknown;
     /** The texts of the request's user messages. */
     typed: string[];
+    /** Each path of the run's directory that the request holds, from that directory on. */
+    paths: string[];
     usage?: Record<string, number>;
 }
 
@@ -364,6 +369,8 @@ interface Run {
 }
 
 const fileOf = (means: Means, age: Age) => `${HARNESS.name}-${age}-${means}.jsonl`;
+/** The directory of the one harness's arm under `arms/`. */
+const placeOf = (means: Means, age: Age) => armPlace(0, `${HARNESS.name}-${age}-${means}`);
 
 const sources = detectHarnessRuntimeSources();
 const active = rustPrereqs.ok && sources.ok;
@@ -402,9 +409,22 @@ async function scoresOf(dir: string, labels: string): Promise<any[]> {
 /** The limit of what can build the fixture or the scoring step through cargo first. */
 const BUILDING_MS = 1_500_000;
 
+/** Keeps a proxy of the environment from being asked for the loopback too, and returns what sets the names back. */
+function loopbackUnproxied(): () => void {
+    const before = ["NO_PROXY", "no_proxy"].map((name) => [name, process.env[name]] as const);
+    for (const [name, value] of before)
+        process.env[name] = [value, "127.0.0.1", "localhost"].filter(Boolean).join();
+    return () => {
+        for (const [name, value] of before) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+        }
+    };
+}
+
 describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", () => {
     let root = "";
-    const proxied = new Map<string, string | undefined>();
+    let proxied = () => {};
     let main: Run;
     let off: Run;
     let short: Run;
@@ -432,6 +452,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                             role === "user" && typeof text === "string" ? [text] : [],
                         ),
                     ),
+                    paths: JSON.stringify(command.input)
+                        // As the text holds it: a directory's name can hold what JSON escapes.
+                        .split(JSON.stringify(dir).slice(1, -1))
+                        .slice(1)
+                        .map((behind) => /^[\w./-]*/.exec(behind)?.[0] ?? ""),
                 };
                 asked.push(call);
                 if (alive === 0) alive = processesIn(dir).length;
@@ -475,7 +500,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             files: readdirSync(records).sort(),
             alive,
             left,
-            project: (means, age) => projects.get(`0-${age}-${means}`) ?? [],
+            project: (means, age) => projects.get(placeOf(means, age)) ?? [],
             record(means, age) {
                 const [head, ...rows] = readJsonl(join(records, fileOf(means, age)));
                 return { head: head as RecordHead, rows: rows as RecordRow[] };
@@ -486,13 +511,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     }
 
     beforeAll(async () => {
-        // A proxy of the environment would else be asked for the loopback too.
-        for (const name of ["NO_PROXY", "no_proxy"]) {
-            proxied.set(name, process.env[name]);
-            process.env[name] = [process.env[name], "127.0.0.1", "localhost"]
-                .filter(Boolean)
-                .join();
-        }
+        proxied = loopbackUnproxied();
         root = realpathSync(mkdtempSync(join(tmpdir(), "compare-")));
         main = await run("main", { upstream: mainModel }, split.labels);
         off = await run("off", { means: ["none", "eidnara_off"] }, split.labels);
@@ -500,10 +519,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     }, BUILDING_MS);
 
     afterAll(() => {
-        for (const [name, value] of proxied) {
-            if (value === undefined) delete process.env[name];
-            else process.env[name] = value;
-        }
+        proxied();
         rmSync(root, { recursive: true, force: true });
     });
 
@@ -613,6 +629,26 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         // The two ages are two cells: they hold another project.
         const [fresh, aged] = AGES.map((age) => main.record("none", age).head.fixed);
         expect(fresh?.evidence.digest).not.toBe(aged?.evidence.digest);
+    });
+
+    it("tells the model in no request which age or which means its arm lives", () => {
+        // Between them the two runs hold each means on both projects, whose files are equal.
+        for (const { asked, reports, scores } of [main, off]) {
+            const paths = new Set(asked.flatMap(({ paths }) => paths));
+            expect(
+                [...paths].filter((path) => /fresh|aged|none|keyed|eidnara|off/.test(path)),
+            ).toEqual([]);
+            // The harness alone is asked the same on both projects: its places are as long in bytes, which are what
+            // the scripted model counts. A provider's count of tokens can differ by a few for each arm.
+            const [fresh, aged] = AGES.map((age) => scores("none", age).tokens.tokens_in);
+            expect(fresh).toBe(aged);
+            // A harness prints its working directory, so the words were looked for in each arm's place, which
+            // `work.json` names beside the arm and no other.
+            for (const { age, means, place } of reports) {
+                expect(place).toBe(placeOf(means, age));
+                expect(paths).toContain(`/arms/${place}/work`);
+            }
+        }
     });
 
     it("says in each record's head what its arm lived", () => {
@@ -906,9 +942,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         for (const { events } of waited.slice(0, 6))
             expect(events).toEqual(["behind", "caught up", "pause", "behind", "caught up"]);
         // By each wait the daemon's capture had taken more than by the one ahead of it.
-        const [fresh, aged] = AGES.map((age) =>
-            waited.filter(({ root: of }) => of === join(root, `index/arms/0-${age}-eidnara/work`)),
-        );
+        const [fresh, aged] = AGES.map((age) => {
+            const work = join(root, "index/arms", placeOf("eidnara", age), "work");
+            return waited.filter(({ root: of }) => of === work);
+        });
         expect([fresh?.length, aged?.length]).toEqual([4, 3]);
         for (const of of [fresh, aged]) {
             const taken = [0, ...(of ?? []).map(({ taken }) => taken)];
@@ -1327,6 +1364,74 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
             }
         },
         BUILDING_MS,
+    );
+});
+
+describe.skipIf(!active)("the harness of an arm", () => {
+    let proxied = () => {};
+    let fixtureBin = "";
+
+    beforeAll(async () => {
+        proxied = loopbackUnproxied();
+        fixtureBin = await buildDirectHostFixture();
+        // Under this process's own word on npm, and outside the limit of the test.
+        ensurePiInstall();
+    }, BUILDING_MS);
+
+    afterAll(() => proxied());
+
+    /** Each spelling of `npm_config_offline` in the harness's environment where a run starts the arm of `name` with `means`. */
+    async function offlineOf(name: string, means: Means): Promise<string[]> {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "offline-")));
+        const workdir = join(root, "work");
+        mkdirSync(workdir);
+        const refusing = () => Promise.reject(new Error("an arm with no prompt forwards no call"));
+        const others = { sandboxDir: "", enforceWindow: false, onCall: () => undefined };
+        const places = { root, resultsDir: root, workdir, fixtureBin };
+        const harness = readHarness(join(import.meta.dir, "../harnesses", `${name}.json`));
+        const spec = specOf(harness, means, "invented");
+        const arm = makeArm(spec, { ...places, ...others, upstream: refusing });
+        try {
+            await arm.start();
+            await arm.openSession(0);
+            // The arm's own record of the process that it started, which no child of the harness is.
+            const members = readFileSync(`/proc/${arm.harnessPid()}/environ`, "utf8").split("\0");
+            return members.filter((of) => /^npm_config_offline=/i.test(of)).sort();
+        } finally {
+            await arm.stop();
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    /** 300 s for each arm that the test starts, as the tests that start one such arm have. */
+    const STARTING_MS = 3 * DRIVER_MEANS.length * 300_000;
+
+    // Every arm that a run starts by `makeArm`: each of the driver's means in OpenCode and in Pi.
+    it(
+        "starts OpenCode with npm offline, and Pi with no word of its own on that",
+        async () => {
+            // A harness inherits this process's word on npm, so for the test that word is another than the arm's, in
+            // two spellings: npm reads each, and takes the one that comes last.
+            const words = { npm_config_offline: "false", NPM_CONFIG_OFFLINE: "false" };
+            const inherited = ["NPM_CONFIG_OFFLINE=false", "npm_config_offline=false"];
+            // A spelling of the caller's own would reach Pi's arms beside these two, so each that this process holds
+            // goes for the test's duration; `withVariables` puts each back.
+            const held = Object.keys(process.env).filter((of) => /^npm_config_offline$/i.test(of));
+            const back = Object.fromEntries(held.map((name) => [name, process.env[name] ?? ""]));
+            await withVariables({ ...back, ...words }, async () => {
+                for (const name of held) if (!(name in words)) delete process.env[name];
+                for (const means of DRIVER_MEANS) {
+                    const own = ["npm_config_offline=true"];
+                    expect([means, await offlineOf("opencode", means)]).toEqual([means, own]);
+                    expect([means, await offlineOf("pi", means)]).toEqual([means, inherited]);
+                }
+                // Where this process has no word, as the driver of an ordinary run has none, each of Pi's has none.
+                for (const name of Object.keys(words)) delete process.env[name];
+                for (const means of DRIVER_MEANS)
+                    expect([means, await offlineOf("pi", means)]).toEqual([means, []]);
+            });
+        },
+        STARTING_MS,
     );
 });
 

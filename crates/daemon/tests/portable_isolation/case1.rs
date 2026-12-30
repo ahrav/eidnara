@@ -13,9 +13,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 22] = [
+const NAMES: [&str; 23] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22",
+    "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -148,6 +148,7 @@ async fn case1_two_users() {
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
     names_that_read_alike(&site, &mut table).await;
+    offered_twice(&site, &mut table).await;
     // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
     deleted_session(&mut table).await;
@@ -264,7 +265,7 @@ async fn capture_work(site: &Site, own: &Site, table: &mut Table) {
         let project = site.project(&format!("pier-{name}"));
         let alice = Session::open(site, &project, PI, hers, Some("alice")).await;
         let bob = Session::open(daemon, &project, PI, his, Some(person)).await;
-        alice.type_text(TYPED).await;
+        alice.taken(TYPED).await;
         assert_eq!(bob.next_work().await, nothing, "probe {name}");
         alice.take_text(RULE).await;
         table.same(
@@ -329,6 +330,37 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
+/// Row 1.23. A plugin that got no answer offers its user's message again, and here names the session's model beside it
+/// the second time. The same words under another message id are a second message. Rejects a job id that takes anything of
+/// the call beside the message, and one that leaves the message's id out.
+async fn offered_twice(site: &Site, table: &mut Table) {
+    let project = site.project("berth-app");
+    let session = Session::open(site, &project, PI, "1.23", Some("alice")).await;
+    let first = session.taken(("typed-1", RULE)).await;
+    let mut again = route_request("memory.capture", &session.id, &project);
+    again["messages"] = json!([{"id": "typed-1", "role": "user", "text": RULE}]);
+    again["model"] = json!("test/model");
+    let again = session.send(again).await.expect("1.23: an answer");
+    assert_eq!(again, first, "1.23: the message offered again");
+    let typed = |id: &str| (id.to_owned(), RULE.to_owned());
+    assert_eq!(session.queued(), [typed("typed-1")], "1.23");
+    // A real build's daemon has no model here, so it gives no work.
+    if !real_build() {
+        session.take_text(RULE).await;
+    }
+    let other = session.taken(("typed-2", RULE)).await;
+    assert_ne!(other["jobs"], first["jobs"], "1.23: another message");
+    let both = ["typed-1", "typed-2"].map(typed);
+    assert_eq!(session.queued(), both, "1.23");
+    table.same(
+        "1.23",
+        "alice's route offers the rule she typed to capture, and offers it again under its message id, the second time \
+         with the session's model beside it",
+        "one job, the same both times, and the session's queue holds the message once",
+        "one offered message",
+    );
+}
+
 /// Rows 1.15 to 1.18. Two people of one workspace have names that read alike. Each pair also names its
 /// people in a plugin's routes, behind [`plugins_path`], which names the site's model: each of the two types the rule in
 /// turn, at a project of its own, and the other asks for the work ahead of its owner, as in 1.10, and is served nothing of
@@ -348,7 +380,7 @@ async fn names_that_read_alike(site: &Site, table: &mut Table) {
                 let owner = Session::open(site, &project, PI, &id("owner"), Some(typist)).await;
                 let later = Session::open(site, &project, PI, &id("later"), Some(typist)).await;
                 let other = Session::open(site, &project, PI, &id("other"), Some(reader)).await;
-                owner.type_text(TYPED).await;
+                owner.taken(TYPED).await;
                 assert_eq!(other.next_work().await, no_work(), "probe {name}");
                 owner.submit_text(RULE, STATED).await;
                 let served = other.pass().await;
@@ -532,39 +564,18 @@ const PI: (&str, &str) = ("pi", "owned-llmrunner");
 const OPENCODE: (&str, &str) = ("opencode", "opencode-aisdk");
 
 impl Session<'_> {
-    /// Offers the message `id` to capture as the `text` that this session's user typed.
-    async fn type_text(&self, (id, text): (&str, &str)) {
-        let mut capture = route_request("memory.capture", &self.id, self.project);
-        capture["messages"] = json!([{"id": id, "role": "user", "text": text}]);
-        let accepted = self.send(capture).await.expect("an answer");
-        let jobs = accepted["jobs"].as_array().map(Vec::len);
-        assert_eq!(
-            (&accepted["state"], jobs),
-            (&json!("accepted"), Some(1)),
-            "{accepted}"
-        );
-    }
-
-    /// The answer to this route's `memory.capture.next`: work to send to a model, or how many of its sources wait.
-    async fn next_work(&self) -> Value {
-        let next = route_request("memory.capture.next", &self.id, self.project);
-        self.send(next).await.expect("an answer")
-    }
-
     /// The capture work of this session's route, which offers `text` alone, and that message's id in it.
     async fn take_text(&self, text: &str) -> (Value, Value) {
         let work = self.next_work().await;
-        assert_eq!(work["state"], "work", "{work}");
-        let prompt = work["prompt"].as_str().expect("a prompt");
-        let prompt: Value = serde_json::from_str(prompt).expect("a JSON prompt");
-        let offered = prompt["messages"].as_array().expect("the offered messages");
+        let offered = self.offered(&work);
         let [message] = &offered[..] else {
-            panic!("not one offered message: {prompt}");
+            panic!("{}: not one offered message: {work}", self.id);
         };
         assert_eq!(
             (&message["role"], &message["text"]),
             (&json!("user"), &json!(text)),
-            "{prompt}"
+            "{}: {work}",
+            self.id
         );
         let id = message["id"].clone();
         (work, id)
@@ -572,7 +583,7 @@ impl Session<'_> {
 
     /// Types the message `typed`, and submits it as [`Self::submit_text`] says.
     async fn state(&self, typed: (&str, &str), content: &str) {
-        self.type_text(typed).await;
+        self.taken(typed).await;
         self.submit_text(typed.1, content).await;
     }
 

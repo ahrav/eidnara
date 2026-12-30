@@ -79,8 +79,8 @@ runs before body parsing for every `kernel.*` route.
 
 - Sources examined: `mod.rs:412-448`, `commit.rs:1097-1241`,
   `project.rs:138-165`.
-- Findings: no. `harness` is bound and unused on `kernel.commit`; `actor`
-  is copied from the body.
+- Findings: no. `kernel.commit` compares the bound `harness` with no member
+  of the body; `actor` is copied from the body.
 - Missing evidence: an owner decision on whether the route should derive
   or check `actor` from the binding.
 - Conclusion: needs human input.
