@@ -2,11 +2,11 @@ OUTSIDE explore: the grid, pair by outcome (part 2 of 2: each loss by its member
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the second part of the result table of the bet "every pair of releases". Part 1 is `OUTSIDE-explore-grid-table.md`.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Names as in part 1: `r1` `contract-release-1`, `r2` `eidnara-2026.12.27`, `r3` `.27.2`, `r4` `.28`, `r5` `.28.2`, `r6` `.28.3`, `r7` `.28.4`, `r8` `.29`, `tip` `a611e993f0d3`. Host x86_64, debug builds, 30 December 2026; two runs a pair at every joint, which agree in every cell, but one run for the two probes in OpenCode (C and F there).
+The result table of the bet "every pair of releases", part 2 of 2; part 1 is `OUTSIDE-explore-grid-table.md`. Names as in part 1: `r1` `contract-release-1`, `r2` `eidnara-2026.12.27`, `r3` `.27.2`, `r4` `.28`, `r5` `.28.2`, `r6` `.28.3`, `r7` `.28.4`, `r8` `.29`, `tip` `a611e993f0d3`. Host x86_64, debug builds, 30 December 2026; two runs a pair at every joint, which agree in every cell, but one run for the two probes in OpenCode (C and F there).
 
 **Each silent loss and the one doubled effect, with its member or row and its smallest pair.**
 

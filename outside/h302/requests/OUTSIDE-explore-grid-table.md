@@ -2,11 +2,11 @@ OUTSIDE explore: the grid, pair by outcome (part 1 of 2: what ran, the counts, t
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the result table of the bet "every pair of releases".
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 2026, 00:18 to about 02:25 UTC for the runs. Branch `eid-outside/eid-1/outside-h302-system`, files under `outside/h302/`; the same records under `~/research/outside/h302/`.
+The result table of the bet "every pair of releases", part 1 of 2; part 2 is `OUTSIDE-explore-grid-table-2.md`. Seat h302 (explore, system), host x86_64 (`uname -m`), 96 cores, 30 December 2026, 00:18 to about 02:25 UTC for the runs. Branch `eid-outside/eid-1/outside-h302-system`, files under `outside/h302/`; the same records under `~/research/outside/h302/`.
 
 **The nine builds.** `r1` `contract-release-1` (`9e3cff10a6cf`), `r2` `eidnara-2026.12.27` (`9bf1e8da97ec`), `r3` `.27.2` (`56769b1cbe57`), `r4` `.28` (`6b9105fe6bc8`), `r5` `.28.2` (`873e59cb362d`), `r6` `.28.3` (`0e915779a4fc`), `r7` `.28.4` (`a932e6fb7f44`), `r8` `.29` (`64398ec5bae7`), `tip` the default branch at `a611e993f0d3`. Of each: a debug `eidnara-host` (`cargo build --locked -p daemon --bin eidnara-host`, 45 to 183 s a build on this host), a release `shm_native.node`, the built plugin bundles (`bun install --frozen-lockfile --ignore-scripts`, `bun run build`, Bun 1.3.14, Node 24.24.0 first on `PATH`), and its `portable-conformance` crate with one example of 40 lines. Every daemon ran on a data root of its own under my scratch directory with a development payload (`--payload-dir`, as `crates/daemon/tests/support/two_builds.rs` starts another build) and an environment that holds nothing but the data root and the two test variables of that file.
 
