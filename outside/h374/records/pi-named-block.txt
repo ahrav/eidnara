@@ -1,0 +1,84 @@
+<session-history></session-history>
+
+<project-memory>
+<PROJECT_RULES>
+mem_02316f33679e76c208f51ff96306d682: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1256 and wait for its green mark.
+mem_068139969dbeee54be10f247aef7d64d: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1269 and wait for its green mark.
+mem_0fa1f3054479dfd728b4b169860c9e2d: (for this user alone) User stated: The ledger of this project is called h374tty23.
+mem_11a0622b10131547b8f061b76e1e8e4a: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1281 and wait for its green mark.
+mem_13dfc71e3a8bb8558806aecc75a6dbcd: (for this user alone) User stated: The line behind the clear, about h374tty7.
+mem_24de7bb4f2eaf2e6cb87b204b6b6022c: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1276 and wait for its green mark.
+mem_2b277e0887e59bf7a483b876c40e0243: (for this user alone) User stated: Tool number 5 of the batch is called h374tango5.
+mem_2dd847cf7b8c1637aff4f3879a1014ea: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1260 and wait for its green mark.
+mem_2ea62d7c4ef5375b3806c18d240bbd6a: (for this user alone) User stated: The tracer of this project is called h374uniform.
+mem_31458451174b54c9ce5efc4a2142060a: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1271 and wait for its green mark.
+mem_3a5b1117a9f52667bd4748619d8d63f0: (for this user alone) User stated: The ledger of this project is called h374tty19.
+mem_3b74e68786a3b0efefeec458341f66df: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1289 and wait for its green mark.
+mem_3d64f05d9f9dbe761113de943a135036: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1265 and wait for its green mark.
+mem_40aecf0b7ae3bbdfc9316b7818bbef24: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1257 and wait for its green mark.
+mem_40ca443c83ae5a12b51610001a0a6cf7: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1259 and wait for its green mark.
+mem_46ecaff37b85988d017d8125decae471: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1283 and wait for its green mark.
+mem_54cde6b6130080077b5b878acc37ef6f: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1280 and wait for its green mark.
+mem_5c917722dbbface61669dfbdee7f95ed: (for this user alone) User stated: The first tool of the batch is called h374tango1.
+mem_5f95e478f9739cc07b1f9e804f1a1b5c: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1255 and wait for its green mark.
+mem_64c9433461ad157403be7ea7f6eb61a6: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1275 and wait for its green mark.
+mem_68abb1e7ebeec19ea8d893e588528d8f: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1287 and wait for its green mark.
+mem_693125e7b5f3896f9d2acad4d1c65e7c: (for this user alone) User stated: The ledger of this project is called h374tty11.
+mem_6c3c8486680d8eddf69018b0a7fa5c9f: (for this user alone) User stated: The ledger of this project is called h374tty21.
+mem_71a553db135c0913a6d481feabb77aad: (for this user alone) User stated: The second line, typed while the work of the first runs, about h374tty24.
+mem_72f0bfa70ff27be9baa77f1656ff1c06: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1297 and wait for its green mark.
+mem_7305e946eef003d3f97316a4864354a9: (for this user alone) User stated: SLOW 6000 The slow turn about h374tty3 begins.
+mem_73fc56d559ddbd57280c2aaeca9c1d0a: (for this user alone) User stated: SLOW 6000 The turn that will be interrupted, about h374tty5.
+mem_74476cae279deb1a98567a09993b8f60: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1288 and wait for its green mark.
+mem_76ef9483b9082492a1fa1bc8b7954b14: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1262 and wait for its green mark.
+mem_7f7d22f119898bb66a66c6de1a8e00bd: (for this user alone) User stated: Tool number 2 of the batch is called h374tango2.
+mem_881fd0919f272ed632293f7867e2813e: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1278 and wait for its green mark.
+mem_886f59ffbda0254f7d2819c3de628641: (for this user alone) User stated: SLOW 6000 The vault of this project is called h374tty10.
+mem_8b59f1f2d40e1a59bec5b127a95157d9: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1267 and wait for its green mark.
+mem_8e4354fc64844a43d07ab7d25670dc60: (for this user alone) User stated: The scheduler of this project is called h374quebec.
+mem_9379c7a814106f1e764f0a5abc0830e3: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1296 and wait for its green mark.
+mem_96199e26425eb71d6021b69e2dc8af4b: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1284 and wait for its green mark.
+mem_97394cfd877cf5f1579faa7753fbe1d3: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1294 and wait for its green mark.
+mem_97551c288f1ef88960dc02a8ec292fef: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1285 and wait for its green mark.
+mem_98411698f29ed13d648f3ce38e877b6a: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1258 and wait for its green mark.
+mem_98fa4cf9ecedcdbc00aaa9d043d03275: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1282 and wait for its green mark.
+mem_9b051ea2e4461036bb8e101e60e54734: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1292 and wait for its green mark.
+mem_9c732f92243b9323d65adf6e38250662: (for this user alone) User stated: Always deploy through the gate h374tty2.
+mem_a0d27f1662bde415daef1c53180c0ce4: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1291 and wait for its green mark.
+mem_a1192937a2895f362da85114dc75aa9e: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1300 and wait for its green mark.
+mem_a20fc27e56247b06e55e6f3614b89f2a: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1266 and wait for its green mark.
+mem_adca9d9cef8aeec5f732576ec8f6ca1e: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1273 and wait for its green mark.
+mem_adffc5fdec363996c2243e038dafd692: (for this user alone) User stated: The second line, typed while the work of the first runs, about h374tty22.
+mem_b3080cf00a6666099bba7ca3fc6a351e: (for this user alone) User stated: A line typed while the model works, about h374tty4.
+mem_b49e2849126a378d8b6a2d1e4f98e822: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1270 and wait for its green mark.
+mem_b78db683d9781e6a5772c89fc443c75a: (for this user alone) User stated: The indexer of this project is called h374zulu.
+mem_b9f8a692d375d27724de12d684e937d3: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1290 and wait for its green mark.
+mem_bcbb03b288493bfdab09a21b5dc47718: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1293 and wait for its green mark.
+mem_bd4fe18fefb55a95a08368c8bc69fa8f: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1272 and wait for its green mark.
+mem_bf520a8ffd4a10b6ee952a5003b856e5: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1263 and wait for its green mark.
+mem_c4a71600dd93783562663a5e97d4dde7: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1274 and wait for its green mark.
+mem_ccf75d66aef0a3f1ac6e33a4d950da03: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1279 and wait for its green mark.
+mem_cd9675b0ccc635fc6ed79e2f3f2af4a4: (for this user alone) User stated: The second line, typed while the work of the first runs, about h374tty14.
+mem_cf7b1fdfc0e357cfcdc88179a0060eaf: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1277 and wait for its green mark.
+mem_cf963057c50fb1523d2e0b05cc472a20: (for this user alone) User stated: Tool number 3 of the batch is called h374tango3.
+mem_d005c69acb1293006315625bbcaab64d: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1261 and wait for its green mark.
+mem_d0666b1dcff18b044dba9abf44c3a5d7: (for this user alone) User stated: The ledger of this project is called h374tty13.
+mem_d43eb706cdd91c42baac029f32be563f: (for this user alone) User stated: The bundler of this project is called h374xray.
+mem_d5a7c2dde96d7c73d9dc96e6626f2d26: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1264 and wait for its green mark.
+mem_d6d9d3cc4a635d0761f4d636e65f1aea: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1254 and wait for its green mark.
+mem_de3a434d42939b1981f4b1acb5e00c60: (for this user alone) User stated: The minifier of this project is called h374yankee.
+mem_de5d4b806d12b6bedc965f5422f1d21c: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1299 and wait for its green mark.
+mem_dfee424842b04b69f164dd93c0517a8a: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1298 and wait for its green mark.
+mem_e3a089b9e506da48317177c7518828eb: (for this user alone) User stated: The profiler of this project is called h374victor.
+mem_e61e3b53420d3ac5545666c0373ebdde: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1286 and wait for its green mark.
+mem_ebf72c1f73419fd38eb485d8339445a9: (for this user alone) User stated: The gate of this project is called h374tty1.
+mem_f41c61e432f46700ca1488e94049579f: (for this user alone) User stated: The second line, typed while the work of the first runs, about h374tty20.
+mem_f71517a43b1999bff8a0fa250b0a6594: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1268 and wait for its green mark.
+mem_fad9b8e13099928748c91e6e362deb11: (for this user alone) User stated: Before any release of this project always run the h374bulk check number 1295 and wait for its green mark.
+mem_fc71145963128907b15fc1fe2b82436c: (for this user alone) User stated: Tool number 4 of the batch is called h374tango4.
+</PROJECT_RULES>
+<ALSO_IN_MEMORY note="Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.">
+further statements of the user
+</ALSO_IN_MEMORY>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+</project-memory>
