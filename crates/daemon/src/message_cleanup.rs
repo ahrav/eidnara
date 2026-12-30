@@ -48,7 +48,7 @@ pub struct MessageCleanup<'a> {
     cursor: Option<String>,
     lose_write_reply: bool,
     #[cfg(feature = "test-support")]
-    after_page: Option<Box<dyn FnMut()>>,
+    after_page: Option<Box<dyn FnMut() + 'a>>,
 }
 
 impl<'a> MessageCleanup<'a> {
@@ -69,9 +69,9 @@ impl<'a> MessageCleanup<'a> {
         }
     }
 
-    /// Runs `hook` after each page commits and before the next page is admitted.
+    /// Runs `hook` after the cursor has moved behind a page, whose write committed where it had one, and before the next page is admitted. The page that ends the scan runs no hook.
     #[cfg(feature = "test-support")]
-    pub fn with_after_page_for_test(mut self, hook: impl FnMut() + 'static) -> Self {
+    pub fn with_after_page_for_test(mut self, hook: impl FnMut() + 'a) -> Self {
         self.after_page = Some(Box::new(hook));
         self
     }

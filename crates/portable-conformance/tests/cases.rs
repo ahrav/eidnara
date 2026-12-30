@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use portable_conformance::{BindExpect, Case, CaseError, Sent, Step, fixtures_dir, load_cases};
+use portable_conformance::{
+    BindExpect, Case, CaseError, Sent, Step, fixtures_dir, load_cases, make_directory,
+};
 use portable_contract::{
     BindRequest, FindRequest, Malformed, ReadRequest, Refusal, Request, decode_request,
 };
@@ -320,6 +322,40 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
         .take_while(|line| *line != "]")
         .map(|line| line.trim().trim_matches(['"', ',']).to_owned())
         .collect()
+}
+
+/// The maker of a stated directory makes the entry where one is stated. A directory stated without one is made where none
+/// stands above its real path, and is refused where one does, also by a link to a directory of a checkout, whose spelled
+/// path shows none. Rejects a maker that looks at the directory alone or above the path as it is spelled.
+#[cfg(unix)]
+#[test]
+fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_link() {
+    let name = format!("conformance-directory-{}", std::process::id());
+    let base = std::env::temp_dir().join(name);
+    // A killed run of the same process id leaves its directory.
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("checkout/.git")).unwrap();
+    let real = base.canonicalize().expect("the base resolves");
+    let around = real.ancestors().find(|at| at.join(".git").exists());
+    assert_eq!(around, None, "set TMPDIR outside every checkout");
+    std::fs::create_dir_all(base.join("checkout/inner")).unwrap();
+    std::os::unix::fs::symlink(base.join("checkout/inner"), base.join("link")).unwrap();
+    let made = |of: &str, has_repository| {
+        let path = base.join(of);
+        let made = make_directory(path.to_str().expect("a UTF-8 path"), has_repository);
+        (made, path.is_dir(), path.join(".git").exists())
+    };
+    assert_eq!(made("bare", false), (Ok(()), true, false));
+    assert_eq!(made("marked", true), (Ok(()), true, true));
+    assert_eq!(made("link/marked", true), (Ok(()), true, true));
+    for inside in ["checkout/bare", "link/bare", "checkout", "link"] {
+        let refused = made(inside, false).0.expect_err(inside);
+        assert!(
+            refused.0.contains("holds a .git entry"),
+            "{inside}: {refused}"
+        );
+    }
+    std::fs::remove_dir_all(&base).unwrap();
 }
 
 #[test]

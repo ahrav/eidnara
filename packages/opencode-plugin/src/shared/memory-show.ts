@@ -7,6 +7,7 @@
 import { shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    CAPTURE_LABEL,
     captureRecordOf,
     contestMemoryId,
     isCaptureRow,
@@ -35,6 +36,25 @@ const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
 
+/** The two shapes of a mask that stands for a secret: a copy of `REDACTION_TOKEN_MARKERS` in `crates/context-core/src/redaction.rs`, to be changed with it. */
+const MASK = /<REDACTED:|_REDACTED>/;
+/** Nothing, or blanks that hold a line end. */
+const LINE_END = /^(?:$|[\p{White_Space}\uFEFF]*\n)/u;
+
+/** A text without the blanks at its edges: the daemon's `str::trim` takes U+0085, and JavaScript's `trim`, by which the memory tool stores a text, U+FEFF. */
+function trimmed(text: string): string {
+    return /[^\p{White_Space}\uFEFF](?:.*[^\p{White_Space}\uFEFF])?/su.exec(text)?.[0] ?? "";
+}
+
+/** Whether a memory's text is another than capture stores for the quotation of its record: one of its labels, the quotation, and behind a line end any lines, where it puts those of a failure. A session review and the memory tool trim the text alone, and the text and the record are masked apart, so neither difference tells of a rewrite. */
+function isRewritten(text: string, quote: unknown): boolean {
+    if (typeof quote !== "string" || MASK.test(text) || MASK.test(quote)) return false;
+    if (!CAPTURE_LABEL.test(text)) return true;
+    const said = trimmed(text.replace(CAPTURE_LABEL, ""));
+    const own = trimmed(quote);
+    return !said.startsWith(own) || !LINE_END.test(said.slice(own.length));
+}
+
 /** A writer's text on one line, whole. */
 function whole(text: string): string {
     return shownPlainText(text, Number.POSITIVE_INFINITY);
@@ -60,11 +80,20 @@ function sourceLines(row: ReadRow): string[] {
     }
     const named = (value: unknown) =>
         typeof value === "string" && value !== "" ? whole(value) : NOT_RECORDED;
+    const text = row.decision?.payload.summary ?? "";
     // On a memory of the assistant's message the member can stand and means nothing (host wire protocol, section 7.9).
-    const isReport = row.decision?.payload.summary.startsWith("Assistant reported: ");
+    const speaker = text.startsWith("Assistant reported: ")
+        ? "the assistant (by capture's label)"
+        : (SPEAKER.get(line.speaker) ?? NOT_RECORDED);
+    // An agent can keep or drop the label that tells a report apart, and a row of an earlier build can hold one that an agent wrote, so the quotation of a rewritten text has no speaker either.
+    const opening = isRewritten(text, line.quote)
+        ? [
+              "This text is not the one that capture stored: it was written later, and this answer cannot say by whom.",
+              "Rewritten from, as capture recorded it:",
+          ]
+        : ["Source, as the stored line names it:", `  who spoke: ${speaker}`];
     return [
-        "Source, as the stored line names it:",
-        `  who spoke: ${(!isReport && SPEAKER.get(line.speaker)) || NOT_RECORDED}`,
+        ...opening,
         `  session: ${named(line.session)}`,
         `  message: ${named(line.message)}`,
         typeof line.quote === "string"
@@ -77,7 +106,7 @@ function sourceLines(row: ReadRow): string[] {
 /** Whether the row can enter the block, or the first reason that it gives why not. A contest is none: it alone takes no rule out of the block. */
 async function blockSentence(
     client: KernelClient,
-    { row, result, isStale, isDisputed, keptForSearch }: ListedMemory,
+    { row, result, isStale, isDisputed, keptForSearch, laterRule }: ListedMemory,
     signal: AbortSignal | undefined,
     autoInject: boolean | undefined,
 ): Promise<string> {
@@ -85,14 +114,16 @@ async function blockSentence(
     const { changedBy, work }: Pick<MemorySearchResult, "changedBy" | "work"> =
         result.source === "memory" ? result : {};
     const cannot = "It cannot enter the block:";
-    if (isStale && changedBy?.effect !== "replaced") return `${cannot} you marked it stale.`;
+    // In a session that names a person another one can have marked a memory of the project.
+    const marked = client.person() ? "it was marked stale" : "you marked it stale";
+    if (isStale && changedBy?.effect !== "replaced") return `${cannot} ${marked}.`;
     if (changedBy || work?.state === "ended") {
         const id = changedBy ? changedBy.memory : work?.endedBy;
         // A caller can write any text in the id's place, so it is printed where it is plain by the rule of the agent's search.
         const later = id !== undefined && contestMemoryId(id) === id ? id : undefined;
         if (changedBy?.effect === "replaced") {
-            const marked = isStale ? "you marked it stale, and it was " : "";
-            return `${cannot} ${marked}replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
+            const lead = isStale ? `${marked}, and it was ` : "";
+            return `${cannot} ${lead}replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
         }
         const state = `${cannot} ${changedBy ? "no longer applies" : "ended"}.`;
         if (later === undefined) return state;
@@ -112,6 +143,8 @@ async function blockSentence(
     // The answer on the marks does not say who disputes it: a session review marks what it replaces so, and the row says that.
     if (isDisputed) return `${cannot} the daemon holds it as disputed.`;
     if (keptForSearch) return `${cannot} ${KEPT_FOR_SEARCH}.`;
+    if (laterRule !== undefined)
+        return `${cannot} it was typed before the rule ${laterRule} that stands.`;
     return 'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
 }
 

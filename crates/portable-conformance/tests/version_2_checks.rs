@@ -5,10 +5,11 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use portable_conformance::{
-    Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
+    Case, CaseResult, DERIVED_SOURCE, Needed, Provider as _, ScriptedProvider, Sent, Step,
+    ThroughClient, run,
 };
 use portable_contract::{
-    Client, EndRequest, Operation, ReachRequest, ReachSource, Request, decode_request,
+    Client, EndRequest, LeasedWork, Operation, ReachRequest, ReachSource, Request, decode_request,
 };
 use serde_json::{Map, Value, json};
 
@@ -599,6 +600,16 @@ fn each_request_of_version_2_fails_its_case_on_a_provider_that_carries_none() {
             "{result:?}"
         );
     }
+    // Nor does it stand in for a model, whose empty output would pass for one that left no statement.
+    let work = LeasedWork {
+        work_id: "w".into(),
+        system: String::new(),
+        prompt: String::new(),
+        max_output_tokens: 1,
+        lease_ms: 1,
+    };
+    let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
+    assert!(provider.infer(&work, &[]).is_err());
 }
 
 /// The words that the Bind states under `unsupported`, beside whether the case loads; one that loads passes on the
@@ -1271,6 +1282,9 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
         steps.splice(0..0, [g, p]);
         steps
     };
+    let of_a = json!({"workspace": {"name": "of-a", "directory": "a", "existing_project": true}});
+    let bind = on_h("workspace", "of-a".into());
+    let named_a = vec![first(), of_a, bind, again_on("h", written("new"))];
     let mut undecided = on_h("versions", json!([2, 3]));
     undecided["bind"]["sources"] = json!(["memory"]);
     let mut joined = read("memory", "in-a", "content");
@@ -1327,6 +1341,7 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
         // Two names of one existing project are one workspace identity.
         (on_p("p-again"), None),
         (on_p("a"), unmet),
+        (named_a, unmet),
         (
             then_on_h(undecided, "written"),
             Some("turns on the version of its binding"),
@@ -1525,13 +1540,22 @@ fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
 #[test]
 fn a_capture_step_is_closed_but_for_its_parts() {
     let is_step = |step: &Value| serde_json::from_value::<Step>(step.clone()).is_ok();
-    for (place, stands) in [
-        ("/capture", false),
-        ("/capture/form", false),
-        ("/capture/form/offer", false),
-        ("/capture/form/offer/parts/0", true),
-    ] {
+    let of = |form: Value| {
         let mut step = offer(json!("denied"));
+        step["capture"]["form"] = form;
+        step
+    };
+    let entry = json!({"id": "a-kite", "quote": "delta", "speaker": "user"});
+    let result = of(json!({"result": {"piece": "kite", "answer": [entry]}}));
+    for (mut step, place, stands) in [
+        (offer(json!("denied")), "/capture", false),
+        (offer(json!("denied")), "/capture/form", false),
+        (offer(json!("denied")), "/capture/form/offer", false),
+        (offer(json!("denied")), "/capture/form/offer/parts/0", true),
+        (of(json!({"work": {}})), "/capture/form/work", false),
+        (result.clone(), "/capture/form/result", false),
+        (result, "/capture/form/result/answer/0", false),
+    ] {
         assert!(is_step(&step), "{step}");
         step.pointer_mut(place).expect("an object")["free"] = json!({});
         assert_eq!(is_step(&step), stands, "{step}");
@@ -1631,6 +1655,200 @@ fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
             ),
         }
     }
+}
+
+/// A `work` and a `result` take the words of their own form alone. Each row is the steps between a Bind and the last step,
+/// that step's form, and the words it may expect: a `result` is `taken` exactly where the lease of the piece it names stands
+/// for its binding's three names. Each case that loads passes on the scripted provider, but one that expects
+/// `unavailable` of a store that stands.
+#[test]
+fn a_work_and_a_result_expect_only_a_word_that_some_build_answers_them_with() {
+    let words = "find capture infer";
+    let bound = |gateway: &str, session: &str, principal: &str| {
+        let mut bind = bind(gateway, &[2], words, json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory"]);
+        bind["bind"]["host_session"] = json!(session);
+        bind["bind"]["principal"] = json!(principal);
+        bind
+    };
+    let on = |gateway: &str, form: &Value, word: &str| json!({"capture": {"gateway": gateway, "deadline_ms": 1000, "form": form, "expect": word}});
+    let (work, named) = (json!({"work": {}}), json!({"work": {"piece": "kite"}}));
+    let result = json!({"result": {"piece": "kite"}});
+    let quote = json!([{"id": "a-kite", "quote": "delta", "speaker": "user"}]);
+    let quoting = json!({"result": {"piece": "kite", "answer": quote}});
+    let leased = [offer(json!("accepted")), on("g", &named, "work")];
+    let and = |steps: &[Value]| [&leased[..], steps].concat();
+    let close = json!({"close": {"gateway": "g"}});
+    let restarted = [close.clone(), json!({"store": "restarted"})];
+    let restarted = [&restarted[..], &[bound("g", "s", "p")]].concat();
+    let lost = json!({"store": "unavailable"});
+    let rows = [
+        (vec![], "g", &work, "idle unavailable"),
+        (leased[..1].to_vec(), "g", &named, "work unavailable"),
+        (leased.to_vec(), "g", &result, "taken unavailable"),
+        (leased.to_vec(), "g", &quoting, "taken unavailable"),
+        (
+            leased.to_vec(),
+            "g",
+            &json!({"result": {}}),
+            "expired unavailable",
+        ),
+        (
+            and(&[on("g", &result, "taken")]),
+            "g",
+            &result,
+            "expired unavailable",
+        ),
+        (and(&restarted), "g", &result, "expired unavailable"),
+        (
+            and(&[close, bound("h", "s", "p")]),
+            "h",
+            &result,
+            "taken unavailable",
+        ),
+        (
+            and(&[bound("h", "t", "p")]),
+            "h",
+            &result,
+            "expired unavailable",
+        ),
+        (
+            and(&[bound("h", "s", "q")]),
+            "h",
+            &result,
+            "expired unavailable",
+        ),
+        (
+            and(&[bind("h", &[2], "find", json!({"bound": {}}))]),
+            "h",
+            &result,
+            "denied",
+        ),
+        (
+            and(std::slice::from_ref(&lost)),
+            "g",
+            &result,
+            "unavailable",
+        ),
+        // A piece is named once, by a `work` that is answered one, and ahead of the `result` that names it.
+        (leased.to_vec(), "g", &named, ""),
+        (vec![], "g", &result, ""),
+        (vec![], "g", &json!({"result": {"answer": quote}}), ""),
+    ];
+    for (number, (steps, gateway, form, answers)) in rows.into_iter().enumerate() {
+        for word in [
+            "accepted",
+            "idle",
+            "work",
+            "taken",
+            "expired",
+            "denied",
+            "unavailable",
+        ] {
+            // A `work` that names no piece may be answered one, which this store has none of.
+            if form == &work && word == "work" {
+                continue;
+            }
+            let last = on(gateway, form, word);
+            let case = case([vec![bound("g", "s", "p")], steps.clone(), vec![last]].concat());
+            let is_met = answers.split(' ').any(|answer| answer == word);
+            let loaded = case.check();
+            assert_eq!(loaded.is_ok(), is_met, "row {number}, {word}: {loaded:?}");
+            if is_met && (word != "unavailable" || steps.contains(&lost)) {
+                let passed = passes(ScriptedProvider::optional_operations(), case);
+                assert!(passed, "row {number}, {word}");
+            }
+        }
+    }
+}
+
+/// `user_stated` counts results of a Find of `memory` alone on a binding of version 2 that allows Read, and no more than
+/// the answer can hold. A Find that states it is held to no count of the memories that the case put. Rejects a loader that
+/// takes one where the Find finds nothing, where it is refused, or beside another count of an equal Find.
+#[test]
+fn user_stated_stands_where_each_result_can_be_read() {
+    let steps = |version, operations: &str, sources: &str, expect: &Value| {
+        let mut bind = bind("g", &[version], operations, json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory", "host_records"]);
+        let mut find = find(sources, "{}");
+        find[0]["find"]["expect"] = expect.clone();
+        [vec![bind], find].concat()
+    };
+    let loads = |steps: Vec<Value>| case(steps).check().is_ok();
+    let reads = "find read";
+    let many = json!({"count": 4, "user_stated": 4});
+    for (version, operations, sources, expect, stands) in [
+        (2, reads, "memory", many.clone(), true),
+        (2, reads, "memory", json!({"count": 4}), false),
+        (2, "find", "memory", many.clone(), false),
+        (1, reads, "memory", many.clone(), false),
+        (
+            2,
+            reads,
+            "memory",
+            json!({"count": 1, "user_stated": 2}),
+            false,
+        ),
+        (2, reads, "memory", json!({"user_stated": 5}), true),
+        (2, reads, "memory", json!({"user_stated": 6}), false),
+        (
+            2,
+            reads,
+            "memory host_records",
+            json!({"user_stated": 0}),
+            false,
+        ),
+    ] {
+        let steps = steps(version, operations, sources, &expect);
+        assert_eq!(
+            loads(steps),
+            stands,
+            "{version} {operations} {sources} {expect}"
+        );
+    }
+    for (stated, stands) in [(0, true), (1, false)] {
+        let mut empty = steps(2, reads, "memory", &json!({"user_stated": stated}));
+        empty[1]["find"]["query"] = json!("");
+        assert_eq!(loads(empty), stands, "{stated}");
+        let mut lost = steps(2, reads, "memory", &json!({"user_stated": stated}));
+        lost.insert(1, json!({"store": "unavailable"}));
+        assert_eq!(loads(lost), stands, "{stated}");
+        let mut equal = steps(2, reads, "memory", &json!({"user_stated": 0}));
+        equal[1]["find"]["name"] = json!("first");
+        let mut second = equal[1].clone();
+        second["find"]["name"] = json!("second");
+        second["find"]["expect"] = json!({"equal_to": "first", "user_stated": stated});
+        let mut through = equal.clone();
+        for (name, expect) in [
+            ("silent", json!({"equal_to": "first"})),
+            (
+                "third",
+                json!({"equal_to": "silent", "user_stated": stated}),
+            ),
+        ] {
+            second["find"]["name"] = json!(name);
+            through.push(second.clone());
+            through.last_mut().unwrap()["find"]["expect"] = expect;
+        }
+        second["find"]["name"] = json!("second");
+        equal.push(second);
+        assert_eq!(loads(equal), stands, "{stated}");
+        assert_eq!(loads(through), stands, "{stated}");
+    }
+    // An equal Find that states nothing of its own is not read, so its binding may lack Read.
+    let mut equal = steps(2, reads, "memory", &json!({"user_stated": 0}));
+    equal[1]["find"]["name"] = json!("first");
+    let mut second = steps(2, "find", "memory", &json!({"equal_to": "first"}));
+    second[0]["bind"]["gateway"] = json!("h");
+    second[1]["find"]["gateway"] = json!("h");
+    assert!(loads([equal, second].concat()));
+    // A malformed line is refused, so the answer holds no result to count.
+    let refused = json!({"refused": "malformed_request"});
+    let mut malformed = steps(2, reads, "memory", &refused);
+    malformed[1]["find"]["limit"] = json!(0);
+    assert!(loads(malformed.clone()));
+    malformed[1]["find"]["expect"]["user_stated"] = json!(0);
+    assert!(!loads(malformed));
 }
 
 /// Each row is the steps ahead of an `offer`, whether its part states its author, and the words that some build may answer

@@ -130,6 +130,8 @@ pub struct KernelDaemon {
     engine: Arc<super::embedding_fixtures::TestEngine>,
     route: RouteHandle,
     project: PathBuf,
+    /// The data directory's resolved form, which the store descriptor is composed from.
+    home: PathBuf,
     // Fields drop in declaration order; the directory must outlive the handler
     // that holds files inside it.
     _data: tempfile::TempDir,
@@ -159,7 +161,10 @@ impl KernelDaemon {
     pub async fn start_with(options: StartOptions) -> Self {
         let data = options.data.unwrap_or_else(|| tempfile::tempdir().unwrap());
         let project_config = options.project_config;
-        let descriptor: StorageDescriptor = dev_descriptor_at(data.path().to_str().unwrap());
+        // A route is pinned to the resolved form of its root, and a count and a delete name that form byte for byte:
+        // the directory is resolved once here, so a temporary directory under a link gives every caller the real path.
+        let home = fs::canonicalize(data.path()).unwrap();
+        let descriptor: StorageDescriptor = dev_descriptor_at(home.to_str().unwrap());
         let engine = super::embedding_fixtures::TestEngine::new();
         let lane = options.lane.unwrap_or_else(|| {
             super::embedding_fixtures::component(
@@ -209,7 +214,7 @@ impl KernelDaemon {
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        let project = data.path().join("project");
+        let project = home.join("project");
         fs::create_dir_all(&project).unwrap();
         if let Some(config) = project_config {
             let config_dir = project.join(".eidnara");
@@ -246,6 +251,7 @@ impl KernelDaemon {
             engine,
             route,
             project,
+            home,
             _data: data,
         }
     }
@@ -413,7 +419,7 @@ impl KernelDaemon {
 
     /// Root path the store descriptor was composed from.
     pub fn data_home(&self) -> &Path {
-        self._data.path()
+        &self.home
     }
 
     /// Holds the search lifecycle's loop at the start of the first slice at which `look` finds what it looks for, and
