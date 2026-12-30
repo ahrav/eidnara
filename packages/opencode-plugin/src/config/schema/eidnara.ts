@@ -681,7 +681,7 @@ export const EidnaraConfigSchema = z
                     .max(MAX_TRANSIENT_TOOLS)
                     .optional()
                     .describe(
-                        "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result, or of the model's first answer to a request that carried it, is stored, summarized or captured; the harness's own transcript still holds both. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
+                        "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result, or of the model's first answer to a request that carried it, is stored, summarized or captured; the harness's own transcript still holds both. A session takes the list as it stands when it starts. A value that is no such list, a list or its block that stands twice, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
                     ),
             })
             .optional()
