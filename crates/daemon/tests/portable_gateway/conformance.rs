@@ -476,11 +476,9 @@ impl Provider for Library {
             // The seeding function states no caution, so this goes as a disposition operation of `kernel.commit` through
             // a plugin's route at the workspace's root. The library's Bind lists no Find on the cautioned source, so the
             // suite sends neither this statement nor a hide; the lane of draws sends this one, each under a key of its own.
-            Statement::Caution {
-                key,
-                revision,
-                caution,
-            } => {
+            // A hide goes the same road as the event `contradict`, which the contract says hides the memory: the prototype
+            // of `portable_gateway/unserved.rs` sends it.
+            Statement::Caution { key, revision, .. } | Statement::Hide { key, revision } => {
                 if store.killed {
                     return Err(ProviderError("the store is unavailable".to_owned()));
                 }
@@ -489,9 +487,13 @@ impl Provider for Library {
                 let kept = store.kept(key, *revision)?;
                 let root = store.project_root(&kept.workspace)?;
                 let head = &kept.head.object_id;
-                let (event, word) = match caution {
-                    Caution::Outdated => ("mark_stale", "stale"),
-                    Caution::Disputed => ("mark_disputed", "disputed"),
+                let (event, word) = match statement {
+                    Statement::Caution {
+                        caution: Caution::Outdated,
+                        ..
+                    } => ("mark_stale", "stale"),
+                    Statement::Caution { .. } => ("mark_disputed", "disputed"),
+                    _ => ("contradict", "contradicted"),
                 };
                 let session = "plugin-session";
                 runtime.block_on(async {
@@ -511,7 +513,6 @@ impl Provider for Library {
                     Ok(None)
                 })
             }
-            Statement::Hide { .. } => Err(ProviderError("the library serves no hide".to_owned())),
         }
     }
 

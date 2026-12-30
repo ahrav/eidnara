@@ -72,6 +72,8 @@ mod settled;
 mod six_scopes;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
+#[path = "portable_gateway/unserved.rs"]
+mod unserved;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 #[path = "portable_gateway/words.rs"]
