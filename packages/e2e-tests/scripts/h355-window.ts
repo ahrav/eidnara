@@ -73,6 +73,8 @@ const nameOf = ({ first, place }: Cell): string => `${first} first, ${PLACES[pla
 const OUT = process.env.H355_OUT ?? "";
 const BUILD = process.env.H355_BUILD ?? "tip";
 const SIGN = process.env.H355_SIGN;
+/** The versions that the task's Bind offers: 1 alone, or `1,2` in `H355_VERSIONS`. */
+const VERSIONS = (process.env.H355_VERSIONS ?? "1").split(",").map(Number);
 const started = performance.now();
 const clock = (): number => Math.round(performance.now() - started);
 
@@ -105,7 +107,7 @@ class Gateway {
         const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
         const bind = {
             request_id: "bind",
-            versions: [1],
+            versions: VERSIONS,
             workspace: "typed-walk",
             principal: "walker",
             host_session: session,

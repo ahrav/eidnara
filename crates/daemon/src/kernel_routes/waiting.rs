@@ -4,8 +4,8 @@
 //! A prototype of seat h355, kept on that seat's branch alone. A caller that reads a project's records and holds no
 //! session of a harness, such as the portable gateway, learns from it that a record may yet come of typed words. The
 //! answer is two booleans. `waiting` says that such words wait. `matches` says that one of the waiting texts holds a
-//! term of the query the caller names, as a Find counts terms, or overlaps one of the texts the caller names, as the
-//! write-time scorer of the contradiction candidates judges a new statement against a decision. The answer names no
+//! term of the query the caller names, as a Find counts terms, or shares a content word with one of the texts the
+//! caller names, by the terms that the write-time scorer of the contradiction candidates counts. The answer names no
 //! text, no count, no harness, no session and no time.
 
 use portable_contract::TermMatcher;
@@ -33,8 +33,12 @@ struct WaitingRequest {
     texts: Vec<String>,
 }
 
-/// Whether `waiting`, a text that a user typed, touches what `asked` names. A waiting text that the scorer refuses
-/// for its length, and a record's text that it cannot score, count as touched: the call cannot tell.
+/// Whether `waiting`, a text that a user typed, touches what `asked` names: it holds a term of the query, or it shares
+/// a content word with one of the texts, as the write-time scorer of the contradiction candidates counts the terms
+/// of a decision that a new statement holds. The scorer's own gate for a candidate asks more than one word; ten
+/// wordings of one correction, written by hand, passed it 2 times of 10 and share a word 9 times of 10, so the call
+/// tells from one word on. A waiting text that the scorer refuses for its length, and a record's text that it cannot
+/// score, count as touched: the call cannot tell.
 fn touches(waiting: &str, asked: &WaitingRequest, query: Option<&TermMatcher>) -> bool {
     if query.is_some_and(|terms| terms.matches(waiting)) {
         return true;
@@ -45,10 +49,10 @@ fn touches(waiting: &str, asked: &WaitingRequest, query: Option<&TermMatcher>) -
     let Ok(terms) = DescriptorTerms::new(waiting) else {
         return true;
     };
-    asked
-        .texts
-        .iter()
-        .any(|text| !matches!(terms.score(text), SummaryScore::Below { .. }))
+    asked.texts.iter().any(|text| match terms.score(text) {
+        SummaryScore::Candidate { .. } | SummaryScore::Unscorable => true,
+        SummaryScore::Below { matched_terms, .. } => matched_terms >= 1,
+    })
 }
 
 impl HandlerCore {
@@ -121,10 +125,12 @@ mod tests {
         }
     }
 
-    /// A waiting correction touches the Read of the record it corrects and the Find whose query names a word of it;
-    /// a waiting question touches neither. A call that took every waiting text for a match fails the second half.
+    /// A waiting correction touches the Read of the record it corrects and the Find whose query names a word of it,
+    /// also where it is worded anew and shares one word with the record; a waiting question touches neither. A call
+    /// that took every waiting text for a match fails the last part, and one that asked the scorer's own gate fails
+    /// the reworded correction.
     #[test]
-    fn a_waiting_text_touches_the_record_it_overlaps_and_the_query_whose_term_it_holds() {
+    fn a_waiting_text_touches_the_record_it_shares_a_word_with_and_the_query_whose_term_it_holds() {
         let read = WaitingRequest {
             query: None,
             texts: vec![DECISION.to_owned()],
@@ -134,8 +140,10 @@ mod tests {
             texts: Vec::new(),
         };
         let terms = TermMatcher::new("temporary file prefix");
-        assert!(touches(CORRECTION, &read, None));
-        assert!(touches(CORRECTION, &find, Some(&terms)));
+        for correction in [CORRECTION, "Change that prefix to kw83."] {
+            assert!(touches(correction, &read, None));
+            assert!(touches(correction, &find, Some(&terms)));
+        }
         for other in OTHERS {
             assert!(!touches(other, &read, None));
             assert!(!touches(other, &find, Some(&terms)));
