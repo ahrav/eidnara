@@ -452,6 +452,34 @@ describe("models-dev-cache (SDK-only)", () => {
             expect(read).toEqual({ m: 200_000, "m-fast": 200_000, "m:tag": 12_000, b: 8_192 });
         });
 
+        test("an answer with no limit in it leaves the limit of a model or a provider that it does not name", async () => {
+            const row = (context: number) => ({ limit: { context } });
+            const cloud = { id: "cloud", models: { x: row(200_000) } };
+            await refreshModelLimitsFromApi(
+                makeClient([cloud, { id: "p", models: { b: row(32_000), c: row(64_000) } }]),
+            );
+            // OpenCode starts with the local provider alone, and nothing has read the saved limits yet.
+            restart();
+            let calls = 0;
+            const providers = async () => {
+                calls++;
+                return { data: { providers: [{ id: "p", models: { b: row(12_000) } }] } };
+            };
+            const again = { retries: 1, retryDelayMs: 1 };
+            await refreshModelLimitsFromApi({ config: { providers } }, again);
+            for (const start of ["warm", "cold"]) {
+                if (start === "cold") restart();
+                const limitsNow = [
+                    getSdkContextLimit("cloud", "x"),
+                    getSdkContextLimit("p", "c"),
+                    getSdkContextLimit("p", "b"),
+                ];
+                expect([start, ...limitsNow]).toEqual([start, 200_000, 64_000, undefined]);
+            }
+            // The user can have taken them out, so the list is not asked for again.
+            expect(calls).toBe(1);
+        });
+
         test("no limit that a refusal states is read for a model under the floor", async () => {
             const models = {
                 m: { limit: { context: 12_000 } },

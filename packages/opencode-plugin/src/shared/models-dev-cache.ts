@@ -529,10 +529,10 @@ async function refreshModelLimitsOnce(
         }
         limits.appliedGeneration = generation;
 
-        // An answer with no limit in it and a model without a figure can be a degraded one: what it does not say stands.
-        const isDegraded =
-            hasGaps && [...map.values()].every((row) => row.underFloor !== undefined);
-        if (isDegraded) {
+        // An answer with no limit in it can be a degraded one: what it does not say stands. It is asked for again only
+        // where it names a model without a figure, since a model that it leaves out can be one that the user took out.
+        const hasNoLimit = [...map.values()].every((row) => row.underFloor !== undefined);
+        if (hasNoLimit) {
             loadPersistedLimitsOnce(limits);
             for (const [key, row] of limits.table ?? []) if (!map.has(key)) map.set(key, row);
         }
@@ -554,7 +554,7 @@ async function refreshModelLimitsOnce(
                 `models-dev-cache: API layer loaded ${map.size} model metadata entries (was ${previousSize})`,
             );
         }
-        return isDegraded ? "failed" : "ok";
+        return hasNoLimit && hasGaps ? "failed" : "ok";
     } catch (error) {
         sessionLog(
             "global",
