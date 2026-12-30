@@ -2557,7 +2557,9 @@ pub struct ModuleMeta {
     /// Set where the window of the newest committed pass holds the result of a tool that the user lists as transient and no
     /// assistant message that answers it: the beginning of the digest of the id of that window's last message, behind which
     /// the answer comes. The step under way is that answer, so the daemon refuses its memory and note writes. With a `+`
-    /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. The id is only compared.
+    /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. A reset of the
+    /// folds puts the beginning of `first_message_digest`, or nothing, and an `@` ahead of it: the row names no message then,
+    /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
@@ -15073,7 +15075,16 @@ impl MemoryStore {
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 // Whose answer is withheld is no matter of the folds.
-                transient_behind: prior_meta.transient_behind,
+                transient_behind: prior_meta.transient_behind.map(|behind| {
+                    let first = prior_meta.first_message_digest.as_deref();
+                    match behind.contains('@') {
+                        true => behind,
+                        false => format!(
+                            "{}@{behind}",
+                            first.and_then(|first| first.get(..8)).unwrap_or_default()
+                        ),
+                    }
+                }),
                 ..ModuleMeta::default()
             };
             reset_meta.history_summarizer.forget_unrendered_above(0);

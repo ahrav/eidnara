@@ -180,7 +180,7 @@ impl TransientTools {
 pub(crate) struct LastWindow<'a> {
     /// The last message of its window, by its [`place_of`], where that window held a transient result that no assistant message answered.
     pub(crate) waits_behind: Option<&'a str>,
-    /// The first message of the harness's array, by its [`id_digest`].
+    /// The first message of the harness's array, by the beginning of its [`id_digest`]. Behind a reset of a session that never had one it is empty, which each message begins with: no message is withheld that nothing ties to the result.
     pub(crate) first: Option<&'a str>,
 }
 
@@ -422,10 +422,11 @@ impl TransientAnswers {
 impl<'a> LastWindow<'a> {
     pub(crate) fn of(meta: &'a ModuleMeta) -> Self {
         let behind = meta.transient_behind.as_deref();
+        let behind = behind.map(|behind| behind.strip_suffix(SUFFIX_FOLLOWS).unwrap_or(behind));
+        let kept = behind.and_then(|behind| behind.split_once('@'));
         Self {
-            waits_behind: behind
-                .map(|behind| behind.strip_suffix(SUFFIX_FOLLOWS).unwrap_or(behind)),
-            first: meta.first_message_digest.as_deref(),
+            waits_behind: kept.map(|(_, behind)| behind).or(behind),
+            first: (kept.map(|(first, _)| first)).or(meta.first_message_digest.as_deref()),
         }
     }
 
@@ -450,7 +451,9 @@ impl<'a> LastWindow<'a> {
         }
         // OpenCode's own compaction message holds no block, so the first one that counts can stand behind it.
         let was_seen = messages.iter().any(|message| {
-            known.contains_key(&message.mid) || Some(&*id_digest(&message.mid)) == self.first
+            let digest = id_digest(&message.mid);
+            known.contains_key(&message.mid)
+                || self.first.is_some_and(|first| digest.starts_with(first))
         });
         (!was_seen).then_some(0)
     }

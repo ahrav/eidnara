@@ -1343,6 +1343,43 @@ async fn no_pass_shows_a_list_that_a_withheld_call_has_superseded() {
     }
 }
 
+/// Behind a reset of the folds the answer that waits is still withheld, and no other is: where the next window ends ahead
+/// of the result, as the first of a long session does, and where the user has taken the turn back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
+    let ahead = [("m0", "ask"), ("m1", "step, say"), ("m2", "ask")];
+    let turn = [
+        ("m3", "step, call vault"),
+        ("m4", "step, say"),
+        ("m5", "ask"),
+    ];
+    let whole = [&ahead[..], &turn].concat();
+    let undone = [&ahead[..2], &[("m6", "ask")]].concat();
+    let compacted = [("c0", "compacted"), ("c1", "summary"), turn[1], turn[2]];
+    let ahead = &ahead[..];
+    for (windows, expected) in [
+        (&[(ahead, true), (&whole, false)][..], &["m4"][..]),
+        (&[(&undone, false)], &[]),
+        (&[(&compacted, false)], &["m4"]),
+    ] {
+        let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        pass(&handler, shown_as("opencode", &whole[..4])).await;
+        let version = store.load(SESSION).unwrap().row_version;
+        store.reset_session_for_recomp(SESSION, version).unwrap();
+        for (shown, is_capped) in windows {
+            let mut request = shown_as("opencode", shown);
+            request["suffix_follows"] = json!(is_capped);
+            pass(&handler, request).await;
+        }
+        let mut stored = store.all_block_identities_for_test(SESSION);
+        stored.retain(|_, blocks| {
+            let mut said = blocks.iter().filter(|block| block.kind_tag == "text");
+            said.any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+        });
+        assert!(stored.keys().eq(expected), "{expected:?}: {stored:?}");
+    }
+}
+
 /// A note of a turn that the user takes back behind a reset of the folds says so, also where it was written behind a
 /// transient answer. The row of the answer stays at a reset, and one that keeps its old place in the order of the passes looks
 /// older than the message that the undo left.
