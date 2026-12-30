@@ -15,7 +15,9 @@
 //! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
 //! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
 //! where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
-//! daemon counted, zeros among them, and exits 0 only where that line was printed.
+//! daemon counted, zeros among them, and exits 0 only where that line was printed. The line of `show`, `archive`,
+//! `restore` and `delete-memory` ends with the data root that the command acted under, and an order's holds what the
+//! workspace held before it.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -1091,11 +1093,13 @@ const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a f
 
 /// Sends `order`, with the lines and the status of [`erase_record`]: a line on standard output where a delete has begun,
 /// or where the workspace has the state that an archive or a restore names, whose status is then 0. The refusal of a
-/// directory below a checkout's root names the directory and the root.
+/// directory below a checkout's root names the directory and the root. The line on standard output ends with the data
+/// root; where the order's own read gave them, it holds what the workspace held and the state it had, and the line on
+/// standard error then says so where the order changed nothing or found no memory.
 fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
-        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let (managed, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let settled = runtime.inner.block_on(order.send(&config));
@@ -1104,10 +1108,15 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
         let (begun, status, said) = match order.act {
             MemoryAct::Delete if done => ("the delete has begun", 0, DELETE_DONE),
             MemoryAct::Delete => ("the delete has begun", 1, DELETE_PENDING),
+            MemoryAct::Archive if line.stood() => ("the workspace is archived", 0, ARCHIVE_STOOD),
+            MemoryAct::Archive if line.found_nothing() => {
+                ("the workspace is archived", 0, ARCHIVED_NOTHING)
+            }
             MemoryAct::Archive => ("the workspace is archived", 0, ARCHIVED),
+            MemoryAct::Restore if line.stood() => ("the workspace is open", 0, RESTORE_STOOD),
             MemoryAct::Restore => ("the workspace is open again", 0, RESTORED),
         };
-        print_line(&line).map_err(|error| {
+        print_line(&under(&line, &managed)).map_err(|error| {
             let kind = error.kind();
             format!("{begun}, and its line was not printed: {kind}")
         })?;
@@ -1121,25 +1130,45 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     status
 }
 
+/// `line` with the data root that the command read or wrote under as its last member. No argument of a `workspace`
+/// command names the root, which the environment alone chooses, so this member is what tells the operator which root
+/// an act took.
+#[derive(serde::Serialize)]
+struct Under<'a, T: serde::Serialize> {
+    #[serde(flatten)]
+    line: &'a T,
+    data_root: std::borrow::Cow<'a, str>,
+}
+
+/// `line` under the data root that holds the managed directory `managed`.
+fn under<'a, T: serde::Serialize>(line: &'a T, managed: &'a Path) -> Under<'a, T> {
+    let data_root = managed.parent().unwrap_or(managed).to_string_lossy();
+    Under { line, data_root }
+}
+
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it";
+const ARCHIVED_NOTHING: &str = "the workspace is archived, and no memory is stored under it; where you meant one that holds memory, check the id and the data root, or give --directory for a project that a harness works in; `workspace restore` ends this archive";
+const ARCHIVE_STOOD: &str = "the workspace was archived already, and nothing was changed; `workspace show` prints who archived it and when";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
+const RESTORE_STOOD: &str = "the workspace was open already, and nothing was changed; where you meant another one, `workspace show` reads its state";
 const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 
-/// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
+/// Prints what a workspace holds as one JSON line that ends with the data root, with one line on standard error; the
+/// status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
 /// error alone and the status 1.
 fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     let read = (|| {
-        let (_, connection_file) = admitted_paths()?;
+        let (managed, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let shown = runtime.inner.block_on(show.send(&config));
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
         let shown = shown.map_err(|word| refused(&word))?;
-        print_line(&shown).map_err(|_| refused("line_not_printed"))
+        print_line(&under(&shown, &managed)).map_err(|_| refused("line_not_printed"))
     })();
     let (status, line) = match read {
         Ok(()) => (0, "read".to_owned()),

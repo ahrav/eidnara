@@ -1361,7 +1361,16 @@ arguments brings back what stood. `memory.enabled` in the daemon's user file is 
 memory off for every workspace of the data root. An id under which nothing is stored is archived as well, so read the
 workspace first with `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host
 mapped, add `--directory` with the project's root to `show`, `archive` and `restore`: the directory alone then says whose
-memory is meant. While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
+memory is meant, and the id beside it is not read. While it is archived a seeding statement, also one sent again, is
+refused with `admission_policy`.
+
+The line that `show`, `archive` and `restore` print on standard output names what the command took, since the line that
+you typed may name another memory. It ends with `data_root`, the data root that the command acted under, which your
+shell's `XDG_DATA_HOME` alone chooses; with `--directory` it holds `root`, the project that the directory led to; and
+the line of an `archive` or a `restore` holds `was`, the state before it, and `memories_before`, how many memories the
+workspace held. Hold them against what you meant: an id without `--directory` never names a project that a harness
+works in. Where the workspace was archived or open already, or no memory is stored under it, the line on standard
+error says so in place of the line of an archive or a restore that changed something.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
@@ -1578,7 +1587,11 @@ prints `done` as well. The delete also removes the messages that it finds waitin
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
 so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
-holds: an id under which nothing is stored reads zero there and prints `done` here. A workspace or an operator whose name
+holds: an id under which nothing is stored reads zero there and prints `done` here. The delete's own line names what it
+took: `memories_before`, how many memories the workspace held when the delete arrived, `root` where you gave a
+directory, and `data_root`, the data root that it acted under. At a first run it is the number that the delete took; a
+zero there says that nothing was stored under the id or the folder that you typed, as it also does at the run that
+follows a `pending`. A workspace or an operator whose name
 is spelled like an option of `erase-record` or `delete-memory` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that

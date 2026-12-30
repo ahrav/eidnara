@@ -10,7 +10,7 @@ use kernel::CommitIntent;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
-use super::command::printed;
+use super::command::{erase_of, printed, under};
 use super::files::{commit, send, start};
 use super::scene::*;
 use super::support::data_files::rows_holding;
@@ -24,14 +24,18 @@ use super::support::kernel_daemon::{
 use super::workspaces::{answers, missing, parsed, rows};
 
 const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it\n";
+const ARCHIVED_NOTHING: &str = "eidnara-host workspace: the workspace is archived, and no memory is stored under it; where you meant one that holds memory, check the id and the data root, or give --directory for a project that a harness works in; `workspace restore` ends this archive\n";
+const ARCHIVE_STOOD: &str = "eidnara-host workspace: the workspace was archived already, and nothing was changed; `workspace show` prints who archived it and when\n";
 const RESTORED: &str = "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive\n";
-const OPEN: &str = "{\"state\":\"open\"}\n";
+const RESTORE_STOOD: &str = "eidnara-host workspace: the workspace was open already, and nothing was changed; where you meant another one, `workspace show` reads its state\n";
 const SUBJECT: &str = "workspace-a";
 
-/// Runs `workspace archive` or `workspace restore` as `operator`: its status and both of its streams.
+/// Runs `workspace archive` or `workspace restore` as `operator`: its status and both of its streams, the first without
+/// the data root that its line ends with, which is held to be `root`.
 fn act(root: &Path, act: &str, workspace: &str, operator: &str) -> (i32, String, String) {
     let args = ["--workspace", workspace, "--operator", operator];
-    ended(workspace_command(root, act, &args))
+    let (status, stdout, stderr) = ended(workspace_command(root, act, &args));
+    (status, under(root, &stdout), stderr)
 }
 
 pub fn archive(root: &Path, workspace: &str) {
@@ -41,8 +45,10 @@ pub fn archive(root: &Path, workspace: &str) {
 }
 
 pub fn restore(root: &Path, workspace: &str) {
-    let restored = act(root, "restore", workspace, OPERATOR);
-    assert_eq!(restored, (0, OPEN.to_owned(), RESTORED.to_owned()));
+    let (status, stdout, stderr) = act(root, "restore", workspace, OPERATOR);
+    assert_eq!((status, stderr.as_str()), (0, RESTORED), "{stdout}");
+    let line = printed(&stdout);
+    assert_eq!([&line["state"], &line["was"]], ["open", "archived"]);
 }
 
 /// The daemon's own commits of a state, oldest first: the state that the key names, the actor, and the time to the second
@@ -246,8 +252,10 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
     assert_eq!(look(&mut reader), expected, "the id's workspace");
     restore(&root, SUBJECT);
     assert_eq!(look(&mut reader), first, "behind its restore");
-    // The id alone names a workspace of its own, and not the project that the harness works in.
-    archive(&root, "desk");
+    // The id alone names a workspace of its own, and not the project that the harness works in: the line says that
+    // nothing is stored under it.
+    let alone = act(&root, "archive", "desk", OPERATOR);
+    assert_eq!((alone.0, alone.2.as_str()), (0, ARCHIVED_NOTHING));
     assert_eq!(look(&mut reader), first, "without --directory");
     restore(&root, "desk");
     on_desk("archive");
@@ -329,10 +337,12 @@ async fn a_write_under_an_archive_is_refused_and_an_erase_passes() {
     daemon.shutdown();
 }
 
-/// The first archive's time stands behind a second archive under another id, and a restore of an open workspace exits 0:
-/// an act that changes nothing makes no commit of the daemon's own. Behind a restore the same id archives again. No act
-/// changes a memory's row or adds a copy of its text. Rejects a build that answers a repeat from the request's receipt
-/// alone, and one that writes the state again at each call.
+/// The first archive's time stands behind a second archive under another id, which says that the first one stands, and
+/// a restore of an open workspace exits 0 and says that it was open: an act that changes nothing makes no commit of the
+/// daemon's own, and its line says so. Each line holds the state before the act and the two notes that the workspace
+/// holds. Behind a restore the same id archives again. No act changes a memory's row or adds a copy of its text. Rejects
+/// a build that answers a repeat from the request's receipt alone, one that writes the state again at each call, and
+/// one that prints the line of a change for an act that found its state standing.
 #[tokio::test]
 async fn archive_and_restore_sent_again_change_nothing() {
     let state = tempfile::tempdir().expect("a state root");
@@ -357,18 +367,25 @@ async fn archive_and_restore_sent_again_change_nothing() {
     let first = act(&root, "archive", SUBJECT, "operator-1");
     let [[state, actor, at]] = <[_; 1]>::try_from(acts(&root)).unwrap();
     assert_eq!([state.as_str(), actor.as_str()], ["archived", "operator-1"]);
-    let line = format!("{{\"state\":\"archived\",\"at\":\"{at}\"}}\n");
-    assert_eq!(first, (0, line, ARCHIVED.to_owned()));
+    let line = |was: &str| {
+        format!(
+            "{{\"state\":\"archived\",\"at\":\"{at}\",\"was\":\"{was}\",\"memories_before\":2}}\n"
+        )
+    };
+    assert_eq!(first, (0, line("open"), ARCHIVED.to_owned()));
     assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
+    let stands = (0, line("archived"), ARCHIVE_STOOD.to_owned());
     for operator in ["operator-2", "operator-1"] {
-        assert_eq!(act(&root, "archive", SUBJECT, operator), first);
+        assert_eq!(act(&root, "archive", SUBJECT, operator), stands);
     }
-    let restored = (0, OPEN.to_owned(), RESTORED.to_owned());
-    assert_eq!(act(&root, "restore", "workspace-b", OPERATOR), restored);
+    let open =
+        |was: &str| format!("{{\"state\":\"open\",\"was\":\"{was}\",\"memories_before\":2}}\n");
+    let was_open = (0, open("open"), RESTORE_STOOD.to_owned());
+    assert_eq!(act(&root, "restore", "workspace-b", OPERATOR), was_open);
     assert_eq!(acts(&root).len(), 1);
-    for _ in 0..2 {
-        assert_eq!(act(&root, "restore", SUBJECT, "operator-2"), restored);
-    }
+    let restored = (0, open("archived"), RESTORED.to_owned());
+    assert_eq!(act(&root, "restore", SUBJECT, "operator-2"), restored);
+    assert_eq!(act(&root, "restore", SUBJECT, "operator-2"), was_open);
     assert_eq!(acts(&root).len(), 2);
     assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
     let again = act(&root, "archive", SUBJECT, "operator-1");
@@ -391,7 +408,10 @@ async fn archive_and_restore_sent_again_change_nothing() {
 
 /// An id under which nothing is stored is archived as one that holds memories is: the command prints the state and ends
 /// with status 0, a `show` of the id then reads the archive over a count of zero, and the workspace that was meant stays
-/// open. Rejects an archive that is stored only where a record of the workspace is, and one that prints it regardless.
+/// open. The command's own lines say that the id holds nothing: a count of zero on standard output, and on standard
+/// error that no memory is stored under it. Rejects an archive that is stored only where a record of the workspace is,
+/// one that prints it regardless, and one that tells the operator of a mistyped id what it tells the one who typed it
+/// right.
 #[tokio::test]
 async fn an_id_under_which_nothing_is_stored_is_archived() {
     let state = tempfile::tempdir().expect("a state root");
@@ -403,7 +423,11 @@ async fn an_id_under_which_nothing_is_stored_is_archived() {
         let shown = printed(&stdout);
         [shown["memories"].clone(), shown["state"].clone()]
     };
-    archive(&root, "workspace-mistyped");
+    let (status, stdout, stderr) = act(&root, "archive", "workspace-mistyped", OPERATOR);
+    assert_eq!((status, stderr.as_str()), (0, ARCHIVED_NOTHING), "{stdout}");
+    let line = printed(&stdout);
+    let told = [&line["state"], &line["was"], &line["memories_before"]];
+    assert_eq!(told, [&json!("archived"), &json!("open"), &json!(0)]);
     assert_eq!(show("workspace-mistyped"), [json!(0), json!("archived")]);
     assert_eq!(show(SUBJECT), [json!(2), json!("open")]);
     daemon.shutdown();
@@ -419,7 +443,10 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
     let texts = needles(&root, &["ours-other"]);
-    let show = || ended(show_command(&root, &["--workspace", SUBJECT]));
+    let show = || {
+        let (status, stdout, stderr) = ended(show_command(&root, &["--workspace", SUBJECT]));
+        (status, under(&root, &stdout), stderr)
+    };
     let read = "eidnara-host workspace: read; nothing was written\n";
     let shown = |memories: usize, state: &str| {
         let line = format!("{{\"memories\":{memories},\"kept_for_one_person\":0,{state}}}\n");
@@ -433,11 +460,17 @@ async fn an_archived_workspace_is_shown_and_deleted() {
         "\"state\":\"archived\",\"operator\":\"op\u{e9}rator \\\"one\\\"\",\"at\":\"{at}\""
     );
     assert_eq!(show(), shown(2, &stands));
-    assert_eq!(act(&root, "archive", SUBJECT, "another"), archived);
+    let again = act(&root, "archive", SUBJECT, "another");
+    assert_eq!((again.0, again.2.as_str()), (0, ARCHIVE_STOOD));
+    assert_eq!(printed(&again.1)["at"], printed(&archived.1)["at"]);
     assert_eq!(show(), shown(2, &stands));
-    let delete = |workspace: &str| act(&root, "delete-memory", workspace, OPERATOR);
+    let delete = |workspace: &str| {
+        let args = ["--workspace", workspace, "--operator", OPERATOR];
+        let (status, stdout, stderr) = ended(workspace_command(&root, "delete-memory", &args));
+        (status, erase_of(&root, &stdout), stderr)
+    };
     let deleted = delete(SUBJECT);
-    assert_eq!((deleted.0, printed(&deleted.1)), (0, done()), "{deleted:?}");
+    assert_eq!((deleted.0, &deleted.1), (0, &done()), "{deleted:?}");
     assert_gone(&root, &texts);
     assert_eq!(deleted, delete("workspace-b"));
     assert_eq!(show(), shown(0, &stands));
@@ -828,5 +861,64 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
         );
         refused(act, Some(&turned), line);
     }
+    daemon.shutdown();
+}
+
+/// The line of an archive, a restore and a delete names what the order took, since the line of the command that was typed
+/// may name another memory: beside `--directory` the id is not read. With the id of a workspace that holds two notes and
+/// the directory of a project that holds three, each order's line holds the project's root and its three, and the
+/// workspace of the id stands as it was; without the directory the line holds the workspace's two and no root. The counts
+/// are the notes written here, and the root is the directory made here.
+///
+/// Rejects a line that names nothing of what the order took, one that counts the workspace that `--workspace` names
+/// where a directory is given, and one that repeats the directory as it was typed in the root's place.
+#[tokio::test]
+async fn the_line_of_an_order_names_what_it_took() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let checkout = std::fs::canonicalize(scratch.path()).unwrap().join("desk");
+    std::fs::create_dir_all(checkout.join(".git")).unwrap();
+    let daemon = noted(&root).await;
+    let three = ["one", "two", "three"].map(|id| insert(id, id));
+    super::delete::put(&daemon, &checkout, "notes", three.to_vec()).await;
+    // The directory as an operator types it, with a slash behind it; the root is the directory itself.
+    let typed = format!("{}/", checkout.display());
+    let order = |act: &str, directory: Option<&str>| {
+        let mut args = vec!["--workspace", SUBJECT, "--operator", OPERATOR];
+        args.extend(directory.iter().flat_map(|path| ["--directory", *path]));
+        let (status, stdout, stderr) = ended(workspace_command(&root, act, &args));
+        assert_eq!(status, 0, "{act}: {stderr}");
+        let mut line = printed(&under(&root, &stdout));
+        let members = line.as_object_mut().expect("a line");
+        let found = ["was", "memories_before", "root"]
+            .map(|member| members.remove(member).unwrap_or(Value::Null));
+        (found, line)
+    };
+    let project = json!(checkout);
+    let held = |workspace: &[&str]| {
+        let args = [&["--workspace"], workspace].concat();
+        let (status, stdout, stderr) = ended(show_command(&root, &args));
+        assert_eq!(status, 0, "{stderr}");
+        let shown = printed(&stdout);
+        [shown["memories"].clone(), shown["state"].clone()]
+    };
+    let desk = [SUBJECT, "--directory", typed.as_str()];
+
+    let (found, _) = order("archive", Some(&typed));
+    assert_eq!(found, [json!("open"), json!(3), project.clone()]);
+    assert_eq!(held(&[SUBJECT]), [json!(2), json!("open")]);
+    assert_eq!(held(&desk), [json!(3), json!("archived")]);
+    let (found, _) = order("restore", Some(&typed));
+    assert_eq!(found, [json!("archived"), json!(3), project.clone()]);
+    let (found, _) = order("restore", None);
+    assert_eq!(found, [json!("open"), json!(2), Value::Null]);
+
+    // A delete's line holds no state before it; its count is of the memory that it took.
+    let (found, erase) = order("delete-memory", Some(&typed));
+    assert_eq!(found, [Value::Null, json!(3), project]);
+    assert_eq!(erase, done());
+    assert_eq!(held(&[SUBJECT]), [json!(2), json!("open")]);
+    assert_eq!(held(&desk), [json!(0), json!("open")]);
     daemon.shutdown();
 }

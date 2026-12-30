@@ -99,6 +99,46 @@ pub enum Settled {
     Open { state: &'static str },
 }
 
+/// What an order found on its route before it acted, for the operator's line: the line of an act names no workspace, so
+/// these members are what tells the operator which memory the order took. Each is left out where the read gave none.
+#[derive(serde::Serialize)]
+struct Found {
+    /// `open` or `archived`, the state ahead of an archive or a restore.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    was: Option<&'static str>,
+    /// The memories that the workspace held, as `workspace show` counts them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memories_before: Option<u64>,
+    /// The root that the directory resolved to, where one was given, as `workspace show` prints it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    root: Option<String>,
+}
+
+/// The operator's JSON line of an order: what the act did, then what it found before it acted.
+#[derive(serde::Serialize)]
+pub struct Receipt {
+    #[serde(flatten)]
+    settled: Settled,
+    #[serde(flatten)]
+    found: Found,
+}
+
+impl Receipt {
+    /// Whether the order found the state that it asks for, an archive an archived workspace and a restore an open one,
+    /// and so changed nothing.
+    pub fn stood(&self) -> bool {
+        matches!(
+            (&self.settled, self.found.was),
+            (Settled::Archived { .. }, Some("archived")) | (Settled::Open { .. }, Some("open"))
+        )
+    }
+
+    /// Whether the workspace held no memory when the order arrived, as one does whose id or folder was mistyped.
+    pub fn found_nothing(&self) -> bool {
+        self.found.memories_before == Some(0)
+    }
+}
+
 /// Who archived a workspace, and when, in UTC to the second.
 pub(crate) type Archived = (String, String);
 
@@ -135,12 +175,14 @@ impl MemoryOrder {
     /// [`RecordErase::send`](crate::RecordErase::send) says of an erase's lines, its values and the connection holds here, but that the refusal of a directory below a checkout's
     /// root, and of one whose path leads elsewhere, names both. A repeat with the same values is the same request to the
     /// daemon, and yet it acts again: a delete takes every memory stored, and every message captured, since the last one,
-    /// and an archive or a restore sets its state where another order changed it since.
+    /// and an archive or a restore sets its state where another order changed it since. Ahead of the act the order reads
+    /// what the workspace holds and its state, on the same route, for the line alone: an order whose read gave nothing
+    /// goes on and prints its line without them.
     ///
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<(Settled, bool), String> {
+    pub async fn send(&self, config: &GatewayConfig) -> Result<(Receipt, bool), String> {
         let act = self.act;
         let bind = operator_bind(act.cause(), &self.workspace, self.directory.as_deref());
         let identity = Identity::of(&bind)
@@ -159,6 +201,21 @@ impl MemoryOrder {
             route.close().await;
             return Err(refused_elsewhere(act, Path::new(given), &root));
         }
+        let before = route.request(&route.body("kernel.project.show")).await;
+        let before = crate::show::held(before).ok();
+        let found = Found {
+            was: (before.as_ref())
+                .filter(|_| act != MemoryAct::Delete)
+                .map(|(.., archived)| {
+                    if archived.is_some() {
+                        "archived"
+                    } else {
+                        "open"
+                    }
+                }),
+            memories_before: before.as_ref().map(|(memories, ..)| *memories),
+            root: (self.directory.is_some()).then(|| root.to_string_lossy().into_owned()),
+        };
         let operation = act.operation(&self.operator);
         let tag = format!("eidnara.{}.v1", act.word());
         let digest = tagged_digest(tag.as_bytes(), &[&self.operator]);
@@ -171,7 +228,8 @@ impl MemoryOrder {
         let deadline = Some(DEADLINE_MS);
         let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
         route.close().await;
-        begun(act, answer, &[&self.workspace, &self.operator])
+        let (settled, done) = begun(act, answer, &[&self.workspace, &self.operator])?;
+        Ok((Receipt { settled, found }, done))
     }
 }
 

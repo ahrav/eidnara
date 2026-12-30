@@ -51,6 +51,29 @@ pub fn printed(stdout: &str) -> Value {
     serde_json::from_str(line).expect("a JSON line")
 }
 
+/// `stdout` without its last member, `data_root`, which each line of `show`, `archive`, `restore` and `delete-memory`
+/// ends with: the data root that the command ran under, held here to be `root`. No output stays none.
+pub fn under(root: &Path, stdout: &str) -> String {
+    if stdout.is_empty() {
+        return String::new();
+    }
+    let named = format!(",\"data_root\":{}}}\n", json!(root));
+    let line = stdout.strip_suffix(&named);
+    let line = line.unwrap_or_else(|| panic!("{stdout} does not end with {named}"));
+    format!("{line}}}\n")
+}
+
+/// The member `erase` that a `delete-memory` under `root` printed, `null` for none: its line without the data root and
+/// without what the order found before it acted, which `archive::the_line_of_an_order_names_what_it_took` holds.
+pub fn erase_of(root: &Path, stdout: &str) -> Value {
+    let mut line = printed(&under(root, stdout));
+    if let Some(members) = line.as_object_mut() {
+        members.remove("memories_before");
+        members.remove("root");
+    }
+    line
+}
+
 fn applied(status: i32, erase: Value) -> (i32, Value, String) {
     let line = if status == 0 { DONE } else { PENDING };
     (status, erase, line.to_owned())
@@ -407,7 +430,7 @@ async fn a_delete_takes_a_principals_statement_that_an_erase_left() {
 
     let delete = ["--workspace", "workspace-a", "--operator", OPERATOR];
     let (status, stdout, stderr) = ended(delete_command(&root, &delete));
-    assert_eq!((status, printed(&stdout)), (0, done()), "{stderr}");
+    assert_eq!((status, erase_of(&root, &stdout)), (0, done()), "{stderr}");
     assert_eq!(payload(&root, "her-statement"), marker());
     assert_eq!(count(&root, live), 0);
     assert_gone(&root, &texts);

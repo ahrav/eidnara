@@ -11,7 +11,7 @@ use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
-use super::command::Scripted;
+use super::command::{Scripted, under};
 use super::delete::{MEMORY_STORE, bind_as, capture, put};
 use super::files::{commit, send_as, start};
 use super::route::write;
@@ -44,9 +44,11 @@ fn name_a_second_project(root: &Path) {
     assert_eq!(raw.execute(damage, []), Ok(1));
 }
 
-/// Runs the command: its status, its standard output and its standard error, whole.
+/// Runs the command: its status, its standard output without the data root that its line ends with, which is held
+/// to be `root`, and its standard error, whole.
 fn show_in(root: &Path, args: &[&str]) -> (i32, String, String) {
-    ended(show_command(root, args))
+    let (status, stdout, stderr) = ended(show_command(root, args));
+    (status, under(root, &stdout), stderr)
 }
 
 fn shown(line: &str) -> (i32, String, String) {

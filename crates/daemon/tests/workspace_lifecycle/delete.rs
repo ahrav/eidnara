@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 use super::claims::{
     NOW, cite, evidence_of, kept_rows, live, materialize_within, put_back, traces,
 };
-use super::command::{Scripted, printed};
+use super::command::{Scripted, erase_of};
 use super::files::{commit, send, send_as, start};
 use super::projection;
 use super::route::{approve, preview_under, reused, state, write};
@@ -1294,7 +1294,7 @@ const PENDING: &str = "eidnara-host workspace: the memories that the delete took
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
     let args = [args, &["--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended(delete_command(root, &args));
-    (status, printed(&stdout), stderr)
+    (status, erase_of(root, &stdout), stderr)
 }
 
 /// I4 by the command: the daemon is killed between two batches, with rows left. The outcome is unknown, and the same
@@ -1566,7 +1566,9 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
 }
 
 /// Each kind of end without a line on standard output has its one line on standard error and the status 1, and no
-/// stream holds a value of the arguments. The run sends one request, the one that the ticket states but for its
+/// stream holds a value of the arguments. The run sends two requests: the read of what the workspace holds, for the
+/// line alone, whose answer here is no count, so that each line stands without one, and behind it the one that the
+/// ticket states but for its
 /// `deadline_ms`, which the ruling on it set to 25,000 so that the answer comes within the client's 30 seconds. Its
 /// digest is worked by `sha256sum` over the JSON text of the operator, the operation and the source kind.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1692,11 +1694,15 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(requests.len(), 15, "one request a run");
-    let mut request = requests.remove(14);
+    assert_eq!(requests.len(), 30, "a read and the order a run");
+    let project = unmapped_root("zebrine-workspace");
+    let mut read = requests.remove(28);
+    assert!(read.as_object_mut().unwrap().remove("session_id").is_some());
+    let looked = json!({"method": "kernel.project.show", "project_root": project});
+    assert_eq!(read, looked);
+    let mut request = requests.remove(28);
     let bound = request.as_object_mut().unwrap();
     assert!(bound.remove("session_id").is_some());
-    let project = unmapped_root("zebrine-workspace");
     assert_eq!(bound.remove("project_root"), Some(json!(project)));
     assert_eq!(
         request,

@@ -16,7 +16,7 @@ use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
 use super::archive::{archive, restore};
-use super::command::printed;
+use super::command::{erase_of, printed, under};
 use super::files::{send, start};
 use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
@@ -187,7 +187,7 @@ fn delete(root: &Path, named: &[&str]) {
     let args = [named, &["--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended(delete_command(root, &args));
     assert_eq!(
-        (status, printed(&stdout)),
+        (status, erase_of(root, &stdout)),
         (0, done()),
         "{named:?}: {stderr}"
     );
@@ -487,12 +487,11 @@ const THROUGH_AN_ALIAS: Who = (Place::new(0, "workspace-b", By::Alias), "liam");
 const SHOW: Act = Act {
     name: "a look at what the subject holds",
     run: |scene| {
-        let shown = ended(show_command(
-            scene.daemons[OURS.root].root(),
-            &["--workspace", SUBJECT],
-        ));
+        let root = scene.daemons[OURS.root].root();
+        let shown = ended(show_command(root, &["--workspace", SUBJECT]));
         let line = "{\"memories\":15,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
-        assert_eq!((shown.0, shown.1.as_str()), (0, line), "{}", shown.2);
+        let printed = under(root, &shown.1);
+        assert_eq!((shown.0, printed.as_str()), (0, line), "{}", shown.2);
         None
     },
     subject: Behind::TheFirstLook,
