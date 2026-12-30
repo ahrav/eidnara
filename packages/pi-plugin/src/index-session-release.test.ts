@@ -2277,7 +2277,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         ["bin/mysql", "-u root -ps3cr3t99 app"],
         ["password", ": s3cr3t99"],
         ["vault", `login s.${"Zr8wq3LmT5xK"}${"9pQ2vB7nC4dF"}`],
-        ["paint", `note, ${"🎨".repeat(4)}`],
     ])("offers the line whole where the words behind the name %j can need it", (name, words) => {
         for (const listed of [name, `skill:${name}`]) {
             const source = listed === name ? "prompt" : "skill";
@@ -2286,13 +2285,19 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("offers the words alone where they are one unit short of eight behind a mark", () => {
-        const words = `note, ${"🎨".repeat(3)}x`;
+    it.each([
+        [`note, ${"🎨".repeat(4)}`, true],
+        [`note, ${"🎨".repeat(3)}x`, false],
+        [`as ${"a".repeat(24)}`, true],
+        [`as ${"a".repeat(23)}`, false],
+    ])("offers the line whole from eight units behind a mark or 24 letters in a row, and the words below: %j, %p", (words, isWhole) => {
         for (const [name, source] of [
             ["paint", "prompt"],
             ["skill:paint", "skill"],
-        ] as const)
-            expect(piTypedWords(`/${name} ${words}`, [{ name, source }])).toBe(words);
+        ] as const) {
+            const line = `/${name} ${words}`;
+            expect(piTypedWords(line, [{ name, source }])).toBe(isWhole ? line : words);
+        }
     });
 
     it.each([
@@ -2300,6 +2305,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         ["skill:--mode", "skill", true],
         ["rotate--mode", "prompt", true],
         ["git/set-mode", "prompt", false],
+        ["-mode", "prompt", true],
+        ["v7-mode", "prompt", false],
+        ["v\u0667-mode", "prompt", true],
         ["skill:set-mode", "skill", false],
     ])("offers the line whole where the last word of the name %j is an option: %s, %p", (name, source, isWhole) => {
         const line = `/${name} green today`;

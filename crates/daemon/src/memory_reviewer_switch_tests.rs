@@ -1412,7 +1412,7 @@ async fn a_commands_body_is_no_evidence_against_the_users_statement() {
 /// The typed line of the session test below, and the command's body, which repeats it among lines of its own.
 const TYPED_LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
 const COMMAND_BODY: &str = "Release steps for v2:\nCut release branches from main every Wednesday from v2 on.\nTag the release commit and push the tag.";
-/// The command as the plugin records it, and as it offers it where the words can need the name: its name, and the typed line as its arguments. It offers the arguments alone else.
+/// The command as the plugin records it: its name, and the typed line as its arguments. An earlier plugin offers this line, and so does the present one where the words can need the name for the scan for secrets. It offers the arguments alone else.
 const COMMAND_LINE: &str =
     "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
 /// A body of plain prose, whose sentence capture approves as a statement where the body is offered whole.

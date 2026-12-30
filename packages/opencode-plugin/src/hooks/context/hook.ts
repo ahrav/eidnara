@@ -1501,7 +1501,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** Counts the messages that a checkpoint passed over since no listing names their command, each once. The session is
      * told of the first, by its log and by a notice, which a later checkpoint gives where nobody could see it. A bare name
-     * lost no word, so it has none here. */
+     * that holds no white space lost no word, so it has none here; one that holds some reads as a name with words. */
     const noteUnlistedCommands = (
         sessionId: string,
         passed: ReadonlyMap<string, string | undefined>,

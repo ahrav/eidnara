@@ -1633,13 +1633,17 @@ describe("capture native source adapters", () => {
             ["field= mode now", false],
             ["field= mode ", false],
             ["set_-token", false],
+            ["-mode", true],
+            ["v7-mode", false],
+            ["v\u0667-mode", true],
             ["skill:set-password", false],
             ["set-password", false],
         ])("are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
-            const words = "made-up-value is for staging.";
-            const offer = isWhole ? `/${name} ${words}` : words;
-            expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
-            expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+            for (const words of ["made-up-value is for staging.", "green today"]) {
+                const offer = isWhole ? `/${name} ${words}` : words;
+                expect(read(name, words, [name])).toEqual({ offered: [offer], unlisted: [] });
+                expect(markOpenCodeCommandParts(name, words, [{ type: "subtask" }])).toBe(offer);
+            }
             expect(read(name, "", [name])).toEqual({ offered: [], unlisted: [] });
         });
 
@@ -1683,6 +1687,7 @@ describe("capture native source adapters", () => {
             [`note, ${"🎨".repeat(4)}`, true],
             [`as ${"a".repeat(24)}`, true],
             ["as (Every_word-of-44-letters)", true],
+            [`${"a".repeat(12)}\n${"a".repeat(24)}`, true],
             ["\u0085: x", false],
             ["go/-", false],
             [`note =${" ".repeat(9)}abcdefgh`, false],
@@ -1690,6 +1695,8 @@ describe("capture native source adapters", () => {
             ["note, “ abcdefgh", false],
             [`note, ${"🎨".repeat(3)}x`, false],
             [`as ${"a".repeat(23)}`, false],
+            [`${"a".repeat(12)}\n${"a".repeat(12)}`, false],
+            ["\u0667".repeat(24), false],
             [`as ${"a".repeat(23)}é${"a".repeat(23)}/${"a".repeat(23)}`, false],
         ])("are offered with the name `paint` by the shape of %j: %p", (words, isWhole) => {
             const offer = isWhole ? `/paint ${words}` : words;
