@@ -1,0 +1,24 @@
+## A1 archive, first send (sess-3 call-20)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-20 action=archive args={"objectId":"mem_ad23d25b4dd9d5d0944879855e641cdc","reason":"the staging database is gone"}
+{"answer":"{\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":7,\"knownAsOf\":7,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_ad23d25b4dd9d5d0944879855e641cdc\"]}"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## A2 the same call again, nothing changed
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-20 action=archive args={"objectId":"mem_ad23d25b4dd9d5d0944879855e641cdc","reason":"the staging database is gone"}
+{"answer":"{\"action\":\"archive\",\"outcome\":\"already applied\",\"commitSeq\":7,\"knownAsOf\":7,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_ad23d25b4dd9d5d0944879855e641cdc\"]}"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## A3 the same words as a new call (call-21)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-21 action=archive args={"objectId":"mem_ad23d25b4dd9d5d0944879855e641cdc","reason":"the staging database is gone"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_ad23d25b4dd9d5d0944879855e641cdc"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## A4 the same session and call id from the other harness (opencode)
+call: harness=opencode principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-20 action=archive args={"objectId":"mem_ad23d25b4dd9d5d0944879855e641cdc","reason":"the staging database is gone"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_ad23d25b4dd9d5d0944879855e641cdc"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## A5 the same session and call id, the person's name now set (ada)
+call: harness=pi principal=ada project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-20 action=archive args={"objectId":"mem_ad23d25b4dd9d5d0944879855e641cdc","reason":"the staging database is gone"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_ad23d25b4dd9d5d0944879855e641cdc"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## A6 the same session and call id, another reason
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-20 action=archive args={"objectId":"mem_ad23d25b4dd9d5d0944879855e641cdc","reason":"no longer true"}
+{"answer":"{\"action\":\"archive\",\"outcome\":\"already applied\",\"commitSeq\":7,\"knownAsOf\":7,\"note\":\"The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.\",\"objects\":[\"mem_ad23d25b4dd9d5d0944879855e641cdc\"]}"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}

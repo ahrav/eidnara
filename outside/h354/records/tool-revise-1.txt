@@ -1,0 +1,32 @@
+## V0 create the memory to correct (sess-3 call-9)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-9 action=create args={"category":"CONFIG_VALUES","content":"The staging database listens on port 5433."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_bf93dd803f655f886724fbb9474ef012\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_bf93dd803f655f886724fbb9474ef012\"]}"}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## V1 revise, first send (sess-3 call-10)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-10 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5434.","reason":"the port moved"}
+{"answer":"{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":6,\"knownAsOf\":6,\"objectId\":\"mem_ad23d25b4dd9d5d0944879855e641cdc\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ad23d25b4dd9d5d0944879855e641cdc\",\"mem_bf93dd803f655f886724fbb9474ef012\"]}"}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## V2 the same call again, nothing changed
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-10 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5434.","reason":"the port moved"}
+{"answer":"{\"action\":\"revise\",\"outcome\":\"already applied\",\"commitSeq\":6,\"knownAsOf\":6,\"objectId\":\"mem_ad23d25b4dd9d5d0944879855e641cdc\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ad23d25b4dd9d5d0944879855e641cdc\",\"mem_bf93dd803f655f886724fbb9474ef012\"]}"}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## V3 the same words as a new call (call-11), under the id the call was first given
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-11 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5434.","reason":"the port moved"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_bf93dd803f655f886724fbb9474ef012"}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## V4 the same session and call id from the other harness (opencode)
+call: harness=opencode principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-10 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5434.","reason":"the port moved"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_bf93dd803f655f886724fbb9474ef012. A call with this tool-call id has already written mem_ad23d25b4dd9d5d0944879855e641cdc. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read mem_ad23d25b4dd9d5d0944879855e641cdc with eidnara_memory get before you write again."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## V5 the same session and call id, the person's name now set (ada)
+call: harness=pi principal=ada project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-10 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5434.","reason":"the port moved"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_bf93dd803f655f886724fbb9474ef012. A call with this tool-call id has already written mem_ad23d25b4dd9d5d0944879855e641cdc. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read mem_ad23d25b4dd9d5d0944879855e641cdc with eidnara_memory get before you write again."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## V6 the same session and call id, another text
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-10 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5435.","reason":"the port moved"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_bf93dd803f655f886724fbb9474ef012. A call with this tool-call id has already written mem_ad23d25b4dd9d5d0944879855e641cdc. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read mem_ad23d25b4dd9d5d0944879855e641cdc with eidnara_memory get before you write again."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## V7 the same session and call id, another reason alone
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-3 toolCallId=call-10 action=revise args={"objectId":"mem_bf93dd803f655f886724fbb9474ef012","content":"The staging database listens on port 5434.","reason":"moved again"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: mem_bf93dd803f655f886724fbb9474ef012. A call with this tool-call id has already written mem_ad23d25b4dd9d5d0944879855e641cdc. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read mem_ad23d25b4dd9d5d0944879855e641cdc with eidnara_memory get before you write again."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}

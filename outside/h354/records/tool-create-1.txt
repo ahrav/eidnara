@@ -1,0 +1,40 @@
+## T1 create, first send
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_72e4d22b66324b512bfc5be68c9f8f72\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_72e4d22b66324b512bfc5be68c9f8f72\"]}"}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T2 the same call again, nothing changed (the plugin's process started again)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_72e4d22b66324b512bfc5be68c9f8f72\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_72e4d22b66324b512bfc5be68c9f8f72\"]}"}
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T3 the same words as a new call (toolCallId call-2)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-2 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_d7e38ed3876cdf371da5c19611f14d9a\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_d7e38ed3876cdf371da5c19611f14d9a\"]}"}
+count: {"memories":2,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T4 the same call id in a new session (sess-2)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-2 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":4,\"knownAsOf\":4,\"objectId\":\"mem_708acc26e939b8db14df249a6021797b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_708acc26e939b8db14df249a6021797b\"]}"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T5 the same session and call id from the other harness (opencode)
+call: harness=opencode principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"Error: The write named an id the registry already holds; retrying the same write cannot succeed."}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T6 the same session and call id, the person's name now set (ada)
+call: harness=pi principal=ada project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"Error: The write named an id the registry already holds; retrying the same write cannot succeed."}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T7 the same session and call id, the project named through a symbolic link
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha-link session=sess-1 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_72e4d22b66324b512bfc5be68c9f8f72\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_72e4d22b66324b512bfc5be68c9f8f72\"]}"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T8 the same session and call id, one more space inside the text
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on  Tuesdays only."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T9 the same session and call id, a space behind the text
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-1 action=create args={"category":"PROJECT_RULES","content":"Deploys go out on Tuesdays only. "}
+{"answer":"{\"action\":\"create\",\"outcome\":\"already applied\",\"commitSeq\":2,\"knownAsOf\":2,\"objectId\":\"mem_72e4d22b66324b512bfc5be68c9f8f72\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_72e4d22b66324b512bfc5be68c9f8f72\"]}"}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## T10 the same session and call id, another category
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-1 toolCallId=call-1 action=create args={"category":"CONSTRAINTS","content":"Deploys go out on Tuesdays only."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}

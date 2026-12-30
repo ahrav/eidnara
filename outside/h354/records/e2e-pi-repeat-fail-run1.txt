@@ -1,0 +1,25 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/repeated-tool-call-id-pi.test.ts:
+first: {"text":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1,\"knownAsOf\":1,\"objectId\":\"mem_6d6e237e17d4365bd9e37c27173df349\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_6d6e237e17d4365bd9e37c27173df349\"]}","isError":false,"resultsSentToProvider":1}
+second: {"text":"Error: The operation key was already used.","isError":true,"resultsSentToProvider":1}
+101 |             });
+102 |             console.log(`first: ${JSON.stringify(first)}`);
+103 |             console.log(`second: ${JSON.stringify(second)}`);
+104 |             expect(first.isError).toBe(false);
+105 |             expect(JSON.parse(first.text).outcome).toBe("applied");
+106 |             expect(second.text).not.toStartWith("Error:");
+                                          ^
+error: expect(received).not.toStartWith(expected)
+
+Expected to not start with: "Error:"
+Received: "Error: The operation key was already used."
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/repeated-tool-call-id-pi.test.ts:106:37)
+(fail) Pi memory tool under a provider whose tool-call ids repeat > stores the second turn's memory though its call carries the first turn's id [1316.09ms]
+
+ 0 pass
+ 1 fail
+ 3 expect() calls
+Ran 1 test across 1 file. [1.72s]
+exit 1

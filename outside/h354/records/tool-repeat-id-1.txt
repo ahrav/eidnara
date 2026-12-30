@@ -1,0 +1,32 @@
+## Z1 a session whose provider gives every tool call the id 0: create A
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=0 action=create args={"category":"NAMING","content":"Feature branches are named feat/<ticket>-<slug>."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":8,\"knownAsOf\":8,\"objectId\":\"mem_1f3e813454f4c4d6d762643b76f9c2ec\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1f3e813454f4c4d6d762643b76f9c2ec\"]}"}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z2 the session's next call, id 0 again: create B, another rule
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=0 action=create args={"category":"CONSTRAINTS","content":"Never force-push to the release branch."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z3 id 0 again: create B once more
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=0 action=create args={"category":"CONSTRAINTS","content":"Never force-push to the release branch."}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z4 id 0 again: revise A
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=0 action=revise args={"objectId":"PLACEHOLDER","content":"Feature branches are named feature/<ticket>-<slug>.","reason":"renamed"}
+{"threw":"MemoryInputError: memory not found or not visible from this project: PLACEHOLDER. A call with this tool-call id has already written mem_1f3e813454f4c4d6d762643b76f9c2ec. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read mem_1f3e813454f4c4d6d762643b76f9c2ec with eidnara_memory get before you write again."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z4 id 0 again: revise A
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=0 action=revise args={"objectId":"mem_1f3e813454f4c4d6d762643b76f9c2ec","content":"Feature branches are named feature/<ticket>-<slug>.","reason":"renamed"}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z5 id 0 again: archive A
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=0 action=archive args={"objectId":"mem_1f3e813454f4c4d6d762643b76f9c2ec","reason":"dropped"}
+{"answer":"Error: The operation key was already used."}
+count: {"memories":4,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z6 the same session under a call id of its own (call-x): create B
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId=call-x action=create args={"category":"CONSTRAINTS","content":"Never force-push to the release branch."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":9,\"knownAsOf\":9,\"objectId\":\"mem_810b3775db3ab1e1eb46ac730febb469\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_810b3775db3ab1e1eb46ac730febb469\"]}"}
+count: {"memories":5,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+## Z7 an empty tool-call id: create C (the tool body; Pi's wrapper refuses ahead of it)
+call: harness=pi principal=- project=/data/tsw/tmp/h354.zNa8wu/proj/alpha session=sess-9 toolCallId= action=create args={"category":"CONSTRAINTS","content":"Tag every release."}
+{"answer":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":10,\"knownAsOf\":10,\"objectId\":\"mem_3046a4883e994f05f8622f9227cf03b7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3046a4883e994f05f8622f9227cf03b7\"]}"}
+count: {"memories":6,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}

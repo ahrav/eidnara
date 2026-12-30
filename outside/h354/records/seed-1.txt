@@ -1,0 +1,58 @@
+## S1 put first send (mapped project alpha, workspace ws-a, name n1)
+statement: {"workspace":"ws-a","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","existing_project":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_bc647286e140cb4bd688a7014fd64610","revision":1}
+stderr: 
+status: 0
+## S2 the same statement again
+statement: {"workspace":"ws-a","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","existing_project":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_bc647286e140cb4bd688a7014fd64610","revision":1}
+stderr: 
+status: 0
+## S3 same name, text respelled (one more space)
+statement: {"workspace":"ws-a","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","existing_project":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens  at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: 
+stderr: eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+status: 1
+## S4 the same statement under another workspace name, same project
+statement: {"workspace":"ws-b","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","existing_project":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_bc647286e140cb4bd688a7014fd64610","revision":1}
+stderr: 
+status: 0
+## S5 the same statement, the directory named through a symbolic link
+statement: {"workspace":"ws-a","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha-link","existing_project":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_bc647286e140cb4bd688a7014fd64610","revision":1}
+stderr: 
+status: 0
+## S6 the same statement, the directory a subdirectory of the checkout
+statement: {"workspace":"ws-a","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha/sub","existing_project":true,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_bc647286e140cb4bd688a7014fd64610","revision":1}
+stderr: 
+status: 0
+## S7 the same statement with the members in another order
+statement: {"write":{"put":{"memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"},"name":"n1"}},"existing_project":true,"directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","workspace":"ws-a"}
+stdout: {"object_id":"mem_bc647286e140cb4bd688a7014fd64610","revision":1}
+stderr: 
+status: 0
+## S8 the same statement with an author added
+statement: {"workspace":"ws-a","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","existing_project":true,"author":"ada","write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_55309de3ed4e52a17524851c805c4dce","revision":1}
+stderr: 
+status: 0
+## S9 the same statement with existing_project false (the workspace's own memory)
+statement: {"workspace":"ws-a","existing_project":false,"write":{"put":{"name":"n1","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_6b2e277b52bdde64dab412af2b070a95","revision":1}
+stderr: 
+status: 0
+## S10 the same text under a new name n2
+statement: {"workspace":"ws-a","directory":"/data/tsw/tmp/h354.zNa8wu/proj/alpha","existing_project":true,"write":{"put":{"name":"n2","memory":{"category":"FACT","summary":"the harbor opens at six","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}
+stdout: {"object_id":"mem_2e2e175ad646671131a5e81e71950109","revision":1}
+stderr: 
+status: 0
+## show ws-a mapped
+{"memories":3,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h354.zNa8wu/proj/alpha"}
+eidnara-host workspace: read; nothing was written
+status: 0
+## show ws-a unmapped
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written
+status: 0
