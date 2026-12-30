@@ -181,13 +181,14 @@ export async function searchThroughRoute(args: {
                 continue;
             }
             if (!isMemoryDecisionRow(row)) continue;
+            // An anti-memory past its expiry takes no place: the ranking holds it for as long as the store does, so a place for each would leave the live memories behind them unread.
+            const antiMemory = antiMemoryPayloadOfRow(row);
+            if (antiMemory && antiMemoryExpired(antiMemory, nowMs)) continue;
             places -= 1;
             if (decision.conflicting || !servesRevision(row, decision.revision)) {
                 stale.push(decision.objectId);
                 continue;
             }
-            const antiMemory = antiMemoryPayloadOfRow(row);
-            if (antiMemory && antiMemoryExpired(antiMemory, nowMs)) continue;
             const result = memoryResultFromRow(row, 1 / (results.length + 1), "fused", antiMemory);
             results.push({
                 ...result,
