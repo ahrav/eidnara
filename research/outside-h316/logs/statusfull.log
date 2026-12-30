@@ -1,0 +1,58 @@
+=== /eidnara-status
+Eidnara Status
+
+### Module Cache
+- Usage: 10 / 22,500 tokens
+- Boundary: absent
+- Coverage ordinal: none
+- HistorySegments: 0
+- Pending: 0 drops, 3 tags, m1 delta none
+- Wrapup: idle
+- HistorySummarizer publish health: ok (0 consecutive publish failures)
+- AWS credentials: environment ready
+- Search admission: refused (no_manifest)
+- Passes: 1 received, 0 rejected
+- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h316.0zbDxc/h/config/eidnara/eidnara.jsonc; session ses_d3aba0d0 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active
+
+### Fold Authority
+- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `
+- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+- Daemon applied (session.status): Eidnara folds
+- User config: daemon /data/tsw/tmp/h316.0zbDxc/h/config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h316.0zbDxc/h/config/eidnara/eidnara.jsonc
+- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]
+
+### Compaction Timing
+- Firings 0, published 0, superseded before activation 0
+- Best effort: validation rejected 0, invalidated 0, connect failed 0
+- Pass reasons: HARD first_render ×1
+
+### Tail Hygiene
+- Reclaimable / eligible: 57.1% · 12 / 21 tok
+- Reasoning is excluded from both terms.
+
+### Memory Project
+- /data/tsw/tmp/h316.0zbDxc/h/proj/alpha
+
+**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.
+=== /eidnara-memory-mark show
+Eidnara Memory
+
+- mem_14c5be28b0105eddae024d08070d218f
+  block: User stated: Name each module of the build after a river, the qzerase way.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: 01a2c521-cf17-7138-9a8d-a27a6964e7b2
+  message: 205f6710
+  quoted sentence: "Name each module of the build after a river, the qzerase way."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+stop: exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fence
+=== daemon status, stopped
+exit 1: Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

@@ -1,0 +1,83 @@
+04:11:14 act 1: the product is updated by the README's steps (every harness closed, daemon stop, node_modules and package-lock.json removed, npm install, daemon stop)
+04:11:15 exit 0: Daemon stop: stopped (already_stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+04:11:15 ddaa18838a054891d34f1e9f452cf94ca2e9e32bd604c9bc8d78dcbe366ba294  /data/tsw/tmp/h316.0zbDxc/h/inst/node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+04:11:16 exit 0: Daemon stop: stopped (already_stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+04:11:25 a6 (opencode, alpha) ses_d3adaca72ffessFM8WoSgMcPAw; told: ["Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."]
+04:11:25 act 2: /eidnara-memory-mark list answers:
+Eidnara Memory
+
+7 memories of /data/tsw/tmp/h316.0zbDxc/h/proj/alpha, page 1 of 3.
+
+- mem_f724cd8b20fe87de3ba314eb627b823e
+  block: User stated: Sign each commit with the key qzday3.
+- mem_368b9c548b4c503b50221faf067d5e8f
+  block: User stated: Write the tests of the lexer in the style qzocgone.
+- mem_e3772dcef809494c53271d959c215f20
+  block: User stated: Write the tests of the parser in the style qzpigone.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+Next page:
+/eidnara-memory-mark list 2
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+04:11:25 act 3: erase-record of mem_14c5be28b0105eddae024d08070d218f, run 1: exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+04:11:28 act 3: erase-record of mem_14c5be28b0105eddae024d08070d218f, run 2: exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+04:11:31 act 3: erase-record of mem_14c5be28b0105eddae024d08070d218f, run 3: exit 0: {"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+04:11:31 act 4: mark_stale of mem_fd806aa9d60f6932828707463d6d4969: Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition active -> stale, by mark_stale on mem_fd806aa9d60f6932828707463d6d4969
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #68.
+04:11:32 act 5 and 6: the correction and a new rule typed; read for memory: true
+04:11:32   old port: [{"id":"mem_0ba9740a5d83e71f3467e3bf84e01716","live":false,"summary":"User stated: The dev server listens on port 4100 qzoldport."}]; new port: [{"id":"mem_aa9bb7c6449b3eaa8448574cc5cb7942","live":true,"summary":"User stated: Correction: the dev server listens on port 4200 qznewport."}]
+04:11:32 act 7: OpenCode deletes the session a4 ses_d3adde431ffeROEZIXoMzk8hna: {"data":true}
+04:11:35   rows that name a4: {"eidnara/context/kernel/kernel.sqlite commit_log":1,"eidnara/context/kernel/kernel.sqlite operation_receipts":1,"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/kernel/kernel.sqlite use_outcome_sessions":1,"eidnara/context/kernel/kernel.sqlite use_outcomes":1}
+04:11:35 act 8: one more turn in the Pi session a3 under the new release, which notes where its file is
+04:11:39   rows that name a3: {"eidnara/context/kernel/kernel.sqlite commit_log":2,"eidnara/context/kernel/kernel.sqlite operation_receipts":2,"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/kernel/kernel.sqlite use_outcome_sessions":1,"eidnara/context/kernel/kernel.sqlite use_outcomes":2,"eidnara/context/store.db cache_state":1,"eidnara/context/store.db block_identities":7,"eidnara/context/store.db memory_capture_jobs":6,"eidnara/context/store.db pass_trace":1,"eidnara/context/store.db tags":7,"eidnara/context/store.db overlay_frontiers":1,"eidnara/context/store.db temporal_marks":4,"eidnara/context/store.db transform_session_roots":1}
+04:11:59 act 9: a3 deleted in Pi's list, and /eidnara-forget with yes. It had asked: -alpha--/2026-12-30T04-07-52-709Z_01a2c522-0c84-72cf-a6d8-d514851a55fb.jsonl The session's id is 01a2c522-0c84-72cf-a6d8-d514851a55fb. A file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no. If this session is still open in another Pi, answer no and close that one first: it would store the session anew. A yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups. Type yes to delete: > enter submit escape/ctrl+c cancel ─
+04:11:59   rows that name a3: {"eidnara/context/kernel/kernel.sqlite commit_log":2,"eidnara/context/kernel/kernel.sqlite operation_receipts":2,"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/kernel/kernel.sqlite use_outcome_sessions":1,"eidnara/context/kernel/kernel.sqlite use_outcomes":2}; Pi's file is there: false
+04:12:05 act 10: a new rule typed in Pi: []
+04:12:05 act 11: delete-memory of beta, run 1: exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+04:12:08 act 11: delete-memory of beta, run 2: exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+04:12:11 act 11: delete-memory of beta, run 3: exit 0: {"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file
+04:12:11 act 12: the project gamma is moved: alpha
+beta
+gamma2
+NOT READ: Error: a daemon that takes messages did not happen within 240000ms
+
+ly:11.0 other:6.7 work=scanned:0 charged:4695188 retained:1610656
+[2026-12-30T04:16:11.446Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"backoff","elapsed_ms":87,"daemon_ms":21,"messages":1391}
+[2026-12-30T04:16:11.746Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.prefix_guard elapsed=17.6ms phase=capture boundary_index=0 verified=799 taped=true
+[2026-12-30T04:16:11.753Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.prepare elapsed=1.7ms
+[2026-12-30T04:16:11.758Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.prefix_guard elapsed=4.8ms phase=wire-build
+[2026-12-30T04:16:11.763Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.wire_build elapsed=5.0ms
+[2026-12-30T04:16:11.764Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.serialize elapsed=0.9ms
+[2026-12-30T04:16:11.797Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.transport elapsed=33.2ms page=1/1
+[2026-12-30T04:16:11.797Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] rust module stages: handler=23.4 apply_once=9.3 request_to_handler=19.0 projection_cache_lookup=0.0 projection=0.7 selection=0.1 build_output=2.0 store_commit=0.0 trigger=3.1 trigger_boundary=0.7 trigger_eval=1.7 projection_cache_store=0.0 native_attach=0.9 retained_size=0.0 snapshot_store=0.0 post_attach=0.9 response_encode=0.0 response_meta_encode=0.0 response_splice=0.0 native_cache_reused=0.0 native_cache_encoded=802.0
+[2026-12-30T04:16:11.802Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.prefix_guard elapsed=5.1ms phase=apply
+[2026-12-30T04:16:11.813Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.apply elapsed=11.1ms
+[2026-12-30T04:16:11.820Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.prefix_guard elapsed=6.3ms phase=publish
+[2026-12-30T04:16:11.820Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] transform stage: stage=rust.apply elapsed=0.1ms
+[2026-12-30T04:16:11.820Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] rust pass: decision=SOFT+ reason=none served_from=transform in=800 out=1393 applied=true project_memory_epoch=none row_version=414 emergency_wait=0.0 rediscovered=false admission=shrinks invocation_bytes=348246 invocation_charged=124374 history_budget=843 elapsed=92.4 ms module=23.4 ms stages=prefix_guard:33.8 prepare:1.7 wire_build:5.0 wire_messages:800 serialize:0.9 transport:33.2 transport_pages:1 transport_bytes:296584 apply:11.2 other:6.7 work=scanned:0 charged:4695188 retained:1610656
+[2026-12-30T04:16:11.820Z] [eidnara][01a2c526-00b3-73c7-b615-5c83c94486f2] fact pass {"decision":"SOFT+","served_from":"transform","applied":true,"summary_begun":false,"no_summary":"backoff","elapsed_ms":92,"daemon_ms":23,"messages":1393}
+
+stop: exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

@@ -1,0 +1,12 @@
+04:35:57 the second machine's store: the rule typed there [{"id":"mem_c8c6af2d0d0294de46e8191325e12dca","live":true,"summary":"User stated: On the second machine, use the folder qzmtwo."}]; the rule erased there []
+04:35:57 the first machine's store: []; [{"id":"mem_20e0c7e46bef108c9df39686be594eb1","live":true,"summary":"User stated: Keep the changelog in the folder qzkeep."}]
+04:36:05 1. the second machine's rule typed on the first (capture on), read: true: [{"id":"mem_e94630b739eff7e94ea9d49025588cac","live":true,"summary":"User stated: On the second machine, use the folder qzmtwo."}]
+04:36:05 2. the second machine's erase done on the first with the id mem_20e0c7e46bef108c9df39686be594eb1, run 1: exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced 
+04:36:08 2. the second machine's erase done on the first with the id mem_20e0c7e46bef108c9df39686be594eb1, run 2: exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced 
+04:36:11 2. the second machine's erase done on the first with the id mem_20e0c7e46bef108c9df39686be594eb1, run 3: exit 0: {"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history 
+04:36:18 the block of a new session on the first machine: ["newport","pigone","ocgone","day3","postpi","postoc","m2"]
+04:36:18 stop: exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fence

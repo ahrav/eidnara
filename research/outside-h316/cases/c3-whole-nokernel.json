@@ -1,0 +1,212 @@
+{
+  "case": "c3-whole-nokernel",
+  "home": "/data/tsw/tmp/h316.0zbDxc/h",
+  "install": "ddaa18838a054891\n{\"schema\":1,\"current\":\"e61729c8877fc119175c344d82d812730be42fd7300f27e94d221aae31a8654e\"}",
+  "statusBefore": "exit 1: Daemon status: unknown (native_probe_unavailable)\nThis build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.\nVersions: release=0.1.0",
+  "pi alpha": {
+    "requests": 4,
+    "block": false,
+    "rules": [],
+    "told": [
+      "This request went out without the project's memory: Eidnara's daemon is not up yet.",
+      "Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). The `kernel store open failed` line in ~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME), or where a host.connection_file daemon was started, names the file and the kind of failure. If it offers an empty store, the Kernel reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md has the steps; it gives up the stored statements."
+    ]
+  },
+  "statusOpen": "exit 1: Daemon status: running (kernel_unavailable)\nRemediation: inspect_storage\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 5 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: unavailable (kernel_unavailable)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: fail (kernel_unavailable) remediation=inspect_storage\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy",
+  "pi /eidnara-forget": {
+    "asks": false,
+    "namesA3": false,
+    "text": " [/eidnara-forget] ## Eidnara: Deleted Session Eidnara knows no session of this project whose file is gone. It cannot show one that you deleted before the release that brought this command, nor one that ran with --no-session. It leaves out one whose folder is missing too, as on a disk that is not mounted. "
+  },
+  "pi beta": {
+    "requests": 4,
+    "block": false,
+    "rules": [],
+    "told": [
+      "Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). The `kernel store open failed` line in ~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME), or where a host.connection_file daemon was started, names the file and the kind of failure. If it offers an empty store, the Kernel reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md has the steps; it gives up the stored statements."
+    ]
+  },
+  "pi gamma": {
+    "requests": 4,
+    "block": false,
+    "rules": [],
+    "told": [
+      "Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). The `kernel store open failed` line in ~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME), or where a host.connection_file daemon was started, names the file and the kind of failure. If it offers an empty store, the Kernel reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md has the steps; it gives up the stored statements."
+    ]
+  },
+  "pi gamma2": "no such folder",
+  "stopPi": "exit 0: Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0",
+  "opencode alpha": {
+    "requests": 1,
+    "block": true,
+    "rules": [],
+    "told": [
+      "Eidnara memory: Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). The `kernel store open failed` line in ~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME), or where a host.connection_file daemon was started, names the file and the kind of failure. If it offers an empty store, the Kernel reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md has the steps; it gives up the stored statements."
+    ],
+    "listed": [],
+    "listHead": "Eidnara Memory: Unavailable\n\nMemory is unavailable because this build cannot open the store; run the doctor check. (unavailable:store_unsupported)",
+    "status": "Eidnara Status\n\n### Module Cache\n- Usage: 0 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 1 tag, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h316.0zbDxc/h/config/eidnara/eidnara.jsonc; session ses_d3ab5b4d (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h316.0zbDxc/h/config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h316.0zbDxc/h/config/eidnara/eidnara.jsonc\n- Context: 0 / 22.5k usable (0.0%) — window 3",
+    "capturedTheNewRule": 0
+  },
+  "opencode beta": {
+    "requests": 1,
+    "block": true,
+    "rules": [],
+    "told": [
+      "Eidnara memory: Eidnara's project memory is off: this build cannot use the Kernel store (kernel_unavailable: store_unsupported). The `kernel store open failed` line in ~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME), or where a host.connection_file daemon was started, names the file and the kind of failure. If it offers an empty store, the Kernel reset in section 5 of https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md has the steps; it gives up the stored statements."
+    ]
+  },
+  "stopOc": "exit 0: Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0",
+  "doctor pi": "◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n│  Summary: PASS 8 / WARN 0 / FAIL 0",
+  "doctor opencode": "■  FAIL TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at /data/tsw/tmp/h316.0zbDxc/h/config/opencode/tui.jsonc or /data/tsw/tmp/h316.0zbDxc/h/config/tui.jsonc)\n│  Summary: PASS 9 / WARN 0 / FAIL 1",
+  "files": {
+    "erase": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db cache_state": 3,
+        "eidnara/context/store.db tags": 1
+      },
+      "files": 6
+    },
+    "keep": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db cache_state": 3,
+        "eidnara/context/store.db tags": 1
+      },
+      "files": 6
+    },
+    "oldport": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db cache_state": 2,
+        "eidnara/context/store.db tags": 1,
+        "opencode/opencode.db event": 1,
+        "opencode/opencode.db part": 1
+      },
+      "files": 5
+    },
+    "newport": {
+      "memories": 0,
+      "rows": {},
+      "files": 0
+    },
+    "stale": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db cache_state": 2,
+        "eidnara/context/store.db tags": 1,
+        "opencode/opencode.db event": 1,
+        "opencode/opencode.db part": 1
+      },
+      "files": 5
+    },
+    "pigone": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db cache_state": 1,
+        "eidnara/context/store.db tags": 1
+      },
+      "files": 6
+    },
+    "ocgone": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db tags": 1,
+        "opencode/opencode.db event": 1,
+        "opencode/opencode.db part": 1
+      },
+      "files": 5
+    },
+    "betapi": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db cache_state": 1,
+        "eidnara/context/store.db tags": 1
+      },
+      "files": 5
+    },
+    "betaoc": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db tags": 1,
+        "opencode/opencode.db event": 1,
+        "opencode/opencode.db part": 1
+      },
+      "files": 5
+    },
+    "move": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db tags": 1
+      },
+      "files": 4
+    },
+    "day3": {
+      "memories": 0,
+      "rows": {},
+      "files": 0
+    },
+    "postpi": {
+      "memories": 0,
+      "rows": {},
+      "files": 0
+    },
+    "postoc": {
+      "memories": 0,
+      "rows": {},
+      "files": 0
+    },
+    "moved2": {
+      "memories": 0,
+      "rows": {},
+      "files": 0
+    },
+    "m2": {
+      "memories": 0,
+      "rows": {},
+      "files": 0
+    },
+    "after": {
+      "memories": 0,
+      "rows": {
+        "eidnara/context/store.db memory_capture_jobs": 1,
+        "eidnara/context/store.db tags": 1,
+        "opencode/opencode.db event": 1,
+        "opencode/opencode.db part": 1
+      },
+      "files": 3
+    },
+    "a3": {
+      "rows": {
+        "eidnara/context/store.db cache_state": 1,
+        "eidnara/context/store.db block_identities": 5,
+        "eidnara/context/store.db memory_capture_jobs": 6,
+        "eidnara/context/store.db pass_trace": 1,
+        "eidnara/context/store.db tags": 5,
+        "eidnara/context/store.db overlay_frontiers": 1,
+        "eidnara/context/store.db temporal_marks": 3,
+        "eidnara/context/store.db transform_session_roots": 1
+      },
+      "piFile": true
+    },
+    "a4": {
+      "rows": {
+        "eidnara/context/store.db cache_state": 1,
+        "eidnara/context/store.db block_identities": 4,
+        "eidnara/context/store.db memory_capture_jobs": 6,
+        "eidnara/context/store.db pass_trace": 1,
+        "eidnara/context/store.db tags": 5,
+        "eidnara/context/store.db overlay_frontiers": 1,
+        "eidnara/context/store.db temporal_marks": 3,
+        "eidnara/context/store.db transform_session_roots": 1,
+        "opencode/opencode.db event_sequence": 1,
+        "opencode/opencode.db event": 45,
+        "opencode/opencode.db message": 6,
+        "opencode/opencode.db part": 12,
+        "opencode/opencode.db session": 1
+      }
+    }
+  },
+  "logTail": "tore=0.0 projection=0.0 projection_reused_messages=0 projection_projected_messages=1 store_cache_state=0.0 store_tags=0.1 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.0 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.1 state_evolution=0.3 finalize=4.4 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.0 tokenize_calls=3 tokenize_cache_hits=1 tokenize_cache_misses=0 tokenize_cache_bypassed=2 tokenize_bytes=57 tag_mint_candidates=1 tag_mint_new=1 tag_mint_tokenized_bytes=22 decide=0.0 seed_or_sync=0.1 compose_m0m1=0.3 selection=0.0 transition_detection=0.003 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.0 build_tail_loop=0.0 divergence=0.0 store_commit=4.4 trigger_ms=3.3 trigger_boundary_build=0.0 trigger_eval=0.0 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=1 emergency_wait=0.0 post_attach_ms=0.0 native_cache_reused_messages=0 native_cache_encoded_messages=3 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.0 response_meta_encode=0.0 response_size_account=0.0 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=1 tail_messages_emitted=1 2026-12-30T04:52:02Z daemon: use-outcome lifecycle write: transform_skipped_unavailable"
+}

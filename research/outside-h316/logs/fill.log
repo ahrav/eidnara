@@ -1,0 +1,59 @@
+04:07:36 day 1
+04:07:41 a1 (pi, alpha) 01a2c521-cf17-7138-9a8d-a27a6964e7b2: 2 lines, read for memory: true; told: ["This request went out without the project's memory: Eidnara's daemon is not up yet."]
+04:07:50 a2 (opencode, alpha) ses_d3ade09a4ffeQG8kQtYxoRm6D2: 2 lines, read for memory: true; told: []
+04:07:51 b1 (pi, beta) 01a2c522-041d-703b-b6b8-755d612d3085: 1 lines, read for memory: true; told: []
+04:07:52 g1 (pi, gamma) 01a2c522-084d-7342-845f-9d9d81701e56: 1 lines, read for memory: true; told: []
+04:07:52 day 2
+04:07:53 a3 (pi, alpha) 01a2c522-0c84-72cf-a6d8-d514851a55fb: 2 lines, read for memory: true; told: []
+04:07:58 a4 (opencode, alpha) ses_d3adde431ffeROEZIXoMzk8hna: 2 lines, read for memory: true; told: []
+04:08:04 b2 (opencode, beta) ses_d3addcf13ffe0IbVQyfFFFQXiV: 1 lines, read for memory: true; told: []
+04:08:05 night 2: exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+04:08:05 status: exit 1: Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+04:08:14 copy c1-night: 2.2G	/data/tsw/tmp/h316.0zbDxc/snap/c1-night
+04:08:14 day 3
+04:08:16 a5 (pi, alpha) 01a2c522-6233-73be-8fdc-e87c6f32079c: 1 lines, read for memory: true; told: []
+04:08:17 copy c2-open, with a5 open and the daemon running: 2.2G	/data/tsw/tmp/h316.0zbDxc/snap/c2-open
+04:08:17 status while open: exit 0: Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 2 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=fb246b2af46932ef9ddd04a4407a040a6ef592048ab6b402a096aa437e2d357d context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+04:08:18 evening 3: exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+04:08:18 status: exit 1: Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+04:08:18 qzerase: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db cache_state":4,"eidnara/context/store.db tags":1}
+04:08:18 qzkeep: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db cache_state":4,"eidnara/context/store.db tags":1}
+04:08:18 qzoldport: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db cache_state":3,"eidnara/context/store.db tags":1,"opencode/opencode.db event":1,"opencode/opencode.db part":1}
+04:08:18 qzstale: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db cache_state":3,"eidnara/context/store.db tags":1,"opencode/opencode.db event":1,"opencode/opencode.db part":1}
+04:08:18 qzpigone: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db cache_state":2,"eidnara/context/store.db tags":1}
+04:08:18 qzocgone: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db cache_state":1,"eidnara/context/store.db tags":1,"opencode/opencode.db event":1,"opencode/opencode.db part":1}
+04:08:18 qzbetapi: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db cache_state":1,"eidnara/context/store.db tags":1}
+04:08:18 qzbetaoc: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db tags":1,"opencode/opencode.db event":1,"opencode/opencode.db part":1}
+04:08:18 qzmove: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db tags":1}
+04:08:19 qzday3: {"eidnara/context/kernel/kernel.sqlite decisions":2,"eidnara/context/store.db tags":1}

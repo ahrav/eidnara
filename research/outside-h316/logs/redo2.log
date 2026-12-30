@@ -1,0 +1,5 @@
+04:42:30 rows that name a4 before: Eidnara's files 13 tables, OpenCode's own file 5 tables
+04:42:41 OpenCode asked to delete a4 once more: {"data":true}
+04:42:45 rows that name a4 behind that and one turn: Eidnara's files 5 tables, OpenCode's own file 0 tables; in detail {"context/kernel/kernel.sqlite commit_log":1,"context/kernel/kernel.sqlite operation_receipts":1,"context/kernel/kernel.sqlite decisions":2,"context/kernel/kernel.sqlite use_outcome_sessions":1,"context/kernel/kernel.sqlite use_outcomes":1}
+04:42:45 stop: exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fence

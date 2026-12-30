@@ -1,0 +1,10 @@
+04:28:31 a rule typed on the second machine, read: true: [{"id":"mem_c8c6af2d0d0294de46e8191325e12dca","live":true,"summary":"User stated: On the second machine, use the folder qzmtwo."}]; told: ["This request went out without the project's memory: Eidnara's daemon is not up yet.","Eidnara's daemon is up: this request carries the project's memory again."]
+04:28:31 erase-record of mem_20e0c7e46bef108c9df39686be594eb1 (the rule qzkeep) on the second machine, run 1: exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not
+04:28:34 erase-record of mem_20e0c7e46bef108c9df39686be594eb1 (the rule qzkeep) on the second machine, run 2: exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not
+04:28:37 erase-record of mem_20e0c7e46bef108c9df39686be594eb1 (the rule qzkeep) on the second machine, run 3: exit 0: {"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message 
+04:28:38 stop: exit 0: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Ch
