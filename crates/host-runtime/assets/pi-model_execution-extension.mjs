@@ -154,10 +154,10 @@ function ownGoogleBodyOverride(config, withGeneration) {
 	extraBody.generationConfig = generationConfig;
 }
 
-// A run sends one user message and ends, so the only later request that
-// can read its cache entry is Pi's retry of a failed attempt. A marker on
-// it pays the provider's cache-write premium on every run for an entry only
-// such a retry reads. The hook removes cache markers from user messages in
+// A run sends one user message and ends, and the host turns off its child's
+// retry of a failed attempt, so no later request of the run reads that
+// message's cache entry, and a marker on it would still pay the provider's
+// cache-write premium on every run. The hook removes cache markers from user messages in
 // the two spellings Pi's providers emit: a Bedrock Converse `cachePoint`
 // member and an Anthropic `cache_control` member. A block's other members
 // stay, and a block that held only a `cachePoint` is dropped. The system
