@@ -14,8 +14,9 @@ fi
 jq -n --arg label "$1" --arg root "$S/r" --arg out "$OUT" --arg harness "$2" --argjson tools "$3" \
   --arg r1 "$4" --arg r2 "$5" --arg r3 "$6" --arg beside "$7" --argjson failed "$8" --arg answer "$9" \
   --arg reasoning "${10}" --argjson echo "$echo_json" --argjson usage "${H362_USAGE:-[]}" \
+  --argjson calls "${H362_CALLS:-[]}" --argjson restart "${H362_RESTART:-false}" \
   '{label: $label, root: $root, out: $out, harness: $harness, tools: $tools, results: [$r1, $r2, $r3],
-    beside: $beside, failed: $failed, answer: $answer, reasoning: $reasoning, exchanges: 40, echo: $echo, usage: $usage}' > "$S/runs/$label.json"
+    beside: $beside, failed: $failed, answer: $answer, reasoning: $reasoning, exchanges: 40, echo: $echo, usage: $usage, calls: $calls, restart: $restart}' > "$S/runs/$label.json"
 H362_RUN="$S/runs/$label.json" "$BIN" --exact tests::transient_noninterference_tests::play_the_run_file \
   --nocapture > "$OUT/$label.log" 2>&1 || { echo "FAILED $label"; tail -5 "$OUT/$label.log"; exit 1; }
 rm -rf "$S/r"

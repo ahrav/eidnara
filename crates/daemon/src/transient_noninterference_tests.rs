@@ -42,6 +42,12 @@ struct Run {
     /// list ends.
     #[serde(default)]
     usage: Vec<u64>,
+    /// Calls that are no pass, sent in turn behind the last pass.
+    #[serde(default)]
+    calls: Vec<Value>,
+    /// Whether a second daemon then opens the root and takes one more pass.
+    #[serde(default)]
+    restart: bool,
 }
 
 /// The step behind the answer: the answer calls an unlisted tool, the tool answers, the model says more, the person types.
@@ -520,23 +526,28 @@ struct Played {
     answers: Vec<Value>,
 }
 
-/// Plays the run: the turn request by request, the answer offered for memory ahead of the pass that shows it and behind
-/// it, a drop of the first result, a fold with a fact, and one more pass.
-async fn play(run: &Run) -> Played {
-    // A run before this one in the same process can still hold a file for a moment.
-    for _ in 0..500 {
-        match std::fs::remove_dir_all(&run.root) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            _ => break,
-        }
-    }
+/// A daemon over the run's root: the stores as they stand there, the route bound under the run's list. The first one
+/// makes the root anew.
+async fn open(run: &Run, is_first: bool) -> (Handler, Arc<MemoryStore>, Arc<ProducerState>) {
     let (data, project) = (run.root.join("data"), run.root.join("project"));
-    std::fs::create_dir_all(&data).unwrap();
-    std::fs::create_dir_all(&project).unwrap();
+    if is_first {
+        // A run before this one in the same process can still hold a file for a moment.
+        for _ in 0..500 {
+            match std::fs::remove_dir_all(&run.root) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                _ => break,
+            }
+        }
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(&project).unwrap();
+    } else {
+        // The daemon before this one lets go of its leases behind its last task.
+        drop(source_capture_tests::reopen_kernel_after_restart(&run.root.join("kernel")).await);
+    }
     let producer = Arc::new(ProducerState::default());
-    let store = Arc::new(MemoryStore::open(&dev_descriptor_at(data.to_str().unwrap())).unwrap());
+    let store = Arc::new(reopen_store_after_restart(data.to_str().unwrap()).await);
     let factory = Arc::new(TestProducerFactory {
         state: Arc::clone(&producer),
     });
@@ -561,13 +572,45 @@ async fn play(run: &Run) -> Played {
     let mut bound = binding_with_harness(root, &run.harness, SESSION);
     bound.config = keeping(listed(&tools));
     handler.bind_route(test_route(7), bound);
-    activate_module_authority(&store, "ctx-made", "git:made", root, "memories");
     (handler.memory_reviewer_status)
         .set_activation(memory_reviewer::lifecycle::ActivationState::Open);
-    copy_each_retained_publication(&data);
+    if is_first {
+        activate_module_authority(&store, "ctx-made", "git:made", root, "memories");
+        copy_each_retained_publication(&data);
+    }
+    (handler, store, producer)
+}
+
+/// What a call that is no pass answered.
+fn answer_of(outcome: PreparedOutcome) -> Value {
+    match outcome {
+        PreparedOutcome::Response(bytes) => serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        PreparedOutcome::Error { code, message } => json!({ "error": code, "message": message }),
+        other => json!(format!("{other:?}")),
+    }
+}
+
+fn prompts_of(producer: &ProducerState) -> String {
+    let attempts = producer.attempts.lock().unwrap();
+    let prompts: Vec<String> = (attempts.iter())
+        .map(|attempt| {
+            format!(
+                "==== system\n{}\n==== prompt\n{}\n",
+                attempt.system, attempt.prompt
+            )
+        })
+        .collect();
+    prompts.concat()
+}
+
+/// Plays the run: the turn request by request, the answer offered for memory ahead of the pass that shows it and behind
+/// it, a drop of the first result, a fold with a fact, and one more pass; then the run's other calls, and a second
+/// daemon over the same root with one more pass where the run restarts.
+async fn play(run: &Run) -> Played {
+    let (handler, store, producer) = open(run, true).await;
 
     let (rows, requests) = run.turn();
-    let later: Vec<Value> = (1..=run.exchanges + 2)
+    let later: Vec<Value> = (1..=run.exchanges + 4)
         .flat_map(|number| later_of(&run.harness, number))
         .collect();
     // A window ends where a harness asks the model: behind a result, or behind what the person typed.
@@ -637,24 +680,46 @@ async fn play(run: &Run) -> Played {
     if is_fired {
         wait_for_idle(&store).await;
     }
+    for call in &run.calls {
+        let outcome = handler.dispatch_value(test_route(7), call.clone()).await;
+        offered.push(answer_of(outcome));
+        settled(&handler).await;
+        wait_for_idle(&store).await;
+    }
+    let mut prompts = prompts_of(&producer);
+    let (handler, _store) = match run.restart {
+        false => (handler, store),
+        true => {
+            // A store opens only with the tables of its baseline, so the copies move to a file of their own.
+            let copies = run.root.join("copies.db");
+            rusqlite::Connection::open(super::transient_tests::store_file(&run.root.join("data")))
+                .unwrap()
+                .execute_batch(&format!(
+                    "ATTACH DATABASE '{}' AS kept;
+                     CREATE TABLE kept.made_copies AS SELECT * FROM made_copies;
+                     DROP TRIGGER made_copy; DROP TABLE made_copies; DETACH DATABASE kept;",
+                    copies.display()
+                ))
+                .unwrap();
+            drop((handler, store, producer));
+            let (handler, store, producer) = open(run, false).await;
+            let request = run.request(&window(rows.len(), folds + 4), 0, 48_000, "cfg1");
+            served.push(source_capture_tests::pass(&handler, request).await);
+            settled(&handler).await;
+            wait_for_idle(&store).await;
+            prompts.push_str(&prompts_of(&producer));
+            (handler, store)
+        }
+    };
 
     let mut tree = tree_leaves(&run.root);
     tree.insert("#fired".to_owned(), is_fired.to_string());
     let counts = handler.source_capture.report(false, now_ms());
     leaves("#source_capture", &counts, &mut tree);
-    let attempts = producer.attempts.lock().unwrap();
-    let prompts: Vec<String> = (attempts.iter())
-        .map(|attempt| {
-            format!(
-                "==== system\n{}\n==== prompt\n{}\n",
-                attempt.system, attempt.prompt
-            )
-        })
-        .collect();
     served.extend(offered);
     Played {
         tree,
-        prompts: prompts.concat(),
+        prompts,
         answers: served,
     }
 }
@@ -924,6 +989,8 @@ impl Said {
                 second_args: Some(second.to_owned()),
             }),
             usage: Vec::new(),
+            calls: Vec::new(),
+            restart: false,
         }
     }
 }
