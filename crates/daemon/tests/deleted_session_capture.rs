@@ -9,6 +9,7 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
+use daemon::dispatch::PreparedOutcome;
 use host_runtime::inbound_copy_gate::{INLINE_COPY_MAX_BYTES, hold_inbound_copies_of_len};
 use serde_json::{Value, json};
 use support::direct_host::request_json;
@@ -116,7 +117,8 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
         let offer =
             json!({"method": "memory.capture", "session_id": SESSION, "messages": messages});
         let answer = daemon.call(offer).await;
-        assert_eq!(answer["state"], "accepted", "{answer}");
+        // The whole answer: nothing in it says that a message was passed over.
+        assert_eq!(answer, json!({"state": "accepted", "jobs": answer["jobs"]}));
         answer["jobs"].as_array().unwrap().len()
     };
     let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL});
@@ -183,5 +185,60 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
             "Cut each release on a Monday."
         ]
     );
+    second.shutdown().await;
+}
+
+/// A deletion whose truncation of the store's log is held off by a foreign reader answers `store_write_failed` behind the
+/// store's delete, which has laid the mark. A message said at the mark's time gets no job and one a millisecond later gets
+/// its own, then and once the store is opened again. Fails for a mark that waits for the truncation.
+#[tokio::test]
+async fn a_deletion_whose_truncation_fails_judges_by_its_mark_all_the_same() {
+    let start = |data| {
+        KernelDaemon::start_with(StartOptions {
+            data,
+            harness: "pi".to_owned(),
+            ..StartOptions::default()
+        })
+    };
+    let first = start(None).await;
+    let stored = first
+        .call(capture("before", "Use port 4321 for staging."))
+        .await;
+    assert_eq!(stored["jobs"].as_array().map(Vec::len), Some(1), "{stored}");
+    let store = first.memory_store().unwrap();
+    let file = store.with_conn_for_test(|conn| {
+        let file = "SELECT file FROM pragma_database_list WHERE name='main'";
+        conn.query_row(file, [], |row| row.get::<_, String>(0))
+    });
+    let reader = rusqlite::Connection::open(file.unwrap()).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let count = "SELECT COUNT(*) FROM memory_capture_jobs";
+    let read: i64 = reader.query_row(count, [], |row| row.get(0)).unwrap();
+    assert_eq!(read, 1, "the reader's snapshot holds the message");
+
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    let failed = first.outcome(delete).await;
+    assert!(
+        matches!(&failed, PreparedOutcome::Error { code, .. } if code == "store_write_failed"),
+        "{failed:?}"
+    );
+    let marked = store.session_deleted_at(SESSION, &[first.project_digest()]);
+    let marked = marked.unwrap().expect("the store's delete has committed");
+    drop((reader, store));
+    let offer = |id: &str| {
+        let at = |id: String, at_ms: i64| json!({"id": id, "role": "user", "text": format!("Tag {id} by hand."), "created_at_ms": at_ms});
+        json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+            at(format!("{id}-at"), marked), at(format!("{id}-later"), marked + 1)]})
+    };
+    let taken = first.call(offer("first")).await;
+    assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    let second = start(Some(first.shutdown_keeping_data().await)).await;
+    let taken = second.call(offer("second")).await;
+    assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    let store = second.memory_store().unwrap();
+    let waiting = store.pending_memory_captures(&second.project_digest(), "pi", i64::MAX / 2);
+    let waiting = waiting.unwrap().into_iter().map(|job| job.message_id);
+    assert_eq!(waiting.collect::<Vec<_>>(), ["first-later", "second-later"]);
+    drop(store);
     second.shutdown().await;
 }

@@ -1361,6 +1361,90 @@ async fn a_pass_behind_a_delete_stores_what_its_agent_said_since() {
     assert_eq!(waiting(), ["later", "undated"]);
 }
 
+/// The gate names four projects of one id, and an id deleted for a fifth counts as deleted for every one. That is of the
+/// messages with no time alone: in a sixth project, which no deletion was for, one with a time gets its job out of the same
+/// request, however early it was said. Fails for a daemon that takes the gate's word for a message with a time.
+#[tokio::test]
+async fn an_id_deleted_for_five_projects_keeps_out_of_a_sixth_what_bears_no_time_alone() {
+    let (handler, store, dir, _project) = capturing().await;
+    let roots: Vec<PathBuf> = (1..=6).map(|n| dir.path().join(format!("p{n}"))).collect();
+    for (route, root) in (11..).zip(&roots) {
+        std::fs::create_dir_all(root).unwrap();
+        handler.bind_route(test_route(route), capture_binding(root, "pi"));
+    }
+    for route in 11..=15 {
+        let delete = json!({"method": "session.delete", "session_id": "ses"});
+        let deleted = handler.dispatch_value_for_test(test_route(route), delete);
+        assert_eq!(tool_body(deleted.await)["ok"], true, "{route}");
+    }
+    let messages = [said("dated", Some(1)), said("undated", None)];
+    let request = json!({"method": "memory.capture", "session_id": "ses", "messages": messages});
+    let taken = handler
+        .handle_memory_capture(test_route(16), &request)
+        .await;
+    let taken = tool_body(taken);
+    assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+    let waiting = store.pending_memory_captures(&capture_key(&roots[5]), "pi", now_ms());
+    let waiting: Vec<_> = waiting
+        .unwrap()
+        .into_iter()
+        .map(|job| job.message_id)
+        .collect();
+    assert_eq!(waiting, ["dated"]);
+}
+
+/// A deletion waits at the held gate while the clock goes on. What is said meanwhile, behind the call and ahead of the
+/// store's delete, is of the deleted session: the mark has the time of the store's delete. Fails for a mark with the time
+/// of the call.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_said_while_a_deletion_waits_for_the_gate_is_kept_out() {
+    let (handler, store, _dir, project) = capturing().await;
+    let core = &handler.core;
+    let gate = Arc::clone(&core.capture_commit_gate);
+    let (held, holds) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let _held = gate.lock().unwrap();
+        held.send(()).unwrap();
+        let _ = released.recv();
+    });
+    holds.recv().unwrap();
+    let idle = Arc::strong_count(core);
+    let deletion = {
+        let core = Arc::clone(core);
+        tokio::spawn(async move {
+            let delete = json!({"method": "session.delete", "session_id": "ses"});
+            core.handle_session_delete_value(test_route(7), &delete)
+                .await
+        })
+    };
+    // The request holds the core, its task does, and so does the deletion's work once the lineage rule has answered.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while Arc::strong_count(core) < idle + 3 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the rule never answered"
+        );
+        tokio::task::yield_now().await;
+    }
+    let waits_since = now_ms();
+    while now_ms() <= waits_since {
+        tokio::task::yield_now().await;
+    }
+    let meanwhile = now_ms();
+    drop(release);
+    holder.join().unwrap();
+    assert_eq!(tool_body(deletion.await.unwrap())["ok"], true);
+    let kept_out = said("meanwhile", Some(meanwhile));
+    assert_eq!(
+        offer(&handler, &[kept_out]).await,
+        ("accepted".to_owned(), 0)
+    );
+    let marked = store.session_deleted_at("ses", &[capture_key(&project)]);
+    let later = said("later", Some(marked.unwrap().unwrap() + 1));
+    assert_eq!(offer(&handler, &[later]).await, ("accepted".to_owned(), 1));
+}
+
 /// A store that does not say when a session was deleted takes nothing of a request: the answer is no `accepted`, so the
 /// harness offers its messages again. Fails for a daemon that takes a failed read for a session that was never deleted.
 #[tokio::test]

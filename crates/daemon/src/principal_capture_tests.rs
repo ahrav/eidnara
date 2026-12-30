@@ -1624,6 +1624,35 @@ async fn a_delete_of_hers_keeps_no_earlier_message_of_his_out() {
     }
 }
 
+/// Behind the delete of a route that names nobody a message that was said ahead of it is passed over where such a route
+/// offers it, and gets its job where alice does, whose own it is. Fails for a mark that each person of the project meets.
+#[tokio::test]
+async fn a_delete_that_names_nobody_keeps_no_earlier_message_of_hers_out() {
+    let rig = Rig::new().await;
+    let nobody = (43, ALICE.1, None);
+    rig.open(nobody);
+    let request = json!({"method": "session.delete", "session_id": ALICE.1});
+    let deleted = rig
+        .handler
+        .core
+        .handle_session_delete_value(test_route(nobody.0), &request);
+    assert_eq!(body(deleted.await)["ok"], true);
+    for (route, jobs) in [(nobody, 0), (ALICE, 1)] {
+        let request = json!({"method": "memory.capture", "session_id": ALICE.1, "messages": [
+            {"id": "m1", "role": "user", "text": RULE, "created_at_ms": 1}]});
+        let answer = rig
+            .handler
+            .handle_memory_capture(test_route(route.0), &request);
+        let answer = body(answer.await);
+        assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
+        assert_eq!(
+            answer["jobs"].as_array().map(Vec::len),
+            Some(jobs),
+            "{route:?}"
+        );
+    }
+}
+
 /// The status of a session counts what waits in the queue of its route, and dates it.
 #[tokio::test]
 async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {
