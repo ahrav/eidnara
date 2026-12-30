@@ -42986,7 +42986,11 @@ mod tests {
         };
         call(json!({"action": "write", "content": NOTE, "command_id": "write"})).await;
         let refused = answer(json!({"action": "delete", "note_id": 1, "command_id": "no"})).await;
-        assert_eq!(refused["isError"], json!(true), "{refused}");
+        let reason = "Error: Unknown eidnara_note action.";
+        assert_eq!(
+            (&refused["isError"], &refused["content"][0]["text"]),
+            (&json!(true), &json!(reason))
+        );
         let read = json!({"action": "read"});
         assert!(call(read.clone()).await.contains(NOTE));
         call(json!({"action": "dismiss", "note_id": 1, "command_id": "dismiss"})).await;
