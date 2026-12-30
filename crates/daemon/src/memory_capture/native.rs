@@ -2197,30 +2197,29 @@ impl CaptureWork {
             super::states_whole_statements(super::states_whole_message(job), prose, memory)
         };
         let read = |index: usize| plan.read.get(index).cloned().unwrap_or_default();
-        let parsed = plan.reference_ids.parse(
+        let decisions = match plan.reference_ids.parse(
             output,
             &plan.messages,
             &plan.existing,
             &states,
             &read,
             &|index| plan.last_attempt.get(index).copied().unwrap_or(false),
-        );
-        // An answer that decides no source is refused whole, as one that is no document.
-        if !matches!(&parsed, Ok(decisions) if decisions.iter().any(Result::is_ok)) {
-            refuse(counted);
-        }
-        let decisions = match parsed {
+        ) {
             Ok(decisions) => decisions,
             Err(reason) => {
+                refuse(counted);
                 reportln!("daemon: native memory capture output rejected: {reason}");
                 self.failed(&plan.jobs, "extraction_failed", now)?;
                 return Ok(Vec::new());
             }
         };
-        let answered = (plan.jobs.iter().zip(&decisions))
+        let answered: Vec<i64> = (plan.jobs.iter().zip(&decisions))
             .filter(|(_, decision)| decision.is_ok())
             .map(|(job, _)| job.rowid)
             .collect();
+        if answered.is_empty() {
+            refuse(counted);
+        }
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         self.freeze_and_publish(&plan, &proses, decisions, &head, settlements, now)?;

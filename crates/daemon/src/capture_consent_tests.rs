@@ -26,6 +26,23 @@ async fn answer(handler: &HandlerCore, method: &str, fields: Value) -> Value {
     })
 }
 
+fn reported() -> Value {
+    json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2})
+}
+
+fn one_reported_call() -> Value {
+    let mut row = json!({"kind": "extraction", "calls": 1, "unreported": 0, "refused": 0});
+    let tokens = reported().as_object().unwrap().clone();
+    row.as_object_mut().unwrap().extend(tokens);
+    json!([row])
+}
+
+async fn counted(handler: &Handler) -> Value {
+    let request = json!({"method": "session.status", "session_id": "ses"});
+    let shown = handler.dispatch_value(test_route(7), request).await;
+    tool_body(shown)["model_usage"]["project"].clone()
+}
+
 fn rule() -> Value {
     let text = "From now on always run clippy before a commit.";
     json!({"messages": [{"id": "native-user-1", "role": "user", "text": text}]})
@@ -465,7 +482,7 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
     let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": []});
     let output = json!({"version": 1, "decisions": [decision]}).to_string();
-    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output});
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": output, "usage": reported()});
 
     handler.capture_yeses.store(0, SeqCst);
     let submitted = answer(&handler, "memory.capture.submit", submission).await;
@@ -477,12 +494,7 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
         (1, 0, 0)
     );
     // The harness ran the call all the same, and the user's no is no refusal of its answer.
-    let request = json!({"method": "session.status", "session_id": "ses"});
-    let shown = tool_body(handler.dispatch_value(test_route(7), request).await);
-    assert_eq!(
-        shown["model_usage"]["project"],
-        json!([{"kind": "extraction", "calls": 1, "unreported": 1, "refused": 0}])
-    );
+    assert_eq!(counted(&handler).await, one_reported_call());
 }
 
 /// The same where the session comes back with capture off in its own configuration while the model answers.
@@ -494,17 +506,12 @@ async fn an_answer_to_a_session_that_turned_capture_off_is_counted_and_not_kept(
     let mut off = capture_binding(&project, "pi");
     off.config.memory_auto_capture = false;
     handler.bind_route(test_route(7), off);
-    let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}"});
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}", "usage": reported()});
     let submitted = answer(&handler, "memory.capture.submit", submission).await;
     assert_eq!(submitted, json!({"state": "disabled"}));
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!(status.pending, 1);
-    let request = json!({"method": "session.status", "session_id": "ses"});
-    let shown = tool_body(handler.dispatch_value(test_route(7), request).await);
-    assert_eq!(
-        shown["model_usage"]["project"],
-        json!([{"kind": "extraction", "calls": 1, "unreported": 1, "refused": 0}])
-    );
+    assert_eq!(counted(&handler).await, one_reported_call());
 }
 
 /// Has `handler` ask the user's file under `home`, as the daemon does.

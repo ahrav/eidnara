@@ -37,8 +37,8 @@ impl Kind {
     const ALL: [Self; 4] = [Self::Summary, Self::Sorting, Self::Review, Self::Extraction];
 }
 
-/// The project-wide calls. A summary always belongs to a session instead. An extraction is a harness's own call:
-/// the capture queue it empties is the project's, whichever session's process holds the lease.
+/// The project-wide calls. A summary always belongs to a session instead. An extraction is a harness's own call, and the
+/// row adds up those of each harness, session and principal of the project.
 pub(crate) enum ProjectKind {
     Sorting,
     Review,

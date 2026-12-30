@@ -1086,6 +1086,7 @@ async fn a_plugins_extraction_is_counted_once_for_each_lease_and_read_by_each_se
 
     let usage = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
     let negative = json!({"input": -31, "output": 17, "cache_read": 5, "cache_write": 2});
+    let fifth = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2, "total": 55});
     let row = |[calls, unreported, refused, reported]: [u64; 4]| {
         let mut row = json!({"kind": "extraction", "calls": calls, "unreported": unreported, "refused": refused});
         if reported > 0 {
@@ -1096,49 +1097,56 @@ async fn a_plugins_extraction_is_counted_once_for_each_lease_and_read_by_each_se
         }
         json!([row])
     };
-    // What the submit says beside its lease, the answer, and calls, calls without a report, refused and reported ones.
-    for (index, (said, answer, counts)) in [
+    // What the submit says beside its lease, the answer, and what it adds to the calls, the calls without a report, the
+    // refused ones and the reported ones.
+    let mut counts = [0; 4];
+    for (index, (said, answer, added)) in [
         (json!({}), "processed", [1, 1, 0, 0]),
-        (json!({"usage": usage}), "processed", [2, 1, 0, 1]),
-        (json!({"usage": negative}), "processed", [3, 2, 0, 1]),
-        (json!({"usage": 31}), "processed", [4, 3, 0, 1]),
+        (json!({"usage": usage}), "processed", [1, 0, 0, 1]),
+        (json!({"usage": negative}), "processed", [1, 1, 0, 0]),
+        (json!({"usage": fifth}), "processed", [1, 1, 0, 0]),
+        (json!({"usage": 31}), "processed", [1, 1, 0, 0]),
         (
             json!({"error": "cancelled", "usage": usage}),
             "pending",
-            [4, 3, 0, 1],
+            [0; 4],
         ),
-        (
-            json!({"error": "provider_unavailable"}),
-            "pending",
-            [4, 3, 0, 1],
-        ),
+        (json!({"error": "provider_unavailable"}), "pending", [0; 4]),
         (
             json!({"error": "provider_unavailable", "usage": negative}),
             "pending",
-            [4, 3, 0, 1],
+            [0; 4],
         ),
         (
             json!({"error": "provider_unavailable", "usage": usage}),
             "pending",
-            [5, 3, 0, 2],
+            [1, 0, 0, 1],
         ),
-        (json!({"error": "model_failed"}), "pending", [6, 4, 0, 2]),
-        (json!({"error": "output_limit"}), "pending", [7, 5, 1, 2]),
+        (json!({"error": "model_failed"}), "pending", [1, 1, 0, 0]),
+        (json!({"error": "output_limit"}), "pending", [1, 1, 1, 0]),
+        (
+            json!({"error": "output_limit", "usage": usage}),
+            "pending",
+            [1, 0, 1, 1],
+        ),
         (
             json!({"output": "no document", "usage": usage}),
             "processed",
-            [8, 5, 2, 3],
+            [1, 0, 1, 1],
         ),
         (
             json!({"output": json!({"version": 1, "decisions": []}).to_string()}),
             "processed",
-            [9, 6, 3, 3],
+            [1, 1, 1, 0],
         ),
     ]
     .into_iter()
     .enumerate()
     {
         let case = said.to_string();
+        for (count, added) in counts.iter_mut().zip(added) {
+            *count += added;
+        }
         plugin
             .offer(&format!("m{index}"), "user", "Now fix the test.")
             .await;
@@ -1200,20 +1208,93 @@ async fn an_invalid_report_costs_no_answer_and_a_part_taken_is_no_refusal() {
     assert_eq!(counted_for_the_project(&plugin).await, unreported_row(2, 0));
 }
 
-/// The parser's refusal stands also where the store then fails. Rejects one that is noted behind the store's write.
+/// The parser's refusal stands also where the store then fails, and a store that fails refuses nothing. Rejects a refusal
+/// that is noted behind the store's write, and one that takes the store's failure for it.
 #[tokio::test]
 async fn a_refused_answer_is_counted_so_where_the_store_fails_behind_it() {
+    for is_refused in [true, false] {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let plugin = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+        plugin.offer("m1", "user", STATED).await;
+        let work = plugin.work().await;
+        sql(
+            &store,
+            "CREATE TRIGGER no_end BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'written'); END",
+        );
+        let output = if is_refused {
+            json!("no document")
+        } else {
+            extraction(&work, said_by_the_user(STATED))
+        };
+        let settled = plugin.answer(&work, &output).await;
+        assert_eq!(settled["state"], "store_failed", "{settled}");
+        assert_eq!(
+            counted_for_the_project(&plugin).await,
+            unreported_row(1, u64::from(is_refused))
+        );
+    }
+}
+
+/// Rejects a count of an answer whose lease has ended, and one that then misses the lease that follows it.
+#[tokio::test]
+async fn a_plugins_answer_under_an_ended_lease_is_no_call() {
     let (handler, store, _dir, project) = handler_on_a_kernel().await;
     let plugin = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
     plugin.offer("m1", "user", STATED).await;
-    let work = plugin.work().await;
-    sql(
-        &store,
-        "CREATE TRIGGER no_end BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'written'); END",
-    );
-    let settled = plugin.answer(&work, &json!("no document")).await;
-    assert_eq!(settled["state"], "store_failed", "{settled}");
-    assert_eq!(counted_for_the_project(&plugin).await, unreported_row(1, 1));
+    let first = plugin.work().await;
+    handler.native_capture.lock().unwrap().expire_all_for_test();
+    let usage = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+    let output = extraction(&first, json!([])).to_string();
+    let fields =
+        json!({"lease": first["lease"], "model": first["model"], "output": output, "usage": usage});
+    let late = tool_body(plugin.submit(fields).await);
+    assert_eq!(late["state"], "stale", "{late}");
+    assert_eq!(counted_for_the_project(&plugin).await, Value::Null);
+    sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
+    let second = plugin.work().await;
+    let settled = plugin
+        .answer(&second, &extraction(&second, json!([])))
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(counted_for_the_project(&plugin).await, unreported_row(1, 0));
+}
+
+/// The row adds up the calls of each harness and each principal of the project. Rejects a count under the key of the
+/// capture queue, which each of the two has for itself, and a count of Pi's leases alone.
+#[tokio::test]
+async fn the_calls_of_two_harnesses_and_principals_are_one_row() {
+    let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, harness, principal: Option<&str>| {
+        let binding = SessionBinding {
+            principal: principal.map(str::to_owned),
+            ..binding_of(&project, harness, harness)
+        };
+        Host::bind(&handler, route, binding)
+    };
+    let pi = bind(7, "pi", Some("ada"));
+    let opencode = bind(8, "opencode", Some("grace"));
+    for (plugin, usage) in [
+        (
+            &pi,
+            json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2}),
+        ),
+        (
+            &opencode,
+            json!({"input": 100, "output": 40, "cache_read": 7, "cache_write": 1}),
+        ),
+    ] {
+        plugin.offer("m1", "user", "Now fix the test.").await;
+        let work = plugin.work().await;
+        let output = extraction(&work, json!([])).to_string();
+        let fields = json!({"lease": work["lease"], "model": work["model"], "output": output, "usage": usage});
+        let settled = tool_body(plugin.submit(fields).await);
+        assert_eq!(settled["state"], "processed", "{settled}");
+    }
+    let row = json!([{"kind": "extraction", "calls": 2, "unreported": 0, "refused": 0,
+        "input": 131, "output": 57, "cache_read": 12, "cache_write": 3}]);
+    for reader in [&pi, &opencode, &bind(9, "pi", None)] {
+        assert_eq!(counted_for_the_project(reader).await, row);
+    }
 }
 
 /// A statement reading and a change reading are calls of the same row, and an answer to one that the parser takes
