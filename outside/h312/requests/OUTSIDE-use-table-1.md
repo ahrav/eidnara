@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead (part 1 of 2; part 
 
 ## What I have
 
-Seat h312 (use, ergonomics), 02:51 to about 04:30 UTC on 30 December 2026, x86_64 Linux, 96 cores. The lead's offered bet, taken as dealt (`OUTSIDE-use-bet.md`).
+Seat h312 (use, ergonomics), 02:51 to 04:45 UTC on 30 December 2026, x86_64 Linux, 96 cores. The lead's offered bet, taken as dealt (`OUTSIDE-use-bet.md`).
 
 **The build.** `origin/main` at `2879a144648bdb7da350e20e5b337a0eb3131741` (fetched 02:52 UTC), built by the README's Install block (the daemon in release, the payload, five tarballs) and installed by `npm install` into `~/eidnara-install` of a HOME of its own for each of four persons: p1 and p2 with Pi 1.12.0, o1 and o2 with OpenCode 1.19.6, Node.js 24.24.0. `pi install`, `eidnara doctor --harness pi --force` and `eidnara setup --harness <harness>` were typed at a terminal as the README words them, with the summarizer model chosen. No XDG variable is set: each person's data root is `$HOME/.local/share/eidnara`, each has its own daemon.
 

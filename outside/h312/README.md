@@ -2,7 +2,7 @@
 
 The rig and the records behind the seat's requests (`requests/`). No part of a tree that lands: no code of the product is changed
 and no test of the repository is here. Build: `origin/main` at `2879a144648bdb7da350e20e5b337a0eb3131741`, built and installed by the
-README's Install block; Pi 1.12.0, OpenCode 1.19.6, Node.js 24.24.0, Bun 1.3.14, x86_64 Linux. 30 December 2026, 02:51 to 04:40 UTC.
+README's Install block; Pi 1.12.0, OpenCode 1.19.6, Node.js 24.24.0, Bun 1.3.14, x86_64 Linux. 30 December 2026, 02:51 to 04:45 UTC.
 
 The bet (the lead's, taken as dealt): what the product still believes of a rule that a person typed and then took back with the
 harness's own keys and never mentioned again. One cell is one session with three marked rules (a preference, a decision, the
