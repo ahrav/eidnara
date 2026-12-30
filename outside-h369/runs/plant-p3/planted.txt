@@ -1,0 +1,3 @@
+ crates/daemon/src/memory_capture.rs      | 12 +++++++++++-
+ packages/e2e-tests/scripts/typed-walk.ts | 32 ++++++++++++++++++++++++++++----
+ 2 files changed, 39 insertions(+), 5 deletions(-)

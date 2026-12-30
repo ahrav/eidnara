@@ -1,0 +1,11 @@
+20:31:34 Pi first, at a checkout's root: retrieved, retrieved
+20:31:48 OpenCode first, at a checkout's root: retrieved, retrieved
+20:31:58 Pi first, in a directory with no repository: retrieved, retrieved
+20:32:12 OpenCode first, in a directory with no repository: retrieved, retrieved
+20:32:22 Pi first, in a directory with no repository, through a link: retrieved, retrieved
+20:32:36 OpenCode first, in a directory with no repository, through a link: retrieved, retrieved
+20:32:46 Pi first, two levels below a checkout's root: known limit: below a checkout's root OpenCode keeps another project
+20:33:00 OpenCode first, two levels below a checkout's root: known limit: below a checkout's root OpenCode keeps another project
+20:33:12 Pi first, at a checkout's root, the first session ends early: expected nothing, then the decision, and the decision by the tool mode's Read; read nothing, then the correction, and the decision and the correction by the tool mode's Read
+20:33:31 OpenCode first, at a checkout's root, the first session ends early: expected nothing, then the decision, and the decision by the tool mode's Read; read nothing, then the correction, and the decision and the correction by the tool mode's Read
+20:33:31 8 cells as expected, 2 of them known limits

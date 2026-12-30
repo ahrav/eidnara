@@ -1,0 +1,4 @@
+21:03:43 The host's task is the example `resumed_task`; it stands in the place of another system's host.
+21:04:02 Pi first, at a checkout's root: retrieved, retrieved, and used by the host's task, resumed and told `changed`
+21:04:24 OpenCode first, at a checkout's root: retrieved, retrieved, and used by the host's task, resumed and told `changed`
+21:04:24 2 cells as expected, 0 of them known limits

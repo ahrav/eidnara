@@ -1,0 +1,12 @@
+805 |         if (!sources.ok) throw new Error(sources.reason);
+806 |         const started = realpathSync(Bun.which("opencode") ?? "");
+807 |         if (started !== join(sources.sources.opencodeRoot, "opencode.exe"))
+808 |             throw new Error(`${started} is not the pinned OpenCode beside it`);
+809 |         for (const built of [HOST_BIN, TASK_BIN])
+810 |             if (!isExecutableFile(built)) throw new Error(`${built} is not built`);
+                                                          ^
+error: /data/tsw/checkout/target/debug/examples/resumed_task is not built
+      at main (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:810:53)
+      at /data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:830:42
+
+Bun v1.3.14 (Linux x64)

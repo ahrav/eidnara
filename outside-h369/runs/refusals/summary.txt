@@ -1,0 +1,8 @@
+no-tmpdir: status 1, 0.1 s
+long TMPDIR: /data/tsw/tmp/h369.59rnce/w/dddddddddddddd (42 bytes)
+tmpdir-42-bytes: status 1, 0.1 s
+node-not-pinned: status 1, 0.4 s
+opencode-not-pinned: status 1, 0.2 s
+task-not-built: status 1, 0.5 s
+host-not-built: status 1, 0.5 s
+done

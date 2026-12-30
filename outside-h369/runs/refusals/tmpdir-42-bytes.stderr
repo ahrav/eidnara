@@ -1,0 +1,13 @@
+769 | /** Throws where the cells could not stand below `own`, before anything is started. */
+770 | function refuseUnfit(own: string): void {
+771 |     // The data root of each cell has a name of this one's length.
+772 |     const bytes = Buffer.byteLength(createIsolatedEnv().dataDir);
+773 |     if (bytes > DATA_ROOT_BYTES)
+774 |         throw new Error(
+                        ^
+error: a data root below TMPDIR has 83 bytes, and the fixture takes 82: name a shorter TMPDIR
+      at refuseUnfit (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:774:19)
+      at main (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:799:9)
+      at /data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:830:42
+
+Bun v1.3.14 (Linux x64)

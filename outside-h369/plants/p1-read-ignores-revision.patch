@@ -1,0 +1,13 @@
+diff --git a/crates/portable-gateway/src/read.rs b/crates/portable-gateway/src/read.rs
+index 595e2a667..cc26111e1 100644
+--- a/crates/portable-gateway/src/read.rs
++++ b/crates/portable-gateway/src/read.rs
+@@ -188,7 +188,7 @@ fn compare<R>(request: &ReadRequest, source: &Source<'_, R>, head: Head, row: Ro
+     if !names_fit(&attribution) {
+         return ReadOutcome::Missing;
+     }
+-    if request.key != current_key || request.revision != revision {
++    if request.key != current_key {
+         return ReadOutcome::Changed {
+             key: current_key,
+             revision,

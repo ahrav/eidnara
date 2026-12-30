@@ -1,0 +1,30 @@
+diff --git a/crates/daemon/src/memory_capture.rs b/crates/daemon/src/memory_capture.rs
+index 43e87c14d..28d8c1f1f 100644
+--- a/crates/daemon/src/memory_capture.rs
++++ b/crates/daemon/src/memory_capture.rs
+@@ -232,6 +232,16 @@ fn offered_time<'de, D: serde::Deserializer<'de>>(
+         .ok_or_else(|| serde::de::Error::custom("created_at_ms is out of range"))
+ }
+ 
++/// Seat h369 planted break: an extraction that names a `replaces` fails to parse, so a correction is never stored.
++fn h369_no_replacement<'de, D: serde::Deserializer<'de>>(
++    deserializer: D,
++) -> Result<Option<String>, D::Error> {
++    match Option::<String>::deserialize(deserializer)? {
++        Some(_) => Err(serde::de::Error::custom("h369 planted: a replacement is refused")),
++        None => Ok(None),
++    }
++}
++
+ /// A proposed project memory anchored to the exact source message text.
+ #[derive(Clone, Default, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]
+@@ -239,7 +249,7 @@ pub struct CapturedMemory {
+     pub category: String,
+     pub content: String,
+     pub quote: String,
+-    #[serde(default)]
++    #[serde(default, deserialize_with = "h369_no_replacement")]
+     pub replaces: Option<String>,
+     /// `also_replaces` identifies provided memories that state the same old
+     /// value as the `replaces` target.

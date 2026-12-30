@@ -1,0 +1,4 @@
+21:07:15 The host's task is the example `resumed_task`; it stands in the place of another system's host.
+21:07:25 Pi first, at a checkout's root: expected the decision, then the correction, and the correction by the tool mode's Read, and the correction by the host's task, told `changed`; read the decision, then the decision and the correction, and the decision and the correction by the tool mode's Read, and the decision by the host's task, told `content`
+21:07:40 OpenCode first, at a checkout's root: expected the decision, then the correction, and the correction by the tool mode's Read, and the correction by the host's task, told `changed`; read the decision, then the decision and the correction, and the decision and the correction by the tool mode's Read, and the decision by the host's task, told `content`
+21:07:40 0 cells as expected, 0 of them known limits

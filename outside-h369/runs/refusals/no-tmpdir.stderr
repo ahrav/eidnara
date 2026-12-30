@@ -1,0 +1,12 @@
+784 |             if (existsSync(join(dir, name)))
+785 |                 throw new Error(`TMPDIR lies below ${join(dir, name)}, which the cells would meet`);
+786 | }
+787 | 
+788 | async function main(): Promise<number> {
+789 |     if (!process.env.TMPDIR) throw new Error("TMPDIR must name a directory of the run's own");
+                                             ^
+error: TMPDIR must name a directory of the run's own
+      at main (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:789:40)
+      at /data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:830:42
+
+Bun v1.3.14 (Linux x64)

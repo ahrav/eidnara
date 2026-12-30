@@ -1,0 +1,12 @@
+800 |         for (const detect of [detectRustModePrereqs, detectPiPrereqs]) {
+801 |             const found = detect();
+802 |             if (!found.ok) throw new Error(found.skipReason);
+803 |         }
+804 |         const sources = detectHarnessRuntimeSources();
+805 |         if (!sources.ok) throw new Error(sources.reason);
+                                         ^
+error: opencode on PATH is not the pinned 1.19.6
+      at main (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:805:36)
+      at /data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:830:42
+
+Bun v1.3.14 (Linux x64)

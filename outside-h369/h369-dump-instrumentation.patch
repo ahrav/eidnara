@@ -1,0 +1,179 @@
+diff --git a/packages/e2e-tests/scripts/typed-walk.ts b/packages/e2e-tests/scripts/typed-walk.ts
+index acceb28ba..5228e1f76 100644
+--- a/packages/e2e-tests/scripts/typed-walk.ts
++++ b/packages/e2e-tests/scripts/typed-walk.ts
+@@ -28,6 +28,53 @@
+  */
+ 
+ import { spawn } from "node:child_process";
++import { appendFileSync } from "node:fs";
++
++/** Seat h369's own record of what a cell read, written where `H369_DUMP` names a file. No part of the walk. */
++function h369Dump(record: object): void {
++    const file = process.env.H369_DUMP;
++    if (file) appendFileSync(file, `${JSON.stringify(record)}\n`);
++}
++function h369Blocks(captured: { request?: { system: string; messages: string } }): string[] {
++    const text = `${captured.request?.system ?? ""}\n${captured.request?.messages ?? ""}`;
++    return text.match(/<project-memory>\n[\s\S]*?<\/project-memory>/g) ?? [];
++}
++/** The cells that `H369_CELLS` names by their places in `CELLS`, as in `0,1`; all of them without it. */
++/** The Pi session that is open, for the list below. */
++let h369Pi:
++    | {
++          readonly notices: readonly string[];
++          client(): {
++              sendCommand(name: string, args: object, options: object): Promise<unknown>;
++          };
++      }
++    | undefined;
++/** Where `H369_LIST` is set and Pi is the second harness: the person's list commands behind the correction. */
++async function h369List(cell: string): Promise<void> {
++    if (!process.env.H369_LIST || !h369Pi) return;
++    let client: ReturnType<NonNullable<typeof h369Pi>["client"]>;
++    try {
++        client = h369Pi.client();
++    } catch {
++        return;
++    }
++    const replaced = /mem_[0-9a-f]{32}/.exec(h369Pi.notices.join("\n"))?.[0];
++    const commands = [
++        "/eidnara-memory-mark list",
++        "/eidnara-memory-mark list zq17",
++        ...(replaced ? [`/eidnara-memory-mark list ${replaced}`, `/eidnara-memory-mark show ${replaced}`] : []),
++    ];
++    for (const command of commands) {
++        const before = h369Pi.notices.length;
++        const answer = await client.sendCommand("prompt", { message: command }, { timeoutMs: 30_000 });
++        await Bun.sleep(3_000);
++        h369Dump({ what: "pi-command", cell, command, answer, notices: h369Pi.notices.slice(before) });
++    }
++}
++function h369Cells<T>(cells: readonly T[]): readonly T[] {
++    const named = process.env.H369_CELLS;
++    return named ? named.split(",").map((at) => cells[Number(at)] as T) : cells;
++}
+ import { once } from "node:events";
+ import {
+     existsSync,
+@@ -265,12 +312,19 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
+ 
+     await world.open(other(cell.first));
+     const { pending, completed } = await world.queue();
+-    const before = shownFirst(await world.say(QUESTION));
++    const firstBefore = await world.say(QUESTION);
++    h369Dump({ what: "before", cell: nameOf(cell), blocks: h369Blocks(firstBefore) });
++    const before = shownFirst(firstBefore);
+     await world.say(CORRECTION.typed);
+     await world.stored(CORRECTION);
+     // Two turns, each with what was typed and its answer. What waited ahead of them is the other harness's to read, and
+     // what this session would leave, nobody reads later on.
+     await world.drained({ pending, completed: completed + 4 });
++    await h369List(nameOf(cell));
++    if (process.env.H369_EXTRA_TURN) {
++        await world.say(QUESTION);
++        await Bun.sleep(8_000);
++    }
+     await world.end();
+     await restart(world);
+ 
+@@ -284,7 +338,9 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
+         await world.end();
+         await world.open(cell.first);
+     }
+-    const after = shownFirst(await world.say(QUESTION));
++    const firstAfter = await world.say(QUESTION);
++    h369Dump({ what: "after", cell: nameOf(cell), blocks: h369Blocks(firstAfter) });
++    const after = shownFirst(firstAfter);
+     const read = shownIn(await world.read(SEARCH));
+     await world.end();
+     if (!runsTask) return [before, after, read];
+@@ -428,12 +484,15 @@ export async function readAll(
+     query: string,
+ ): Promise<Memory[]> {
+     const args = { query, sources: ["memory"], limit: FIND_LIMIT };
+-    const { results, sources } = await call("memory_find", args);
++    const found = await call("memory_find", args);
++    h369Dump({ what: "find", query, answer: found });
++    const { results, sources } = found;
+     if (sources[0]?.outcome !== "complete" || results.length >= FIND_LIMIT)
+         throw new Error(`memory_find: ${results.length} results, ${JSON.stringify(sources)}`);
+     const memories: Memory[] = [];
+     for (const { source, key, revision } of results) {
+         const read = await call("memory_read", { source, key, revision });
++        h369Dump({ what: "read", key, revision, answer: read });
+         if (read.outcome !== "content" || read.revision !== revision)
+             throw new Error(`memory_read: ${read.outcome}, revision ${read.revision}`);
+         memories.push(read.content);
+@@ -564,6 +623,7 @@ export function hostTask(
+             ]);
+             if (status !== 0)
+                 throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
++            h369Dump({ what: "task", printed, said: said.slice(-4_000) });
+             return JSON.parse(printed);
+         },
+     };
+@@ -613,7 +673,12 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
+         const start = async (harness: Harness): Promise<Started> => {
+             if (harness === "Pi") {
+                 const talk = piTalk(product.peers, pi, host);
+-                return { talk, project: env.workdir, end: talk.close };
++                h369Pi = talk;
++                const end = async () => {
++                    h369Dump({ what: "pi-notices", cell: nameOf(cell), notices: talk.notices });
++                    await talk.close();
++                };
++                return { talk, project: env.workdir, end };
+             }
+             const opencode = await spawnOpencode({
+                 mockProviderURL: sentinel.http1Url,
+@@ -643,7 +708,39 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
+                     throw error;
+                 },
+             );
+-            return { talk, project: place, end: opencode.kill };
++            // Seat h369: what OpenCode told its user in this session, by its toasts.
++            const h369Told: string[] = [];
++            const h369Ended = new AbortController();
++            try {
++                const { createOpencodeClient } = await import("@opencode-ai/sdk");
++                const h369Client = createOpencodeClient({ baseUrl: opencode.url }) as unknown as {
++                    event: {
++                        subscribe(args: object): Promise<{
++                            stream: AsyncIterable<{
++                                type: string;
++                                properties?: { title?: string; message?: string };
++                            }>;
++                        }>;
++                    };
++                };
++                const events = await h369Client.event.subscribe({
++                    query: { directory: place },
++                    signal: h369Ended.signal,
++                });
++                void (async () => {
++                    for await (const { type, properties } of events.stream)
++                        if (type === "tui.toast.show")
++                            h369Told.push(`${properties?.title ?? ""}: ${properties?.message ?? ""}`);
++                })().catch(() => undefined);
++            } catch (error) {
++                h369Told.push(`no event stream: ${error}`);
++            }
++            const h369End = async () => {
++                h369Dump({ what: "opencode-toasts", cell: nameOf(cell), toasts: h369Told });
++                h369Ended.abort();
++                await opencode.kill();
++            };
++            return { talk, project: place, end: h369End };
+         };
+ 
+         let session: Started | undefined;
+@@ -800,7 +897,7 @@ async function main(): Promise<number> {
+             stop.signal.throwIfAborted();
+             return openWorld(cell, fixtureBin, stop.signal);
+         };
+-        const status = await runCells(CELLS, open, console.log);
++        const status = await runCells(h369Cells(CELLS), open, console.log);
+         stop.signal.throwIfAborted();
+         return status;
+     } finally {

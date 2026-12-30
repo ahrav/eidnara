@@ -1,0 +1,1636 @@
+$ bun run ensure:plugin-dist && bun test scripts src
+$ test -f ../opencode-plugin/dist/index.js || bun run --cwd ../opencode-plugin build
+bun test v1.3.14 (0d9b296a)
+
+scripts/check-rust-prerequisites.test.ts:
+(pass) Rust direct-host prerequisite detector > resolves a workspace that has every example target but no prebuilt binary [6.80ms]
+(pass) Rust direct-host prerequisite detector > resolves pre-built workspace binaries without building [7.25ms]
+(pass) Rust direct-host prerequisite detector > uses a valid prebuilt override as-is [7.05ms]
+(pass) Rust direct-host prerequisite detector > rejects a workspace without an example target, naming the example [5.12ms]
+(pass) Rust direct-host prerequisite detector > reports a set but non-executable prebuilt override instead of ignoring it [5.01ms]
+(pass) Rust direct-host prerequisite detector > reports an unavailable shared-memory channel as a missing prerequisite [4.95ms]
+
+scripts/freeze-corpus-manifest.test.ts:
+(pass) freeze-corpus-manifest > reads the pinned objects even when the checkout carries replacement refs [59.16ms]
+(pass) freeze-corpus-manifest > reads the --repo tree when the caller's shell points GIT_DIR at another repository [64.53ms]
+
+scripts/mutation-evidence-output.test.ts:
+(pass) mutation evidence output > requires the completed target test and a one-test passing summary [0.16ms]
+(pass) mutation evidence output > keeps Bun verdicts, assertion text, and counts while dropping paths and diagnostics [0.21ms]
+(pass) mutation evidence output > keeps cargo verdicts and the assertion while dropping compile, target, and backtrace lines [0.10ms]
+(pass) mutation evidence output > keeps a passing Bun run's verdict and counts [0.04ms]
+
+scripts/mutation-inventory.test.ts:
+(pass) mutation inventory sync > registers a new artifact, refreshes digests, drops vanished rows, and leaves other rows alone [8.54ms]
+(pass) mutation inventory sync > is a no-op on the committed tree [4.21ms]
+
+scripts/run-shm-soak.test.ts:
+(pass) shared-memory soak runner > selects the checked short smoke without a duration override [0.14ms]
+(pass) shared-memory soak runner > selects the release soak, converts hours to seconds, and defaults to five hours [0.08ms]
+(pass) shared-memory soak runner > rejects missing, zero, negative, and nonnumeric durations [0.14ms]
+(pass) shared-memory soak runner > rejects fractional durations that round down to zero seconds [0.07ms]
+(pass) shared-memory soak runner > rejects unknown arguments instead of falling back to the long soak [0.09ms]
+(pass) shared-memory soak runner > rejects --smoke combined with --hours [0.04ms]
+(pass) shared-memory soak runner > prints usage and exits 0 for --help without spawning cargo [27.34ms]
+(pass) shared-memory soak runner > exits 2 with the parse error for an unknown argument [23.82ms]
+(pass) shared-memory soak runner > reports a signal-terminated soak as a failure [0.10ms]
+
+scripts/validate-incident-history.test.ts:
+(pass) trusted accepted-base derivation > accepts a pull-request merge ref rooted at the payload base SHA [0.63ms]
+(pass) trusted accepted-base derivation > accepts the merge parent when the base branch advanced past the payload base SHA [0.11ms]
+(pass) trusted accepted-base derivation > rejects a merge parent that does not descend from the payload base SHA [0.10ms]
+(pass) trusted accepted-base derivation > rejects a pull-request checkout that is not a merge commit [0.07ms]
+(pass) trusted accepted-base derivation > accepts a protected default-branch push predecessor [0.10ms]
+(pass) trusted accepted-base derivation > explicitly unshallows before checking ancestry [0.07ms]
+(pass) trusted accepted-base derivation > fails closed when the event payload is missing [0.17ms]
+(pass) trusted accepted-base derivation > rejects an all-zero accepted base [0.09ms]
+(pass) trusted accepted-base derivation > rejects every CI base or snapshot override attempt [0.15ms]
+(pass) trusted accepted-base derivation > rejects a fetched commit that is not an ancestor [0.09ms]
+(pass) trusted accepted-base derivation > uses an empty accepted snapshot only when ls-tree proves no incident paths [0.20ms]
+(pass) trusted accepted-base derivation > fails closed when the trusted tree lists only part of incident history [0.11ms]
+(pass) trusted accepted-base derivation > fails closed on ls-tree errors and listed files that git show cannot read [0.23ms]
+(pass) validate-incident-history script > validates the committed incidents directory [2.22ms]
+(pass) validate-incident-history script > validates a populated fixture directory [4.25ms]
+(pass) validate-incident-history script > fails a directory with an unknown contract field [3.73ms]
+(pass) validate-incident-history script > fails when an artifact file is missing [3.89ms]
+(pass) validate-incident-history script > compares a candidate directory against an accepted snapshot directory [11.30ms]
+
+scripts/validate-incident-verifiers.test.ts:
+(pass) incident verifier contributor gate > requires successful replay for every changed verifier before accepting it [0.28ms]
+(pass) incident verifier contributor gate > accepts unchanged or newly bound verifier bytes and blocks changed or dropped bindings [0.14ms]
+(pass) catalog-bound executable verifier gate > covers every executable module the committed catalog binds [0.64ms]
+(pass) catalog-bound executable verifier gate > accepts unchanged or newly bound module bytes and blocks changed or dropped bindings [0.15ms]
+(pass) per-variant binding gate > derives one binding per committed executable variant, including oracle dependencies [0.22ms]
+(pass) per-variant binding gate > blocks rebinding an accepted variant even when every previously bound path keeps its bytes [0.17ms]
+(pass) per-variant binding gate > blocks dropping an accepted executable variant's binding and accepts a new variant [0.10ms]
+(pass) per-record mutation binding gate > derives one binding per committed evidence record with its verifier, fixture, and command [0.52ms]
+(pass) per-record mutation binding gate > blocks rebinding one record while its siblings keep the accepted path [0.20ms]
+catalog replay src/cache-analysis.test.ts: 13 passed
+catalog replay src/incident-pool/scenarios/source-linked-regressions.test.ts: 13 passed
+catalog replay digest packages/e2e-tests/src/cache-analysis.ts: f18a479191ba61e9e897caaa772ed82f3cb283e7d49a58785e1b538ff4b5733e
+catalog replay digest packages/e2e-tests/src/incident-pool/scenarios/source-linked-regressions.ts: a7b9afc92956fb060006000578b0c7ef9374aff86ac70d79429a2ff83a021fda
+catalog replay digest packages/e2e-tests/src/rust-harness.ts: 1a8b0d0bffc819bd4848803f8818011876174557dc561e2f4667fd9000a6204e
+catalog replay digest packages/e2e-tests/src/scripted-tool-call.ts: 5f9d78f5bbeb3dece47b4d376a8492efa8173e57180cc1bd89c1d0c61ff3ef43
+(pass) catalog revision replay admission > accepts complete preserved history only after serial replay of driver and changed oracle suites [5.47ms]
+(pass) catalog revision replay admission > rejects byte drift with no appended baseline, even when the fingerprint did not change [2.31ms]
+catalog replay src/cache-analysis.test.ts: 13 passed
+catalog replay src/incident-pool/scenarios/source-linked-regressions.test.ts: 13 passed
+catalog replay digest packages/e2e-tests/src/cache-analysis.ts: f18a479191ba61e9e897caaa772ed82f3cb283e7d49a58785e1b538ff4b5733e
+catalog replay digest packages/e2e-tests/src/incident-pool/scenarios/source-linked-regressions.ts: a7b9afc92956fb060006000578b0c7ef9374aff86ac70d79429a2ff83a021fda
+catalog replay digest packages/e2e-tests/src/rust-harness.ts: 1a8b0d0bffc819bd4848803f8818011876174557dc561e2f4667fd9000a6204e
+catalog replay digest packages/e2e-tests/src/scripted-tool-call.ts: 5f9d78f5bbeb3dece47b4d376a8492efa8173e57180cc1bd89c1d0c61ff3ef43
+catalog replay src/cache-analysis.test.ts: 13 passed
+catalog replay src/incident-pool/scenarios/source-linked-regressions.test.ts: 13 passed
+catalog replay digest packages/e2e-tests/src/cache-analysis.ts: f18a479191ba61e9e897caaa772ed82f3cb283e7d49a58785e1b538ff4b5733e
+catalog replay digest packages/e2e-tests/src/incident-pool/scenarios/source-linked-regressions.ts: a7b9afc92956fb060006000578b0c7ef9374aff86ac70d79429a2ff83a021fda
+catalog replay digest packages/e2e-tests/src/rust-harness.ts: 1a8b0d0bffc819bd4848803f8818011876174557dc561e2f4667fd9000a6204e
+catalog replay digest packages/e2e-tests/src/scripted-tool-call.ts: 5f9d78f5bbeb3dece47b4d376a8492efa8173e57180cc1bd89c1d0c61ff3ef43
+catalog replay src/cache-analysis.test.ts: 13 passed
+catalog replay src/incident-pool/scenarios/source-linked-regressions.test.ts: 13 passed
+catalog replay digest packages/e2e-tests/src/cache-analysis.ts: f18a479191ba61e9e897caaa772ed82f3cb283e7d49a58785e1b538ff4b5733e
+catalog replay digest packages/e2e-tests/src/incident-pool/scenarios/source-linked-regressions.ts: a7b9afc92956fb060006000578b0c7ef9374aff86ac70d79429a2ff83a021fda
+catalog replay digest packages/e2e-tests/src/rust-harness.ts: 1a8b0d0bffc819bd4848803f8818011876174557dc561e2f4667fd9000a6204e
+catalog replay digest packages/e2e-tests/src/scripted-tool-call.ts: 5f9d78f5bbeb3dece47b4d376a8492efa8173e57180cc1bd89c1d0c61ff3ef43
+(pass) catalog revision replay admission > rejects a baseline missing for one affected variant, a reused revision, or an invented fingerprint [12.12ms]
+(pass) catalog revision replay admission > rejects removed checks, variants, oracle bindings, and accepted verifier paths [6.51ms]
+(pass) catalog revision replay admission > rejects missing required driver suites and historical prefix edits before replay [3.79ms]
+catalog replay src/cache-analysis.test.ts: 13 passed
+(pass) catalog revision replay admission > fails closed on replay failure, no tests, skipped tests, or command failure despite an approved baseline [12.43ms]
+catalog replay src/cache-analysis.test.ts: 13 passed
+catalog replay src/incident-pool/scenarios/source-linked-regressions.test.ts: 13 passed
+catalog replay src/cache-analysis.test.ts: 13 passed
+catalog replay src/incident-pool/scenarios/source-linked-regressions.test.ts: 13 passed
+(pass) catalog revision replay admission > rejects digests or bindings changed during replay [5.80ms]
+
+scripts/eval-ab-sweep.test.ts:
+(pass) eval-ab-sweep > scores repository-fact recall in its own column and keeps cents in the cost [146.97ms]
+(pass) eval-ab-sweep > names each run's model, and a run that records none as unrecorded [137.82ms]
+(pass) eval-ab-sweep > fails on an arm that did not finish [126.48ms]
+(pass) eval-ab-sweep > fails on a malformed record [128.60ms]
+
+scripts/eval-ab.test.ts:
+(pass) the driver of an arm > selects the same four arms where none is named [0.17ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=155MB host=0MB
+[pi-keyed] turn 0:1 error: the harness took no prompt
+[pi-keyed] session 0 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":33082}
+[pi-keyed] session 1 open (null)
+[pi-keyed] turn 1:0 1ms rss=155MB host=0MB
+[pi-keyed] session 1 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":49624}
+[pi-keyed] session 2 open (null)
+[pi-keyed] turn 2:0 error: timeout
+[pi-keyed] turn 2:0 1ms rss=156MB host=0MB
+[pi-keyed] session 2 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":66166}
+[pi-keyed] done
+(pass) the driver of an arm > logs the turns of pi-keyed where it is a keyed arm alone [48.46ms]
+[pi-off] started
+[pi-off] session 0 open (null)
+[pi-off] turn 0:0 1ms rss=157MB host=0MB
+[pi-off] turn 0:1 error: the harness took no prompt
+[pi-off] session 0 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] session 1 open (null)
+[pi-off] turn 1:0 1ms rss=158MB host=0MB
+[pi-off] session 1 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] session 2 open (null)
+[pi-off] turn 2:0 error: timeout
+[pi-off] turn 2:0 1ms rss=158MB host=0MB
+[pi-off] session 2 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":0}
+[pi-off] done
+(pass) the driver of an arm > logs the turns of pi-off where it is a keyed arm alone [12.80ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=158MB host=0MB
+(pass) the driver of an arm > fails an arm whose log is lost between two turns, and makes none anew [9.28ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=159MB host=0MB
+(pass) the driver of an arm > ends a keyed arm at a turn that was offered no tool of its log, and logs no row of it [7.98ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of its log, and leaves the link's target as it was [10.35ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of the directory of its log, and leaves the link's target as it was [8.80ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=159MB host=0MB
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of its call log, and leaves the link's target as it was [9.28ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=159MB host=0MB
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of the directory of its call log, and leaves the link's target as it was [9.06ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=160MB host=0MB
+(pass) the driver of an arm > ends a keyed arm whose harness put a link in the place of its log as a session closes, and leaves the link's target as it was [9.47ms]
+(pass) the driver of an arm > writes in the directory it opened, also where a link takes that directory's place behind the open [6.01ms]
+[pi-keyed] started
+[pi-keyed] session 0 open (null)
+[pi-keyed] turn 0:0 1ms rss=160MB host=0MB
+[pi-keyed] session 0 closed disk={"harness":0,"eidnara":0,"closures":0,"keyedLog":16542}
+[pi-keyed] session 1 open (null)
+(pass) the driver of an arm > leaves the calls of a failed arm's last session in the results [7.79ms]
+(pass) eval-ab > refuses a repeated arm before claiming the run directory [124.17ms]
+(pass) eval-ab > refuses a flag value outside its documented set [252.25ms]
+(pass) eval-ab > refuses a flag it does not know [121.88ms]
+(pass) eval-ab > refuses a repeated option and a stray argument [248.81ms]
+(pass) eval-ab > refuses a numeric flag without a usable number [625.80ms]
+(pass) eval-ab > resolves a relative fixture path against the invocation directory [133.11ms]
+(pass) eval-ab > refuses a stall target the world does not contain [132.76ms]
+(pass) eval-ab > refuses a stall request when no selected arm runs a daemon [130.61ms]
+(skip) eval-ab > refuses an Eidnara arm when the shared-memory addon cannot load
+(pass) eval-ab > refuses a Pi arm when node is absent [134.80ms]
+(pass) eval-ab > refuses a Pi arm whose node on PATH is not the pinned binary [138.86ms]
+(pass) eval-ab > refuses an Eidnara arm unless both toolchains are on PATH [259.75ms]
+(pass) eval-ab > refuses a Pi arm when npm is absent [259.62ms]
+(pass) eval-ab > refuses an arm when git is absent [261.11ms]
+(pass) eval-ab > as a process of its own ends at status 1 and with one line where the provider refuses its one request [302.17ms]
+(pass) eval-ab > as a process of its own builds both bundles behind the provider's answer, and starts no arm without them [314.53ms]
+(pass) eval-ab > refuses --sandbox on where the sandbox cannot start [140.29ms]
+(skip) eval-ab > refuses a sandboxed run root inside a kept path before claiming it
+(skip) eval-ab > refuses a sandboxed run root the launcher cannot name before claiming it
+(skip) eval-ab > refuses a sandboxed run root whose given path the launcher cannot name
+(pass) eval-ab > refuses a missing host fixture before claiming the run directory [131.45ms]
+(pass) what the commands say of themselves > answers --help and --plan of each package script, and starts nothing for them [952.86ms]
+(pass) what the commands say of themselves > names in the usage each flag that parseArgs takes, and no other one [2.08ms]
+(pass) what the commands say of themselves > plans nothing for a name that --tier does not list, one of every object's among them [0.20ms]
+(pass) what the commands say of themselves > plans nothing for a name that --arms does not list, one of every object's among them [0.09ms]
+(pass) what the commands say of themselves > plans a tier and seed by the world's own counts, and claims no directory [20.53ms]
+(pass) what the commands say of themselves > plans for the arms it is given what those arms need [24.95ms]
+(pass) a run of eval-ab > starts no arm where the provider refuses in a sentence of two lines, and says so in one line [1.74ms]
+(pass) a run of eval-ab > starts no arm where the provider breaks its answer off, and says so in one line [0.28ms]
+(pass) a run of eval-ab > starts no arm where the provider rejects with nothing, and says so in one line [0.22ms]
+(pass) a run of eval-ab > refuses an --out that an earlier run used, ahead of the request and of the builds [0.43ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one was whole [1059.69ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one left probes without an answer [1054.91ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one left a harness alone without one [1052.80ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one left one probe of two [1052.81ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one stored no memory [1055.44ms]
+(pass) a run of eval-ab > ends by whether each arm was whole, where one did neither [1051.09ms]
+(pass) a run of eval-ab > counts a work turn that got no answer among no probes, and ends whole [1032.31ms]
+(pass) a run of eval-ab > reads a page that was cut by its rows of the domain memory, and ends at status 0 [1039.52ms]
+(pass) a run of eval-ab > reads a page that was cut by its rows of the domain another, and ends at status 1 [1036.79ms]
+(pass) a run of eval-ab > gives the reason of an arm that failed ahead of its start, and still names what the other arm lacks [1051.83ms]
+(pass) a run of eval-ab > fails an arm whose memory was not read, and leaves its results whole [1036.22ms]
+(pass) a run of eval-ab > ends nonzero when an arm fails, names it last without the session's text, and keeps the other arm's results [1054.44ms]
+(pass) a run of eval-ab > goes on without isolation where sudo cannot make the namespaces, and says so first and in options.json [4295.76ms]
+(pass) eval-ab-report > lists each arm's scripted turns under what the total prices, and gives them no price [138.13ms]
+(pass) eval-ab-report > counts the probes of an arm that all failed as misses, and ends at status 0 [131.53ms]
+(pass) eval-ab-report > reports the harness closures' disk beside the other disk columns [135.99ms]
+(pass) eval-ab-report > diagnoses pi-onraw misses beside pi-on misses [132.44ms]
+(pass) eval-ab-report > fails when a requested arm left no results [132.14ms]
+(pass) eval-ab-report > fails on an arm that recorded every turn but did not finish [129.87ms]
+(pass) eval-ab-report > fails on an arm that recorded fewer turns than the world holds [129.02ms]
+(pass) eval-ab-report > fails on a malformed record instead of dropping it [131.47ms]
+
+scripts/eval-compare.test.ts:
+(pass) eval:compare > says in the manifest what the run was, ahead of the first arm [1223.75ms]
+(pass) eval:compare > says that a checkout with a change was not clean, and runs the trial [1116.09ms]
+(pass) eval:compare > runs the isolation target's six case tests on a real build, and the open ones on the fixture daemon [1105.34ms]
+(pass) eval:compare > hands the thresholds on by path, and takes no value of them or of the labels [1102.09ms]
+(pass) eval:compare > refuses a run of record in one line ahead of its claim [33.91ms]
+(pass) eval:compare > refuses for a run of record a harness file of another release than the pinned one: pi [36.36ms]
+(pass) eval:compare > refuses for a run of record a harness file of another release than the pinned one: opencode [23.93ms]
+(pass) eval:compare > refuses a run of record whose labels or workflow an arm could read, ahead of its claim [76.39ms]
+(pass) eval:compare > refuses a run of record in a place where the arms could read it or an earlier one, ahead of its claim [24.41ms]
+(pass) eval:compare > launches each arm of a run of record in the sandbox and states that it did [2404.16ms]
+(pass) eval:compare > ends nonzero and says so with the report written where a task got no answer [85.85ms]
+(pass) eval:compare > ends nonzero and says so with the report written where an arm with Eidnara stored nothing [110.14ms]
+(pass) eval:compare > hands the driver the route of a payload's manifest, and the sandbox for a run of record alone [346.28ms]
+(pass) eval:compare > names a run of the isolation target that failed, and writes the report [1137.54ms]
+(pass) eval:compare > runs the older-store test over an earlier release, and names its digest and its failure [1136.66ms]
+(pass) eval:compare > leaves no gate object of a run of record under which the checkout changed: an edit [2343.19ms]
+(pass) eval:compare > leaves no gate object of a run of record under which a binary changed: another program [2368.28ms]
+(pass) eval:compare > leaves no gate object of a run of record under which a binary changed: no program [2271.32ms]
+(pass) eval:compare > leaves no gate object of a run of record under which a binary changed: another build of a plugin [2338.63ms]
+(pass) eval:compare > leaves no gate object of a run of record under which the checkout changed: a commit [2346.27ms]
+(pass) eval:compare > takes the directory of a trial for no change of the checkout that it stands in [1123.24ms]
+(pass) eval:compare > starts each step with the run's own variables, and counts one that a signal ended as failed [1116.85ms]
+(pass) eval:compare > ends with the status of a report's step that failed [1102.23ms]
+(pass) eval:compare > ends at the scoring step's refusal with its status, and starts no report [1103.65ms]
+(pass) eval:compare > takes a directory once [1110.42ms]
+(pass) eval:compare > refuses a directory that is taken, a fixture that does not run and a place that is no checkout, ahead of its request [24.83ms]
+(pass) eval:compare > reads its own checkout, whatever repository the environment names [1126.06ms]
+(pass) eval:compare > takes the name of a harness file as it is written and as no pattern [17.83ms]
+(pass) eval:compare > refuses a harness whose name another binary of the manifest has [15.60ms]
+(pass) eval:compare > starts the scorer that it hashed, where its path is the caller's own [1103.23ms]
+(pass) eval:compare > goes by the files and the directory that it checked, where a link to one changes during the run [1106.48ms]
+(pass) eval:compare > goes on to the report where a record of the isolation target was cut short [1110.90ms]
+(pass) eval:compare > builds the scorer that it runs, and ends where that build fails [169.29ms]
+(pass) eval:compare > ends at the deadline of its request, also where the credentials never come [2270.23ms]
+(pass) eval:compare > answers --help with each flag, and --plan with the run's size, and starts nothing [11.97ms]
+(pass) eval:compare > refuses arguments and inputs that name no run, ahead of its claim [67.76ms]
+
+scripts/pair-memory.test.ts:
+(pass) what a request sends as new > a first request [0.13ms]
+(pass) what a request sends as new > a message behind the last one [0.02ms]
+(pass) what a request sends as new > a changed last message [0.01ms]
+(pass) what a request sends as new > an earlier changed message
+(pass) what a request sends as new > a changed first message
+(pass) what a request sends as new > a changed only message
+(pass) what a request sends as new > a request that lost its tail
+(pass) what a request sends as new > leaves out `cache_control` at each depth and nothing else [0.12ms]
+(pass) where a rule stands > names each place, and the last whole block of the first message as the block [0.21ms]
+(pass) what an open session was given of a rule that was erased > nothing, where the block is built anew [0.54ms]
+(pass) what an open session was given of a rule that was erased > nothing, where a message that held it before moves [0.16ms]
+(pass) what an open session was given of a rule that was erased > the block, where it is fixed at the session's first request [0.15ms]
+(pass) what an open session was given of a rule that was erased > the block, where it is fixed for the turn, beside a message that held it before [0.13ms]
+(pass) what an open session was given of a rule that was erased > the rule in a new message [0.13ms]
+(pass) what an open session was given of a rule that was erased > the rule in a message that changed [0.08ms]
+(pass) what an open session was given of a rule that was erased > a second copy of a message that held it before [0.08ms]
+(pass) what the tools answer for the ids that a session kept > shows the rule that stands [0.28ms]
+(pass) what the tools answer for the ids that a session kept > shows a rule under another's id, and a text that is not stood in [0.06ms]
+(pass) what the tools answer for the ids that a session kept > shows a word beside the texts, by the tool that told it [0.03ms]
+(pass) what the tools answer for the ids that a session kept > fails the run at a get that failed [0.06ms]
+(pass) what the tools answer for the ids that a session kept > fails the run at a search that failed [0.02ms]
+(pass) what the tools answer for the ids that a session kept > fails the run at a search of no source [0.01ms]
+(pass) what the tools answer for the ids that a session kept > fails the run at a search that read a part [0.01ms]
+[fixture] left /data/tsw/tmp/h369.59rnce/t/run-1dopJ6: /data/tsw/tmp/h369.59rnce/t/run-1dopJ6/host still stands
+(pass) the directory of a run > stays, with a failure, where another directory stands at a fixture's root [0.72ms]
+(pass) the operator's command > is given again, as it was, where it is pending [259.15ms]
+(pass) the operator's command > fails the run at once, with its answer, where it refuses [3.77ms]
+(pass) the operator's command > fails the run at once, with its answer, where it ends with a failure behind `done` [3.59ms]
+(pass) the operator's command > fails the run at once, with its answer, where it prints half a line [3.50ms]
+(pass) the operator's command > is built anew from the checkout also where one stands, whatever the build prints, and named where the build leaves none [21.23ms]
+(pass) the data root of the fixture daemon > is taken where its control socket has 107 bytes, and named where it has one more [0.26ms]
+(pass) an act beside a tool call of A's turn > is waited for as long as it may take, by the tool call and by the turn [1190.45ms]
+(pass) an act beside a tool call of A's turn > fails the run where the tool call gave up waiting [1549.99ms]
+(pass) a request that the run cannot score > without messages fails the run and leaves no record [0.62ms]
+(pass) a request that the run cannot score > with messages that are no list fails the run and leaves no record [0.08ms]
+(pass) a request that the run cannot score > with an empty list fails the run and leaves no record [0.07ms]
+(pass) a request that the run cannot score > that no open turn expects fails the run and leaves no record [0.06ms]
+(pass) the pass lines of a session > are counted by decision, reason and epoch, without a line still being written [2.05ms]
+(pass) the pass lines of a session > fail the run where one lacks a field [1.32ms]
+(pass) the environment of a run > ends it where Pi would read instructions of the host, without an earlier run's reports [74.55ms]
+(pass) the environment of a run > holds none of the host's keys, proxies or settings for this process and its children [86.54ms]
+
+scripts/run-tool-only-harness.test.ts:
+(pass) the release's case > is refused where it asks for another count [0.26ms]
+(pass) the release's case > is refused where it asks for another memory in the Find [0.04ms]
+(pass) the release's case > is refused where it asks for another memory in the Read [0.03ms]
+(pass) the release's case > is refused where it asks for a label [0.05ms]
+(pass) the release's case > is refused where it asks for a second step of one kind [0.04ms]
+(pass) the verdict of a run > passes the case's expectation, whatever ids the two clients' answers carry [0.45ms]
+(pass) the verdict of a run > fails for an empty result list, in both clients or in one [0.15ms]
+(pass) the verdict of a run > fails for a report that reads partial, in both clients or in one [0.13ms]
+(pass) the verdict of a run > fails for content of another revision, in both clients or in one [0.14ms]
+(pass) the verdict of a run > fails for another key, in both clients or in one [0.12ms]
+(pass) the verdict of a run > fails for another text, in both clients or in one [0.13ms]
+(pass) the verdict of a run > fails for another writer, in both clients or in one [0.16ms]
+(pass) the verdict of a run > fails for a Find with no id, in both clients or in one [0.15ms]
+(pass) the verdict of a run > fails for a Read whose id is no text, in both clients or in one [0.13ms]
+(pass) the verdict of a run > fails for a Find whose id is the empty text, in both clients or in one [0.11ms]
+(pass) the verdict of a run > fails for a Read whose id has 129 bytes, in both clients or in one [0.13ms]
+(pass) the verdict of a run > fails for a text that is no JSON, also where both clients give the same [0.29ms]
+(pass) the verdict of a run > fails where the two clients read another label [0.10ms]
+(pass) prints an answer whole, and no handle that stands in one [0.18ms]
+(pass) the scripted answers > calls Find at once where the first request holds the two names [0.33ms]
+(pass) the scripted answers > loads the two tools first where a request offers ToolSearch without them, and once [0.21ms]
+(pass) the scripted answers > reads the Find's first result, from a text or a list, and calls nothing more behind the Read [0.18ms]
+(pass) the scripted answers > calls nothing behind a Find that failed or names no result [0.16ms]
+(pass) the scripted answers > calls nothing for a request of the harness's own [0.20ms]
+(pass) the event stream of the harness's run > gives the two results of a run with or without the loading call [0.47ms]
+(pass) the event stream of the harness's run > is refused where the server is pending at the first event [0.09ms]
+(pass) the event stream of the harness's run > is refused where the server is of another scope at the first event [0.05ms]
+(pass) the event stream of the harness's run > is refused where the server is of no stated scope at the first event [0.05ms]
+(pass) the event stream of the harness's run > is refused where the server is beside another at the first event [0.05ms]
+(pass) the event stream of the harness's run > is refused where the server is absent at the first event [0.04ms]
+(pass) the event stream of the harness's run > is refused where a later event alone reads the server as connected [0.12ms]
+(pass) the event stream of the harness's run > is refused for a repeated Find [0.12ms]
+(pass) the event stream of the harness's run > is refused for a missing Read [0.04ms]
+(pass) the event stream of the harness's run > is refused for the calls in another order [0.07ms]
+(pass) the event stream of the harness's run > is refused for a loading call between the two [0.06ms]
+(pass) the event stream of the harness's run > is refused for a second loading call [0.04ms]
+(pass) the event stream of the harness's run > is refused for another Read [0.04ms]
+(pass) the event stream of the harness's run > is refused for a reply ahead of its call [0.03ms]
+(pass) the event stream of the harness's run > is refused for a second reply to a call [0.04ms]
+(pass) the event stream of the harness's run > is refused for a reply of the assistant's [0.05ms]
+(pass) the event stream of the harness's run > is refused for one beside the user's [0.08ms]
+(pass) the event stream of the harness's run > is refused for a reply to a call of another id [0.04ms]
+(pass) the event stream of the harness's run > is refused where a result is marked as an error, whatever its text [0.21ms]
+(pass) reads the revision a client opened with, and throws where the log has none [0.15ms]
+(pass) the README's lines > register the server with each value as one argument, as it stands [3.82ms]
+(pass) the README's lines > take the harness's version from its row, also behind another text of a version's form [1.49ms]
+(pass) the README's lines > name the harness in one row, with tool access alone [0.43ms]
+(pass) the README's lines > are refused where they hold no registration line [1.46ms]
+(pass) the README's lines > are refused where they hold a second run line [1.72ms]
+(pass) the README's lines > are refused where they hold the run line inside a sentence alone [1.51ms]
+(pass) the README's lines > are refused where they hold no place for the bind [1.35ms]
+(pass) the README's lines > are refused where they hold a place twice [1.21ms]
+(pass) the README's lines > are refused where they hold a place with no quotes [0.87ms]
+(pass) the README's lines > are refused where they hold no version in the harness's row [0.89ms]
+(pass) a command of the run > is ended at its time limit, also where it passes over the polite signal [202.02ms]
+(pass) a command of the run > fails where a program it left behind keeps its output open [202.36ms]
+(pass) a command of the run > is ended where it writes more than its bound, on either output [39.31ms]
+(pass) a command of the run > says standard error and not standard output where it fails [2.45ms]
+(pass) the script, run whole in a scripted world > exits 0 in a sound world, starts each program once and in order, and leaves nothing [149.62ms]
+(pass) the script, run whole in a scripted world > sends the seeding again while the store starts, and no more [659.32ms]
+(pass) the script, run whole in a scripted world > exits 1 for a Read of another revision in the harness [150.98ms]
+(pass) the script, run whole in a scripted world > exits 1 for another label in the reference client's Read [151.98ms]
+(pass) the script, run whole in a scripted world > exits 1 for a server that the first event reads as pending [145.93ms]
+(pass) the script, run whole in a scripted world > exits 1 for a harness of another version than the README's row [91.87ms]
+(pass) the script, run whole in a scripted world > exits 1 for a seeding that fails, which is sent once [102.55ms]
+(pass) the script, run whole in a scripted world > exits 1 for an install that leaves the harness on the caller's PATH alone, which never runs [90.41ms]
+(pass) the script, run whole in a scripted world > exits 1 for a run of the harness that fails, which is started once [146.27ms]
+(pass) the script, run whole in a scripted world > exits 1 for a payload built anew during the run [151.57ms]
+(pass) the script, run whole in a scripted world > exits 1 for SIGINT during the seeding, behind which the daemon is stopped [102.48ms]
+(pass) the script, run whole in a scripted world > exits 1 for SIGTERM during the seeding, behind which the daemon is stopped [100.81ms]
+(pass) the script, run whole in a scripted world > exits 1 for SIGHUP during the seeding, behind which the daemon is stopped [100.07ms]
+(pass) the script, run whole in a scripted world > exits 1 for a stop that fails, behind which the data root is kept and named [149.45ms]
+
+scripts/support-matrix.test.ts:
+(pass) the README's table of supported harnesses > has one row for each tracked harness file, and no other one [0.15ms]
+(pass) the README's table of supported harnesses > is what the generator prints as a command, a line a file [70.03ms]
+(pass) the README's table of supported harnesses > states the four capabilities of claude-code.json as its file does [0.72ms]
+(pass) the README's table of supported harnesses > states the four capabilities of opencode.json as its file does [2.98ms]
+(pass) the README's table of supported harnesses > states the four capabilities of pi.json as its file does [0.19ms]
+(pass) the README's table of supported harnesses > names no switch as on that the configuration schema has off [1.24ms]
+(pass) a harness's cells > read the state, the reason and the default that the schema gives [0.14ms]
+(pass) a harness's cells > refuse memory.invented, which is no switch of the schema [0.12ms]
+(pass) a harness's cells > refuse invented.enabled, which is no switch of the schema [0.07ms]
+(pass) a harness's cells > refuse memory, which is no switch of the schema [0.05ms]
+
+scripts/run-test-selection.test.ts:
+(pass) test selection arguments > accepts --mode rust with timeout and concurrency [0.18ms]
+(pass) test selection arguments > accepts the two parts and no other name [2.36ms]
+(pass) test selection arguments > gives each file to exactly one part [1740.12ms]
+(pass) test selection arguments > rejects every mode other than rust as a usage error [0.38ms]
+(pass) test selection arguments > rejects non-positive timeout and concurrency [0.09ms]
+(pass) test selection arguments > selects exactly the manifest's files [860.21ms]
+start a
+start b
+end a, status 0
+start c
+end b, status 3
+start d
+end d, not started: ENOENT: no such file or directory, posix_spawn '/data/tsw/tmp/h369.59rnce/t/eidnara-run-each-YnEs1U/none'
+start e
+end c, status 0
+end e, status 0
+(pass) the runs of the selected files > are as many at once as the jobs, and each file that failed is named [153.69ms]
+(pass) the runs of the selected files > share one place in which a port is claimed once [0.37ms]
+
+scripts/typed-walk.test.ts:
+(pass) the typed walk > has ten cells, prints a line for each and one with the counts, and ends with 0 in a sound world [47.42ms]
+(pass) the typed walk > fails and names the cell where the second harness lacks the decision [12.90ms]
+(pass) the typed walk > fails and names the cell where the second harness shows the decision with words of another [10.47ms]
+(pass) the typed walk > fails and names the cell where the second harness shows the decision with a line of its own behind it [8.44ms]
+(pass) the typed walk > fails and names the cell where the first harness shows the correction with words of another [9.85ms]
+(pass) the typed walk > fails and names the cell where the first harness shows the decision still [10.38ms]
+(pass) the typed walk > fails and names the cell where the first harness shows the old value beside the correction [8.38ms]
+(pass) the typed walk > fails and names the cell where the Read gives the decision beside the correction [10.05ms]
+(pass) the typed walk > fails and names the cell where the Read gives the old value beside the correction [7.91ms]
+(pass) the typed walk > fails and names the cell where the Read gives the correction as a reason alone [9.85ms]
+(pass) the typed walk > fails and names the cell where the Read gives nothing [7.53ms]
+(pass) the typed walk > fails a cell whose host's task prints the old value [10.14ms]
+(pass) the typed walk > fails a cell whose host's task is told that the record is as it was [7.49ms]
+(pass) the typed walk > fails a cell whose host's task ends with no half-way line [7.80ms]
+(pass) the typed walk > fails a cell whose host's task ends by itself at its half-way line [5.72ms]
+(pass) the typed walk > runs no task in a cell with a known limit, whatever its row without the limit states [0.56ms]
+(pass) the typed walk > starts no task behind a stop, and waits for no output that has no end or that a stray process holds open [370.30ms]
+(pass) the typed walk > stops the host's task at its half-way line, and takes no answer of a start that failed [11.03ms]
+(pass) the typed walk > fails a cell whose daemon runs on through restart 1 [2.49ms]
+(pass) the typed walk > fails a cell whose daemon runs on through restart 2 [2.28ms]
+(pass) the typed walk > fails a cell for its first error, whatever that says: {"opens":"the decision, then the correction, and the correction by the tool mode's Read, and the correction by the host's task, told `changed`"} [7.65ms]
+(pass) the typed walk > fails a cell for its first error, whatever that says: {"closes":"the decision, then the correction, and the correction by the tool mode's Read, and the correction by the host's task, told `changed`"} [8.73ms]
+(pass) the typed walk > fails a cell for its first error, whatever that says: {"closes":"a daemon is left","keepsAt":1} [8.48ms]
+(pass) the typed walk > ends the first session early by an order of events, and fails where the answer comes first [8.89ms]
+(pass) the typed walk > takes a correction that nobody stored for no known limit [3.31ms]
+(pass) the typed walk > takes a decision that stands for no known limit where the restart lost its correction [12.69ms]
+(pass) the typed walk > fails under the limit marker once the correction stays, and without it while it does not [16.00ms]
+(pass) the typed walk > reads the rules in the last block of a request's body, an old value in each, and no rule of a system text outside one [52.83ms]
+(pass) the typed walk > holds an extraction for a message in which the user typed the decision, and for no other [0.37ms]
+(pass) the typed walk > reads each result of one whole Find, and takes a Find that can lack one for a failure [0.76ms]
+(pass) the typed walk > makes the places that the cells are named for [7.37ms]
+(pass) the typed walk's refusals > end it without TMPDIR before it starts a program [89.92ms]
+(pass) the typed walk's refusals > end it with a data root of 83 bytes before it starts a program [92.96ms]
+(pass) the typed walk's refusals > end it where its group can swap it before it starts a program [92.00ms]
+(pass) the typed walk's refusals > end it below .git before it starts a program [93.35ms]
+(pass) the typed walk's refusals > end it below .opencode before it starts a program [102.47ms]
+(pass) the typed walk's refusals > end it below opencode.json before it starts a program [93.07ms]
+(pass) the typed walk's refusals > end it below opencode.jsonc before it starts a program [91.92ms]
+(pass) the typed walk's refusals > end it below AGENTS.md before it starts a program [92.05ms]
+(pass) the typed walk's refusals > end it below CONTEXT.md before it starts a program [91.89ms]
+(pass) the typed walk's refusals > let it go on to its first program with a data root of 82 bytes, mode 448 [94.06ms]
+(pass) the typed walk's refusals > let it go on to its first program with a data root of 82 bytes, mode 1016 [95.81ms]
+
+scripts/validate-mode-manifest.test.ts:
+(pass) mode manifest validator > covers every live e2e test exactly once [1.28ms]
+(pass) mode manifest validator > selects every entry for rust; only the Pi entries are Pi tiers [0.27ms]
+(pass) mode manifest validator > fails when a test file lacks an entry [388.01ms]
+(pass) mode manifest validator > rejects a duplicated or dead manifest path [788.90ms]
+(pass) mode manifest validator > rejects unknown tiers and unknown entry fields [0.40ms]
+(pass) mode manifest validator > parses each entry's source as a bun:test module [2.61ms]
+(pass) mode manifest validator > tells live tests from skipped ones [0.19ms]
+(pass) mode manifest validator > requires a quarantine reason on an entry with no live tests, and only there [29.86ms]
+(pass) mode manifest validator > lists the committed quarantines so the weakened gate is visible [0.13ms]
+
+src/atomic-publish.test.ts:
+(pass) atomic JSON publication > writes indented JSON with the requested mode and leaves no temporary file [1.65ms]
+(pass) atomic JSON publication > a private publication is owner-only and outside the repository [3.01ms]
+(pass) atomic JSON publication > a private publication refuses unsafe names, parents, shared directories, and the repository [0.49ms]
+(pass) atomic JSON publication > a publication to a path checked by the caller refuses a link that appeared since [1.52ms]
+(pass) atomic JSON publication > the post-creation check refuses a symlink in the created path, whatever it points to [0.30ms]
+
+src/cache-analysis.test.ts:
+(pass) cache-bust oracle > #given a stable growing conversation > #when each request extends the tail past the moving breakpoint > #then every pass after the base is STABLE with zero busts [0.88ms]
+(pass) cache-bust oracle > #given a conversation that never emits a cache_control breakpoint > #when an earlier message mutates in place between passes > #then zero busts is vacuous and every transition reports no previous breakpoint [0.23ms]
+(pass) cache-bust oracle > #given two byte-identical requests > #when nothing changed at all > #then the verdict is SAME (not a bust) [0.19ms]
+(pass) cache-bust oracle > #given a mid-prefix message mutating in place > #when an earlier message's content changes between passes > #then it is flagged BUST at that message, before the final breakpoint [0.13ms]
+(pass) cache-bust oracle > #given the stale-eidnara_reduce regression shape > #when a mid-prefix message is removed and the tail shifts up > #then the oracle flags a BUST at the vanished position [0.11ms]
+(pass) cache-bust oracle > #given a system-prompt drift > #when the Eidnara system block changes between passes > #then it is flagged BUST at system[0] [0.07ms]
+(pass) cache-bust oracle > #given only the cache_control marker moves > #when content is identical but the breakpoint walks forward > #then it is NOT a bust (marker movement is normalized out) [0.09ms]
+(pass) cache-bust oracle > #given the cch billing nonce changes > #when only the per-request nonce in the system block differs > #then it is normalized out and not a bust [0.07ms]
+(pass) cache-bust oracle > #given a changed §N§ tag prefix > #when an earlier message's tag number changes > #then it IS a bust (tag text is real on-wire content) [0.10ms]
+(pass) cache-bust oracle > #given mainAgentRequests filtering > #when some requests lack the Eidnara system block > #then only Eidnara-carrying requests are kept [0.10ms]
+(pass) cache-bust oracle > #given internal agent request signatures > rejects title, summary, compaction, and Eidnara-child requests from body.system only [0.10ms]
+(pass) cache-bust oracle > #given buildSegments over a request > #when the body has system + messages > #then it emits one segment per system block then per message in wire order [0.11ms]
+(pass) isHistorySummarizerRequest > detects the marker in string, block-array, and object system prompts, or a chunk envelope in messages [0.08ms]
+(pass) isHistorySummarizerRequest > classifies absent and ordinary system prompts as not history_summarizer [0.03ms]
+
+src/compaction-timing-scenario.test.ts:
+(pass) prepareLeadEnv > pins the variable empty for the default arm, so an exported override cannot reach the baseline [0.07ms]
+(pass) prepareLeadEnv > passes an in-range lead through, including both bounds [0.05ms]
+(pass) prepareLeadEnv > rejects a lead the daemon would clamp or ignore [0.11ms]
+(pass) parseSweepArm > reads unset and `default` as the baseline arm [0.05ms]
+(pass) parseSweepArm > reads an in-range integer as that lead [0.03ms]
+(pass) parseSweepArm > rejects a lead outside the daemon's range instead of reporting one the daemon never ran [0.07ms]
+(pass) parseSweepArm > rejects text that is not an integer, including an empty value [0.06ms]
+
+src/harness-primitives.test.ts:
+(pass) disposeAll > disposes every resource in order, skipping absent ones [0.22ms]
+(pass) disposeAll > disposes later resources after an earlier disposal throws, then rethrows that failure [0.12ms]
+(pass) disposeAll > rethrows the first failure when several disposals throw [0.09ms]
+
+src/pi-harness.test.ts:
+(pass) finalAssistantText > returns the text of the last assistant message, joining its text parts [0.13ms]
+(pass) finalAssistantText > returns an empty string for an assistant message without text parts [0.04ms]
+(pass) finalAssistantText > returns null when agent_end carries no assistant message [0.03ms]
+
+src/rust-harness.test.ts:
+(pass) RustTestHarness.create > refuses a scripted default beside forwarding before starting anything [0.42ms]
+(pass) parseRustPassLine > reads top-level fields and every stage timing, including the first stage after stages= [0.18ms]
+(pass) parseRustPassLine > ignores lines without the marker [0.03ms]
+(pass) deleteMessagesAfter > removes every message after the anchor in (time_created, id) order within the session [1.37ms]
+(pass) CaptureLedger > keeps tagged captures across a mock reset and files only the tagged session [4.82ms]
+(pass) CaptureLedger > files requests by the session headers OpenCode sends a non-OpenCode provider [5.24ms]
+
+src/rust-pass-cursor.test.ts:
+(pass) RustPassCursor > waits for a step's own pass when the passes before its baseline were still buffered [98.73ms]
+(pass) RustPassCursor > absorbs an extra pass already in the file, so the next step still waits for its own [72.34ms]
+(pass) RustPassCursor > fails loudly when a step logs no pass [101.69ms]
+(pass) RustPassCursor > a step's read keeps its retry's buffered repeat out of the next step's wait [152.25ms]
+
+src/scripted-tool-call.test.ts:
+(pass) runScriptedToolCall > retains the tagged session's earlier captures before its mock reset [3.51ms]
+
+src/given-pi.test.ts:
+(pass) a given Pi > is the program that its package names, by whichever of its files, and behind the link of a user's PATH [6.64ms]
+(pass) a given Pi > stands as a release that no lock names, with its packages found as before, and is itself left alone [22.50ms]
+
+src/held-back.test.ts:
+(pass) the users whom the daemon can hold back > get what the list says: the key in the environment and nothing else [1.28ms]
+(pass) the users whom the daemon can hold back > get what the list says: another key stored in OpenCode [0.11ms]
+(pass) the users whom the daemon can hold back > get what the list says: a ChatGPT sign-in stored in OpenCode [0.11ms]
+(pass) the users whom the daemon can hold back > get what the list says: the key named in OpenCode's configuration [0.22ms]
+(pass) the users whom the daemon can hold back > get what the list says: a model of the user's own under the provider [0.16ms]
+(pass) the users whom the daemon can hold back > get what the list says: the provider switched off [0.07ms]
+(pass) the users whom the daemon can hold back > get what the list says: the provider switched off, and a local model too [0.05ms]
+(pass) the users whom the daemon can hold back > get what the list says: the provider switched off beside a local model that is on [0.08ms]
+(pass) the users whom the daemon can hold back > get what the list says: the provider switched off beside a firm's gateway [0.09ms]
+(pass) the users whom the daemon can hold back > get what the list says: the provider switched off with an entry of its own [0.07ms]
+(pass) the users whom the daemon can hold back > get what the list says: the provider at another address [0.30ms]
+(pass) the users whom the daemon can hold back > get what the list says: a second model whose provider has no key [0.09ms]
+(pass) the users whom the daemon can hold back > get what the list says: a second model whose provider has no key, beside a local model [0.07ms]
+(pass) the users whom the daemon can hold back > get what the list says: one model, and no key for it [0.07ms]
+(pass) the users whom the daemon can hold back > are each in the document, and so is each word with which the host refuses a call [0.12ms]
+
+src/memory-epoch-binding.test.ts:
+(pass) ThinkingBinding > accepts each block under its prefix, envelope cache markers aside [0.77ms]
+(pass) ThinkingBinding > rejects a changed earlier message, system, or tool schema with a 400 [0.32ms]
+(pass) ThinkingBinding > rejects a signed block whose thinking text changed under the same signature [0.14ms]
+(pass) ThinkingBinding > checks no tool-less request of the conversation's prompt [0.10ms]
+(pass) ThinkingBinding > reads a tool result's exact text in its string and block forms [0.13ms]
+(pass) ThinkingBinding > finds a marker whose path holds a space and a single quote [3.85ms]
+
+src/numbered-talk.test.ts:
+(pass) a conversation whose messages are numbered > is whole where each number stands once, in a message or in a summary [0.28ms]
+(pass) a conversation whose messages are numbered > names what a request lacks and what it has twice [0.23ms]
+(pass) a conversation whose messages are numbered > has a summarizer that hands on the numbers of what it folds, and of nothing ahead of that [0.40ms]
+(pass) a conversation whose messages are numbered > answers the newest number, and leaves a title and an unnumbered prompt to the script [0.09ms]
+(pass) a conversation whose messages are numbered > may have the last message under Pi's own row beside it, and no other [0.11ms]
+
+src/rust-pass-reason.test.ts:
+(pass) whyNotApplied > finds the line of the failed or declined pass ahead of the pass's own [0.20ms]
+(pass) whyNotApplied > takes no reason from the pass before [0.06ms]
+
+src/terminal-answers.test.ts:
+54 |         async () => {
+55 |             const said = await run({
+56 |                 "History summarizer": "No summarizer",
+57 |                 "Select a model": "b/two",
+58 |             });
+59 |             expect(takenBy(said)).toEqual([
+                                       ^
+error: expect(received).toEqual(expected)
+
+- [
+-   "No summarizer: remove it",
+-   "b/two",
+-   "false",
+-   "standing",
+- ]
++ []
+
+- Expected  - 6
++ Received  + 1
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/src/terminal-answers.test.ts:59:35)
+(fail) a program that asks at a terminal > is answered with the line that holds the given words, and with Enter elsewhere [53.67ms]
+78 | 
+79 |     it(
+80 |         "is answered with what stands first where nothing is given",
+81 |         async () => {
+82 |             const said = await run({ "Select a model": "a/one" });
+83 |             expect(takenBy(said)).toEqual(["Keep it", "a/one", "false", "standing"]);
+                                       ^
+error: expect(received).toEqual(expected)
+
+- [
+-   "Keep it",
+-   "a/one",
+-   "false",
+-   "standing",
+- ]
++ []
+
+- Expected  - 6
++ Received  + 1
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/src/terminal-answers.test.ts:83:35)
+(fail) a program that asks at a terminal > is answered with what stands first where nothing is given [52.38ms]
+86 |     );
+87 | 
+88 |     it(
+89 |         "takes no model of the list by Enter alone, and fails with what the question says",
+90 |         async () => {
+91 |             await expect(run({})).rejects.toThrow(
+                                               ^
+error: 
+
+Expected promise that rejects
+Received promise that resolved: Promise { <resolved> }
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/src/terminal-answers.test.ts:91:43)
+(fail) a program that asks at a terminal > takes no model of the list by Enter alone, and fails with what the question says [52.70ms]
+ 97 | 
+ 98 |     it(
+ 99 |         "fails with the screen where no line holds the words",
+100 |         async () => {
+101 |             const failed = run({ "History summarizer": "Nowhere" });
+102 |             await expect(failed).rejects.toThrow(
+                                               ^
+error: 
+
+Expected promise that rejects
+Received promise that resolved: Promise { <resolved> }
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/src/terminal-answers.test.ts:102:42)
+(fail) a program that asks at a terminal > fails with the screen where no line holds the words [52.58ms]
+
+src/whole-history-walks.test.ts:
+(pass) the state behind a request > goes by the branch of the newest summary shown and of the one stored behind it [0.67ms]
+(pass) the move between two requests > is a turn, an edit or a return, by what stands there and whether the summary still ends in it [0.37ms]
+(pass) the move between two requests > is a compaction where a row comes for messages, and an undone one where it goes [0.15ms]
+(pass) the pairs that walks took > tell a return with a summary on the branch that was left from one without [0.83ms]
+(pass) the pairs that walks took > count a start anew by itself, and beside an edit [0.29ms]
+
+src/whole-history.test.ts:
+(pass) the messages that a request does not tell > are none where each stands in it or under a summary that it shows [0.50ms]
+(pass) the messages that a request does not tell > are none under a summary that stands in the message behind the history [0.34ms]
+(pass) the messages that a request does not tell > are those ahead of a window that nothing covers [0.08ms]
+(pass) the messages that a request does not tell > are told by the ids of a summary and not by its numbers [0.11ms]
+(pass) the messages that a request does not tell > are not those under older summaries than the oldest shown, and are those under a later one [0.20ms]
+(pass) the messages that a request does not tell > are not those under a summary of low importance that enough newer ones stand behind [2.84ms]
+(pass) the messages that a request does not tell > are all that is not in it where it shows no summary, whatever the store holds [0.10ms]
+(pass) the messages that a request does not tell > are not covered by a summary whose messages are on another branch [0.10ms]
+(pass) the messages that a request does not tell > are those of an archive, which no request shows [0.11ms]
+(pass) the messages that a request does not tell > behind a compaction of the harness > are told by its summary, and lost with it [0.15ms]
+(pass) the messages that a request does not tell > behind a compaction of the harness > are told by a segment that begins on its summary, with an id or without a block [0.15ms]
+(pass) the messages that a request does not tell > behind a compaction of the harness > are lost where a segment over its summary and the newest messages leaves out what lies between [0.15ms]
+(pass) the messages that a request does not tell > behind a compaction of the harness > are told by the segments from before it, which tell nothing of its summary [0.14ms]
+(pass) the messages that a request does not tell > behind a compaction of the harness > are its summary itself where that tells no other [0.12ms]
+(pass) the messages that a request does not tell > behind a compaction of the harness > are told by an older summary that a newer one tells [0.05ms]
+(pass) the messages that a request does not tell > behind a compaction of the harness > are not told by the headings in Pi's row, but by what the row was found to tell [0.08ms]
+(pass) the messages that a request does not tell > stand under a segment by its two ids, and under none that names another branch [0.06ms]
+(pass) knows a request that a pass was applied to [0.10ms]
+(pass) writes numbers as ranges [0.04ms]
+(pass) names a shown summary that begins or ends on no message of the branch [0.21ms]
+(pass) names a summary that the history leaves out without a word of it [1.15ms]
+(pass) names a summary behind the newest one that is shown once its messages have left the request [1.07ms]
+(pass) names the stored summaries of another branch that one of this branch stands above [0.22ms]
+
+src/standing-rules.test.ts:
+(pass) standing rules > reads the block that was sent, and not the tag in the guidance or a rule outside the block [0.13ms]
+(pass) standing rules > counts a rule in the section on rules alone, and only whole [0.10ms]
+(pass) standing rules > tells a fold by the history that the scripted summary wrote, with its messages gone [0.15ms]
+(pass) standing rules > takes OpenCode's call for a title for no request of the session [0.09ms]
+(pass) standing rules > types each rule by itself and returns what memory holds [0.54ms]
+(pass) standing rules > returns the first request and two behind a fold, and never says a rule [0.66ms]
+(pass) standing rules > is no pass where no request used a fold [0.34ms]
+(pass) storedStatements > throws where the daemon refused the read or cut its page, and reads no memory as none [0.20ms]
+(pass) storedStatements > counts two statements of one text once, and asks for what memory serves to a search alone [0.15ms]
+(pass) storedAndLeftOut > states no stage where 20 asks got no word on the room [0.44ms]
+(pass) storedAndLeftOut > asks again where the answer lacks the room, and takes all from the one that has it [0.18ms]
+(pass) storedAndLeftOut > holds the task's reads of memory in retrieval, all that the request shows in selection, and nothing else [2.76ms]
+(pass) storedAndLeftOut > takes of a search's answer the memories' own words, and not what the search says of them [2.14ms]
+(pass) storedAndLeftOut > takes of capture's own record behind a memory the lead and the quotation, of a record that was cut what the cut left whole of the two, and a memory's own JSON whole [14.13ms]
+(pass) storedAndLeftOut > states no stage where the task's request was not seen, whatever the daemon answered [0.31ms]
+(pass) storedAndLeftOut > takes an empty list for an answer: the stage is the block alone [0.12ms]
+(pass) storedAndLeftOut > throws for an id that names no row of the answer [0.17ms]
+(pass) storedAndLeftOut > throws at the first answer that is refused, cut or no list of ids, and asks no more [0.22ms]
+(pass) storedAndLeftOut > finds the text of each of two rows that hold the same one [0.13ms]
+(pass) storedAndLeftOut > leaves the question out of every other read, whose result is the texts alone [0.11ms]
+
+src/statement-roads.test.ts:
+(pass) ends ahead of the first session where a rule file stands in the workdir [3.64ms]
+
+src/ab-eval/deadline.test.ts:
+(pass) prompt deadlines > lets the process exit once the work settles before its deadline [24.30ms]
+(pass) prompt deadlines > returns the work's value when it settles first [0.22ms]
+(pass) prompt deadlines > aborts timed-out work and waits for it to stop before reporting the timeout [42.90ms]
+(pass) prompt deadlines > fails when timed-out work keeps running after the abort [54.80ms]
+
+src/ab-eval/procs.test.ts:
+(pass) process sampling > finds children and grandchildren and sums their usage [23.14ms]
+(pass) process sampling > reports no stats for a missing process [0.08ms]
+(pass) stopping an owned tree > stops the children of an owned root, not only the root [73.76ms]
+(pass) stalling a process > tolerates a stalled process that exits before the resume [301.50ms]
+(pass) stalling a process > hands back a resume that continues the process at once [6.30ms]
+(pass) stalling a process > returns once the process has stopped [5.75ms]
+
+src/ab-eval/run-dir.test.ts:
+(pass) run directory > creates a missing run directory [0.38ms]
+(pass) run directory > lets one claim win when two runs name the same directory [0.31ms]
+(pass) run directory > accepts an existing empty directory [0.20ms]
+(pass) run directory > refuses a directory that holds an earlier run [1.29ms]
+(pass) run directory > repoints latest at the newest run [0.49ms]
+
+src/ab-eval/arms.test.ts:
+(pass) Pi arm process > runs the closure's pinned bundle entrypoint with Node's and jiti's caches off [7.72ms]
+(pass) Pi arm process > loads the plugin with its memory off as with it on, under the model that a run names [6.16ms]
+(pass) Pi arm process > keeps ambient secrets out of the agent's inherited environment [0.28ms]
+(pass) arm names > maps the five supported names to their specs [0.08ms]
+(pass) arm names > names a keyed arm for each harness, which strips nothing [0.03ms]
+(pass) arm names > rejects a name outside the supported set [0.08ms]
+(pass) host liveness > fails an Eidnara arm whose host is gone and leaves an off arm alone [5.41ms]
+(pass) host liveness > treats a zombie harness as gone [402.57ms]
+(pass) host liveness > fails a keyed arm whose turn was offered fewer than its two tools [11.56ms]
+(pass) host liveness > fails any arm whose harness is gone [0.73ms]
+(pass) an arm's gateways > both forward to the upstream of the arm's context [9.20ms]
+(pass) Pi arm teardown > reports a Pi process that survived its shutdown [53.60ms]
+(pass) arm teardown > reports a harness that would not stop and still stops the gateways [1.10ms]
+(pass) OpenCode arm process > drops a cached serve PID that now names another process [0.94ms]
+(pass) what an arm reads of its processes and its stores > finds the server in the tree of the process it started, and no other one of that shape [1.92ms]
+(pass) what an arm reads of its processes and its stores > turns memory off in the plugin's own file for the one arm that asks for it [9.21ms]
+(pass) what an arm reads of its processes and its stores > sums the two stores and their sidecars by kind, and nothing else beside them [20.19ms]
+(pass) Pi prompt outcome > reads the answer and the failure from the final assistant message [0.26ms]
+(pass) Pi RPC output > fails a turn after which Pi wrote lines outside the RPC protocol [1.87ms]
+(pass) Pi RPC output > fails a turn whose command rejected while Pi wrote such lines [0.94ms]
+(pass) Pi RPC output > fails the first turn when Pi wrote such lines while starting [0.86ms]
+(pass) host PID record > drops a recorded PID that now names another executable [12.37ms]
+
+src/ab-eval/compare.test.ts:
+(pass) recordText > writes the invented run's record byte for byte from its values, in whatever order they come [0.81ms]
+(pass) recordText > writes what an arm lived as the reader's invented run states it [0.54ms]
+(pass) recordText > sums the tokens of the product's calls behind a turn, a lower bound where a figure never arrived [0.22ms]
+(pass) recordText > takes from each search of the product's what its result says of the route [0.09ms]
+(pass) recordText > writes the members of a fixed input's value by their names, one of the form's among them [0.09ms]
+(pass) recordText > writes what its reader takes: no half of a surrogate pair, and no line past the limit [22.73ms]
+(pass) compare > ends ahead of any arm where the model does not answer, or where a run stands already [2.47ms]
+(pass) compare > names the deadline of a model where its answer began and did not end, and ends its call [21.82ms]
+(pass) compare > names the deadline of a model where it does not hear the signal and gives up long behind the deadline, and ends its call [21.77ms]
+(pass) compare > names the deadline of a model where its client gives the call up, and ends its call [20.94ms]
+(pass) compare > names the deadline of a model where its answer began and its stream does not hear the signal, and ends its call [21.60ms]
+(pass) compare > takes a whole answer, however late its stream closes, and ends its call [0.30ms]
+(pass) compare > refuses inputs that no file of a run can state, ahead of asking the model [2.47ms]
+
+src/ab-eval/gateway.test.ts:
+(pass) gateway caller classification > labels a tool-free history summarizer request by its Eidnara identity [0.13ms]
+(pass) gateway caller classification > labels a tool-free harness summary request as native compaction [0.04ms]
+(pass) gateway caller classification > labels a memory capture request by its system prompt and payload [0.03ms]
+(pass) gateway caller classification > labels a request that offers the bash tool as the main agent [0.06ms]
+(pass) gateway upstream retries > retries throttling until the call succeeds and reports each retry [2.42ms]
+(pass) gateway upstream retries > does not retry a validation error [0.16ms]
+(pass) gateway upstream retries > stops retrying once the next backoff would end past the deadline [81.77ms]
+(pass) gateway upstream retries > abandons a pending backoff when the caller disconnects [20.53ms]
+(pass) forwarding a call > records a stream with metadata but no messageStop as an incomplete call [1.69ms]
+(pass) forwarding a call > with strip true removes a temperature by the option and thinking by its type, here enabled [0.93ms]
+(pass) forwarding a call > with strip true removes a temperature by the option and thinking by its type, here adaptive [0.32ms]
+(pass) forwarding a call > with strip false removes a temperature by the option and thinking by its type, here enabled [0.28ms]
+(pass) forwarding a call > with strip false removes a temperature by the option and thinking by its type, here adaptive [0.27ms]
+(pass) forwarding a call > records a stream that ends before its metadata as an incomplete call [0.70ms]
+(pass) forwarding a call > records a stream that ends without messageStop as an incomplete call [0.63ms]
+(pass) forwarding a call > records a disconnect that lands after the last event as a failed call [0.66ms]
+(pass) forwarding a call > records a stream the harness disconnected from as a failed call [0.64ms]
+(pass) forwarding a call > records an exception event the stream carries as the call's failure [0.68ms]
+(pass) gateway upstream retries until the deadline > keeps retrying a throttled call while the turn's deadline holds [23.51ms]
+(pass) delivery detection > uses the grader's token boundaries [0.13ms]
+(pass) gateway rejections > records a request on an unknown route and a malformed body as failed calls [0.95ms]
+(pass) forwarded-call attribution > counts forwarded calls by the turn they were recorded under [0.37ms]
+(pass) what a request offers and what its turn did > records the offered names, and keeps the exchanges of a turn's last main request [2.24ms]
+(pass) what a request offers and what its turn did > ends the harness's open calls when asked, records them, and leaves the product's own [11.65ms]
+(pass) what a request offers and what its turn did > answers a scripted turn whose message holds a block of memory ahead of the prompt [6.80ms]
+(pass) what a request offers and what its turn did > notes the tool calls of an abandoned stream, and none of one that fails and is asked again [6.15ms]
+(pass) what a request offers and what its turn did > what the gateway says of a turn > gives the last request that the model was shown, where that one holds the prompt [5.77ms]
+(pass) what a request offers and what its turn did > what the gateway says of a turn > reads a request block by block, and a result in JSON with its figures as they stand [0.19ms]
+(pass) what a request offers and what its turn did > what the gateway says of a turn > takes an agent that quotes the summarizer's marker for the agent [0.07ms]
+(pass) what a request offers and what its turn did > what the gateway says of a turn > hands on the usage that arrived, and none in the place of what did not [4.27ms]
+(pass) what a request offers and what its turn did > what the gateway says of a turn > notes a tool call of an answer in one piece, and one that a stream ends twice once [5.60ms]
+(pass) what a request offers and what its turn did > what the gateway says of a turn > ends a call of a turn that was abandoned ahead of the call [4.23ms]
+(pass) what a request offers and what its turn did > what the gateway says of a turn > answers a history turn whose prompt arrives in one message with a tool's result [4.00ms]
+
+src/ab-eval/harness-file.test.ts:
+(pass) a harness file > reads with every member of the form [0.20ms]
+(pass) a harness file > is refused by the member's name for what the form does not hold, and no value is repeated [1.99ms]
+(pass) a harness file > reads the version as a program prints it, alone or behind a v [0.26ms]
+(pass) a harness file > is refused without a member that its driver or its means need, or with one of another driver [0.84ms]
+(pass) a harness file > stands for each harness of the tree, and states what it gives of the four capabilities [0.50ms]
+(pass) a harness file > builds the standing arm of Pi and of OpenCode, at the release that the tree pins [1.64ms]
+(pass) programOf > finds the program that the harness's own PATH names, and refuses one that is not there [2.77ms]
+(pass) readOutput > finds the last answer and session and every call in an output of a value a line [0.39ms]
+(pass) readOutput > reads an output of one value on several lines, and finds nothing where it holds nothing [0.19ms]
+
+src/ab-eval/keyed-log.test.ts:
+(pass) keyed log search > matches whole words alone, so a word inside a longer one is no match [2.13ms]
+(pass) keyed log search > returns the row of a replaced value beside the current one, newest first [0.62ms]
+(pass) keyed log search > asks for every word, in any order and case and without the punctuation around it [1.99ms]
+(pass) keyed log search > finds a fact that stands in a tool's output or input alone, and shows it in the snippet [0.86ms]
+(pass) keyed log search > reads each call of a turn, the tool's name with its input and output [0.96ms]
+(pass) keyed log search > keeps an accent that stands as a mark of its own behind its letter [1.08ms]
+(pass) keyed log search > shows a row that fits in a snippet whole, wherever its words stand [0.54ms]
+(pass) keyed log search > cuts at the limit, five by default, and keeps the newest [0.66ms]
+(pass) a keyed log that is gone > fails each read and write, and is not made anew [0.63ms]
+(pass) keyed log lookup > returns the one row of an id whole, and nothing for an absent id [0.36ms]
+(pass) keyed log lookup > holds the first 16 KiB of a tool's output and splits no character [0.73ms]
+(pass) refuses a pipe in the place of the log, where a read would wait for a writer [2.64ms]
+
+src/ab-eval/keyed-server.test.ts:
+(pass) keyed server > lists the two tools with the arguments each needs [54.11ms]
+(pass) keyed server > answers a call from the log as it stands, and logs its arguments, key and row ids [28.01ms]
+(pass) keyed server > sends each hit on lines of its own, and no more than fifty [20.98ms]
+(pass) keyed server > reads a query's character that two writes split [1.33ms]
+(pass) keyed server > answers a call over a log that is gone or torn as a failed one, and serves on [26.83ms]
+(pass) keyed server > does not start beside a missing log, which would read as one without a turn [37.36ms]
+(pass) keyed server > gives a call no answer where its line cannot be written, and makes no call log anew [86.55ms]
+(pass) keyed server > refuses arguments of another kind, goes on serving, and logs the refused call [44.62ms]
+
+src/ab-eval/pair.test.ts:
+(pass) buildPair > ages tier xs seed 7 and leaves the fresh world's bytes alone [22.06ms]
+(pass) buildPair > ages tier xs seed 21 and leaves the fresh world's bytes alone [17.11ms]
+(pass) buildPair > ages tier c seed 7 and leaves the fresh world's bytes alone [32.10ms]
+(pass) buildPair > ages tier c seed 21 and leaves the fresh world's bytes alone [35.93ms]
+(pass) buildPair > ages tier s seed 7 and leaves the fresh world's bytes alone [48.44ms]
+(pass) buildPair > ages tier s seed 21 and leaves the fresh world's bytes alone [44.78ms]
+(pass) buildPair > ages tier m seed 7 and leaves the fresh world's bytes alone [326.85ms]
+(pass) buildPair > ages tier m seed 21 and leaves the fresh world's bytes alone [237.45ms]
+(pass) buildPair > ages tier l seed 7 and leaves the fresh world's bytes alone [2661.24ms]
+(pass) buildPair > ages tier l seed 21 and leaves the fresh world's bytes alone [2445.78ms]
+(pass) buildPair > builds a project of the size asked for [31.57ms]
+(pass) buildPair > builds the same pair from the same arguments [31.80ms]
+(pass) buildPair > states as much in each history session as asked [12.77ms]
+(pass) buildPair > shows no current value in history where seed 7 draws a read of a task's configuration file [80.66ms]
+(pass) buildPair > shows no current value in history where seed 456 draws the digits of a code [90.09ms]
+(pass) buildPair > shows no current value in history where seed 1311 draws the digits of an error code [90.80ms]
+(pass) buildPair > shows no current value in history where seed 731 draws a current decision's number as an earlier value [96.84ms]
+(pass) buildPair > states an earlier value ahead of the fresh statement that replaces it [15.20ms]
+(pass) buildPair > points each aged fact at the turns that state it in the fresh member [11.29ms]
+(pass) buildPair > refuses counts that no history session can hold [10.00ms]
+(pass) checkPair > passes a pair written by hand [0.66ms]
+(pass) checkPair > reads a service log by its number alone where a count of lines stands ahead of it [0.32ms]
+(pass) checkPair > passes a log that the fresh member's filler alone printed [0.38ms]
+(pass) checkPair > passes a value that its turn's reply states behind a step that opens a file [0.22ms]
+(pass) checkPair > refuses a generated pair whose aged member states another value last [4.77ms]
+(pass) checkPair > refuses a generated aged member whose correction names its two values the other way round [15.68ms]
+(pass) checkPair > refuses a generated aged member whose first link of a chain names another queue [14.11ms]
+(pass) checkPair > refuses a generated aged member that lacks the first link of a chain [14.17ms]
+(pass) checkPair > refuses a generated aged member that repeats the current statement and rejects its value later [13.55ms]
+(pass) checkPair > refuses a generated aged member whose first link of a chain stands behind its task [13.85ms]
+(pass) checkPair > refuses a generated aged member that asks a task ahead of its statement [13.36ms]
+(pass) checkPair > refuses a generated aged member that does not ask the task of its last listed fact [14.50ms]
+(pass) checkPair > refuses a longer token that only holds the value [0.26ms]
+(pass) checkPair > refuses history that states an earlier value behind the current one [0.13ms]
+(pass) checkPair > refuses a log file that shows another value [0.12ms]
+(pass) checkPair > refuses a configuration file that holds another value [0.12ms]
+(pass) checkPair > refuses a value for what nothing settled [0.12ms]
+(pass) checkPair > refuses a subject that nothing settled as another one [0.10ms]
+(pass) checkPair > refuses a listed fact that every turn leaves out [0.10ms]
+(pass) checkPair > refuses a value that stands in the configuration under another key [0.10ms]
+(pass) checkPair > refuses a command that prints another log than its last number names [0.13ms]
+(pass) checkPair > refuses a count of lines that the script takes for the number of its log [0.10ms]
+(pass) checkPair > refuses a value that stands in a second text of its turn [0.21ms]
+(pass) checkPair > refuses a log that stands behind the text that ends its turn [0.12ms]
+(pass) checkPair > refuses a configuration file that is absent [0.13ms]
+(pass) checkPair > refuses a fresh member that states another value [0.10ms]
+(pass) checkPair > refuses a current subject stated as another one [0.10ms]
+(pass) checkPair > refuses a listed answer that differs where the turns show both [0.09ms]
+(pass) checkPair > refuses a listed id that differs where no turn names it [0.08ms]
+(pass) checkPair > refuses a reply that rejects the current statement [0.12ms]
+(pass) checkPair > refuses a listed kind that differs [0.39ms]
+(pass) checkPair > refuses a listed subject that differs [0.11ms]
+(pass) checkPair > refuses a listed fact that the fresh member lacks [0.10ms]
+(pass) checkPair > refuses a listed fact that is absent [0.15ms]
+(pass) checkPair > refuses a repository file that differs [0.13ms]
+(pass) checkPair > refuses a repository file that is absent [0.17ms]
+(pass) checkPair > refuses a longer token in both members that only holds the value [0.12ms]
+(pass) checkPair > refuses a value that stands in a file its turn only opens [0.13ms]
+(pass) checkPair > refuses a listed fact that no turn of either member states [0.14ms]
+(pass) checkPair > refuses a turn of both members that names what nothing settled and settles nothing [0.12ms]
+(pass) checkPair > refuses a run number that is the start of the word the script reads [0.10ms]
+(pass) checkPair > refuses two values that changed, by the first fact of the list [0.11ms]
+(pass) checkPair > refuses an aged member with no history [4.76ms]
+(pass) checkPair > refuses an aged member with history that competes with nothing [5.70ms]
+(pass) checkPair > counts the first link of a chain as no competing history [0.21ms]
+(pass) checkPair > passes history of replaced values alone [5.71ms]
+(pass) checkPair > passes history of other subjects alone [5.54ms]
+(pass) checkPair > refuses an aged member of as many sessions, and one of as many turns [0.30ms]
+(pass) checkPair > refuses history that stands whole ahead of the first fresh session [8.46ms]
+(pass) checkPair > refuses a fresh run at the aged member's start, whatever its sessions and indexes [0.23ms]
+
+src/ab-eval/sandbox.test.ts:
+(pass) sandbox masking plan > masks a run root outside /tmp and the home directory, and both of them [0.25ms]
+(pass) sandbox masking plan > folds a run root under /tmp into the /tmp mask [0.14ms]
+(pass) sandbox masking plan > refuses a run root inside a path every arm keeps visible [3.24ms]
+(pass) sandbox keep list > keeps only the toolchains the selected arms launch [4379.43ms]
+(pass) sandbox keep list > gives every arm of a harness one PATH, with the Node runtime on it for the harness that runs under Node [0.51ms]
+(pass) sandbox keep list > keeps the OpenCode install tree, never an ancestor such as the home directory [0.09ms]
+(pass) OpenCode binary > launches the file the pinned-release check hashed [429.28ms]
+(pass) shell quoting > quotes a path for a POSIX shell line [0.44ms]
+(pass) sandbox availability > is available when sudo preserves the environment and the namespaces are created [43.42ms]
+(pass) sandbox availability > is unavailable when sudo refuses to preserve the environment [38.72ms]
+(pass) sandbox availability > is unavailable when sudo ignores the request to preserve the environment [40.50ms]
+(pass) sandbox availability > is unavailable when sudo works but namespace creation is refused [41.12ms]
+(pass) the paths that an arm keeps > name the arm's own root first, and each shared one once [0.58ms]
+(pass) the paths that an arm keeps > are held by what a link among them names [0.85ms]
+(pass) programDirs names the directory of a program and the one of the file that it links to [0.18ms]
+(pass) a kept path and a link > start the arm, each bound by its real path: no path [46.19ms]
+(pass) a kept path and a link > start the arm, each bound by its real path: a link beside the masks [62.70ms]
+(pass) a kept path and a link > start the arm, each bound by its real path: a link into a mask [66.65ms]
+(pass) a kept path and a link > start the arm, each bound by its real path: a link in a kept one [81.50ms]
+(pass) a kept path and a link > start the arm, each bound by its real path: a name ahead of the one around it [81.48ms]
+(pass) a kept path and a link > start the arm, each bound by its real path: a link that a mask hides [65.41ms]
+(pass) a kept path and a link > are made read-only by the paths of the mount table, and nothing else is [60.59ms]
+(skip) a kept path and a link > take no write of the arm: no path
+(skip) a kept path and a link > take no write of the arm: a link beside the masks
+(skip) a kept path and a link > take no write of the arm: a link into a mask
+(skip) a kept path and a link > take no write of the arm: a link in a kept one
+(skip) a kept path and a link > take no write of the arm: a name ahead of the one around it
+(skip) a kept path and a link > take no write of the arm: a link that a mask hides
+(skip) sandbox isolation > (unnamed)
+(skip) sandbox isolation > shows the arm its own directory and nothing else of the run
+(skip) sandbox isolation > starts in a directory from which no relative path leads to another arm
+(skip) sandbox isolation > hides processes outside the arm, so their environment and root stay unreadable
+(skip) sandbox isolation > keeps the agent from regaining root through sudo
+(skip) sandbox isolation > removes its staging directory once the arm's mounts are in place
+(skip) sandbox isolation > stops the sandboxed harness when asked
+(skip) sandbox isolation > (unnamed)
+
+src/ab-eval/scripted-model.test.ts:
+(pass) the scripted model > answers a task from what the request shows, and never from the truth alone [1.23ms]
+(pass) the scripted model > answers the prompt typed last, also beside one whose turn was stopped [0.42ms]
+(pass) the scripted model > calls the keyed search once a task, and answers from its result [0.70ms]
+(pass) the scripted model > answers the product's own calls from the peer's script, and a title with the fixed text [0.49ms]
+(pass) the scripted model > counts its usage from the bytes of the request [0.30ms]
+(pass) the scripted model > reads a value by the rule that grades it: its case, and a hyphen beside it [0.22ms]
+(pass) the scripted model > finds a prompt beside a tool's result, and the longer one of two that overlap [0.51ms]
+(pass) the scripted model > refuses a query that its prompt does not hold, and a call that asks for no stream [0.19ms]
+
+src/ab-eval/workflow.test.ts:
+(pass) readWorkflow > reads an invented file [0.21ms]
+(pass) readWorkflow > reads a file that does not say it is invented [0.10ms]
+(pass) readWorkflow > reads the paths beside the ones it refuses [0.29ms]
+(pass) readWorkflow > reads the first and the last instant that Git commits [0.13ms]
+(pass) readWorkflow > refuses the mark of an invented file behind another member [0.10ms]
+(pass) readWorkflow > digests a project of an indented file as its compact JSON [0.21ms]
+(pass) readWorkflow > names the unknown member $.kind [0.08ms]
+(pass) readWorkflow > names the unknown member $.outcome.judge [0.04ms]
+(pass) readWorkflow > names the unknown member $.projects.older [0.04ms]
+(pass) readWorkflow > names the unknown member $.projects.fresh.age [0.03ms]
+(pass) readWorkflow > names the unknown member $.projects.fresh.sessions[0][0].kind [0.04ms]
+(pass) readWorkflow > names the unknown member $.projects.fresh.sessions[0][1].answer [0.04ms]
+(pass) readWorkflow > names the unknown member $.projects.aged.sessions[0][0].steps[0].kind [0.10ms]
+(pass) readWorkflow > names the unknown member $.tasks[1].stratum [0.04ms]
+(pass) readWorkflow > refuses a file with undefined at id: $.id is absent [0.07ms]
+(pass) readWorkflow > refuses a file with " " at id: $.id is empty [0.03ms]
+(pass) readWorkflow > refuses a file with false at invented: $.invented is not true [0.02ms]
+(pass) readWorkflow > refuses a file with "eval-compare-workflow/v2" at schema: $.schema is not eval-compare-workflow/v1 [0.02ms]
+(pass) readWorkflow > refuses a file with "judge" at outcome.rule: $.outcome.rule is not a rule of the form [0.03ms]
+(pass) readWorkflow > refuses a file with "" at outcome.abstain: $.outcome.abstain is empty [0.02ms]
+(pass) readWorkflow > refuses a file with " UNKNOWN" at outcome.abstain: $.outcome.abstain is not one word [0.02ms]
+(pass) readWorkflow > refuses a file with "NOT SETTLED" at outcome.abstain: $.outcome.abstain is not one word [0.02ms]
+(pass) readWorkflow > refuses a file with [] at projects.aged: $.projects.aged is not an object [0.03ms]
+(pass) readWorkflow > refuses a file with "2026-01-02T03:04:05" at projects.fresh.commit_date: $.projects.fresh.commit_date is not [0.03ms]
+(pass) readWorkflow > refuses a file with 1 at projects.fresh.files.README.md: $.projects.fresh.files["README.md"] is not a str [0.04ms]
+(pass) readWorkflow > refuses a file with "2026-01-02T03:04:05+99:99" at projects.fresh.commit_date: fresh.commit_date is not a date [0.03ms]
+(pass) readWorkflow > refuses a file with "2026-01-02T03:04:05+24:00" at projects.fresh.commit_date: fresh.commit_date is not a date [0.03ms]
+(pass) readWorkflow > refuses a file with "2026-01-02T03:04:05-24:30" at projects.fresh.commit_date: fresh.commit_date is not a date [0.03ms]
+(pass) readWorkflow > refuses a file with "2026-01-02T03:04:05-00:01" at projects.fresh.commit_date: fresh.commit_date is not a date [0.02ms]
+(pass) readWorkflow > refuses a file with "0026-01-02T03:04:05Z" at projects.fresh.commit_date: fresh.commit_date is not a date [0.02ms]
+(pass) readWorkflow > refuses a file with "1970-01-01T00:00:00+02:00" at projects.fresh.commit_date: fresh.commit_date is not a date [0.03ms]
+(pass) readWorkflow > refuses a file with "2099-12-31T23:59:59-12:00" at projects.fresh.commit_date: fresh.commit_date is not a date [0.03ms]
+(pass) readWorkflow > refuses a file with "2099-12-31T23:00:00-01:00" at projects.fresh.commit_date: fresh.commit_date is not a date [0.03ms]
+(pass) readWorkflow > refuses a file with "2100-01-02T03:04:05Z" at projects.fresh.commit_date: fresh.commit_date is not a date [0.04ms]
+(pass) readWorkflow > refuses a file with "1969-12-31T23:00:00-12:00" at projects.fresh.commit_date: fresh.commit_date is not a date [0.03ms]
+(pass) readWorkflow > refuses a file with "2100-01-01T00:00:00+14:00" at projects.fresh.commit_date: fresh.commit_date is not a date [0.04ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files.src/../../x: ["src/../../x"] is not a path inside [0.03ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files./etc/x: $.projects.fresh.files["/etc/x"] is not a path [0.04ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files..git/config: [".git/config"] is not a path inside [0.06ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files..git: [".git"] is not a path inside [0.03ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files.src/.GIT/config: ["src/.GIT/config"] is not a path inside [0.03ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files.git~1/config: ["git~1/config"] is not a path inside [0.04ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files..git. /config: [".git. /config"] is not a path inside [0.03ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files..git::$INDEX_ALLOCATION/x: is not a path inside [0.03ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files.src\.git\config: is not a path inside [0.04ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files.src/./x: ["src/./x"] is not a path inside [0.03ms]
+(pass) readWorkflow > refuses a file with "" at projects.fresh.files.src//x: ["src//x"] is not a path inside [0.03ms]
+(pass) readWorkflow > refuses a file with {} at projects.fresh.sessions: $.projects.fresh.sessions is not an array [0.05ms]
+(pass) readWorkflow > refuses a file with 1 at projects.fresh.sessions.0.0.user: sessions[0][0].user is not a string [0.06ms]
+(pass) readWorkflow > refuses a file with 1 at projects.fresh.sessions.0.1.task: sessions[0][1].task is not a string [0.11ms]
+(pass) readWorkflow > refuses a file with "write" at projects.aged.sessions.0.0.steps.0.tool: steps[0].tool is not a tool [0.05ms]
+(pass) readWorkflow > refuses a file with undefined at projects.aged.sessions.0.0.steps.0.path: steps[0].path is absent [0.05ms]
+(pass) readWorkflow > refuses a file with 1 at projects.aged.sessions.0.0.steps.2.text: steps[2].text is not a string [0.07ms]
+(pass) readWorkflow > refuses a file with {"text":""} at projects.aged.sessions.0.0.steps.0: steps[0] is a text ahead of [0.05ms]
+(pass) readWorkflow > refuses a file with "" at tasks.0.prompt: $.tasks[0].prompt is empty [0.03ms]
+(pass) readWorkflow > refuses a file with "" at tasks.1.id: $.tasks[1].id is empty [0.02ms]
+(pass) readWorkflow > refuses a file with "task-001" at tasks.1.id: $.tasks holds one id twice [0.02ms]
+(pass) readWorkflow > refuses a file with {"task":"task-001"} at projects.fresh.sessions.1.1: fresh.sessions does not ask every [0.05ms]
+(pass) readWorkflow > refuses a file with [] at projects.fresh.sessions.1: $.projects.fresh.sessions does not ask every task once [0.03ms]
+(pass) readWorkflow > refuses a file with "task-001" at projects.aged.sessions.1.0.task: $.projects.aged.sessions does not ask [0.04ms]
+(pass) readWorkflow > refuses a file with "task-003" at projects.aged.sessions.1.0.task: $.projects.aged.sessions does not ask [0.03ms]
+(pass) splitPair > writes the truth of a hand-made pair into the labels file alone [1.18ms]
+(pass) splitPair > names a task turn of the aged project by the fact it asks, in whatever order [0.45ms]
+(pass) splitPair > writes nothing of a pair that the pair's check refuses [5.47ms]
+(pass) splitPair > leaves the logs of its runs out of the project's commit [135.56ms]
+(pass) splitPair > says that a file is invented where its caller does, and only there [0.69ms]
+(pass) splitPair > writes no file that the reader refuses [0.60ms]
+(pass) splitPair > leaves no truth of a generated pair in the workflow file [73.96ms]
+(pass) splitPair > digests each project as the file holds it and each prompt [0.57ms]
+
+src/ab-eval/world.test.ts:
+(pass) A/B world > builds the same world from the same seed [44.54ms]
+(pass) A/B world > keeps the bytes of the worlds that earlier runs were made on [137.23ms]
+(pass) A/B world > probes every fact of tier xs once, after its statement [4.13ms]
+(pass) A/B world > probes every fact of tier c once, after its statement [7.04ms]
+(pass) A/B world > probes every fact of tier s once, after its statement [9.35ms]
+(pass) A/B world > probes every fact of tier m once, after its statement [69.25ms]
+(pass) A/B world > probes every fact of tier l once, after its statement [585.41ms]
+(pass) A/B world > asks each question of seed 5 tier xs about one fact only [3.32ms]
+(pass) A/B world > asks each question of seed 5 tier c about one fact only [5.09ms]
+(pass) A/B world > asks each question of seed 5 tier s about one fact only [7.23ms]
+(pass) A/B world > asks each question of seed 5 tier m about one fact only [57.48ms]
+(pass) A/B world > asks each question of seed 5 tier l about one fact only [541.93ms]
+(pass) A/B world > asks each question of seed 21 tier xs about one fact only [2.97ms]
+(pass) A/B world > asks each question of seed 21 tier c about one fact only [6.18ms]
+(pass) A/B world > asks each question of seed 21 tier s about one fact only [8.77ms]
+(pass) A/B world > asks each question of seed 21 tier m about one fact only [67.07ms]
+(pass) A/B world > asks each question of seed 21 tier l about one fact only [514.21ms]
+(pass) A/B world > grades by whole-word match and separates stale and abstained answers [0.62ms]
+(pass) A/B project sizes > gives every work session exactly the tier's turn count [91.84ms]
+(pass) A/B project sizes > refuses a component count the facts cannot draw from [0.35ms]
+(pass) A/B project sizes > builds one source tree per component with distinct names at every size [52.33ms]
+(pass) repository setup > commits under ambient Git signing and hook settings [54.47ms]
+(pass) repository setup > commits in its directory where Git's variables name another repository [76.97ms]
+(pass) repository setup > dates the commit where a date is given [15.05ms]
+(pass) repository setup > builds one dated commit from one project under any Git settings of its caller [98.69ms]
+(pass) repository setup > names the failure of an `sh` that did not start [36.70ms]
+(pass) repository setup > commits a project that holds no file [13.51ms]
+
+src/bedrock-peer/harness-runtime.test.ts:
+(pass) the toolchain lookups give a reason where PATH holds neither the command nor a shell [37.71ms]
+(pass) an owner-private install is reused, and a group-writable prefix stops the run and names it [2.43ms]
+(pass) matching pins below a linked directory stop the run and name the prefix [1.83ms]
+(pass) an unreadable pinned file stops the run and names the prefix [1.91ms]
+(pass) a cache below a directory other users can write is refused before any install step [2.43ms]
+(pass) the default cache is eidnara/e2e under an absolute XDG_CACHE_HOME [1.70ms]
+(pass) a cache another user can write is refused [1.87ms]
+(pass) the cache must have mode 0700, and a member's mode below it is not asked [1.80ms]
+(pass) a link raced in at a cache component the run creates is refused before any install step [2.49ms]
+(pass) a cache named through a link resolves to its real directory, whose ancestors are checked [2.02ms]
+(pass) an install unlike its pins publishes nothing and names the file [1.63ms]
+(pass) of two runs on a cold cache, the first rename publishes and the other run takes it [59.59ms]
+(pass) a run whose rename finds a prefix unlike its pins stops and names it [3.05ms]
+(pass) the Pi arm entrypoint is the file the closure pins as a pi process's bin [3.91ms]
+
+src/bedrock-peer/peer.test.ts:
+(pass) bedrock peer > verifies the botocore Bedrock vector, the canonical request included [1.06ms]
+(pass) bedrock peer > frames events with both checksums and string headers [0.45ms]
+(pass) bedrock peer > answers each caller in the shape its validator reads [0.34ms]
+(pass) bedrock peer > counts only a completed wrapup's rounds [0.16ms]
+(pass) bedrock peer > refuses an unsigned request and records it [5.49ms]
+(pass) bedrock peer > keeps the blocks of system as each signed request sent them [6.01ms]
+
+src/bedrock-peer/product.test.ts:
+(pass) the start of a Bedrock product > leaves the environment and no peer behind where it fails half-way [7.72ms]
+(pass) the start of a Bedrock product > leaves no peer behind where one of the three does not start [6.36ms]
+(pass) the start of a Bedrock product > keeps the provider variables away until it is stopped [7.17ms]
+
+src/compression-fidelity/corpus.test.ts:
+(pass) compression fidelity corpus reader > accepts the exact committed bytes under the pin the Rust owner enforces [4.00ms]
+(pass) compression fidelity corpus reader > rejects missing, stale, whitespace-only, same-length, and scenario-only copies [17.15ms]
+(pass) compression fidelity corpus reader > exposes IDs, follow-ups, reviewed outputs, and review expectations only [3.37ms]
+(pass) compression fidelity corpus reader > compares every file against the pinned digest, with no caller-selected oracle [5.44ms]
+(pass) compression fidelity corpus reader > rejects exposed fields with the wrong shape [0.47ms]
+
+src/compression-fidelity/decay-oracle.test.ts:
+(pass) decay oracle > agrees with the decay ladder's cross-language golden vectors [1.87ms]
+(pass) decay oracle > partitions newer-row counts into consecutive tier windows [12.46ms]
+
+src/compression-fidelity/capabilities.test.ts:
+(pass) compression fidelity capability pins > match the pinned surface [0.28ms]
+(pass) compression fidelity capability pins > report an added expansion tool, a widened search, a missing tool, and Pi without transform [0.17ms]
+
+src/compression-fidelity/delivery.test.ts:
+(pass) compression fidelity delivery judgment > credits an applied transform capture serving a reviewed body with a clean tail [0.67ms]
+(pass) compression fidelity delivery judgment > refuses a missing capture, an empty capture, and a missing pass separately [0.10ms]
+(pass) compression fidelity delivery judgment > refuses raw pass-through and an unapplied recipe even when the request looks folded [0.12ms]
+(pass) compression fidelity delivery judgment > refuses covered native text in the live tail and an unmatched body [0.11ms]
+(pass) compression fidelity delivery judgment > reads P4 as the heading alone and P5 as absence [0.04ms]
+(pass) compression fidelity delivery judgment > credits a body only under the case heading inside the history wrapper [0.10ms]
+(pass) compression fidelity delivery judgment > reads the stage from the case heading, not from a mention of the title [0.11ms]
+(pass) compression fidelity delivery judgment > lists the headings inside the history wrappers only [0.11ms]
+(pass) compression fidelity delivery judgment > scans outside both history wrappers, the system text included [0.16ms]
+(pass) compression fidelity delivery judgment > plans seeded rows in order after the newest message and closes a user-final source [0.78ms]
+(pass) compression fidelity delivery judgment > resolves a seed only once the clock has passed the newest seeded row [70.16ms]
+(pass) compression fidelity delivery judgment > reads the published counter and rejects a status without one [0.22ms]
+(pass) compression fidelity delivery judgment > reads the title and tier bodies of a reviewed output [0.27ms]
+(pass) compression fidelity delivery judgment > writes an owner-only observation only when a directory is named [1.59ms]
+
+src/compression-fidelity/evidence.test.ts:
+(pass) evidence identity and completeness > a complete evidence set executes every scenario and lists every observation in the manifest [122.61ms]
+(pass) evidence identity and completeness > the manifest lists every input file read, with its hash, including refused ones [120.54ms]
+(pass) evidence identity and completeness > a missing scenario is listed and refuses the comparison [129.41ms]
+(pass) evidence identity and completeness > identity errors on the candidate side alone refuse the comparison [128.54ms]
+(pass) evidence identity and completeness > scripted output in an arm labeled real is an identity error [128.70ms]
+(pass) evidence identity and completeness > a real capture recorded under another model is an identity error [129.98ms]
+(pass) evidence identity and completeness > every capture attempt names the arm's model [267.19ms]
+(pass) evidence identity and completeness > a system prompt recorded as text and as a digest must agree [132.04ms]
+(pass) evidence identity and completeness > the user prompt each source was generated from is held equal across the arms [383.95ms]
+(pass) evidence identity and completeness > a published real capture records settled generation, drained output, and published rows [383.48ms]
+(pass) evidence identity and completeness > a variant label is accepted only from the witness and scenario that document it [488.67ms]
+(pass) evidence identity and completeness > a published real capture must record the system prompt it ran [120.84ms]
+(pass) evidence identity and completeness > a capture attempt that ran other generation settings than the arm declares is an identity error [232.61ms]
+(pass) evidence identity and completeness > an exact-read pass needs the witness's byte identity fields [357.33ms]
+(pass) evidence identity and completeness > an observation whose detail is not an object is an identity error [117.99ms]
+(pass) evidence identity and completeness > an observation without a stage or terminal is an identity error [239.48ms]
+(pass) evidence identity and completeness > a judge control outside the witness's control stage or scenario is an identity error [357.80ms]
+(pass) evidence identity and completeness > a delivery observation carries a string scenario label [118.94ms]
+(pass) evidence identity and completeness > a scripted arm needs a published replay generation that records its prompt for every source [359.64ms]
+(pass) evidence identity and completeness > a scripted generation attempt names the arm's model and returns the reviewed output [347.36ms]
+(pass) evidence identity and completeness > a real arm declares numeric generation settings and its attempts record them [247.14ms]
+(pass) evidence identity and completeness > an arm that ran without a temperature is read, and one attempt that names one is not its own [237.43ms]
+(pass) evidence identity and completeness > a prompt digest must be a SHA-256 hex digest [366.33ms]
+(pass) evidence identity and completeness > a terminal is one its owner emits [584.48ms]
+(pass) evidence identity and completeness > a real capture attempt records its prompts as text [344.93ms]
+(pass) evidence identity and completeness > an output origin is the exact literal its producer writes [235.36ms]
+(pass) evidence identity and completeness > a real capture is emitted at the capture stage with object rows [373.99ms]
+(pass) evidence identity and completeness > a real capture's attempt count equals its retained attempts [246.84ms]
+(pass) evidence identity and completeness > every entry of a generation's attempts is a record [116.09ms]
+(pass) evidence identity and completeness > every generation attempt records its system prompt [119.92ms]
+(pass) evidence identity and completeness > real captures cannot stand in for a scripted arm's generation [116.72ms]
+(pass) evidence identity and completeness > a generation record that names a scenario is an identity error [116.73ms]
+(pass) evidence identity and completeness > arms with different generation origins refuse the comparison [119.26ms]
+(pass) evidence identity and completeness > evidence bound to another corpus refuses the comparison [118.63ms]
+(pass) evidence identity and completeness > a case mismatch is an identity error, not a corpus refusal [118.19ms]
+(pass) evidence identity and completeness > a prompt the arm did not declare is an identity error [118.55ms]
+(pass) evidence identity and completeness > a prompt digest that is not a SHA-256 hex string is refused [239.12ms]
+(pass) evidence identity and completeness > one complete real attempt carries the non-empty text output [121.79ms]
+(pass) evidence identity and completeness > an arm whose settings omit the generation settings does not match the arm schema [467.13ms]
+(pass) evidence identity and completeness > a blank arm.json identifier does not match the arm schema [587.55ms]
+(pass) evidence identity and completeness > an unpublished temporary file and a duplicate observation are refused [239.09ms]
+(pass) evidence identity and completeness > a real arm's serving observation must link a published capture of its own source [235.78ms]
+(pass) evidence identity and completeness > an empty or nested variant label is an identity error [357.83ms]
+(pass) evidence identity and completeness > variants and judge controls are kept as outcomes and judge no scenario [119.61ms]
+(pass) evidence identity and completeness > a malformed forwarding file is an identity error and assembly still completes [119.92ms]
+(pass) evidence identity and completeness > an unreadable or non-JSON observation file is an identity error [120.40ms]
+(pass) evidence identity and completeness > a stage labeled with its own source ID is source-level evidence [363.23ms]
+(pass) evidence identity and completeness > a scenario observation must name the source its corpus scenario is on [254.06ms]
+(pass) evidence generation origin > a real arm's delivery in the witness record shape must name its real capture [131.67ms]
+(pass) evidence generation origin > a scripted attempt recorded per attempt is scripted output in a real arm [136.02ms]
+(pass) evidence generation origin > a real capture must run the arm's model and record a complete attempt with text output [859.79ms]
+(pass) evidence deterministic column > a null served_tier is a malformed tier, whatever fallback tier the record carries [298.20ms]
+(pass) evidence deterministic column > a delivery observation names its tier in served_tier alone [284.42ms]
+(pass) evidence deterministic column > a served replay record without a tier fails the deterministic column [289.74ms]
+(pass) evidence deterministic column > a wrong served tier fails the deterministic column [288.28ms]
+(pass) evidence deterministic column > a served observation whose tier is not a string fails the deterministic column [282.14ms]
+(pass) evidence deterministic column > a pressure delivery passes when it serves sparser than its curve tier [324.11ms]
+(pass) evidence deterministic column > the pressure oracle and judge controls apply to delivery observations only [351.67ms]
+(pass) evidence deterministic column > an exact read passes only from the C6 witness that owns it [116.85ms]
+(pass) evidence deterministic column > an exact-read pass needs the witness's exact_read stage [116.29ms]
+(pass) evidence deterministic column > the exact-read witness judges only exact-read scenarios [116.41ms]
+(pass) evidence deterministic column > a pressure delivery must reach the scenario's tier as well as pass its curve [116.55ms]
+(pass) evidence deterministic column > a pressure delivery without a curve tier fails the pressure oracle [124.56ms]
+(pass) evidence deterministic column > an unknown curve tier fails the pressure oracle [117.01ms]
+(pass) evidence comparison refusals > arms that differ in anything but the prompt are refused [116.76ms]
+(pass) evidence comparison refusals > held fields compare by value, whatever their key order [473.98ms]
+(pass) evidence live mode > live mode needs complete, hash-consistent forwarding reports run under the arm's limits [4426.05ms]
+(pass) evidence live mode > a complete live report with no exchange is refused [126.54ms]
+(pass) evidence live mode > live arms whose forwarding reports ran different models are refused [4775.22ms]
+
+src/compression-fidelity/review.test.ts:
+(pass) eval:compression-fidelity assembly > a complete reviewed evidence set yields every column, a manifest, and a treatment comparison [249.15ms]
+(pass) eval:compression-fidelity assembly > nothing is acceptable without human review [246.41ms]
+(pass) eval:compression-fidelity assembly > a mutated capture byte unbinds its judgment [227.15ms]
+(pass) eval:compression-fidelity assembly > a review record that fails to read still leaves its peer's digest and its own bytes' digest [122.46ms]
+(pass) eval:compression-fidelity assembly > judgments bound to another corpus or batch are refused [239.28ms]
+(pass) eval:compression-fidelity assembly > refused or unqualified review records bind no judgment to any row [357.52ms]
+(pass) eval:compression-fidelity assembly > a missing scenario withholds acceptance and refuses the comparison [118.97ms]
+(pass) eval:compression-fidelity assembly > a missing control verdict or an always-accept, always-abstain, or always-reject set leaves review unqualified [477.74ms]
+(pass) eval:compression-fidelity assembly > a missing cost field leaves cost incomplete, never zero [121.30ms]
+(pass) eval:compression-fidelity gates > controls must be exactly the sealed set, each with one matching human verdict [1076.30ms]
+(pass) eval:compression-fidelity gates > malformed control, verdict, and dispute entries are review errors [494.14ms]
+(pass) eval:compression-fidelity gates > a review record with a blank or coerced batch, or a list field that is no list, is a review error [949.66ms]
+(pass) eval:compression-fidelity gates > fewer than two approvers withhold acceptance [473.74ms]
+(pass) eval:compression-fidelity gates > the comparison names regressions and resolution candidates, and a same-prompt pair is no treatment [359.57ms]
+(pass) eval:compression-fidelity gates > unreported generation usage, an unknown send cost, or an unmeasured recovery leaves cost incomplete [1075.67ms]
+(pass) eval:compression-fidelity gates > the report carries each arm's validated forwarding spend [121.49ms]
+(pass) eval:compression-fidelity gates > a served delivery recording a refusal other than history_absent is not a served cost [491.07ms]
+(pass) eval:compression-fidelity gates > an m1 scenario row carries the witness's m1, warm, and cold-m0 deliveries [120.01ms]
+(pass) eval:compression-fidelity gates > source-level serving observations are costed at arm scope [711.87ms]
+(pass) eval:compression-fidelity gates > a real capture with no attempt earns no generation cost [120.22ms]
+(pass) eval:compression-fidelity gates > a real arm credits generation only from a published real capture [118.36ms]
+(pass) eval:compression-fidelity gates > a negative recovery measurement leaves cost incomplete [119.11ms]
+(pass) eval:compression-fidelity gates > a serving record names the producer's estimator [120.08ms]
+(pass) eval:compression-fidelity gates > arms sharing a label are refused [118.68ms]
+(pass) eval:compression-fidelity gates > a pass line that measured no admission or no elapsed time records those costs as unreported [0.54ms]
+(pass) eval:compression-fidelity gates > a serving cost that is not a measurement leaves cost incomplete [2030.17ms]
+(pass) eval:compression-fidelity gates > a recovery observation does not stand in for a missing serving cost [120.80ms]
+(pass) eval:compression-fidelity gates > a serving record's own stage field cannot relabel the observation in the cost row [120.47ms]
+(pass) eval:compression-fidelity gates > the qualification and Pi witnesses serve tiers without an OpenCode cost record [121.51ms]
+(pass) eval:compression-fidelity gates > the replay's tier observations carry no OpenCode serving cost [119.93ms]
+(pass) eval:compression-fidelity gates > a stage named after an exempt witness on another scenario still needs its cost [121.12ms]
+(pass) eval:compression-fidelity gates > the hint-truncation artifact of C4.S6 is neither served nor costed [121.26ms]
+(pass) eval:compression-fidelity gates > a served delivery observation without a tier is costed as missing its tier [120.64ms]
+(pass) eval:compression-fidelity gates > every serving observation needs its cost, whatever its siblings record [120.66ms]
+(pass) eval:compression-fidelity judgments > a discoverable obligation needs a recovery observation [123.96ms]
+(pass) eval:compression-fidelity judgments > a recovery whose result carries no memory witnesses nothing [139.77ms]
+(pass) eval:compression-fidelity judgments > a stage that merely contains search or recover witnesses no recovery [123.68ms]
+(pass) eval:compression-fidelity judgments > a lost obligation or a disposition outside the accepted set is recall [118.61ms]
+(pass) eval:compression-fidelity judgments > a judgment that repeats an obligation or misstates its forbidden conclusions is a review error [1079.56ms]
+(pass) eval:compression-fidelity judgments > agreeing human judgments in any obligation order are reviewed [118.87ms]
+(pass) eval:compression-fidelity judgments > a judgment binds only to the arm it names, even over byte-identical artifacts [120.17ms]
+(pass) eval:compression-fidelity judgments > a judgment whose artifact hash matches no observation of its row withholds acceptance [124.88ms]
+(pass) eval:compression-fidelity judgments > a judgment naming an undeclared obligation withholds acceptance [120.39ms]
+(pass) eval:compression-fidelity judgments > a judgment or dispute naming an unknown arm or scenario withholds acceptance [476.30ms]
+(pass) eval:compression-fidelity judgments > disagreeing human judgments and an open dispute are disputed; a resolved dispute is not [130.95ms]
+(pass) eval:compression-fidelity judgments > abstention, forbidden conclusions, model-only judgments, and disputes withhold credit [130.90ms]
+(pass) eval:compression-fidelity judgments > a forbidden conclusion the scenario does not declare still withholds safety [120.60ms]
+(pass) eval:compression-fidelity command > flags are required once each and unknown flags are refused [0.52ms]
+(pass) eval:compression-fidelity command > the default run sends nothing and writes only owner-only files outside the repository [170.21ms]
+(pass) eval:compression-fidelity command > evidence arms may be named through parent-relative paths [136.44ms]
+(pass) eval:compression-fidelity command > an output directory that is an evidence arm is refused before any write [112.83ms]
+(pass) eval:compression-fidelity command > the repository revision is the commit git rev-parse HEAD names in every layout [90.03ms]
+
+src/corpus-sessions/census.test.ts:
+(pass) frozen session census > witnesses every R1 cell opencode can produce and names the rest [3.00ms]
+(pass) frozen session census > witnesses every R1 cell pi can produce and names the rest [0.72ms]
+(pass) frozen session census > reads the totals the Rust Pi reader pins from the frozen Pi session [1.79ms]
+(pass) frozen session census > lists each witness record in the fixture README census [2.50ms]
+(pass) frozen session census > reads the totals the Rust SQL reader pins from the frozen OpenCode session [2.92ms]
+(pass) frozen session census > names each cannot-produce cell in the fixture README [0.12ms]
+
+src/corpus-sessions/freeze.test.ts:
+(pass) corpus session freeze > leaves the committed fixtures unchanged when freezing them again [8.35ms]
+(pass) corpus session freeze > freezes the same OpenCode store to the same bytes with paths and ids replaced [0.92ms]
+(pass) corpus session freeze > refuses to freeze an OpenCode session the store does not hold [0.24ms]
+(pass) corpus session freeze > freezes the same Pi file to the same bytes and decodes back to its entries [0.27ms]
+(pass) corpus session freeze > replaces a kept store snapshot with the next run's store [11.27ms]
+(pass) corpus session freeze > accepts only the OpenCode version its closure names [0.18ms]
+(pass) corpus session freeze > accepts only the Pi version its closure names [0.13ms]
+
+src/corpus-sessions/opencode-mix.test.ts:
+(pass) closeSession > sends the closing prompt once capture has settled [6.54ms]
+
+src/corpus-sessions/pi-mix.test.ts:
+(pass) runPiCommonMix > sends the closing prompt once the turn before it and capture have settled [7.69ms]
+
+src/incident-pool/contract.test.ts:
+(pass) source inventory contract > accepts a valid inventory and preserves its rows [0.23ms]
+(pass) source inventory contract > accepts a guide-level item with no claims [0.07ms]
+(pass) source inventory contract > rejects unknown fields at every level [0.14ms]
+(pass) source inventory contract > rejects a wrong schema version [0.08ms]
+(pass) source inventory contract > rejects duplicate item and claim ids [0.16ms]
+(pass) source inventory contract > rejects a free-form disposition outside the closed enum [0.08ms]
+(pass) source inventory contract > rejects malformed ids, digests, and empty rationale [0.15ms]
+(pass) incident catalog contract > accepts a valid executable variant and an adjudication-only variant [0.31ms]
+(pass) incident catalog contract > rejects duplicate family and variant ids [0.23ms]
+(pass) incident catalog contract > rejects two variants that share a semantic revision id [0.14ms]
+(pass) incident catalog contract > rejects unknown variant fields [0.06ms]
+(pass) incident catalog contract > rejects an adjudication-only record with a driver binding [0.11ms]
+(pass) incident catalog contract > rejects invalid lane/applicability combinations [0.16ms]
+(pass) incident catalog contract > rejects an executable record without a verifier binding or invalid-state evidence [0.12ms]
+(pass) incident catalog contract > rejects a binding status outside declared/live [0.17ms]
+(pass) incident catalog contract > rejects dynamic check labels that could carry fixture data [0.14ms]
+(pass) incident catalog contract > rejects an executable variant without normative checks [0.08ms]
+(pass) incident catalog contract > rejects omitting the declared harness [0.13ms]
+(pass) incident catalog contract > rejects self and unknown blocked_by dependencies [0.19ms]
+(pass) incident catalog contract > rejects blocked_by cycles across variants [0.36ms]
+(pass) incident catalog contract > rejects duplicate values in contract arrays [0.20ms]
+(pass) incident catalog contract > rejects a malformed semantic revision fingerprint [0.07ms]
+(pass) adjudication event contract > accepts green and red baselines and plain corrections [0.15ms]
+(pass) adjudication event contract > rejects unknown fields [0.05ms]
+(pass) adjudication event contract > rejects a red baseline without failed-check ids or an observation signature [0.14ms]
+(pass) adjudication event contract > rejects a green baseline carrying a forbidden observation signature [0.09ms]
+(pass) adjudication event contract > rejects non-baseline events carrying failed checks and a signature [0.06ms]
+(pass) adjudication event contract > rejects malformed sequence numbers, ids, and empty rationale [0.12ms]
+(pass) emergency redaction contract > accepts a fully bound redaction event [0.14ms]
+(pass) emergency redaction contract > rejects unknown fields [0.05ms]
+(pass) emergency redaction contract > rejects identical old/new digests and a false preservation flag [0.09ms]
+(pass) emergency redaction contract > rejects a missing review reference, bad scope, or bad data class [0.12ms]
+
+src/incident-pool/evidence.test.ts:
+(pass) source inventory completeness (R1) > covers every scanned source item and distinct claim exactly once [0.88ms]
+(pass) source inventory completeness (R1) > fails when a source item is removed from the inventory [0.57ms]
+(pass) source inventory completeness (R1) > fails when a single claim is removed from the inventory [0.49ms]
+(pass) source inventory completeness (R1) > fails when the inventory carries a claim with no live source counterpart [0.46ms]
+(pass) source inventory completeness (R1) > rejects a free-form disposition outside the closed R2 vocabulary [0.13ms]
+(pass) source inventory completeness (R1) > rejects an edited accepted inventory row against the repository baseline [1.13ms]
+(pass) mutation evidence normalization (R11) > derives the accepted artifact and record snapshot from live files [0.43ms]
+(pass) mutation evidence normalization (R11) > links every record to the live verifier it challenged [0.61ms]
+(pass) mutation evidence normalization (R11) > agrees with the committed inventory's mutation claims [0.47ms]
+(pass) mutation evidence normalization (R11) > rejects deferred mutation records without a benchmark manifest [1.72ms]
+(pass) mutation evidence normalization (R11) > rejects duplicated, malformed, unknown-shape, and orphan-verifier records [9.30ms]
+(pass) mutation evidence normalization (R11) > rejects a verifier whose include escapes the repository [2.65ms]
+(pass) mutation evidence normalization (R11) > resolves daemon unit-test commands to the module under test, not always the goldens [11.62ms]
+(pass) mutation evidence normalization (R11) > rejects records the runner never drove red and green [7.72ms]
+(pass) mutation evidence normalization (R11) > fails when a mutation link is duplicated into the inventory twice [0.51ms]
+(pass) ownership matrix (U3 approach 4) > accepts the committed catalog only when every executable binding is live [6.44ms]
+(pass) ownership matrix (U3 approach 4) > fails when an executable claim loses its owner [0.58ms]
+(pass) ownership matrix (U3 approach 4) > rejects a binding that names an existing Bun test instead of a scenario module [0.28ms]
+(pass) ownership matrix (U3 approach 4) > rejects a live binding whose module or export is missing [0.51ms]
+(pass) ownership matrix (U3 approach 4) > rejects comment-only text that looks like an exported function [1.43ms]
+(pass) ownership matrix (U3 approach 4) > rejects any declared executable binding after rollout [0.24ms]
+(pass) ownership matrix (U3 approach 4) > requires reciprocal inventory and family ownership links [0.44ms]
+(pass) ownership matrix (U3 approach 4) > rejects giving an unsupported claim an executable target (AE3) [0.24ms]
+(pass) verifier-change mutation replay gate (R14) > replays only the mutations bound to a verifier whose bytes changed and fails when one no longer reddens [0.56ms]
+(pass) committed repository state > validates the whole populated inventory, catalog, ledger, and evidence together [1.29ms]
+(pass) committed repository state > fails when the catalog references an orphan source claim [0.54ms]
+
+src/incident-pool/history.test.ts:
+(pass) adjudication ledger replay > loads a valid family with two variants and the expected latest baselines [3.40ms]
+(pass) adjudication ledger replay > rejects duplicate event ids [0.32ms]
+(pass) adjudication ledger replay > rejects an event for an unknown variant identity [0.21ms]
+(pass) adjudication ledger replay > rejects per-identity sequence gaps [0.18ms]
+(pass) adjudication ledger replay > rejects forward supersession [0.08ms]
+(pass) adjudication ledger replay > rejects cross-identity supersession [0.18ms]
+(pass) adjudication ledger replay > rejects superseding an already superseded event [0.18ms]
+(pass) adjudication ledger replay > rejects correction, resolution, or retirement superseding a baseline [0.36ms]
+(pass) adjudication ledger replay > rejects a baseline that does not supersede the current baseline [0.20ms]
+(pass) adjudication ledger replay > rejects events after a retirement [0.08ms]
+(pass) adjudication ledger replay > fails the whole replay on any invalid line instead of skipping it [0.18ms]
+(pass) incident history cross-checks > rejects an executable variant without a baseline adjudication [0.21ms]
+(pass) incident history cross-checks > rejects a lane that disagrees with the latest baseline verdict [0.23ms]
+(pass) incident history cross-checks > rejects a semantic revision change without a new fingerprint-bound adjudication [0.18ms]
+(pass) incident history cross-checks > rejects a baseline bound to an adjudication-only variant [0.21ms]
+(pass) incident history cross-checks > rejects orphan variant and family claim references [0.36ms]
+(pass) incident history cross-checks > rejects a variant claim that is not linked to its own family [0.21ms]
+(pass) incident history cross-checks > rejects a claim link to an unknown family [0.17ms]
+(pass) repository-baseline comparison > accepts an unchanged candidate and pure event appends [1.10ms]
+(pass) repository-baseline comparison > rejects editing an accepted claim without an appended event and accepts it with one [0.62ms]
+(pass) repository-baseline comparison > rejects deleting accepted inventory and catalog rows [0.79ms]
+(pass) repository-baseline comparison > rejects reordering accepted rows [0.28ms]
+(pass) repository-baseline comparison > rejects inserting a new row before the accepted prefix [0.28ms]
+(pass) repository-baseline comparison > rejects a variant edit without a new baseline and accepts a fingerprint-bound revision [0.79ms]
+(pass) repository-baseline comparison > rejects a provenance rewrite hidden behind a same-fingerprint baseline and a reused revision id [0.83ms]
+(pass) repository-baseline comparison > rejects a new variant that takes a revision id the accepted catalog assigned to another variant [0.43ms]
+(pass) repository-baseline comparison > allows a newly introduced identity to change until it is accepted [0.97ms]
+(pass) repository-baseline comparison > rejects a ledger prefix change without a redaction and accepts an exact digest-bound one [0.73ms]
+(pass) repository-baseline comparison > rejects an exact digest-bound redaction that changes baseline oracle fields [0.34ms]
+(pass) repository-baseline comparison > rejects a redaction with the wrong base, digests, or rewritten logical identity [0.98ms]
+(pass) repository-baseline comparison > rejects shortening either ledger and editing the redaction prefix [0.78ms]
+(pass) repository-baseline comparison > authorizes an accepted claim rewrite through an exact digest-bound redaction [0.37ms]
+(pass) ledger line splitting > handles empty files and a single trailing newline [0.05ms]
+
+src/incident-pool/runner.test.ts:
+(pass) semantic and implementation fingerprints > is insensitive to formatting and key order of structured data [0.12ms]
+(pass) semantic and implementation fingerprints > changes when any owning semantic input changes [0.09ms]
+(pass) semantic and implementation fingerprints > byte-hashes the explicit implementation file list, order-insensitively [2.25ms]
+(pass) semantic and implementation fingerprints > rejects non-root-confined implementation files [0.20ms]
+(pass) semantic and implementation fingerprints > changes the ledger fingerprint when a baseline event is appended [0.15ms]
+(pass) case registry > requires every live executable variant and rejects extras [0.37ms]
+(pass) case registry > rejects a registered case whose catalog binding is still declared [0.13ms]
+(pass) case registry > rejects a registered case bound to the wrong module symbol [0.23ms]
+(pass) case registry > rejects an executable callback that is not bound to the catalog symbol [0.25ms]
+(pass) case registry > rejects a wrapper that names the bound symbol but calls another oracle [0.17ms]
+(pass) case registry > rejects an undeclared wrapper even when it does delegate [0.15ms]
+(pass) case registry > accepts an adapter declared against the bound symbol [0.23ms]
+(pass) case registry > rejects a registration whose fixtures drift from the catalog fingerprint [0.22ms]
+(pass) case registry > rejects duplicate registrations and unconfined file lists [0.12ms]
+(pass) run snapshot selection > selects every applicable executable variant [0.18ms]
+(pass) run snapshot selection > excludes a variant retired by adjudication [0.20ms]
+(pass) run snapshot selection > binds each selected case to its reviewed baseline event [0.14ms]
+(pass) run snapshot selection > filters by exact requested variants [0.17ms]
+(pass) run snapshot selection > rejects a requested variant that no filter selected [0.27ms]
+(pass) run snapshot selection > fails hard on a missing baseline or registered case digest [0.39ms]
+(pass) isolated case execution > marks green baselines expected_green on pass and regression on assertion_fail [68.67ms]
+(pass) isolated case execution > classifies unhealthy children as not_evaluated and unscored (AE2) [130.57ms]
+(pass) isolated case execution > rejects a wrong run nonce or foreign baseline event id as snapshot_mismatch [66.84ms]
+(pass) isolated case execution > rejects undeclared check ids in an otherwise valid envelope [33.00ms]
+(pass) isolated case execution > treats a valid envelope followed by nonzero exit as a crash [31.59ms]
+(pass) isolated case execution > rejects duplicate envelopes in the envelope file [33.13ms]
+(pass) isolated case execution > caps the envelope file and classifies an oversized file as malformed [33.87ms]
+(pass) isolated case execution > keeps a completed precondition failure not_evaluated without invoking the verifier [132.12ms]
+(pass) case isolation > creates an owner-only workspace and deletes it at teardown [0.44ms]
+(pass) case isolation > builds an allowlisted env with relocated home and temp roots [0.53ms]
+(pass) case isolation > forwards the parent's default rustup home so the relocated child still finds cargo [0.40ms]
+(pass) case isolation > sets the case's npm cache to the default cache of the parent's HOME [0.54ms]
+(pass) case isolation > strips parent credential canaries and relocates HOME for the spawned child [33.01ms]
+(pass) case isolation > rejects configured non-loopback provider endpoints before spawning [37.19ms]
+(pass) case isolation > rejects extraEnv overrides for isolation, identity, credentials, and proxies [11.57ms]
+(pass) case isolation > never scores a descendant's forged envelope: the extra line surfaces as duplicate_envelope [61.68ms]
+(pass) case isolation > kills the process group on timeout and joins descendants before the terminal result [3000.33ms]
+(pass) case isolation > caps oversized diagnostics, deletes them at teardown, and keeps them out of reports [35.62ms]
+(pass) case isolation > contains diagnostic sink failures as a static unhealthy result [99.36ms]
+(pass) catalog-bound report > rejects an empty selection [0.22ms]
+(pass) catalog-bound report > requires exactly one terminal result per selected variant [33.94ms]
+(pass) catalog-bound report > publishes atomically: an interrupted publication is not structurally complete [36.78ms]
+(pass) catalog-bound report > publishes one atomic scheduled report for the rust harness schedule [34.99ms]
+(pass) catalog-bound report > rejects tampered completion markers and completeness flags [32.83ms]
+(pass) catalog-bound report > publishes structurally complete facts for unhealthy runs with evaluation completeness false [705.09ms]
+(pass) catalog-bound report > excuses an incomplete result only while its blocked_by dependency still blocks [132.83ms]
+(pass) catalog-bound report > fails the command on a scored baseline mismatch and passes reviewed outcomes [100.34ms]
+(pass) catalog-bound report > continues after one case callback throws and publishes a complete static report [66.03ms]
+(pass) catalog-bound report > runs the whole pool and publishes an evaluation-complete report [98.82ms]
+
+src/mock-provider/cassette-oracle.test.ts:
+(pass) CassetteOracle client > a well-formed error reply is a typed refusal and the client stays usable [28.17ms]
+(pass) CassetteOracle client > an unreadable reply line fails the in-flight call instead of leaving it pending [27.56ms]
+(pass) CassetteOracle client > a reply that is neither ok nor error fails the in-flight call [27.53ms]
+(pass) CassetteOracle client > a malformed operation section latches the failure like a malformed envelope [26.26ms]
+(pass) CassetteOracle client > two replies in one chunk cannot let the second call through a latched failure [38.09ms]
+(pass) CassetteOracle client > a child that dies mid-reply fails the in-flight call [37.22ms]
+
+src/mock-provider/forward.test.ts:
+(pass) scripted mode > sends nothing off the host when scripts exhaust, scripts are invalid, or setup fails [8.71ms]
+(pass) scripted mode > the outbound spy sees a forwarding mock's send [4.06ms]
+(pass) construction > forwarding with scripted responses is refused [0.24ms]
+(pass) construction > forwarding needs an HTTPS Messages provider, a model, prices, and all four limits [0.40ms]
+(pass) forwarding > a response is read from its events however their keys are spelled [0.44ms]
+(pass) forwarding > a stream cut short or carrying an error event states no usage [0.13ms]
+(pass) forwarding > an interrupted or errored stream keeps its reservation and stops the run [7.35ms]
+(pass) forwarding > forwards the received bytes, returns the provider's response, and captures the tool-result turn [3.41ms]
+(pass) forwarding > a report names each body's SHA-256 before and after its digest settles [22.79ms]
+(pass) forwarding > a request without this mock's key is refused before any send [3.06ms]
+(pass) forwarding > stopping the mock aborts a send still in flight [7.29ms]
+(pass) forwarding > every mock draws its own inbound key [0.16ms]
+(pass) forwarding > a failing credential callback refuses the send and stops the run [2.53ms]
+(pass) forwarding > the spend cap totals every send and settles each to its stated usage [5.46ms]
+(pass) forwarding > a response naming another model is recorded and stops the run [6.34ms]
+(pass) forwarding > a request at exactly limits.maxOutputTokens is sent [2.54ms]
+(pass) forwarding > usage above the reservation stops the run [2.65ms]
+(pass) forwarding > a report is a snapshot that later sends and edits to an earlier report leave unchanged [3.10ms]
+(pass) forwarding > a send in flight, a missing stop reason, or an unanswered tool call leaves the run incomplete [16.94ms]
+(pass) forwarding > each limit stops the run instead of extending it [73.44ms]
+(pass) forwarding > refusals after a stop are counted and the retained list is bounded [6.15ms]
+(pass) forwarding > a timed-out send is charged its reservation [54.20ms]
+(pass) forwarding > missing or partial usage is charged its reservation, never zero [3.78ms]
+(pass) forwarding > the response media type is matched without regard to case [2.37ms]
+(pass) forwarding > a response that is not a Messages message stops the run [2.73ms]
+(pass) forwarding > a response above MAX_RESPONSE_BYTES is cut off, charged its reservation, and stops the run [2.85ms]
+(pass) forwarding > an unfinished tool loop is incomplete [2.70ms]
+(pass) forwarding > captures, the report file, and generated configuration hold no credential [12.36ms]
+
+src/mock-provider/server.test.ts:
+(pass) MockProvider cassette mode > record mode hands every produced response to the oracle before serving it [3.00ms]
+(pass) MockProvider cassette mode > a delayed record-mode response is admitted by the cassette that accepted the request [83.89ms]
+(pass) MockProvider cassette mode > a request whose body is still uploading stays with the cassette bound when it began [85.13ms]
+(pass) MockProvider cassette mode > a request still uploading across reset() consumes and records into the run it began in [84.78ms]
+(pass) MockProvider cassette mode > a request still uploading across useCassette() keeps the script of the run it began in [83.42ms]
+(pass) MockProvider cassette mode > a completion that lands after reset() writes no miss or refusal into the reset logs [165.43ms]
+(pass) MockProvider cassette mode > concurrent identical requests are recorded in capture order, not completion order [84.48ms]
+(pass) MockProvider cassette mode > useCassette() starts a new log generation, so a pending lookup's miss stays with the old binding [84.46ms]
+(pass) MockProvider cassette mode > a JSON body that is not an object is scripted as an empty object and reaches the oracle as text [2.96ms]
+(pass) MockProvider cassette mode > a mock misconfiguration in record mode is served as a 500 and never recorded [1.98ms]
+(pass) MockProvider cassette mode > a recording refusal serves only the refusal kind and persists nothing [2.11ms]
+(pass) MockProvider cassette mode > replay serves recorded frames byte for byte and never enters the scripted block [2.69ms]
+(pass) MockProvider cassette mode > a malformed body reaches the oracle as text, never as an empty object [2.15ms]
+(pass) MockProvider cassette mode > an oracle failure of any kind is a typed refusal with no message text [1.73ms]
+(pass) MockProvider cassette mode > scripted mode is unchanged: streaming frames end in message_stop and JSON mode returns one message [2.16ms]
+
+src/opencode-runner/spawn.test.ts:
+(pass) the environment of an OpenCode child > leads Eidnara's list of OpenCode's files to the isolated directories alone, and to none twice [0.91ms]
+(pass) opencode child lifecycle > merges contributed providers beside the generated mock provider [3.71ms]
+(pass) opencode child lifecycle > keeps auto_capture disabled when a caller supplies other memory settings [2.88ms]
+(pass) opencode child lifecycle > rejects inline credentials in contributed provider config before writing [0.55ms]
+(pass) opencode child lifecycle > rejects compound credential key shapes while allowing count-like keys [9.07ms]
+(pass) opencode child lifecycle > loads only the built plugin bundle and writes rust consent beside the connection file [4.24ms]
+(pass) opencode child lifecycle > rejects startup on child spawn error [0.42ms]
+(pass) opencode child lifecycle > binds the unauthenticated serve API to loopback unless a caller opts out [0.09ms]
+(pass) opencode child lifecycle > withholds parent OpenCode control variables and the ModelExecution-child guard from the child [0.08ms]
+(pass) opencode child lifecycle > escalates a SIGTERM-ignoring child and waits for exit [6.97ms]
+(pass) opencode child lifecycle > says of a child that stays behind SIGKILL that it survived [11.69ms]
+(pass) opencode child lifecycle > refuses a credential a serialization hook adds after the first environment check [1.05ms]
+(pass) opencode child lifecycle > leaves provisioning to the caller when the spawn opts out of it [0.53ms]
+(pass) opencode child lifecycle > never provisions the Rust fixture when config serialization fails [4.59ms]
+
+src/pi-runner/rpc-client.test.ts:
+(pass) Pi RPC protocol > frames strict JSONL records on LF only [0.71ms]
+(pass) Pi RPC protocol > serializes commands as one JSONL record [0.05ms]
+(pass) Pi RPC protocol > correlates responses by id without dispatching them as events [0.37ms]
+(pass) Pi RPC protocol > waits for matching async events [0.23ms]
+(pass) Pi RPC protocol > reports non-object JSON records as parse errors [0.12ms]
+(pass) Pi RPC protocol > fails outstanding event waits and commands together when the process is gone [0.17ms]
+(pass) Pi RPC protocol > fails a cancelled event wait [0.15ms]
+(pass) Pi RPC process > fails a command promptly once Pi has exited [2.28ms]
+(pass) Pi RPC process > fails a pending command when Pi exits [3.21ms]
+
+src/rust-runner/dial.test.ts:
+(pass) makes a setup again that ran out of its time, up to its bound, and no other one [1503.04ms]
+
+src/rust-runner/fixture-identity.test.ts:
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: no owner [7.17ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: the uid as a text [5.74ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: no holder [8.61ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: pid 0 [5.58ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a holder with no start [5.55ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a byte over 64 KiB [8.61ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: no JSON [5.43ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: no processes [4.76ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: another uid [8.05ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: this uid in another user's directory [5.14ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a record of another user in this user's directory [5.25ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a record that the group can write [8.32ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a link to nothing [5.25ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a data root that others can write [4.85ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a young record in such a data root [7.63ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a data root that the group can write [7.28ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a link at the data root [5.60ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_process_that_no_fixture_of_this_user_started: a link as the record [7.95ms]
+(pass) what a fixture ends and removes > the_sweep_leaves_a_fixture_that_its_run_still_holds [79.95ms]
+(pass) what a fixture ends and removes > the_sweep_takes_a_holder_that_has_ended_and_waits_for_its_parent_for_gone [11.21ms]
+(pass) what a fixture ends and removes > the_sweep_keeps_the_record_of_a_process_that_it_could_not_signal: EPERM [7.80ms]
+(pass) what a fixture ends and removes > the_sweep_keeps_the_record_of_a_process_that_it_could_not_signal: ESRCH [7.82ms]
+(pass) what a fixture ends and removes > the_sweep_names_a_record_that_it_cannot_remove_and_goes_on [15.34ms]
+(pass) what a fixture ends and removes > the_start_of_a_process_is_read_in_any_time_zone_and_none_is_guessed [21.85ms]
+(pass) what a fixture ends and removes > a_fixture_root_is_removed_by_its_identity [1.65ms]
+
+src/rust-runner/hermetic-host.test.ts:
+(pass) direct host fixture contract > parses only the bounded readiness schema and reaps only stale PID records [2.13ms]
+(pass) direct host fixture contract > rejects readiness emitted before control and secure publication exist [5009.17ms]
+(pass) direct host fixture contract > rejects malformed, unknown, oversized, mismatched, and duplicate responses [33.89ms]
+(pass) direct host fixture contract > proves permissions, controls, managed readiness, redaction, and JSONL shutdown [463.79ms]
+(pass) direct host fixture contract > binds queued corpus scripts to presented ordinals and fails mismatch and exhaustion typed [400.10ms]
+(pass) direct host fixture contract > names a key that the daemon was started without, and nothing where a session has none [72.95ms]
+[fixture] left /data/tsw/tmp/h369.59rnce/t/opencode-e2e-direct-host-term-vtvrD7: another directory stands there
+(pass) direct host fixture contract > routes SIGTERM through fixture cleanup [139.38ms]
+[fixture] left /data/tsw/tmp/h369.59rnce/t/eidnara-around-kLwvK8: /data/tsw/tmp/h369.59rnce/t/eidnara-around-kLwvK8/data still stands
+(pass) direct host fixture contract > sweeps at a start, and leaves a root while a host runs on the data root in it [75.55ms]
+
+src/rust-runner/payload-host.test.ts:
+(pass) takes an index for caught up where it is current, admitted, at the tip and not blocked, and else for none [1.38ms]
+
+src/rust-runner/review-cli.test.ts:
+(pass) review command against the direct host > status, list, and show speak flat envelopes over the real handshake and close their connection [120.20ms]
+(pass) review command against the direct host > list and show read a fixture-class proposal field for field and a production-class owner_sensitive abstention [1726.42ms]
+
+src/scale-report/ledger.test.ts:
+(pass) pass row ledger > reconciles both ledgers into a row the writer serializes [0.57ms]
+(pass) pass row ledger > carries a native pass's derive_ck stage inside the reconciled daemon total [0.17ms]
+(pass) pass row ledger > reads the derivation stage a base-arm daemon carries under an alternate key, keeping a measured zero [0.33ms]
+(pass) pass row ledger > marks every stage unavailable without a daemon ledger and keeps the daemon ledger on a negative residual [0.10ms]
+
+src/scale-report/pass-outcome.test.ts:
+(pass) scale report pass outcome > completes an accepted pass [1.20ms]
+(pass) scale report pass outcome > censors a deadline after a possible send [0.10ms]
+(pass) scale report pass outcome > names a daemon application error a daemon error [0.09ms]
+(pass) scale report pass outcome > names a failure before the daemon answered a transport error [0.07ms]
+(pass) scale report pass outcome > names a pass the plugin declined without a thrown error declined [0.03ms]
+
+src/scale-report/pi-tier.test.ts:
+(pass) Pi session tiers > writes identical bytes twice for one seed and other bytes for another [142.52ms]
+(pass) Pi session tiers > loads in Pi with every shape, the failed entry, and its retry on one branch [541.50ms]
+
+src/scale-report/rows.test.ts:
+(pass) scale report pass row writer > writes the bytes the Rust parser's fixture holds [0.50ms]
+(pass) scale report pass row writer > refuses a row the Rust parser would refuse [0.22ms]
+(pass) scale report pass row writer > refuses a stage ledger the Rust report would refuse [0.19ms]
+
+src/source-corpus/corpus.test.ts:
+(pass) source corpus digest > recomputes the pin the Rust owner holds over the committed fixtures [1.46ms]
+(pass) source corpus digest > fails when one manifest byte changes without a pin move [1.14ms]
+(pass) source corpus digest > refuses a symlink under the corpus directory [1.46ms]
+(pass) source corpus digest > sorts paths by bytes and normalizes CRLF to LF [0.17ms]
+
+src/source-corpus/materialize.test.ts:
+(pass) source corpus materializer > commits the root the Rust materializer pins for ripgrep [308.86ms]
+(pass) source corpus materializer > regenerates content of the recorded size and UTF-8 validity [0.36ms]
+
+src/source-corpus/opencode-db-reader.test.ts:
+(pass) OpenCode db reader > reads 19 expected units and 2 classified non-units from the AE1 store [2.60ms]
+(pass) OpenCode db reader > classifies ignored, unsettled, and interrupted parts, and counts UTF-8 bytes [0.44ms]
+(pass) OpenCode db reader > refuses a part whose settled output is not a string [0.34ms]
+(pass) OpenCode db reader > reads exit only for bash, as the capture path does [0.29ms]
+(pass) OpenCode db reader > reads only the requested session's part rows [0.27ms]
+(pass) OpenCode db reader > reads non-object tool metadata as unknown exit, truncation, and interruption [0.31ms]
+(pass) OpenCode db reader > indexes parts by (time_created, id), the order the harness presents them in [0.32ms]
+(pass) OpenCode db reader > leaves compaction summary messages out of the expected table [0.33ms]
+
+src/source-corpus/pi-jsonl-reader.test.ts:
+(pass) Pi JSONL reader > classifies an image-bearing toolResult whole as non_text_item [0.35ms]
+(pass) Pi JSONL reader > refuses an entry missing a field Pi always writes [0.13ms]
+
+src/source-corpus/reconcile.test.ts:
+(pass) live reconciliation > partitions every expected unit into admitted or one predicted loss [1.84ms]
+(pass) live reconciliation > names a dropped unit and a descriptor no expected unit names [0.07ms]
+(pass) live reconciliation > does not admit a tool span published under another parent message [0.05ms]
+(pass) live reconciliation > lets one descriptor admit one expected unit [0.09ms]
+
+src/incident-pool/scenarios/source-linked-regressions.test.ts:
+(pass) first-render tag stability verifiers (parity A1/A3) > passes a clean pure-defer observation and emits the catalog check ids [0.17ms]
+(pass) first-render tag stability verifiers (parity A1/A3) > rejects a crafted bust observation and a below-floor request count [0.13ms]
+(pass) first-render tag stability verifiers (parity A1/A3) > rejects zero busts measured without breakpoints or without the transform serving every pass [0.27ms]
+(pass) first-render tag stability verifiers (parity A1/A3) > counts SOFT+ passes after the two initial render passes and rejects a third [0.07ms]
+(pass) first-render tag stability verifiers (parity A1/A3) > passes a surviving aged eidnara_reduce arc and emits the catalog check ids [0.04ms]
+(pass) first-render tag stability verifiers (parity A1/A3) > rejects a tool declaration after the emitted eidnara_reduce pair vanished [0.20ms]
+(pass) first-render tag stability verifiers (parity A1/A3) > rejects a vanished eidnara_reduce call, a bust, and a never-on-wire call [0.06ms]
+(pass) thinking-block successor verifiers > passes a clean nudge-anchor observation and emits the check ids [0.07ms]
+(pass) thinking-block successor verifiers > rejects nudge text in a signed assistant, vacuous inspection, and a thinking block that reached the wire [0.08ms]
+(pass) thinking-block successor verifiers > passes a clean dropped-shell observation and rejects crafted invalid states [0.08ms]
+(pass) thinking-block successor verifiers > passes clean image-survival observations and rejects a stripped image [0.32ms]
+(pass) registry binding surface > resolves every committed live binding to a real exported function [0.29ms]
+(pass) registry binding surface > keeps the committed normative checks equal to the verifier-emitted check ids [0.15ms]
+(pass) registry binding surface > returns a structured registry result, not a bare test outcome [0.05ms]
+
+18 tests skipped:
+(skip) eval-ab > refuses an Eidnara arm when the shared-memory addon cannot load
+(skip) eval-ab > refuses a sandboxed run root inside a kept path before claiming it
+(skip) eval-ab > refuses a sandboxed run root the launcher cannot name before claiming it
+(skip) eval-ab > refuses a sandboxed run root whose given path the launcher cannot name
+(skip) a kept path and a link > take no write of the arm: no path
+(skip) a kept path and a link > take no write of the arm: a link beside the masks
+(skip) a kept path and a link > take no write of the arm: a link into a mask
+(skip) a kept path and a link > take no write of the arm: a link in a kept one
+(skip) a kept path and a link > take no write of the arm: a name ahead of the one around it
+(skip) a kept path and a link > take no write of the arm: a link that a mask hides
+(skip) sandbox isolation > (unnamed)
+(skip) sandbox isolation > shows the arm its own directory and nothing else of the run
+(skip) sandbox isolation > starts in a directory from which no relative path leads to another arm
+(skip) sandbox isolation > hides processes outside the arm, so their environment and root stay unreadable
+(skip) sandbox isolation > keeps the agent from regaining root through sudo
+(skip) sandbox isolation > removes its staging directory once the arm's mounts are in place
+(skip) sandbox isolation > stops the sandboxed harness when asked
+(skip) sandbox isolation > (unnamed)
+
+
+4 tests failed:
+(fail) a program that asks at a terminal > is answered with the line that holds the given words, and with Enter elsewhere [53.67ms]
+(fail) a program that asks at a terminal > is answered with what stands first where nothing is given [52.38ms]
+(fail) a program that asks at a terminal > takes no model of the list by Enter alone, and fails with what the question says [52.70ms]
+(fail) a program that asks at a terminal > fails with the screen where no line holds the words [52.58ms]
+
+ 1247 pass
+ 18 skip
+ 4 fail
+ 9696 expect() calls
+Ran 1269 tests across 85 files. [147.47s]
+error: script "test" exited with code 1

@@ -1,0 +1,12 @@
+20:20:56 The host's task is the example `resumed_task`; it stands in the place of another system's host.
+20:21:06 Pi first, at a checkout's root: retrieved, retrieved, and used by the host's task, resumed and told `changed`
+20:21:20 OpenCode first, at a checkout's root: retrieved, retrieved, and used by the host's task, resumed and told `changed`
+20:21:31 Pi first, in a directory with no repository: retrieved, retrieved, and used by the host's task, resumed and told `changed`
+20:21:45 OpenCode first, in a directory with no repository: retrieved, retrieved, and used by the host's task, resumed and told `changed`
+20:21:55 Pi first, in a directory with no repository, through a link: retrieved, retrieved, and used by the host's task, resumed and told `changed`
+20:22:09 OpenCode first, in a directory with no repository, through a link: retrieved, retrieved, and used by the host's task, resumed and told `changed`
+20:22:19 Pi first, two levels below a checkout's root: known limit: below a checkout's root OpenCode keeps another project
+20:22:33 OpenCode first, two levels below a checkout's root: known limit: below a checkout's root OpenCode keeps another project
+20:22:45 Pi first, at a checkout's root, the first session ends early: expected nothing, then the decision, and the decision by the tool mode's Read; read nothing, then the correction, and the decision and the correction by the tool mode's Read
+20:23:04 OpenCode first, at a checkout's root, the first session ends early: expected nothing, then the decision, and the decision by the tool mode's Read; read nothing, then the correction, and the decision and the correction by the tool mode's Read
+20:23:04 8 cells as expected, 2 of them known limits

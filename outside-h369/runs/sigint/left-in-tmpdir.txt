@@ -1,0 +1,5 @@
+total 16
+drwx------.  4 tsw tsw    54 Dec 30 20:56 .
+drwx------. 14 tsw tsw 16384 Dec 30 20:56 ..
+drwx------.  2 tsw tsw     6 Dec 30 20:24 dddddddddddddd
+drwxr-xr-x.  3 tsw tsw    40 Dec 30 20:15 node-compile-cache

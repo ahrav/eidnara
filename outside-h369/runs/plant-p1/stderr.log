@@ -1,0 +1,96 @@
+20:40:09 584 |                 read(task.stdout),
+20:40:09 585 |                 read(task.stderr),
+20:40:09 586 |                 once(task, "close"),
+20:40:09 587 |             ]);
+20:40:09 588 |             if (status !== 0)
+20:40:09 589 |                 throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
+20:40:09                                 ^
+20:40:09 error: the host's task ended with 1
+20:40:09 {"event":"answered","request_id":"c1","outcome":"bound","duration_us":8533,"wait_us":1138}
+20:40:09 {"event":"answered","request_id":"c2","outcome":"content","duration_us":3546,"wait_us":67}
+20:40:09 {"event":"input_ended"}
+20:40:09 resumed_task: the Read was not served; see the gateway's log
+20:40:09 
+20:40:09       at resume (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:589:27)
+20:40:09       at async walk (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:311:48)
+20:40:09 
+20:40:28 584 |                 read(task.stdout),
+20:40:28 585 |                 read(task.stderr),
+20:40:28 586 |                 once(task, "close"),
+20:40:28 587 |             ]);
+20:40:28 588 |             if (status !== 0)
+20:40:28 589 |                 throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
+20:40:28                                 ^
+20:40:28 error: the host's task ended with 1
+20:40:28 {"event":"answered","request_id":"c1","outcome":"bound","duration_us":8671,"wait_us":1112}
+20:40:28 {"event":"answered","request_id":"c2","outcome":"content","duration_us":4281,"wait_us":60}
+20:40:28 {"event":"input_ended"}
+20:40:28 resumed_task: the Read was not served; see the gateway's log
+20:40:28 
+20:40:28       at resume (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:589:27)
+20:40:28       at async walk (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:311:48)
+20:40:28 
+20:40:43 584 |                 read(task.stdout),
+20:40:43 585 |                 read(task.stderr),
+20:40:43 586 |                 once(task, "close"),
+20:40:43 587 |             ]);
+20:40:43 588 |             if (status !== 0)
+20:40:43 589 |                 throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
+20:40:43                                 ^
+20:40:43 error: the host's task ended with 1
+20:40:43 {"event":"answered","request_id":"c1","outcome":"bound","duration_us":8380,"wait_us":1054}
+20:40:43 {"event":"answered","request_id":"c2","outcome":"content","duration_us":3528,"wait_us":55}
+20:40:43 {"event":"input_ended"}
+20:40:43 resumed_task: the Read was not served; see the gateway's log
+20:40:43 
+20:40:43       at resume (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:589:27)
+20:40:43       at async walk (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:311:48)
+20:40:43 
+20:41:02 584 |                 read(task.stdout),
+20:41:02 585 |                 read(task.stderr),
+20:41:02 586 |                 once(task, "close"),
+20:41:02 587 |             ]);
+20:41:02 588 |             if (status !== 0)
+20:41:02 589 |                 throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
+20:41:02                                 ^
+20:41:02 error: the host's task ended with 1
+20:41:02 {"event":"answered","request_id":"c1","outcome":"bound","duration_us":8630,"wait_us":1101}
+20:41:02 {"event":"answered","request_id":"c2","outcome":"content","duration_us":4542,"wait_us":61}
+20:41:02 {"event":"input_ended"}
+20:41:02 resumed_task: the Read was not served; see the gateway's log
+20:41:02 
+20:41:02       at resume (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:589:27)
+20:41:02       at async walk (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:311:48)
+20:41:02 
+20:41:18 584 |                 read(task.stdout),
+20:41:18 585 |                 read(task.stderr),
+20:41:18 586 |                 once(task, "close"),
+20:41:18 587 |             ]);
+20:41:18 588 |             if (status !== 0)
+20:41:18 589 |                 throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
+20:41:18                                 ^
+20:41:18 error: the host's task ended with 1
+20:41:18 {"event":"answered","request_id":"c1","outcome":"bound","duration_us":8464,"wait_us":1078}
+20:41:18 {"event":"answered","request_id":"c2","outcome":"content","duration_us":3631,"wait_us":58}
+20:41:18 {"event":"input_ended"}
+20:41:18 resumed_task: the Read was not served; see the gateway's log
+20:41:18 
+20:41:18       at resume (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:589:27)
+20:41:18       at async walk (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:311:48)
+20:41:18 
+20:41:37 584 |                 read(task.stdout),
+20:41:37 585 |                 read(task.stderr),
+20:41:37 586 |                 once(task, "close"),
+20:41:37 587 |             ]);
+20:41:37 588 |             if (status !== 0)
+20:41:37 589 |                 throw new Error(`the host's task ended with ${status}\n${said.slice(-16_384)}`);
+20:41:37                                 ^
+20:41:37 error: the host's task ended with 1
+20:41:37 {"event":"answered","request_id":"c1","outcome":"bound","duration_us":8775,"wait_us":1077}
+20:41:37 {"event":"answered","request_id":"c2","outcome":"content","duration_us":3856,"wait_us":60}
+20:41:37 {"event":"input_ended"}
+20:41:37 resumed_task: the Read was not served; see the gateway's log
+20:41:37 
+20:41:37       at resume (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:589:27)
+20:41:37       at async walk (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:311:48)
+20:41:37 

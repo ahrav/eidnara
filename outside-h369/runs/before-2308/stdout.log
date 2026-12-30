@@ -1,0 +1,11 @@
+20:27:32 Pi first, at a checkout's root: retrieved, retrieved
+20:27:46 OpenCode first, at a checkout's root: retrieved, retrieved
+20:27:57 Pi first, in a directory with no repository: retrieved, retrieved
+20:28:10 OpenCode first, in a directory with no repository: retrieved, retrieved
+20:28:20 Pi first, in a directory with no repository, through a link: retrieved, retrieved
+20:28:34 OpenCode first, in a directory with no repository, through a link: retrieved, retrieved
+20:28:45 Pi first, two levels below a checkout's root: known limit: below a checkout's root OpenCode keeps another project
+20:28:58 OpenCode first, two levels below a checkout's root: known limit: below a checkout's root OpenCode keeps another project
+20:29:10 Pi first, at a checkout's root, the first session ends early: known limit, ticket #1678: a statement read late replaced the correction
+20:29:29 OpenCode first, at a checkout's root, the first session ends early: known limit, ticket #1678: a statement read late replaced the correction
+20:29:29 10 cells as expected, 4 of them known limits

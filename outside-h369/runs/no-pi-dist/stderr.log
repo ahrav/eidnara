@@ -1,0 +1,12 @@
+20:46:22 803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+20:46:22 804 |     try {
+20:46:22 805 |         refuseUnfit(own);
+20:46:22 806 |         for (const detect of [detectRustModePrereqs, detectPiPrereqs]) {
+20:46:22 807 |             const found = detect();
+20:46:22 808 |             if (!found.ok) throw new Error(found.skipReason);
+20:46:22                                            ^
+20:46:22 error: /data/tsw/checkout/packages/pi-plugin/dist/index.js is missing. Run: bun run --cwd packages/pi-plugin build
+20:46:22       at main (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:808:38)
+20:46:22       at /data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:836:42
+20:46:22 
+20:46:22 Bun v1.3.14 (Linux x64)

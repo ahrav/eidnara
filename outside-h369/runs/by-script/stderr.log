@@ -1,0 +1,2 @@
+$ bun scripts/typed-walk.ts
+error: script "walk:typed" exited with code 1

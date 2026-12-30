@@ -1,0 +1,101 @@
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+798 |     // A repository that the caller's Git goes by is not the cells'.
+799 |     for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+800 |     // The daemon outlives this process, so a signal ends the run at the next act or wait of the cell, whose world closes.
+801 |     const stop = new AbortController();
+802 |     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+803 |         process.on(signal, () => stop.abort(new Error(`stopped by ${signal}`)));
+                                                      ^
+error: stopped by SIGINT
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/scripts/typed-walk.ts:803:49)
+
+Bun v1.3.14 (Linux x64)

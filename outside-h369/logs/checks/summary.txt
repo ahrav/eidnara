@@ -1,0 +1,7 @@
+markers: exit 0 in 0 s :: scripts/forbid-comment-markers.sh
+typecheck: exit 0 in 7 s :: bun run --cwd packages/e2e-tests typecheck
+lint: exit 0 in 0 s :: bun run --cwd packages/e2e-tests lint
+anchors: exit 0 in 11 s :: bun scripts/check-doc-anchors.ts HEAD^1
+e2e-unit: exit 1 in 148 s :: bun run --cwd packages/e2e-tests test
+root-scripts: exit 0 in 17 s :: bun test ./scripts
+done

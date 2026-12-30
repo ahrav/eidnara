@@ -1,0 +1,4 @@
+20:48:55 The host's task is the example `resumed_task`; it stands in the place of another system's host.
+20:52:03 Pi first, at a checkout's root: expected the decision, then the correction, and the correction by the tool mode's Read, and the correction by the host's task, told `changed`; read "Name every temporary file with the prefix kw83." stored did not happen within 180000ms
+20:55:12 OpenCode first, at a checkout's root: expected the decision, then the correction, and the correction by the tool mode's Read, and the correction by the host's task, told `changed`; read "Name every temporary file with the prefix kw83." stored did not happen within 180000ms
+20:55:12 0 cells as expected, 0 of them known limits

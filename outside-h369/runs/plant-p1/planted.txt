@@ -1,0 +1,3 @@
+ crates/portable-gateway/src/read.rs      |  2 +-
+ packages/e2e-tests/scripts/typed-walk.ts | 32 ++++++++++++++++++++++++++++----
+ 2 files changed, 29 insertions(+), 5 deletions(-)
