@@ -533,8 +533,12 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
             .await,
     );
     let unwritten = ("unwritten".to_owned(), 1);
+    // The later revision's own object id, which is no key: the record keeps the first one's.
+    let head = (object_of(&daemon, "a velvet quay"), second.1);
     let tip = daemon.tip().await;
     for (form, answer) in [
+        (correct(&head, "a kite"), named("changed", &second)),
+        (retire(&head), named("changed", &second)),
         (retire(&unwritten), said("missing")),
         (correct(&unwritten, "a kite"), said("missing")),
         (correct(&first, "a kite"), named("changed", &second)),
@@ -671,9 +675,14 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
         plant(&daemon, &pair.0, of_class, kind);
         pair
     };
+    // A lineage that opens as a failure's does and is none, which the daemon lets its principal change.
+    let memory = SeedMemory {
+        lineage: "tool_failures",
+        ..SeedMemory::tool("DECISION", "a silk kite")
+    };
     let note = SeedStatement::Put {
         name: "own",
-        memory: SeedMemory::tool("DECISION", "a silk kite"),
+        memory,
         writer: "p-1",
     };
     let bind = bind_request("s", &[1], WORKSPACE, "p-1");
@@ -698,10 +707,13 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
         let written = named("written", &next(&pair));
         assert_eq!(writer.write(&id, form.clone()).await, written, "{id}");
         let provenance = writer.read(&next(&pair)).await["provenance"].clone();
-        assert_eq!(
-            (&provenance["source_kind"], &provenance["scope"]),
-            (&json!(kind), &json!(scope))
-        );
+        let lineage = if scope == "principal" {
+            "tool_failures"
+        } else {
+            "eidnara_memory"
+        };
+        let kept = ["source_kind", "scope", "lineage"].map(|member| provenance[member].clone());
+        assert_eq!(kept, [kind, scope, lineage].map(Value::from));
         // The look-up that knows it again names neither.
         let tip = daemon.tip().await;
         assert_eq!(writer.write(&id, form).await, written, "{id} again");
@@ -803,23 +815,56 @@ async fn a_put_with_the_statement_and_one_without_it_are_two_writes() {
 }
 
 /// A summary that opens as capture's readings of a user do is stored as the caller sent it, and labeled as any `put` is. A
-/// rationale in the form that capture stores is answered, and matched, as a captured record's is: by what was said.
+/// rationale in the form that capture stores is answered, and matched, as a captured record's is: by what was said. Another
+/// principal of the workspace reads the same, and is told by the author, the lineage and the label that no capture wrote it.
 #[tokio::test]
 async fn a_put_that_reads_as_captures_own_is_the_callers_text() {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let other = Writer::bound(&daemon, "p-2", "s-2").await;
     let summary = "User stated: the harbor is velvet";
     let mut form = put(summary);
     let record = json!({"source": "memory_capture", "lead": "a brass bell", "quote": "rings twice", "turn": "kestrel"});
     form["put"]["content"]["rationale"] = json!(record.to_string());
     let pair = pair_of(&writer.write("put", form).await);
-    let read = writer.read(&pair).await;
     let content = json!({"category": "DECISION", "summary": summary,
         "rationale": "a brass bell [\u{2026}] rings twice"});
-    assert_eq!(read["content"], content, "{read}");
-    assert_eq!(read["provenance"]["label"], "inferred");
-    assert_eq!(writer.found("brass").await, [&*pair.0]);
-    assert_eq!(writer.found("kestrel").await, [""; 0]);
+    let provenance = json!({"author": "p-1", "label": "inferred", "lineage": "eidnara_memory",
+        "scope": "workspace", "source_kind": "assistant"});
+    for reader in [writer, other] {
+        let read = reader.read(&pair).await;
+        assert_eq!(read["content"], content, "{read}");
+        assert_eq!(read["provenance"], provenance, "{read}");
+        assert_eq!(reader.found("brass").await, [&*pair.0]);
+        assert_eq!(reader.found("kestrel").await, [""; 0]);
+        reader.gateway.close().await;
+    }
+}
+
+/// A `correct` stores a rationale of that form as it was sent, and a Read answers the empty text where the object holds
+/// nothing that was said. A caller that sends back what it read stores that text in the object's place.
+#[tokio::test]
+async fn a_correct_that_sends_back_what_was_read_stores_no_object() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let stored = |summary: &str| -> String {
+        let query = "SELECT json_extract(CAST(decision_payload AS TEXT), '$.rationale') FROM decisions \
+                     WHERE object_id = ?1";
+        let id = object_of(&daemon, summary);
+        let rationale = store(&daemon).query_row(query, [id], |row| row.get(0));
+        rationale.unwrap()
+    };
+    let mut pair = pair_of(&writer.write("put", put("a velvet harbor")).await);
+    let object = r#"{"source":"memory_capture","turn":"kestrel"}"#;
+    for (summary, sent) in [("a velvet quay", object), ("a velvet pier", "")] {
+        let mut form = correct(&pair, summary);
+        form["correct"]["content"]["rationale"] = json!(sent);
+        pair = pair_of(&writer.write(summary, form).await);
+        assert_eq!(stored(summary), sent);
+        let read = writer.read(&pair).await;
+        assert_eq!(read["content"]["rationale"], "", "{read}");
+        assert_eq!(writer.found("kestrel").await, [""; 0]);
+    }
     writer.gateway.close().await;
 }
 

@@ -478,6 +478,19 @@ async fn each_answer_of_the_daemon_gives_the_word_of_the_table() {
     // A store that is not open answers so to a route whose memory is on alone.
     let (writer, _) = scripted(&daemon, 0, Act::Answer(closed)).await;
     pair_of(&writer.write("on", put("a kite")).await);
+    // Each of these refusals of a look-up says that the `write_id` is not spent, and the write goes on.
+    for (kind, reason) in [
+        ("invalid", "not_found"),
+        ("conflict", "known_as_of_advanced"),
+        ("conflict", "superseded"),
+        ("conflict", "retracted"),
+    ] {
+        let first = pair_of(&other.write(&format!("of {reason}"), put("a kite")).await);
+        let answer = json!({"state": {"kind": kind, "reason": reason}});
+        let (writer, _) = scripted(&daemon, 1, Act::Answer(answer)).await;
+        let answer = writer.write(reason, retire(&first)).await;
+        assert_eq!(answer, named("written", &first), "{reason}");
+    }
     other.gateway.close().await;
 }
 
@@ -600,6 +613,9 @@ async fn a_write_built_in_code_is_held_to_the_contracts_bounds() {
         let malformed = json!({"request_id": "w-1", "refusal": "malformed_request"});
         assert_eq!(answer, malformed, "{request:?}");
     }
+    let unnamed = with(&|request| request.request_id.clear());
+    let answer = json!(writer.gateway.write(&unnamed, start()).await);
+    assert_eq!(answer, json!({"refusal": "malformed_request"}));
     assert_eq!(turns.calls.load(Ordering::SeqCst), 0);
     let answer = json!(writer.gateway.write(&sound, start()).await);
     assert_eq!(answer["outcome"], "written");

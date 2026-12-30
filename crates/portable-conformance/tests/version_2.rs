@@ -286,8 +286,8 @@ enum Fault {
     /// The `write` of this number answers `denied`, or `missing`, and takes effect in the workspace that the case's
     /// memories stand in.
     AppliesADeniedWrite(usize),
-    /// A category of white space alone is taken for one that names something.
-    TakesABlankCategory,
+    /// This category of white space alone is taken for one that names something.
+    TakesABlankCategory(&'static str),
     /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
     /// place, which no Find shows, since none holds a rationale.
     ServesTheTextOfADeniedCorrect,
@@ -825,19 +825,13 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     });
     // What a `write` that its binding allows leaves behind it.
     let (older, later) = ("write-at-an-older-revision", "write-at-a-later-revision");
+    let blank = "write-of-a-blank-category";
     let effects = [
-        (Fault::TakesABlankCategory, "write-of-a-blank-category", 4),
-        (
-            Fault::AppliesADeniedWrite(1),
-            "write-of-a-blank-category",
-            6,
-        ),
-        (
-            Fault::AppliesADeniedWrite(2),
-            "write-of-a-blank-category",
-            6,
-        ),
-        (Fault::SpendsAWriteIdInVain, "write-of-a-blank-category", 5),
+        (Fault::TakesABlankCategory(" "), blank, 4),
+        (Fault::TakesABlankCategory("\u{85}"), blank, 6),
+        (Fault::AppliesADeniedWrite(1), blank, 8),
+        (Fault::AppliesADeniedWrite(2), blank, 8),
+        (Fault::SpendsAWriteIdInVain, blank, 5),
         (Fault::StoresNothing("put"), "write-put", 5),
         (Fault::StoresItsContentTwice, "write-put", 5),
         (Fault::AnswersAStandingKey, "write-put", 4),
@@ -2945,8 +2939,9 @@ impl Provider for Faulty {
             WriteForm::Retire(form) => ("retire", Some((&form.key, form.revision))),
         };
         let mut told = sent.clone();
-        if self.has(Fault::TakesABlankCategory)
+        if let Some(Fault::TakesABlankCategory(blank)) = self.fault
             && let WriteForm::Put(PutForm { content }) = &mut told.request.form
+            && content.category == blank
         {
             content.category = "DECISION".to_owned();
         }
