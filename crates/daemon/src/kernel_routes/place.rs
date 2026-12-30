@@ -38,7 +38,7 @@ impl Pins {
     /// directory. A root that cannot be read, a volume that gives no inode number, and a pin that cannot be read or
     /// written say nothing, and the bind goes on as it did before there were pins.
     pub(crate) fn other_place(&self, digest: &str, root: &Path) -> Option<String> {
-        let found = place_of(root)?;
+        let found = place_of(told_by(root))?;
         let pin = self.directory.join(digest);
         let pinned = match fs::read_to_string(&pin) {
             Ok(pinned) => pinned,
@@ -70,6 +70,15 @@ impl Pins {
     }
 }
 
+/// The directory whose place tells of `root`: the nearest one at or above it that holds an entry named `.git`, or
+/// `root` where none does. Git removes a folder below a checkout's root and makes it again, as where a branch without
+/// it is checked out and then the first one, and the checkout is the same; a session of OpenCode that is started in
+/// such a folder has it as its project's root.
+fn told_by(root: &Path) -> &Path {
+    let checkout = root.ancestors().find(|above| above.join(".git").exists());
+    checkout.unwrap_or(root)
+}
+
 /// The inode number of the directory at `root` and its creation time, as text. `None` for what is no directory, cannot
 /// be read, or has the inode number zero. Two directories made in one tick of the clock can share the time, and a
 /// volume can give a freed number to the next directory made, so the pair is compared and neither alone.
@@ -85,6 +94,30 @@ fn place_of(root: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A folder below a checkout's root is told by the checkout: made again by git it is of the same place, and below
+    /// another checkout at the path it is of another. Rejects a pin of the folder itself, to which a branch switch
+    /// that removes the folder and makes it again is another directory.
+    #[test]
+    fn a_folder_below_a_checkout_is_another_place_only_with_another_checkout() {
+        let home = tempfile::tempdir().unwrap();
+        let pins = Pins::beside(&home.path().join("kernel"));
+        let checkout = home.path().join("checkout");
+        let folder = checkout.join("packages/x");
+        let made = || {
+            fs::create_dir_all(&folder).unwrap();
+            fs::create_dir(checkout.join(".git")).unwrap();
+        };
+        let another = || pins.other_place("folder", &folder).is_some();
+        made();
+        assert!(!another(), "the first bind pins the checkout");
+        fs::remove_dir(&folder).unwrap();
+        fs::create_dir(&folder).unwrap();
+        assert!(!another(), "made again below the same checkout");
+        fs::rename(&checkout, home.path().join("aside")).unwrap();
+        made();
+        assert!(another(), "another checkout holds the path");
+    }
 
     /// The acts are the file system's own: a directory made again or put in another's place is another one, and one
     /// that is written into, moved away and moved back is the same. Rejects a pin that compares the path alone (no act
