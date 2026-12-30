@@ -1,4 +1,5 @@
-//! The message that a person typed last stays in each request of its turn, also where a summary took it.
+//! The message that a person typed last stays in each request of its turn, also where a summary took it. It stays until a
+//! later summary moves the end, and so it can stand beside the next one for a while.
 
 use memory_store::MemoryStore;
 use serde_json::json;
@@ -141,6 +142,19 @@ fn place_of(response: &TransformResponse, words: &str) -> Option<usize> {
     Some(place)
 }
 
+/// A block that holds `words`.
+fn text(words: &str) -> WireBlock {
+    WireBlock::bare(wire::BlockKind::Text { text: words.into() })
+}
+
+fn texts_of(message: &ServedMessage) -> Vec<&str> {
+    let texts = message.content().iter().map(|block| match block.kind() {
+        wire::BlockKind::Text { text } => text.as_str(),
+        other => panic!("{other:?}"),
+    });
+    texts.collect()
+}
+
 fn ids_behind(response: &TransformResponse, place: usize) -> Vec<&str> {
     let behind = response.messages()[place + 1..].iter();
     behind
@@ -260,7 +274,7 @@ fn one_message_is_carried_and_the_next_summary_changes_which() {
 
         // Three summaries of one turn: the first ends on its message, and the window of the last begins behind that.
         messages.extend(step(10));
-        for (end, behind) in [(6, 4), (8, 2), (10, 0)] {
+        for (end, behind) in [(5, 4), (6, 4), (8, 2), (10, 0)] {
             session.summarize(&messages[end]);
             let rendered = session.pass(&messages);
             let next = session.pass(&messages);
@@ -297,12 +311,9 @@ fn opencode_text(id: &str, role: &str, text: &str) -> Value {
 /// The messages of `rows` as the codec of `profile` reads them. A synthetic one takes no number, as in a window.
 fn decoded(profile: SerializerProfile, rows: Vec<Value>) -> Vec<IngressMessage> {
     let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
-    let mut messages = match profile {
-        SerializerProfile::Pi => crate::codec::pi::derive_pi_window(&rows).unwrap(),
-        _ => {
-            let rows: Vec<Value> = rows.iter().map(|row| (**row).clone()).collect();
-            crate::codec::decode_opencode(&rows).messages
-        }
+    let tools = crate::transient::TransientTools::none();
+    let Ok(mut messages) = crate::derive_ck(profile, &rows, tools) else {
+        panic!("the rows are read: {rows:?}");
     };
     let mut number = 0;
     for message in &mut messages {
@@ -393,6 +404,7 @@ fn only_what_a_person_wrote_is_carried() {
         (json!([subtask]), Carried::Nothing),
         (json!([file]), Carried::Nothing),
         (json!([added, file]), Carried::Nothing),
+        (json!([{ "type": "text", "text": " \n" }]), Carried::Words),
         (json!([typed]), Carried::Later),
         (json!([added, typed]), Carried::Later),
         (json!([typed, added]), Carried::Later),
@@ -505,8 +517,37 @@ fn a_message_over_what_the_summarizer_keeps_goes_under_the_summary() {
             session.pass(&messages);
             session.summarize(&messages[end]);
             for _ in 0..2 {
-                let place = place_of(&session.pass(&messages), words);
-                assert_eq!(place.is_some(), is_carried, "{end}");
+                let answer = session.pass(&messages);
+                assert_eq!(place_of(&answer, words).is_some(), is_carried, "{end}");
+                let count = 2 + usize::from(is_carried) + (4 - end);
+                assert_eq!(answer.messages().len(), count, "nothing in its place");
+            }
+        }
+
+        // In a window that the message alone is over, it goes at once, and in one that holds it the message is back.
+        for end in [2, 4] {
+            let mut session = Session::new(SerializerProfile::Pi);
+            let messages = window(words);
+            session.pass(&messages);
+            session.summarize(&messages[end]);
+            for (limit, is_served) in [
+                (200_000, true),
+                (6_000, true),
+                (5_000, false),
+                (6_000, true),
+            ] {
+                session.limit = limit;
+                for _ in 0..2 {
+                    let answer = session.pass(&messages);
+                    assert_eq!(answer.boundary_id, format!("{}#0", messages[end].mid));
+                    assert_eq!(
+                        place_of(&answer, words).is_some(),
+                        is_served,
+                        "{end} {limit}"
+                    );
+                    let count = 2 + usize::from(is_served) + (4 - end);
+                    assert_eq!(answer.messages().len(), count, "{end} {limit}");
+                }
             }
         }
 
@@ -520,8 +561,48 @@ fn a_message_over_what_the_summarizer_keeps_goes_under_the_summary() {
         session.limit = 20_000;
         assert_eq!(place_of(&session.pass(&messages), words), Some(2));
         session.summarize(&messages[6]);
-        let place = place_of(&session.pass(&messages), words);
-        assert_eq!(place.is_some(), is_carried);
+        let answer = session.pass(&messages);
+        assert_eq!(place_of(&answer, words).is_some(), is_carried);
+        assert_eq!(answer.messages().len(), 2 + usize::from(is_carried));
+    }
+}
+
+/// The bound of a window of a million tokens is the cap. The count stands in the place of a text of that length.
+#[test]
+fn at_a_large_window_a_message_of_96_000_tokens_is_carried_and_one_more_is_not() {
+    let bound = crate::boundary::derive_resting_tail_token_target(1_000_000.0, 65.0).ceiling_n;
+    let request = Session::new(SerializerProfile::Pi).request(&window(WORDS));
+    let meta = ModuleMeta {
+        coverage_ordinal: Some(3),
+        ..ModuleMeta::default()
+    };
+    let request = TransformIngress::original(&request);
+    for (tokens, is_carried) in [(96_000, true), (96_001, false)] {
+        let carried = message_to_carry(&request, &meta, &[], bound, |_| tokens);
+        assert_eq!(carried.is_some(), is_carried, "{tokens}");
+    }
+}
+
+/// A window ends at its cap while a newer message stands behind it. The newest one of the window is served beside its
+/// summary, and the newer one stands in the next window as it is. Rejects a build that carries nothing out of such a window,
+/// since what stands behind it can be the turn's tool work as well.
+#[test]
+fn a_window_that_a_suffix_follows_carries_the_newest_message_that_it_holds() {
+    const NEWER: &str = "Now write the plums down as well.";
+    for end in [2, 4] {
+        let session = Session::new(SerializerProfile::Pi);
+        let mut messages = window(WORDS);
+        let mut capped = session.request(&messages);
+        capped.suffix_follows = true;
+        session.serve(&capped);
+        session.summarize(&messages[end]);
+        let folded = session.serve(&capped);
+        assert_eq!(place_of(&folded, WORDS), Some(2), "{end}");
+        messages.extend([said("a6", 6, "Sorted."), item("u7", 7, NEWER)]);
+        let whole = session.pass(&messages);
+        assert_eq!(place_of(&whole, WORDS), Some(2), "{end}");
+        assert_eq!(place_of(&whole, NEWER), Some(whole.messages().len() - 1));
+        assert_eq!(whole.boundary_id, folded.boundary_id);
     }
 }
 
@@ -567,6 +648,25 @@ fn an_undone_or_an_edited_message_is_not_served_by_its_stored_text() {
             assert_eq!(place_of(&undone, WORDS), None);
         }
 
+        // An undo that no message of the user's follows leaves the window without one, and the next summary ends behind
+        // the number of the message that is gone.
+        let session = Session::new(profile);
+        let mut messages = window(WORDS);
+        session.pass(&messages);
+        session.summarize(&messages[1]);
+        session.pass(&messages);
+        session.summarize(&messages[4]);
+        assert_eq!(place_of(&session.pass(&messages), WORDS), Some(2));
+        messages.truncate(2);
+        messages.extend(step(3));
+        assert_eq!(session.pass(&messages).boundary_id, "a2#0");
+        session.summarize(&messages[3]);
+        for _ in 0..2 {
+            let undone = session.pass(&messages);
+            assert_eq!(undone.boundary_id, "t4#0");
+            assert_eq!(undone.messages().len(), 2, "m0 and m1 alone");
+        }
+
         let session = Session::new(profile);
         let mut messages = window(WORDS);
         session.pass(&messages);
@@ -577,12 +677,14 @@ fn an_undone_or_an_edited_message_is_not_served_by_its_stored_text() {
             let edited = session.pass(&messages);
             assert_eq!(edited.boundary_id, "t5#0");
             assert_eq!(place_of(&edited, WORDS), None);
+            assert_eq!(edited.messages().len(), 2, "m0 and m1 alone");
         }
     }
 }
 
-/// The to-do pair stands behind m1 where the kept part holds no answer. Rejects a carried message that stands ahead of the
-/// pair in the one case and behind it in the other.
+/// The to-do pair stands behind m1 where the kept part holds no answer, and behind the kept answer that carries it
+/// otherwise. Rejects a carried message that stands ahead of the pair where the summary ends on it and behind the pair
+/// where it ends later, and one that stands behind the pair in each case.
 #[test]
 fn the_words_stand_behind_a_to_do_list_that_no_message_carries() {
     let todos =
@@ -597,12 +699,15 @@ fn the_words_stand_behind_a_to_do_list_that_no_message_carries() {
             other => panic!("{other:?}"),
         }
     }
-    for end in [2, 4] {
+    for (end, is_answered) in [(2, false), (4, false), (4, true)] {
         let session = Session::new(SerializerProfile::OpencodeAiSdk);
         let mut messages = plan.to_vec();
         messages.push(item("u3", 3, WORDS));
         if end == 4 {
             messages.extend(step(4));
+        }
+        if is_answered {
+            messages.extend(step(6));
         }
         session.pass(&messages);
         session.summarize(&messages[end]);
@@ -613,12 +718,14 @@ fn the_words_stand_behind_a_to_do_list_that_no_message_carries() {
                 .iter()
                 .map(|message| message.role.as_str());
             let roles: Vec<_> = roles.collect();
-            assert_eq!(
-                roles,
-                ["user", "user", "assistant", "tool", "user"],
-                "{end}"
-            );
-            assert_eq!(place_of(&answer, WORDS), Some(4), "{end}");
+            let (expected, place) = if is_answered {
+                let kept = ["assistant", "tool", "assistant", "tool"];
+                ([&["user"; 3][..], &kept].concat(), 2)
+            } else {
+                (vec!["user", "user", "assistant", "tool", "user"], 4)
+            };
+            assert_eq!(roles, expected, "{end}");
+            assert_eq!(place_of(&answer, WORDS), Some(place), "{end}");
         }
     }
 }
@@ -628,7 +735,6 @@ fn the_words_stand_behind_a_to_do_list_that_no_message_carries() {
 #[test]
 fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
     const SECOND: &str = "Then sort the plums.";
-    let text = |text: &str| WireBlock::bare(wire::BlockKind::Text { text: text.into() });
     let mut messages = window(WORDS);
     messages[2]
         .ck
@@ -657,19 +763,28 @@ fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
                     "{has_reduce} {loses_a_text}"
                 );
             }
-            if place.is_some() {
-                assert_eq!(answer.messages()[2].content().len(), 2, "no blank text");
-            }
+            let carried = answer.messages()[2..].iter();
+            let carried: Vec<_> = carried.map(texts_of).collect();
+            let whole = place.map(|_| vec![WORDS, SECOND]);
+            assert_eq!(carried, Vec::from_iter(whole), "in order and no blank text");
         }
+        // Rows that are lost behind the choice leave no message without a text.
+        let lose_all = "UPDATE tags SET source_bytes = x'' WHERE block_id GLOB 'u3#*'";
+        let store = &session.store;
+        let changed = store.with_fenced_conn_for_test(|tx| tx.execute(lose_all, []));
+        assert_eq!(changed.unwrap() > 0, has_reduce);
+        assert_eq!(session.pass(&messages).messages().len(), 2);
     }
 
-    let mut messages = step(1).to_vec();
-    messages[1].ck.role = "user".to_string();
-    messages[1].ck.content_mut().push(text(WORDS));
+    let mut messages = vec![item("u1", 1, SECOND)];
+    messages.extend(step(2));
+    messages[2].ck.role = "user".to_string();
+    messages[2].ck.content_mut().push(text(WORDS));
     let session = Session::new(SerializerProfile::ClaudeCodeAnthropic);
     session.pass(&messages);
-    session.summarize(&messages[1]);
-    assert_eq!(place_of(&session.pass(&messages), WORDS), None);
+    session.summarize(&messages[2]);
+    let answer = session.pass(&messages);
+    assert_eq!(answer.messages().len(), 2, "and no older words for them");
 
     // A result with a picture and no text of the user's is passed over, and the older words stay.
     let file = json!({ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AAAA" });
@@ -683,6 +798,144 @@ fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
     session.pass(&messages);
     session.summarize(&messages[2]);
     assert_eq!(place_of(&session.pass(&messages), WORDS), Some(2));
+}
+
+/// The first text tells that the second one is a secret. Rejects texts that are masked each by itself alone.
+#[test]
+fn a_secret_across_two_texts_is_masked_in_each_answer() {
+    // One that is cut in two shows only where the texts stand without a break, and no mark of one text covers it.
+    let (cut, _) = crate::served_text::tests::older(WORDS);
+    let at = cut.find("PHRASE=").unwrap();
+    let mut messages = window(&cut[..at]);
+    messages[2].ck.content_mut().push(text(&cut[at..]));
+    let session = Session::new(SerializerProfile::OpencodeAiSdk);
+    session.summarize(&messages[4]);
+    for _ in 0..2 {
+        let answer = session.pass(&messages);
+        assert_eq!(answer.messages().len(), 2, "m0 and m1 alone");
+    }
+
+    let told = format!("{WORDS} The session token =");
+    let value = "\"a plain part\"";
+    assert_eq!(served_text::served(value), value);
+    let mut messages = window(&told);
+    messages[2].ck.content_mut().push(text(value));
+    let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
+    session.summarize(&messages[4]);
+    for _ in 0..3 {
+        let answer = session.pass(&messages);
+        let shown = [told.as_str(), "\"<REDACTED:token>\""];
+        assert_eq!(texts_of(&answer.messages()[2]), shown);
+        session = session.restarted();
+    }
+}
+
+/// Rejects a message that is served whole in the pass that takes its texts in, and without one of them behind it.
+#[test]
+fn a_text_that_the_store_does_not_keep_takes_its_message_along() {
+    let long = "-".repeat(memory_store::MAX_DURABLE_TEXT_BYTES + 1);
+    let (one, masked) = crate::served_text::tests::older("");
+    let growth = 2_000 * (masked.len() - one.len());
+    let filler = memory_store::MAX_DURABLE_TEXT_BYTES - 2_000 * one.len() - growth / 2;
+    let grows = one.repeat(2_000) + &"-".repeat(filler);
+    assert!(grows.len() < memory_store::MAX_DURABLE_TEXT_BYTES);
+    for lost in [long, grows, crate::served_text::tests::unscannable()] {
+        assert!(
+            tokenizer::estimate_tokens(&lost) < 50_000,
+            "within the bound"
+        );
+        let mut messages = window(WORDS);
+        messages[2].ck.content_mut().push(text(&lost));
+        let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
+        session.summarize(&messages[4]);
+        for _ in 0..3 {
+            let answer = session.pass(&messages);
+            assert_eq!(answer.boundary_id, "t5#0");
+            assert_eq!(answer.messages().len(), 2, "m0 and m1 alone");
+            session = session.restarted();
+        }
+    }
+}
+
+/// A session can begin with the summaries that a harness brings, and its first pass renders them. Rejects a choice in a
+/// pass alone that finds another end stored.
+#[test]
+fn the_words_stand_behind_a_summary_that_a_harness_brought() {
+    let session = Session::new(SerializerProfile::OpencodeAiSdk);
+    let messages = window(WORDS);
+    let last = &messages[2];
+    let brought = [comp(1, 1, last.ordinal as i64, &last.mid, "Sum 1.")];
+    let boundary = format!("{}#0", last.mid);
+    session
+        .store
+        .apply_authority_state_sync(memory_store::ModuleStateSyncRequest {
+            session_id: SESSION,
+            project_path: "git:proj",
+            shadow_generation: 0,
+            expected_shadow_seq: 0,
+            seed_boundary_id: Some(&boundary),
+            drop_seeds: &[],
+            drop_seed_skipped: 0,
+            strip_seeds: &[],
+            strip_seed_skipped: 0,
+            reasoning_cleared_through_tag: None,
+            history_segments: &brought,
+            user_profile: &[],
+            user_profile_present: true,
+            workspace: None,
+            workspace_present: true,
+            last_todo_state: None,
+            project_memory_epoch: None,
+            user_profile_version: None,
+            pending_agent_drops: &[],
+            pending_agent_drops_skipped: 0,
+            user_hint_seeds: &[],
+            auto_search_hint_skipped: 0,
+            user_hints_replace_session: false,
+            note_nudge_anchors: None,
+            todo_synthetic_anchor: None,
+            todo_synthetic_anchor_present: false,
+            emergency_latches: None,
+            pending_compaction_marker: None,
+            deferred_execute_state: None,
+            channel2_nudge_state: None,
+            acked_watermarks: Value::Null,
+        })
+        .unwrap();
+    let seeded = session.store.load(SESSION).unwrap().meta;
+    assert_eq!(seeded.coverage_ordinal, Some(last.ordinal));
+    for _ in 0..2 {
+        let answer = session.pass(&messages);
+        assert_eq!(answer.boundary_id, boundary);
+        assert_eq!(place_of(&answer, WORDS), Some(2));
+    }
+}
+
+/// The message that the summary ends on stands as the window has it, so an edit shows. Rejects one that is kept whatever
+/// the edit made of it: a result whose call the summary took, or the text of a command.
+#[test]
+fn an_edit_of_the_message_that_the_summary_ends_on_is_asked_who_typed_it() {
+    const EDITED: &str = "Sort nothing.";
+    let typed = item("u3", 3, EDITED);
+    let mut command = typed.clone();
+    command.ck.content_mut()[0].not_typed = true;
+    let mut result = tool_result("u3", 3, "call-0", "three pears");
+    result.ck.role = "user".to_string();
+    result.ck.content_mut().push(text(EDITED));
+    for (edit, place) in [(typed, Some(2)), (command, None), (result, None)] {
+        let session = Session::new(SerializerProfile::Pi);
+        let mut messages = window(WORDS);
+        session.pass(&messages);
+        session.summarize(&messages[2]);
+        assert_eq!(place_of(&session.pass(&messages), WORDS), Some(2));
+        messages[2] = edit;
+        for _ in 0..2 {
+            let answer = session.pass(&messages);
+            assert_eq!(answer.boundary_id, "u3#0");
+            assert_eq!(place_of(&answer, WORDS), None);
+            assert_eq!(place_of(&answer, EDITED), place);
+        }
+    }
 }
 
 /// A store of an earlier release names no carried message, though its summary covers one. Such a session is served as
@@ -702,6 +955,7 @@ fn a_store_without_the_member_carries_nothing() {
     let session = Session::new(SerializerProfile::Pi);
     let messages = window(WORDS);
     session.pass(&messages);
+    assert!(stored_meta(&session).get("carried_message").is_none());
     session.summarize(&messages[4]);
     session.pass(&messages);
     let note = json!({ "message_id": "u3", "ordinal": 3 });
@@ -721,5 +975,4 @@ fn a_store_without_the_member_carries_nothing() {
         assert_eq!(place_of(&answer, WORDS), None);
         assert_eq!(answer.messages().len(), 2, "m0 and m1 alone");
     }
-    assert!(stored_meta(&session).get("carried_message").is_none());
 }

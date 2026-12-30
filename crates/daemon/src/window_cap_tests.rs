@@ -1459,12 +1459,20 @@ mod request_loop {
             sent["usage"]["current_total_input_tokens"] = json!(tokens);
 
             let first = send(&handler, &store, sent.clone()).await;
-            let second = send(&handler, &store, sent).await;
+            let second = send(&handler, &store, sent.clone()).await;
             let prompts = producer.prompts.lock().unwrap().clone();
             let read = prompts.first().map(|prompt| prompt.contains(LAST_RULE));
             assert_eq!(read, reads_last_rule, "{case}: {first}");
             if reads_last_rule.is_some() {
                 assert_eq!(second["boundary"]["mid"], "user-row", "{case}: {second}");
+                // The answers keep a message of up to 52,000 tokens beside its summary in this window.
+                sent["boundary"] = second["boundary"].clone();
+                let third = send(&handler, &store, sent).await;
+                for answer in [second, third] {
+                    let served = answer["native_messages"].to_string();
+                    assert_eq!(served.matches(LAST_RULE).count(), 1, "{case}: {served}");
+                    assert_eq!(served.matches("Rule 1:").count(), 1, "{case}");
+                }
                 continue;
             }
             let expected = if overruns == 4 {

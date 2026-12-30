@@ -2763,7 +2763,8 @@ pub struct ModuleMeta {
     pub capture_mark: Option<CaptureMark>,
 }
 
-/// The newest message that the user typed, once a summary has covered it.
+/// The message that was the newest one the user typed when the end of the summary last moved. It can stand beside a newer
+/// one until that end moves again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CarriedMessage {
     pub message_id: String,
@@ -38660,8 +38661,8 @@ mod lineage_descent_tests {
         let loaded = store.load("A").unwrap();
         let mut meta = loaded.meta.clone();
         let carried = Some(CarriedMessage {
-            message_id: "m9".to_string(),
-            ordinal: 9,
+            message_id: "m5".to_string(),
+            ordinal: 5,
         });
         meta.carried_message = carried.clone();
         store
