@@ -1,5 +1,7 @@
 # Part 4e property catalog: rendered output, tags, and nudge overlay
 
+<!-- line anchors: pinned -->
+
 Scope: sub-part 4e of `crates/daemon`, 9,304 production lines across seven
 units. `src/transform.rs:7511-12623` (5,113 lines) carries the byte-producing
 splice `build_output_with_tags_inner` (`:11678-12156`), the overlay application
@@ -474,27 +476,41 @@ synthetic and dropped from the tail loop with no report.
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: partial - `historical_full_drop_replays_byte_identically_through_output_cache`
-(`transform.rs:27150`) and
-`tag_overlay_replays_stably_and_new_tail_gets_next_number` (`:23307`) assert
-byte equality of whole renders, which would catch a duplicated or reordered
-unit. Neither asserts the ordering rule directly, and neither runs in CI.
-Guarantee: The served array is `m0?`, `m1?`, then the retained non-synthetic
-tail in request order, with each retained unit present exactly once and the
-synthetic todo pair placed at exactly one position.
-Check: `always` - for every accepted pass, assert the emitted sequence's
-non-synthetic elements are a subsequence of `req.messages` in the same relative
-order, that no `mid` appears twice, and that the synthetic todo pair appears
-exactly zero or one time. `always` because a reorder or a duplicate is wrong on
-every pass, not only under an interleaving.
+Exercised: partial - `crates/daemon/src/transform.rs#historical_full_drop_re_renders_byte_identically`
+asserts byte equality of whole renders, which would catch a duplicated or
+reordered unit between two of them, and
+`crates/daemon/src/transform.rs#tag_overlay_replays_stably_and_new_tail_gets_next_number`
+compares the text of single messages by their ids. For the carried message
+`crates/daemon/src/transform/latest_words.rs#the_words_stand_in_each_request_behind_a_summary_that_ends_on_them`,
+`crates/daemon/src/transform/latest_words.rs#the_words_stand_as_the_store_has_them_where_the_summary_ends_behind_them`
+and `crates/daemon/src/transform/latest_words.rs#the_words_stand_behind_a_to_do_list_that_no_message_carries`
+assert its place and that it stands once. No test asserts the ordering rule for
+every pass.
+Guarantee: The served array is `m0?`, `m1?`, the synthetic todo pair where it has
+no anchor, the carried message where a summary ends behind it, then the retained
+non-synthetic tail in request order. A carried message that the summary ends on
+is the window's own and is retained with the tail. Each retained unit is present
+exactly once, the carried message at most once, and the synthetic todo pair is
+placed at exactly one position.
+Check: `always` - for every accepted pass, assert the emitted sequence without
+what the daemon inserts (`m0`, `m1`, the todo pair and a carried message made of
+its tag rows) is a subsequence of `req.messages` in the same relative order, that
+no `mid` appears twice, that the synthetic todo pair appears exactly zero or one
+time, and that a carried message appears at most once, in the role `user`, behind `m0`,
+`m1` and a todo pair without an anchor, and ahead of every retained message behind
+the rendered boundary. A carried message made of its tag rows need not be in
+`req.messages`. `always` because a reorder or a duplicate is wrong on every pass,
+not only under an interleaving.
 Fault/timing angle: None. The splice is single-threaded over borrowed inputs.
 Required faults and enabling state: None. Any transform pass exercises it.
 Confidence: high - [evidence](evidence/render-a-composition-order-is-fixed-and-each-unit-appears-once.md).
-Read the whole of `build_output_with_tags_inner` and confirmed `out.push`
-happens at exactly five sites (`:11733`, `:11754`, `:11830`, `:12089`,
-`:12117`), all inside straight-line control flow over `req.messages`.
-Existing check: `transform.rs:27150`, `:23307`; both inline, neither runs in
-CI.
+Read the whole of `crates/daemon/src/transform.rs#build_output_with_tags` and
+confirmed `out.push` happens at exactly five sites, all inside straight-line
+control flow over the live messages of the request. The carried message made of
+its tag rows (`crates/daemon/src/transform.rs#carried_ahead_of_the_window`) is
+inserted once behind the last render, in `crates/daemon/src/transform.rs#apply_once`.
+Existing check: the five tests named under `Exercised`; all inline, and the
+`test` job runs them.
 Impact: A duplicated or reordered message is a provider-visible prefix change,
 which busts the prompt cache at best and produces an invalid conversation at
 worst.

@@ -443,6 +443,18 @@ pub fn derive_protected_tail_token_target(ctx: &BoundaryContext) -> ProtectedTai
     }
 }
 
+/// The target of a window that holds nothing yet. Its `ceiling_n` and its `effective_floor` are those of every usage.
+pub(crate) fn derive_resting_tail_token_target(
+    context_limit: f64,
+    execute_threshold_percentage: f64,
+) -> ProtectedTailTokenTarget {
+    derive_protected_tail_token_target(&BoundaryContext {
+        context_limit,
+        execute_threshold_percentage,
+        ..Default::default()
+    })
+}
+
 /// The resolver uses original pre-reduction message bytes to resolve the protected-tail boundary.
 ///
 /// The token walk ignores [`BoundaryBlock::rendered`].
@@ -2413,7 +2425,7 @@ mod tests {
     }
 
     /// A summary takes the message that the user typed last from the forced level on, at a small window and at a large one,
-    /// while the agent still works on it. Below that level each summary ends ahead of the message.
+    /// while the agent still works on it. Below that level no summary takes it here.
     #[test]
     fn a_summary_takes_the_message_typed_last_at_the_forced_level() {
         // Each word of the text is a token of its own.
@@ -2446,11 +2458,10 @@ mod tests {
             trigger.boundary.usage_input_tokens = limit * usage / 100.0;
             let decision = check_history_segment_trigger(messages, &trigger);
             let end = decision.consume_through_ordinal;
-            eprintln!("window {limit}, usage {usage}: typed at {typed}, a summary ends on {end:?}");
             assert_eq!(
                 end.is_some_and(|end| end >= typed),
                 is_taken,
-                "{limit} {usage}"
+                "{limit} {usage}: {end:?}"
             );
         }
     }

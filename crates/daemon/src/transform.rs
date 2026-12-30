@@ -716,8 +716,8 @@ impl ProducerContext<'_> {
         (self.with_own(stored, None)).unwrap_or_else(|| self.clone())
     }
 
-    /// The context for an m0 whose history ends at message `end`. An own statement joins where the request does not send
-    /// its message behind that history. A window that a suffix follows does not show all that is sent: there it joins
+    /// The context for an m0 whose history ends at message `end`. An own statement joins unless its message stands in the
+    /// window behind that end, also where the request holds that message beside the history. A window that a suffix follows does not show all that is sent: there it joins
     /// only if its message is seen ahead of the end, or if it stood in m0 already. Where those that stood cannot be read
     /// for it either, m0 keeps what `standing` has, the context of [`Self::as_stored`].
     fn as_folded(
@@ -4670,7 +4670,9 @@ fn apply_once(
     timings.seed_or_sync = elapsed_ms(seed_or_sync_started_at);
     timings.store_cache_state = transform_snapshot.timings.cache_state_ms;
     let tag_hydration_started_at = Instant::now();
-    let baseline_tag_rows = load_window_tags(store, req, &projection, None)?;
+    let carried = transform_snapshot.loaded.meta.carried_message.as_ref();
+    let carried = carried.map(|carried| carried.message_id.as_str());
+    let baseline_tag_rows = load_window_tags(store, req, &projection, carried)?;
     let mut tag_rows = Arc::clone(&baseline_tag_rows);
     timings.store_tags = elapsed_ms(tag_hydration_started_at);
     timings.store_temporal = transform_snapshot.timings.temporal_ms;
@@ -6581,6 +6583,19 @@ fn apply_once(
             crate::decay_render::counting(estimate_tokens),
         ));
     }
+    if meta.coverage_ordinal != loaded.meta.coverage_ordinal {
+        let tail = crate::boundary::derive_resting_tail_token_target(
+            context_limit_tokens,
+            ctx.execute_threshold_percentage,
+        );
+        meta.carried_message = message_to_carry(
+            req,
+            &meta,
+            &tag_rows,
+            tail.ceiling_n,
+            crate::decay_render::counting(estimate_tokens),
+        );
+    }
     if lineage_anchor_failure {
         core.reconcile_pending = true;
     }
@@ -6889,9 +6904,16 @@ fn apply_once(
         )?;
     }
     let BuiltOutput {
-        messages: wire_messages,
+        messages: mut wire_messages,
         timings: build_timings,
     } = built_output;
+    if let Some(message) = carried_ahead_of_the_window(req, output_meta, &tag_rows) {
+        // Behind m0, m1 and a to-do pair that no message carries, as where the window holds the message itself.
+        let ahead = wire_messages
+            .iter()
+            .take_while(|ahead| ahead.meta.synthetic);
+        wire_messages.insert(ahead.count(), message);
+    }
     put_back_payloads(&mut core, composed);
     #[cfg(test)]
     assert_no_orphaned_tool_arcs(&wire_messages);
@@ -8477,12 +8499,10 @@ fn protected_tail_floor_ordinal(
     estimate_tokens: impl Fn(&str) -> usize,
 ) -> u64 {
     let newest_live = live.iter().map(|block| block.ordinal).max().unwrap_or(0);
-    let target =
-        crate::boundary::derive_protected_tail_token_target(&crate::boundary::BoundaryContext {
-            context_limit,
-            execute_threshold_percentage,
-            ..Default::default()
-        });
+    let target = crate::boundary::derive_resting_tail_token_target(
+        context_limit,
+        execute_threshold_percentage,
+    );
     let floor_tokens = target.effective_floor.ceil().max(1.0) as usize;
     let mut tokens_by_ordinal = BTreeMap::<u64, usize>::new();
     for block in live.iter().filter(|block| block.role != "system") {
@@ -8499,6 +8519,103 @@ fn protected_tail_floor_ordinal(
         }
     }
     floor_ordinal.max(1)
+}
+
+/// Whether a user typed `message`: `None` where a user sent nothing of it, as a harness's own line, a shell line, an
+/// injected text and a tool's result, and `Some(false)` where nobody typed what stands in it: a command or a template made
+/// the text, or it holds none beside a file or a command for a subagent. A tool's result beside a typed text is left with
+/// its call, so such a message is none that can be kept alone.
+fn is_typed_message(message: &IngressMessage) -> Option<bool> {
+    if message.ck.role != "user" || crate::codec::pi::is_reserved_id(&message.mid) {
+        return None;
+    }
+    let content = message.ck.content();
+    let typed = |block: &WireBlock| match block.kind() {
+        wire::BlockKind::Text { text } => (!text.trim().is_empty()
+            && crate::chunk_text::is_typed_text(block, text)
+            && !text.contains(crate::chunk_text::OMO_INTERNAL_INITIATOR_MARKER))
+        .then(|| !block.not_typed || crate::harness_sources::is_prompt_of_a_run(block)),
+        wire::BlockKind::Opaque(opaque) if opaque.kind == "subtask" => Some(false),
+        wire::BlockKind::Media(_) => Some(false),
+        _ => None,
+    };
+    let is_typed = content.iter().filter_map(typed).max()?;
+    let holds_result =
+        (content.iter()).any(|block| matches!(block.kind(), wire::BlockKind::ToolResult { .. }));
+    (is_typed || !holds_result).then_some(is_typed && !holds_result)
+}
+
+/// The message that the answers hold from now on beside the summary that ends on the new coverage of `meta`: the newest
+/// one that the user typed, where that coverage reaches it and its text has at most `most_tokens`. Where the summary
+/// ends behind it, the next window lacks it, so each of its texts has to stand in the tag rows as the store would keep
+/// it now. A turn that began ahead of the window keeps the message that an earlier pass chose, while that fits as well.
+fn message_to_carry(
+    req: &TransformIngress<'_>,
+    meta: &ModuleMeta,
+    tag_rows: &[Arc<TagRow>],
+    most_tokens: f64,
+    estimate_tokens: impl Fn(&str) -> usize,
+) -> Option<memory_store::CarriedMessage> {
+    let coverage = meta.coverage_ordinal?;
+    let fits = |tokens: usize| tokens as f64 <= most_tokens;
+    let mut newest_first = req.projection.live_messages().rev();
+    let newest = newest_first.find_map(|message| Some((message, is_typed_message(message)?)));
+    let Some((message, is_typed)) = newest else {
+        let head = req.projection.live_messages().next()?.ordinal;
+        let earlier = (meta.carried_message.as_ref()).filter(|earlier| earlier.ordinal < head)?;
+        let texts = stored_texts(tag_rows, &earlier.message_id);
+        return fits(texts.values().map(|text| estimate_tokens(text)).sum())
+            .then(|| earlier.clone());
+    };
+    let texts = message.ck.content().iter().enumerate();
+    let texts = texts.filter_map(|(index, block)| match block.kind() {
+        wire::BlockKind::Text { text } if !text.trim().is_empty() => Some((index, text.as_str())),
+        _ => None,
+    });
+    let texts: Vec<_> = texts.collect();
+    let is_stored = || {
+        let kept = |text| context_core::redaction::redact_durable_text(text).text;
+        let kept = texts.iter().map(|&(index, text)| (index, kept(text)));
+        kept.eq(stored_texts(tag_rows, &message.mid))
+    };
+    (is_typed
+        && message.ordinal <= coverage
+        && fits(texts.iter().map(|&(_, text)| estimate_tokens(text)).sum())
+        && (message.ordinal == coverage || is_stored()))
+    .then(|| memory_store::CarriedMessage {
+        message_id: message.mid.clone(),
+        ordinal: message.ordinal,
+    })
+}
+
+/// The texts of the message `mid` in `tag_rows` by the index of their blocks, as this build gives stored text out.
+fn stored_texts(tag_rows: &[Arc<TagRow>], mid: &str) -> BTreeMap<usize, String> {
+    let texts = tag_rows.iter().filter_map(|row| {
+        let (_, index) = split_block_id(&row.block_id).filter(|(of, _)| *of == mid)?;
+        let text = served_text::served(std::str::from_utf8(&row.source_bytes).ok()?);
+        (row.kind == TaggableKind::Message.as_store_kind() && !text.trim().is_empty())
+            .then(|| (index, text.into_owned()))
+    });
+    texts.collect()
+}
+
+/// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
+/// stands in the window.
+fn carried_ahead_of_the_window(
+    req: &TransformIngress<'_>,
+    meta: &ModuleMeta,
+    tag_rows: &[Arc<TagRow>],
+) -> Option<ServedMessage> {
+    let coverage = revert_output_coverage(meta.coverage_ordinal, req)?;
+    let carried = (meta.carried_message.as_ref()).filter(|carried| carried.ordinal < coverage)?;
+    let texts = stored_texts(tag_rows, &carried.message_id);
+    (!texts.is_empty()).then(|| {
+        let mut message = WireMessage::synthetic_user_text("");
+        *message.content_mut() = (texts.into_values())
+            .map(|text| WireBlock::bare(wire::BlockKind::Text { text }))
+            .collect();
+        ServedMessage::from_message(message)
+    })
 }
 
 /// The first covered ordinal and the coverage end, from the set's oldest and newest rows.
@@ -9336,7 +9453,7 @@ fn reanchor_kept_synthetic_todo_if_folded_or_shrunk(
 /// A ranking sets aside only window rows, and every window row is read.
 /// So the newest `protected_tags` rows a ranking keeps are always among the rows read.
 /// The read also includes the session's maximum tag number, so every newest-K decision
-/// matches a full read.
+/// matches a full read, and the rows of the `carried` message, which can stand ahead of the window.
 fn load_window_tags(
     store: &MemoryStore,
     req: &TransformIngress<'_>,
@@ -14009,6 +14126,12 @@ fn build_output_with_tags(
         .as_deref()
         .and_then(split_block_id)
         .map(|(mid, _)| mid);
+    // The coverage ends on the carried message, so the window holds it.
+    let is_carried = |message: &IngressMessage| {
+        (meta.carried_message.as_ref()).is_some_and(|carried| {
+            carried.message_id == message.mid && Some(message.ordinal) == output_coverage
+        })
+    };
     let output_mids = req
         .projection
         .live_messages()
@@ -14018,6 +14141,7 @@ fn build_output_with_tags(
                     && is_uncovered_leading_system(message, meta))
                 || lineage_anchor_mid == Some(message.mid.as_str())
                 || split_coverage_invocation_mids.contains(message.mid.as_str())
+                || is_carried(message)
         })
         .map(|message| message.mid.as_str())
         .collect::<HashSet<_>>();
@@ -14064,6 +14188,7 @@ fn build_output_with_tags(
             && !keep_leading_system
             && !keep_lineage_anchor
             && !keep_split_invocation
+            && !is_carried(msg)
         {
             continue;
         }

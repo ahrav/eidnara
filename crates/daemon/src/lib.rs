@@ -21633,7 +21633,7 @@ mod tests {
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
     #[path = "transient_tests.rs"]
-    mod transient_tests;
+    pub(crate) mod transient_tests;
     #[path = "unknown_shape_tests.rs"]
     mod unknown_shape_tests;
     #[path = "use_outcome_lifecycle_tests.rs"]
