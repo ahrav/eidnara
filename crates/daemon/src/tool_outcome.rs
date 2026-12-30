@@ -498,13 +498,39 @@ mod digest_tests {
             );
             assert_eq!(shown_outcome(true, &output), shown);
         }
-        for (text, shown) in [
-            ("amber", "; completed; bytes=5; output withheld"),
-            ("", "; completed; bytes=0; output withheld"),
+        for (kind, shown) in [
+            (
+                OutputKind::Text {
+                    text: "amber".to_owned(),
+                },
+                "; completed; bytes=5; output withheld",
+            ),
+            (
+                OutputKind::Text {
+                    text: String::new(),
+                },
+                "; completed; bytes=0; output withheld",
+            ),
+            (
+                OutputKind::Json {
+                    value: serde_json::json!({ "amber": 1 }),
+                },
+                "; completed; bytes=11; output withheld",
+            ),
+            (
+                OutputKind::ErrorJson {
+                    value: serde_json::json!(["amber"]),
+                },
+                "; error; bytes=9; output withheld",
+            ),
+            (
+                OutputKind::ExecutionDenied {
+                    reason: Some("amber".to_owned()),
+                },
+                "; error; bytes=5; output withheld",
+            ),
         ] {
-            let text = text.to_owned();
-            let output = ToolOutput::bare(OutputKind::Text { text });
-            assert_eq!(shown_outcome(true, &output), shown);
+            assert_eq!(shown_outcome(true, &ToolOutput::bare(kind)), shown);
         }
     }
 

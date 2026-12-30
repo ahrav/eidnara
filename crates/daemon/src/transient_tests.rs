@@ -1227,7 +1227,7 @@ fn the_boundary_is_shown_the_status_and_the_size_of_a_transient_result() {
             &TransientTools::default(),
             "amber lantern folds seven quiet maps",
         ),
-        (&vault, "completed; bytes=36"),
+        (&vault, "completed; bytes=36; output withheld"),
     ] {
         let projection = transform::window_projection(&window)
             .project(tools)
@@ -1251,7 +1251,7 @@ fn the_boundary_is_shown_the_status_and_the_size_of_a_transient_result() {
 #[tokio::test]
 async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
     let words = "amber lantern folds seven quiet maps";
-    for tools in [listed(&[VAULT]), listed(&[])] {
+    for tools in [listed(&[VAULT]), listed(&[]), TransientTools::every()] {
         let is_listed = tools.matches(VAULT);
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, project) =
@@ -1295,6 +1295,8 @@ async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
         let prompts = producer.prompts.lock().unwrap().concat();
         assert_eq!(prompts.contains(words), !is_listed, "{prompts}");
         assert!(prompts.contains("; completed; bytes=36"), "{prompts}");
+        let is_said = prompts.contains("; completed; bytes=36; output withheld");
+        assert_eq!(is_said, is_listed, "{prompts}");
     }
 }
 
@@ -1302,8 +1304,11 @@ async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
 /// nothing at none. The numbers are those of the turns that hold a listed result, which the model answers; the twentieth
 /// stands behind all that is compacted, and in the failed rows the fifteenth stands behind the one round that ran. A count
 /// over the session, or up to where the wrapup meant to go, has these too; one that begins at the window's front has the
-/// earlier ones again in the second wrapup; one of messages takes two results for one; one of all marked blocks has the
-/// answers; and one that goes by the list alone misses the result of a `question` call inside an answer.
+/// earlier ones again in the second wrapup; one of messages takes two results for one; one of all results has the one of
+/// a tool that is not listed; one of all marked blocks has the answers; and one that goes by the list alone misses the
+/// result of a `question` call inside an answer.
+/// The messages without a number are such as a harness plays back unmarked: they count among the messages, as they did, and
+/// hold no result that the wrapup compacted.
 #[tokio::test]
 async fn a_wrapup_says_how_many_results_it_withheld() {
     use history_summarizer_producer::{HistorySummarizerCallFailure, HistorySummarizerSendOutcome};
@@ -1327,7 +1332,10 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
         (list, &[1], "", None, "completed", one, next),
         (list, &[1], "a question", None, "completed", two, next),
         (list, &[1], "a second result", None, "completed", two, next),
+        (list, &[1], "a kept result", None, "completed", one, next),
         (list, &[1], "a synthetic pair", None, "completed", one, next),
+        (list, &[], "an unnumbered pair", None, "completed", "", next),
+        (list, &[], "", None, "completed", "", next),
         (&[], &[1, 2], "", None, "completed", "", next),
         (list, &[1, 2, 15], "", gone, "failed", two, stopped),
         (list, &[1, 2, 15], "", fails, "retryable", two, next),
@@ -1369,7 +1377,18 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
             // The model's answer to the first result is the fourth message.
             "a question" => put(3, &[("q", "question")], false),
             "a second result" => put(1, &[("c1", VAULT), ("c2", VAULT)], false),
+            "a kept result" => put(1, &[("c1", VAULT), ("c2", "bash")], false),
             "a synthetic pair" => put(32, &[("s", VAULT)], true),
+            // One message, as OpenCode's codec makes of a call and its result: two with one number are no window.
+            "an unnumbered pair" => {
+                let said = json!({ "kind": { "type": "text", "text": "the third" } });
+                let pair = json!([
+                    { "kind": { "type": "tool_call", "id": "s", "name": VAULT, "input": {} } },
+                    { "kind": { "type": "tool_result", "id": "s", "tool_name": VAULT, "output": said } },
+                ]);
+                let unnumbered = json!({ "mid": "z", "ordinal": 0, "ck": { "role": "assistant", "content": pair } });
+                messages.insert(0, serde_json::from_value(unnumbered).unwrap());
+            }
             "at the end" => put(58, &[("e", VAULT)], false),
             "" => {}
             other => panic!("no such row: {other}"),
@@ -1405,7 +1424,7 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
         let wrapup = async |asked: Value| {
             let body = tool_body(handler.dispatch_value(test_route(7), asked).await);
             let segments = store.load_history_segments(SESSION).unwrap();
-            let end = segments.last().unwrap().end_message;
+            let end = segments.last().map_or(0, |segment| segment.end_message);
             (body, end, segments.len())
         };
 
@@ -1414,7 +1433,11 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
         assert_eq!(body["disposition"], disposition, "{case}: {body}");
         // The last message ahead of the watermark, or of the one round that ran.
         assert_eq!(end == 60, code.is_none(), "{case}: {end}");
-        let compacted = end - if beside == "a synthetic pair" { 2 } else { 0 };
+        let compacted = match beside {
+            "a synthetic pair" => end - 2,
+            "an unnumbered pair" => end + 1,
+            _ => end,
+        };
         let begins =
             format!("compacted {compacted} messages into {segments} history_segments{withheld}; ");
         let said = body["summary"].as_str().unwrap();
@@ -1427,7 +1450,7 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
             rest.ends_with(ends) && !rest.contains("withheld"),
             "{case}: {said}"
         );
-        if turns.contains(&16) {
+        if beside == "at the end" {
             let mut again = asked;
             again["keep"] = json!(1);
             let (body, last, all) = wrapup(again).await;

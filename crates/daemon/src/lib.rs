@@ -9911,19 +9911,21 @@ impl HandlerCore {
             }
         };
         let final_end = final_snapshot.max_end_message.map(|end| end as u64);
-        let compacted = initial_end.unwrap_or(0) + 1..=final_end.unwrap_or(0);
         let compacted_messages = parsed
             .messages
             .iter()
             .filter(|message| !message.ck.meta.synthetic)
-            .filter(|message| compacted.contains(&message.ordinal))
+            .filter(|message| initial_end.is_none_or(|end| message.ordinal > end))
+            .filter(|message| final_end.is_some_and(|end| message.ordinal <= end))
             .count();
-        // The mark stands on the blocks of the model's own answers too.
+        // The mark stands on the blocks of the model's own answers too. A to-do pair that a harness plays back without its
+        // synthetic mark has no number, ordinal 0, and is no result among the compacted messages.
+        let numbered = initial_end.unwrap_or(0) + 1..=final_end.unwrap_or(0);
         let withheld_results = projection
             .blocks
             .iter()
             .filter(|block| block.transient && block.kind_tag == "tool_result" && !block.synthetic)
-            .filter(|block| compacted.contains(&block.ordinal))
+            .filter(|block| numbered.contains(&block.ordinal))
             .count();
         // Appends take sequences above the newest, so its rise counts the rows created.
         let history_segments_created = usize::try_from(
