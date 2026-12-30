@@ -332,7 +332,12 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
 fn a_directory_without_a_repository_is_refused_inside_a_checkout_also_behind_a_link() {
     let name = format!("conformance-directory-{}", std::process::id());
     let base = std::env::temp_dir().join(name);
+    // A killed run of the same process id leaves its directory.
+    let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("checkout/.git")).unwrap();
+    let real = base.canonicalize().expect("the base resolves");
+    let around = real.ancestors().find(|at| at.join(".git").exists());
+    assert_eq!(around, None, "set TMPDIR outside every checkout");
     std::fs::create_dir_all(base.join("checkout/inner")).unwrap();
     std::os::unix::fs::symlink(base.join("checkout/inner"), base.join("link")).unwrap();
     let made = |of: &str, has_repository| {
