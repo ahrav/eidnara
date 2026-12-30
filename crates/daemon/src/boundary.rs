@@ -3062,6 +3062,16 @@ mod tests {
                     tool_result_msg(5, "next", "rows"),
                 ],
             ),
+            (
+                "a call that begins behind the cut and ahead of the result",
+                vec![
+                    tool_call_msg(2, "first"),
+                    sized(text_msg(3, Role::Assistant, "rows"), 32_500),
+                    tool_call_msg(4, "next"),
+                    tool_result_msg(5, "first", "rows"),
+                    tool_result_msg(6, "next", "rows"),
+                ],
+            ),
             // The messages leave out a system line, here message 2.
             (
                 "a large result behind a system line",
@@ -3107,6 +3117,12 @@ mod tests {
                 vec![call(2, "a", 8_000), result(3, "a", 8_251)],
                 4,
                 true,
+            ),
+            (
+                "a first message as large as the cap",
+                vec![text(2, 16_250)],
+                3,
+                false,
             ),
             ("a large first message", vec![text(2, 32_500)], 3, true),
             (
