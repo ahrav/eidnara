@@ -2539,7 +2539,7 @@ describe("Pi eviction at a reserved boundary row", () => {
         `<session-history-since>\n${blocks.join("\n")}\n</session-history-since>`;
     const PROFILE = "<new-user-profile>\nSpeaks Danish.\n</new-user-profile>";
     const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
-    // The daemon does not escape a note.
+    // An m1 of an earlier build can hold a note that is not escaped.
     const QUOTING_NOTES = `<new-notes>\nIt says:\n${UPDATES}\n${SINCE}\nCall Ada.\n</new-notes>`;
     /** A note with the end of each of the two blocks on a line of its own. */
     const CLOSING_NOTES =

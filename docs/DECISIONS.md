@@ -391,10 +391,14 @@ repository.
 ### D25. A capture commit checks each new statement against the project's stored statements by text
 
 - State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that pull
-  request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision:
-  the queue's job rows are pruned, swept, and re-created, a target's rationale names no harness, and enqueue times are
-  wall-clock milliseconds, so those rows cannot date a target. It waits for a design that records the statement's
-  capture time with the memory at commit. Points (b) and (c) read as they were changed on 2026-12-22. Since the change of
+  request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision.
+  Where the target is stored as the user's statement and a capture queue of the project still holds the row of its
+  message, the acceptance compares that row with the row of the message under extraction, by their order of arrival, and
+  takes no replacement of a statement that arrived later. Where the two statements share a content word, the earlier one
+  is kept for explicit search alone, and the list says that it was typed before the rule while that rule stands; where
+  they share none, the earlier one is stored as any other. Where the queue holds no such row (its rows are pruned and
+  swept), the ordinary replacement checks apply. A plan that waits with this record is refused by an earlier build, as
+  one with `beside` is (D81). Points (b) and (c) read as they were changed on 2026-12-22. Since the change of
   2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
   approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose
   holds behind a lead as well.

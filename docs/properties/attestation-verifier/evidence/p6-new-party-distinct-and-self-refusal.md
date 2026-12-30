@@ -44,7 +44,7 @@ A store holding a `verifier` decision whose anchor and cited descriptor the read
 
 ### Q: Can a plugin act on an attestation?
 
-- Sources examined: `record_disposition` (`crates/daemon/src/kernel_routes/commit.rs#record_disposition`) and the `RetireDecision` arm (`crates/daemon/src/kernel_routes/commit.rs:1410`), read at the #1174 branch and again with [#2135](https://github.com/ahrav/eidnara/issues/2135); gap G4.
+- Sources examined: `record_disposition` (`crates/daemon/src/kernel_routes/commit.rs#record_disposition`) and the `RetireDecision` arm (`crates/daemon/src/kernel_routes/commit.rs:1436`), read at the #1174 branch and again with [#2135](https://github.com/ahrav/eidnara/issues/2135); gap G4.
 - Findings: Both reach a live decision in the route's project scope through the scope filter and compare no `source_kind`, so a plugin can move an attestation to `Stale` or retire it under its own source kind. Either removes the attestation from `AutoInject`; neither raises its maturity or writes under `verifier`. From a route that names a principal, an attestation that stands under the project alone takes the person's own mark, and refuses the retirement and any other mark (`crates/daemon/tests/principal_records.rs#an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_the_project`). `docs/memory-reviewer-operations.md` section 9.7 documents the exposure.
 - Missing evidence: that test lays down a row of an attestation's source kind, classes and hashed lineage, and no test submits either operation on an attestation that the verifier wrote.
 - Conclusion: resolved with answer: yes. Closing the exposure is a repository-owner decision (OQ6-15, needs human input).

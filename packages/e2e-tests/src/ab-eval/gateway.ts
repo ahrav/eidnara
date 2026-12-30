@@ -161,7 +161,7 @@ function shownBy({ text, toolUse, toolResult, reasoningContent }: Record<string,
 export function resultText({ text = "", json }: { text?: string; json?: unknown }): string {
     if (json !== undefined) return textOf(json);
     try {
-        JSON.parse(text);
+        JSON.parse(unwrapped(text));
     } catch {
         return text;
     }
@@ -169,6 +169,11 @@ export function resultText({ text = "", json }: { text?: string; json?: unknown 
         if ("bfnrt".includes(of)) return "\n";
         return of.length > 1 ? String.fromCharCode(Number.parseInt(of.slice(1), 16)) : of;
     });
+}
+
+/** A tool's answer without what the daemon puts around it: its tag ahead of it and a reminder behind it. */
+export function unwrapped(answer: string): string {
+    return answer.replace(/^§\d+§ |\n\n<system-reminder>\n[^<]*<\/system-reminder>$/g, "");
 }
 
 export function converseRequest(body: ConverseBody): ConverseRequest {
@@ -219,7 +224,7 @@ export function turnStart(messages: Messages): number {
 }
 
 /** The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. */
-function promptAt(messages: Messages, prompt = ""): number {
+export function promptAt(messages: Messages, prompt = ""): number {
     return messages
         .map((m) => prompt !== "" && m.role === "user" && blockText(m.content).includes(prompt))
         .lastIndexOf(true);

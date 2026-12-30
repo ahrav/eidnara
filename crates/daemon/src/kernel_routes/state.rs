@@ -78,7 +78,8 @@ pub enum InvalidReason {
     /// Kernel input validation rejected the request.
     InvalidInput,
     /// The Kernel's admission policy or a check of the daemon's own refused the content, or, on a route whose
-    /// memory is off, an artifact's upload came, or `kernel.commit` from another harness than `cli`. It does not tell which.
+    /// memory is off, an artifact's upload came, or `kernel.commit` from another harness than `cli`, or the project is
+    /// archived and `kernel.commit` holds no operator's order. It does not tell which.
     AdmissionPolicy,
     /// The named object does not exist, is not live, or is not scoped to the
     /// bound project.

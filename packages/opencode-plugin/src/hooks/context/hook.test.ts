@@ -39,6 +39,7 @@ import {
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
+    SESSION_UNRESOLVED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
 import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
@@ -169,8 +170,8 @@ function useTempDataHome(prefix: string): string {
 }
 
 /** One raw user message stands in for the OpenCode session DB. */
-function installOneRawMessage(sessionId: string): MessageLike[] {
-    const row = { id: "m-1", timeCreated: 1, contributesOrdinal: true, hasValidInfo: true };
+function installOneRawMessage(sessionId: string, id = "m-1"): MessageLike[] {
+    const row = { id, timeCreated: 1, contributesOrdinal: true, hasValidInfo: true };
     unregisterProviders.push(
         setRawMessageProvider(sessionId, {
             readMessages: () => [row] as unknown as RawMessage[],
@@ -11505,6 +11506,57 @@ describe("eidnara hook", () => {
         });
         const said = liveSessionState.standingNotices.get("ses-a");
         expect(said).toBe(SESSION_STATE_UNSUPPORTED_NOTICE);
+    });
+
+    it("shows one toast in each session that the daemon refuses on this root, and none for another failure", async () => {
+        useTempDataHome("hook-session-unresolved-");
+        let code: string | undefined = "transform_failed";
+        const fake = createFakeModuleClient(({ body }) => {
+            if (code) throw new HostCallError("terminal", "start anew.", code);
+            const { native_messages } = body as { native_messages: unknown[] };
+            return recipeResponse(body, native_messages);
+        });
+        const client = createClientMock();
+        const answers = [() => ({ error: "no TUI" })];
+        client.tui.showToast = mock(async () => answers.shift()?.() ?? { data: true }) as never;
+        const liveSessionState = createLiveSessionState();
+        liveSessionState.subagentSessions.add("ses-child");
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, rustModeModuleClient: fake.client, liveSessionState }),
+            ),
+        );
+        const pass = async (sessionId: string, id?: string): Promise<number> => {
+            const messages = installOneRawMessage(sessionId, id);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+            return client.tui.showToast.mock.calls.length;
+        };
+        expect(await pass("ses-a")).toBe(0);
+        code = "session_unresolved";
+        // The host refuses the first toast, so the session's next pass sends it again.
+        expect([await pass("ses-a"), await pass("ses-a"), await pass("ses-a")]).toEqual([1, 2, 2]);
+        const message = `${SESSION_UNRESOLVED_NOTICE} start anew.`;
+        expect(client.tui.showToast).toHaveBeenLastCalledWith({
+            body: { title: "Eidnara memory", message, variant: "warning", duration: 20_000 },
+        });
+        const stands = () => liveSessionState.standingNotices.get("ses-a");
+        expect(stands()).toBe(message);
+        // A pass that is applied in between ends the standing notice, and the next refused one brings back that alone. Its
+        // message has another id, so the answer that was applied does not go out again.
+        code = undefined;
+        expect([await pass("ses-a"), stands()]).toEqual([2, undefined]);
+        code = "session_unresolved";
+        expect([await pass("ses-a", "m-2"), stands()]).toEqual([2, message]);
+        // The notice for another refusal of the same session is due all the same.
+        code = "session_state_unsupported";
+        const other = SESSION_STATE_UNSUPPORTED_NOTICE;
+        expect([await pass("ses-a", "m-2"), stands()]).toEqual([3, other]);
+        code = "session_unresolved";
+        expect([await pass("ses-b"), await pass("ses-b")]).toEqual([4, 4]);
+        expect([await pass("ses-child"), await pass("ses-child")]).toEqual([4, 4]);
+        for (let more = 0; more < MAX_LIVE_USAGE_SESSIONS; more += 1) await pass(`ses-${more}`);
+        expect(await pass("ses-a", "m-2")).toBe(4 + MAX_LIVE_USAGE_SESSIONS);
     });
 
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {

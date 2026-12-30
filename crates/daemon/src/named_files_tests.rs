@@ -49,7 +49,7 @@ fn answer(mid: &str, ordinal: u64, name: &str, output: OutputKind) -> IngressMes
 }
 
 /// A call of `name` and the text the tool answered it with.
-fn answered(mid: &str, ordinal: u64, name: &str, input: Value) -> [IngressMessage; 2] {
+pub(super) fn answered(mid: &str, ordinal: u64, name: &str, input: Value) -> [IngressMessage; 2] {
     let done = OutputKind::Text {
         text: "done".into(),
     };

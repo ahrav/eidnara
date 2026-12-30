@@ -59,7 +59,9 @@
 //! answers `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a
 //! decision whose text was erased since, because a replay would confirm a guess of that text. Each
 //! refusal writes nothing, and a preview answers the same name its commit would. The refusal of a
-//! route whose memory is off comes ahead of the receipt lookup.
+//! route whose memory is off comes ahead of the receipt lookup. On a route of an archived project
+//! every harness, `cli` too, is refused so, but for the operator's orders from `cli`: an erase of a
+//! record or of the project, and an `archive_project`.
 //! `admission_policy` also answers a replace and a retirement of a decision the user stated or
 //! approved and, from a route that names a principal, of one kept for the project whose lineage is
 //! not the memory tool's.
@@ -105,10 +107,10 @@ use crate::transform_unit::UnitRunner;
 const OPERATION: &str = "kernel.commit";
 /// Namespace of this route's receipts within a project.
 const RECEIPT_FAMILY: &str = "commit";
-/// Namespace of an erase's receipts, of a record's and of a project's: steps behind the commit act on what the request
-/// names, or on the project, so no receipt of another operation may answer it. A project's batches have a namespace of
-/// their own.
-const ERASE_FAMILY: &str = "erase";
+/// Namespace of the receipts of the operator's operations, an erase of a record or of a project and an archive: steps
+/// behind the commit act on what the request names, or on the project, so no receipt of another operation may answer it.
+/// The daemon's own commits behind them, a project's batches and its archives, have namespaces of their own.
+const OPERATOR_FAMILY: &str = "erase";
 const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
 /// The whole envelope runs inside one exclusive-writer transaction. `deadline_ms` bounds
@@ -122,7 +124,7 @@ const MAX_TOKENS: usize = 1024;
 /// Dependencies are summed across every observation in the request, since
 /// each one is validated and inserted inside the same writer transaction.
 pub const MAX_DEPENDENCIES: usize = 1024;
-/// The longest `operator_id` of an erase, in bytes.
+/// The longest `operator_id` of an erase, an archive or a restore, in bytes.
 pub const MAX_OPERATOR_ID_BYTES: usize = 512;
 /// Reason recorded on the admission decision of every route-written object.
 const ADMISSION_REASON: &str = "kernel.commit";
@@ -180,6 +182,11 @@ enum Operation {
     },
     ReferReference(references::Refer),
     RetireReference(references::Retire),
+    /// Archives the bound project, or ends its archive; it stands alone in its commit, which changes no row.
+    ArchiveProject {
+        operator_id: String,
+        archived: bool,
+    },
     InsertObservation {
         spec: ObservationRequest,
     },
@@ -217,16 +224,27 @@ struct DispositionArgs<'a> {
     reason: &'a str,
 }
 
+/// What an operator orders. It stands alone in its commit, and is taken for an archived project too.
+enum Order<'a> {
+    EraseRecord(&'a str),
+    EraseProject,
+    SetArchived(bool),
+}
+
 impl Operation {
-    /// The one reading of which operations erase: the record that is named, or `None` for every one of the project, and
-    /// the operator. A new operation has to be placed here.
-    fn erase(&self) -> Option<(Option<&str>, &str)> {
+    /// The one reading of which operations are the operator's, each with the operator's id. A new operation has to be
+    /// placed here.
+    fn order(&self) -> Option<(Order<'_>, &str)> {
         match self {
             Self::EraseDecision {
                 object_id,
                 operator_id,
-            } => Some((Some(object_id), operator_id)),
-            Self::EraseProject { operator_id } => Some((None, operator_id)),
+            } => Some((Order::EraseRecord(object_id), operator_id)),
+            Self::EraseProject { operator_id } => Some((Order::EraseProject, operator_id)),
+            Self::ArchiveProject {
+                operator_id,
+                archived,
+            } => Some((Order::SetArchived(*archived), operator_id)),
             Self::InsertDecision { .. }
             | Self::SupersedeDecision { .. }
             | Self::RetireDecision { .. }
@@ -247,6 +265,7 @@ impl Operation {
             | Self::RetireDecision { .. }
             | Self::EraseDecision { .. }
             | Self::EraseProject { .. }
+            | Self::ArchiveProject { .. }
             | Self::InsertObservation { .. }
             | Self::Disposition { .. } => None,
         }
@@ -850,20 +869,25 @@ pub(crate) fn ensure_scope(
 ) -> Result<(), KernelError> {
     if !*ready {
         let expected = project.scope_spec(PROJECT_SCOPES_DOMAIN_ID);
-        ensure_scope_object(envelope, expected, domains_ready, refused)?;
+        ensure_scope_object(envelope, project, expected, domains_ready, refused)?;
         *ready = true;
     }
     Ok(())
 }
 
 /// The scope `expected`, materialized with its domain where the store holds none; a stored one whose terms differ
-/// refuses the commit.
+/// refuses the commit. While the project is archived it answers `Busy`, which has background work keep its source and try
+/// again. Every commit that makes the project's scope passes here. One that changes a memory of the project without it, a
+/// review's settlement and a verifier's write among them, calls `archive::refuse_write` itself. Three ask nothing: a
+/// source that capture publishes, an artifact whose upload ends, and the record of what a session was served.
 fn ensure_scope_object(
     envelope: &mut Envelope<'_>,
+    project: &ProjectBinding,
     expected: ScopeSpec,
     domains_ready: &mut HashSet<String>,
     refused: &mut Option<CommitFailure>,
 ) -> Result<(), KernelError> {
+    super::archive::refuse_write(envelope, project.digest(), KernelError::Busy)?;
     ensure_domain(envelope, PROJECT_SCOPES_DOMAIN_ID, domains_ready)?;
     match envelope.scope_terms(&expected.scope_id)? {
         None => {
@@ -902,7 +926,7 @@ pub(crate) fn decision_scope(
         let expected = project
             .principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID)
             .ok_or(KernelError::InvalidInput)?;
-        ensure_scope_object(envelope, expected, domains_ready, refused)?;
+        ensure_scope_object(envelope, project, expected, domains_ready, refused)?;
         *hers_ready = true;
     }
     let (scope_id, applies_to) = (project.reader_id(), author.clone());
@@ -1255,6 +1279,8 @@ enum PreviewOutcome {
 fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcome), CommitFailure> {
     store
         .preview(Instant::now() + plan.deadline, |preview| {
+            let error = KernelError::AdmissionPolicy;
+            super::archive::refuse_write(preview, plan.project.digest(), error)?;
             if let Some(receipt) = preview.stored_receipt_unless_remediated(plan.intent.clone())? {
                 return Ok(PreviewOutcome::Replay(receipt));
             }
@@ -1432,6 +1458,8 @@ fn apply(
                 let answer = references::retire(envelope, &plan.project, retire, refused)?;
                 (result.reference, result.overwrote) = (Some(answer), true);
             }
+            // The state is set behind this commit, in a commit of the daemon's own.
+            Operation::ArchiveProject { .. } => {}
             Operation::Disposition { .. } => {
                 let args = operation.disposition().expect("a disposition operation");
                 result
@@ -1495,6 +1523,10 @@ fn run(
         true,
         |envelope| {
             entered = true;
+            if !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
+                let error = KernelError::AdmissionPolicy;
+                super::archive::refuse_write(envelope, plan.project.digest(), error)?;
+            }
             for token in &plan.tokens {
                 scoped_object_state(envelope, &mut filter, &token.object_id)?;
                 if let TokenCheck::Conflict(conflict) =
@@ -1520,19 +1552,23 @@ fn run(
     }
 }
 
+/// The member that the steps behind an operator's commit add to its answer, by name.
+type Settled = Option<(&'static str, Value)>;
+
 /// Commits the plan. For an erase it also clears what the commit leaves outside the record's rows, and answers the
 /// reply's `erase`: a failure behind the commit answers as the store's, and a repeat replays the commit and clears
-/// again. For the erase of a project it takes the project's rows there too. Behind an operation on a host's reference
-/// that overwrote a text it truncates the write-ahead log once; where that is held back, the store's next truncating
-/// checkpoint does it.
+/// again. For the erase of a project it takes the project's rows there too, and for an archive or a restore it sets the
+/// project's state there and answers the reply's `archive`. Behind an operation on a host's reference that overwrote a
+/// text it truncates the write-ahead log once; where that is held back, the store's next truncating checkpoint does it.
 fn run_and_settle(
     store: &KernelStore,
     mut plan: CommitPlan,
     waiting: &super::erase::WaitingMessages,
     data_home: Option<&std::path::Path>,
+    bindings: &std::sync::Mutex<crate::RouteBindings>,
     budget: &SharedBudget,
-) -> Result<(CommitReceipt, Option<Value>), CommitFailure> {
-    let Some((object_id, operator_id)) = plan.operations.first().and_then(Operation::erase) else {
+) -> Result<(CommitReceipt, Settled), CommitFailure> {
+    let Some((order, operator_id)) = plan.operations.first().and_then(Operation::order) else {
         let receipt = run(store, &plan, budget)?;
         // The overwrite stands, so the wait for the writer is the checkpoint's own: neither the request's deadline, which
         // bounds the commit's admission, nor a cancel ends it.
@@ -1545,39 +1581,53 @@ fn run_and_settle(
         return Err(CommitFailure::Kernel(KernelError::Deadline));
     }
     let deadline = budget.deadline();
-    // Nothing binds a caller's digest to its operations: the receipt of another erase under the same key and digest must
+    // Nothing binds a caller's digest to its operations: the receipt of another order under the same key and digest must
     // not replay as this one. The Kernel refuses a digest of another form.
     let digest = &mut plan.intent.request_digest;
     if is_lower_hex(digest, 64) {
-        *digest = identity_digest(
-            json!([digest, object_id, operator_id])
-                .to_string()
-                .as_bytes(),
-        );
+        let ordered = match order {
+            Order::EraseRecord(object_id) => json!(object_id),
+            Order::EraseProject => Value::Null,
+            Order::SetArchived(archived) => json!(archived),
+        };
+        *digest = identity_digest(json!([digest, ordered, operator_id]).to_string().as_bytes());
     }
-    if let Some(object_id) = object_id {
+    if let Order::EraseRecord(object_id) = order {
         super::erase::refuse_target(store, &plan.project, object_id, deadline)
             .map_err(CommitFailure::Kernel)?;
     }
     let receipt = run(store, &plan, budget)?;
-    let erase = match object_id {
+    let project = &plan.project;
+    let settled = match order {
         // The commit or receipt is already applied. Settlement observes its existing deadline, not cancellation.
-        Some(object_id) => {
+        Order::EraseRecord(object_id) => {
             let record = (object_id, receipt.commit_seq);
-            super::erase::settle(store, &plan.project, record, waiting, data_home, deadline)
+            super::erase::settle(store, project, record, waiting, data_home, deadline)
+                .map(|erase| ("erase", erase))
         }
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
-        None => {
+        Order::EraseProject => {
             let by = (operator_id, receipt.commit_seq);
-            super::erase::erase_project(store, &plan.project, by, waiting, data_home, budget)
-                // The request's commit stands, so no failure behind it may answer as a rejection of the request.
-                .map_err(|error| match KernelOutcome::from(error) {
-                    KernelOutcome::Unavailable { .. } => error,
-                    _ => KernelError::Io,
-                })
+            super::erase::erase_project(store, project, by, waiting, data_home, budget)
+                .map(|erase| ("erase", erase))
+        }
+        Order::SetArchived(archived) => {
+            let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;
+            let act = (operator_id, archived, may_restore);
+            super::archive::set(store, project, act, bindings, budget)
+                .map(|archive| ("archive", archive))
         }
     };
-    Ok((receipt, Some(erase.map_err(CommitFailure::Kernel)?)))
+    let settled = settled.map_err(behind_the_commit);
+    Ok((receipt, Some(settled.map_err(CommitFailure::Kernel)?)))
+}
+
+/// The request's commit stands, so no failure behind it may answer as a rejection of the request.
+fn behind_the_commit(error: KernelError) -> KernelError {
+    match KernelOutcome::from(error) {
+        KernelOutcome::Unavailable { .. } => error,
+        _ => KernelError::Io,
+    }
 }
 
 impl HandlerCore {
@@ -1603,7 +1653,8 @@ impl HandlerCore {
             OPERATION,
             |binding| {
                 // A `cli` route commits also here: the gateway's seeding mode binds with it and writes into a project
-                // whose memory may be off. `harness` is a claim and no authority, so this is no boundary.
+                // whose memory may be off. `harness` is a claim and no authority, so this is no boundary. An archived
+                // project's route takes the operator's operations alone, which only the body tells.
                 (!binding.is_observational())
                     .then(|| state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy)))
             },
@@ -1635,9 +1686,18 @@ impl HandlerCore {
             ));
         }
         let lone = !parsed.preview && parsed.operations.len() == 1;
+        let ordered = |operation: &Operation| operation.order().is_some();
+        if scope.archived && !parsed.operations.iter().any(ordered) {
+            return state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
+        }
         let refused = |operation: &Operation| {
-            operation.erase().is_some_and(|(_, operator_id)| {
-                !lone || operator_id.trim().is_empty() || operator_id.len() > MAX_OPERATOR_ID_BYTES
+            operation.order().is_some_and(|(order, operator_id)| {
+                !lone
+                    || operator_id.trim().is_empty()
+                    || operator_id.len() > MAX_OPERATOR_ID_BYTES
+                    // The state's readers are told the id as it was given, so the Kernel has to store it so.
+                    || matches!(order, Order::SetArchived(_))
+                        && !kernel::is_clean_identity(operator_id)
             }) || (operation.reference()).is_some_and(|acceptable| {
                 !lone || !acceptable || scope.project.principal().is_none()
             })
@@ -1645,12 +1705,14 @@ impl HandlerCore {
         if parsed.operations.iter().any(refused) {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         }
-        // The spelling that the route was opened with can lead to another project than the caller resolved it to, and
-        // a delete has no way back.
-        let erase = parsed.operations.first().and_then(Operation::erase);
-        let is_erase = erase.is_some();
-        if matches!(erase, Some((None, _)))
-            && scope.project.root().as_os_str() != named_root.as_str()
+        let order = parsed.operations.first().and_then(Operation::order);
+        let is_order = order.is_some();
+        // The spelling that the route was opened with can lead to another project than the caller resolved it to. A delete
+        // has no way back, and an archive takes the memory it reaches out of use.
+        if matches!(
+            order,
+            Some((Order::EraseProject | Order::SetArchived(_), _))
+        ) && scope.project.root().as_os_str() != named_root.as_str()
         {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
@@ -1669,8 +1731,8 @@ impl HandlerCore {
                 return state_only(KernelOutcome::invalid(reason));
             }
         }
-        let family = if is_erase {
-            ERASE_FAMILY
+        let family = if is_order {
+            OPERATOR_FAMILY
         } else {
             RECEIPT_FAMILY
         };
@@ -1750,14 +1812,16 @@ impl HandlerCore {
         };
         let shared = budget.shared().clone();
         let data_home = self.memory_reviewer_home();
+        let bindings = Arc::clone(&self.bindings);
         let waiting = super::erase::WaitingMessages {
             store: self.store(),
             gate: Arc::clone(&self.capture_commit_gate),
             held: Arc::clone(&self.native_capture),
         };
         let write = write_unit(runner, move || {
-            match run_and_settle(&store, plan, &waiting, data_home.as_deref(), &shared) {
-                Ok((receipt, erase)) => commit_response(receipt, erase),
+            let data_home = data_home.as_deref();
+            match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {
+                Ok((receipt, settled)) => commit_response(receipt, settled),
                 Err(CommitFailure::Unchanged(answer)) => {
                     kernel_response(&KernelOutcome::Available, json!({"reference": answer}))
                 }
@@ -1772,7 +1836,7 @@ impl HandlerCore {
     }
 }
 
-fn commit_response(receipt: CommitReceipt, erase: Option<Value>) -> PreparedOutcome {
+fn commit_response(receipt: CommitReceipt, settled: Settled) -> PreparedOutcome {
     let result = CommitResult::of(&receipt);
     let tokens: Vec<Value> = result
         .touched
@@ -1788,8 +1852,8 @@ fn commit_response(receipt: CommitReceipt, erase: Option<Value>) -> PreparedOutc
     if !result.dispositions.is_empty() {
         body["dispositions"] = json!(result.dispositions);
     }
-    if let Some(erase) = erase {
-        body["erase"] = erase;
+    if let Some((member, value)) = settled {
+        body[member] = value;
     }
     if let Some(reference) = result.reference {
         body["reference"] = json!(reference);
@@ -1986,6 +2050,7 @@ impl Operation {
             | Self::EraseProject { .. }
             | Self::ReferReference(_)
             | Self::RetireReference(_)
+            | Self::ArchiveProject { .. }
             | Self::Disposition { .. } => false,
         }
     }
