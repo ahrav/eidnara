@@ -199,10 +199,11 @@ export function inactiveTools(pi: ExtensionAPI, compactionOff: boolean): string[
 }
 
 /**
- * Those of the four that the session's branch lost at an opening without Eidnara and has not had since. The record names
- * no cause, so a loss is told by its form: behind the message that took one, none of Eidnara's tools was on any more, and
- * none of Pi's own had gone with them; a plan mode takes some of those too. Pi writes a changed declaration as a removal
- * and an addition in one message, which takes nothing.
+ * Those of the four that the session's branch shows as lost and has not had since. The record names no cause, so a loss
+ * is told by the form that an opening without Eidnara leaves: behind the message that took one, none of Eidnara's tools
+ * was on any more, and none of Pi's own had gone with them; a plan mode takes some of those too. A step with Eidnara
+ * loaded that takes all of its tools that were on leaves the same form. Pi writes a changed declaration as a removal and
+ * an addition in one message, which takes nothing.
  */
 function lostTools(ctx: ExtensionContext): string[] {
     const branch = ctx.sessionManager.getBranch();

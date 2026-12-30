@@ -898,12 +898,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const names = giveBackTools(pi, ctx, { isStart, compactionOff }).join(", ");
             if (names === "") return;
-            info(`gave back tools: ${names} (removed at an opening without Eidnara)`);
+            info(`gave back tools: ${names} (they were off in this session)`);
             const shown = globalThis as Record<symbol, unknown>;
             const isRedrawn = !isStart && ctx.mode === "tui";
             if (isRedrawn || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN]) return;
             ctx.ui.notify(
-                `This session was opened once without Eidnara and lost Eidnara's tools. They are on again: ${names}.`,
+                `Eidnara's tools were off in this session and are on again: ${names}. To keep one off, open the session with \`--tools -<name>\` each time.`,
                 "warning",
             );
             shown[PI_TOOLS_BACK_NOTICE_SHOWN] = true;
