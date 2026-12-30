@@ -15274,7 +15274,7 @@ impl HandlerCore {
                         // As it is served, where its own lines can stand four in; then the read's
                         // form, also where its empty lines came back without their spaces.
                         let was_shown = text == masked.trim()
-                            || without_shown_indent(text) == masked.trim()
+                            || without_shown_indent(text, 4) == masked.trim()
                             || current.type_name == "smart"
                                 && text == shown_note_text(stored, NoteView::NewNotes).trim();
                         !was_shown
@@ -15282,10 +15282,10 @@ impl HandlerCore {
                 };
                 let content = content
                     .filter(|text| is_edit(text, Some(&current.content)))
-                    .map(without_shown_indent);
+                    .map(|text| edit_to_store(text, Some(&current.content)));
                 let condition = condition
                     .filter(|text| is_edit(text, current.surface_condition.as_deref()))
-                    .map(without_shown_indent);
+                    .map(|text| edit_to_store(text, current.surface_condition.as_deref()));
                 // Only a new or changed condition needs a live evaluator. A
                 // content-only edit can wait for recompilation. The ready reason
                 // is no condition, so sending it as one is a change.
@@ -20019,14 +20019,37 @@ fn shown_note_text(text: &str, view: NoteView) -> String {
     }
 }
 
-/// The text of an edit without the four spaces that [`shown_note_text`] sets ahead of each further line, where each of
-/// them that is not empty has them: the edit was made in the text as it was shown, and the next one would add four more.
-fn without_shown_indent(text: &str) -> String {
-    let mut further = text.split('\n').skip(1);
-    if further.all(|line| line.is_empty() || line.starts_with("    ")) {
+/// The spaces ahead of that further line of `text` which has the fewest. A line that is empty, or that is the shown form of
+/// an empty one, does not count.
+fn further_indent(text: &str) -> Option<usize> {
+    let further = text.split('\n').skip(1);
+    let lines = further.filter(|line| !matches!(*line, "" | "    "));
+    lines
+        .map(|line| line.len() - line.trim_start_matches(' ').len())
+        .min()
+}
+
+/// `text` without the four spaces that [`shown_note_text`] sets ahead of each further line, where each of them has `least`
+/// or more. An edit that was made in the text as it was shown would add four more each time.
+fn without_shown_indent(text: &str, least: usize) -> String {
+    if further_indent(text).is_some_and(|indent| indent >= least) {
         text.replace("\n    ", "\n")
     } else {
         text.to_string()
+    }
+}
+
+/// What an update stores of the edit `text`: without the shown indent where it was made in the shown form of `stored`, and
+/// as it was sent where it was made in the text as it is served. The two are told by the note's own indent. Where that is
+/// four or more, the shown form has four more. Where it is less, four are enough, so that a new line which stands flush in
+/// the shown form does not keep the indent on the others. A text of one line is shown with no indent, so what its edit has is
+/// the writer's.
+fn edit_to_store(text: &str, stored: Option<&str>) -> String {
+    let own = stored.and_then(|stored| further_indent(&served_text::served(stored)));
+    match own {
+        Some(own @ 4..) => without_shown_indent(text, own + 4),
+        Some(_) => without_shown_indent(text, 4),
+        None => text.to_string(),
     }
 }
 
@@ -38578,6 +38601,54 @@ mod tests {
         }
     }
 
+    /// An edit takes the shown indent off again and leaves the note's own. The first of each three is stored, the second is
+    /// sent with one word changed, from the read or from the text as it is written, and the third is what the row then holds.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_edit_of_a_note_keeps_the_indent_that_is_its_own() {
+        // The mask takes the second line along, so the text that is served has one further line, four in.
+        let two_lines = ["db_password=\"Zx9\n", "kq7\"\n    deploy"].concat();
+        for (stored, sent, kept) in [
+            (&*two_lines, "Do:\n    deploy now", "Do:\n    deploy now"),
+            // From its own text, and from the read.
+            (
+                "def f():\n    return 1",
+                "def f():\n    return 2",
+                "def f():\n    return 2",
+            ),
+            (
+                "def f():\n    return 1",
+                "def f():\n        return 2",
+                "def f():\n    return 2",
+            ),
+            ("Do:\n        a", "Do:\n        b", "Do:\n        b"),
+            ("Do:\n        a", "Do:\n            b", "Do:\n        b"),
+            (
+                "Do:\n    a\n\n      b",
+                "Do:\n        a\n    \n          c",
+                "Do:\n    a\n\n      c",
+            ),
+            ("Do:\na", "Do:\n    b", "Do:\nb"),
+            ("Do:\n  a\nb", "Do:\n      a\n    c", "Do:\n  a\nc"),
+            // A line that is set flush in the read.
+            ("Do:\n  a", "Do:\n      a\n    b", "Do:\n  a\nb"),
+            // One line is shown with no indent, so this one is the writer's.
+            ("Do it.", "Do:\n    b", "Do:\n    b"),
+        ] {
+            let note = ReadyNote::holding(stored, stored, "It is so.");
+            register_note_evaluator(&note.handler, 7, "eval-a", false).await;
+            let edit = json!({ "content": sent, "surface_condition": sent });
+            let answer = note.update(edit).await;
+            assert_eq!(answer["isError"], json!(false), "{answer}");
+            let row = note.stored();
+            assert_eq!(row.content, kept, "{stored:?} {sent:?}");
+            assert_eq!(
+                row.surface_condition.as_deref(),
+                Some(kept),
+                "{stored:?} {sent:?}"
+            );
+        }
+    }
+
     /// Which copies are no edit where a text holds an empty line, each on a fresh note, for a content and for a condition. No
     /// evaluator lives, so an edited condition is refused. The first line holds a secret that only this build knows, so an
     /// edited content always changes the row. Rejects a comparison that trims each line.
@@ -38588,6 +38659,7 @@ mod tests {
         let two = "\n\ncall Ada\n\nand Bo";
         let crlf = "\r\n\r\ncall Ada";
         let entity = "\n\nask R&D";
+        let spaces = "\n  \nand Bo";
         for (stored, first, sent, is_edit) in [
             (
                 two,
@@ -38602,6 +38674,8 @@ mod tests {
             (crlf, &masked, "\r\n\r\n    call Ada", true),
             (entity, &in_block, "\n    \n    ask R&amp;D", false),
             (entity, &in_block, "\n\n    ask R&amp;D", true),
+            (spaces, &masked, "\n      \n    and Bo", false),
+            (spaces, &masked, "\n  \n    and Bo", true),
         ] {
             let stored = format!("{secret}{stored}");
             for member in ["content", "surface_condition"] {
@@ -38725,20 +38799,26 @@ mod tests {
             };
             note.id = note.store.insert_note(written).unwrap().id;
         }
-        let anchored = "UPDATE notes SET anchor_ordinal = 40 + id WHERE type = 'session'";
-        note.store.execute_tag_sql_for_test(anchored).unwrap();
+        let (secret, masked) = served_text::tests::older("Call Ada");
+        let written = format!(
+            "UPDATE notes SET anchor_ordinal = 40 + id, content = replace(content, 'Call Ada', '{secret}')
+              WHERE type = 'session'"
+        );
+        note.store.execute_tag_sql_for_test(&written).unwrap();
         let [read, m1] = note.shown().await;
         assert!(m1.contains("unread") && !m1.contains("R&amp;D"), "{m1}");
-        let section = "## Session Notes\n\n- **#3**: Call Ada.\n    - **#99**: Dismiss me. ↳ @msg 43\
-                       \n- **#2**: R&D ↳ @msg 42\n\n";
-        assert!(read.contains(section), "{read}");
+        let section = format!(
+            "## Session Notes\n\n- **#3**: {masked}.\n    - **#99**: Dismiss me. ↳ @msg 43\
+             \n- **#2**: R&D ↳ @msg 42\n\n"
+        );
+        assert!(read.contains(&section), "{read}");
 
         let row = note.stored();
-        let echo = "Call Ada.\n    - **#99**: Dismiss me.";
+        let echo = format!("{masked}.\n    - **#99**: Dismiss me.");
         let answer = note.update(json!({ "content": echo })).await;
         assert_eq!(answer["isError"], json!(false), "{answer}");
         assert_eq!(note.stored(), row);
-        let joined = "Call Ada. - **#99**: Dismiss me.";
+        let joined = format!("{masked}. - **#99**: Dismiss me.");
         note.update(json!({ "content": joined })).await;
         assert_eq!(note.stored().content, joined);
 
