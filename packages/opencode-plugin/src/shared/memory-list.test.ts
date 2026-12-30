@@ -26,6 +26,7 @@ import {
     countMemories,
     listedMemory,
     MEMORY_LIST_UNAVAILABLE_TITLE,
+    memoryMarkAnswer,
     parseMemoryListArgs,
     projectMemoryReach,
     renderMemoryList,
@@ -49,6 +50,9 @@ function quotedAsItself(): string {
 
 /** A record of a change with every member that the daemon writes beside the memory's id. */
 const WHOLE_CHANGE = { effect: "replaced", session: "s2", message: "m2" };
+
+const WAYS_OUT =
+    '"contested": another stored statement says otherwise; the row names it. To settle it, reject that statement, or mark this one stale and state again what is right. Where that statement is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: if the file is wrong, change it and reject the report.';
 
 const CANNOT_TELL = "Whether each of these finds room in the block cannot be told now.";
 
@@ -1079,11 +1083,125 @@ describe("renderMemoryList", () => {
             contested_by: { memory: id(9), stated_seq: 1 },
         });
         const page = await h.list();
-        expect(page).toContain("  block, contested: User stated: The limit is 300.");
-        expect(page).toContain("  block: User stated: The port is 80.");
-        const way = '\n"contested": another stored statement says otherwise. To settle it,';
-        expect(page).toContain(way);
-        expect(await h.list("list port")).not.toContain('"contested"');
+        expect(page).toContain(
+            `  block, contested: User stated: The limit is 300.\n  contested by ${id(1)}: "Assistant reported: The limit is 500."\n- `,
+        );
+        expect(page).toContain("  block: User stated: The port is 80.\n- ");
+        expect(page.split("\n").filter((line) => line === WAYS_OUT)).toHaveLength(1);
+        expect(await h.list("list port")).not.toContain("contested");
+    });
+
+    test("names what contests a memory by the id that a mark takes, with its first words quoted", async () => {
+        const h = harness();
+        const report = `Assistant reported: \u202eThe limit\n is "500". ${"word ".repeat(80)}`;
+        h.kernel.seedDecision({
+            object_id: "limit note",
+            projectRoot: PROJECT,
+            decision_kind: "PROJECT_RULES",
+            summary: report,
+            source_id: "memory_capture",
+        });
+        const contest = { contested_by: { memory: "limit note", stated_seq: 1 } };
+        h.capture(1, "User stated: The limit is 250.", false);
+        h.kernel.seedCorrection(id(1), {
+            object_id: id(2),
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: The limit is 300.",
+            labeled: false,
+            source_id: "memory_capture",
+            rationale: JSON.stringify({ source: "memory_capture", session: "s1", ...contest }),
+        });
+        // The first 240 characters, 41 of them ahead of the words.
+        const words = "word ".repeat(80).slice(0, 240 - 41);
+        const start = 'Assistant reported: \\u202eThe limit is \\"500\\". ';
+        const row = `- ${id(2)}\n  block, contested: User stated: The limit is 300.\n  contested by --id=limit%20note: "${start}${words}…"`;
+        expect(await h.list()).toContain(`${row}\n`);
+        // So does the confirmation of a mark, and each answer to the id of an earlier version.
+        expect(await listedMemory(h.client, id(2))).toBe(row);
+        expect(await h.list(`list ${id(1)}`)).toEndWith(`\n${row}\n${WAYS_OUT}`);
+        const refused = await memoryMarkAnswer({
+            client: h.client,
+            outcome: {
+                kind: "refused",
+                step: "preview",
+                state: { kind: "invalid", reason: "not_found" },
+            },
+            args: { event: "mark_stale", objectId: id(1), confirmed: false },
+        });
+        expect(refused.text).toContain(`\n${row}\n`);
+        // What is kept in an exported session holds no word of either memory.
+        expect(refused.stored).not.toContain("limit");
+    });
+
+    test("names under each contested row its own contest, also behind a stale row of the page, and the ways out once behind the rows", async () => {
+        const h = harness();
+        h.capture(1, "Assistant reported: The limit is 500.", true);
+        h.capture(2, "Assistant reported: The port is 90.", true);
+        const contest = (n: number) => ({ contested_by: { memory: id(n), stated_seq: 1 } });
+        h.capture(3, "User stated: The limit is 300.", true, contest(1));
+        h.capture(4, "User stated: The port is 80.", true, contest(2));
+        h.capture(5, "User stated: Use tabs.", true).disposition = "stale";
+        const page = await h.list("list user");
+        expect(page).toContain(
+            [
+                "",
+                `- ${id(5)}`,
+                "  stale, not in block: User stated: Use tabs.",
+                `- ${id(4)}`,
+                "  not in block, contested: User stated: The port is 80.",
+                `  contested by ${id(2)}: "Assistant reported: The port is 90."`,
+                `- ${id(3)}`,
+                "  not in block, contested: User stated: The limit is 300.",
+                `  contested by ${id(1)}: "Assistant reported: The limit is 500."`,
+                "",
+            ].join("\n"),
+        );
+        // Two contested rows share one line on the ways out, where the legend on `contested` stood: behind the rows.
+        expect(page.split("\n").filter((line) => line === WAYS_OUT)).toHaveLength(1);
+        expect(page).toContain(`\n${WAYS_OUT}\nFind one by words of its text or by its id:\n`);
+        // The second page of the whole list shows the two reports, which nothing contests, and no word of a contest.
+        const reports = await h.list("list 2");
+        expect(reports).toContain(
+            `\n- ${id(2)}\n  not in block: Assistant reported: The port is 90.\n- ${id(1)}\n`,
+        );
+        expect(reports).not.toContain("contested");
+        // Nor does the first page, once three newer reports stand ahead of the contested rows.
+        for (const n of [6, 7, 8]) h.capture(n, `Assistant reported: Fact ${n}.`, true);
+        const newest = await h.list("list 1");
+        expect(newest).toContain(
+            `\n- ${id(8)}\n  not in block: Assistant reported: Fact 8.\n- ${id(7)}\n`,
+        );
+        expect(newest).not.toContain("contested");
+    });
+
+    test("a reject of what contests a rule, the way out that the line names first, takes the contest off the row", async () => {
+        const RULE = "User stated: Use pnpm for installs.";
+        // What contests the rule: the agent's report of a file, and a question of the user's own that capture kept.
+        for (const other of [
+            "Assistant reported: AGENTS.md says to use npm for installs.",
+            "User stated: Do installs still use npm?",
+        ]) {
+            const h = harness();
+            h.capture(1, other, true);
+            h.capture(2, RULE, false, { contested_by: { memory: id(1), stated_seq: 1 } });
+            const before = await h.list();
+            expect(before).toContain(
+                `  block, contested: ${RULE}\n  contested by ${id(1)}: ${JSON.stringify(other)}\n`,
+            );
+            expect(before).toContain(`\n${WAYS_OUT}\n`);
+            const marked = await h.client.commit({
+                actor: "user",
+                sourceKind: "user",
+                cause: "mark",
+                operationId: "reject-1",
+                operations: [{ op: "disposition", object_id: id(1), event: "explicit_reject" }],
+            });
+            expect(marked.state.kind).toBe("available");
+            // The rule stands in the block as before, and the page holds no word of a contest.
+            const after = await h.list();
+            expect(after).toContain(`- ${id(2)}\n  block: ${RULE}\n`);
+            expect(after).not.toContain("contested");
+        }
     });
 
     for (const disposition of ["stale", "disputed"] as const) {
@@ -1148,6 +1266,9 @@ describe("renderMemoryList", () => {
             const page = await h.list();
             expect(page.split("\n")).toContain(`  block, ${label}: User stated: The limit is 300.`);
             expect(page.includes('"contested":')).toBe(!unread);
+            const told = `\n  contested by ${id(1)}: "Assistant reported: The limit is 500."\n`;
+            expect(page.includes(told)).toBe(!unread);
+            if (unread) for (const word of [id(1), "500"]) expect(page).not.toContain(word);
             expect(asked).toStrictEqual([
                 [undefined, null],
                 [[id(1)], snapshot],
@@ -1365,7 +1486,7 @@ describe("renderMemoryList", () => {
     test("tells the user of an empty project what to do next, and counts no named file", async () => {
         const h = harness();
         const empty =
-            "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.";
+            "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.";
         const next =
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.';
         expect(await h.list("", MEMORY_EXTRACTION_WAITS_NOTICE)).toBe(
@@ -1394,7 +1515,7 @@ describe("renderMemoryList", () => {
             timeStyle: "short",
         });
         const rest =
-            " A rejected memory is not listed, and files that a session named are no part of this list.";
+            " A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.";
         for (const [count, capture, said, args, hasNamedFile] of [
             [3, undefined, "3 messages wait", "", false],
             [3, "on", "3 messages wait", "list tabs", false],
@@ -1673,6 +1794,7 @@ describe("a rule marked stale", () => {
         const ended = { lifetime: "current_work", ended_by: { memory: id(1), session: "s2" } };
         const change = { effect: "replaced", session: "s2", message: "m2", memory: id(1) };
         const contest = { contested_by: { memory: id(1), stated_seq: 1 } };
+        const contestedBy = `\n  contested by ${id(1)}: "Assistant reported: The limit is 500."`;
         for (const [n, state, rationale] of [
             [2, "contested", contest],
             [3, "ended", ended],
@@ -1682,7 +1804,7 @@ describe("a rule marked stale", () => {
         ] as const) {
             const rule = h.capture(n, `User stated: Rule ${n}.`, true, rationale);
             expect(await listedMemory(h.client, id(n))).toBe(
-                `- ${id(n)}\n  not in block, ${state}: User stated: Rule ${n}.`,
+                `- ${id(n)}\n  not in block, ${state}: User stated: Rule ${n}.${state.endsWith("contested") ? contestedBy : ""}`,
             );
             rule.disposition = "stale";
             const line = `- ${id(n)}\n  stale, not in block: User stated: Rule ${n}.`;
