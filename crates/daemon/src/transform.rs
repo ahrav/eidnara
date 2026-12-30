@@ -32205,6 +32205,88 @@ pub(crate) mod tests {
         }
     }
 
+    /// What a person types into the answer box of OpenCode's `question` tool reaches the conversation as
+    /// that tool's result. An agent's request to drop it is refused as the drop of a typed message is,
+    /// while the result of another tool is dropped. A daemon that drops every tool's result fails here.
+    #[test]
+    fn an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let answer = "User has answered your questions: \"What should I do before a merge?\"=\"Always rebase onto the wallaby-1013 branch first.\". You can now continue with the user's answers in mind.";
+        let asked = |mid: &str, ordinal: u64, block: wire::BlockKind, role: &str| IngressMessage {
+            mid: mid.to_string(),
+            ordinal,
+            ck: WireMessage::from_parts(
+                role,
+                vec![wire::WireBlock::bare(block)],
+                None,
+                wire::ProviderExtras::new(),
+                wire::HarnessMeta {
+                    harness_id: Some(mid.to_string()),
+                    ..Default::default()
+                },
+            ),
+        };
+        let mut messages = vec![
+            item("typed", 1, "Always squash with the taipan-1012 template."),
+            asked(
+                "ask",
+                2,
+                wire::BlockKind::ToolCall {
+                    id: "call_ask".to_string(),
+                    name: "question".to_string(),
+                    input: json!({ "questions": [{ "question": "What should I do before a merge?", "header": "Merge", "options": [{ "label": "Nothing", "description": "Merge as it is" }] }] }),
+                    provider_executed: false,
+                },
+                "assistant",
+            ),
+            asked(
+                "answer",
+                3,
+                wire::BlockKind::ToolResult {
+                    id: "call_ask".to_string(),
+                    tool_name: "question".to_string(),
+                    output: wire::ToolOutput::bare(wire::OutputKind::Text {
+                        text: answer.to_string(),
+                    }),
+                    provider_executed: false,
+                },
+                "tool",
+            ),
+            assistant_tool_call("call", 4, "call_old"),
+            tool_result("result", 5, "call_old", "old tool output"),
+        ];
+        messages.extend((6..=24).map(|n| item(&format!("m{n}"), n, &format!("text {n}"))));
+        messages.push(item("last", 25, "go on"));
+        let request = |cfg: &str| active_cc_req("typed-answer", cfg, messages.clone());
+        run(&store, &request("cfg0"), &spine());
+        run(&store, &request("cfg0"), &spine());
+
+        let targets = ["typed#0", "answer#0", "result#0"];
+        store
+            .append_pending_agent_drops("typed-answer", &targets.map(str::to_string), 1)
+            .unwrap();
+        let served = run(&store, &request("cfg1"), &spine());
+        assert_eq!(served.action, "HARD");
+        let wire = serde_json::to_string(&served.messages).unwrap();
+        assert!(wire.contains("taipan-1012"), "the typed message is served");
+        assert!(wire.contains("wallaby-1013"), "the typed answer is served");
+        assert!(
+            !wire.contains("old tool output"),
+            "the other tool's result is dropped"
+        );
+        let frozen = frozen_red_targets(&store.load("typed-answer").unwrap().core);
+        for (target, dropped) in targets.iter().zip([false, false, true]) {
+            assert_eq!(frozen.contains(*target), dropped, "{target}");
+        }
+        assert!(
+            store
+                .load_pending_agent_drops("typed-answer")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
     #[test]
     fn newest_tag_block_set_isolates_protected_and_applied_pending_rows() {
         let dir = tempfile::tempdir().unwrap();
