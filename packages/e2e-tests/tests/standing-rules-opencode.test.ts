@@ -2,6 +2,8 @@
  * A rule that the user typed in one OpenCode session, in the requests of a later one: in the first, and in those
  * behind a fold. It goes the way of OpenCode's own plugin from the typed message on. No recorded session of the
  * replay runs in OpenCode, so a rule that is lost there alone changes no count of it.
+ *
+ * One more session runs with `eidnara_reduce` turned off in OpenCode's configuration, which leaves the tags.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -103,8 +105,8 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
             expect(standingRules(request)).toContain(shownAs(RULE));
     });
 
-    // In the user's own session the plugin goes by the tools of the first prompt, which hold no such entry. A subagent's
-    // rules hold it.
+    // A gap and no wanted result: in the user's own session the plugin goes by the tools of the first prompt, which hold
+    // no such entry. A subagent's rules hold it.
     it("keeps the tags in each request where OpenCode's configuration turns the reduce tool off", async () => {
         expect(dropsIn(later.requests)).toEqual({ tool: true, tag: true });
         const talk = await start({ tools: { [EIDNARA_REDUCE]: false } });
@@ -114,6 +116,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
             const requests = requestsFor(talk.peer, text);
             expect(requests).toHaveLength(1);
             expect(dropsIn(requests)).toEqual({ tool: false, tag: true });
+            expect(requests[0]?.toolNames).toContain("eidnara_search");
         }
     }, 600_000);
 });

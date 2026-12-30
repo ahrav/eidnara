@@ -130,7 +130,11 @@ describe("standing rules", () => {
 
     it("takes no request of an earlier session of the same peer for its own", async () => {
         const talk = fakeTalk(14);
-        await laterSession(talk);
+        const { requests } = await laterSession(talk);
+        const asked = talk.typed.length;
+        expect(requests).toEqual([...talk.peer.requests]);
+        const next = await laterSession(talk);
+        expect(next.requests).toEqual(talk.peer.requests.slice(asked));
         const silent = { ...talk, prompt: async () => undefined };
         await expect(laterSession(silent)).rejects.toThrow("the provider got no request for");
     });

@@ -89,8 +89,8 @@ export function foldHeading(request: CapturedBedrockRequest): string | undefined
     return heading && !isServedAsTyped ? `${heading[1]}-${heading[2]}` : undefined;
 }
 
-/** The session's requests for an answer to `prompt`. OpenCode's call for a title is none. */
-export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockRequest[] {
+/** The session's requests for an answer, to `prompt` where one is given. OpenCode's call for a title is none. */
+export function requestsFor(peer: BedrockPeer, prompt = ""): CapturedBedrockRequest[] {
     return peer.requests.filter(
         ({ caller, request }) =>
             caller === "conversation" &&
@@ -279,7 +279,7 @@ export async function laterSession(talk: Talk): Promise<LaterSession> {
     const sessionId = await talk.open();
     // An earlier session on the same peer was asked the same.
     const earlier = new Set(talk.peer.requests);
-    const own = (text: string): CapturedBedrockRequest[] =>
+    const own = (text?: string): CapturedBedrockRequest[] =>
         requestsFor(talk.peer, text).filter((request) => !earlier.has(request));
     const ask = async (text: string): Promise<CapturedBedrockRequest> => {
         await talk.prompt(text);
@@ -316,5 +316,5 @@ export async function laterSession(talk: Talk): Promise<LaterSession> {
         throw new Error(
             `NOT READ: ${behindFold.length} of two requests used a fold\n${talk.diagnostics()}`,
         );
-    return { first, requests: own(""), behindFold };
+    return { first, requests: own(), behindFold };
 }

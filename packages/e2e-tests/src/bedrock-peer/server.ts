@@ -40,7 +40,7 @@ export interface CapturedBedrockRequest {
     system: string;
     /** `system` as the request sent it, with its cache points. */
     systemBlocks: readonly unknown[];
-    /** The names of the tools that the request offers the model. */
+    /** The names of the tools that the request itself defines, so none of the provider's own (`systemTool`). */
     toolNames: readonly string[];
     /** Its first 4,000 characters. `request` has all of it. */
     lastUser: string;
