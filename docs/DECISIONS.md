@@ -434,8 +434,8 @@ repository.
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
   such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in
   prose, which a revision by the agent's memory tool leaves, is no such row for an agent's report or a relayed text
-  that asks with no lead, unless the reason opens with `{` behind white space, which the lookup reads as a record that
-  does not decode.
+  that asks with no lead, unless the reason, white space ahead of it aside, opens with `{` and does not decode as a
+  record.
 - Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's
   rejection of the memory leaves the record visible, so one read finds both the copies two sessions race to write and
   the statements the user rejected. The rejected state is the state the user's rejection gave the same words, so the
