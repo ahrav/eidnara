@@ -1,4 +1,4 @@
-OUTSIDE use: the hand-over's table, part 1 of 5 (the key, and the walk on the giving root and the receiving root)
+OUTSIDE use: the hand-over's table, part 1 of 6 (the key, and the walk on the giving root and the receiving root)
 
 ## What I need
 

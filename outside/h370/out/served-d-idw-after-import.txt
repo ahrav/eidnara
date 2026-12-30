@@ -1,0 +1,3 @@
+bind: version 2, scope {"workspace":"idw","principal":"op-host"}
+find "text": 1 results, [{"source":"memory","outcome":"complete","freshness":"current"}]
+  found [inferred] mem_935876924c91cf45b95f85cc758ae1d1 r1: content FACT | zqDi01 the receiving root has its own text under this name | {"source_kind":"assistant","lineage":"eidnara_memory","label":"i

@@ -1,4 +1,4 @@
-OUTSIDE use: the hand-over's table, part 3 of 5 (a project that a harness works in)
+OUTSIDE use: the hand-over's table, part 3 of 6 (a project that a harness works in)
 
 ## What I need
 

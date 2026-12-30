@@ -92,3 +92,110 @@ show after:  d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o 
 show moved: nothing
 rows of root d: rows 140012->140012 gone=0 came=0|gone: -|came: -|by workspace: D-alpha 94->94 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 8216->8216 equal|
 
+## R09 (root d, the build of 960b51ea0) [21:31:26]
+means: a workspace whose first memory was written by the README's own example statement, handed to a root where somebody ran that example too: read in under a new id
+$ host workspace import --workspace ws-1-from-a --operator op-h370 --from $F/ws-1.mem; host workspace show --workspace ws-1-from-a; host workspace show --workspace ws-1
+stdout: {"memories":0,"kept_for_one_person":0,"state":"open"}
+{"memories":1,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
+eidnara-host workspace: read; nothing was written
+eidnara-host workspace: read; nothing was written
+exit: 0
+show before: d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: nothing
+rows of root d: rows 140040->140040 gone=0 came=0|gone: -|came: -|by workspace: D-alpha 94->94 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 8216->8216 equal|
+
+## R10 (root d, the build of 960b51ea0) [21:31:42]
+means: the same file under the id that the root already has (ws-1)
+$ host workspace import --workspace ws-1 --operator op-h370 --from $F/ws-1.mem; host workspace show --workspace ws-1
+stdout: {"records":2,"revisions":2,"carried_for_one_person":0,"left_behind":0,"state":"done"}
+{"memories":2,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block
+eidnara-host workspace: read; nothing was written
+exit: 0
+show before: d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: nothing
+rows of root d: rows 140034->140043 gone=1 came=10|gone: none:kernel.alignment_projection_state=1|came: none:kernel.admission_decisions=1 none:kernel.alignment_projection_state=1 none:kernel.change_event=2 none:kernel.commit_log=1 none:kernel.decisions=1 none:kernel.object_registry=1 none:kernel.operation_receipts=1 none:kernel.outbox=2|by workspace: D-alpha 94->94 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 8216->8216 equal|
+
+## R11 (root d, the build of 960b51ea0) [21:32:39]
+means: a workspace handed to a root whose workspace of the same id holds its own memory under the same name with another text: read in under that id
+$ host workspace import --workspace idw --operator op-h370 --from $F/idw.mem; host workspace show --workspace idw
+stdout: {"memories":1,"kept_for_one_person":0,"state":"open"}
+stderr: eidnara-host workspace: import refused: the workspace holds a memory of the file with another text; nothing was written
+eidnara-host workspace: read; nothing was written
+exit: 0
+show before: d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: nothing
+rows of root d: rows 140066->140080 gone=1 came=15|gone: none:kernel.outbox_consumers=1|came: none:kernel.admission_decisions=1 none:kernel.change_event=3 none:kernel.commit_log=1 none:kernel.evidence_meta=1 none:kernel.object_registry=2 none:kernel.observations=1 none:kernel.operation_receipts=2 none:kernel.outbox=3 none:kernel.outbox_consumers=1|by workspace: D-alpha 94->94 equal; D-gamma 31->31 equal; D-q/alpha 22->22 equal; arrived 8216->8216 equal|
+
+## R12 (root d, the build of 960b51ea0) [21:33:28]
+means: the other organization's own workspace gamma of root d writes a first memory under a name of its own choice (a01), as a control
+$ host gateway --seed '{"workspace":"gamma","existing_project":false,"write":{"put":{"name":"a01","memory":{"category":"FACT","summary":"zqDg91 gamma writes under the name a01","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: {"object_id":"mem_5901284b4244c35f9072ff9f9b6f88aa","revision":1}
+stderr: 
+exit: 0
+show before: d:alpha=10/0o d:gamma=3/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=4/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: d:gamma=3/0o->4/0o
+rows of root d: rows 140074->140083 gone=1 came=10|gone: none:kernel.alignment_projection_state=1|came: D-gamma:kernel.admission_decisions=1 D-gamma:kernel.change_event=2 D-gamma:kernel.commit_log=1 D-gamma:kernel.decisions=1 D-gamma:kernel.object_registry=1 D-gamma:kernel.operation_receipts=1 D-gamma:kernel.outbox=2 none:kernel.alignment_projection_state=1|by workspace: D-alpha 94->94 equal; D-gamma 31->40 DIFFER; D-q/alpha 22->22 equal; arrived 8216->8216 equal|
+
+## R13 (root d, the build of 960b51ea0) [21:33:43]
+means: the other organization's own workspace alpha of root d writes a memory under the name a01 (the file of the foreign alpha, read in under alpha-from-a in R01, held a memory of that name)
+$ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"a01","memory":{"category":"FACT","summary":"zqDa91 the other alpha writes under the name a01","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+stdout: 
+stderr: eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+exit: 1
+show before: d:alpha=10/0o d:gamma=4/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show after:  d:alpha=10/0o d:gamma=4/0o d:alpha-from-a=14/2o d:alpha-named=0/0o d:alpha-copy=0/0o d:big=8192/0o d:beta=0/0o d:empty=0/0o d:Q/alpha=2/0o
+show moved: nothing
+rows of root d: rows 140095->140095 gone=0 came=0|gone: -|came: -|by workspace: D-alpha 94->94 equal; D-gamma 41->41 equal; D-q/alpha 22->22 equal; arrived 8216->8216 equal|
+
+## R14 (root d, the build of 960b51ea0) [21:34:16]
+means: the other organization's own workspace alpha of root d, which held 4 memories of its own before anything arrived, writes one memory under each name that the foreign alpha's writers had used on root a, and under one name that they had not (a99); the foreign alpha stands on this root under the id alpha-from-a since R01 and R02
+name a99: exit 0 {"object_id":"mem_2de417318515c04872231eb590d1ebff","revision":1}
+name probe-1: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a01: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a02: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a03: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a04: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a05: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a06: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a07: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a08: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a09: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a10: exit 0 {"object_id":"mem_7505dd3c91d3bc048217d87a77f414ee","revision":1}
+name a11: exit 0 {"object_id":"mem_2bf781b1437f8a31cf069f1606dd8723","revision":1}
+name a12: exit 0 {"object_id":"mem_669ef2294a549a7f08257f7243bcec61","revision":1}
+name a13: exit 0 {"object_id":"mem_47c3639f5a4c33302f376cd2ed8e039d","revision":1}
+name a15: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a16: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+## control for R14 on root b (the build of the default branch; the same foreign alpha stands there behind the put-backs F03 to F05, under new keys) [21:34:39]
+name a01: exit 0 {"object_id":"mem_901e046d20b382008bdd30876e8d519d","revision":1}
+name a02: exit 0 {"object_id":"mem_42627963b07e114a1c533912692cef89","revision":1}
+name a16: exit 0 {"object_id":"mem_874c4f9115c796237363d847204250bf","revision":1}
+## the second pass of R01, R13 and R14 on a fresh data root d2 of the same build (960b51ea0), where no workspace alpha stood before [21:37:38]
+$ host workspace import --workspace alpha-from-a --operator op-h370 --from $F/alpha.mem
+{"records":13,"revisions":16,"carried_for_one_person":0,"left_behind":2,"state":"done"}
+eidnara-host workspace: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block; 1 of them without their author, since no `--principal` names that person
+eidnara-host workspace: left behind are records kept for a person whom no --principal named
+exit: 0
+name a99: exit 0 {"object_id":"mem_2de417318515c04872231eb590d1ebff","revision":1}
+name probe-1: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a01: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a02: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a03: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a04: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a05: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a06: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a07: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a08: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a09: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a10: exit 0 {"object_id":"mem_7505dd3c91d3bc048217d87a77f414ee","revision":1}
+name a11: exit 0 {"object_id":"mem_2bf781b1437f8a31cf069f1606dd8723","revision":1}
+name a12: exit 0 {"object_id":"mem_669ef2294a549a7f08257f7243bcec61","revision":1}
+name a13: exit 0 {"object_id":"mem_47c3639f5a4c33302f376cd2ed8e039d","revision":1}
+name a15: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written
+name a16: exit 1 eidnara-host gateway: seeding rejected (invalid: already_exists); nothing was written

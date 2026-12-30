@@ -38,3 +38,28 @@ R08 [d] the file that was written for the id beta beside the project alpha, read
     out: (nothing)
     err: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored
     exit 1; show moved: nothing; neighbours d: rows equal;
+R09 [d] a workspace whose first memory was written by the README's own example statement, handed to a root where somebody ran that example too: read in under a new id
+    $ host workspace import --workspace ws-1-from-a --operator op-h370 --from $F/ws-1.mem; host workspace show --workspace ws-1-from-a; host workspace show --workspace ws-1
+    out: {"memories":0,"kept_for_one_person":0,"state":"open"} | {"memories":1,"kept_for_one_person":0,"state":"open"}
+    err: import stopped at line 1: this data root already holds that memory's id, in another workspace or in a record that is hidden here; 0 lines are stored | read; nothing was written | read; nothing was written
+    exit 0; show moved: nothing; neighbours d: rows equal;
+R10 [d] the same file under the id that the root already has (ws-1)
+    $ host workspace import --workspace ws-1 --operator op-h370 --from $F/ws-1.mem; host workspace show --workspace ws-1
+    out: {"records":2,"revisions":2,"carried_for_one_person":0,"left_behind":0,"state":"done"} | {"memories":2,"kept_for_one_person":0,"state":"open"}
+    err: each memory stands here as a seeded statement does: a read labels it as inferred; a search finds it, and it stands in no session's project-memory block | read; nothing was written
+    exit 0; show moved: nothing; neighbours d: rows equal;
+R11 [d] a workspace handed to a root whose workspace of the same id holds its own memory under the same name with another text: read in under that id
+    $ host workspace import --workspace idw --operator op-h370 --from $F/idw.mem; host workspace show --workspace idw
+    out: {"memories":1,"kept_for_one_person":0,"state":"open"}
+    err: import refused: the workspace holds a memory of the file with another text; nothing was written | read; nothing was written
+    exit 0; show moved: nothing; neighbours d: rows equal;
+R12 [d] the other organization's own workspace gamma of root d writes a first memory under a name of its own choice (a01), as a control
+    $ host gateway --seed '{"workspace":"gamma","existing_project":false,"write":{"put":{"name":"a01","memory":{"category":"FACT","summary":"zqDg91 gamma writes under the name a01","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+    out: {"object_id":"mem_5901284b4244c35f9072ff9f9b6f88aa","revision":1}
+    err: (nothing)
+    exit 0; show moved: d:gamma=3/0o->4/0o; neighbours d: DIFFER ( D-gamma 31->40 DIFFER );
+R13 [d] the other organization's own workspace alpha of root d writes a memory under the name a01 (the file of the foreign alpha, read in under alpha-from-a in R01, held a memory of that name)
+    $ host gateway --seed '{"workspace":"alpha","existing_project":false,"write":{"put":{"name":"a01","memory":{"category":"FACT","summary":"zqDa91 the other alpha writes under the name a01","rationale":"","source_kind":"assistant","lineage":"eidnara_memory"}}}}'
+    out: (nothing)
+    err: seeding rejected (invalid: already_exists); nothing was written
+    exit 1; show moved: nothing; neighbours d: rows equal;
