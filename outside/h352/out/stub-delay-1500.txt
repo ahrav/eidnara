@@ -1,0 +1,3 @@
+== 18:19:57 [stub-delay-1500] in /data/tsw/tmp/h352.c4lbc3/stubproj: claude -p "Hello." --allowedTools "mcp__stub__stub_echo"
+Noted.
+== 18:19:59 [stub-delay-1500] exit 0

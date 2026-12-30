@@ -1,0 +1,37 @@
+OUTSIDE explore: result table of seat h352 (the tool mode's handshake as the place of context selection on its own), part 2 of 2
+
+## What I need
+
+Nothing. This is an outside seat's result table for the lead.
+
+## What I have
+
+The rows go on from part 1 (`OUTSIDE-explore-result-table-1`); the names of cells and records are as there.
+
+| # | what I did | what I saw, word for word where it is short | the count or the bytes | record |
+|---|---|---|---|---|
+| 20 | The client cells of rows 11 and 19 ran with `CLAUDE_CODE_MCP_STARTUP_WAIT_MS=20000`, which the README names; one cell each again with the client's own wait | the same sections | 23 rules in 4,032 characters; 0 at the tip | cells `cc1002-commit-4096-defaultwait`, `cc1002-tip-defaultwait` |
+| 21 | My server's answer to `initialize` held back 0 to 8,000 ms under Claude Code's own wait | at 1,900 ms the text and the tool's name are in the request; at 2,100 ms neither | the wait lies between 1,900 and 2,100 ms; the run takes 2.15 s from there on | cells `stub-delay-*` |
+| 22 | The prototype under `--deadline-ms` 1, 50, 100, 130, 200 at 1,002 rules | `"opening":{"chars":305,"selected":null,"shown":0}` up to 100; `"selected":0` at 130; `{"chars":4032,"selected":64,"shown":23}` at 200 | the guidance alone where the selection outlasts its time; the page's read alone takes over 100 of the 130 ms | out `plain-deadline-*.txt` |
+| 23 | A Find and a Read through the same server at 1,002 rules, three times | `duration_us` 4,492 to 4,587 for a word one rule holds; 22,647 to 22,856 for words nearly every rule holds, limit 32; 1,458 to 1,595 for a Read; 3,116 to 3,295 for the launch's Bind | the selection takes about six times the widest Find | the server's log by `rig/plain.sh` |
+| 24 | The bound swept at 1,001 rules | `"shown":0` at 320 and 700, 1 at 1,000, 9 at 2,048, 23 at 4,096, 52 at 8,192, 64 at 9,900 and above | the fixed text is 738 characters; a line is 143, of which the key and the revision are 38 | `rig/plain.sh` with `OPENING` |
+| 25 | The prototype at bound 320 under Claude Code | the guidance sentence alone under `## eidnara` | 305 characters, 50,795 bytes against 50,347; yet 131 ms, since the prototype reads the selection before it finds no room | cell `cc1002-commit-320-act`; out `time-1002-guidance.jsonl` |
+| 26 | A run of Claude Code, an erase of the first rule it was shown, a new server, then `claude -p "Hello again." --continue` | new server: the key 0 times, Read `{"outcome":"missing",…}`; continued run: the erased line at line 44 of the `system` message | 1 line of an erased rule in the model's request; 8 session files of the client hold it as `mcp_instructions_delta` | cells `cont-a`, `cont-b`; out `plain-after-erase2.txt` |
+| 27 | The repository's checks on the prototype | `test result: ok. 45 passed` (the crate, three of them new), `29 passed` (the tool mode's process tests of the daemon crate), clippy with `-D warnings` and `cargo fmt --all -- --check` clean | 0 failures | out `test-gateway.log`, `test-daemon-tools.log`, `clippy-gateway.log` |
+
+**Each case in which the statement O5.2 was not met.**
+
+1. Context selection is not offered on its own to a host that supports it by tools and the handshake's text alone. At the tip the first model request of Claude Code 2.1.358 holds 0 characters of selection and 0 of 43 (and of 1,002) rules; OpenCode 1.19.6 without the plugin the same; both hosts hand a server's `instructions` to their model (rows 1, 2, 5, 11, 19).
+2. In Claude Code the first request says nothing of a memory but two names of 25 characters. Whether such a harness "still gets retrieval" rests on its model's own search: for a typed act my script made 0 calls, and a rule on that act stood in no request (rows 11, 12). A script is no model; the row shows what the host is given and not what a model does.
+3. Explicit memory for a harness with tool access alone is not served, as the README says ("no tool of the tool mode writes"); I ran nothing against it. One thing of mine bears on it: records written as the memory tool writes them are served with the label `inferred` and never selected (row 7), so the opening selection of a project that has explicit writes alone is empty.
+4. Inside the prototype one point of my bet is not met and cannot be by this road: a rule that was corrected or erased stays in front of the model for the session's life, and in Claude Code for every continued run (rows 15, 26).
+
+**Each sentence of the documents that a run contradicts.** None. Four were met word for word: the README's "A harness with tool access alone is given no rule unasked"; its row for Claude Code ("names the two tools to its model and loads their listing on the model's own search"); its "first turn began after about 2 seconds without the two tools"; and the erase command's "exits 0 only where that line says `done`" (status 1 beside `"state":"pending"`). The contract's "`select` and `edit` do not" need model work held for the prototype: the daemon's scripted model got no request from 280 handshakes.
+
+**Decisions I took.** (1) Rules came from the product's own capture through Pi, not from the seeding mode, once row 7 showed that a seeded record is never served on `auto_inject`. (2) The prototype is switched by a variable of the server's environment, so that the launch's arguments stay the README's; a change that lands would use the launch's Bind (`select` among its `operations`) and an option for the bound. (3) The text holds no tags, since Claude Code rewrites `<`; the bound counts UTF-16 code units, as that client cuts. (4) The selection reads `auto_inject`, the surface of the block, and not `explicit_search` with labels as my bet's line said: a rule that Pi would not put in front of a model unasked should not stand in a handshake either. (5) The cells of the comparison ran on a binary built from the commit's tree less its tests and four comment lines; row 18 holds the commit's own build against it.
+
+**What I tried that failed.** The seeding mode as a source of rules (row 7). A frame of the block's tags (row 10). My bet's "under about 100 production lines": the prototype is about 200 lines of code outside tests and comments, most of them the selection in `find.rs`, which a route of the daemon would replace. My bet's expectation of a cut near 2,000 characters in Claude Code: it is 4,096.
+
+**Limits of the whole.** Scripted models throughout: no figure says that a model keeps a rule better. One release of each client, headless. One project, short made-up rules of one category, one host with an idle store. The selection is by recency alone and not the block's own. No fault was laid on the daemon inside a handshake.
+
+**Further avenues, one line each.** (1) `crates/daemon/src/canonical_memory.rs` (`delivered_rows`, `without_room`) and `kernel_routes/read.rs`: serve the block's lines for a route within a bound, so that the gateway's `select` and the plugins' block have one rule; prompted by 13, 40 and 130 ms at 42, 242 and 1,002 rules against 4.5 to 22.8 ms for a Find. (2) The same three cells behind a real model, for whether a rule in the handshake is kept where a rule behind a search is not. (3) The session files of OpenCode and of Claude Code as places that hold a selection's lines behind an erase; prompted by 8 files with an erased rule. (4) The protocol's other places for unasked content (resources, prompts) for hosts that take no `instructions`; no run of mine.

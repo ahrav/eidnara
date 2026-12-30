@@ -1,0 +1,8 @@
+{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"instructions":"This server reads the memory that Eidnara keeps for one workspace, the one bound when the server started. Before you change something or act, as with a commit or a push, call `memory_find` once for the words of what you are about to change and once for the act: a rule is found only by a word of its text.","protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"unavailable\"}]}","type":"text"},{"text":"Resend a bounded number of times, each once the earlier line has its answer, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider.","type":"text"}],"structuredContent":{"request_id":"call-1","results":[],"sources":[{"outcome":"unavailable","source":"memory"}]}}}
+exit=0
+-- log:
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":3221,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"],"source":"host_records"}],"version":1}
+{"event":"initialize","offered":"2025-11-25","opening":{"chars":305,"selected":null,"shown":0},"served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"unavailable","duration_us":2239,"wait_us":5755}
+{"event":"input_ended"}

@@ -2,6 +2,7 @@
 // and answers `initialize` with `instructions` of a set length, so that a run tells what a harness hands its model of
 // that member, whatever the product does. Run: STUB_INSTR=<chars> STUB_DESC=<chars> bun stub-mcp.ts
 // STUB_TEXT=<text> gives the instructions word for word, a backslash and an n in it as a line feed.
+// STUB_DELAY_MS=<ms> holds the answer to `initialize` back that long.
 // The text is numbered lines, `H352I-0001 …` for the instructions and `H352D-0001 …` for the tool's description, so
 // the last number in a model request tells where the harness cut.
 import { createInterface } from "node:readline";
@@ -24,6 +25,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         continue;
     }
     if (message.id === undefined) continue;
+    if (message.method === "initialize") await new Promise((r) => setTimeout(r, Number(process.env.STUB_DELAY_MS ?? 0)));
     if (message.method === "initialize")
         reply(message.id, {
             protocolVersion: "2025-11-25",
