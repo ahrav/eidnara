@@ -4,6 +4,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     readlinkSync,
     realpathSync,
@@ -1434,18 +1435,26 @@ describe("runSetup", () => {
                 getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
             },
         };
-        const prompts =
-            answer === undefined
-                ? new EnterPrompts()
-                : new MockPrompts({ confirms: [false, false] });
-        prompts.summarizer = answer;
-
-        expect(await runSetup({ prompts, env })).toBe(0);
+        const run = async (dryRun: boolean) => {
+            const prompts =
+                answer === undefined
+                    ? new EnterPrompts()
+                    : new MockPrompts({ confirms: [false, false] });
+            prompts.summarizer = answer;
+            expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+            expect(prompts.messages).toContainEqual(
+                expect.stringMatching(
+                    /^warn:The proposed user configuration .* memory extraction waits\. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected\.$/,
+                ),
+            );
+            return prompts;
+        };
+        await run(true);
+        const prompts = await run(false);
 
         const config = parseJsonc(readFileSync(configPath, "utf-8"));
         expect(config.history_summarizer).toEqual(written);
         const said = prompts.messages.join("\n");
-        expect(said).toMatch(/warn:The proposed user configuration .* memory extraction waits\./);
         expect(said).not.toContain("existing chain kept");
         expect(said.includes("it takes out history_summarizer.module_model and ")).toBe(
             answer === "remove",
@@ -1647,6 +1656,50 @@ describe("runSetup", () => {
                 if (value === undefined) delete process.env[name];
                 else process.env[name] = value;
         }
+    });
+
+    // Rejects a setup that asks for answers no reader would read, and one that stops behind the registration.
+    it.each([
+        [
+            "home-\uFFFD",
+            "home-\uFFFD",
+            "the name of the directory that `XDG_CONFIG_HOME` gives is not UTF-8. Memory is off until it is.",
+        ],
+        [
+            "missing/../cfg",
+            "cfg",
+            "the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.",
+        ],
+    ])("stops ahead of any question or write under a home that no reader reads, %s", async (home, stands, why) => {
+        const root = makeTempRoot();
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const file = join(root, stands, "eidnara", "eidnara.jsonc");
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, '{ "memory": { "enabled": true } }');
+        process.env.XDG_CONFIG_HOME = `${root}/${home}`;
+        const before = readdirSync(root, { recursive: true }).sort();
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: join(root, "bin", "pi"), source: "path" }),
+            getPiVersion: () => "1.10.0",
+            getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: getSharedUserConfigPath,
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new EnterPrompts();
+
+        expect(await runSetup({ prompts, env })).toBe(1);
+
+        expect(prompts.asked).toEqual([]);
+        expect(prompts.messages.slice(-2)).toEqual([
+            `error:Eidnara did not read your configuration: ${why}`,
+            "outro:Setup stopped: put the user configuration right as said above and rerun setup.",
+        ]);
+        expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
+        expect(readFileSync(file, "utf-8")).toBe('{ "memory": { "enabled": true } }');
     });
 
     it("updates an existing eidnara.json instead of shadowing it with a new eidnara.jsonc", async () => {

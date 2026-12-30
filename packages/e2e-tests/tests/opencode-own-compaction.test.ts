@@ -532,6 +532,64 @@ describe.skipIf(!rustPrereqs.ok)(
             ]);
         }, 600_000);
 
+        it("under Eidnara's floor for a window, sends Eidnara's tools in each request of a turn, folds nothing in eight turns, and leaves a compaction that the user asks for to OpenCode", async () => {
+            const eightTurns = async (modelContextLimit: number) => {
+                h = await RustTestHarness.create({ modelContextLimit, eidnaraConfig: FOLDING });
+                const sessionId = await h.createSession();
+                const turn = turnOf(h, sessionId);
+                await turn(STATEMENT, 3_000);
+                for (let i = 2; i <= 8; i += 1)
+                    await turn(`later turn ${i}: ${h.ballast(2_500)}`, 3_000 * i);
+                const ahead = h.mainRequests() as Request[];
+                expect(ahead).toHaveLength(8);
+                return { h, sessionId, ahead };
+            };
+            // The same turns bring a fold at the smallest window that Eidnara reads.
+            const read = await eightTurns(16_000);
+            expect(held(read.ahead.at(-1)).fold).toBe(true);
+            await read.h.dispose();
+            const { h: harness, sessionId, ahead } = await eightTurns(12_000);
+            const typed = { fold: false, ownSummary: false, statement: true };
+            expect(ahead.map(held)).toEqual(ahead.map(() => typed));
+            const status = await harness.host.primaryStatus(
+                sessionId,
+                harness.env.workdir,
+                "session.status",
+                { include_history_segments_after_seq: -1 },
+            );
+            expect(status.history_segments).toEqual([]);
+
+            harness.mock.enqueue({
+                error: {
+                    status: 400,
+                    type: "invalid_request_error",
+                    message: "prompt is too long: 12100 tokens > 12000 maximum",
+                },
+            });
+            await turnOf(harness, sessionId)(REFUSED, 2_000);
+            const behind = await compactAndGoOn(harness, sessionId);
+            const own = { fold: false, ownSummary: true, statement: true };
+            expect(behind).toEqual([own, own, own]);
+            const summarizes = ({ body }: Request) =>
+                JSON.stringify(body).includes("anchored summary");
+            // OpenCode's summary is made from what the user typed. Its call offers the model no tools.
+            const requests = harness.mainRequests() as Request[];
+            expect(requests.filter(summarizes).map(held)).toEqual([typed]);
+            const turns = requests.filter((request) => !summarizes(request));
+            expect(turns).toHaveLength(12);
+            for (const { body } of turns) {
+                const tools = body.tools as { name: string }[] | undefined;
+                expect(tools?.map(({ name }) => name)).toEqual(
+                    expect.arrayContaining([
+                        "eidnara_memory",
+                        "eidnara_note",
+                        "eidnara_reduce",
+                        "eidnara_search",
+                    ]),
+                );
+            }
+        }, 600_000);
+
         it("with Eidnara folding, writes the first fold behind OpenCode's own compaction over its summary", async () => {
             h = await RustTestHarness.create({
                 modelContextLimit: 30_000,

@@ -346,6 +346,106 @@ async fn a_persons_statement_is_leased_by_and_delivered_to_that_persons_routes_a
     }
 }
 
+/// In a person's block each line of a record that is kept for that person alone says so, and no line of the project's,
+/// one that names the same person as its author among them. The block of another named person and of a route that names
+/// nobody holds the project's lines alone, and no mark.
+#[tokio::test]
+async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others() {
+    const NOTE: &str = "The docs site is built with Hugo.";
+    let rig = Rig::new().await;
+    rig.state(NOBODY, ("m1", "user", PNPM), |_| classed(PNPM, "lasting"))
+        .await;
+    // A record of the project that alice wrote.
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let scope = rig.reader(NOBODY).scope_id();
+    let written = kernel.commit(kernel_route_fixtures::intent("note"), |envelope| {
+        let spec = kernel_route_fixtures::memory_decision_spec;
+        let note = spec("mem_note", &scope, "PROJECT_RULES", NOTE);
+        let author = Some("alice".to_owned());
+        let applies_to = None;
+        envelope.insert_attributed_decision(note, DecisionAttribution { author, applies_to })?;
+        kernel_route_fixtures::verify_decision(envelope, "mem_note")?;
+        Ok(String::new())
+    });
+    written.unwrap();
+    for (id, text) in [("m1", RULE), ("m2", THURSDAY), ("m3", TUESDAY)] {
+        rig.state(ALICE, (id, "user", text), |_| classed(text, "lasting"))
+            .await;
+    }
+
+    // The text of each line of a memory, behind its id.
+    let texts = |block: &str| {
+        let lines = block.lines().filter(|line| line.starts_with("mem"));
+        let mut texts: Vec<String> = lines
+            .map(|line| line.split_once(": ").unwrap().1.to_owned())
+            .collect();
+        texts.sort();
+        texts
+    };
+    let shared = [NOTE.to_owned(), stated(PNPM)];
+    let own =
+        [RULE, THURSDAY, TUESDAY].map(|text| format!("(for this user alone) {}", stated(text)));
+    let mut both = [&own[..], &shared].concat();
+    both.sort();
+    let hers = rig.block(ALICE_LATER).await.expect("a block");
+    assert_eq!(texts(&hers), both);
+    for other in [BOB, NOBODY_LATER] {
+        let block = rig.block(other).await.expect("a block");
+        assert_eq!(texts(&block), shared, "{other:?}");
+        assert!(!block.contains("for this user alone"), "{other:?}: {block}");
+    }
+}
+
+/// A person's own statements and the project's stand in one order, the newest first: with room for one of two, her block
+/// holds the one that was stated last, whosever it is.
+#[tokio::test]
+async fn a_block_with_room_for_one_statement_holds_the_newer_one_of_hers_and_of_the_project() {
+    // The element that tells of further statements takes its room beside the one that stays. Each text alone, with no
+    // id, costs more than the room the trim sets aside for that element, so the older line frees that room whatever
+    // its id costs.
+    const SHARED: &str = "Run the migration check before every schema change, because the staging database is rebuilt from the migration files every night and a change without one is gone by the next morning, and whoever finds a table missing then loses half a day asking in the channel who dropped it before anybody looks at the nightly job.";
+    const HERS: &str = "Write each summary of a change for me as three short sentences in plain words, because I read them on a small screen between two meetings and lose the thread of a longer text, and put the one thing that I have to decide into the first sentence, where I see it even on a day when I read nothing else.";
+    let estimate = crate::token_cache::cached_estimate_tokens;
+    let also = memory_render::also_in_memory_rows(true, true);
+    let element =
+        crate::m0_compose::section_cost(&also, memory_render::ALSO_IN_MEMORY_SECTION, estimate);
+    for text in [SHARED, HERS] {
+        let cost = estimate(text) as u64;
+        assert!(
+            cost > element,
+            "the text left out makes room for the element: {cost} against {element}: {text}"
+        );
+    }
+    for hers_last in [false, true] {
+        let rig = Rig::new().await;
+        let mut stated = [(NOBODY, SHARED), (ALICE, HERS)];
+        if !hers_last {
+            stated.reverse();
+        }
+        for (route, text) in stated {
+            rig.state(route, ("m1", "user", text), |_| classed(text, "lasting"))
+                .await;
+        }
+        let whole = canonical_memory::read_project_memory(
+            &rig.handler.kernel,
+            &rig.reader(ALICE),
+            "reader",
+            f64::MAX,
+        );
+        assert_eq!(whole.rows().len(), 2);
+        let block = memory_render::render_delivered_memory_block(whole.rows());
+        let config = DaemonConfig {
+            memory_budget_tokens: estimate(&block) as f64 - 1.0,
+            ..capture_config()
+        };
+        rig.open_with(ALICE_LATER, config);
+        let block = rig.block(ALICE_LATER).await.expect("room for one");
+        let [older, newer] = stated.map(|(_, text)| text);
+        assert!(block.contains(newer), "{hers_last}: {block}");
+        assert!(!block.contains(older), "{hers_last}: {block}");
+    }
+}
+
 /// The page that the search tool reads for a question of more than 16 words serves a named statement on a route of its
 /// name alone. The ranked search behind a shorter question is held by
 /// `the_ranked_search_returns_no_record_of_one_principal` in `tests/principal_records.rs`.
@@ -672,6 +772,38 @@ async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
     assert_eq!(
         (&status["pending"], &status["failed"]),
         (&json!(0), &json!(0))
+    );
+}
+
+/// A report is looked up in the scope of its own route. What alice took out keeps the agent's report of the same words
+/// out of her memory, and out of nobody else's. What was taken out of the workspace's memory keeps no report out of bob's.
+#[tokio::test]
+async fn a_report_that_a_person_rejected_stays_out_of_that_persons_memory_alone() {
+    let rig = Rig::new().await;
+    let report = |id: &'static str| (id, "assistant", REPORTED_LINE);
+    let said = |_: &[Value]| fact(REPORTED_LINE);
+    rig.state(ALICE, report("m1"), said).await;
+    rig.reject(ALICE, REPORTED_LINE).await;
+
+    rig.state(BOB, report("m2"), said).await;
+    rig.state(ALICE_LATER, report("m3"), said).await;
+    let served = [row_of(AGENT, REPORTED_LINE, "labeled")];
+    assert_eq!(rig.page(BOB_LATER).await, served);
+    assert_eq!(rig.page(ALICE_LAST).await, []);
+    assert_eq!(rig.rows_of(REPORTED_LINE).len(), 3);
+
+    rig.state(NOBODY, report("m4"), said).await;
+    assert_eq!(rig.page(NOBODY_LATER).await, served);
+
+    let report = |id: &'static str| (id, "assistant", ASSISTANT_NOTE);
+    let said = |_: &[Value]| fact(ASSISTANT_NOTE);
+    rig.state(NOBODY, report("m5"), said).await;
+    rig.reject(NOBODY, ASSISTANT_NOTE).await;
+    rig.state(BOB, report("m6"), said).await;
+    let page = rig.page(BOB_LATER).await;
+    assert!(
+        page.contains(&row_of(AGENT, ASSISTANT_NOTE, "labeled")),
+        "{page:?}"
     );
 }
 

@@ -1,0 +1,23 @@
+{
+  "name": "an offer sent twice with equal parts is accepted twice and makes one piece of work, also once its result is taken, and is denied on a binding of the same three names that lists no capture and under the handle of another gateway's binding, and a Find tells of none",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each of these leaves served alone", "writer": "assistant", "lineage": "own"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta it is"}, {"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta it is"}, {"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "expect": "accepted"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
+    {"bind": {"gateway": "plain", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "plain", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta it is"}, {"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "expect": "denied"}},
+    {"bind": {"gateway": "other", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta it is"}, {"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "handle_of": "other", "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kites"}}, "expect": "work"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kites"}}, "expect": "taken"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta it is"}, {"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}}
+  ]
+}
