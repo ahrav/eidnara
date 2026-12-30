@@ -51,7 +51,11 @@ a release: no test asks a real OpenCode for it. Pi adds to the row
 `PI_CODING_AGENT_DIR`, and the switches of
 `crates/host-runtime/src/model_execution/pi.rs#PI_CHILD_RUNTIME_ENV`, which are
 `AWS_MAX_ATTEMPTS`, `JITI_FS_CACHE`, `NODE_DISABLE_COMPILE_CACHE`, and `WS_NO_BUFFER_UTIL`
-(`crates/host-runtime/src/model_execution/pi.rs:587-611`), and, for a request that asks for its system text as written, `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:596-601`).
+(`crates/host-runtime/src/model_execution/pi.rs:587-611`). For a run of `amazon-bedrock`,
+`crates/host-runtime/src/model_execution/pi.rs#run_pi` also adds what
+`crates/host-runtime/src/model_execution/bedrock.rs#child_env` gives of the user's Bedrock settings:
+`AWS_ENDPOINT_URL_BEDROCK_RUNTIME` where an address is set and `AWS_BEDROCK_FORCE_HTTP1` where HTTP/1.1 is forced.
+For a request that asks for its system text as written, it adds `EIDNARA_MODEL_EXECUTION_PLAIN_SYSTEM` (`crates/host-runtime/src/model_execution/pi.rs:596-601`).
 The `OPENCODE_CONFIG_CONTENT` value is bounded before spawn by
 `MAX_OPENCODE_CONFIG_BYTES`
 (`crates/host-runtime/src/model_execution/opencode.rs:219-231`).
