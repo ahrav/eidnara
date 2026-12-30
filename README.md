@@ -1434,11 +1434,11 @@ For a value that must not be sent again, take the memory's id from the list firs
 and where you turned `memory_reviewer.enabled` on, turn it off and leave it off for 30 days, since its reviews read what
 you said. Then drop the messages that wait to be read, with `/eidnara-memory-mark drop-waiting`, which takes every one of
 the project in that harness. End every session that typed the text or was shown it, or every session of the project where
-you cannot tell, and open none of them again: such a session sends what it holds again with its next turn. Then erase. A
-rejected memory is no longer listed, and its id still erases it. The erase takes the memory's corrections and the rules
-that they replaced out together and brings none of them back: set `memory.auto_capture` to `true` again and, in a new
-session, state the rule that you keep, without the value. A rule that a session review replaced is a memory of its own
-and is erased by its own id.
+you cannot tell, and open none of them again: such a session sends what it holds again with its next turn. Then erase,
+and erase a rule that a session review replaced by its own id, since it is a memory of its own. A rejected memory is no
+longer listed, and its id still erases it. The erase takes the memory's corrections and the rules that they replaced out
+together and brings none of them back: set `memory.auto_capture` to `true` again and, in a new session, state the rule
+that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
 which you installed Eidnara:
