@@ -550,7 +550,11 @@ impl Lcg {
 /// episodes six commits at a time under `episode`. At every acknowledged window the family's kept set is the scanned
 /// one and the one the kernel states for that commit; at the tip it is also the set of a family built from the kernel
 /// there. Prints the table and returns the windows acknowledged and those whose kept set is the kernel's.
-fn histories(seeds: std::ops::RangeInclusive<u64>, episode: &EpisodeBounds) -> (usize, usize) {
+fn histories(
+    seeds: std::ops::RangeInclusive<u64>,
+    episode: &EpisodeBounds,
+    interval: i64,
+) -> (usize, usize) {
     println!(
         "| seed | rows published | corrections | retirements | empty commits | control commits | windows acknowledged | windows whose kept set is the kernel's | live at the tip: messages/canonical_claims/promoted_memory/git_commits/raw_tool_spans/repository_documents | family built at the tip holds the same set |"
     );
@@ -589,14 +593,15 @@ fn histories(seeds: std::ops::RangeInclusive<u64>, episode: &EpisodeBounds) -> (
         let mut driver = SearchCatchUp::new(&corpus.kernel, &projection);
         let (mut published, mut corrected, mut retired, mut empty, mut control) = (0, 0, 0, 0, 0);
         let (mut windows, mut equal) = (0, 0);
-        for step in 0..36i64 {
+        // The step behind the last commit runs one more episode, so the family stands at the tip.
+        for step in 0..=36i64 {
             // A commit of a git object has one revision; every other class takes a correction.
             let correctable: Vec<(usize, String)> = live
                 .keys()
                 .filter(|(at, _)| OccurrenceClass::ALL[*at] != OccurrenceClass::GitCommits)
                 .cloned()
                 .collect();
-            match rng.next(20) {
+            match if step < 36 { rng.next(20) } else { 99 } {
                 0..=5 => {
                     let many = 1 + rng.next(3);
                     let rows = mint(&mut rng, &mut live, many);
@@ -625,6 +630,7 @@ fn histories(seeds: std::ops::RangeInclusive<u64>, episode: &EpisodeBounds) -> (
                     corpus.retire(&format!("retire-{step}"), &source.text);
                     retired += 1;
                 }
+                99 => {}
                 15..=17 => {
                     corpus.empty(&format!("{step}"));
                     empty += 1;
@@ -634,7 +640,7 @@ fn histories(seeds: std::ops::RangeInclusive<u64>, episode: &EpisodeBounds) -> (
                     control += 1;
                 }
             }
-            if step % 6 != 5 {
+            if step < 36 && step % interval != interval - 1 {
                 continue;
             }
             corpus.publish_outbox();
@@ -720,7 +726,7 @@ fn histories(seeds: std::ops::RangeInclusive<u64>, episode: &EpisodeBounds) -> (
 #[test]
 fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_build_at_the_tip_holds()
  {
-    let (windows, equal) = histories(1..=8, &bounds());
+    let (windows, equal) = histories(1..=8, &bounds(), 6);
     assert_eq!(windows, equal);
 }
 
@@ -728,7 +734,26 @@ fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_bui
 /// has rows.
 #[test]
 fn the_same_holds_where_every_row_of_a_window_is_a_page_of_its_own() {
-    let (windows, equal) = histories(1..=4, &bounds_at(1, 64));
+    let (windows, equal) = histories(1..=4, &bounds_at(1, 64), 6);
+    assert_eq!(windows, equal);
+}
+
+/// Two hundred more histories, their episodes one to seven commits apart, one to three commits a window, and every
+/// fifth at one row a page: a longer look for a window whose kept set is not the kernel's. Run with `--ignored`.
+#[test]
+#[ignore = "about two hundred seconds in a debug build"]
+fn two_hundred_more_histories_hold() {
+    let (mut windows, mut equal) = (0, 0);
+    for seed in 9..=208u64 {
+        let mut episode = bounds_at(if seed % 5 == 0 { 1 } else { 64 }, 64);
+        episode.commits.max_commits = NonZeroUsize::new(1 + (seed % 3) as usize).unwrap();
+        let (acknowledged, held) = histories(seed..=seed, &episode, 1 + (seed % 7) as i64);
+        windows += acknowledged;
+        equal += held;
+    }
+    println!(
+        "histories 200; windows acknowledged {windows}; windows whose kept set is the kernel's {equal}"
+    );
     assert_eq!(windows, equal);
 }
 
