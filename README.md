@@ -1447,9 +1447,10 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 
 ### Erasing one memory
 
-`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--principal <name>` for a
-memory kept for one principal, erases one memory while the daemon runs: in one commit it replaces the memory's text in
-every revision in the store and retires the memory.
+`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--directory <directory>` for
+a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
+erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
+and retires the memory.
 There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
@@ -1459,8 +1460,10 @@ without the prefix, decoded, as one quoted argument. The list shows no memory th
 `eidnara_memory`: its id is the `objectId` that the agent gave to that call. For a memory of a project that a harness
 works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
-project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
-its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
+project, as in a Bind with `existing_project` set to `true`, so a project that has moved or was deleted is named by
+its old path once a directory stands there again; an empty one is enough, and where a directory above it holds a
+`.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`.
+The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
 the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
 erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
@@ -1526,7 +1529,7 @@ memory or a correction of it, sent again behind the erase, is refused with `oper
 a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
 send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
-the request may have been applied.
+the request may have been applied, and for a create, a revision or a merge names the memory to read.
 
 ### Deleting one project's memory
 

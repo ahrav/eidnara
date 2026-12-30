@@ -137,11 +137,10 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
         args: {
             ...(eidnaraMemoryArgsShape as typeof eidnaraMemoryArgsShape &
                 typeof candidatesArgsShape &
-                typeof disputeArgsShape &
-                typeof forProjectShape),
+                typeof disputeArgsShape),
             ...(primaryActions.includes("candidates") ? candidatesArgsShape : {}),
             ...(primaryActions.includes("dispute") ? disputeArgsShape : {}),
-            ...(deps.namesPerson ? forProjectShape : {}),
+            ...((deps.namesPerson ? forProjectShape : {}) as typeof forProjectShape),
             action: actionField(primaryActions),
             objectId: eidnaraMemoryArgsShape.objectId.describe(objectIdDescription(primaryActions)),
         },
