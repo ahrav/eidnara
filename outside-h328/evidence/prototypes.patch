@@ -1,5 +1,5 @@
 diff --git a/crates/daemon/src/search_lifecycle_owner.rs b/crates/daemon/src/search_lifecycle_owner.rs
-index 38f49c2aa..8a6410c19 100644
+index 38f49c2aa..eac600c6a 100644
 --- a/crates/daemon/src/search_lifecycle_owner.rs
 +++ b/crates/daemon/src/search_lifecycle_owner.rs
 @@ -44,7 +44,9 @@ use crate::search_catchup::{
@@ -8,7 +8,7 @@ index 38f49c2aa..8a6410c19 100644
  use crate::search_replacement::selection::retirement::DISPOSITION_ROW_BYTES;
 -use crate::search_replacement::selection::{SearchReader, SearchSelection, damages_family};
 +use crate::search_replacement::selection::{
-+    ReaderSide, SearchReader, SearchSelection, damages_family,
++    NO_FAMILY_SELECTED, ReaderSide, SearchReader, SearchSelection, damages_family,
 +};
  use crate::search_replacement::{BuildError, ReplacementSpec, RetirementBounds};
  use crate::search_seed::SeedBounds;
@@ -63,7 +63,21 @@ index 38f49c2aa..8a6410c19 100644
          }
          Ok((inputs, identity, budget))
      }
-@@ -1896,13 +1903,42 @@ impl SearchLifecycleOwner {
+@@ -1855,7 +1862,12 @@ impl SearchLifecycleOwner {
+             _ => None,
+         });
+         let verdict = match selected {
+-            Some(admitted) => admitted.map_err(|error| refusal_code(&error).unwrap_or("no_family")),
++            // A refusal of the gate has its code. Of the selection's own, no family selected is `no_family`, and a selected family whose seed or certificate a pin would refuse is `family_refused`, the word a search is answered with.
++            Some(admitted) => admitted.map_err(|error| match refusal_code(&error) {
++                Some(code) => code,
++                None if matches!(error, BuildError::Invalid(NO_FAMILY_SELECTED)) => "no_family",
++                None => "family_refused",
++            }),
+             None => gate
+                 .admit(ProjectionHook::EmbeddingBootstrap, EntryPoint::Reload)
+                 .map(|_| ())
+@@ -1896,13 +1908,42 @@ impl SearchLifecycleOwner {
      ///
      /// Returns the selection's error, including unavailability when no family is selected or no slice has run.
      pub fn pin(&self, budget: &EvalBudget) -> Result<SearchReader, BuildError> {
@@ -107,7 +121,7 @@ index 38f49c2aa..8a6410c19 100644
      /// Closes admission, persists the disabled intent, then reconciles the disabled family within the manifest's cleanup envelope; a home with no lifecycle record has no family, so its persisted stop completes the disable. Admission is closed before any filesystem write. A dropped future leaves the persisted intent for a later disable to reconcile.
      ///
      /// # Errors
-@@ -1920,11 +1956,11 @@ impl SearchLifecycleOwner {
+@@ -1920,11 +1961,11 @@ impl SearchLifecycleOwner {
                  let mut managed = self.lock_within_async(budget).await?;
                  match std::mem::take(&mut *managed) {
                      Managed::Selection(selection) => {
@@ -121,7 +135,7 @@ index 38f49c2aa..8a6410c19 100644
                          return Err(BuildError::Invalid("search unavailable; no slice has run"));
                      }
                  }
-@@ -1976,15 +2012,15 @@ impl SearchLifecycleOwner {
+@@ -1976,15 +2017,15 @@ impl SearchLifecycleOwner {
                  };
                  match std::mem::take(&mut *managed) {
                      Managed::Disabling => {
@@ -141,10 +155,19 @@ index 38f49c2aa..8a6410c19 100644
                      }
                  }
 diff --git a/crates/daemon/src/search_replacement/selection.rs b/crates/daemon/src/search_replacement/selection.rs
-index 88ecf7d8c..3e9b06821 100644
+index 88ecf7d8c..afdcb122b 100644
 --- a/crates/daemon/src/search_replacement/selection.rs
 +++ b/crates/daemon/src/search_replacement/selection.rs
-@@ -226,16 +226,50 @@ struct SelectedFamily {
+@@ -40,6 +40,8 @@ use crate::search_writer::QuarantineKind;
+ 
+ const FAMILIES: &str = "search-families";
+ const CERTIFICATE: &str = "bootstrap.json";
++/// The refusal of a manager that has no family selected, which the status reports as `no_family`.
++pub(crate) const NO_FAMILY_SELECTED: &str = "search unavailable; rebuild required";
+ 
+ pub mod disable;
+ pub mod recovery;
+@@ -226,16 +228,50 @@ struct SelectedFamily {
      incarnation: CommitReadIncarnation,
      bounds: CoverageBounds,
      _seed_pin: ValidatedGeneration,
@@ -196,7 +219,7 @@ index 88ecf7d8c..3e9b06821 100644
      maintenance: Option<disable::Maintenance>,
      recovery_incarnation: Option<(String, CommitReadIncarnation)>,
      #[cfg(feature = "test-support")]
-@@ -246,13 +280,119 @@ pub struct SearchSelection {
+@@ -246,13 +282,119 @@ pub struct SearchSelection {
      recovery_sync_failure: Option<Arc<std::sync::atomic::AtomicBool>>,
  }
  
@@ -317,7 +340,7 @@ index 88ecf7d8c..3e9b06821 100644
              maintenance: None,
              recovery_incarnation: None,
              #[cfg(feature = "test-support")]
-@@ -274,11 +414,12 @@ impl SearchSelection {
+@@ -274,11 +416,12 @@ impl SearchSelection {
  
      /// Whether a family is selected in this process; a selected family may still refuse a pin.
      pub fn has_selected(&self) -> bool {
@@ -332,7 +355,7 @@ index 88ecf7d8c..3e9b06821 100644
              .load()
              .as_ref()
              .is_some_and(|family| family.names_operation(intent))
-@@ -291,6 +432,7 @@ impl SearchSelection {
+@@ -291,6 +434,7 @@ impl SearchSelection {
      /// Returns `BuildError::Invalid` when no family is selected, the family is unavailable or quarantined, or a class exceeds the family's coverage bounds; propagates errors from `deadline` and `read_within`. Any other unavailable observation returns `ProjectionError::CorruptRow`, and an error `family_damage` classifies quarantines the family before it returns.
      pub fn observe_selected(&self, budget: &EvalBudget) -> Result<CoverageReport, BuildError> {
          let family = self
@@ -340,7 +363,7 @@ index 88ecf7d8c..3e9b06821 100644
              .selected
              .load_full()
              .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
-@@ -342,6 +484,7 @@ impl SearchSelection {
+@@ -342,6 +486,7 @@ impl SearchSelection {
          budget: &EvalBudget,
      ) -> Result<(), BuildError> {
          let family = self
@@ -348,7 +371,7 @@ index 88ecf7d8c..3e9b06821 100644
              .selected
              .load_full()
              .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
-@@ -368,14 +511,15 @@ impl SearchSelection {
+@@ -368,14 +513,15 @@ impl SearchSelection {
      }
  
      pub fn selected_quarantined(&self) -> bool {
@@ -366,7 +389,7 @@ index 88ecf7d8c..3e9b06821 100644
              matches!(
                  family.check_kernel(kernel, budget),
                  Err(BuildError::Mutation(ProjectionError::IdentityMismatch))
-@@ -389,34 +533,18 @@ impl SearchSelection {
+@@ -389,38 +535,26 @@ impl SearchSelection {
          gate: &HookGate,
          budget: &EvalBudget,
      ) -> Result<SearchReader, BuildError> {
@@ -399,14 +422,24 @@ index 88ecf7d8c..3e9b06821 100644
 +        Arc::clone(&self.reader)
      }
  
++    /// What the status asks of the selected family: the reader's admission, the transition hook, and the two checks of the family's files that a pin runs (the seed and the certificate), so that the status says `admitted` only where a search would be served.
      pub(crate) fn admit_selected_hooks(&self, gate: &HookGate) -> Result<(), BuildError> {
          self.admit_reader(gate)?;
          let family = self
 +            .reader
              .selected
              .load_full()
-             .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
-@@ -429,19 +557,12 @@ impl SearchSelection {
+-            .ok_or(BuildError::Invalid("search unavailable; rebuild required"))?;
+-        admit_transition_hook(gate, &family.certificate)
++            .ok_or(BuildError::Invalid(NO_FAMILY_SELECTED))?;
++        admit_transition_hook(gate, &family.certificate)?;
++        self.reader.validate_seed(&family)?;
++        self.reader
++            .revalidate_certificate(&family._seed_pin.digest, &family.certificate)
+     }
+ 
+     /// The admission every reader of this manager's family takes: the gate's hook admission for this data home, then the family's limits.
+@@ -429,19 +563,12 @@ impl SearchSelection {
      ///
      /// Returns the gate's denial.
      pub(crate) fn admit_reader(&self, gate: &HookGate) -> Result<Admission, BuildError> {
@@ -432,7 +465,7 @@ index 88ecf7d8c..3e9b06821 100644
      }
  
      /// Publishes the durable pointer before swapping the in-process family; errors require reconciliation through `reopen`.
-@@ -586,14 +707,14 @@ impl SearchSelection {
+@@ -586,14 +713,14 @@ impl SearchSelection {
          );
          if let Err(error) = result {
              if published {
@@ -450,7 +483,7 @@ index 88ecf7d8c..3e9b06821 100644
          Ok(())
      }
  
-@@ -633,15 +754,16 @@ impl SearchSelection {
+@@ -633,15 +760,16 @@ impl SearchSelection {
          let store = GenerationStore::open(Some(&self.data_home))?;
          match store.reconcile_search(transaction)? {
              CurrentProfile::Absent => {
@@ -469,7 +502,7 @@ index 88ecf7d8c..3e9b06821 100644
                      .selected
                      .load_full()
                      .filter(|family| family._seed_pin.digest == digest)
-@@ -654,7 +776,7 @@ impl SearchSelection {
+@@ -654,7 +782,7 @@ impl SearchSelection {
                              self.revalidate_certificate(&digest, &family.certificate)
                          {
                              if matches!(error, BuildError::Invalid(_)) {
@@ -478,7 +511,7 @@ index 88ecf7d8c..3e9b06821 100644
                              }
                              return Err(error);
                          }
-@@ -668,7 +790,7 @@ impl SearchSelection {
+@@ -668,7 +796,7 @@ impl SearchSelection {
                              Err(error) => {
                                  if let Some(kind) = family_damage(&error) {
                                      family.projection.enter_quarantine(kind, &error);
@@ -487,7 +520,7 @@ index 88ecf7d8c..3e9b06821 100644
                                  }
                                  return Err(error);
                              }
-@@ -678,14 +800,14 @@ impl SearchSelection {
+@@ -678,14 +806,14 @@ impl SearchSelection {
                          // The durable pointer names a family this manager does not hold, so
                          // whatever is cached is stale whether or not the open succeeds.
                          self.require_unpinned()?;
@@ -504,7 +537,7 @@ index 88ecf7d8c..3e9b06821 100644
                  Ok(Some(validated))
              }
          }
-@@ -693,25 +815,11 @@ impl SearchSelection {
+@@ -693,25 +821,11 @@ impl SearchSelection {
  
      /// The durable certificate must still be the one the cached family was opened from.
      fn revalidate_certificate(&self, digest: &str, cached: &Bootstrap) -> Result<(), BuildError> {
@@ -532,7 +565,7 @@ index 88ecf7d8c..3e9b06821 100644
      }
  
      fn open_family(
-@@ -770,6 +878,7 @@ impl SearchSelection {
+@@ -770,6 +884,7 @@ impl SearchSelection {
                  .incarnation,
              bounds: self.bounds,
              _seed_pin: seed_pin,
@@ -652,3 +685,22 @@ index db721a51e..506731cf9 100644
              .selected
              .load_full()
              .ok_or(BuildError::Invalid("search unavailable"))?;
+diff --git a/crates/kernel/src/local_file.rs b/crates/kernel/src/local_file.rs
+index 2a49ccbdb..711b80051 100644
+--- a/crates/kernel/src/local_file.rs
++++ b/crates/kernel/src/local_file.rs
+@@ -521,12 +521,13 @@ fn is_relative_path(path: &str) -> bool {
+             .all(|component| !matches!(component, "" | "." | ".."))
+ }
+ 
+-/// SQL predicate over an `evidence_meta` row aliased `e`: a live row of an expiring class (`?1` its retention class) whose `retain_until` has passed at `?2` and that no live hold pins at `?2`. A live hold is unreleased, not purge-degraded, and unexpired, the same three conditions a hold must meet to be used. The candidate query and the per-capture recheck evaluate this same text.
++/// SQL predicate over an `evidence_meta` row aliased `e`: a live row of an expiring class (`?1` its retention class) whose `retain_until` has passed at `?2` and that no live hold of a run pins at `?2`. A live hold is unreleased, not purge-degraded, and unexpired, the same three conditions a hold must meet to be used. A search projection's source hold (`pin_kind` `source_hold`) is left out: it is taken anew over every live descriptor at each rebuild and lasts as long as a capture's own retention, so a capture that it kept would outlive its deadline for as long as rebuilds follow each other; the hold still keeps the artifact's bytes from the collector until it ends, as it does behind a `session.delete`. The candidate query and the per-capture recheck evaluate this same text.
+ const EXPIRED_UNPINNED_SQL: &str = "e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
+            AND e.retain_until IS NOT NULL AND e.retain_until<=?2
+            AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r
+                             JOIN capture_pins p ON p.capture_pin_id=r.capture_pin_id
+                             WHERE r.evidence_id=e.evidence_id
++                              AND p.pin_kind<>'source_hold'
+                               AND r.released_at IS NULL AND p.released_at IS NULL
+                               AND p.purge_degraded_at IS NULL
+                               AND (p.expires_at IS NULL OR p.expires_at>?2))";

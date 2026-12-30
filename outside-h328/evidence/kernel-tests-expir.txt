@@ -1,0 +1,427 @@
+    Finished `release` profile [optimized] target(s) in 0.15s
+     Running unittests src/lib.rs (target/release/deps/kernel-236ac266cd76522e)
+
+running 9 tests
+test source_hold::tests::partial_milliseconds_cannot_hide_hold_expiry ... ok
+test local_file::tests::expiry_candidate_cost_does_not_grow_with_retired_history ... ok
+test open::budget_tests::saved_sqlite_busy_timeout_can_expire_before_a_live_caller_budget ... ok
+test local_file::tests::a_replayed_expiry_receipt_is_not_counted_as_a_retirement ... ok
+test local_file::tests::a_caller_cannot_seat_a_receipt_the_expiry_would_replay ... ok
+test local_file::tests::a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept ... FAILED
+test local_file::tests::a_harness_capture_cited_after_it_was_selected_for_expiry_is_kept ... ok
+test local_file::tests::a_capture_pinned_after_it_was_selected_for_expiry_is_kept ... ok
+test source_hold::tests::acknowledgement_expiring_during_coverage_preserves_checkpoint ... ok
+
+failures:
+
+---- local_file::tests::a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept stdout ----
+
+thread 'local_file::tests::a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept' (190818) panicked at crates/kernel/src/local_file.rs:878:9:
+assertion `left == right` failed: the recheck sees the pin
+  left: Ok(CommitReceipt { commit_seq: 5, result: "retired", replayed: false })
+ right: Err(kernel operation conflicts with an existing receipt)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    local_file::tests::a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept
+
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 195 filtered out; finished in 1.18s
+
+error: test failed, to rerun pass `-p kernel --lib`
+     Running tests/cas_fault_injection.rs (target/release/deps/cas_fault_injection-4e0931e4ee61a2a7)
+
+running 1 test
+test expired_reference_history_reclaims_past_a_prior_epoch_reservation_lease ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 0.14s
+
+     Running tests/eligibility_spec.rs (target/release/deps/eligibility_spec-d7584a810f293c41)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+     Running tests/eval_identity.rs (target/release/deps/eval_identity-59a8a27ff423e4e0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests/kernel_admission.rs (target/release/deps/kernel_admission-0beb148146e27fa3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 98 filtered out; finished in 0.00s
+
+     Running tests/kernel_alignment.rs (target/release/deps/kernel_alignment-5acc7f9a04f3ad81)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.00s
+
+     Running tests/kernel_anchor.rs (target/release/deps/kernel_anchor-e1c14135df00cb3a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+     Running tests/kernel_anchor_resolution.rs (target/release/deps/kernel_anchor_resolution-e61312eb5ab7d580)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+
+     Running tests/kernel_anchor_write.rs (target/release/deps/kernel_anchor_write-96ac8b9803f37ba5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+     Running tests/kernel_applicability_acceptance.rs (target/release/deps/kernel_applicability_acceptance-bfce338e855d6a04)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+     Running tests/kernel_applicability_engine.rs (target/release/deps/kernel_applicability_engine-b1271cf843532e15)
+
+running 3 tests
+test an_expired_budget_beats_a_cached_verdict ... ok
+test an_expired_verdict_cannot_confirm_an_existing_cache_entry ... ok
+test an_expired_budget_classifies_the_whole_batch_uncertain_without_poisoning_the_cache ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 68 filtered out; finished in 0.01s
+
+     Running tests/kernel_applicability_identities.rs (target/release/deps/kernel_applicability_identities-273592b2721a83bd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+     Running tests/kernel_artifact_usage.rs (target/release/deps/kernel_artifact_usage-0172a1cb8b168170)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.00s
+
+     Running tests/kernel_artifact_usage_descriptors.rs (target/release/deps/kernel_artifact_usage_descriptors-d8654e1b7168edac)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+
+     Running tests/kernel_backup.rs (target/release/deps/kernel_backup-14a6b4b1524dc6bd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.00s
+
+     Running tests/kernel_canonical_read.rs (target/release/deps/kernel_canonical_read-29df65126a0e7346)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.00s
+
+     Running tests/kernel_cas.rs (target/release/deps/kernel_cas-43c571ba6d64d7f0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 55 filtered out; finished in 0.00s
+
+     Running tests/kernel_checkout_snapshot.rs (target/release/deps/kernel_checkout_snapshot-4b2641807dd14113)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+
+     Running tests/kernel_chunk_budget.rs (target/release/deps/kernel_chunk_budget-667c9c7414fb0a59)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+     Running tests/kernel_claim_causality.rs (target/release/deps/kernel_claim_causality-6baa166de7596e0f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+     Running tests/kernel_claim_facts.rs (target/release/deps/kernel_claim_facts-e07284e99f46a988)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.00s
+
+     Running tests/kernel_claim_standing.rs (target/release/deps/kernel_claim_standing-f5009b9e03d9bf11)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests/kernel_commit_read.rs (target/release/deps/kernel_commit_read-357d19cf2ea52d61)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+
+     Running tests/kernel_commit_record_trace.rs (target/release/deps/kernel_commit_record_trace-871dfbfb79b9354b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+     Running tests/kernel_current_input.rs (target/release/deps/kernel_current_input-e8def2dfd0fb9677)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+     Running tests/kernel_deletion.rs (target/release/deps/kernel_deletion-d10b56472eeb1e65)
+
+running 1 test
+test a_purge_retires_an_expired_live_reservation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.10s
+
+     Running tests/kernel_eligibility.rs (target/release/deps/kernel_eligibility-d371418678143a9b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s
+
+     Running tests/kernel_envelope.rs (target/release/deps/kernel_envelope-8fa7afda5cf8ef35)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.00s
+
+     Running tests/kernel_evidence_holder.rs (target/release/deps/kernel_evidence_holder-c1a05c9d81c20c6d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+     Running tests/kernel_exact_artifacts.rs (target/release/deps/kernel_exact_artifacts-5a4b18843ad7dfec)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+     Running tests/kernel_facts.rs (target/release/deps/kernel_facts-f01b08f29fad0d89)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+     Running tests/kernel_first_open_killed.rs (target/release/deps/kernel_first_open_killed-08ecd024c2901892)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+     Running tests/kernel_gc.rs (target/release/deps/kernel_gc-0f39bad5fbda81f6)
+
+running 2 tests
+test reservation_honors_stored_and_renewed_lease_expiry ... ok
+test maintenance_preserves_only_the_grace_remaining_after_pin_expiry ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 0.20s
+
+     Running tests/kernel_identity_read_faults.rs (target/release/deps/kernel_identity_read_faults-6d08902873719719)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests/kernel_matching.rs (target/release/deps/kernel_matching-56fc0a9baf6f0a54)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.00s
+
+     Running tests/kernel_memory_reviewer_holds.rs (target/release/deps/kernel_memory_reviewer_holds-4f8615ac207b3ef6)
+
+running 2 tests
+test expiry_purge_and_reclamation_follow_the_capture_pin_contract ... ok
+test a_live_read_that_waits_for_a_reader_across_the_queue_deadline_is_expired ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 3.09s
+
+     Running tests/kernel_open.rs (target/release/deps/kernel_open-5c5dac224c90c39f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 0.00s
+
+     Running tests/kernel_outbox.rs (target/release/deps/kernel_outbox-a85dd2f845bb2a80)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.00s
+
+     Running tests/kernel_power_cut_states.rs (target/release/deps/kernel_power_cut_states-7bf13d36568f571f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+     Running tests/kernel_proofs/main.rs (target/release/deps/kernel_proofs-527a8a2177365bb2)
+
+running 1 test
+test canonical_state_proofs::cross_root_capture_pins_compare_by_expiry_presence_not_instant ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 49 filtered out; finished in 0.34s
+
+     Running tests/kernel_read_repair.rs (target/release/deps/kernel_read_repair-f9a271c62bc544a9)
+
+running 1 test
+test the_repair_pass_stops_when_the_deadline_expires_mid_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 1.60s
+
+     Running tests/kernel_redaction.rs (target/release/deps/kernel_redaction-ef04e6a27e427e90)
+
+running 2 tests
+test a_run_whose_lease_expires_exactly_now_is_not_resurrected ... ok
+test a_terminal_or_expired_run_refuses_further_candidates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.09s
+
+     Running tests/kernel_refused_commit.rs (target/release/deps/kernel_refused_commit-05ae313ddc15671f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.00s
+
+     Running tests/kernel_retention.rs (target/release/deps/kernel_retention-1d35eda859b8cca4)
+
+running 5 tests
+test a_lease_that_expires_at_its_own_instant_is_rejected ... ok
+test renew_rejects_an_unknown_run_a_backwards_heartbeat_and_an_expired_lease ... ok
+test a_renewal_cannot_revive_a_lease_the_store_clock_has_already_expired ... ok
+test a_run_cannot_be_completed_once_the_store_clock_has_expired_its_lease ... ok
+test staging_a_candidate_cannot_revive_a_run_whose_lease_expired ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.09s
+
+     Running tests/kernel_review_acceptance.rs (target/release/deps/kernel_review_acceptance-f345eb4271158f3f)
+
+running 1 test
+test a_selection_past_the_queue_deadline_is_expired_but_a_settlement_still_replays ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 36 filtered out; finished in 0.10s
+
+     Running tests/kernel_review_staging.rs (target/release/deps/kernel_review_staging-058e35f36f34d856)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.00s
+
+     Running tests/kernel_schema.rs (target/release/deps/kernel_schema-7c2ead2f5d62006c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out; finished in 0.00s
+
+     Running tests/kernel_scope.rs (target/release/deps/kernel_scope-523724795c27a8bb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.00s
+
+     Running tests/kernel_scope_algebra.rs (target/release/deps/kernel_scope_algebra-0c5b04a9493b0a8b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 33 filtered out; finished in 0.00s
+
+     Running tests/kernel_scope_decisions.rs (target/release/deps/kernel_scope_decisions-c9e77dbe8e8b06f9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+     Running tests/kernel_slice.rs (target/release/deps/kernel_slice-b1e77e06f09cb48e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out; finished in 0.00s
+
+     Running tests/kernel_slice_fixtures.rs (target/release/deps/kernel_slice_fixtures-a91c6d1353c63d1f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+     Running tests/kernel_snapshot_read.rs (target/release/deps/kernel_snapshot_read-d8a467c907c0b2a3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+     Running tests/kernel_source_budgets.rs (target/release/deps/kernel_source_budgets-2e8f4466de12c8aa)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+
+     Running tests/kernel_source_descriptors.rs (target/release/deps/kernel_source_descriptors-2c62c6e342bc0a87)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 34 filtered out; finished in 0.00s
+
+     Running tests/kernel_source_export.rs (target/release/deps/kernel_source_export-1f8a1c424180ef8b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.00s
+
+     Running tests/kernel_source_holds.rs (target/release/deps/kernel_source_holds-6cf1924dc633fe4a)
+
+running 5 tests
+test capture_expiring_during_admission_rolls_back_pin_and_references ... ok
+test hold_status_expires_while_verifying_objects ... ok
+test purge_expiry_missing_bytes_and_release_invalidate_the_hold_without_moving_the_consumer ... ok
+test extension_expiring_during_admission_preserves_hold_and_checkpoint ... ok
+test maintenance_releases_expired_obligations_before_capture_admission_recovers ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 1.35s
+
+     Running tests/kernel_use_outcome.rs (target/release/deps/kernel_use_outcome-d28a4e636684ab29)
+
+running 3 tests
+test expiry_retires_an_expired_record_under_a_reserved_receipt ... ok
+test an_expired_record_cited_by_a_live_report_is_retained ... ok
+test an_expiry_backlog_drains_one_page_per_call ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.28s
+
+     Running tests/kernel_wrong_bytes_once.rs (target/release/deps/kernel_wrong_bytes_once-4aa1a695c2aa1bc1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.00s
+
+     Running tests/restore_orphan_sweep.rs (target/release/deps/restore_orphan_sweep-e1c23b8a42eafcc9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.00s
+
+     Running tests/search_projection_construction_inputs.rs (target/release/deps/search_projection_construction_inputs-e4996adcf6105fb7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.00s
+
+     Running tests/stage1_canonical_state.rs (target/release/deps/stage1_canonical_state-d403b60f918fa3fe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+error: 1 target failed:
+    `-p kernel --lib`
+exit 101
