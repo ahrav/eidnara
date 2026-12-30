@@ -24,7 +24,7 @@ use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, ArtifactStorageStep, DecisionSpec,
-    KernelStore, LiveDescriptor, ProviderEgress, Sensitivity,
+    KernelError, KernelStore, LiveDescriptor, ProviderEgress, Sensitivity,
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
@@ -34,15 +34,16 @@ use super::claims::{
     materialize_within, object, published, spend_claims_key,
 };
 use super::delete::{bind_as, delete};
-use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
+use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as, start_under};
 use super::route::{approve, state, write};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, StartOptions, commit_request, retire_decision,
+    KernelDaemon, SESSION, StartOptions, commit_request, envelope, retire_decision,
 };
 use super::support::memory_reviewer_forms::live_descriptors;
 use super::support::memory_reviewer_publish::now_ms;
+use super::support::query_route::limits;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// From the time a capture is observed: past its deadline and that of a capture observed a day later. The 14 days that the
@@ -197,7 +198,8 @@ fn opened(home: &Path) -> KernelStore {
 }
 
 /// Two texts stand in the family and in its seed with their digests: one that ends, and `kept`, whose capture a live
-/// memory cites. The daemon's clock is the host's, so the captures are observed now, at the time `observed_at`.
+/// memory cites. The captures are observed at `observed_at`: now, by the host's clock that the daemon goes by, unless a test
+/// gives another time ([`Scene::over`]).
 struct Scene {
     daemon: KernelDaemon,
     kept: ArtifactHandle,
@@ -215,9 +217,17 @@ const DIGEST_IN_FAMILY: &str = "retirement_dispositions";
 impl Scene {
     /// The scene with the text `ended` planted by `plant`, and what `plant` answers.
     async fn with<T>(ended: &str, plant: impl AsyncFnOnce(&KernelDaemon, i64) -> T) -> (Self, T) {
-        let daemon = start_as("opencode").await;
+        Self::over(start_as("opencode").await, now_ms(), ended, plant).await
+    }
+
+    /// [`Self::with`] over `daemon`, whose captures are observed at `observed_at`.
+    async fn over<T>(
+        daemon: KernelDaemon,
+        observed_at: i64,
+        ended: &str,
+        plant: impl AsyncFnOnce(&KernelDaemon, i64) -> T,
+    ) -> (Self, T) {
         let store = daemon.store();
-        let observed_at = now_ms();
         let project = daemon.project();
         let kept = capture(&store, project, "msg-kept", &prose(KEPT, 12), observed_at);
         write(&daemon, "citer", vec![insert("citer", "citer")]).await;
@@ -337,6 +347,70 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
     opened_with_kept(copy.path(), &scene.kept);
 }
 
+/// How many results the daemon's own search answers for `word`.
+async fn found(daemon: &KernelDaemon, word: &str) -> usize {
+    let body = json!({"query": word, "remaining_ms": 5_000, "destination": "local"});
+    let answer = daemon.call(envelope("retrieval.query", daemon.project(), body));
+    let answer = answer.await;
+    assert_eq!(answer["kind"], "fused", "{answer}");
+    answer["entries"].as_array().expect("the results").len()
+}
+
+/// On a home whose search projection holds what it was built from for 30 days, one sweep on the 31st day behind its
+/// capture ends a message under that hold: it is refused by its id and found by no search, while the hold alone keeps its
+/// file from an asked reclaim. The message that a live memory cites is read. The daemon's own slices take the text out of
+/// the family that stands, and behind the next start no search file holds it and the reclaim takes the file. It rejects a
+/// sweep that passes over what the search projection holds, which kept such a message for as long as the daemon was
+/// started again within each 30 days, and one that hands the file away under the hold.
+///
+/// The sweep's clock is ahead of the host's, so that the daemon's own maintenance finds no message due ahead of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection() {
+    let ended = prose("overdue", 12);
+    let hold_ms = u64::try_from(HARNESS_CAPTURE_RETENTION_MS).unwrap();
+    let daemon = start_under("opencode", &[("capture_hold_expiry_ms", hold_ms)]).await;
+    (daemon.handler().set_query_route_limits(Some(limits()))).unwrap();
+    let observed_at = now_ms() - HARNESS_CAPTURE_RETENTION_MS + DAY_MS;
+    let scene = Scene::over(daemon, observed_at, &ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at)
+    });
+    let (Scene { daemon, kept, .. }, overdue) = scene.await;
+    let store = daemon.store();
+    assert_read(&daemon, &overdue, &ended);
+    assert_eq!(found(&daemon, "overdue0003").await, 1);
+
+    let day_31 = observed_at + HARNESS_CAPTURE_RETENTION_MS + DAY_MS;
+    let held = "SELECT COUNT(*) FROM capture_pins p JOIN capture_pin_refs r USING(capture_pin_id)
+                WHERE r.evidence_id=?1 AND p.pin_kind='source_hold'
+                  AND p.released_at IS NULL AND r.released_at IS NULL AND p.expires_at>?2";
+    let held = kernel(daemon.data_home())
+        .query_row(held, (&overdue.evidence_id, day_31), |row| row.get(0));
+    assert_eq!(held, Ok(1), "the projection's hold lives at the sweep");
+    let swept = store.expire_harness_captures(day_31).unwrap();
+    assert_refused(&daemon, &overdue);
+    assert_eq!((swept.retired, swept.retained), (1, 1));
+    assert_eq!(found(&daemon, "overdue0003").await, 0);
+    assert_read(&daemon, &kept, &prose(KEPT, 12));
+    let again = store.expire_harness_captures(day_31 + 1).unwrap();
+    assert_eq!((again.retired, again.retained), (0, 0));
+    let kept_file = reclaimed(&store, &overdue);
+    assert_eq!(kept_file, Ok(false), "the hold keeps the file");
+    assert!(published(&daemon, &ended));
+
+    materialize(&store);
+    step_past(&daemon, &ended).await;
+    let replaced = families(daemon.data_home());
+    drop(store);
+    let home = daemon.shutdown_keeping_data().await;
+    let daemon = restarted(home, replaced).await;
+    assert_refused(&daemon, &overdue);
+    assert_eq!(reclaimed(&daemon.store(), &overdue), Ok(true));
+    let home = daemon.shutdown_keeping_data().await;
+    let copy = copied(home.path());
+    assert_family_without(copy.path(), &ended);
+    opened_with_kept(copy.path(), &kept);
+}
+
 /// Behind the delete of a session and a rebuild, no family holds the session's captured text, cited or not, and a later
 /// copy refuses the uncited capture by its evidence id and reads the one that a live memory cites. Behind the
 /// collector's run the copy holds no byte of the uncited text. It rejects a rebuild that reads an ended row, a delete
@@ -385,20 +459,22 @@ async fn a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection
     });
     let (scene, evidence) = scene.await;
     let store = scene.daemon.store();
-    let reclaimed = || {
-        let wait = Instant::now() + Duration::from_secs(5);
-        store.reclaim_artifact(&evidence.digest, now_ms(), wait)
-    };
     delete_session(&scene.daemon).await;
     let read = store.read_artifact(&evidence).map_err(|error| error.kind());
     assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
-    assert_eq!(reclaimed(), Ok(false));
+    assert_eq!(reclaimed(&store, &evidence), Ok(false));
     assert!(published(&scene.daemon, &ended));
 
     materialize(&store);
     rebuild(&scene.daemon).await;
-    assert_eq!(reclaimed(), Ok(true));
+    assert_eq!(reclaimed(&store, &evidence), Ok(true));
     assert!(!published(&scene.daemon, &ended));
+}
+
+/// Asks for the file of `capture`, which waits for no grace, and says whether the file is gone.
+fn reclaimed(store: &KernelStore, capture: &ArtifactHandle) -> Result<bool, KernelError> {
+    let wait = Instant::now() + Duration::from_secs(5);
+    store.reclaim_artifact(&capture.digest, now_ms(), wait)
 }
 
 /// One pass of the maintenance loop. The daemon's own loop can make another at any time, so a test asserts that a file

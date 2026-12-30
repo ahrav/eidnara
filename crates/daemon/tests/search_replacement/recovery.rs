@@ -1,8 +1,13 @@
 use super::*;
+use daemon::harness_sources::{
+    HARNESS_CAPTURE_RETENTION_MS, Harness, SessionIdentity, SourcePublisher, opencode_units,
+};
 use daemon::projection_gates::ProjectionHook;
+use daemon::search_catchup::{CatchUpConsumer, EpisodeEnd, SearchCatchUp};
 use daemon::search_replacement::selection::recovery::{
     RecoveryEvent, RecoveryFailure, RecoveryProgress,
 };
+use std::sync::atomic::{AtomicI64, Ordering};
 
 fn home_gate(root: &Path, config: &ReplacementSpec) -> HookGate {
     let gate = HookGate::for_home(root);
@@ -1170,6 +1175,104 @@ fn an_advancing_tip_recertifies_the_target_and_retires_the_predecessor_at_it() {
     let observed = observe(&reader);
     assert!(observed.rows.contains_key(&moved), "{observed:?}");
     assert_eq!(observed.checkpoint, tip);
+}
+
+/// A sweep runs at each write of the control record inside a construction, and each ends one more message of 31 days ago
+/// while the construction's own source hold names it: behind the snapshot, ahead of the target and behind it. The build
+/// is selected and reaches Current, the next episode catches the family up with what ended behind the target and with no
+/// refusal, and a reopened selection validates it and serves no ended message as live. It rejects a sweep that takes the
+/// row or the file that a construction still has to read.
+#[test]
+fn a_sweep_at_each_write_of_a_construction_leaves_a_whole_family() {
+    // More than the construction has writes: the rest end behind it.
+    const MESSAGES: i64 = 20;
+    let root = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(root.path());
+    corpus.seed();
+    let base = corpus.publish("base", "base bytes");
+    let oldest = now() - HARNESS_CAPTURE_RETENTION_MS - fixtures::DAY_MS;
+    let session = SessionIdentity {
+        project_id: fixtures::PROJECT.to_owned(),
+        harness: Harness::OpenCode,
+        session_id: "ses-overdue".to_owned(),
+    };
+    let publisher = SourcePublisher {
+        kernel: &corpus.kernel,
+        domain_id: "domain",
+        scope_id: Some(fixtures::SCOPE),
+        egress: kernel::ProviderEgress::LocalOnly,
+        sensitivity: kernel::Sensitivity::Normal,
+    };
+    let overdue: Vec<String> = (0..MESSAGES)
+        .map(|nth| {
+            let message = serde_json::json!({
+                "info": {"id": format!("msg-{nth}"), "sessionID": "ses-overdue", "role": "user",
+                         "time": {"created": 100}},
+                "parts": [{"type": "text", "text": format!("overdue {nth}")}],
+            });
+            let unit = opencode_units(&session, &message).unwrap().remove(0);
+            publisher.publish(&unit, oldest + nth).unwrap().object_id
+        })
+        .collect();
+    let config = spec(root.path());
+    let gate = home_gate(root.path(), &config);
+    record(root.path(), &gate, None, &config.identity);
+
+    let (sweeper, writes) = (Arc::clone(&corpus.kernel), AtomicI64::new(0));
+    let candidate = ReplacementBuilder::open(root.path(), &corpus.kernel, &gate, config.clone())
+        .unwrap()
+        .with_lifecycle_write_barrier_for_test(move |_| {
+            let nth = writes.fetch_add(1, Ordering::SeqCst);
+            let due = oldest + nth + HARNESS_CAPTURE_RETENTION_MS;
+            sweeper.expire_harness_captures(due).unwrap();
+        })
+        .build(&budget(Duration::from_secs(30)), &mut |_| {})
+        .unwrap();
+    let built = candidate.staged().verification.clone();
+    let (_, states) = corpus.kernel.object_states(&overdue).unwrap();
+    let ends = states
+        .iter()
+        .filter_map(|state| state.as_ref().unwrap().object.invalidated_commit_seq);
+    let (within, behind): (Vec<i64>, Vec<i64>) =
+        ends.partition(|end| *end <= built.checkpoint_commit_seq);
+    assert!(within.iter().any(|end| *end > built.snapshot_commit_seq));
+    assert!(!behind.is_empty(), "a sweep behind the target");
+    corpus.kernel.expire_harness_captures(now()).unwrap();
+    let capture = control(root.path()).replacement_capture.unwrap();
+
+    let mut selection = selector(root.path());
+    selection.select(candidate, &mut |_| Ok(())).unwrap();
+    finish(&mut selection, &corpus, &gate, &config);
+    let pin = |selection: &SearchSelection| {
+        let pinned = selection.pin(&corpus.kernel, &gate, &budget(Duration::from_secs(10)));
+        pinned.unwrap()
+    };
+    let reader = pin(&selection);
+    let consumer = CatchUpConsumer {
+        binding: kernel::SourceHoldBinding {
+            consumer_id: CONSUMER.to_owned(),
+            lease_epoch: capture.lease_epoch,
+            source_policy_version: capture.source_policy_version.clone(),
+        },
+        hold_id: capture.hold_id.clone(),
+        kernel_incarnation_id: config.identity.kernel_incarnation_id.clone(),
+        generation_id: Some(config.generation.generation_id.clone()),
+    };
+    let episode = SearchCatchUp::new(&corpus.kernel, reader.projection())
+        .run_episode(&consumer, &config.episode, now(), &mut |_| {})
+        .unwrap();
+    assert_eq!(episode.end, EpisodeEnd::ReachedTarget);
+    assert_eq!(episode.target, corpus.tip());
+    drop((reader, selection));
+
+    let reopened = selector(root.path());
+    reopened
+        .reopen(&corpus.kernel, &gate, &budget(Duration::from_secs(10)))
+        .unwrap();
+    let observed = observe(&pin(&reopened));
+    assert_eq!(observed.checkpoint, corpus.tip());
+    let live = observed.rows.iter().filter(|(_, row)| row.2.is_none());
+    assert_eq!(live.map(|(object, _)| object).collect::<Vec<_>>(), [&base]);
 }
 
 /// A commit that lands after the predecessor's acknowledgement is covered by the deregistering commit: `Envelope::retire_outbox_consumer` acknowledges the predecessor through the tip it finds and deregisters it in the same transaction. The slice completes with the recorded target and the receipt at the commit the selected family applied; the replacement's consumer still owes the later commit, which the Current family catches up to afterwards.
