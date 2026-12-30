@@ -24,8 +24,8 @@ use portable_contract::{
     Freshness, Gap, HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm, REJECTED_APPROACH,
     ReachRequest, ReachSource, ReadRequest, Refusal, ResultForm, Retention, RetireForm,
-    SourceReport, Unsupported, UnsupportedReason, WriteForm, WriteRequest, decode_request, expired,
-    query_terms,
+    SourceReport, Unsupported, UnsupportedReason, WorkOutcome, WriteForm, WriteRequest,
+    decode_request, expired, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -186,7 +186,8 @@ pub struct Case {
     /// report is `denied` where one of them expects it so or its binding does not allow it, and Reads
     /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A `write` that
     /// its binding allows needs `write` on `memory`, a `capture` that its binding allows `capture` there, and any other of
-    /// the two adds no need. A Bind that expects `unsupported` needs each operation it names there on `memory`. A case
+    /// the two adds no need. An `offer` that expects `unsupported_use` needs Find on `host_records` too, without which its
+    /// source is one that the build does not serve. A Bind that expects `unsupported` needs each operation it names there on `memory`. A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
     /// [`CAUTIONED_SOURCE`], and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
@@ -229,6 +230,7 @@ pub enum Step {
     Caution(CautionStatement),
     Hide(HideStatement),
     Store(StoreState),
+    Lapse(LapseStatement),
     Bind(BindCall),
     Reach(ReachCall),
     End(EndCall),
@@ -312,6 +314,15 @@ pub struct EraseStatement {
 #[serde(deny_unknown_fields)]
 pub struct DeleteStatement {
     pub workspace: String,
+}
+
+/// The end of the lease of a named piece with no `result`, as its time running out ends it, so that no case waits. A real
+/// build ends a lease by a restart, so the step is held as a restart of the store is: no gateway is bound at it. The leases
+/// of other pieces may end with it, so none that the case names stands beside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LapseStatement {
+    pub piece: String,
 }
 
 /// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
@@ -572,7 +583,8 @@ pub struct CaptureCall {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum CaptureCallForm {
-    /// Each part goes on the line as the case writes it, so one out of the contract's form is sent to see it refused.
+    /// Each part goes on the line as the case writes it, its `source` too, so one out of the contract's form is sent to see
+    /// it refused.
     Offer { parts: Vec<Map<String, Value>> },
     Work {
         /// The name by which a later `result` speaks of the piece that this step is answered.
@@ -589,6 +601,9 @@ pub enum CaptureCallForm {
         /// What the host's model answers of the piece.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         answer: Vec<Quotation>,
+        /// The word that the host hands back in the place of what its model answers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<WorkOutcome>,
     },
 }
 
@@ -617,9 +632,9 @@ pub enum CaptureExpect {
     Work,
     /// The lease of the `result`'s piece stands for the binding's workspace, principal and host session.
     Taken,
-    /// It does not: another binding's names, an earlier `taken`, a restart of the store, or no piece named.
+    /// It does not: another binding's names, an earlier `taken`, a `lapse`, a restart of the store, or no piece named.
     Expired,
-    /// The binding does not allow the `capture`, and the build defines it.
+    /// The binding does not allow the `capture`, or the source that a part of its `offer` names, and the build defines it.
     Denied,
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
@@ -1322,6 +1337,20 @@ impl Declared {
             )),
             _ => Ok(()),
         }
+    }
+
+    /// Refuses a restart of the store, and what is held as one, behind the loss of the store or beside a bound gateway.
+    fn restarts(&self) -> Result<(), String> {
+        if self.unavailable {
+            return Err("no restart follows the loss of the store".into());
+        }
+        if !self.bound.is_empty() {
+            return Err(
+                "a restart ends every binding, so a case closes each bound gateway ahead of it"
+                    .into(),
+            );
+        }
+        Ok(())
     }
 
     /// Refuses versions that no one build serves.
@@ -2086,6 +2115,24 @@ impl Grant {
             && !lacks_inference(&self.operations, operation)
     }
 
+    /// What a `capture` of the form that the binding allows is answered for the sources that the parts of an `offer` name,
+    /// ahead of any of them being taken in: `None` where each is `memory`. A part names an alias or a source that Bind did not
+    /// list, or else `host_records`, whose class is `transient`.
+    pub(crate) fn unkept(&self, form: &CaptureCallForm) -> Option<CaptureExpect> {
+        let CaptureCallForm::Offer { parts } = form else {
+            return None;
+        };
+        let mut named = parts.iter().filter_map(|part| part.get("source")?.as_str());
+        let is_denied = |source: &str| {
+            !of_contract(source) || !self.sources.iter().any(|listed| listed == source)
+        };
+        if named.clone().any(is_denied) {
+            return Some(CaptureExpect::Denied);
+        }
+        let is_transient = named.any(|source| source == HOST_RECORDS_SOURCE);
+        is_transient.then_some(CaptureExpect::Refused(Refusal::UnsupportedUse))
+    }
+
     /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.
     pub(crate) fn of_records(&self, source: &str) -> bool {
         source == MEMORY_SOURCE || self.maps(source)
@@ -2402,17 +2449,21 @@ impl Case {
                 declared.record(&hide.memory);
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
-            Step::Store(StoreState::Restarted) if declared.unavailable => {
-                return Err("no restart follows the loss of the store".into());
-            }
-            Step::Store(StoreState::Restarted) if !declared.bound.is_empty() => {
-                return Err(
-                    "a restart ends every binding, so a case closes each bound gateway ahead of it"
-                        .into(),
-                );
-            }
             Step::Store(StoreState::Restarted) => {
+                declared.restarts()?;
                 declared.pieces.values_mut().for_each(|of| *of = None);
+            }
+            Step::Lapse(LapseStatement { piece }) => {
+                declared.restarts()?;
+                let mut standing = declared.pieces.iter().filter(|(_, of)| of.is_some());
+                if standing.next().is_none_or(|(name, _)| name != piece)
+                    || standing.next().is_some()
+                {
+                    return Err(format!(
+                        "a `lapse` names the one piece of the case whose lease stands, and {piece:?} is not it"
+                    ));
+                }
+                declared.pieces.insert(piece.clone(), None);
             }
             Step::Store(StoreState::Behind { source }) => {
                 declared.behind.push((declared.step, source.clone()));
@@ -2737,8 +2788,10 @@ impl BindCall {
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());
             }
-            BindExpect::Refused(Refusal::WriteIdReused | Refusal::RecordProtected) => {
-                return Err("a Bind is refused with no word of a `write`".into());
+            BindExpect::Refused(
+                Refusal::WriteIdReused | Refusal::RecordProtected | Refusal::UnsupportedUse,
+            ) => {
+                return Err("a Bind is refused with no word of a `write` or a `capture`".into());
             }
             BindExpect::Refused(Refusal::ReservedPathPresent) if mapped => {
                 return Err("reserved_path_present refuses an unmapped workspace alone".into());
@@ -3217,6 +3270,15 @@ impl CaptureCall {
                 return Err(format!("{piece:?} is declared twice"));
             }
             CaptureCallForm::Result {
+                outcome: Some(_),
+                answer,
+                ..
+            } if !answer.is_empty() => {
+                return Err(
+                    "a `result` hands back an outcome or what the model answers, not both".into(),
+                );
+            }
+            CaptureCallForm::Result {
                 piece: Some(piece), ..
             } => (declared.pieces.get(piece).cloned()).ok_or_else(|| undeclared(piece))?,
             CaptureCallForm::Result { answer, .. } if !answer.is_empty() => {
@@ -3236,7 +3298,10 @@ impl CaptureCall {
         let grant = declared.allowing(&self.gateway, handle_of, MEMORY_SOURCE, operation)?;
         let names = grant.map(Grant::names);
         let allowed = names.is_some();
+        let unkept = grant.and_then(|grant| grant.unkept(&self.form));
         let met = match (self.expect, &self.form) {
+            // Decided ahead of the store, and so also behind its loss.
+            (expect, _) if unkept.is_some() => unkept == Some(expect),
             (CaptureExpect::Denied, _) => !allowed,
             (CaptureExpect::Unavailable, _) => allowed,
             _ if !allowed || declared.unavailable => false,
@@ -3258,6 +3323,13 @@ impl CaptureCall {
         if let Some(names) = names {
             let source = MEMORY_SOURCE.into();
             union(&mut declared.needed, &[Needed { source, operation }]);
+            if self.expect == CaptureExpect::Refused(Refusal::UnsupportedUse) {
+                let served = Needed {
+                    source: HOST_RECORDS_SOURCE.into(),
+                    operation: Operation::Find,
+                };
+                union(&mut declared.needed, &[served]);
+            }
             match (&self.form, self.expect) {
                 (CaptureCallForm::Work { piece: Some(piece) }, CaptureExpect::Work) => {
                     declared.pieces.insert(piece.clone(), Some(names));

@@ -37,8 +37,9 @@ use portable_contract::{
     MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent, NAME_BYTES, OfferForm,
     Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, ResultForm,
-    Retention, RetireForm, Scope, SourceReport, WorkForm, WriteAnswer, WriteBody, WriteForm,
-    WriteOutcome, WriteRequest, choose_version, decode_request, expired, query_terms, rank,
+    Retention, RetireForm, Scope, SourceReport, WorkForm, WorkOutcome, WorkResult, WriteAnswer,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_request, expired,
+    query_terms, rank,
 };
 use serde_json::json;
 
@@ -315,6 +316,28 @@ impl ScriptedProvider {
         self.binding(gateway, &request.handle).filter(allowed)
     }
 
+    /// What an `offer` is answered where the binding may not hand each of its parts in, by the class that Bind's answer names
+    /// for the part's source: `denied` where one has none, being an alias, a source that Bind did not list or one that the
+    /// provider does not, and else `unsupported_use` where one is not `durable`.
+    fn unkept(&self, binding: &Binding, form: &CaptureForm) -> Option<CaptureBody> {
+        let CaptureForm::Offer(OfferForm { parts }) = form else {
+            return None;
+        };
+        let named = parts.iter().filter_map(|part| part.source.as_ref());
+        let classes = named.map(|source| {
+            let mut listed = self.listed(binding.version);
+            let own = listed.find(|of| of.source == *source && binding.names(source));
+            own.map(Capability::retention_class)
+        });
+        let classes: Vec<_> = classes.collect();
+        if classes.contains(&None) {
+            return Some(CaptureBody::Answered(CaptureOutcome::Denied));
+        }
+        let is_kept = classes.iter().all(|of| *of == Some(Retention::Durable));
+        let refusal = Refusal::UnsupportedUse;
+        (!is_kept).then_some(CaptureBody::Refused { refusal })
+    }
+
     /// Leases the parts that wait under the three names as one piece, or as many of them, from the first, as a `prompt`
     /// holds: one part always fits.
     fn lease(&mut self, of: [String; 3]) -> Result<CaptureOutcome, ProviderError> {
@@ -322,7 +345,7 @@ impl ScriptedProvider {
         let worked = store.worked.get(&of).copied().unwrap_or(0);
         let parts = store.parts.get(&of).map_or(&[][..], Vec::as_slice);
         let (mut prompt, mut end) = (String::new(), worked);
-        for Part { id, by, text } in &parts[worked..] {
+        for Part { id, by, text, .. } in &parts[worked..] {
             let head = json!({"id": id, "by": by, "bytes": text.len()});
             let part = format!("{head}\n{text}\n");
             if prompt.len() + part.len() > MAX_WORK_PROMPT_BYTES {
@@ -346,7 +369,8 @@ impl ScriptedProvider {
         Ok(CaptureOutcome::Work(work))
     }
 
-    /// Ends the lease that the `result` names, where it stands for the three names, and stores what its output yields.
+    /// Ends the lease that the `result` names, where it stands for the three names, and stores what its output yields. An
+    /// outcome stores nothing: behind `refused` the piece is given up, and behind the two others its parts wait again.
     fn take(
         &mut self,
         of: &[String; 3],
@@ -360,9 +384,16 @@ impl ScriptedProvider {
             return Ok(CaptureOutcome::Expired);
         };
         self.store.leases.remove(workspace);
+        let output = match &result.result {
+            WorkResult::Output(output) => output.as_str(),
+            WorkResult::Outcome(WorkOutcome::Refused) => "",
+            WorkResult::Outcome(WorkOutcome::Cancelled | WorkOutcome::Failed) => {
+                return Ok(CaptureOutcome::Taken);
+            }
+        };
         let start = self.store.worked.insert(of.clone(), end).unwrap_or(0);
         let piece = &self.store.parts[of][start..end];
-        let answer: Vec<Quotation> = serde_json::from_str(&result.output).unwrap_or_default();
+        let answer: Vec<Quotation> = serde_json::from_str(output).unwrap_or_default();
         let summaries = answer.iter().filter_map(|entry| summary(piece, entry));
         for summary in summaries.collect::<Vec<_>>() {
             let content = MemoryContent {
@@ -867,6 +898,15 @@ impl Provider for ScriptedProvider {
         Ok(())
     }
 
+    fn lapse(&mut self, work_id: &str) -> Result<(), ProviderError> {
+        let standing = self.store.leases.len();
+        (self.store.leases).retain(|_, lease| lease.work_id != work_id);
+        if self.store.leases.len() == standing {
+            return Err(ProviderError("no lease of that name stands".into()));
+        }
+        Ok(())
+    }
+
     fn bind(
         &mut self,
         gateway: &str,
@@ -1069,6 +1109,10 @@ impl Provider for ScriptedProvider {
         };
         let outcome = match self.capturing(gateway, &request) {
             None => CaptureOutcome::Denied,
+            Some(binding) if let Some(body) = self.unkept(binding, &request.form) => {
+                let request_id = Some(request.request_id);
+                return Ok(CaptureAnswer { request_id, body });
+            }
             Some(_) if self.store.unavailable => CaptureOutcome::Unavailable,
             Some(binding) => {
                 let bind = &binding.request;
@@ -1077,7 +1121,9 @@ impl Provider for ScriptedProvider {
                 match request.form {
                     CaptureForm::Offer(OfferForm { parts }) => {
                         let held = self.store.parts.entry(of).or_default();
-                        for part in parts {
+                        for mut part in parts {
+                            // A kept part is content of `memory`, whether or not it says so, and is told again without it.
+                            part.source = None;
                             if !held.contains(&part) {
                                 held.push(part);
                             }
@@ -1380,7 +1426,7 @@ mod tests {
     fn held(provider: &ScriptedProvider) -> HashSet<String> {
         let mut held = HashSet::new();
         for ([workspace, principal, session], parts) in &provider.store.parts {
-            for Part { id, by, text } in parts {
+            for Part { id, by, text, .. } in parts {
                 let by = match by {
                     Author::User => "user",
                     Author::Assistant => "assistant",
@@ -1553,6 +1599,129 @@ mod tests {
         assert_eq!(answer, TAKEN);
         let stated = ["User stated: kite", "User stated: lamp"];
         assert_eq!(summaries(&provider), stated);
+    }
+
+    /// An outcome ends its lease and stores nothing. Behind `refused` the piece is given up, also where its part is handed in
+    /// again; behind `cancelled` and `failed` it is leased again, whole and under another `work_id`, and the output that
+    /// comes back then is stored once. A second outcome under either lease is `expired`, and so is one of another session.
+    #[test]
+    fn an_outcome_ends_its_lease_and_stores_nothing() {
+        let output = r#"[{"id":"k","quote":"kite","speaker":"user"}]"#;
+        let kite = [["k", "user", "kite"]];
+        for (outcome, waits_again) in [("refused", false), ("cancelled", true), ("failed", true)] {
+            let mut provider = ScriptedProvider::optional_operations();
+            let words = "capture infer";
+            let own = bound(&mut provider, "g", ["w", "p", "s"], words);
+            let session = bound(&mut provider, "h", ["w", "p", "t"], words);
+            assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+            let first = asked(&mut provider, "g", &own).expect("a piece");
+            let form = json!({"work_id": first.work_id, "outcome": outcome});
+            for (gateway, handle, answer) in [
+                ("h", &session, EXPIRED),
+                ("g", &own, TAKEN),
+                ("g", &own, EXPIRED),
+            ] {
+                let answered = sends(&mut provider, gateway, handle, "result", form.clone());
+                assert_eq!(answered, answer, "{outcome}, {gateway}");
+            }
+            assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+            assert_eq!(summaries(&provider), [""; 0], "{outcome}");
+            let second = asked(&mut provider, "g", &own);
+            assert_eq!(second.is_some(), waits_again, "{outcome}");
+            let Some(second) = second else { continue };
+            assert_eq!(second.prompt, first.prompt);
+            assert_ne!(second.work_id, first.work_id);
+            for (work_id, answer) in [(&first.work_id, EXPIRED), (&second.work_id, TAKEN)] {
+                let answered = returns(&mut provider, "g", &own, work_id, output);
+                assert_eq!(answered, answer, "{outcome}");
+            }
+            assert_eq!(summaries(&provider), ["User stated: kite"], "{outcome}");
+        }
+    }
+
+    /// A `lapse` ends the lease that it names and no other one, and errs where none of that name stands. The piece is leased
+    /// again with no wait, under another `work_id`, and the ended lease takes no result.
+    #[test]
+    fn a_lapse_ends_the_lease_that_it_names_alone() {
+        let mut provider = ScriptedProvider::optional_operations();
+        let words = "capture infer";
+        let own = bound(&mut provider, "g", ["w", "p", "s"], words);
+        let other = bound(&mut provider, "h", ["v", "p", "s"], words);
+        for (gateway, handle) in [("g", &own), ("h", &other)] {
+            let kite = [["k", "user", "kite"]];
+            assert_eq!(offered(&mut provider, gateway, handle, &kite), ACCEPTED);
+        }
+        assert!(provider.lapse("w").is_err());
+        let first = asked(&mut provider, "g", &own).expect("a piece");
+        let theirs = asked(&mut provider, "h", &other).expect("another workspace's");
+        assert_eq!(asked(&mut provider, "g", &own), None);
+        provider.lapse(&first.work_id).expect("it stands");
+        assert!(provider.lapse(&first.work_id).is_err());
+        let late = returns(&mut provider, "g", &own, &first.work_id, "[]");
+        assert_eq!(late, EXPIRED);
+        let second = asked(&mut provider, "g", &own).expect("the piece again");
+        assert_eq!(second.prompt, first.prompt);
+        assert_ne!(second.work_id, first.work_id);
+        let answer = returns(&mut provider, "h", &other, &theirs.work_id, "[]");
+        assert_eq!(answer, TAKEN);
+    }
+
+    /// The class that Bind's answer names for the source of a part decides its `offer`, a `reference` source as a `transient`
+    /// one, and no part of one that is not `accepted` is held. A part that names `memory` is the part that names none.
+    #[test]
+    fn an_offer_is_decided_by_the_class_of_the_source_of_each_part() {
+        let refusal = Refusal::UnsupportedUse;
+        let refused = CaptureBody::Refused { refusal };
+        let part =
+            |id: &str, source: &str| json!({"id": id, "by": "user", "text": "t", "source": source});
+        for (class, answer) in [
+            (Retention::Durable, &ACCEPTED),
+            (Retention::Reference, &refused),
+            (Retention::Transient, &refused),
+        ] {
+            let mut provider = ScriptedProvider::optional_operations();
+            let mut listed = provider.capabilities.iter_mut();
+            let hosted = listed.find(|of| of.source == HOST_RECORDS_SOURCE);
+            hosted.expect("the host's records").retention = Some(class);
+            let handle = bound(&mut provider, "g", ["w", "p", "s"], "capture infer");
+            let binding = provider.store.gateways.get_mut("g").unwrap();
+            binding.as_mut().unwrap().request.sources = ["memory", "host_records", "north"]
+                .map(str::to_owned)
+                .into();
+            let known = [["k", "user", "t"]];
+            assert_eq!(offered(&mut provider, "g", &handle, &known), ACCEPTED);
+            for (parts, answer, takes) in [
+                (vec![part("k", "memory")], &ACCEPTED, false),
+                (vec![part("a", "host_records")], answer, true),
+                (
+                    vec![part("b", "memory"), part("c", "host_records")],
+                    answer,
+                    true,
+                ),
+                (
+                    vec![part("d", "host_records"), part("e", "north")],
+                    &DENIED,
+                    true,
+                ),
+                (
+                    vec![part("e", "north"), part("d", "host_records")],
+                    &DENIED,
+                    true,
+                ),
+                (vec![part("f", "derived")], &DENIED, true),
+            ] {
+                let ahead = held(&provider);
+                let form = json!({ "parts": parts });
+                let answered = sends(&mut provider, "g", &handle, "offer", form);
+                assert_eq!(answered, *answer, "{class:?}, {parts:?}");
+                let is_held = held(&provider) != ahead;
+                assert_eq!(
+                    is_held,
+                    takes && *answer == ACCEPTED,
+                    "{class:?}, {parts:?}"
+                );
+            }
+        }
     }
 
     /// Each row is what the output says of a piece of six parts and the summaries it leaves. Rejects a provider that makes

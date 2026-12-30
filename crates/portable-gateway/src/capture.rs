@@ -3,8 +3,8 @@
 //! so no step names a model.
 
 use portable_contract::{
-    Author, CaptureForm, CaptureOutcome, CaptureRequest, LeasedWork, OfferForm, Part, ResultForm,
-    WorkForm,
+    Author, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, LeasedWork, OfferForm, Part,
+    Refusal, ResultForm, Retention, WorkForm, WorkOutcome, WorkResult,
 };
 use serde::Deserialize;
 
@@ -18,6 +18,24 @@ const PART_TAG: &[u8] = b"eidnara.portable.part.v1";
 
 /// How long the daemon holds a lease, from the answer that gives it out.
 pub const LEASE_MS: u64 = 180_000;
+
+/// What an `offer` is answered for the classes of the sources that its parts name, ahead of any call: `None` where it may
+/// be taken in. A source that a binding may not hand parts in of has no class, and one of those is `denied` whatever the
+/// others are; else any class but `durable` refuses the `offer`.
+pub(crate) fn unkept(classes: impl IntoIterator<Item = Option<Retention>>) -> Option<CaptureBody> {
+    let mut refused = None;
+    for class in classes {
+        match class {
+            None => return Some(CaptureBody::Answered(CaptureOutcome::Denied)),
+            Some(Retention::Durable) => {}
+            Some(_) => {
+                let refusal = Refusal::UnsupportedUse;
+                refused = Some(CaptureBody::Refused { refusal });
+            }
+        }
+    }
+    refused
+}
 
 /// Answers `request`, which its binding allows, within the budget that starts at `received`. An `offer` with no part to
 /// queue is `accepted`, and a `result` whose `work_id` has not the form of a lease of the daemon's is `expired`, each with
@@ -46,13 +64,16 @@ pub(crate) async fn capture<D: Daemon>(
             CaptureStep::HandIn(&messages)
         }
         CaptureForm::Work(WorkForm {}) => CaptureStep::Next,
-        CaptureForm::Result(ResultForm { work_id, output }) => {
+        CaptureForm::Result(ResultForm { work_id, result }) => {
             if !is_lease(work_id) {
                 return CaptureOutcome::Expired;
             }
             CaptureStep::Submit {
                 lease: work_id,
-                output,
+                result: match result {
+                    WorkResult::Output(output) => Ok(output),
+                    WorkResult::Outcome(outcome) => Err(submitted(*outcome)),
+                },
             }
         }
     };
@@ -91,6 +112,16 @@ fn handed_in(part: &Part, created_at_ms: u64) -> Option<HandedIn<'_>> {
     })
 }
 
+/// The daemon's word for a leased piece that has no output. Its `model_failed` alone counts towards the failures behind
+/// which the queue gives a source up.
+fn submitted(outcome: WorkOutcome) -> &'static str {
+    match outcome {
+        WorkOutcome::Refused => "model_failed",
+        WorkOutcome::Cancelled => "cancelled",
+        WorkOutcome::Failed => "provider_unavailable",
+    }
+}
+
 /// Whether `work_id` has the form of the daemon's lease tokens. The daemon refuses a submission under any other as
 /// malformed.
 fn is_lease(work_id: &str) -> bool {
@@ -111,7 +142,8 @@ struct StepAnswer {
 impl StepAnswer {
     /// The outcome of `step`; `None` where it is `unavailable`, as for a full queue, a store that failed and a session that
     /// the queue still knows under another root. So is the `pending` of an output: the daemon still settles the lease, or it
-    /// met a failure behind which part of the output may be stored.
+    /// met a failure behind which part of the output may be stored. Behind an outcome `pending` says that the lease is over
+    /// and its sources wait, or that an earlier send still ends it, and `processed` that a reading of one is settled.
     fn outcome(self, step: CaptureStep<'_>) -> Option<CaptureOutcome> {
         Some(match (step, self.state.as_str()) {
             (_, "disabled") => CaptureOutcome::Denied,
@@ -124,9 +156,38 @@ impl StepAnswer {
                 lease_ms: LEASE_MS,
             }),
             (CaptureStep::Next, "ready" | "pending" | "stale") => CaptureOutcome::Idle,
-            (CaptureStep::Submit { .. }, "processed") => CaptureOutcome::Taken,
+            (CaptureStep::Submit { .. }, "processed")
+            | (CaptureStep::Submit { result: Err(_), .. }, "pending") => CaptureOutcome::Taken,
             (CaptureStep::Submit { .. }, "stale") => CaptureOutcome::Expired,
             _ => return None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_parts_source_is_taken_refused_or_denied_by_its_class_alone() {
+        let (durable, reference) = (Some(Retention::Durable), Some(Retention::Reference));
+        let transient = Some(Retention::Transient);
+        let denied = Some(CaptureBody::Answered(CaptureOutcome::Denied));
+        let refusal = Refusal::UnsupportedUse;
+        let refused = Some(CaptureBody::Refused { refusal });
+        for (classes, answer) in [
+            (vec![], None),
+            (vec![durable, durable], None),
+            (vec![reference], refused.clone()),
+            (vec![transient], refused.clone()),
+            (vec![transient, durable], refused.clone()),
+            (vec![durable, reference], refused),
+            (vec![None], denied.clone()),
+            (vec![None, transient], denied.clone()),
+            (vec![transient, None], denied.clone()),
+            (vec![durable, None], denied),
+        ] {
+            assert_eq!(unkept(classes.clone()), answer, "{classes:?}");
+        }
     }
 }

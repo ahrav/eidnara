@@ -591,6 +591,16 @@ impl Provider for Library {
         }
     }
 
+    /// Another daemon in the place of the first, which held the leases.
+    fn lapse(&mut self, _work_id: &str) -> Result<(), ProviderError> {
+        self.restart();
+        Ok(())
+    }
+
+    fn work_wait(&self) -> Duration {
+        Duration::from_secs(10)
+    }
+
     fn bind(
         &mut self,
         gateway: &str,

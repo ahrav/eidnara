@@ -48,6 +48,9 @@ const COMMAND_WAIT: Duration = Duration::from_secs(90);
 const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
+/// How long a case waits for a piece that the daemon leases again: it leaves a piece whose lease ended alone for one
+/// second behind the first dispatch, and for twice as long behind each further one.
+const WORK_WAIT: Duration = Duration::from_secs(10);
 /// How long behind its first run an operator's command is run again while it answers `pending`, as the daemon's isolation
 /// tests repeat an erase on a real build. [`COMMAND_WAIT`] bounds each run, the last among them.
 const PENDING_WINDOW: Duration = Duration::from_secs(60);
@@ -1037,6 +1040,15 @@ impl Provider for BuildProvider {
             }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
         }
+    }
+
+    /// A restart of the daemon, which ends every lease.
+    fn lapse(&mut self, _work_id: &str) -> Result<(), ProviderError> {
+        self.set_store(&StoreState::Restarted)
+    }
+
+    fn work_wait(&self) -> Duration {
+        WORK_WAIT
     }
 
     fn bind(

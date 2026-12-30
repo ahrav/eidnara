@@ -31,7 +31,8 @@
 //! left it. A `write` step can send an earlier one that was `written` again ([`AgainCall`]), which is held to the first answer
 //! where its binding allows it and the store stands.
 //! A `capture` that asks for work may name the piece it is answered, and a later one hands back what the host's model
-//! answers of it, which the provider's own stand-in writes ([`Provider::infer`]); a Find then counts the statements that
+//! answers of it, which the provider's own stand-in writes ([`Provider::infer`]), or the word of an outcome in its place; a
+//! `lapse` ends the lease of a named piece ([`Provider::lapse`]); and a Find counts the statements that
 //! read as the user's own ([`FindExpect::user_stated`]). A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, with every other of the case in the sources that
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
@@ -43,7 +44,7 @@
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-four of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and forty of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
@@ -57,16 +58,21 @@
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
 //! which a build may leave out. `erased-behind-a-restart` and `deleted-beside-a-workspace` need an operator's erase of one
 //! memory and delete of one workspace's, which are no operations of the contract, so a provider without them fails both.
-//! A case that expects `work` expects it at the first ask behind an `offer`, where a
+//! A case that expects `work` expects it at the first ask behind an `offer` or behind a `lapse`, or within
+//! [`Provider::work_wait`] of it, where a
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice`, `capture-work-behind-a-reach`,
-//! `capture-quoting-another-part` and `capture-work-of-another-binding`. The second to the fourth and the sixth
+//! `capture-quoting-another-part`, `capture-work-of-another-binding`, `capture-second-lease`, `capture-refused`,
+//! `capture-cancelled`, `capture-failed`, `capture-late-result` and `capture-of-a-transient-source`. The second to the
+//! fourth, the sixth and the ninth
 //! expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
-//! nothing of what was stored. Those four, and `capture-by-tool-and-assistant` and `capture-quoting-another-part`, which
+//! nothing of what was stored. Those five, and `capture-by-tool-and-assistant` and `capture-quoting-another-part`, which
 //! expect none, take the opening
 //! `User stated:` of a summary as the mark of a statement that is stored as the user's own; the contract names the opening
-//! and asks no provider to write it. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and the last one
-//! lease of a workspace at a time; the contract leaves both to the provider. Each case that quotes a part expects its words
+//! and asks no provider to write it. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and
+//! `capture-work-of-another-binding` and `capture-second-lease` one
+//! lease of a workspace at a time; the contract leaves both to the provider. `capture-refused` expects that a provider does
+//! not hand a refused piece out again at once, which it may. Each case that quotes a part expects its words
 //! in the piece as they stand, where the contract gives a `prompt` no form.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
@@ -117,10 +123,10 @@ pub use build_provider::{BuildProvider, Launch, extraction};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
     Case, CaseError, CautionStatement, CloseCall, CorrectStatement, DeleteStatement, EndCall,
-    EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed,
-    PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord,
-    RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect,
-    WriteStep, load_cases,
+    EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord,
+    LapseStatement, Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall,
+    ReadExpect, ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall,
+    WriteCallForm, WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,

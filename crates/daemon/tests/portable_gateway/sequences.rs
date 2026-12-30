@@ -758,8 +758,11 @@ impl Side<'_> {
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
             Step::Erase(_) | Step::Delete(_) => unreachable!("no sequence draws an operator's act"),
-            Step::Reach(_) | Step::End(_) | Step::Write(_) | Step::Capture(_) => {
-                unreachable!("no sequence draws a `reach`, an `end`, a `write` or a `capture`")
+            Step::Reach(_) | Step::End(_) | Step::Write(_) => {
+                unreachable!("no sequence draws a `reach`, an `end` or a `write`")
+            }
+            Step::Capture(_) | Step::Lapse(_) => {
+                unreachable!("no sequence draws a `capture`")
             }
         }
     }

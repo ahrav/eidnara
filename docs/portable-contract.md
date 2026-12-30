@@ -15,8 +15,7 @@ allows the provider to hand the binding model work that the host runs.
 What this document says with no version, or of version 1, holds for
 version 2 too, unless a sentence on
 version 2 says otherwise. It is normative. A client and a provider that keep every rule here work together, and the
-crate `portable-contract` holds the same messages as Rust types. Of the `result` of a `capture` request, that
-crate does not hold the member `outcome`.
+crate `portable-contract` holds the same messages as Rust types.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
 builds on it. The internal host wire is a different boundary: it keeps its one contract with no version field,
@@ -1050,7 +1049,8 @@ each required and bounded as Read's, and exactly one of the objects `offer`, `wo
 forms, no form, or a field these sentences do not list is refused with `malformed_request`: no `capture` names a
 workspace, a principal, a project, a harness, a model or a credential. Every answer holds `request_id`, when the line
 yielded one, and either `outcome`, which is `accepted` for an `offer`, `idle` or `work` for a `work`, `taken` or
-`expired` for a `result`, and `denied` or `unavailable` for each, or `refusal`, which is `malformed_request`.
+`expired` for a `result`, and `denied` or `unavailable` for each, or `refusal`, which is `malformed_request` or, for an
+`offer`, `unsupported_use`.
 
 `offer` holds `parts`, a list of 1 to 32 objects. A part holds `id`, a string of 1 to 128 bytes that no other part of
 the request holds, `by`, and `text`, a string of at least 1 byte; the texts of one `offer` hold at most 65,536 bytes
@@ -1100,9 +1100,20 @@ takes no effect. So a result handed back twice takes effect at most once, and on
 under an earlier lease of it takes effect. On a resend of the same `result` after `unavailable`, only `taken` settles
 whether the first send ended the lease: it did not.
 
+`outcome` is `refused`, where the host's model or policy refused the work; `cancelled`, where a person or the host called
+the work off; or `failed`, where the host's own deadline ended the call or it failed for another cause. The provider
+stores no record from any of the three, and it may hand the piece out again later, until it gives the piece up; how often
+and how long is the build's to state.
+
 A `work` waits for no model. `idle` and `unavailable` name no cause and hold no count. A host whose parts wait may
 still tell from them that the provider is busy with other leases or parts, of this workspace or, where the provider
 bounds them over all workspaces, of others; they tell nothing of what those hold.
+
+A part may hold `source`, a source name, which says where the part's text comes from. A part with no `source` is kept as
+content of `memory` is. An `offer` with a part whose `source` is an alias, mapped or not, or a source that Bind's
+`sources` does not list or the build does not serve, answers `denied`. Else an `offer` with a part whose `source` has
+another class than `durable` in Bind's answer is refused with `unsupported_use`. Either is decided from the binding and
+the source's name alone, and no part of the `offer` is taken in.
 
 ## Keys and revisions
 
@@ -1197,6 +1208,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `work` | `capture` | Run the piece and hand back a `result` under its `work_id` within `lease_ms`. |
 | `taken` | `capture` | The result closed the lease; ask for `work` again. |
 | `expired` | `capture` | Drop the result; ask for `work` again. |
+| `unsupported_use` | `capture` | Not retryable: hand that part to no capture, and send the other parts in an `offer` without it. |
 | an unknown refusal | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Read it as not retryable. |
 
 A word of `scope` that the client does not know reads as a scope no wider than the binding: the client shares
@@ -1212,7 +1224,7 @@ that Bind checks, is not retryable, also where an act of the host may clear that
 Bind's refusal table names, and not in others, since the word does not tell those cases apart: a Bind refused with
 `directory_unresolved` because its directory did not stand still may bind once the directory stands still, and the
 same word refuses a directory that never resolves. The same holds of a `reach`. Neither `write_id_reused` nor
-`record_protected` is retryable.
+`record_protected` is retryable. Nor is `unsupported_use`.
 
 ## Client rules
 
@@ -1310,10 +1322,11 @@ A client keeps these rules whatever the provider does:
 Requests are closed and answers are open.
 
 - **Closed requests.** A provider refuses a request field or word that the build does not define with
-  `malformed_request`, so a client learns at once that a build does not serve what it sent. Eight places take any word
+  `malformed_request`, so a client learns at once that a build does not serve what it sent. Nine places take any word
   of the name form and hold no such word: Bind's `sources` and `operations`, a Find's `sources`, a candidate's `source`,
-  which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, and the `source` of an entry of
-  `reach` and of an `end`, each of which is neither `memory` nor `host_records`. Every well-formed word there that the
+  which names one of its Find's `sources`, a Read's `source`, a `write`'s `source`, the `source` of a part of a
+  `capture`, and the `source` of an entry of `reach` and of an `end`, each of which is neither `memory` nor
+  `host_records`. Every well-formed word there that the
   build does not serve, other than, under version 2, an alias that a `reach` has mapped, is served nowhere: a Read of
   such a source answers `denied`, a Find reports `denied` for it, and a Find that carries `candidates` for it is refused
   at the ranges step. A `write` of any source but `memory` answers `denied`, a mapped alias and `host_records` among
@@ -1338,7 +1351,8 @@ Requests are closed and answers are open.
   A refusal word of Bind's other than `malformed_request` on a Find, Read, `end` or `capture` answer is
   an unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
   every refusal word but `malformed_request`, `write_id_reused` and `record_protected` is an unknown refusal, and those
-  last two are unknown refusals on every other answer.
+  last two are unknown refusals on every other answer. On a `capture` answer every refusal word but `malformed_request`
+  and `unsupported_use` is an unknown refusal.
 - **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
   answer field a later build adds never makes the line undecodable. An object or a list where the contract defines
   another JSON type is no value of its field, as `null` is. A capability entry that is no object, that lacks `source`
@@ -1865,8 +1879,7 @@ says so.
   time for the bindings of one workspace and principal, and at most sixteen for all workspaces of one daemon, those of
   the product's integrations among them. It gives a part up at the ninth counted extraction failure; an unusable
   extraction output counts, and a lease that lapses without a `result` does not. A part that has waited more than seven
-  days for extraction can expire unread. This build does not define the member `outcome` of a `result`, and refuses
-  with `malformed_request` a `capture` that holds it. Where the model gives no output to hand back, the host sends no
+  days for extraction can expire unread. Where the model gives no output to hand back, the host sends no
   `result` and lets the lease end. The build knows a part that is handed in again for at least 30 days from the first
   `offer` that queued it. The tool mode has no tool for a `capture`, whatever its launch lists. The pinned build
   refuses the line with `malformed_request` and the request id the line yields.

@@ -214,12 +214,12 @@ use std::sync::atomic::Ordering;
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, CaptureAnswer, CaptureBody, CaptureOutcome, CaptureRequest, Coverage, EndAnswer,
-    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport,
-    Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome, WriteRequest,
-    choose_version,
+    Capability, CaptureAnswer, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, Coverage,
+    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    HOST_RECORDS_SOURCE, Malformed, OfferForm, Operation, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, Retention,
+    SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
+    WriteOutcome, WriteRequest, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -486,6 +486,22 @@ impl<D: Daemon> Binding<D> {
     /// Whether Bind's `sources` listed `name` and no `end` named it.
     fn lists(&self, name: &str) -> bool {
         self.sources.iter().any(|source| source == name)
+    }
+
+    /// The class that Bind's answer names for each source that a part of `form` states; `None` for one that Bind's `sources`
+    /// does not list and for one that no capability does, as an alias.
+    fn classes_of(&self, form: &CaptureForm) -> Vec<Option<Retention>> {
+        let CaptureForm::Offer(OfferForm { parts }) = form else {
+            return Vec::new();
+        };
+        let served = capabilities(self.version);
+        let class = |name: &String| {
+            let mut listed = served.iter().filter(|_| self.lists(name));
+            let own = listed.find(|capability| capability.source == *name);
+            own.map(Capability::retention_class)
+        };
+        let named = parts.iter().filter_map(|part| part.source.as_ref());
+        named.map(class).collect()
     }
 
     /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach`, it lists
@@ -892,13 +908,17 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a `capture` received at `received`. An unknown handle, a `capture` before Bind and a binding that does not
-    /// serve one answer `denied`, decided from the gateway's own state with no call to the daemon.
+    /// serve one answer `denied`, decided from the gateway's own state with no call to the daemon. So is an `offer` with a
+    /// part whose `source` is an alias, mapped or not, or one that Bind's `sources` does not list or the build does not serve.
+    /// Else an `offer` with a part whose `source` has another class than `durable` in Bind's answer is refused with
+    /// `unsupported_use`, decided so too; no part of either is taken in.
     ///
     /// Otherwise each form is at most one step of the daemon's capture queue, on the route of Bind's own workspace, within
     /// the one budget, `deadline_ms` from `received`. An `offer` queues its parts of `user` and of `assistant` as messages
     /// of that role, dated at `received`, and keeps nothing of a part of `tool` or of white space alone; one with no other
     /// part is `accepted` with no call. A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
-    /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, and `expired`
+    /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, whether it hands an
+    /// output or an outcome back, and `expired`
     /// where it knows no such lease of this binding's workspace, principal and host session, or, with no call, where
     /// `work_id` has not the form of one. The daemon's `disabled`, its word where capture is turned off, is `denied`,
     /// whatever the form. Such a `denied` stores nothing of an
@@ -913,10 +933,14 @@ impl<D: Daemon> Gateway<D> {
     /// As [`Gateway::read`] does.
     #[must_use = "the answer is the only output of a `capture`"]
     pub async fn capture(&self, request: &CaptureRequest, received: Received) -> CaptureAnswer {
-        let source = (self.binding(&request.handle).ok())
-            .and_then(|binding| binding.source(MEMORY_SOURCE, Operation::Capture));
-        let outcome = match source {
-            Some(source) => {
+        let served = self.binding(&request.handle).ok().and_then(|binding| {
+            let source = binding.source(MEMORY_SOURCE, Operation::Capture)?;
+            Some((source, capture::unkept(binding.classes_of(&request.form))))
+        });
+        let body = match served {
+            None => CaptureBody::Answered(CaptureOutcome::Denied),
+            Some((_, Some(unkept))) => unkept,
+            Some((source, None)) => CaptureBody::Answered(
                 capture::capture(
                     &self.daemon,
                     source.route,
@@ -925,13 +949,12 @@ impl<D: Daemon> Gateway<D> {
                     request,
                     received,
                 )
-                .await
-            }
-            None => CaptureOutcome::Denied,
+                .await,
+            ),
         };
         CaptureAnswer {
             request_id: Some(request.request_id.clone()),
-            body: CaptureBody::Answered(outcome),
+            body,
         }
     }
 

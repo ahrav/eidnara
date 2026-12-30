@@ -27,6 +27,7 @@ impl Capturing {
         let mut bind = who.line("b-1");
         let listed = [&["find", "read"], operations].concat();
         bind["bind"]["operations"] = json!(listed);
+        bind["bind"]["sources"] = json!(["memory", "host_records"]);
         let handle = handle_of(&process.exchange(&bind), "b-1");
         Self {
             process,
@@ -51,6 +52,7 @@ impl Capturing {
             id: format!("{by:?}"),
             by: *by,
             text: (*text).to_owned(),
+            source: None,
         };
         self.offered = parts.iter().map(part).collect();
         self.sends("offer", json!({ "parts": self.offered })).0
@@ -114,7 +116,8 @@ pub async fn captured_through_a_host(
 }
 
 /// No file, name or cell under the data root holds the text of an `offer` that was `denied`, by the gateway or, on a daemon
-/// whose user's file the site writes, by the daemon that had it in hand, that of a part of `tool` which an `accepted` one
+/// whose user's file the site writes, by the daemon that had it in hand, that of an `offer` that was refused since a part of
+/// it names the host's own records, that of a part of `tool` which an `accepted` one
 /// held, also where the output quotes it, or a digest of either. The text that the user typed in that one is found, which is
 /// the control.
 #[tokio::test]
@@ -126,14 +129,29 @@ async fn the_text_of_a_denied_offer_and_of_a_tools_part_is_in_no_file() {
     assert_eq!(lacking.offers(&[(Author::User, refused)]), "denied");
     ended(lacking.process);
     let mut hers = Capturing::bind(&site, 1, &alice, &["capture", "infer"]).await;
+    let (own_page, beside_it) = (
+        "an egret waits on the host's page",
+        "an egret waits by the mill",
+    );
+    let part = |id: &str, text: &str, source: &str| json!({"id": id, "by": "user", "text": text, "source": source});
+    let mixed = [
+        part("a", beside_it, "memory"),
+        part("b", own_page, "host_records"),
+    ];
+    let request = json!({"request_id": "c-1", "handle": hers.handle, "deadline_ms": 5_000, "offer": {"parts": mixed}});
+    let answer = hers.process.exchange(&json!({ "capture": request }));
+    assert_eq!(
+        answer,
+        json!({"request_id": "c-1", "refusal": "unsupported_use"})
+    );
     let parts = [(Author::User, TYPED), (Author::Tool, counted)];
     assert_eq!(hers.offers(&parts), "accepted");
     assert_ne!(site.scan(TYPED, &[]), [""; 0], "ahead of the work");
-    let unkept = || [refused, counted].map(|text| site.scan(text, &[]));
-    assert_eq!(unkept(), [const { Vec::<String>::new() }; 2]);
+    let unkept = || [refused, own_page, beside_it, counted].map(|text| site.scan(text, &[]));
+    assert_eq!(unkept(), [const { Vec::<String>::new() }; 4]);
     hers.works(&[(Author::User, TYPED), (Author::User, counted)]);
     assert_ne!(site.scan(TYPED, &[]), [""; 0], "behind the work");
-    assert_eq!(unkept(), [const { Vec::<String>::new() }; 2]);
+    assert_eq!(unkept(), [const { Vec::<String>::new() }; 4]);
     if !real_build() {
         site.user_tier(json!({"memory": {"auto_capture": false}}));
         let late = "a tern rests on the weir";
