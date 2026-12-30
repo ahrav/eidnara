@@ -1532,6 +1532,9 @@ the store holds the same words. With `"state":"pending"` it exits 1:
   `eidnara-host search status` shows whether search is blocked or was disabled. Where its `record` has the state
   `disabled` and `deregistered` is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which
   stores both values, so put no text of the memory in them; where it answers `abandoned`, run the same erase command again.
+  Where memory review is turned on, a review can hold such a copy, also a review of another project whose memory had
+  the same words. The erase then stays `pending` until that review lets go, at the latest seven days behind its
+  proposal; run the same command again then.
 
 Any other cause means that the text is replaced, and the same command is run again.
 
