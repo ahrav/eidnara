@@ -1298,6 +1298,152 @@ async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
     }
 }
 
+/// Each form of a wrapup's answer counts the results that it withheld among the messages that it compacted, and says
+/// nothing at none. The numbers are those of the turns that hold a listed result, which the model answers; the twentieth
+/// stands behind all that is compacted, and in the failed rows the fifteenth stands behind the one round that ran. A count
+/// over the session, or up to where the wrapup meant to go, has these too; one that begins at the window's front has the
+/// earlier ones again in the second wrapup; one of messages takes two results for one; one of all marked blocks has the
+/// answers; and one that goes by the list alone misses the result of a `question` call inside an answer.
+#[tokio::test]
+async fn a_wrapup_says_how_many_results_it_withheld() {
+    use history_summarizer_producer::{HistorySummarizerCallFailure, HistorySummarizerSendOutcome};
+    let two = "; 2 tool results were withheld from the summary";
+    let one = "; 1 tool result was withheld from the summary";
+    let next = "takes effect on your next message";
+    let stopped = "wrapup stopped permanently";
+    let list = &[VAULT][..];
+    let (gone, fails) = (Some("host.unknown_module"), Some("host.made_up"));
+    // The code is that with which each start behind the first round fails.
+    for (names, turns, beside, code, disposition, withheld, ends) in [
+        (
+            list,
+            &[1, 16][..],
+            "at the end",
+            None,
+            "completed",
+            two,
+            next,
+        ),
+        (list, &[1], "", None, "completed", one, next),
+        (list, &[1], "a question", None, "completed", two, next),
+        (list, &[1], "a second result", None, "completed", two, next),
+        (list, &[1], "a synthetic pair", None, "completed", one, next),
+        (&[], &[1, 2], "", None, "completed", "", next),
+        (list, &[1, 2, 15], "", gone, "failed", two, stopped),
+        (list, &[1, 2, 15], "", fails, "retryable", two, next),
+    ] {
+        let case = format!("{names:?} {turns:?} {beside} {disposition}");
+        let tools = listed(names);
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        *handler.unknown_module_retry_delay.lock().unwrap() = Some(Duration::ZERO);
+        let mut bound = binding(project.to_str().unwrap(), SESSION);
+        bound.config = keeping(tools.clone());
+        handler.bind_route(test_route(7), bound);
+
+        let mut messages = wrapup_messages(80, 800);
+        for number in turns.iter().chain(&[20]) {
+            let turn = made_window(*number, "amber lantern folds seven quiet maps").messages;
+            for message in turn {
+                let at = message.ordinal as usize - 1;
+                messages[at] = Arc::unwrap_or_clone(message);
+            }
+        }
+        // Puts calls and their results, by id and tool, into two messages that follow each other.
+        let mut put = |at: usize, calls: &[(&str, &str)], is_synthetic: bool| {
+            let call = |(id, name): &(&str, &str)| json!({ "kind": { "type": "tool_call", "id": id, "name": name, "input": {} } });
+            let result = |(id, name): &(&str, &str)| {
+                json!({ "kind": { "type": "tool_result", "id": id, "tool_name": name,
+                "output": { "kind": { "type": "text", "text": "the third" } } } })
+            };
+            let calling: Vec<_> = calls.iter().map(call).collect();
+            let answering: Vec<_> = calls.iter().map(result).collect();
+            for (at, role, content) in [(at, "assistant", calling), (at + 1, "tool", answering)] {
+                messages[at].ck =
+                    serde_json::from_value(json!({ "role": role, "content": content })).unwrap();
+                messages[at].ck.meta.synthetic = is_synthetic;
+            }
+        };
+        match beside {
+            // The model's answer to the first result is the fourth message.
+            "a question" => put(3, &[("q", "question")], false),
+            "a second result" => put(1, &[("c1", VAULT), ("c2", VAULT)], false),
+            "a synthetic pair" => put(32, &[("s", VAULT)], true),
+            "at the end" => put(58, &[("e", VAULT)], false),
+            "" => {}
+            other => panic!("no such row: {other}"),
+        }
+        cache_wrapup_messages(&handler, messages);
+        // The request and the identities as a pass over the window under this list leaves them.
+        let window = {
+            let mut snapshots = handler.transform_snapshots.lock().unwrap();
+            let Some(TransformSnapshot::Ready { request, .. }) = snapshots.entries.get_mut(SESSION)
+            else {
+                panic!("a wrapup has a window");
+            };
+            let request = Arc::make_mut(request);
+            let last = crate::transient::LastWindow::default();
+            request.transient_answers =
+                TransientAnswers::of(&request.messages, &[], &tools, &BTreeMap::new(), last);
+            request.transient_tools = tools.clone();
+            transform::window_projection(request).project(&tools)
+        };
+        store.upsert_block_identities_for_test(SESSION, window.unwrap().identity_by_mid);
+        if let Some(code) = code {
+            let state = Arc::clone(&producer);
+            let fail_the_next = move || {
+                let failure = || {
+                    let terminal = HistorySummarizerSendOutcome::Terminal;
+                    let failure = HistorySummarizerCallFailure::untagged(terminal, code, "made");
+                    Err(HistorySummarizerProducerError::Call(failure))
+                };
+                (state.start_errors.lock().unwrap()).extend([failure(), failure()]);
+            };
+            *producer.on_await_output.lock().unwrap() = Some(Box::new(fail_the_next));
+        }
+        let wrapup = async |asked: Value| {
+            let body = tool_body(handler.dispatch_value(test_route(7), asked).await);
+            let segments = store.load_history_segments(SESSION).unwrap();
+            let end = segments.last().unwrap().end_message;
+            (body, end, segments.len())
+        };
+
+        let asked = json!({ "method": "session.wrapup", "session_id": SESSION });
+        let (body, end, segments) = wrapup(asked.clone()).await;
+        assert_eq!(body["disposition"], disposition, "{case}: {body}");
+        // The last message ahead of the watermark, or of the one round that ran.
+        assert_eq!(end == 60, code.is_none(), "{case}: {end}");
+        let compacted = end - if beside == "a synthetic pair" { 2 } else { 0 };
+        let begins =
+            format!("compacted {compacted} messages into {segments} history_segments{withheld}; ");
+        let said = body["summary"].as_str().unwrap();
+        let rest = said
+            .strip_prefix(&begins)
+            .unwrap_or_else(|| panic!("{case}: {said}"));
+        // Only an answer that asks for another try says more, which is why.
+        assert_eq!(rest == ends, disposition != "retryable", "{case}: {said}");
+        assert!(
+            rest.ends_with(ends) && !rest.contains("withheld"),
+            "{case}: {said}"
+        );
+        if turns.contains(&16) {
+            let mut again = asked;
+            again["keep"] = json!(1);
+            let (body, last, all) = wrapup(again).await;
+            let (compacted, segments) = (last - end, all - segments);
+            assert!(last >= 64, "{case}: {last}");
+            assert_eq!(
+                body["summary"],
+                format!(
+                    "compacted {compacted} messages into {segments} history_segments{one}; {next}"
+                ),
+                "{case}"
+            );
+        }
+    }
+}
+
 /// A session that descends from another counts its messages on from that one's, so the pass takes its window anew. The
 /// new window has the list too. A pass that took it without one left the digest of the result.
 #[tokio::test]
