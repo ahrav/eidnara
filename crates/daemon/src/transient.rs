@@ -39,6 +39,26 @@ pub(crate) const NOTE_WRITE: &str = "note_write";
 /// What the note tool answers there. The plugins print the same sentence for the memory tool's refusal (`MEMORY_STATE_GUIDANCE` in `kernel-client/state.ts`).
 pub(crate) const REFUSED_WRITE: &str = "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
 
+/// The least size, in tokens, that a row or the summarizer is given of what is withheld. Below it a few bytes tell a
+/// `true` from a `false`, or a number of three digits from one of four.
+pub(crate) const LEAST_SHOWN_TOKENS: usize = 16;
+
+/// The size that a row and the summarizer are given of a result or an answer of `tokens` tokens that is withheld: one
+/// number, rounded up. An exact count of bytes or of tokens tells such texts apart, and a token count does so also
+/// between two of one length. The rounding is the Padmé rule of PURBs (Nikitin et al., 2019): a length keeps its
+/// exponent and as many bits behind it as the exponent has, so that a size past the least one is shown less than an
+/// eighth over and tells O(log log n) bits of the length.
+pub(crate) fn shown_size(tokens: usize) -> usize {
+    let padded = match tokens.checked_ilog2() {
+        Some(exponent) if exponent > 0 => {
+            let step = 1_usize << (exponent - (exponent.ilog2() + 1));
+            tokens.div_ceil(step).saturating_mul(step)
+        }
+        _ => tokens,
+    };
+    padded.max(LEAST_SHOWN_TOKENS)
+}
+
 const MAX_ENTRIES: usize = 64;
 const MAX_ENTRY_BYTES: usize = 256;
 const NO_NAME: &str = "is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references";

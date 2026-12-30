@@ -217,13 +217,20 @@ fn push_excerpts(digest: &mut String, head: Option<&str>, tail: Option<&str>) {
     }
 }
 
-/// The outcome half of the digest of a result as the summarizer, the boundary and the fold are shown it: of a transient one ([`crate::transient`]) its status and its size alone, whatever the size.
+/// The outcome half of the digest of a result as the summarizer, the boundary and the fold are shown it: of a transient one ([`crate::transient`]) its status and its rounded size in tokens alone ([`crate::transient::shown_size`]), whatever the size.
 pub(crate) fn shown_outcome(is_transient: bool, output: &memory_store::ToolOutput) -> String {
     if !is_transient {
         return output_outcome(output);
     }
     let (status, text) = from_output(output);
-    digest_prefix(status, joined_len(&text))
+    let tokens: usize = (text.pieces())
+        .map(crate::token_cache::cached_estimate_tokens)
+        .sum();
+    let mut digest = String::with_capacity(OUTCOME_CAPACITY);
+    digest.push_str("; ");
+    digest.push_str(status.as_str());
+    let _ = write!(digest, "; tokens~{}", crate::transient::shown_size(tokens));
+    digest
 }
 
 /// The outcome half of the digest of `output`, read through [`from_output`].

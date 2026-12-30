@@ -216,8 +216,11 @@ impl FlatBlock {
         if texts.peek().is_none_or(|first| first.id != self.id) {
             return Cow::Borrowed("");
         }
-        let bytes: usize = texts.map(|block| block.text().len()).sum();
-        Cow::Owned(format!("[answer withheld; bytes={bytes}]"))
+        let tokens: usize = texts
+            .map(|block| crate::token_cache::cached_estimate_tokens(block.text()))
+            .sum();
+        let tokens = crate::transient::shown_size(tokens);
+        Cow::Owned(format!("[answer withheld; tokens~{tokens}]"))
     }
 
     /// True for a block of a message its codec marked as a host's own summary. The chunk builder,

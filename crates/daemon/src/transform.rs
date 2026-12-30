@@ -9641,10 +9641,16 @@ fn tag_mint_inputs_from(
             continue;
         };
         work.candidate_count = work.candidate_count.saturating_add(1);
+        // The row of a transient block keeps the size that the summarizer is shown, and no closer one.
+        let tokens = crate::token_cache::cached_estimate_tokens(source);
+        let tokens = match block.transient {
+            true => crate::transient::shown_size(tokens),
+            false => tokens,
+        };
         work.inputs.push(TagMintInput {
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
-            token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
+            token_count: tokens as i64,
             source_bytes: block.kept(source).as_bytes().to_vec(),
         });
     }

@@ -678,3 +678,32 @@ fn count_the_lines() {
     }
     std::fs::write(format!("{path}.counted"), out).unwrap();
 }
+
+/// The rule by hand: 100 has the exponent 6, which has 3 bits, so 3 bits behind the leading one stay and 100 goes up to
+/// a multiple of 8; 1,000 (exponent 9, 4 bits) to one of 32; 65,537 (exponent 16, 5 bits) to one of 2,048. No size is
+/// under the least one, and none past it is an eighth over. A rounding to the next power of two would be up to twice
+/// over, and one without the least size would tell 4 tokens from 5.
+#[test]
+fn the_size_shown_of_what_is_withheld_is_rounded_up() {
+    use crate::transient::{LEAST_SHOWN_TOKENS, shown_size};
+    for (tokens, shown) in [
+        (0, 16),
+        (1, 16),
+        (4, 16),
+        (5, 16),
+        (16, 16),
+        (17, 18),
+        (100, 104),
+        (1_000, 1_024),
+        (65_537, 67_584),
+    ] {
+        assert_eq!(shown_size(tokens), shown, "{tokens}");
+    }
+    for tokens in LEAST_SHOWN_TOKENS..100_000 {
+        let shown = shown_size(tokens);
+        assert!(
+            shown >= tokens && (shown - tokens) * 8 < tokens,
+            "{tokens}: {shown}"
+        );
+    }
+}
