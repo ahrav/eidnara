@@ -437,7 +437,7 @@ repository.
   decode, a live row with no served row or no decision row, a capture row whose rationale does not decode, or an
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
   such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in
-  prose, which a revision by the agent's memory tool leaves, is no such row for an agent's report or a relayed text
+  prose, which a revision by the agent's memory tool left in builds without that tool's refusal to rewrite what capture recorded (ticket #2316), is no such row for an agent's report or a relayed text
   that asks with no lead, unless the reason, white space ahead of it aside, opens with `{` and does not decode as a
   record.
 - Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's

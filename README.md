@@ -166,9 +166,10 @@ sessions, and a long session keeps working inside its context window where the h
   what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
   tool brings it back, and the text stays stored until you erase it. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
-  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
-  rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
-  is off, mark the old rule stale.
+  approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. A memory that
+  capture recorded and keeps for search alone the tool does not rewrite either: its refusal tells the agent what it can do
+  instead. To change a rule of yours, state the new rule in a plain sentence, which normally replaces it while memory
+  capture is on; while it is off, mark the old rule stale.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. The output of a step in which the model wrote nothing but reasoning
   and tool calls stays until a summary covers it, whoever asks for the drop, since a provider can refuse reasoning that
@@ -643,8 +644,8 @@ When a gateway binds, the daemon reads whether memory is on, from the user confi
 was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
 another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
 off reaches none of the project's memory. One bound before that serves it until its host ends the binding with an
-`end` or the gateway ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read
-that calls the daemon. An archive of the workspace reaches it at once. The
+`end` or the gateway ends: when it has answered the lines its host wrote ahead of closing its input or, once the daemon
+is stopped, when it finds the loss. An archive of the workspace reaches it at once. The
 [pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
 the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
 project's memory until it ends, also where the file never turned memory off, as the
@@ -1150,6 +1151,12 @@ The pinned build stands in the repository and not in the crates: `fixtures.ances
 cargo makes for a git dependency. Where the crates are vendored or come from elsewhere, give `from_release` the root of
 a checkout of the tag. Or call `BuildProvider::from_build_file` with the build's file and the `launcher` and
 `payload_dir` that the manifest names; it checks no sum, so check the file against the manifest's `build.sha256` first.
+A build later than this suite may add answer members, which the suite fails as it stands. For such a build ask the
+provider for a client's reading (`BuildProvider::read_as_a_client`, which the tag `contract-release-1` does not hold);
+the report then lists, for each answer line that the suite does not read whole, the first member that its reading did
+not keep: an added member, a member that holds a word which the suite does not know, a member beside such a word that
+the reading drops with it, or a fault of the build in that line. A word that the suite does not know is read as the
+contract has a client read it, so its case may pass or fail: read the list before you rely on a pass.
 
 A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
 `contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
@@ -1972,7 +1979,9 @@ in missing token counts with zeros. Check your provider's usage or billing recor
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself
 (`"share": "auto"`). Eidnara turns that off for these sessions, and extracts nothing where another plugin turns it on
-again.
+again. Where OpenCode ends during an extraction, that session can stay in OpenCode's store with the text it was reading.
+The first extraction of an OpenCode that starts ten minutes later or more, under the same temporary directory, tries to
+remove it.
 
 ## What the measurements say
 

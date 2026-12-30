@@ -61,7 +61,8 @@ pub enum FamilyRows {
     KernelKind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
 }
 
-/// `MemoryStore::delete_session`, which deletes by the column `session_id`. Of `notes` it takes the type `session` under the
+/// `MemoryStore::delete_session`, which deletes by the column `session_id`, and empties the answers of
+/// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under the
 /// project of the call alone, so a note of the session under another project stays.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
@@ -210,6 +211,19 @@ const SESSION_ROOTS: FamilyRows = All(
     ],
 );
 
+/// The answers of the note tool's commands. The delete empties a row and keeps its key, and the clock takes keys that a
+/// delete emptied: an answer that holds words has no age. A bind that finds the key under the project drops the root's.
+const NOTE_ANSWERS: FamilyRows = All(
+    "facade_mutation_ledger",
+    Words,
+    &[
+        DELETE,
+        Clock("prune_transform_session_roots", "RETENTION_MS"),
+        Displaced("with_facade_command"),
+        Displaced("bind_authority_route"),
+    ],
+);
+
 impl DurableWriteFamily {
     /// The rows that this family's writes insert or change, or an earlier release's did, by table, with every end that they
     /// have. What a trigger inserts belongs to the write that fires it. What a trigger only updates, the activity in
@@ -337,6 +351,7 @@ impl DurableWriteFamily {
                     Neither,
                     &[StoreRemoval("a later bind looks the route's project up")],
                 ),
+                NOTE_ANSWERS,
                 SESSION_NOTES,
                 PROJECT_NOTES,
                 SEEDED_SESSION_NOTES,
@@ -366,11 +381,7 @@ impl DurableWriteFamily {
                 All("user_memories", Words, &[SYNC]),
             ],
             Self::FacadeMutationLedger => &[
-                All(
-                    "facade_mutation_ledger",
-                    Words,
-                    &[Displaced("with_facade_command")],
-                ),
+                NOTE_ANSWERS,
                 SESSION_NOTES,
                 PROJECT_NOTES,
                 SEEDED_SESSION_NOTES,
@@ -702,7 +713,8 @@ mod tests {
         }
     }
 
-    /// The declaration names `session.delete` for each table that has a column `session_id`. Of a table with kinds the route
+    /// The declaration names `session.delete` for each table that has a column `session_id`, and for the command ledger,
+    /// which holds the session's id in `identity_scope`. Of a table with kinds the route
     /// spares the rows named here: a note that is not of the type `session` or names no session, and the switch, whose key
     /// the host refuses as a session's.
     #[test]
@@ -712,13 +724,14 @@ mod tests {
             .iter()
             .filter(|(_, columns)| columns.contains("session_id"))
             .map(|(table, _)| table.as_str())
+            .chain(["facade_mutation_ledger"])
             .collect();
         let is_swept = |rows: &Rows| rows.ends.contains(&Call("session.delete"));
         let named = tables_where(|rows| is_swept(&rows));
         let wrong: Vec<_> = named.symmetric_difference(&by_session).collect();
         assert!(
             wrong.is_empty(),
-            "a table names `session.delete` exactly where it has a `session_id`: {wrong:?}"
+            "the tables that name `session.delete` are those with a `session_id`, and the command ledger: {wrong:?}"
         );
         let spared: BTreeSet<(&str, Option<&str>)> = declared()
             .filter(|(_, rows)| by_session.contains(rows.table) && !is_swept(rows))

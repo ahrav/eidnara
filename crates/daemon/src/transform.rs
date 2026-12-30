@@ -16566,6 +16566,7 @@ pub(crate) mod tests {
             .map(|(object_id, category, content)| CanonicalMemory {
                 object_id: object_id.to_string(),
                 category: category.to_string(),
+                mark: String::new(),
                 content: content.to_string(),
             })
             .collect();
@@ -26935,6 +26936,7 @@ pub(crate) mod tests {
                 let own = own.map(|id| CanonicalMemory {
                     object_id: (*id).to_owned(),
                     category: "PROJECT_RULES".to_owned(),
+                    mark: String::new(),
                     content: format!("Rule {id}."),
                 });
                 let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
