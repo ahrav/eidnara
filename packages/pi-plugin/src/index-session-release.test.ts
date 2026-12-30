@@ -2272,6 +2272,13 @@ describe("Pi daemon transport across runtime teardown", () => {
         expect(piTypedWords(`/${name} ${words}`, commands)).toBe(offer);
     });
 
+    it("offers the exact line of a skill whose name labels a value, and nothing where it is bare", () => {
+        const commands = [{ name: "skill:paint=", source: "skill" }];
+        const line = "/skill:paint=  the gate is green. ";
+        expect(piTypedWords(line, commands)).toBe(line);
+        expect(piTypedWords("/skill:paint=   ", commands)).toBeNull();
+    });
+
     it.each([
         16_385, 65_537, 70_000,
     ])("cuts %d bytes of words behind a listed name by their own offsets", async (length) => {

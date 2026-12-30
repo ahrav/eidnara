@@ -1234,9 +1234,10 @@ entry's stored text. The OpenCode plugin offers for a user message whose record 
 the user typed behind the command's name, in place of the command's body, and no text of the message's own where no word
 stands behind the name; a message whose record names a command that it does not know offers nothing. A `subtask` part
 itself offers no message text. The OpenCode plugin knows a command that its server's list has named to this instance or
-that this instance has run. In the place of the words behind a name, both plugins offer the whole line where the name
-ends in an option word, `=` or `:`, which the scan for secrets reads as the label of the value behind it, for a subtask
-command (below) as well. Where `opencode acp` serves an editor, OpenCode joins the text parts of a message that
+that this instance has run. Where either plugin would offer words behind a name, including for a subtask command below,
+it offers the whole line instead if the name ends in `=`, `:` or a word beginning with `-` (a word here is a maximal run
+of characters other than JavaScript white space); this keeps a possible label with its value for the daemon's scan for
+credentials. Where `opencode acp` serves an editor, OpenCode joins the text parts of a message that
 begins with a slash into the command's line and writes each run of white space as one space, so an attached file or
 selection stands in the arguments. The plugin's line ends there ahead of the first `[` that opens an absolute path, or a
 URI with no white space and a lower-case scheme of at least two characters, and that is closed within 4,200 characters
@@ -1263,16 +1264,16 @@ An OpenCode command that runs in a subagent is stored as one `subtask` part, whi
 Where the user typed arguments and no text part took the command's mark, the OpenCode plugin offers the words typed
 behind the command's name, once, as the command is submitted, as an entry of role `user`. The hook that sees the
 submission is given no message id, so the plugin makes one for each call of the hook, `opencode-command-<UUID>`. That is
-the entry's `id` where the words are at most 16 KiB; longer ones go as fragments under the ids that a stored message's
-fragments get. No stored message has either id: a reader that joins a capture row's message id to the harness's store
-finds none, an undo of the message does not name the row, and its decisions cite no message and wait for no source
-publish. For the statement rules below, `opencode-command-<UUID>` counts as the entry's own message id. The plugin keeps
-no copy for a second try: words offered so are an exception to the rule that unacknowledged input stays available for
-retry. The offer can take more than one request, and each answer speaks of its own request alone. A request adds nothing
-where it is not sent, where the daemon answers `disabled`, or where it answers `queue_full` or `project_mismatch` with
-an empty `accepted`. The words are lost where none of their requests added anything. Where no answer comes for a request
-that may have been sent, on `store_failed`, where a refusal names a fragment in `accepted`, or where the daemon accepted
-an earlier request, the daemon can hold all or part of the words.
+the entry's `id` where the offered text is at most 16 KiB; longer text goes as fragments under the ids that a stored
+message's fragments get. No stored message has either id: a reader that joins a capture row's message id to the
+harness's store finds none, an undo of the message does not name the row, and its decisions cite no message and wait for
+no source publish. For the statement rules below, `opencode-command-<UUID>` counts as the entry's own message id. The
+plugin keeps no copy for a second try: words offered so are an exception to the rule that unacknowledged input stays
+available for retry. The offer can take more than one request, and each answer speaks of its own request alone. A
+request adds nothing where it is not sent, where the daemon answers `disabled`, or where it answers `queue_full` or
+`project_mismatch` with an empty `accepted`. The words are lost where none of their requests added anything. Where no
+answer comes for a request that may have been sent, on `store_failed`, where a refusal names a fragment in `accepted`,
+or where the daemon accepted an earlier request, the daemon can hold all or part of the words.
 
 An agent writes the prompts of a subagent's session, and OpenCode stores them
 under the role `user`. So the OpenCode plugin offers the messages of a session only

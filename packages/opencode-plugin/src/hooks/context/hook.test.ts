@@ -1008,6 +1008,22 @@ describe("eidnara hook", () => {
             }
         });
 
+        it("cuts the whole line where the command's name labels a value", async () => {
+            useTempDataHome("capture-subtask-labelled-");
+            const { hook, idle, offered } = subtaskHook();
+            const words = "green".repeat(4_000).slice(0, 16_384);
+            await hook["command.execute.before"](
+                { command: "paint:", sessionID: SESSION, arguments: words },
+                { parts: [subtask()] },
+            );
+            await idle();
+            const sent = offered();
+            expect(sent.map(({ text }) => text).join("")).toBe(`/paint: ${words}`);
+            const [source] = (sent[0]?.id ?? "").split(":");
+            expect(source).toMatch(/^[0-9a-f]{64}$/);
+            expect(sent.map(({ id }) => id)).toEqual([`${source}:0`, `${source}:16384`]);
+        });
+
         it.each([
             [32_768, ["queue_full"], [2], `${LOST}queue_full`],
             [32_769, ["accepted", "queue_full"], [1, 1], `${UNCONFIRMED}queue_full`],

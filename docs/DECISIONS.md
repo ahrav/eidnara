@@ -616,8 +616,8 @@ repository.
   repeats carries the same id. The plugin keeps no copy for a second try, and OpenCode's message stays as it is. No
   citation waits for a message of that id. Whoever can post to the user's OpenCode server speaks as the user, for a
   command as for a prompt; README says so.
-- Changed by the pull request that adds this line: what is offered is the words typed behind the command's name,
-  without the name. The rest of this entry stands.
+- Changed by the pull request that adds this line: what is offered is the words typed behind the command's name, with
+  the name only where section 7.9 of the host wire protocol keeps the whole line. The rest of this entry stands.
 - Reason: OpenCode stores the command as one `subtask` part, which takes no metadata, and the subagent's own session is
   not captured, so a rule typed there reached no memory. The hook holds the arguments apart from the command's text
   ahead of the message; OpenCode gives it no message id, also where the caller has named one. OpenCode's

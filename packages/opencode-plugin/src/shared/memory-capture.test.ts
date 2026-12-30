@@ -1597,6 +1597,8 @@ describe("capture native source adapters", () => {
             // Where two known names fit, no word that can have been typed is lost.
             ["cut", `release ${RULE}`, ["cut release", "cut"], [`release ${RULE}`]],
             ["cut", `release ${RULE}`, ["cut", "cut release"], [`release ${RULE}`]],
+            ["run", "--color blue", ["run", "run --color"], ["/run --color blue"]],
+            ["run", "--color blue", ["run --color", "run"], ["/run --color blue"]],
             // Neither the body nor the name, and the command is known.
             ["release", "", ["release"], []],
             ["release", " \n", ["release"], []],
@@ -1615,6 +1617,9 @@ describe("capture native source adapters", () => {
             ["use <add key=", true],
             ["use <ADD KEY=", true],
             ["set token:", true],
+            ["run --verbose", true],
+            ["run\t-", true],
+            ["run\t- ", false],
             ["run --password now", false],
             ["set-password", false],
         ])("are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
