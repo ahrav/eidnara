@@ -382,7 +382,10 @@ pub fn check_render(bytes: &[u8], alias: Option<&Alias>) -> Result<(), Refusal> 
     Ok(())
 }
 
-/// [`check_render`] of a text the review writes or reads as JSON. Behind a credential's name and `=`, the scan of the whole text reads the backslash that JSON puts before a double quote as the value. So a refusal stands only where the text is no JSON or where its strings, unescaped as their reader takes them, are refused: each member's name and value, a repeated member's too, by itself and all in one text, since a key block can stand in two of them. A name and its value are not read as a pair. The line `;\` between two strings ends an assignment that has no value and a quote that is left open. A fence around the JSON is taken off, as the readers of an answer do.
+/// What stands between two texts that the render check reads in one: it ends an assignment that has no value and a quote that is left open, so neither takes the next text for its value.
+pub(super) const APART: &str = "\n;\\\n";
+
+/// [`check_render`] of a text the review writes or reads as JSON. Behind a credential's name and `=`, the scan of the whole text reads the backslash that JSON puts before a double quote as the value. So a refusal stands only where the text is no JSON or where its strings, unescaped as their reader takes them, are refused: each member's name and value, a repeated member's too, by itself and all in one text, since a key block can stand in two of them ([`APART`]). A name and its value are not read as a pair. A fence around the JSON is taken off, as the readers of an answer do.
 pub(super) fn check_json(text: &str) -> Result<(), Refusal> {
     let Err(refusal) = check_render(text.as_bytes(), None) else {
         return Ok(());
@@ -401,7 +404,7 @@ pub(super) fn check_json(text: &str) -> Result<(), Refusal> {
         strings.push(string);
         rest = &rest[start + literals.byte_offset()..];
     }
-    check_render(strings.join("\n;\\\n").as_bytes(), None)
+    check_render(strings.join(APART).as_bytes(), None)
 }
 
 /// The whole-artifact form of [`check_render`]: an artifact may exceed the scanner's single-pass input limit, so secrets are detected in windows, the same way ingest checked the bytes. A scan that cannot prove the buffer secret-free refuses.

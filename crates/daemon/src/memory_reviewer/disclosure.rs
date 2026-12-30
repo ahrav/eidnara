@@ -744,7 +744,7 @@ impl Disclosure<'_> {
         Ok(())
     }
 
-    /// The checks a stage-1 request passes before its marker: the broker judged its disclosures for the configured model, the hold names the live Memory Store, every alias the state quotes still stands, the hold covers their evidence, and `request` passes the size bound and the render check. Each quoted text passed the render check when the broker read it; the request is checked in both forms it takes, as the JSON text that leaves the host ([`check_json`]) and as the plain texts in order, which is what the decider reads once the JSON is parsed. A secret or marker formed where two fields meet stays with the host. Returns the digest of the policy union the request discloses under.
+    /// The checks a stage-1 request passes before its marker: the broker judged its disclosures for the configured model, the hold names the live Memory Store, every alias the state quotes still stands, the hold covers their evidence, and `request` passes the size bound and the render check. Each quoted text passed the render check when the broker read it; the request is checked in both forms it takes, as the JSON text that leaves the host ([`check_json`]) and as the plain texts in order, which is what the decider reads once the JSON is parsed. A secret or marker formed where two later messages meet stays with the host. Returns the digest of the policy union the request discloses under.
     fn admit_stage_one(
         &self,
         review: &ReviewState,
@@ -1146,6 +1146,24 @@ mod tests {
         assert_eq!(check_json(&split.state_json()), Ok(()));
         assert_eq!(
             admits_request(&split, &split.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+
+        // A memory that ends in a key's name takes no text behind it for a value. One that holds a value is refused.
+        let of_memory = |memory: &str| ReviewState {
+            memory: memory.to_owned(),
+            ..user_statement(vec![reference("ref-3", Writer::User, "It is set now.")])
+        };
+        let empty = of_memory("User stated: End it with UPLOAD_PASSWORD=");
+        assert_eq!(admits_request(&empty, &empty.state_json()), Ok(()));
+        let held = of_memory(&format!("User stated: Set UPLOAD_PASSWORD={value}"));
+        assert_eq!(
+            admits_request(&held, &held.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+        // The bytes that leave are judged too, not the state alone.
+        assert_eq!(
+            admits_request(&empty, &held.state_json()),
             Err(DisclosureRefusal::RenderCheck)
         );
 

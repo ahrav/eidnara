@@ -32,7 +32,7 @@ use crate::kernel_routes::STORE_JOBS;
 use crate::model_usage::Call;
 
 use super::broker::{
-    Alias, EvidenceBroker, QuestionTemplate, ReferenceExpectation, Refusal, RefusalCode,
+    APART, Alias, EvidenceBroker, QuestionTemplate, ReferenceExpectation, Refusal, RefusalCode,
     RenderedBuffer, RunBinding, decision_derived, originating_decision, refuse,
 };
 use super::classifier::ClassifierRoute;
@@ -774,7 +774,10 @@ impl Run<'_> {
                     }
                     _ => RelatedMemoryDiscovery::new(text),
                 };
-                self.push_labeled(broker, read.buffer);
+                // A stored memory can end in a key's name and `=`. The render check would take the closing marker for its value, and the memory would get no review. Behind every other reference that refusal stands: a value can open the next one.
+                let no_value = text.trim_end().ends_with('=');
+                let close = if no_value { APART } else { "\n" };
+                self.push_labeled(broker, read.buffer, close);
             }
             Err(Refusal {
                 code:
@@ -850,7 +853,7 @@ impl Run<'_> {
                             }
                             Relation::Earlier => {}
                         }
-                        self.push_labeled(broker, read.buffer);
+                        self.push_labeled(broker, read.buffer, "\n");
                     }
                     Err(refusal) => {
                         if fact.relation == Relation::Later && review.takes(fact.writer) {
@@ -1470,8 +1473,8 @@ impl Run<'_> {
         }
     }
 
-    /// Appends a buffer to the transcript between host markers naming its alias and carrying the run's token, so the model can tell where each reference's bytes start and end, cite by alias, and never mistake marker-shaped evidence text for a boundary. Every other host text frames itself on its own line.
-    fn push_labeled(&mut self, broker: &EvidenceBroker, buffer: RenderedBuffer) {
+    /// Appends a buffer to the transcript between host markers naming its alias and carrying the run's token, so the model can tell where each reference's bytes start and end, cite by alias, and never mistake marker-shaped evidence text for a boundary. Every other host text frames itself on its own line. The closing marker stands behind `close`.
+    fn push_labeled(&mut self, broker: &EvidenceBroker, buffer: RenderedBuffer, close: &str) {
         let Some(alias) = buffer.tag().alias.clone() else {
             self.transcript.push(buffer);
             return;
@@ -1481,7 +1484,11 @@ impl Run<'_> {
             self.transcript.push(label);
         }
         self.transcript.push(buffer);
-        if let Some(end) = marker(format!("\n[/{} {}]\n", alias.as_str(), self.marker_token)) {
+        if let Some(end) = marker(format!(
+            "{close}[/{} {}]\n",
+            alias.as_str(),
+            self.marker_token
+        )) {
             self.transcript.push(end);
         }
     }
@@ -1537,7 +1544,7 @@ impl Run<'_> {
         match outcome {
             Ok(buffers) => {
                 for buffer in buffers {
-                    self.push_labeled(broker, buffer);
+                    self.push_labeled(broker, buffer, "\n");
                 }
             }
             Err(refusal) => refused(broker, &mut self.transcript, &refusal),

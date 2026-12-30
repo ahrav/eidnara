@@ -6250,6 +6250,75 @@ async fn a_rule_that_says_where_a_key_comes_from_is_reviewed_on_a_later_message(
     );
 }
 
+/// A memory that took a failure line ends in a key's name and `=`. The texts behind it in both requests of its review are no value of that name: both models are asked, and the review does not end as one that met a secret.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_memory_that_ends_in_a_keys_name_is_reviewed_on_a_later_message() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let framing = "The sign job for PR 816 fails:";
+    let failure = "ERROR: required secret is empty: NPM_TOKEN=";
+    let report = format!("{framing}\n```\n{failure}\n```");
+    rig.publish("s1", "m0", "user", STATED_AT_MS, &report).await;
+    rig.settle_capture().await;
+    let said = [("m0", "user", report.as_str())];
+    memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &said, |_, _| {
+        vec![memory_auto_delivery_tests::classed(framing, "lasting")]
+    })
+    .await;
+    let later =
+        "The sign job for PR 816 fails no more: the required secret is set and no longer empty.";
+    rig.user_says_later("later-1", 1_700_000_000_000, later)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    let models: Vec<&str> = attempts.iter().map(|asked| asked.model.as_str()).collect();
+    assert_eq!(models, [SMALL, MODEL], "a stage-1 request and a proposal");
+    let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+    let stored = stated(&format!("{framing}\n{failure}"));
+    assert_eq!(state["memory"]["text"], stored);
+    let root = rig.project.to_string_lossy().to_string();
+    let listed = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+    let reasons: Vec<_> = (listed.outcomes.iter())
+        .map(|outcome| outcome.abstained_reason)
+        .collect();
+    assert_eq!(reasons, [None]);
+}
+
+/// The message a memory cites ends in a key's name, and a later message opens with a value. Stage 1 reads the two apart; the proposal's request, which holds both, stays with the host.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_name_that_ends_the_cited_message_and_a_later_value_are_not_proposed_on() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let rule = "End the upload sample of the docs with UPLOAD_PASSWORD=";
+    rig.publish("s1", "m0", "user", STATED_AT_MS, rule).await;
+    rig.settle_capture().await;
+    let said = [("m0", "user", rule)];
+    memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &said, |_, _| {
+        vec![memory_auto_delivery_tests::classed(rule, "lasting")]
+    })
+    .await;
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+    let later =
+        format!("{value} no longer ends it: end the upload sample of the docs with a dash.");
+    rig.user_says_later("later-1", 1_700_000_000_000, &later)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    let models: Vec<&str> = attempts.iter().map(|asked| asked.model.as_str()).collect();
+    assert_eq!(models, [SMALL], "the proposal's request is not sent");
+    let root = rig.project.to_string_lossy().to_string();
+    let listed = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+    let reasons: Vec<_> = (listed.outcomes.iter())
+        .map(|outcome| outcome.abstained_reason)
+        .collect();
+    assert_eq!(
+        reasons,
+        [Some(
+            memory_store::memory_reviewer_ledger::AbstainReason::Secret
+        )]
+    );
+}
+
 /// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence() {

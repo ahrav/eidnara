@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use super::broker::APART;
 use super::steps::unfenced;
 
 /// The output cap of a stage-1 request. A reasoning model spends output on its reasoning before the forty tokens of the answer, and an answer cut at the cap flags its review.
@@ -140,13 +141,14 @@ impl ReviewState {
         }
     }
 
-    /// The memory and every reference text in request order, one per line: what a decider reads once the JSON text is parsed.
+    /// The memory and every reference text in request order, which is what a decider reads once the JSON text is parsed. The later references stand on lines of their own, as one text: a key's name can end one message and its value stand in the next. The memory and its sources stand apart, or a memory that ends in a key's name and `=` would take the text behind it for a value and get no review.
     pub fn plain_text(&self) -> String {
+        let later: Vec<&str> = self.later.iter().map(|later| later.text.as_str()).collect();
         std::iter::once(self.memory.as_str())
             .chain(self.source.iter().map(|reference| reference.text.as_str()))
-            .chain(self.later.iter().map(|reference| reference.text.as_str()))
+            .chain([later.join("\n").as_str()])
             .collect::<Vec<_>>()
-            .join("\n")
+            .join(APART)
     }
 
     /// Every alias the state quotes: the memory's own and each reference's.
@@ -533,7 +535,7 @@ pub(super) mod tests {
         assert_eq!(state.aliases(), ["ref-1", "ref-2", "ref-3", "ref-4"]);
         assert_eq!(
             state.plain_text(),
-            "User stated: Deploy from the release branch.\nDeploy from the release branch.\nDeploy from \"main\" from now on.\nUnderstood."
+            "User stated: Deploy from the release branch.\n;\\\nDeploy from the release branch.\n;\\\nDeploy from \"main\" from now on.\nUnderstood."
         );
     }
 
