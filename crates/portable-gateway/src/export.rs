@@ -1,6 +1,6 @@
 //! The export of one archived workspace's memory for an operator: one `kernel.project.export` for the workspace or the
 //! existing project that a Bind names, and the file that holds its answer. It is no operation of the contract.
-//! `docs/host-wire-protocol.md` states the method in Section 7.21, and the module `memory_file` the file's form.
+//! `docs/host-wire-protocol.md` states the method in Section 7.23, and the module `memory_file` the file's form.
 
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, Write as _};

@@ -1,5 +1,5 @@
 //! The operator's command `eidnara-host workspace export` and the routed read behind it (`kernel.project.export`,
-//! `docs/host-wire-protocol.md`, Section 7.21): what of a workspace its file holds and leaves out, and what is refused.
+//! `docs/host-wire-protocol.md`, Section 7.23): what of a workspace its file holds and leaves out, and what is refused.
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
