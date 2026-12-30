@@ -1,0 +1,15 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 22s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 1 test
+h338 block: 0 own rows written: alice is given (shared, own) (3, 0); bob (3, 0)
+h338 block: 30 own rows written: alice is given (shared, own) (3, 30); bob (3, 0)
+h338 block: 100 own rows written: alice is given (shared, own) (3, 100); bob (3, 0)
+h338 block: 400 own rows written: alice is given (shared, own) (0, 226); bob (3, 0)
+h338 block: 2000 own rows written: alice is given (shared, own) (0, 207); bob (3, 0)
+test kernel_routes::project::tests::h338_block_rows_beside_many_own ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4660 filtered out; finished in 1.23s
+
+exit=0

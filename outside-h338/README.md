@@ -27,13 +27,16 @@ directory; change `SCR` in `lib.ts`, `host.sh` and the shell scripts to run them
   shell), and the same run on a build that `H338_BUILD` names.
 - `inflight.ts`: a Find in flight when the `end` of its slow alias is written.
 - `del.sh`: what `workspace delete-memory` answered on this build.
-- `chain1.sh`: the measuring runs of the slowed shelf, one behind another.
+- `chain1.sh`, `chain2.sh`: the measuring runs of the slowed shelf, one behind another, and the second run of the
+  50,000 store.
+- `block-many-own.patch`: a measurement in the daemon library's tests, kept out of the tree: the rows a session's block
+  is given beside many newer rows of a person's own (`out/block-many-own.log`).
 
 ## The records (`out/`)
 
 - `matrix.jsonl`: every answer of the table of state by road (results by their seeded names, reports, times).
-- `slow.jsonl`: every cell of the slowed shelf: the default branch (`tip`, `tip-b`, `tip-50k`), the first rule
-  (`proto`, `proto2`, `ruleA`, `ruleA-50k`: equal shares and a second turn) and the second (`ruleB`, `ruleB-50k`: a
+- `slow.jsonl`: every cell of the slowed shelf: the default branch (`tip`, `tip-b`, `tip-50k`, `tip-50k-2`), the first rule
+  (`proto`, `proto2`, `ruleA`, `ruleA-50k`: equal shares and a second turn) and the second (`ruleB`, `ruleB-50k`, `ruleB-50k-2`: a
   quarter of the time left held back), by position, deadline and whether the Find carried candidates.
 - `*.log`, `f1.txt`: the runs' own output.
 

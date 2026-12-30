@@ -1,0 +1,63 @@
+diff --git a/crates/daemon/src/kernel_routes/project.rs b/crates/daemon/src/kernel_routes/project.rs
+index 8d60ef267..6a8ff0d0c 100644
+--- a/crates/daemon/src/kernel_routes/project.rs
++++ b/crates/daemon/src/kernel_routes/project.rs
+@@ -578,4 +578,58 @@ pub(crate) mod tests {
+         assert_eq!(delivered(&bob), ["object-shared"]);
+         assert_eq!(delivered(&project), ["object-shared"]);
+     }
++
++    /// A measurement of seat h338, no check: how many of the workspace's three rows the block of a session is given at
++    /// the default budget, beside newer rows of alice's own.
++    #[test]
++    fn h338_block_rows_beside_many_own() {
++        for own in [0usize, 30, 100, 400, 2000] {
++            let dir = tempfile::tempdir().unwrap();
++            let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
++            let project = ProjectBinding::new(dir.path());
++            let alice = project.clone().read_by(Some("alice"));
++            let bob = project.clone().read_by(Some("bob"));
++            let lay_many = |principal: Option<&str>, prefix: &str, count: usize| {
++                let reader = project.clone().read_by(principal);
++                let scope = match principal {
++                    Some(_) => reader.principal_scope_spec(MEMORY_DOMAIN).unwrap(),
++                    None => reader.scope_spec(MEMORY_DOMAIN),
++                };
++                let laid = kernel.commit(intent(prefix), |envelope| {
++                    ensure_domain(envelope, MEMORY_DOMAIN)?;
++                    let scope_id = scope.scope_id.clone();
++                    envelope.insert_scope(scope)?;
++                    for n in 0..count {
++                        let id = format!("{prefix}-{n}");
++                        let text =
++                            format!("Rule {prefix} {n}: keep the public contract and say so.");
++                        let spec = memory_decision_spec(&id, &scope_id, "PROJECT_RULES", &text);
++                        envelope.insert_decision(spec)?;
++                        verify_decision(envelope, &id)?;
++                    }
++                    Ok(String::new())
++                });
++                laid.unwrap();
++            };
++            lay_many(None, "shared", 3);
++            if own > 0 {
++                lay_many(Some("alice"), "own", own);
++            }
++            let given = |reader: &ProjectBinding| {
++                let budget = crate::config::DEFAULT_MEMORY_BUDGET_TOKENS;
++                let read = read_statements(&kernel, reader, budget, RowHandle::ObjectId).unwrap();
++                let of_shared = |read: &&_| -> bool {
++                    let read: &crate::memory_reviewer::change_detection::DeliveredStatement = read;
++                    read.row.object_id.starts_with("shared")
++                };
++                let shared = read.iter().filter(of_shared).count();
++                (shared, read.len() - shared)
++            };
++            eprintln!(
++                "h338 block: {own} own rows written: alice is given (shared, own) {:?}; bob {:?}",
++                given(&alice),
++                given(&bob)
++            );
++        }
++    }
+ }

@@ -1,0 +1,5 @@
+== 13:54:03 slow 50k tip again
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","reme
+== 13:56:07 slow 50k B again
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","reme
+== 13:58:08 done
