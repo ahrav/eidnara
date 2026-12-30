@@ -139,14 +139,29 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         }
     });
 
-    // Rejects an answer that says that no word can match, ahead of a summary that the whole query matched.
-    it("stand behind the standing line of a miss where they alone hold a query of one character", async () => {
-        const { text } = await searched({ query: "漢" }, () =>
-            answer(summary("The sign 漢 stays.")),
-        );
-        expect(text).toContain('No results found for "漢" in the memories of /tmp/eidnara-search.');
-        expect(text).toEndWith("The sign 漢 stays.");
-        expect(text).not.toContain("holds no word");
+    // Rejects an answer that says that no word can match a query that the summaries were searched for.
+    it("have the standing line of a miss ahead of them for a query of one character, whether they hold it, hold it not or fail", async () => {
+        const query = "漢";
+        const miss = 'No results found for "漢" in the memories of /tmp/eidnara-search.';
+        const hit = await searched({ query }, () => answer(summary("The sign 漢 stays.")));
+        expect(hit.text).toContain(`${miss}\n\n${HEADING}`);
+        expect(hit.text).toEndWith("The sign 漢 stays.");
+        const none = await searched({ query }, () => answer());
+        expect(none.asked.map((request) => request.query)).toEqual([query]);
+        expect(none.text).toEndWith(`\n\n${miss}`);
+        const failed = await searched({ query }, () => {
+            throw new Error("no answer");
+        });
+        expect(failed.text).toEndWith(`\n\n${miss}\n\n${UNSEARCHED}`);
+        for (const text of [hit.text, none.text, failed.text])
+            expect(text).not.toContain("holds no word");
+        // Where the scan alone looked, no word of the query could match.
+        const sentence =
+            "No results: 漢 holds no word that the search can match. Send a longer word, or no query for the project's newest memories.";
+        expect((await searched({ query }, undefined)).text).toEndWith(`\n\n${sentence}`);
+        const memoryAlone = await searched({ query, sources: ["memory"] }, () => answer());
+        expect(memoryAlone.asked).toEqual([]);
+        expect(memoryAlone.text).toEndWith(`\n\n${sentence}`);
     });
 
     it("are the whole answer where they alone are named", async () => {

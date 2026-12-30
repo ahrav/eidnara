@@ -229,8 +229,8 @@ function missLine(query: string, projectRoot: string, isWordless: boolean): stri
 /**
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
- * A miss names `projectRoot`, whose memories were searched, unless the query is empty or `isWordless`: it holds no term, the
- * scan answered, and nothing was found. The empty `query` stands for a call with none, whose results are the
+ * A miss names `projectRoot`, whose memories were searched, unless the query is empty or `isWordless`: it holds no term, and
+ * the scan alone looked for it. The empty `query` stands for a call with none, whose results are the
  * newest memories.
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than

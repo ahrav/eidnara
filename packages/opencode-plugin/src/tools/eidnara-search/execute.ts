@@ -201,8 +201,10 @@ export async function executeEidnaraSearch(
     const places = namesLimit ? limit : MAX_SUMMARIES;
     // The id of a memory is in no summary, and the daemon refuses a search of them with no query. All that an answer can
     // hold are asked for, so that a short one can stand in for a long one that finds no room.
+    const asksSummaries =
+        deps.summaries !== undefined && asks("session") && hasQuery && preflight.ids === null;
     const summaries: Promise<FoundSummaries> =
-        deps.summaries && asks("session") && hasQuery && preflight.ids === null
+        deps.summaries && asksSummaries
             ? findSummaries(deps.summaries, {
                   sessionId: toolContext.sessionID,
                   projectRoot,
@@ -223,8 +225,7 @@ export async function executeEidnaraSearch(
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
             // The ranked route and the summaries look for a word of one character too, and the scan does not.
-            const hasHits = !("hasFailed" in found) && found.length > 0;
-            const isWordless = isScanned && !hasHits && words.terms.length === 0;
+            const isWordless = isScanned && !asksSummaries && words.terms.length === 0;
             packed = packSearchResults(query, results, projectRoot, memoryNote, budget, isWordless);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
