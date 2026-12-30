@@ -18,7 +18,7 @@ pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
-pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
+pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS, wait_commit_gate};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, execution_id, is_failure_lineage};
@@ -2464,10 +2464,13 @@ fn capture_project(binding: &SessionBinding) -> String {
 }
 
 /// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
-/// together. The plugins give the whole call 15 seconds.
+/// together.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
 /// How long the daemon's pass waits so. Every other call of the store waits behind it, so it is half a second.
 pub(crate) const PASS_TRUNCATION_WAIT: Duration = Duration::from_millis(500);
+/// How long after the start of its wait for the capture gate a user's drop still waits for the truncation. The plugins
+/// give the whole call 15 seconds, of which the look at the user's file ahead of the gate can take [`USER_FILE_ANSWERS`].
+const DROP_WAIT: Duration = Duration::from_secs(10);
 
 /// Takes the texts that a write cleared in the queue out of the store's database file and its log. A failure, as behind a
 /// reader that holds the truncation off, is a line of the log: the rows are cleared in any case, and the next pass tries
@@ -2934,9 +2937,10 @@ impl HandlerCore {
         }
     }
 
-    /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count
-    /// says through which row it goes, and the drop of a user who was asked takes none above it. No tool of a model
-    /// reaches this.
+    /// Drops what waits for a model or with a frozen plan for its commit, or counts it, as the user asked with
+    /// `/eidnara-memory-mark drop-waiting`. A count says through which row it goes, and the drop of a user who was asked
+    /// takes none above it. A drop writes under the capture gate, since a publication that has read a plan commits it to
+    /// the Kernel under that gate. No tool of a model reaches this.
     pub(crate) async fn handle_memory_capture_drop(
         &self,
         channel: RouteHandle,
@@ -2980,6 +2984,7 @@ impl HandlerCore {
             return store_unavailable_error();
         };
         let review_reads = self.review_reads.clone();
+        let gate = Arc::clone(&self.capture_commit_gate);
         kernel_routes::blocking(move || {
             // It takes what the user said from the store of sources, which a drop leaves as it is.
             let reads = review_reads.word();
@@ -2996,12 +3001,18 @@ impl HandlerCore {
                 })
             } else {
                 let through = through.map(|bound| bound.row);
+                let began = Instant::now();
+                let Some(held) = wait_commit_gate(&gate) else {
+                    return respond(json!({"state":"store_failed"}));
+                };
                 let dropped =
                     store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
+                drop(held);
                 dropped.map(|dropped| {
                     // The rows are cleared whatever comes of this, so the answer is the same.
                     if dropped.count > 0 {
-                        truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT);
+                        let left = DROP_WAIT.saturating_sub(began.elapsed());
+                        truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT.min(left));
                     }
                     json!({"state":"dropped","count":dropped.count,"since":dropped.since,
                         "elsewhere":dropped.elsewhere})

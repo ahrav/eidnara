@@ -12067,15 +12067,7 @@ impl HandlerCore {
         {
             // A publication or a delete can hold the gate for long. The mark waits for it as long as a publication does, and
             // behind that the pass fails as it does where the store's writer stays busy.
-            let waited = Instant::now();
-            let gate = kernel_routes::wait_write_gate(
-                &|| waited.elapsed() >= memory_capture::COMMIT_WAIT,
-                || match self.capture_commit_gate.try_lock() {
-                    Err(std::sync::TryLockError::WouldBlock) => None,
-                    Err(std::sync::TryLockError::Poisoned(held)) => Some(held.into_inner()),
-                    Ok(gate) => Some(gate),
-                },
-            );
+            let gate = memory_capture::wait_commit_gate(&self.capture_commit_gate);
             let (store, root) = (&env.store, root.to_string_lossy());
             let marked = match gate {
                 None => Err(StoreError::Backend("the capture gate is held".to_owned()).into()),

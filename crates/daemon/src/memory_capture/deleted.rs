@@ -1,9 +1,13 @@
 //! The sessions deleted since the daemon started, kept by the gate that a deletion holds.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::time::Instant;
 
 use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
+
+use super::COMMIT_WAIT;
+use crate::kernel_routes::wait_write_gate;
 
 /// Ids the gate keeps. The session whose last deletion is the oldest leaves first.
 pub(crate) const MAX_DELETED_SESSIONS: usize = 4096;
@@ -11,7 +15,8 @@ pub(crate) const MAX_DELETED_SESSIONS: usize = 4096;
 pub(super) const RETAINED_BYTES_BOUND: u64 =
     (MAX_DELETED_SESSIONS * (MAX_ROUTE_SESSION_BYTES + size_of::<(String, u64)>())) as u64;
 
-/// The capture commit gate. `session.delete` holds it while it deletes the session's rows, a delete of a project's
+/// The capture commit gate. `session.delete` holds it while it deletes the session's rows, the user's drop of waiting
+/// messages while it writes, a delete of a project's
 /// memory while it abandons the project's waiting messages, the restore of an archived one until the routes hold its time, and
 /// every writer of a session's text or facts holds it while it writes, so that no deletion runs
 /// between two writes of one hold. A `memory.capture` request and the checkpoint of a transform ask what
@@ -24,6 +29,18 @@ pub(super) const RETAINED_BYTES_BOUND: u64 =
 /// partway. The stores and the memos that the gate orders stand under locks of their own: a panic that holds a
 /// memo as well still ends the later users that report that memo's poison.
 pub(crate) type CommitGate = Mutex<DeletedSessions>;
+
+/// Waits for the gate for [`COMMIT_WAIT`], as long as a publication does. `None` behind that.
+pub(crate) fn wait_commit_gate(gate: &CommitGate) -> Option<MutexGuard<'_, DeletedSessions>> {
+    let began = Instant::now();
+    wait_write_gate(&|| began.elapsed() >= COMMIT_WAIT, || {
+        match gate.try_lock() {
+            Ok(guard) => Some(guard),
+            Err(TryLockError::Poisoned(held)) => Some(held.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    })
+}
 
 /// A session's id is added once the store has deleted its rows, in the same hold of the gate, and
 /// is never taken out but to keep the bound: no host goes on with the id of a deleted session, and

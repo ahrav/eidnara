@@ -214,8 +214,8 @@ const EXPIRED_SOURCES_SQL: &str = "SELECT job.project,job.job_id,job.harness,job
 const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms),COALESCE(SUM(session_id<>?3 AND rowid<=?4),0) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 /// Whether the queue holds anything, and where ?3 names a session a frozen plan, a source of it, or one above rowid ?4.
 const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?3 IS NULL OR prepared_json IS NOT NULL OR session_id=?3 OR rowid>?4))";
-/// The rows of [`UNPREPARED_IN_QUEUE_SQL`] over every project of one harness, `?1`, each with its project.
-const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
+/// The pending sources over every project of one harness, `?1`, with a frozen plan and without, each with its project.
+const PENDING_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 /// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
 /// and a message id. The read runs one search of a session's rows for each named pair, so its cost is the number of
@@ -285,15 +285,15 @@ fn expire_unprepared_captures(
     Ok(jobs.into_iter().map(|(_, _, source)| source).collect())
 }
 
-/// The project, the job and the row of each pending source of `harness` that holds no frozen plan, in the queues of the
-/// principal that the key `project` names behind its project, or of none where it names none.
+/// The project, the job and the row of each pending source of `harness`, with a frozen plan and without, in the queues of
+/// the principal that the key `project` names behind its project, or of none where it names none.
 fn unprepared_of_harness(
     conn: &GuardedConn<'_>,
     project: &str,
     harness: &str,
 ) -> rusqlite::Result<Vec<(String, String, i64)>> {
     let name = project.split_once(':').unzip().1;
-    let mut statement = conn.prepare_cached(UNPREPARED_OF_HARNESS_SQL)?;
+    let mut statement = conn.prepare_cached(PENDING_OF_HARNESS_SQL)?;
     let rows = statement.query_map([harness], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     let mut waiting: Vec<(String, _, _)> = rows.collect::<rusqlite::Result<_>>()?;
     waiting.retain(|(owner, ..)| owner.split_once(':').unzip().1 == name);
@@ -609,7 +609,7 @@ fn given_up_sql() -> String {
     )
 }
 
-/// Pending sources of one harness that hold no frozen plan, for a question whether to drop them. A
+/// Pending sources of one harness, with a frozen plan and without, for a question whether to drop them. A
 /// fragment of a long message counts as one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnpreparedCaptures {
@@ -1870,14 +1870,17 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Drops the pending sources of `harness` that hold no frozen plan, those of `project` or of
-    /// every project under the same principal or none, at the wish of the user. It is the write of an expiry with `CAPTURE_DROPPED`: the
-    /// text goes, the identity stays for [`CAPTURE_REPLAY_RETENTION_MS`], and an extraction that is
+    /// Drops the pending sources of `harness`, with a frozen plan and without, those of `project` or of
+    /// every project under the same principal or none, at the wish of the user. It is the write of a project's delete with `CAPTURE_DROPPED`: the
+    /// text and the plan go, the identity stays for [`CAPTURE_REPLAY_RETENTION_MS`], and an extraction that is
     /// out stores nothing. The identity holds the session's id, so what a fork offers of it is a new
     /// source. None of them counts as failed or as given up.
     ///
     /// With `through`, the bound of [`UnpreparedCaptures`], it takes no source that was queued behind the
-    /// question. One of the counted that was read or got a plan since is passed over, and none goes in its place.
+    /// question. One of the counted that got a plan since goes too. One that has left the queue since is passed over, and none
+    /// goes in its place.
+    ///
+    /// The caller holds the daemon's capture commit gate, under which a publication reads a plan and commits it.
     pub fn drop_unprepared_captures(
         &self,
         project: &str,
@@ -1896,7 +1899,11 @@ impl MemoryStore {
                 } else if through.is_some_and(|through| rowid > through) {
                     dropped.since += 1;
                 } else {
-                    tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
+                    let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
+                    // As in `abandon_captures`: such a row still waits, and its plan would be published.
+                    if changed != 1 {
+                        return Err(rusqlite::Error::StatementChangedRows(changed));
+                    }
                     retire_capture_scans(tx, &owner, &job)?;
                     self.mark_text_cleared();
                     dropped.count += 1;
@@ -1931,8 +1938,8 @@ impl MemoryStore {
         Ok(is_cleared)
     }
 
-    /// Abandons the pending sources of `project` that `act` names, of each harness and principal. Unlike
-    /// [`Self::drop_unprepared_captures`] it takes a source with a frozen plan too, and the plan with it. The text
+    /// Abandons the pending sources of `project` that `act` names, of each harness and principal. As
+    /// [`Self::drop_unprepared_captures`] does, it takes a source with a frozen plan too, and the plan with it. The text
     /// goes from the row and stands in the write-ahead log until [`Self::truncate_write_ahead_log`]. The identity
     /// stays as [`CAPTURE_REPLAY_RETENTION_MS`] says, and none counts as failed or as given up. Answers whether any waited.
     ///
@@ -5488,31 +5495,50 @@ mod tests {
             let dropped = dropped.unwrap();
             (dropped.count, dropped.since, dropped.elsewhere)
         };
-        let unread = accepted(offer("/project", "pi", "unread"));
-        let frozen = accepted(offer("/project", "pi", "frozen"));
-        accepted(offer("/project", "opencode", "unread"));
-        accepted(offer("/other", "pi", "unread"));
+        let queues = [
+            ("/project", "pi"),
+            ("/project", "opencode"),
+            ("/other", "pi"),
+        ];
+        // One message waits for a model in each queue, and one with its frozen plan.
+        let [ours, other_harness, other_project] = queues.map(|(project, harness)| {
+            ["unread", "frozen"].map(|message| accepted(offer(project, harness, message)))
+        });
         let [unread_row, frozen_row] =
-            [&unread, &frozen].map(|id| store.capture_row_for_test("/project", id));
-        for row in [unread_row, frozen_row] {
+            [&ours[0], &ours[1]].map(|id| store.capture_row_for_test("/project", id));
+        let harness_row = store.capture_row_for_test("/project", &other_harness[1]);
+        let project_row = store.capture_row_for_test("/other", &other_project[1]);
+        store.begin_memory_capture_attempt(unread_row, 0).unwrap();
+        for row in [frozen_row, harness_row, project_row] {
             store.begin_memory_capture_attempt(row, 0).unwrap();
+            store.prepare_memory_capture(row, "[]").unwrap();
         }
-        store.prepare_memory_capture(frozen_row, "[]").unwrap();
-        assert_eq!(waits("pi", false), (1, 1));
-        assert_eq!(waits("pi", true), (2, 0));
+        assert_eq!(waits("pi", false), (2, 2));
+        assert_eq!(waits("pi", true), (4, 0));
 
-        assert_eq!(drops(false, None, 5), (1, 0, 1));
-        assert_eq!(waits("pi", false), (0, 1));
-        let row: (String, String, i64) = store
-            .with_conn_for_test(|conn| {
-                conn.query_row(
-                    "SELECT text,last_error,abandoned_at_ms FROM memory_capture_jobs WHERE job_id=?1",
-                    [&unread],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                )
-            })
-            .unwrap();
-        assert_eq!(row, (String::new(), CAPTURE_DROPPED.into(), 5));
+        // A row that the write does not reach is told as no drop, and the others stay with it.
+        let sql = |statement| store.execute_tag_sql_for_test(statement).unwrap();
+        sql("CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs
+             WHEN old.prepared_json IS NOT NULL BEGIN SELECT RAISE(IGNORE); END");
+        let refused = store.drop_unprepared_captures("/project", "pi", false, None, 5);
+        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(waits("pi", false), (2, 2));
+        sql("DROP TRIGGER kept");
+
+        assert_eq!(drops(false, None, 5), (2, 0, 2));
+        assert_eq!(waits("pi", false), (0, 2));
+        for id in &ours {
+            let row: (String, Option<String>, String, i64) = store
+                .with_conn_for_test(|conn| {
+                    conn.query_row(
+                        "SELECT text,prepared_json,last_error,abandoned_at_ms FROM memory_capture_jobs WHERE job_id=?1",
+                        [id],
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                    )
+                })
+                .unwrap();
+            assert_eq!(row, (String::new(), None, CAPTURE_DROPPED.into(), 5));
+        }
         assert_eq!(
             store.prepare_memory_capture(unread_row, "[]").unwrap(),
             None,
@@ -5521,7 +5547,7 @@ mod tests {
         assert_eq!(
             offer("/project", "pi", "unread"),
             CaptureEnqueue::Accepted {
-                job_id: unread.clone(),
+                job_id: ours[0].clone(),
                 replayed: true
             },
             "a message that is offered again does not wait again"
@@ -5534,24 +5560,25 @@ mod tests {
                 completed: 0,
                 failed: 0
             },
-            "the plan and the other harness stay, and no failure is counted"
+            "the other harness's two stay, one with its plan, and no failure is counted"
         );
         assert_eq!(store.take_given_up_captures(5, false), None);
+        let plan = |row| store.frozen_memory_capture(row).unwrap();
+        assert_eq!(plan(project_row), Some(("[]".into(), 1)));
 
-        assert_eq!(drops(true, None, 6), (1, 0, 0));
+        assert_eq!(drops(true, None, 6), (2, 0, 0));
         assert_eq!(waits("pi", false), (0, 0));
-        assert_eq!(waits("opencode", false), (1, 0));
-        assert_eq!(
-            store.frozen_memory_capture(frozen_row).unwrap(),
-            Some(("[]".into(), 1))
-        );
+        assert_eq!(waits("opencode", false), (2, 0));
+        assert_eq!(plan(project_row), None);
+        assert_eq!(plan(harness_row), Some(("[]".into(), 1)));
     }
 
-    /// A yes covers the messages that the question counted. One that comes behind the question stays, also where one of
-    /// the counted got a plan meanwhile and the number is the same again.
+    /// A yes covers the messages that the question counted, also one that got a plan meanwhile. One that comes behind the
+    /// question stays, with a plan of its own and without, also where one of the counted was saved meanwhile and the number
+    /// is the same again.
     #[test]
     fn a_drop_takes_nothing_that_was_queued_behind_its_question() {
-        for (every_project, gets_a_plan) in
+        for (every_project, queue_moves_on) in
             [(false, false), (false, true), (true, false), (true, true)]
         {
             let dir = tempfile::tempdir().unwrap();
@@ -5566,39 +5593,43 @@ mod tests {
                 };
                 accepted(store.enqueue_memory_capture(source, 1).unwrap())
             };
+            let gets_a_plan = |job: &str| {
+                let row = store.capture_row_for_test("/project", job);
+                store.begin_memory_capture_attempt(row, 0).unwrap();
+                store.prepare_memory_capture(row, "[]").unwrap();
+            };
             let first = offer("/project", "first");
-            offer("/project", "second");
+            let second = offer("/project", "second");
             offer("/other", "third");
             let asked = store.unprepared_by_project("/project", "pi", every_project);
             let asked = asked.unwrap();
             assert_eq!(asked.count, if every_project { 3 } else { 2 });
 
-            if gets_a_plan {
-                let row = store.capture_row_for_test("/project", &first);
-                store.begin_memory_capture_attempt(row, 0).unwrap();
-                store.prepare_memory_capture(row, "[]").unwrap();
-            }
-            offer("/project", "later");
+            let later = offer("/project", "later");
             offer("/other", "later");
+            if queue_moves_on {
+                for job in [&first, &second, &later] {
+                    gets_a_plan(job);
+                }
+                let saved = store.capture_row_for_test("/project", &second);
+                assert!(store.complete_memory_capture(saved, 7).unwrap());
+            }
             let dropped =
                 store.drop_unprepared_captures("/project", "pi", every_project, asked.through, 2);
             let (since, elsewhere) = if every_project { (2, 0) } else { (1, 2) };
             assert_eq!(
                 dropped.unwrap(),
                 DroppedCaptures {
-                    count: asked.count - usize::from(gets_a_plan),
+                    count: asked.count - usize::from(queue_moves_on),
                     since,
                     elsewhere
                 }
             );
             let waiting = store.pending_memory_captures("/project", "pi", 2).unwrap();
-            let waiting: Vec<_> = waiting.iter().map(|job| job.message_id.as_str()).collect();
-            let left: &[&str] = if gets_a_plan {
-                &["first", "later"]
-            } else {
-                &["later"]
-            };
-            assert_eq!(waiting, left, "{every_project}");
+            let waiting: Vec<_> = (waiting.iter())
+                .map(|job| (job.message_id.as_str(), job.prepared.is_some()))
+                .collect();
+            assert_eq!(waiting, [("later", queue_moves_on)], "{every_project}");
         }
     }
 
