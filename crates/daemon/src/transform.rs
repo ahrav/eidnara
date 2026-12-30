@@ -30007,7 +30007,8 @@ pub(crate) mod tests {
     #[test]
     fn a_shell_line_whose_place_does_not_fit_is_withheld_whole() {
         // The text ends at byte 24, and a letter of the output takes bytes 15 and 16.
-        for place in [40..99, 13..99, 16..20] {
+        let reversed = std::ops::Range { start: 20, end: 13 };
+        for place in [40..99, 13..99, 16..20, reversed] {
             let mut line = shell_line("line", 1, "ls", "größe");
             line.ck.content_mut()[0].shell_output = Some(place);
             let messages = [Arc::new(line)];

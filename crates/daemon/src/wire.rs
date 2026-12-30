@@ -198,16 +198,16 @@ impl FlatBlock {
         if self.transient { "" } else { text }
     }
 
-    /// The text of a shell line of the user's, transient or not, with its output's size in the output's place. `None` for any other block.
+    /// The text of a shell line of the user's, transient or not, with its output's size in the output's place. `None` for any other block, and for a line whose place does not fit its text.
     pub(crate) fn line_without_output(&self) -> Option<String> {
-        let output = self.wire.shell_output.as_ref()?;
-        let (ahead, behind) = (
-            self.text().get(..output.start)?,
-            self.text().get(output.end..)?,
-        );
-        Some(match output.len() {
-            0 => self.text().to_owned(),
-            bytes => format!("{ahead}[output withheld; bytes={bytes}]{behind}"),
+        let output = self.wire.shell_output.clone()?;
+        let text = self.text();
+        Some(match text.get(output.clone())?.len() {
+            0 => text.to_owned(),
+            bytes => {
+                let (ahead, behind) = (&text[..output.start], &text[output.end..]);
+                format!("{ahead}[output withheld; bytes={bytes}]{behind}")
+            }
         })
     }
 

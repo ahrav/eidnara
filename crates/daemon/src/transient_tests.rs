@@ -2179,6 +2179,9 @@ async fn a_note_and_a_memory_are_refused_behind_a_transient_shell_line() {
     let mut turn = pi_shell_turn("make coins", "nine", "I go on.");
     let mut silent = turn.rows[4].clone();
     silent["message"]["content"] = json!([]);
+    // Behind the answer another line, and an answer that says nothing.
+    (turn.rows).extend([turn.rows[2].clone(), silent]);
+    (turn.rows[5]["id"], turn.rows[6]["id"]) = (json!("b2"), json!("a3"));
     for (shown, is_refused) in [
         (2, false),
         (3, true),
@@ -2187,11 +2190,6 @@ async fn a_note_and_a_memory_are_refused_behind_a_transient_shell_line() {
         (6, true),
         (7, false),
     ] {
-        // Another line, and an answer that says nothing.
-        if shown == 6 {
-            (turn.rows).extend([turn.rows[2].clone(), silent.clone()]);
-            (turn.rows[5]["id"], turn.rows[6]["id"]) = (json!("b2"), json!("a3"));
-        }
         let mut request = turn.request(0, 1_000);
         request["native_messages"] = json!(turn.rows[..shown]);
         source_capture_tests::pass(&handler, request).await;

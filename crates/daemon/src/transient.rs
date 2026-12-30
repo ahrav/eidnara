@@ -238,7 +238,7 @@ impl TransientAnswers {
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
-            // Nothing that another than the model wrote is withheld by its stored word: a shell line goes by the list alone.
+            // The word is read here of an assistant's message alone: a shell line goes by the list.
             let mut withheld = match &*message.ck.role {
                 "assistant" => withheld_before(content, stored),
                 _ => BTreeSet::new(),

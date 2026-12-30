@@ -1412,16 +1412,17 @@ shared ingress; seeding repopulates forbidden state.
 Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
 session has the `block_identities` rows of its transient answers, of the
 results of their to-do and `question` calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
-and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
+and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
+`crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
 answer once the harness's compaction has taken its result. Whether a shell line is
 withheld goes by the list alone, not by the word in its row
-(`crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`).
+(`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`).
 These are the rows that a pass writes. One that stands stays once the tool has left the list, or the list is empty, so an
 empty table is told of a session alone in which no pass had a transient block. A reset of the folds
 keeps the rows that hold the word, in a session of either authority, and deletes the others.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
-reads the rows. Without a listed tool the guarantee stands as written, and so
+reads the rows. Where no pass had a transient block the guarantee stands as written, and so
 what the evidence record, FA-E01 and FA-N12 say of the additive path.
 Fault/timing angle: The authority reset into native, state sync with seeds,
 lineage descent, and the additive passes that follow.
