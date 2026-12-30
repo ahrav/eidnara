@@ -698,6 +698,7 @@ describe("runSetup", () => {
             `warn:Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
             `info:${DISABLED_LINE}`,
         ]);
+        expect(prompts.messages.filter((line) => line.includes(DISABLED_LINE))).toHaveLength(1);
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);
     });

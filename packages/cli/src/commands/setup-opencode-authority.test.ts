@@ -1110,6 +1110,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
             `info:${DISABLED_LINE}`,
         ]);
+        expect(prompts.messages.filter((line) => line.includes(DISABLED_LINE))).toHaveLength(1);
         expect(prompts.messages).toContain(
             "info:Fold authority: Eidnara does not fold (Eidnara is disabled (`enabled: false`))",
         );

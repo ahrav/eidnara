@@ -62,6 +62,7 @@ describe("triedMessagesText", () => {
             ],
             [0, 1, one, ` 1 rests after failed tries until ${PAUSE_END}.`, ONE_RESTS],
             [1, 0, one, "", undefined],
+            [2, 0, three.replace("3", "2"), "", undefined],
         ] as const)
             for (const others of [{}, untried])
                 expect(

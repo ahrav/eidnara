@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadUserTierConfigText } from "@eidnara/opencode/config";
@@ -39,6 +39,17 @@ it("looks under the data root that a managed daemon takes, and under no other", 
     expect(look({ EIDNARA_TEST_DATA_DIR: join(root, "isolated") })).toBe(storeLine(isolated, 12));
     // The daemon refuses a root that goes up, wherever it leads.
     expect(look({ XDG_DATA_HOME: `${root}/isolated/../spelled` })).toBeUndefined();
+});
+
+it("names the day of the reader's own zone", () => {
+    const store = layStore(root, 9);
+    const stamp = new Date(Date.UTC(2026, 10, 9, 3));
+    utimesSync(store, stamp, stamp);
+    const script = `import { storeFromBeforeText } from "${join(import.meta.dir, "runner-copy.ts")}";
+        console.log(storeFromBeforeText({ admission: { status: "admitted" }, config: {} }));`;
+    const env = { ...process.env, XDG_DATA_HOME: root, TZ: "America/New_York" };
+    const { stdout } = Bun.spawnSync([process.execPath, "-e", script], { env });
+    expect(stdout.toString().trim()).toBe(storeLine(store, 8));
 });
 
 it("shows a path without its control characters, and whole", () => {

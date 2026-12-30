@@ -3,6 +3,7 @@ import {
     chmodSync,
     mkdirSync,
     realpathSync,
+    rmdirSync,
     rmSync,
     symlinkSync,
     utimesSync,
@@ -30,8 +31,8 @@ export function layStore(dataHome: string, day: number, name = "store.db"): stri
 }
 
 /**
- * Holds `lines`, what a command says of a store from before, to the files under `dataHome`: none, a link in the store's
- * place, the store alone, and the store with a log that was written behind it and then ahead of it.
+ * Holds `lines`, what a command says of a store from before, to the files under `dataHome`: none, a link and then a
+ * directory in the store's place, the store alone, and the store with a log that was written behind it and then ahead of it.
  */
 export async function expectStoreFromBefore(
     dataHome: string,
@@ -41,6 +42,10 @@ export async function expectStoreFromBefore(
     const other = layStore(dataHome, 3, "other.db");
     symlinkSync(other, join(dataHome, "eidnara", "context", "store.db"));
     expect(await lines()).toEqual([]);
+    rmSync(join(dataHome, "eidnara", "context", "store.db"));
+    mkdirSync(join(dataHome, "eidnara", "context", "store.db"));
+    expect(await lines()).toEqual([]);
+    rmdirSync(join(dataHome, "eidnara", "context", "store.db"));
     const store = layStore(dataHome, 9);
     expect(await lines()).toEqual([storeLine(store, 9)]);
     layStore(dataHome, 12, "store.db-wal");

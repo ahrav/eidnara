@@ -443,9 +443,9 @@ describe("Pi /eidnara-status", () => {
 
     it("keeps no word on capture of a daemon that went while the queue was asked for", async () => {
         let generation = 1;
-        const capture = ["on"];
+        const answers = [{ capture: "on" }];
         const { drawn } = await toldWith(
-            () => ({ ...DAEMON_STATUS, capture: capture.shift() }),
+            () => ({ ...DAEMON_STATUS, ...answers.shift() }),
             {
                 generation: () => generation,
                 captureQueue: async () => {

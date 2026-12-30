@@ -1133,6 +1133,7 @@ describe("doctor OpenCode read-only checks", () => {
             try {
                 await runDoctor(daemonStorage ? { daemonStorage } : {});
                 refused = errors;
+                expect(infos).not.toContain(DISABLED_LINE);
                 return infos.filter((line) => line.startsWith("A store from before"));
             } finally {
                 infoSpy.mockRestore();
