@@ -359,27 +359,39 @@ impl Site {
         captures.pop()
     }
 
-    /// Waits until the fixture daemon has captured `text` as a message of `session`, which it does behind the pass's
-    /// answer, and is done with that capture. It leaves out the messages of a pass that is answered while another's are
-    /// published, and the evidence row stands ahead of the publication's end.
-    pub async fn await_capture(&self, session: &Session<'_>, text: &str) {
+    /// Waits until the fixture daemon has captured each message of `said` as one of `session`, which it does behind the
+    /// pass's answer, and is done with that capture. The evidence row stands ahead of the publication's end.
+    ///
+    /// A capture that ends with a message uncaptured stores nothing of it later: one ends so at its budget's end, and
+    /// the daemon leaves out the messages of a pass that is answered while another's are published. The next pass that
+    /// carries the message offers it again, so the pass is sent again here, as a harness sends its window with each pass.
+    pub async fn await_capture(&self, session: &Session<'_>, said: &[(&str, &str)]) {
         let deadline = Instant::now() + Duration::from_secs(20);
         let daemon = self.daemon.downcast_ref::<Fixture>();
         let (daemon, _) = daemon.expect("the fixture daemon");
         loop {
-            let stands = self.capture(session, text).is_some();
+            // Read ahead of the rows, so that an idle daemon with a message uncaptured is one whose capture has ended.
             let report = daemon.control(1, "source-capture-report");
             let idle = report["result"]["idle"].as_bool();
             let idle = idle.unwrap_or_else(|| panic!("no report of the capture: {report}"));
+            let captured = |(_, text): &(&str, &str)| self.capture(session, text).is_some();
+            let stands = said.iter().all(captured);
             if stands && idle {
                 return;
             }
             assert!(
                 Instant::now() < deadline,
-                "{}: {text:?} stands as captured: {stands}; the daemon's report: {report}",
+                "{}: {said:?} stand as captured: {stands}; the daemon's report: {report}",
                 session.id
             );
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            if idle {
+                // The window holds nothing new, so the daemon serves this pass and commits nothing.
+                let again = session.send(session.window(said)).await;
+                let again = again.unwrap_or_else(|error| panic!("{}: {error}", session.id));
+                assert_eq!(again["status"], "ok", "{}: {again}", session.id);
+            } else {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
         }
     }
 
@@ -493,16 +505,26 @@ impl Site {
             "source_id": "eidnara_memory",
             "source_revision": 1,
         }})];
-        self.plugin_commit(root, key, operations).await
+        self.plugin_commit(root, key, operations, None).await
     }
 
-    /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`.
-    pub async fn plugin_commit(&self, root: &Path, key: &str, operations: Vec<Value>) -> Value {
+    /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`, with the
+    /// request's `deadline_ms` where one is given.
+    pub async fn plugin_commit(
+        &self,
+        root: &Path,
+        key: &str,
+        operations: Vec<Value>,
+        deadline_ms: Option<u64>,
+    ) -> Value {
         let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
         let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
+        if let Some(deadline_ms) = deadline_ms {
+            request["deadline_ms"] = json!(deadline_ms);
+        }
         let answer = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
         answer

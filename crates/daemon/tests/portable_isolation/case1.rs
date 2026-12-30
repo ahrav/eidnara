@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{route_request, sha256_hex};
 use portable_gateway::SeedStanding;
@@ -371,8 +372,9 @@ async fn names_that_read_alike(site: &Site, table: &mut Table) {
 
 /// Rows 1.19 to 1.22, on a site of their own whose user tier turns source capture on. A session that names no person
 /// says two messages, a second session of its project and one of another project say the first of them in the same
-/// words, and the capture's queue makes a memory that cites the second. The session is then deleted and the memory
-/// erased, each once. The two neighbours speak ahead of the memory, so no block that they are served holds its words.
+/// words, and the capture's queue makes a memory that cites the second. The session is then deleted once, and the memory
+/// is erased by one request, which is sent again while its answer is `pending`. The two neighbours speak ahead of the
+/// memory, so no block that they are served holds its words.
 ///
 /// The fixture daemon registers no outbox consumer, so the collector keeps the file of a message that has ended: 1.21
 /// and 1.22 can find the text on this daemon either way, and the evidence row alone shows whether a message has ended.
@@ -394,7 +396,8 @@ async fn deleted_session(table: &mut Table) {
     site.capture_sources();
     let (project, elsewhere) = (site.project("lighthouse-app"), site.project("buoy-app"));
     let gone = Session::open(&site, &project, OPENCODE, "gone-1", None).await;
-    gone.say(&[("m-1", UNCITED), CITED]).await;
+    let said = [("m-1", UNCITED), CITED];
+    gone.say(&said).await;
     // Fails unless the scan finds a captured message in each of its places, or where the daemon's log holds the words;
     // returns every place found.
     let assert_found = |text: &str| -> Vec<String> {
@@ -404,8 +407,8 @@ async fn deleted_session(table: &mut Table) {
         assert!(stands && !logged, "{text:?}: {found:?}");
         found
     };
+    site.await_capture(&gone, &said).await;
     for text in [UNCITED, CITED.1] {
-        site.await_capture(&gone, text).await;
         assert_found(text);
     }
     table.same(
@@ -416,9 +419,10 @@ async fn deleted_session(table: &mut Table) {
     );
     let beside = Session::open(&site, &project, OPENCODE, "beside-1", None).await;
     let apart = Session::open(&site, &elsewhere, OPENCODE, "apart-1", None).await;
+    let first = &said[..1];
     for neighbour in [&beside, &apart] {
-        neighbour.say(&[("m-1", UNCITED)]).await;
-        site.await_capture(neighbour, UNCITED).await;
+        neighbour.say(first).await;
+        site.await_capture(neighbour, first).await;
     }
     gone.state(CITED, "Tide tables are in fathoms.").await;
     let memories = site.captured_memories();
@@ -476,7 +480,15 @@ async fn deleted_session(table: &mut Table) {
         "{found:?}"
     );
     let erase = json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator"});
-    let erased = site.plugin_commit(&project, "erase", vec![erase]).await;
+    // An erase that answers `pending` is applied, and the same request under the same operation key settles it.
+    let limit = Instant::now() + Duration::from_secs(60);
+    let erased = loop {
+        let sent = site.plugin_commit(&project, "erase", vec![erase.clone()], Some(10_000));
+        let erased = sent.await;
+        if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
+            break erased;
+        }
+    };
     let done = json!({"state": "done", "joined": []});
     assert_eq!(erased["erase"], done, "{erased}");
     assert_eq!(site.captured_memories(), Vec::<String>::new());
