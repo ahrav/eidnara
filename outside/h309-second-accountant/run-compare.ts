@@ -39,19 +39,27 @@ for (const name of ["NO_PROXY", "no_proxy"]) {
 if (SAID.prefix.indexOf("quartz-heron-58") < 260) throw new Error("the prefix stands inside the snippet");
 
 const workflow = readWorkflow(JSON.stringify(WORKFLOW));
+// With H309_HARNESS=pi the same workflow is lived by Pi: its harness file, its tools, and the keyed tools under Pi's names.
+const PI = process.env.H309_HARNESS === "pi";
+const NAME = PI ? "h309-invented-pi" : HARNESS_NAME;
+const PI_TOOLS = ["bash", "edit", "read", "write"];
+const PI_EIDNARA = [...PI_TOOLS, "eidnara_memory", "eidnara_note", "eidnara_reduce", "eidnara_search", "todowrite"];
+const GIVEN = PI
+    ? { ...INPUTS, permissions: { tools: { [NAME]: { none: PI_TOOLS, keyed: [...PI_TOOLS, "mcp__keyed__lookup", "mcp__keyed__search"], eidnara: PI_EIDNARA, eidnara_off: PI_EIDNARA } } } }
+    : INPUTS;
 const harness = {
-    ...readHarness(join(E2E, "harnesses/opencode.json")),
-    note: "An invented name for OpenCode, of the seat h309.",
-    name: HARNESS_NAME,
+    ...readHarness(join(E2E, PI ? "harnesses/pi.json" : "harnesses/opencode.json")),
+    note: `An invented name for ${PI ? "Pi" : "OpenCode"}, of the seat h309.`,
+    name: NAME,
     version: "0.0.0",
 };
 const MEANS = ["none", "keyed", "eidnara", "eidnara_off"] as const;
-const ARMS = ["fresh", "aged"].flatMap((age) => MEANS.map((means) => `${HARNESS_NAME}-${age}-${means}`));
+const ARMS = ["fresh", "aged"].flatMap((age) => MEANS.map((means) => `${NAME}-${age}-${means}`));
 
 type Events = Array<[string, unknown]>;
 const { classify, converseRequest, estimateTokens, textEvents, toolUseEvents, turnExchanges } = gateway;
 const base = scriptedModel(TRUTH);
-const KEYED_SEARCH = "keyed_search";
+const KEYED_SEARCH = PI ? "mcp__keyed__search" : "keyed_search";
 const EIDNARA_SEARCH = "eidnara_search";
 const prompts = TRUTH.tasks.map(({ prompt }, i) => ({ prompt, id: WORKFLOW.tasks[i]?.id as string }));
 
@@ -175,7 +183,7 @@ const upstream = async (command: any, sent: { abortSignal: AbortSignal }) => {
     return { stream: tallied() };
 };
 
-for (const [name, value] of Object.entries({ workflow: WORKFLOW, labels: LABELS, truth: TRUTH, thresholds: THRESHOLDS, inputs: INPUTS })) {
+for (const [name, value] of Object.entries({ workflow: WORKFLOW, labels: LABELS, truth: TRUTH, thresholds: THRESHOLDS, inputs: GIVEN })) {
     writeFileSync(`${out}.${name}.json`, `${JSON.stringify(value, null, 2)}\n`);
 }
 const started = Date.now();
@@ -183,7 +191,7 @@ const reports = await compare({
     workflow,
     harnesses: [harness],
     means: [...MEANS],
-    inputs: INPUTS,
+    inputs: GIVEN,
     upstream,
     fixtureBin: await buildDirectHostFixture(),
     dir: out,

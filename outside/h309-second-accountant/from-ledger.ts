@@ -150,7 +150,7 @@ function rowsOf(arm: string): Made[] {
         if (means === "keyed") {
             const mine = log.findIndex((row) => row.user === prompt);
             stages.capture = { text: log.slice(0, mine < 0 ? log.length : mine).map(logText).join("\n") };
-            const used = tools.filter(({ name }) => name.startsWith("keyed_")).length;
+            const used = tools.filter(({ name }) => /(^|_)keyed_/.test(name)).length;
             const answered = keyedCalls.slice(keyedAt, keyedAt + used);
             keyedAt += used;
             const byId = new Map(log.map((row) => [row.id as string, logText(row)]));

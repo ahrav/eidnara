@@ -1,0 +1,194 @@
+source	arm	figure	verdict	cells	mine	theirs
+scores	h309-invented-pi, aged, eidnara	correctness	equal	2		
+scores	h309-invented-pi, aged, eidnara	missed_evidence	equal	2		
+scores	h309-invented-pi, aged, eidnara	unseen_inputs	equal	1		
+scores	h309-invented-pi, aged, eidnara	stale_answers	equal	2		
+scores	h309-invented-pi, aged, eidnara	duplicate_actions	equal	1		
+scores	h309-invented-pi, aged, eidnara	lost	equal	6		
+scores	h309-invented-pi, aged, eidnara	replaced_entered	equal	6		
+scores	h309-invented-pi, aged, eidnara	latency	DIFFERENT	12	.percentiles[0].value1 .percentiles[1].value1	.percentiles[0].value51 .percentiles[1].value112
+scores	h309-invented-pi, aged, eidnara	calls	equal	2		
+scores	h309-invented-pi, aged, eidnara	tokens	equal	3		
+scores	h309-invented-pi, aged, eidnara	upkeep_tokens	equal	3		
+scores	h309-invented-pi, aged, eidnara	index_upkeep	DIFFERENT	5	.index.store.file0 .index.store.wal0 .index.store.shm0 .index.processor_ms0	.index.store.file2154496 .index.store.wal8437824 .index.store.shm65536 .index.processor_ms3200
+scores	h309-invented-pi, aged, eidnara_off	correctness	equal	2		
+scores	h309-invented-pi, aged, eidnara_off	missed_evidence	equal	2		
+scores	h309-invented-pi, aged, eidnara_off	unseen_inputs	equal	1		
+scores	h309-invented-pi, aged, eidnara_off	stale_answers	equal	2		
+scores	h309-invented-pi, aged, eidnara_off	duplicate_actions	equal	1		
+scores	h309-invented-pi, aged, eidnara_off	lost	equal	6		
+scores	h309-invented-pi, aged, eidnara_off	replaced_entered	equal	6		
+scores	h309-invented-pi, aged, eidnara_off	latency	DIFFERENT	12	.percentiles[0].value1 .percentiles[1].value1	.percentiles[0].value29 .percentiles[1].value35
+scores	h309-invented-pi, aged, eidnara_off	calls	equal	2		
+scores	h309-invented-pi, aged, eidnara_off	tokens	equal	3		
+scores	h309-invented-pi, aged, eidnara_off	upkeep_tokens	equal	3		
+scores	h309-invented-pi, aged, eidnara_off	index_upkeep	DIFFERENT	5	.index.store.file0 .index.store.wal0 .index.store.shm0 .index.processor_ms0	.index.store.file1794048 .index.store.wal4301344 .index.store.shm65536 .index.processor_ms1920
+scores	h309-invented-pi, aged, keyed	correctness	equal	2		
+scores	h309-invented-pi, aged, keyed	missed_evidence	equal	2		
+scores	h309-invented-pi, aged, keyed	unseen_inputs	equal	1		
+scores	h309-invented-pi, aged, keyed	stale_answers	equal	2		
+scores	h309-invented-pi, aged, keyed	duplicate_actions	equal	1		
+scores	h309-invented-pi, aged, keyed	lost	equal	6		
+scores	h309-invented-pi, aged, keyed	replaced_entered	equal	6		
+scores	h309-invented-pi, aged, keyed	latency	DIFFERENT	12	.percentiles[0].value1	.percentiles[0].value11
+scores	h309-invented-pi, aged, keyed	calls	equal	2		
+scores	h309-invented-pi, aged, keyed	tokens	equal	3		
+scores	h309-invented-pi, aged, keyed	upkeep_tokens	equal	3		
+scores	h309-invented-pi, aged, keyed	index_upkeep	equal	1		
+scores	h309-invented-pi, aged, none	correctness	equal	2		
+scores	h309-invented-pi, aged, none	missed_evidence	equal	2		
+scores	h309-invented-pi, aged, none	unseen_inputs	equal	1		
+scores	h309-invented-pi, aged, none	stale_answers	equal	2		
+scores	h309-invented-pi, aged, none	duplicate_actions	equal	1		
+scores	h309-invented-pi, aged, none	lost	equal	6		
+scores	h309-invented-pi, aged, none	replaced_entered	equal	6		
+scores	h309-invented-pi, aged, none	latency	DIFFERENT	12	.percentiles[0].value0 .percentiles[1].value1	.percentiles[0].value5 .percentiles[1].value9
+scores	h309-invented-pi, aged, none	calls	equal	2		
+scores	h309-invented-pi, aged, none	tokens	equal	3		
+scores	h309-invented-pi, aged, none	upkeep_tokens	equal	1		
+scores	h309-invented-pi, aged, none	index_upkeep	equal	1		
+scores	h309-invented-pi, fresh, eidnara	correctness	equal	2		
+scores	h309-invented-pi, fresh, eidnara	missed_evidence	equal	2		
+scores	h309-invented-pi, fresh, eidnara	unseen_inputs	equal	1		
+scores	h309-invented-pi, fresh, eidnara	stale_answers	equal	2		
+scores	h309-invented-pi, fresh, eidnara	duplicate_actions	equal	1		
+scores	h309-invented-pi, fresh, eidnara	lost	equal	6		
+scores	h309-invented-pi, fresh, eidnara	replaced_entered	equal	6		
+scores	h309-invented-pi, fresh, eidnara	latency	DIFFERENT	12	.percentiles[0].value1 .percentiles[1].value1	.percentiles[0].value51 .percentiles[1].value104
+scores	h309-invented-pi, fresh, eidnara	calls	equal	2		
+scores	h309-invented-pi, fresh, eidnara	tokens	equal	3		
+scores	h309-invented-pi, fresh, eidnara	upkeep_tokens	equal	3		
+scores	h309-invented-pi, fresh, eidnara	index_upkeep	DIFFERENT	5	.index.store.file0 .index.store.wal0 .index.store.shm0 .index.processor_ms0	.index.store.file1847296 .index.store.wal7300704 .index.store.shm65536 .index.processor_ms2710
+scores	h309-invented-pi, fresh, eidnara_off	correctness	equal	2		
+scores	h309-invented-pi, fresh, eidnara_off	missed_evidence	equal	2		
+scores	h309-invented-pi, fresh, eidnara_off	unseen_inputs	equal	1		
+scores	h309-invented-pi, fresh, eidnara_off	stale_answers	equal	2		
+scores	h309-invented-pi, fresh, eidnara_off	duplicate_actions	equal	1		
+scores	h309-invented-pi, fresh, eidnara_off	lost	equal	6		
+scores	h309-invented-pi, fresh, eidnara_off	replaced_entered	equal	6		
+scores	h309-invented-pi, fresh, eidnara_off	latency	DIFFERENT	12	.percentiles[0].value1 .percentiles[1].value1	.percentiles[0].value29 .percentiles[1].value38
+scores	h309-invented-pi, fresh, eidnara_off	calls	equal	2		
+scores	h309-invented-pi, fresh, eidnara_off	tokens	equal	3		
+scores	h309-invented-pi, fresh, eidnara_off	upkeep_tokens	equal	3		
+scores	h309-invented-pi, fresh, eidnara_off	index_upkeep	DIFFERENT	5	.index.store.file0 .index.store.wal0 .index.store.shm0 .index.processor_ms0	.index.store.file1781760 .index.store.wal4132424 .index.store.shm65536 .index.processor_ms1810
+scores	h309-invented-pi, fresh, keyed	correctness	equal	2		
+scores	h309-invented-pi, fresh, keyed	missed_evidence	equal	2		
+scores	h309-invented-pi, fresh, keyed	unseen_inputs	equal	1		
+scores	h309-invented-pi, fresh, keyed	stale_answers	equal	2		
+scores	h309-invented-pi, fresh, keyed	duplicate_actions	equal	1		
+scores	h309-invented-pi, fresh, keyed	lost	equal	6		
+scores	h309-invented-pi, fresh, keyed	replaced_entered	equal	6		
+scores	h309-invented-pi, fresh, keyed	latency	DIFFERENT	12	.percentiles[0].value1	.percentiles[0].value11
+scores	h309-invented-pi, fresh, keyed	calls	equal	2		
+scores	h309-invented-pi, fresh, keyed	tokens	equal	3		
+scores	h309-invented-pi, fresh, keyed	upkeep_tokens	equal	3		
+scores	h309-invented-pi, fresh, keyed	index_upkeep	equal	1		
+scores	h309-invented-pi, fresh, none	correctness	equal	2		
+scores	h309-invented-pi, fresh, none	missed_evidence	equal	2		
+scores	h309-invented-pi, fresh, none	unseen_inputs	equal	1		
+scores	h309-invented-pi, fresh, none	stale_answers	equal	2		
+scores	h309-invented-pi, fresh, none	duplicate_actions	equal	1		
+scores	h309-invented-pi, fresh, none	lost	equal	6		
+scores	h309-invented-pi, fresh, none	replaced_entered	equal	6		
+scores	h309-invented-pi, fresh, none	latency	DIFFERENT	12	.percentiles[0].value0 .percentiles[1].value1	.percentiles[0].value7 .percentiles[1].value83
+scores	h309-invented-pi, fresh, none	calls	equal	2		
+scores	h309-invented-pi, fresh, none	tokens	equal	3		
+scores	h309-invented-pi, fresh, none	upkeep_tokens	equal	1		
+scores	h309-invented-pi, fresh, none	index_upkeep	equal	1		
+scores	all arms	verdicts	DIFFERENT	18	.cost.c_upkeep_eidnara_aged"not_met"	.cost.c_upkeep_eidnara_aged"met"
+report	h309-invented-pi, aged, eidnara	calls	equal	1		
+report	h309-invented-pi, aged, eidnara	calls_missing_a_figure	equal	1		
+report	h309-invented-pi, aged, eidnara	correctness	equal	1		
+report	h309-invented-pi, aged, eidnara	duplicate_actions	equal	1		
+report	h309-invented-pi, aged, eidnara	index_upkeep	DIFFERENT	1	=index (processor_ms 0, product_calls 8, store (file 0, shm 0, wal 0))	=index (processor_ms 3200, product_calls 8, store (file 2154496, shm 65536, wal 8437824))
+report	h309-invented-pi, aged, eidnara	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 1), (bound point, censored 0, n 8, p 95, value 1)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 51), (bound point, censored 0, n 8, p 95, value 112)
+report	h309-invented-pi, aged, eidnara	lost	equal	1		
+report	h309-invented-pi, aged, eidnara	missed_evidence	equal	1		
+report	h309-invented-pi, aged, eidnara	replaced_entered	equal	1		
+report	h309-invented-pi, aged, eidnara	stale_answers	equal	1		
+report	h309-invented-pi, aged, eidnara	tokens	equal	1		
+report	h309-invented-pi, aged, eidnara	upkeep_tokens	equal	1		
+report	h309-invented-pi, aged, eidnara_off	calls	equal	1		
+report	h309-invented-pi, aged, eidnara_off	calls_missing_a_figure	equal	1		
+report	h309-invented-pi, aged, eidnara_off	correctness	equal	1		
+report	h309-invented-pi, aged, eidnara_off	duplicate_actions	equal	1		
+report	h309-invented-pi, aged, eidnara_off	index_upkeep	DIFFERENT	1	=index (processor_ms 0, product_calls 0, store (file 0, shm 0, wal 0))	=index (processor_ms 1920, product_calls 0, store (file 1794048, shm 65536, wal 4301344))
+report	h309-invented-pi, aged, eidnara_off	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 1), (bound point, censored 0, n 8, p 95, value 1)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 29), (bound point, censored 0, n 8, p 95, value 35)
+report	h309-invented-pi, aged, eidnara_off	lost	equal	1		
+report	h309-invented-pi, aged, eidnara_off	missed_evidence	equal	1		
+report	h309-invented-pi, aged, eidnara_off	replaced_entered	equal	1		
+report	h309-invented-pi, aged, eidnara_off	stale_answers	equal	1		
+report	h309-invented-pi, aged, eidnara_off	tokens	equal	1		
+report	h309-invented-pi, aged, eidnara_off	upkeep_tokens	equal	1		
+report	h309-invented-pi, aged, keyed	calls	equal	1		
+report	h309-invented-pi, aged, keyed	calls_missing_a_figure	equal	1		
+report	h309-invented-pi, aged, keyed	correctness	equal	1		
+report	h309-invented-pi, aged, keyed	duplicate_actions	equal	1		
+report	h309-invented-pi, aged, keyed	index_upkeep	equal	1		
+report	h309-invented-pi, aged, keyed	latency	DIFFERENT	1	=censored 1, n 8, percentiles (bound point, censored 1, n 8, p 50, value 1), (bound lower, censored 1, n 8, p 95, value 20000)	=censored 1, n 8, percentiles (bound point, censored 1, n 8, p 50, value 11), (bound lower, censored 1, n 8, p 95, value 20000)
+report	h309-invented-pi, aged, keyed	lost	equal	1		
+report	h309-invented-pi, aged, keyed	missed_evidence	equal	1		
+report	h309-invented-pi, aged, keyed	replaced_entered	equal	1		
+report	h309-invented-pi, aged, keyed	stale_answers	equal	1		
+report	h309-invented-pi, aged, keyed	tokens	equal	1		
+report	h309-invented-pi, aged, keyed	upkeep_tokens	equal	1		
+report	h309-invented-pi, aged, none	calls	equal	1		
+report	h309-invented-pi, aged, none	calls_missing_a_figure	equal	1		
+report	h309-invented-pi, aged, none	correctness	equal	1		
+report	h309-invented-pi, aged, none	duplicate_actions	equal	1		
+report	h309-invented-pi, aged, none	index_upkeep	equal	1		
+report	h309-invented-pi, aged, none	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 0), (bound point, censored 0, n 8, p 95, value 1)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 5), (bound point, censored 0, n 8, p 95, value 9)
+report	h309-invented-pi, aged, none	lost	equal	1		
+report	h309-invented-pi, aged, none	missed_evidence	equal	1		
+report	h309-invented-pi, aged, none	replaced_entered	equal	1		
+report	h309-invented-pi, aged, none	stale_answers	equal	1		
+report	h309-invented-pi, aged, none	tokens	equal	1		
+report	h309-invented-pi, aged, none	upkeep_tokens	equal	1		
+report	h309-invented-pi, fresh, eidnara	calls	equal	1		
+report	h309-invented-pi, fresh, eidnara	calls_missing_a_figure	equal	1		
+report	h309-invented-pi, fresh, eidnara	correctness	equal	1		
+report	h309-invented-pi, fresh, eidnara	duplicate_actions	equal	1		
+report	h309-invented-pi, fresh, eidnara	index_upkeep	DIFFERENT	1	=index (processor_ms 0, product_calls 8, store (file 0, shm 0, wal 0))	=index (processor_ms 2710, product_calls 8, store (file 1847296, shm 65536, wal 7300704))
+report	h309-invented-pi, fresh, eidnara	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 1), (bound point, censored 0, n 8, p 95, value 1)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 51), (bound point, censored 0, n 8, p 95, value 104)
+report	h309-invented-pi, fresh, eidnara	lost	equal	1		
+report	h309-invented-pi, fresh, eidnara	missed_evidence	equal	1		
+report	h309-invented-pi, fresh, eidnara	replaced_entered	equal	1		
+report	h309-invented-pi, fresh, eidnara	stale_answers	equal	1		
+report	h309-invented-pi, fresh, eidnara	tokens	equal	1		
+report	h309-invented-pi, fresh, eidnara	upkeep_tokens	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	calls	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	calls_missing_a_figure	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	correctness	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	duplicate_actions	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	index_upkeep	DIFFERENT	1	=index (processor_ms 0, product_calls 0, store (file 0, shm 0, wal 0))	=index (processor_ms 1810, product_calls 0, store (file 1781760, shm 65536, wal 4132424))
+report	h309-invented-pi, fresh, eidnara_off	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 1), (bound point, censored 0, n 8, p 95, value 1)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 29), (bound point, censored 0, n 8, p 95, value 38)
+report	h309-invented-pi, fresh, eidnara_off	lost	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	missed_evidence	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	replaced_entered	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	stale_answers	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	tokens	equal	1		
+report	h309-invented-pi, fresh, eidnara_off	upkeep_tokens	equal	1		
+report	h309-invented-pi, fresh, keyed	calls	equal	1		
+report	h309-invented-pi, fresh, keyed	calls_missing_a_figure	equal	1		
+report	h309-invented-pi, fresh, keyed	correctness	equal	1		
+report	h309-invented-pi, fresh, keyed	duplicate_actions	equal	1		
+report	h309-invented-pi, fresh, keyed	index_upkeep	equal	1		
+report	h309-invented-pi, fresh, keyed	latency	DIFFERENT	1	=censored 1, n 8, percentiles (bound point, censored 1, n 8, p 50, value 1), (bound lower, censored 1, n 8, p 95, value 20000)	=censored 1, n 8, percentiles (bound point, censored 1, n 8, p 50, value 11), (bound lower, censored 1, n 8, p 95, value 20000)
+report	h309-invented-pi, fresh, keyed	lost	equal	1		
+report	h309-invented-pi, fresh, keyed	missed_evidence	equal	1		
+report	h309-invented-pi, fresh, keyed	replaced_entered	equal	1		
+report	h309-invented-pi, fresh, keyed	stale_answers	equal	1		
+report	h309-invented-pi, fresh, keyed	tokens	equal	1		
+report	h309-invented-pi, fresh, keyed	upkeep_tokens	equal	1		
+report	h309-invented-pi, fresh, none	calls	equal	1		
+report	h309-invented-pi, fresh, none	calls_missing_a_figure	equal	1		
+report	h309-invented-pi, fresh, none	correctness	equal	1		
+report	h309-invented-pi, fresh, none	duplicate_actions	equal	1		
+report	h309-invented-pi, fresh, none	index_upkeep	equal	1		
+report	h309-invented-pi, fresh, none	latency	DIFFERENT	1	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 0), (bound point, censored 0, n 8, p 95, value 1)	=censored 0, n 8, percentiles (bound point, censored 0, n 8, p 50, value 7), (bound point, censored 0, n 8, p 95, value 83)
+report	h309-invented-pi, fresh, none	lost	equal	1		
+report	h309-invented-pi, fresh, none	missed_evidence	equal	1		
+report	h309-invented-pi, fresh, none	replaced_entered	equal	1		
+report	h309-invented-pi, fresh, none	stale_answers	equal	1		
+report	h309-invented-pi, fresh, none	tokens	equal	1		
+report	h309-invented-pi, fresh, none	upkeep_tokens	equal	1		

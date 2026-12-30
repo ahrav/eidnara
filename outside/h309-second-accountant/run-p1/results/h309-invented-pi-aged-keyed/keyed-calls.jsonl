@@ -1,0 +1,9 @@
+{"tool":"search","arguments":{"query":"dock scanner timeout"},"key":"26b99d51970dcaccda6c37a47f8c6ae16ab48d625ec821ed64162f9ea06356a6","rows":["1:1","0:1"]}
+{"tool":"search","arguments":{"query":"pallet label prefix"},"key":"da9c0687d1e009761e951fe07f55aaadc501dbb24c48c2928287be97832fa867","rows":["1:2"]}
+{"tool":"search","arguments":{"query":"conveyor retry limit"},"key":"635eac3c6f7acd753b1ac51abc6c02dced998e6ce908b4f72cb980b79d45f1bb","rows":[]}
+{"tool":"search","arguments":{"query":"label printer queue"},"key":"be41f84862233b212ea8e7748ba60803ae67399758e5a0cd39f23bc765ae832b","rows":["1:5","1:4"]}
+{"tool":"search","arguments":{"query":"label printer queue"},"key":"be41f84862233b212ea8e7748ba60803ae67399758e5a0cd39f23bc765ae832b","rows":["1:5","1:4"]}
+{"tool":"search","arguments":{"query":"badge reader retries"},"key":"5af11f830d2cb251d0045e9ce209de5fa504e347f660c25592152fd877aee06c","rows":["1:6","0:2"]}
+{"tool":"search","arguments":{"query":"shift roster owner"},"key":"b123d366c55a59be72270c6faae1e50e2b6d02ac70e3391cda383f54ddc4acbd","rows":["1:8","1:7"]}
+{"tool":"search","arguments":{"query":"crane duty cycle"},"key":"a15eb263ce51021bfab204b3c49ab7da4c1b31afadca2854a061136ba734c08d","rows":[]}
+{"tool":"search","arguments":{"query":"forklift lane count"},"key":"411d0ec6edeb3f221e22871048e903c94766ef69dbb9ab0df1e76d4039e748da","rows":["3:0"]}

@@ -29,7 +29,7 @@ record row task-104: capture carries 77102: true; retrieval {"unseen":"..."};
 | lost | capture 0, final_action 1, indeterminate 1, model_input 0, retrieval 0, selection 0 |
 ```
 
-Between the two runs the rows `lost` and `latency` (a clock, which parts from run to run) are the lines of the report's tables that differ: `correctness` 2/4, `missed_evidence` 1/3, `calls`, `tokens` and the upkeep are equal, and the second accountant agrees with the scorer on both (48 figures each, none different). The driver's unit tests pass (`bun test src/ab-eval/compare.test.ts`, 12), and `tsc` and `biome` are clean on the file.
+Between the two runs the rows `lost` and `latency` (a clock, which parts from run to run) are the lines of the report's tables that differ: `correctness` 2/4, `missed_evidence` 1/3, `calls`, `tokens` and `index_upkeep` are equal, and the second accountant agrees with the scorer on both (48 figures each, none different). The driver's unit tests pass (`bun test src/ab-eval/compare.test.ts`, 12), and `tsc` and `biome` are clean on the file.
 
 **Why I would take it.** The comparison's eighth score traces a miss "from capture to the final action", and a miss behind the product's search is the one kind where the product did its part and the trace says "unknown". With the change the two means are read by one rule (what the means' tools and block put into the request is what it selected), and a search that found the value proves, by the fold's own logic, that retrieval passed it.
 

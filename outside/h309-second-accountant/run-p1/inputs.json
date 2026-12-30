@@ -1,0 +1,62 @@
+{
+  "time": {
+    "pace_ms": 0,
+    "session_gap_ms": 0,
+    "history_deadline_ms": 120000,
+    "task_deadline_ms": 20000
+  },
+  "permissions": {
+    "tools": {
+      "h309-invented-pi": {
+        "none": [
+          "bash",
+          "edit",
+          "read",
+          "write"
+        ],
+        "keyed": [
+          "bash",
+          "edit",
+          "read",
+          "write",
+          "mcp__keyed__lookup",
+          "mcp__keyed__search"
+        ],
+        "eidnara": [
+          "bash",
+          "edit",
+          "read",
+          "write",
+          "eidnara_memory",
+          "eidnara_note",
+          "eidnara_reduce",
+          "eidnara_search",
+          "todowrite"
+        ],
+        "eidnara_off": [
+          "bash",
+          "edit",
+          "read",
+          "write",
+          "eidnara_memory",
+          "eidnara_note",
+          "eidnara_reduce",
+          "eidnara_search",
+          "todowrite"
+        ]
+      }
+    }
+  },
+  "model": {
+    "identifier": "invented.scripted-model-v1",
+    "output_tokens": 4096
+  },
+  "budget": {
+    "max_model_calls": 8,
+    "max_tool_calls": 8,
+    "max_tokens_in": 200000,
+    "max_tokens_out": 8192,
+    "max_no_progress_iterations": 3,
+    "context_window_tokens": 180000
+  }
+}
