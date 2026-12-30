@@ -313,10 +313,6 @@ impl HandlerCore {
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             for (word, hold, shown) in ready {
-                let queue = Arc::clone(&shown[0].queue);
-                let Ok(keeps_out) = deleted.keeps_out(&store, &session, &queue.queues) else {
-                    continue;
-                };
                 let read_from = match word {
                     CaptureWord::Yes { read_from, .. } => Some(read_from),
                     CaptureWord::No { .. } => None,
@@ -330,6 +326,13 @@ impl HandlerCore {
                     digest: digest.to_owned(),
                 };
                 let read_from = read_from.and_then(|from| last_restore.floor(from));
+                // Behind the user's word and the floor: a mark that cannot be read keeps nothing that a no ends.
+                let queues = &shown[0].queue.queues;
+                let keeps_out = read_from.map(|_| deleted.keeps_out(&store, &session, queues));
+                let Ok(keeps_out) = keeps_out.transpose() else {
+                    reportln!("daemon: memory capture could not read a deletion's mark; what a route holds waits for the next pass");
+                    continue;
+                };
                 for fragment in shown {
                     let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, &fragment);
                     // An end of the route, an erase of the project or a task ahead of this one can have taken it.
@@ -338,7 +341,8 @@ impl HandlerCore {
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
                     let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));
-                    let is_done = match is_read && !keeps_out(said_at_ms) {
+                    let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
+                    let is_done = match is_read && !is_kept_out {
                         true => match fragment.enqueue(&store) {
                             Ok(CaptureEnqueue::Full) => return,
                             enqueued => enqueued.is_ok(),

@@ -16,6 +16,18 @@ use support::direct_host::request_json;
 use support::in_process_host::{Host, watchdog};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, whole_answer};
 
+/// Starts the daemon for a Pi session over `data`, or over a new directory. With `user_tier` it reads the user's
+/// configuration of the process's environment.
+async fn start_pi(data: Option<tempfile::TempDir>, user_tier: bool) -> KernelDaemon {
+    KernelDaemon::start_with(StartOptions {
+        data,
+        harness: "pi".to_owned(),
+        user_tier,
+        ..StartOptions::default()
+    })
+    .await
+}
+
 fn capture(id: &str, text: &str) -> Value {
     json!({"method": "memory.capture", "session_id": SESSION, "messages": [
         {"id": id, "role": "user", "text": text},
@@ -59,13 +71,7 @@ async fn a_request_that_is_still_being_read_when_its_session_is_deleted_stores_n
 /// its session comes back under the old id behind a restart over the same store.
 #[tokio::test]
 async fn a_session_that_comes_back_after_a_restart_is_captured_again() {
-    let start = |data| {
-        KernelDaemon::start_with(StartOptions {
-            data,
-            harness: "pi".to_owned(),
-            ..StartOptions::default()
-        })
-    };
+    let start = |data| start_pi(data, false);
     let offer = capture("again", "Use port 4321 for staging.");
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
     let delete = json!({"method": "session.delete", "session_id": SESSION});
@@ -104,14 +110,7 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
         );
         return;
     }
-    let start = |data| {
-        KernelDaemon::start_with(StartOptions {
-            data,
-            harness: "pi".to_owned(),
-            user_tier: true,
-            ..StartOptions::default()
-        })
-    };
+    let start = |data| start_pi(data, true);
     let said = |id: &str, text: &str, at_ms: i64| json!({"id": id, "role": "user", "text": text, "created_at_ms": at_ms});
     let jobs = async |daemon: &KernelDaemon, messages: Value| {
         let offer =
@@ -157,21 +156,24 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
     let marked = store.session_deleted_at(SESSION, &[first.project_digest()]);
     let marked = marked.unwrap().expect("the delete leaves its mark");
     drop(store);
+    // The mark has the time of the store's delete by the daemon's clock, which the test stepped an hour on.
+    let answered = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let answered = i64::try_from(answered.unwrap().as_millis()).unwrap() + 60 * MINUTE_MS;
     assert!(
-        marked >= written + 60 * MINUTE_MS,
+        (written + 60 * MINUTE_MS..=answered).contains(&marked),
         "by the daemon's clock: {marked}"
     );
     let at_the_delete = said("at", "Tag each release by hand.", marked);
     let undated =
         json!({"id": "undated", "role": "user", "text": "Name no branch after a person."});
-    let later = said("later", "Name each branch after its ticket.", marked + 1);
+    let later = said("later", "Name each branch after its ticket.", answered + 1);
     assert_eq!(jobs(&first, json!([read, waits])).await, 0);
     let of_each_kind = json!([waits, at_the_delete, undated, later]);
     assert_eq!(jobs(&first, of_each_kind).await, 1);
 
     let second = start(Some(first.shutdown_keeping_data().await)).await;
     assert_eq!(jobs(&second, json!([read, waits, at_the_delete])).await, 0);
-    let last = said("last", "Cut each release on a Monday.", marked + 2);
+    let last = said("last", "Cut each release on a Monday.", answered + 2);
     assert_eq!(jobs(&second, json!([read, last])).await, 1);
     assert_eq!(counts(second.call(status).await), [2, 0, 0, 0]);
     let work = second.call(next).await;
@@ -193,13 +195,7 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
 /// its own, then and once the store is opened again. Fails for a mark that waits for the truncation.
 #[tokio::test]
 async fn a_deletion_whose_truncation_fails_judges_by_its_mark_all_the_same() {
-    let start = |data| {
-        KernelDaemon::start_with(StartOptions {
-            data,
-            harness: "pi".to_owned(),
-            ..StartOptions::default()
-        })
-    };
+    let start = |data| start_pi(data, false);
     let first = start(None).await;
     let stored = first
         .call(capture("before", "Use port 4321 for staging."))

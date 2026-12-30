@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -396,7 +395,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             for text in SAID.map(|(_, text)| text).into_iter().chain(["falcon"]) {
                 assert!(!answered.contains(text), "{id}: {text}: {answered}");
             }
-            assert_eq!(apart.rows(), BTreeMap::new(), "the control 6.14: {id}");
+            apart.holds_its_marks_alone(&format!("the control 6.14: {id}"));
             assert_eq!(first.rows(), before, "the control 6.14: {id}");
 
             let second = Session::open(site, &globex, plugin, &id, None).await;
@@ -709,7 +708,8 @@ async fn behind_a_hand_in(site: &Site, own: &Site, table: &mut Table) {
             assert_eq!(session.queued(), held, "{}", run.id);
         }
         // The answer counts each of the session's rows but the first's message: its own two among them.
-        let rows: usize = second.rows().values().map(Vec::len).sum();
+        let rows: usize =
+            second.rows().values().map(Vec::len).sum::<usize>() - second.marks().len();
         let count = deleted(&second).await;
         assert_eq!(count, Some(rows as u64 - 1), "{}", run.id);
         assert_eq!(second.queued(), queue(&[]), "{}", run.id);

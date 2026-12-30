@@ -1102,11 +1102,11 @@ export function registerRpcHandlers(
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
-        // What is said in a subagent's session is never taken, whatever a file says.
-        const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
-        // Nor what is said in one that its own instance has seen deleted, for as long as that lives.
+        // What is said in a subagent's session is never taken, whatever a file says. Nor is what is said in a session
+        // that its own instance has seen deleted, while that instance still remembers the deletion.
         const offersNothing =
             detail.isSubagent || owner?.liveSessionState.deletedSessions.has(sessionId);
+        const projectOff = offersNothing ? undefined : owner?.projectCaptureOff;
         const offers = offersNothing ? undefined : owner?.offersCapture(dir);
         const memory = [
             owner?.memoryOffUnread,

@@ -123,6 +123,8 @@ pub struct Session<'a> {
     pub project: &'a Path,
     profile: &'static str,
     pub id: String,
+    /// Whether the session's route names a person.
+    is_named: bool,
     route: ClientRoute,
 }
 
@@ -141,6 +143,7 @@ impl<'a> Session<'a> {
             project,
             profile,
             id: id.to_owned(),
+            is_named: person.is_some(),
             route: open_route(&site.client, project, harness, id, person).await,
         }
     }
@@ -282,9 +285,46 @@ impl<'a> Session<'a> {
         answer
     }
 
-    /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
-    /// settles behind a pass's answer, and less the marks of its deletes, which name no message and hold no text. A store
-    /// with no `cache_state` fails, since its search shows nothing.
+    /// The queue's key of each mark that a `session.delete` left under the session's id, sorted.
+    pub fn marks(&self) -> Vec<String> {
+        let store = self.site.store(MEMORY_STORE);
+        let read = || {
+            let sql = format!(
+                "SELECT project FROM memory_capture_jobs WHERE session_id = ?1 AND {IS_MARK} ORDER BY project"
+            );
+            let mut statement = store.prepare(&sql)?;
+            let keys = statement.query_map([&self.id], |row| row.get(0))?;
+            keys.collect::<rusqlite::Result<_>>()
+        };
+        read().unwrap_or_else(|error| panic!("{}: the marks are not read: {error}", self.id))
+    }
+
+    /// Holds what the store has under the session's id, behind a delete on this session's route alone, to the marks of
+    /// that delete: one under the digest of the session's project and, where the route names a person, one under that
+    /// person's key of the project. Any other row fails, and so does a mark under another project.
+    pub fn holds_its_marks_alone(&self, probe: &str) {
+        let mut rows = self.rows();
+        let queue = rows.remove("memory_capture_jobs").unwrap_or_default();
+        assert_eq!(rows, SessionRows::new(), "{probe}: {}", self.id);
+        let (digest, marks) = (
+            sha256_hex(self.project.as_os_str().as_bytes()),
+            self.marks(),
+        );
+        assert_eq!(queue.len(), marks.len(), "{probe}: {}: {queue:?}", self.id);
+        let (nobodys, persons) = marks.split_first().expect("a mark");
+        assert_eq!(*nobodys, digest, "{probe}: {}", self.id);
+        assert_eq!(
+            persons.len(),
+            usize::from(self.is_named),
+            "{probe}: {marks:?}"
+        );
+        let is_hers = |key: &String| key.starts_with(&format!("{digest}:principal:"));
+        assert!(persons.iter().all(is_hers), "{probe}: {marks:?}");
+    }
+
+    /// The rows of the site's Memory Store that carry the session's id, the marks of its deletes among them, less the
+    /// columns of `pass_trace` that the daemon settles behind a pass's answer. A store with no `cache_state` fails, since
+    /// its search shows nothing.
     pub fn rows(&self) -> SessionRows {
         self.rows_in(MEMORY_STORE)
     }
@@ -320,10 +360,7 @@ impl<'a> Session<'a> {
         let mut held = SessionRows::new();
         for table in &tables {
             let quoted = table.replace('"', "\"\"");
-            let mut sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
-            if table == "memory_capture_jobs" {
-                sql.push_str(&format!(" AND NOT {IS_MARK}"));
-            }
+            let sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
             let mut statement = store.prepare(&sql)?;
             let mut columns = statement.column_names();
             columns.retain(|column| table != "pass_trace" || !SETTLED.contains(column));

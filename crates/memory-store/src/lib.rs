@@ -9938,7 +9938,10 @@ impl MemoryStore {
     /// store holds lineage of the session and `is_proven`, the host's word that some is on the project of the route that
     /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. In
     /// their place stands a mark of the deletion at `now_ms` for each project it is for, those of `ended_for` among them,
-    /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]). All of
+    /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]): one
+    /// under nobody and, where `queues` name a person, one under that person, and none under another person. A mark keeps
+    /// the later time of two deletions, holds no text, and ends as an abandoned row does. A session whose id the scan reads
+    /// as a secret gets none. All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
     /// person or project queued ([`DeletedSession::rows`]).
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
@@ -10063,7 +10066,7 @@ impl MemoryStore {
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
         let queues = self.with_conn_for_test(|conn| {
-            conn.prepare("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id = ?1")?
+            conn.prepare("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id = ?1 AND message_id <> ''")?
                 .query_map(params![session_id], |row| row.get(0))?
                 .collect::<Result<Vec<String>, _>>()
         })?;

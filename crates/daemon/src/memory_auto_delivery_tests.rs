@@ -13076,13 +13076,13 @@ async fn a_result_past_the_bytes_read_is_settled_unread_and_the_results_after_it
 }
 
 /// A thread that holds the capture publication gate until it is released.
-struct HeldGate {
+pub(super) struct HeldGate {
     release: std::sync::mpsc::Sender<()>,
     holder: std::thread::JoinHandle<()>,
 }
 
 impl HeldGate {
-    fn release(self) {
+    pub(super) fn release(self) {
         drop(self.release);
         self.holder.join().unwrap();
     }
@@ -13090,7 +13090,7 @@ impl HeldGate {
 
 /// Takes the capture publication gate on a thread of its own, as a
 /// publication or `session.delete` holds it, and returns once it is held.
-fn hold_capture_gate(handler: &Handler) -> HeldGate {
+pub(super) fn hold_capture_gate(handler: &Handler) -> HeldGate {
     let gate = Arc::clone(&handler.capture_commit_gate);
     let (held, holding) = std::sync::mpsc::channel();
     let (release, released) = std::sync::mpsc::channel::<()>();

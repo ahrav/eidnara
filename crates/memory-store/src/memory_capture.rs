@@ -218,10 +218,10 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 /// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
-/// and a message id. The read runs one search of a session's rows for each named pair, so its cost is the number of
+/// and a message id. The mark of a deletion, which has no message id, is no message. The read runs one search of a session's rows for each named pair, so its cost is the number of
 /// pairs times the messages of each pair's session behind that row, finished ones among them, and its answer grows
 /// with the messages named: neither grows with the rows of any other session.
-const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid) FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
+const QUEUED_BEHIND_SQL: &str = "SELECT job.session_id,job.message_id,MAX(job.rowid) FROM json_each(?3) AS named CROSS JOIN memory_capture_jobs AS job INDEXED BY idx_memory_capture_session_project ON job.session_id=named.value->>0 AND job.project=?1 WHERE job.message_id=named.value->>1 AND job.message_id<>'' AND job.rowid>?2 GROUP BY job.session_id,job.message_id";
 
 fn pending_capture_counts(
     conn: &storage::GuardedConn<'_>,
@@ -878,8 +878,10 @@ pub(crate) fn delete_taken(tx: &GuardedConn<'_>, taken: &DeletedCaptures) -> rus
 }
 
 /// Whether a row is the mark of a deletion ([`lay_marks`]), as a term of each statement that asks. No message is one,
-/// since an enqueue refuses an empty id.
-const IS_MARK: &str = "message_id=''";
+/// since an enqueue refuses an empty id. A row with no message id that is not ended so is none either, since it can hold a
+/// text: a deletion takes it, or clears it where [`MemoryStore::abandon_captures_of_session`] comes ahead.
+const IS_MARK: &str =
+    "(message_id='' AND abandoned_at_ms IS NOT NULL AND last_error='dropped_by_user')";
 
 /// The job id of the mark that a deletion of `session_id` leaves in the queue `key`. It digests a word of its own ahead of
 /// the two, so it is no source's. A key holds no line's end.
@@ -892,7 +894,7 @@ fn mark_job_id(key: &str, session_id: &str) -> String {
 /// `projects` under the name of that route, and one there under none, which are one row where it names nobody. Another person's queue gets none, also where the
 /// deletion took rows of it. A mark is an abandoned row with no text, which no status counts as failed and which the prune
 /// of those rows ends. A second deletion moves its time and adds no row, and a clock that was set back in between does not
-/// move it back. A session whose id the scan reads as a secret gets none, as an enqueue takes nothing of it.
+/// move it back; a time that is no integer gives way to the deletion's own. A session whose id the scan reads as a secret gets none, as an enqueue takes nothing of it.
 pub(crate) fn lay_marks(
     tx: &GuardedConn<'_>,
     session_id: &str,
@@ -906,18 +908,23 @@ pub(crate) fn lay_marks(
     let names = own.iter().map(|key| &key[queue_project(key).len()..]);
     for name in names.chain([""]) {
         for key in projects.iter().map(|project| format!("{project}{name}")) {
-            tx.execute_cached(
-                "INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms) VALUES (?1,?2,'none',?3,'','user','',?4,?5,?5) ON CONFLICT(job_id) DO UPDATE SET abandoned_at_ms=max(abandoned_at_ms,excluded.abandoned_at_ms)",
+            let laid = tx.execute_cached(
+                "INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms) VALUES (?1,?2,'none',?3,'','user','',?4,?5,?5) ON CONFLICT(job_id) DO UPDATE SET created_at_ms=max(created_at_ms,excluded.created_at_ms),abandoned_at_ms=iif(typeof(abandoned_at_ms)='integer',max(abandoned_at_ms,excluded.abandoned_at_ms),excluded.abandoned_at_ms)",
                 params![mark_job_id(&key, session_id), key, session_id, CAPTURE_DROPPED, now_ms],
             )?;
+            // A mark that a trigger keeps out would let the session's earlier messages in again.
+            if laid != 1 {
+                return Err(rusqlite::Error::StatementChangedRows(laid));
+            }
         }
     }
     Ok(())
 }
 
 impl MemoryStore {
-    /// When `session_id` was last deleted, by the marks that its deletions left in `queues`. `None` where there is none,
-    /// as once a prune has ended them.
+    /// When `session_id` was last deleted, by the marks that its deletions left in `queues`. `None` where there is none:
+    /// for a queue that no deletion was for, another person's among them, for a session whose id the scan reads as a
+    /// secret, and once a prune has ended them, [`CAPTURE_REPLAY_RETENTION_MS`] behind the last deletion at the earliest.
     pub fn session_deleted_at(
         &self,
         session_id: &str,
@@ -926,7 +933,7 @@ impl MemoryStore {
         let marks: Vec<_> = (queues.iter().map(|key| mark_job_id(key, session_id))).collect();
         let marks = serde_json::to_string(&marks).expect("job ids serialize");
         let last = "SELECT MAX(abandoned_at_ms) FROM memory_capture_jobs WHERE job_id IN (SELECT value FROM json_each(?1))";
-        let read = |conn: &GuardedConn<'_>| conn.query_row(last, [marks], |row| row.get(0));
+        let read = |conn: &GuardedConn<'_>| conn.query_row_cached(last, [marks], |row| row.get(0));
         self.inner.with_conn(read).map_err(Into::into)
     }
 
@@ -6904,8 +6911,10 @@ mod tests {
         const EARLIER_STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted'))),0) FROM memory_capture_jobs WHERE project=?1";
         let (dir, store) = session_of(&[], &[(ACME, true)]);
         let own = [ACME.to_owned()];
-        assert_eq!(deletes(&store, &own, false, 5).unwrap().rows, 1);
-        assert_eq!(marks_of(&store), [(ACME.to_owned(), 5)]);
+        // At the present time: the count of what was given up, which a store takes over at its opening, is of a week.
+        let now = crate::current_time_ms();
+        assert_eq!(deletes(&store, &own, false, now).unwrap().rows, 1);
+        assert_eq!(marks_of(&store), [(ACME.to_owned(), now)]);
         let status = store.memory_capture_status(ACME).unwrap();
         assert_eq!(status, CaptureQueueStatus::default());
         let earlier = |conn: &GuardedConn<'_>| {
@@ -6914,12 +6923,28 @@ mod tests {
             })
         };
         assert_eq!(store.with_conn_for_test(earlier).unwrap(), [0; 4]);
-        let overview = store.memory_capture_overview(6, &HashSet::new()).unwrap();
-        assert_eq!(overview.given_up, 0);
+        let overview = store.memory_capture_overview(now + 1, &HashSet::new());
+        assert_eq!(overview.unwrap().given_up, 0);
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
-        assert_eq!(store.kept_given_up_captures(6), None);
-        assert_eq!(deletes(&store, &own, false, 7).unwrap().rows, 0);
+        assert_eq!(store.kept_given_up_captures(now + 1), None);
+        assert_eq!(deletes(&store, &own, false, now + 2).unwrap().rows, 0);
+        // The lookup of where a message stands among the queue's rows takes no mark for a message.
+        let later = CaptureSource {
+            project: ACME,
+            message_id: "later",
+            ..source("Run the linter before each commit.")
+        };
+        accepted(store.enqueue_memory_capture(later, now + 3).unwrap());
+        let named = ["", "later"].map(|id| ("session".to_owned(), id.to_owned()));
+        let behind = store
+            .memory_captures_queued_behind(ACME, 0, &named)
+            .unwrap();
+        let named: Vec<_> = behind.keys().map(|(_, id)| id.as_str()).collect();
+        assert_eq!(named, ["later"]);
+        store
+            .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs WHERE message_id<>'';")
+            .unwrap();
 
         let bob = format!("{ACME}:principal:bob");
         for project in [GLOBEX, &bob] {
@@ -6927,7 +6952,7 @@ mod tests {
                 project,
                 ..source("Run the linter before each commit.")
             };
-            accepted(store.enqueue_memory_capture(offer, 8).unwrap());
+            accepted(store.enqueue_memory_capture(offer, now + 4).unwrap());
             let gone = "DELETE FROM memory_capture_jobs WHERE message_id<>'';";
             store.execute_tag_sql_for_test(gone).unwrap();
         }
@@ -6965,6 +6990,14 @@ mod tests {
         assert_eq!(of(INITECH).unwrap(), None);
         let marks = [(ACME.to_owned(), 30), (GLOBEX.to_owned(), 20)];
         assert_eq!(marks_of(&store), marks);
+        let times =
+            "SELECT created_at_ms,abandoned_at_ms FROM memory_capture_jobs WHERE project=?1";
+        let times = store.with_conn_for_test(|conn| {
+            conn.query_row(times, [ACME], |row| {
+                Ok((row.get_unwrap(0), row.get_unwrap(1)))
+            })
+        });
+        assert_eq!(times.unwrap(), (30_i64, 30_i64), "one time in both columns");
         let other = store.session_deleted_at("another", &[ACME.to_owned()]);
         assert_eq!(other.unwrap(), None);
         // A route of a root that is gone reads two queues, and the later of their marks holds.
@@ -7017,6 +7050,96 @@ mod tests {
         let deleted = store.delete_session_of(&flagged, "/notes", &own, false, BTreeSet::new(), 6);
         assert_eq!(deleted.unwrap().rows, 0);
         assert_eq!(marks_of(&store), [(ACME.to_owned(), 5)]);
+    }
+
+    /// A mark that the store does not write fails its deletion, which then takes nothing: a first one that a trigger keeps
+    /// out, and a later time that a trigger keeps from a mark that stands. Fails for a delete that answers behind a write
+    /// that changed no row.
+    #[test]
+    fn a_mark_that_is_not_written_fails_its_deletion() {
+        let (_dir, store) = session_of(&[], &[(ACME, true)]);
+        let own = [ACME.to_owned()];
+        let skip = |on: &str, row: &str| {
+            let skips = format!(
+                "CREATE TRIGGER skips BEFORE {on} ON memory_capture_jobs WHEN {row}.message_id=''
+                 BEGIN SELECT RAISE(IGNORE); END;"
+            );
+            store.execute_tag_sql_for_test(&skips).unwrap();
+        };
+        let drop_it = || {
+            store
+                .execute_tag_sql_for_test("DROP TRIGGER skips;")
+                .unwrap()
+        };
+        skip("INSERT", "NEW");
+        assert!(deletes(&store, &own, false, 5).is_err());
+        assert_eq!(queues_of(&store), [ACME], "the message stands");
+        assert_eq!(marks_of(&store), []);
+        drop_it();
+        assert_eq!(deletes(&store, &own, false, 5).unwrap().rows, 1);
+        skip("UPDATE", "OLD");
+        assert!(deletes(&store, &own, false, 9).is_err());
+        drop_it();
+        assert_eq!(marks_of(&store), [(ACME.to_owned(), 5)]);
+    }
+
+    /// A mark whose time is no integer is given the time of the next deletion, and stays one row. One with no time at all is
+    /// no mark to the deletion, which takes it and lays its own. Fails for a write that keeps what stands, behind which the
+    /// read of the mark fails each hand-in of the session, and for one that repairs a text alone.
+    #[test]
+    fn a_deletion_repairs_a_mark_whose_time_is_no_integer() {
+        for damaged in ["'damaged'", "9.5", "NULL"] {
+            let (_dir, store) = session_of(&[], &[]);
+            let own = [ACME.to_owned()];
+            deletes(&store, &own, false, 5).unwrap();
+            let damage = format!(
+                "UPDATE memory_capture_jobs SET abandoned_at_ms={damaged} WHERE message_id='';"
+            );
+            store.execute_tag_sql_for_test(&damage).unwrap();
+            deletes(&store, &own, false, 3).unwrap();
+            let read = store.session_deleted_at("session", &own);
+            assert_eq!(read.unwrap(), Some(3), "{damaged}");
+            assert_eq!(queues_of(&store), [ACME], "{damaged}");
+        }
+    }
+
+    /// A row with no message id that holds a text is no mark: a deletion of its session takes and counts it, and it keeps
+    /// another project's message out as any row of the session does. The store writes none such; the rows are laid by hand.
+    /// Where the write of ahead of the Kernel's step comes first, as in a daemon, the text goes with that. Fails for a rule
+    /// that takes each row with no message id for a mark.
+    #[test]
+    fn a_row_with_no_message_id_that_holds_a_text_is_no_mark() {
+        let waits = format!(
+            "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+             VALUES ('nameless','{GLOBEX}','pi','session','','user','A fact.',1);"
+        );
+        let (_dir, store) = session_of(&[], &[]);
+        store.execute_tag_sql_for_test(&waits).unwrap();
+        let offer = CaptureSource {
+            project: ACME,
+            ..source("Run the linter before each commit.")
+        };
+        let refused = store.enqueue_memory_capture(offer, 2).unwrap();
+        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
+        let own = [GLOBEX.to_owned()];
+        let texts = || {
+            let texts = "SELECT COUNT(*) FROM memory_capture_jobs WHERE text<>''";
+            let read =
+                |conn: &GuardedConn<'_>| conn.query_row(texts, [], |row| row.get::<_, i64>(0));
+            store.with_conn_for_test(read).unwrap()
+        };
+        assert_eq!(texts(), 1);
+        assert_eq!(deletes(&store, &own, false, 5).unwrap().rows, 1);
+        assert_eq!(texts(), 0);
+        assert_eq!(marks_of(&store), [(GLOBEX.to_owned(), 5)]);
+
+        store.execute_tag_sql_for_test(&waits).unwrap();
+        let ended = store.abandon_captures_of_session("session", &own, false, 6);
+        assert!(ended.unwrap().contains(GLOBEX));
+        assert_eq!(texts(), 0, "ahead of the Kernel's step");
+        deletes(&store, &own, false, 7).unwrap();
+        let marked = store.session_deleted_at("session", &own);
+        assert_eq!(marked.unwrap(), Some(7));
     }
 
     /// A mark stands for 30 days by the clock at the prune ahead, as each abandoned row does, and then goes.

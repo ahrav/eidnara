@@ -1400,15 +1400,7 @@ async fn an_id_deleted_for_five_projects_keeps_out_of_a_sixth_what_bears_no_time
 async fn what_is_said_while_a_deletion_waits_for_the_gate_is_kept_out() {
     let (handler, store, _dir, project) = capturing().await;
     let core = &handler.core;
-    let gate = Arc::clone(&core.capture_commit_gate);
-    let (held, holds) = std::sync::mpsc::channel();
-    let (release, released) = std::sync::mpsc::channel::<()>();
-    let holder = std::thread::spawn(move || {
-        let _held = gate.lock().unwrap();
-        held.send(()).unwrap();
-        let _ = released.recv();
-    });
-    holds.recv().unwrap();
+    let held = memory_auto_delivery_tests::hold_capture_gate(&handler);
     let idle = Arc::strong_count(core);
     let deletion = {
         let core = Arc::clone(core);
@@ -1427,13 +1419,18 @@ async fn what_is_said_while_a_deletion_waits_for_the_gate_is_kept_out() {
         );
         tokio::task::yield_now().await;
     }
+    // The clock's next millisecond, read while the gate is still held. A clock that is set back meanwhile fails the test.
     let waits_since = now_ms();
-    while now_ms() <= waits_since {
+    let mut meanwhile = now_ms();
+    while meanwhile <= waits_since {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the clock did not go on"
+        );
         tokio::task::yield_now().await;
+        meanwhile = now_ms();
     }
-    let meanwhile = now_ms();
-    drop(release);
-    holder.join().unwrap();
+    held.release();
     assert_eq!(tool_body(deletion.await.unwrap())["ok"], true);
     let kept_out = said("meanwhile", Some(meanwhile));
     assert_eq!(
@@ -1453,18 +1450,102 @@ async fn a_hand_in_whose_read_of_the_mark_fails_is_not_accepted() {
     let delete = json!({"method": "session.delete", "session_id": "ses"});
     let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
     assert_eq!(tool_body(deleted)["ok"], true);
-    // The read of the mark's time fails, and a write of a message would not.
-    let time = |time: &str| {
-        let sql =
-            format!("UPDATE memory_capture_jobs SET abandoned_at_ms={time} WHERE message_id=''");
-        store.execute_tag_sql_for_test(&sql).unwrap();
-    };
-    time("'damaged'");
+    damage_the_mark(&store, "'damaged'");
     let messages = [said("later", Some(now_ms() + 1))];
     let failed = answer(&handler, "memory.capture", json!({"messages": messages})).await;
     assert_eq!(failed, json!({"state": "store_failed", "accepted": []}));
-    time("1");
+    assert_eq!(queued_messages(&store), [""; 0]);
+    damage_the_mark(&store, "1");
     assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 1));
+    assert_eq!(queued_messages(&store), ["later"]);
+}
+
+/// Sets the time of each mark to the SQL value `time`. With one that is no integer the read of the mark fails, and a
+/// write of a message would not.
+pub(super) fn damage_the_mark(store: &MemoryStore, time: &str) {
+    let sql = format!("UPDATE memory_capture_jobs SET abandoned_at_ms={time} WHERE message_id=''");
+    store.execute_tag_sql_for_test(&sql).unwrap();
+}
+
+/// The ids of the messages in the queue, in the order they came, by a read that asks for no mark's time.
+fn queued_messages(store: &MemoryStore) -> Vec<String> {
+    let read = |conn: &storage::GuardedConn<'_>| {
+        let ids = "SELECT message_id FROM memory_capture_jobs WHERE message_id<>'' ORDER BY rowid";
+        conn.prepare(ids)?
+            .query_map([], |row| row.get(0))?
+            .collect()
+    };
+    store.with_conn_for_test(read).unwrap()
+}
+
+/// A pass whose read of the mark fails queues nothing and counts nothing as taken, and the next pass behind the repair
+/// takes what the first held. Fails for a checkpoint that takes a failed read for a session that was never deleted, and
+/// for one that counts its messages as taken.
+#[tokio::test]
+async fn a_pass_whose_read_of_the_mark_fails_stores_and_learns_nothing() {
+    let (handler, store, _dir, binding, request) = a_pass_behind_a_failed_read().await;
+    assert_eq!(queued_messages(&store), [""; 0]);
+    assert_eq!(handler.capture_memo.lock().unwrap().session_len("ses"), 0);
+    damage_the_mark(&store, "1");
+    let pass = handler.checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 1);
+    assert_eq!(pass.await, 1);
+    assert_eq!(queued_messages(&store), ["later"]);
+}
+
+/// Deletes the session, damages its mark and runs a pass with a reply said behind the delete, which it gives with the
+/// route.
+pub(super) async fn a_pass_behind_a_failed_read() -> (
+    Handler,
+    Arc<MemoryStore>,
+    tempfile::TempDir,
+    SessionBinding,
+    TransformRequest,
+) {
+    let (handler, store, dir, project) = capturing().await;
+    let binding = capture_binding(&project, "pi");
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    let mut reply = [capture_ingress(
+        "later",
+        "assistant",
+        "Deploy on Mondays.",
+        1,
+    )];
+    reply[0].ck.meta.created_at_ms = Some(now_ms() + 1);
+    let request = capture_transform_request(&reply);
+    damage_the_mark(&store, "'damaged'");
+    let pass = handler.checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 1);
+    assert_eq!(pass.await, 0);
+    (handler, store, dir, binding, request)
+}
+
+/// Capture came on behind a no, and nobody has told the user. A request of which a deletion passes over every message is
+/// answered with that time all the same, until the harness says that it told it. Fails for an answer that leaves the
+/// time out where no message is taken.
+#[tokio::test]
+async fn an_answer_of_which_a_deletion_passes_over_every_message_tells_that_capture_came_on() {
+    let (handler, store, _dir, _project) = capturing().await;
+    let no = memory_store::CaptureMark {
+        off_ms: Some(500),
+        off_by_jsonc: true,
+        ..Default::default()
+    };
+    store.keep_capture_mark(no).unwrap();
+    handler.capture_changed_ms.store(1_000, SeqCst);
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    // Said behind the yes and ahead of the delete.
+    let passed_over = json!({"messages": [said("m1", Some(2_000))]});
+    let told = answer(&handler, "memory.capture", passed_over.clone()).await;
+    assert_eq!(
+        told,
+        json!({"state": "accepted", "jobs": [], "came_on_ms": 1_020})
+    );
+    answer(&handler, "memory.capture", json!({"told_ms": 1_020})).await;
+    let untold = answer(&handler, "memory.capture", passed_over).await;
+    assert_eq!(untold, json!({"state": "accepted", "jobs": []}));
 }
 
 /// The route was opened with three models of three providers, and the user has taken two of them out since. What waits in

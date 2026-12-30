@@ -69,10 +69,12 @@ which resolve in the current tree.
   call alone writes. It is
   `crates/memory-store/src/memory_capture.rs#abandon_captures_of_session`: each
   message of the session that waits to become a memory ends, with its text and
-  its prepared answer cleared. The daemon keeps the ids of deleted sessions in
-  memory alone, and the mark that keeps such messages out behind a restart,
-  `crates/memory-store/src/memory_capture.rs#lay_marks`, comes with the Memory
-  Store's own delete. Without the write, a daemon that starts again behind a delete
+  its prepared answer cleared. The daemon's list of deleted sessions stands in
+  memory alone. The mark that the store keeps of a delete
+  (`crates/memory-store/src/memory_capture.rs#lay_marks`) holds the session's id
+  and the time, and keeps out behind a restart what is offered again and bears a
+  time at or ahead of it. It comes with the Memory Store's own delete and touches
+  no message that waits already. Without the write, a daemon that starts again behind a delete
   that was cut between the stores reads those messages and stores memories of
   them.
 - Existing check:

@@ -2215,8 +2215,8 @@ struct SessionCaptureMemo {
     order: VecDeque<FragmentDigest>,
 }
 
-/// The memo suppresses replayed fragments already accepted by the store.
-/// Evicted digests replay if they reappear.
+/// The memo suppresses the replay of fragments that the store accepted, and of those that a checkpoint passed over for
+/// their time. An entry is no proof of a row in the queue. Evicted digests replay if they reappear.
 #[derive(Default)]
 pub(crate) struct CaptureCheckpointMemo {
     sessions: HashMap<String, SessionCaptureMemo>,
@@ -2491,9 +2491,9 @@ pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
 
 /// Fragments a transform admitted but has not yet handed to the store.
 ///
-/// The memo learns a fragment only after the store accepted it, so a checkpoint
-/// that never runs, or stops at a refusal, replays those fragments on the next
-/// sync and the store dedups them by identity.
+/// The memo learns a fragment once the store accepted it or the checkpoint passed it over for its time, so a checkpoint
+/// that never runs, or stops at a refusal, replays what it did not reach on the next
+/// sync and the store dedups them by identity. A fragment with no time that a deletion keeps out is not learned.
 ///
 /// Session deletion sweeps queued sources and the memo under the capture
 /// commit gate; the checkpoint enqueues under the same gate only while its
@@ -2538,15 +2538,16 @@ impl CaptureCheckpoint {
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let Ok(keeps_out) = deleted.keeps_out(&store, &session, &queues) else {
-                return 0;
-            };
             // The epoch ends what was handed off ahead of a deletion.
             let is_current = (memo.lock().expect("capture memo mutex")).matches(&session, epoch);
             if !is_current {
                 return 0;
             }
             let Some(read_from) = last_restore.floor(read_from) else {
+                return 0;
+            };
+            let Ok(keeps_out) = deleted.keeps_out(&store, &session, &queues) else {
+                reportln!("daemon: memory capture could not read a deletion's mark; the checkpoint waits for the next pass");
                 return 0;
             };
             let mut accepted = Vec::with_capacity(fragments.len());
@@ -2881,7 +2882,13 @@ impl HandlerCore {
             let mut offered =
                 (offered.filter(|(_, beside)| !keeps_out(beside.said_at_ms))).peekable();
             if offered.peek().is_none() {
-                return respond(json!({"state":"accepted","jobs":[]}));
+                let mut answer = json!({"state":"accepted","jobs":[]});
+                if let CaptureWord::Yes { read_from, .. } = &word
+                    && let Some(since_ms) = read_from.untold_since()
+                {
+                    answer["came_on_ms"] = json!(since_ms);
+                }
+                return respond(answer);
             }
             let read_from = match word {
                 CaptureWord::Yes { read_from, .. } => read_from,

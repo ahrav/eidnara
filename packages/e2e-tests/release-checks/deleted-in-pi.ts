@@ -229,11 +229,14 @@ try {
         }
         judge("the deleted session has a summary", gone.summaries === 0);
         const isOfStore = (table: string) => table.includes("store.db ");
-        // The delete leaves its mark in the queue: the session's id and the time, with no message.
+        // The delete leaves its marks in the queue: the session's id and the time, with no message. A release from before
+        // them leaves none. Each row that names the session in any column has to be one.
         const isOfQueue = (table: string) => table.endsWith(" memory_capture_jobs");
-        const naming = [...gone.named.keys()].filter(isOfStore);
-        judge("the memory store names it", naming.every(isOfQueue));
-        judge("a message of it stands in the queue", store.queue(sessions[0].id).queued === 0);
+        const naming = [...gone.named].filter(([table]) => isOfStore(table));
+        const queued = naming.filter(([table]) => isOfQueue(table));
+        judge("the memory store names it", queued.length === naming.length);
+        const rows = queued.reduce((sum, [, count]) => sum + count, 0);
+        judge("a row of the queue that is no mark names it", rows === store.marks(sessions[0].id));
         const isOfMemory = (table: string) => / (?:decisions|cache_state)$/.test(table);
         judge("its words stand elsewhere", [...gone.typed.keys()].every(isOfMemory));
     };

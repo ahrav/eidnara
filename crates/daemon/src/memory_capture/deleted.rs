@@ -81,12 +81,12 @@ impl DeletedSessions {
     /// Whether a deletion keeps a message of `session` out of `queues`, by the time that it was said at: one at or ahead
     /// of the last mark there, and one with no time for as long as the gate names the session. No deletion comes ahead of
     /// what is done with the answer, which borrows the gate.
-    pub(super) fn keeps_out(
-        &self,
+    pub(super) fn keeps_out<'gate>(
+        &'gate self,
         store: &MemoryStore,
         session: &str,
         queues: &[String],
-    ) -> Result<impl Fn(Option<i64>) -> bool, MemoryStoreError> {
+    ) -> Result<impl Fn(Option<i64>) -> bool + use<'gate>, MemoryStoreError> {
         let is_deleted = self.contains_in(session, queues);
         let marked_ms = store.session_deleted_at(session, queues)?;
         let is_kept_out = move |said| marked_ms >= Some(said);

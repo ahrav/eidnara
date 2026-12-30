@@ -2104,6 +2104,109 @@ async fn a_held_fragment_said_behind_a_deletion_is_queued() {
     assert_eq!(held(&handler, 7), [""; 0]);
 }
 
+/// What a route holds waits where the store cannot say when its session was deleted, and is queued once it can. Where the
+/// user's file says no, it is dropped with no look at the mark. Fails for a hold that queues behind a failed read, one
+/// that drops what it could not judge, and one that a failed read keeps from the user's no.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hold_whose_read_of_the_mark_fails_waits_and_still_goes_by_a_no() {
+    for says_no in [false, true] {
+        let (handler, store, dir, marked) = a_hold_behind_a_failed_read(says_no).await;
+        assert_eq!(queued(&dir), [""], "no: {says_no}");
+        assert_eq!(held(&handler, 7).is_empty(), says_no);
+        super::capture_consent_tests::damage_the_mark(&store, &marked.to_string());
+        handler.capture_yeses.store(usize::MAX, Ordering::SeqCst);
+        pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+        settled(&handler).await;
+        let queued_then: &[&str] = if says_no { &[""] } else { &["", "m1"] };
+        assert_eq!(queued(&dir), queued_then, "no: {says_no}");
+        assert_eq!(held(&handler, 7), [""; 0]);
+    }
+}
+
+const HELD_AND_SHOWN: [(&str, &str); 3] = [("u0", "ask"), ("m1", "step, say"), ("u1", "ask")];
+
+/// Deletes the session, lets a route hold a fragment said behind the delete, damages the mark and runs the pass that
+/// shows the fragment durable, with the user's file at no where `says_no`. Gives the mark's time.
+async fn a_hold_behind_a_failed_read(
+    says_no: bool,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, i64) {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+    let marked = marked.unwrap().unwrap();
+    let mut said = assistant("m1", "say");
+    said["created_at_ms"] = json!(marked + 1);
+    assert_eq!(offer(&handler, json!([said])).await, 0);
+    assert_eq!(held(&handler, 7), ["m1"]);
+    super::capture_consent_tests::damage_the_mark(&store, "'damaged'");
+    if says_no {
+        handler.capture_yeses.store(0, Ordering::SeqCst);
+    }
+    pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+    settled(&handler).await;
+    (handler, store, dir, marked)
+}
+
+/// A read of a mark that fails is one line of the daemon's log at the checkpoint and one at the hold, in
+/// fixed words. The log is the standard error of the daemon's process, so the lines are read from a child of
+/// this test binary. Fails for a daemon that passes over a failed read in silence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold() {
+    const CHILD: &str = "EIDNARA_TEST_MARK_READ_LOG_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        super::capture_consent_tests::a_pass_behind_a_failed_read().await;
+        a_hold_behind_a_failed_read(false).await;
+        // The writer's queue keeps order. The process stays until the parent has read the line: an exit drops what is
+        // still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let of_a_mark: Vec<&str> = logged
+        .lines()
+        .filter_map(|line| line.split_once("could not read a deletion's mark; "))
+        .map(|(_, what_waits)| what_waits)
+        .collect();
+    let waits = [
+        "the checkpoint waits for the next pass",
+        "what a route holds waits for the next pass",
+    ];
+    assert_eq!(of_a_mark, waits, "{logged}");
+}
+
 /// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. A held
 /// fragment goes by the last restore of its own project. Where that project was archived and restored behind the message,
 /// a pass on the other project's route queues nothing; where the project of the pass was, and the fragment's own never,

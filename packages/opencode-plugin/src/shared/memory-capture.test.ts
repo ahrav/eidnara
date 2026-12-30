@@ -895,6 +895,7 @@ describe("memory capture checkpoint", () => {
         });
         const messages = [message, { ...message, id: "said-behind-the-delete" }];
         await capture({ ...scope, messages });
+        expect(calls).toEqual([expect.objectContaining({ messages })]);
         await capture({ ...scope, messages });
         for (const one of messages) await capture({ ...scope, messages: [one] });
         expect(calls).toHaveLength(1);
