@@ -974,8 +974,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
-  least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
-  it searched none), and the refusal word or the outcome word for a Read. A gateway built from this checkout's source
+  least coverage word among the sources that a Find asks for and the binding serves (`unavailable`, `partial` or
+  `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for
+  a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, and `ended`, `denied` or the refusal word for an
   `end`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
