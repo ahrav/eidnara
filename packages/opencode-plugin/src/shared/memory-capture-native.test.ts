@@ -567,16 +567,18 @@ describe("memory capture drain", () => {
     // Rejects a notice for one of the two members alone, ids on the line of the sentence, and a word for an absent member.
     it("hands one notice of what an answer tells of corrections to the hook, with the session that asked", async () => {
         const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
-        const kept = "Memory kept what you said for search, and it replaced nothing.";
+        const kept = "Memory kept what you said for search and did not replace";
         const answers: Record<string, unknown>[] = [
             { state: "ready", replaced: [first] },
             {
                 state: "pending",
-                replaced: [second, "mem_short", 7, first, second],
+                replaced: [second, "", "\ud83d", 7, first, second],
                 not_replaced: [first, first],
             },
             { state: "ready", not_replaced: [second, first] },
             { state: "ready", retired: [first] },
+            { state: "ready", not_replaced: ["mem-agent"] },
+            { state: "ready", replaced: ["a memo\n\u202e"] },
             { state: "ready", replaced: first, not_replaced: [] },
             { state: "disabled", replaced: [first] },
             { state: "stale", not_replaced: [first] },
@@ -599,13 +601,23 @@ describe("memory capture drain", () => {
             ["s1", `Memory replaced this rule with what you said:\n${first}`, false],
             [
                 "s2",
-                `Memory replaced these rules with what you said:\n${second}\n${first}\n${kept} This rule still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
+                `Memory replaced these rules with what you said:\n${second}\n${first}\n${kept} this rule, which still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
                 false,
             ],
             [
                 "s3",
-                `${kept} These rules still stand; a correction in a plain sentence of its own can replace one:\n${second}\n${first}`,
+                `${kept} these rules, which still stand; a correction in a plain sentence of its own can replace one:\n${second}\n${first}`,
                 true,
+            ],
+            [
+                "s5",
+                `${kept} this rule, which still stands; a correction in a plain sentence of its own can replace it:\nmem-agent`,
+                false,
+            ],
+            [
+                "s6",
+                "Memory replaced this rule with what you said:\n--id=a%20memo%0A%E2%80%AE",
+                false,
             ],
         ]);
     });

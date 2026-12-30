@@ -18,7 +18,7 @@ import { type AskedModelsConfig, activeReviewer } from "./asked-models";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
-import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
@@ -1357,19 +1357,16 @@ const MAX_NAMED_MEMORIES = 64;
 
 /** The memories a `ready` or `pending` answer names in `member`, each once. In `rejected_repeats` the user of the
  * calling session stated the rule of a rejected or quarantined one again, and the daemon kept the repeat out. */
-function namedMemories(response: unknown, member: string): string[] {
+function namedMemories(response: unknown, member: string, form = /^mem_[0-9a-f]{32}$/): string[] {
     const ids = record(response)?.[member];
     if (!Array.isArray(ids)) return [];
-    const memories = ids.filter((id) => typeof id === "string" && /^mem_[0-9a-f]{32}$/.test(id));
+    const memories = ids.filter((id) => typeof id === "string" && form.test(id));
     return [...new Set<string>(memories)].slice(0, MAX_NAMED_MEMORIES);
 }
 
 /** What the user is told of a correction: `notice` in the session where they made it, and `elsewhere` where only another
  * session's terminal can show it, so it names no memory. */
-export interface CorrectionNotice {
-    notice: string;
-    elsewhere: string;
-}
+export type CorrectionNotice = { notice: string; elsewhere: string };
 
 /** By the member of the answer: how the notice opens for one memory and for several, and what is said elsewhere. */
 const CORRECTIONS = {
@@ -1379,9 +1376,9 @@ const CORRECTIONS = {
         "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
     ],
     not_replaced: [
-        "Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:",
-        "Memory kept what you said for search, and it replaced nothing. These rules still stand; a correction in a plain sentence of its own can replace one:",
-        "Memory kept what you said in another session for search, and it replaced nothing. Eidnara's log names the rule that still stands.",
+        "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
+        "Memory kept what you said for search and did not replace these rules, which still stand; a correction in a plain sentence of its own can replace one:",
+        "Memory kept what you said in another session for search and did not replace a rule. Eidnara's log names it.",
     ],
 } as const;
 
@@ -1389,7 +1386,8 @@ const CORRECTIONS = {
  * before it. Each id has a line to itself, to be copied as a word. */
 export function correctionNotice(response: unknown): CorrectionNotice {
     const told = Object.entries(CORRECTIONS).flatMap(([member, [one, several, elsewhere]]) => {
-        const memories = namedMemories(response, member);
+        // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
+        const memories = namedMemories(response, member, /^\P{Cs}+$/u).map(markableId);
         const notice = [memories.length === 1 ? one : several, ...memories].join("\n");
         return memories.length === 0 ? [] : [{ notice, elsewhere }];
     });

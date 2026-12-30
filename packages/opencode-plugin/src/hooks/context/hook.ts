@@ -623,9 +623,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onCorrection: ({ sessionId }, { notice, elsewhere }, isAskedUnattended) => {
             sessionLog(sessionId, notice);
             const isHeld = () => !deletedSessions.has(sessionId);
-            // The notice is its own key, so a later one takes no unseen one's place.
+            // A later notice takes an unseen one's place, so none says that a rule stands behind the word that it went.
             if (!isAskedUnattended)
-                tellSession([notice, sessionId], notice, elsewhere, isHeld, 20_000);
+                tellSession(["correction", sessionId], notice, elsewhere, isHeld, 20_000);
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);

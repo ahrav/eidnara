@@ -254,16 +254,14 @@ export function answerSession(answer: {
     takeWaitingAnswers((candidate) => candidate === oldest);
 }
 
-/** Gives a TUI that has just named `sessionId` what waits for it, until `send` says that a frame was dropped. A toast
- * covers the one before it, so the newest alone goes, and the next hello brings the one before it. */
+/** Gives a TUI that has just named `sessionId` what waits for it, until `send` says that a frame was dropped. */
 export function offerWaitingAnswers(
     sessionId: string,
     send: (notification: RpcNotification) => boolean,
 ): void {
-    const theirs = waitingAnswers.filter((it) => it.notification.sessionId === sessionId);
-    const newest = theirs.filter(({ notification }) => notification.type === "toast").at(-1);
-    for (const it of theirs)
-        if ((it === newest || it.notification.type !== "toast") && !send(it.notification)) return;
+    for (const { notification } of waitingAnswers) {
+        if (notification.sessionId === sessionId && !send(notification)) return;
+    }
 }
 
 export function dropWaitingAnswers(sessionId: string): void {

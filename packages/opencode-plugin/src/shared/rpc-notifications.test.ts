@@ -396,34 +396,6 @@ describe("rpc notifications", () => {
         expect(waitingTitles("ses_A")).toEqual(["taken"]);
     });
 
-    // Rejects a hello that sends both toasts, of which the terminal shows the last alone and acknowledges each, one that
-    // sends the oldest in place of a command's answer behind it, and one that another session's toast stops.
-    test("a hello brings the newest waiting toast, and the next hello the one before, beside the dialogs", () => {
-        registerNotificationSink({ protocol: 2, send: () => undefined });
-        for (const [type, title, sessionId = "ses_A"] of [
-            ["toast", "first"],
-            ["action", "dialog"],
-            ["toast", "second"],
-            ["toast", "elsewhere", "ses_B"],
-        ])
-            answerSession({
-                command: title,
-                sessionId,
-                type,
-                payload: { title },
-                onUnshown: () => undefined,
-            });
-        const hello = () => {
-            const offered: unknown[] = [];
-            offerWaitingAnswers("ses_A", ({ payload }) => offered.push(payload.title) > 0);
-            return offered;
-        };
-        expect(hello()).toEqual(["dialog", "second"]);
-        acknowledge("dialog");
-        acknowledge("second");
-        expect(hello()).toEqual(["first"]);
-    });
-
     test("a legacy client of the session has shown an answer that its socket took", async () => {
         const unshown: [string, boolean][] = [];
         const shown: string[] = [];

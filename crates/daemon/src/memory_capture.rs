@@ -90,7 +90,7 @@ const MAX_CAPTURE_WORKERS: usize = 16;
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
 /// The workers' reservations, and at their own bounds the failure recorder's memo and
-/// checkpoints, the readings, the ends without an answer, and the ids of deleted sessions.
+/// checkpoints, the readings, the ends without an answer, the quotations of dropped links, and the ids of deleted sessions.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER_RETAINED_BYTES
     + deleted::RETAINED_BYTES_BOUND
     + failures::RETAINED_BYTES_BOUND
@@ -1123,26 +1123,7 @@ fn parse_capture_batch(
                 let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
                     if !has_standing(message.own_id, &prose, memory) {
-                        // A question corrects nothing, so the quotation is read through to the end of
-                        // its sentence, which it can leave out.
-                        let quote = memory.quote.trim().trim_end_matches(is_terminator);
-                        let behind = message.text.split_once(quote).map_or("", |(_, rest)| rest);
-                        let mut ends = behind.split_inclusive(|ch| ch == '\n' || is_terminator(ch));
-                        let sentence = format!("{quote}{}", ends.next().unwrap_or_default());
-                        if paragraph_reads_as_statement(sentence.trim()) {
-                            // What fails its other checks as well is the target of no correction.
-                            let mut checked = memory.clone();
-                            release_unsupported_targets(
-                                std::slice::from_mut(&mut checked),
-                                message,
-                                existing,
-                                &BTreeSet::new(),
-                                &|_| true,
-                                &mut Vec::new(),
-                            );
-                            let targets = checked.replaces.into_iter().chain(checked.also_replaces);
-                            unlinked.extend(targets.map(|target| (memory.quote.clone(), target)));
-                        }
+                        unlinked.extend(dropped_links(memory, message, &prose, existing));
                         clear_links(memory, existing);
                     }
                 }
@@ -1766,6 +1747,48 @@ fn release_unsupported_targets(
         released += named.saturating_sub(links(memory));
     }
     released
+}
+
+/// The replacements that `memory`, a quotation without standing, would make if it had it. Words that are not the user's
+/// own correct nothing, nor does a question, and a link that fails another check of a replacement is that of no
+/// correction. The links are checked on a copy, which claims no target.
+fn dropped_links(
+    memory: &CapturedMemory,
+    source: &CaptureMessage,
+    prose: &Prose<'_>,
+    existing: &[ExistingCaptureMemory],
+) -> Vec<Unlinked> {
+    let is_users = speaks_for_user(memory) && prose.holds_in_user_prose(&memory.quote);
+    if memory.replaces.is_none() || !is_users || !states_on(&source.text, memory.quote.trim()) {
+        return Vec::new();
+    }
+    let mut checked = memory.clone();
+    release_unsupported_targets(
+        std::slice::from_mut(&mut checked),
+        source,
+        existing,
+        &BTreeSet::new(),
+        &|_| true,
+        &mut Vec::new(),
+    );
+    let targets = checked.replaces.into_iter().chain(checked.also_replaces);
+    targets.map(|id| (memory.quote.clone(), id)).collect()
+}
+
+/// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
+/// next word of its line that closes on a terminator, with any marks behind that, says whether the sentence asks. So a dot
+/// in a version, a name or an abbreviation ends none. An ellipsis reads as an end.
+fn states_on(text: &str, quote: &str) -> bool {
+    let is_mark = |ch: char| !ch.is_alphanumeric() && !is_terminator(ch);
+    let ends = |words: &str| words.trim_end_matches(is_mark).ends_with(is_terminator);
+    let is_short = |word: &str| !asks(word) && is_abbreviation(word, "");
+    let parts = |ch: char| ch.is_whitespace() || (!ch.is_ascii() && is_terminator(ch));
+    let asks_on = |(at, _): (usize, &str)| {
+        let mut words = text[at + quote.len()..].split_inclusive(parts).take(1024);
+        let closes = words.find(|it| it.ends_with('\n') || (ends(it) && !is_short(it)));
+        closes.is_some_and(asks)
+    };
+    paragraph_reads_as_statement(quote) && (ends(quote) || !text.match_indices(quote).any(asks_on))
 }
 
 /// The target shapes one memory may carry: further targets only beside a
@@ -3338,12 +3361,11 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
-        let (erases, unlinked) = {
-            let native = self.native.lock().expect("native capture leases mutex");
-            let of_source = native.unlinked.iter().filter(|held| held.0 == job.rowid);
-            let links: Vec<_> = of_source.map(|held| held.2.clone()).collect();
-            (native.erases, links)
-        };
+        let erases = (self.native.lock().expect("native capture leases mutex")).erases;
+        let native = self.native.lock().expect("native capture leases mutex");
+        let links = native.unlinked.iter().filter(|held| held.0 == job.rowid);
+        let unlinked: Vec<_> = links.map(|held| held.2.clone()).collect();
+        drop(native);
         let time = PublicationTime {
             deadline,
             statement_scan: self.statement_scan,
@@ -7943,13 +7965,19 @@ fn write_captured_memories(
         checked_capture_target(envelope, project, output, row, false)?;
     }
     let tell = |member, memory: &str, row: &str, start| {
-        let named = NamedMemory {
+        notes.borrow_mut().told.push(NamedMemory {
             member,
             memory: memory.to_owned(),
             row: row.to_owned(),
             start,
-        };
-        notes.borrow_mut().told.push(named);
+        });
+    };
+    // The memory that each quotation of a dropped link is stored as: settlement can have widened it, so it is the shortest
+    // one that holds the words, whether the loop writes that one or not.
+    let owner = |quote: &str| {
+        let holds = (output.memories.iter().enumerate()).filter(|(_, it)| it.quote.contains(quote));
+        let closest = holds.min_by_key(|(_, it)| it.quote.len());
+        closest.map(|(index, _)| index)
     };
     // The targets of corrections that the commit leaves as they are.
     let mut left: Vec<&String> = Vec::new();
@@ -8264,9 +8292,9 @@ fn write_captured_memories(
                 observation: id.to_owned(),
             });
         }
-        // Settlement can have widened the quotation. One that is kept out of memory corrects nothing.
+        // One that is kept out of memory corrects nothing.
         let dropped = (unlinked.iter())
-            .filter(|(quote, _)| rejected.is_none() && memory.quote.contains(quote));
+            .filter(|(quote, _)| rejected.is_none() && owner(quote) == Some(index));
         left.extend(dropped.map(|(_, target)| target));
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
         // A policy refusal of the statement record, or of the admission that
@@ -8321,6 +8349,7 @@ fn write_captured_memories(
             passed_over.insert(note);
         }
     }
+    // Behind the last retirement and ahead of the settlements, which pass over rows that go on standing.
     let gone = passed_over.difference(&fixed);
     let mut moved: Moves = gone.map(|row| (row.clone(), None)).collect();
     let renamed = &mut HashMap::new();
@@ -8354,8 +8383,11 @@ fn write_captured_memories(
     for target in left {
         // A contest has written its target again under another id, which is the one that stands.
         let stands = renamed.get(target).unwrap_or(target);
-        let state = envelope.object_state(stands)?;
-        if state.is_some_and(|state| state.object.invalidated_commit_seq.is_none()) {
+        let served = envelope.served_rows_for(&[stands.as_str()], None)?;
+        let served = served.get(stands.as_str());
+        // A row that was taken out since it was offered is not named.
+        let hidden = kernel::SurfaceVisibility::Hidden;
+        if served.is_some_and(|row| row.visibility(kernel::Surface::ExplicitSearch) != hidden) {
             tell("not_replaced", stands, "", None);
         }
     }
@@ -17897,8 +17929,9 @@ mod tests {
         for rowid in 0..65 {
             state.hold_unlinked(&source(rowid), link(format!("m{rowid}")));
         }
-        state.hold_unlinked(&source(1), link("again".to_owned()));
-        let mut targets: Vec<String> = (2..65).map(|rowid| format!("m{rowid}")).collect();
+        state.hold_unlinked(&source(3), link("again".to_owned()));
+        let kept = (1..65).filter(|rowid| *rowid != 3);
+        let mut targets: Vec<String> = kept.map(|rowid| format!("m{rowid}")).collect();
         targets.push("again".to_owned());
         let held = |state: &native::NativeCaptureState| -> Vec<String> {
             let links = state.unlinked.iter();
@@ -17909,6 +17942,16 @@ mod tests {
         assert_eq!(held(&state).len(), 32);
         state.forget_reading(64);
         assert_eq!(held(&state).len(), 31);
+        // What waits for a row that went is held no more, and an erase drops the quotations.
+        let moves = [
+            ("m2".to_owned(), None),
+            ("m4".to_owned(), Some("m5".to_owned())),
+        ];
+        state.hold(&job("job-a"), Vec::new(), &Moves::from(moves), 0);
+        assert_eq!(held(&state)[..2], ["m5", "m6"]);
+        assert_eq!(held(&state).len(), 30);
+        state.drop_starts("another project", |_| false);
+        assert!(held(&state).is_empty());
     }
 
     /// The records of one text are read in batches, so a rejected statement is

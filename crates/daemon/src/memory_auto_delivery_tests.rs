@@ -3523,28 +3523,46 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
     let first_of_two = format!("{LISTED_ALONE}\n- Logs rotate every night.");
     let quoted = format!("> {TUESDAY}");
     let asks_too = format!("{LISTED_ALONE} Can you update the calendar?");
+    let open_end = format!(
+        "{}\n- Can you update the calendar?",
+        LISTED_ALONE.trim_end_matches('.')
+    );
+    // The same words stand once more as a question.
+    let asked = format!("{}?", TUESDAY.trim_end_matches('.'));
+    let asked_again = format!("{LISTED_ALONE}\n- {asked}");
+    let asked_before = format!("- {asked}\n{LISTED_ALONE}");
+    let in_bold = format!("- **{TUESDAY}** Can you update the calendar?");
+    let unspaced = format!("- {}\u{3002}OK\u{ff1f}", TUESDAY.trim_end_matches('.'));
     for (id, text) in [
         ("m2", LISTED),
         ("m2", LISTED_ALONE),
         ("m2", &first_of_two),
         ("m2", &quoted),
         ("m2", &asks_too),
+        ("m2", &open_end),
+        ("m2", &asked_again),
+        ("m2", &asked_before),
+        ("m2", &in_bold),
+        ("m2", &unspaced),
         (&fragment, TUESDAY),
     ] {
+        let bold = format!("**{TUESDAY}**");
+        let quotes = [&bold, TUESDAY, TUESDAY.trim_end_matches('.')];
+        let quote = quotes.into_iter().find(|it| text.contains(it)).unwrap();
         let (handler, _store, _dir, project) = two_sessions().await;
         let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
-        correct(&handler, id, text, (TUESDAY, &[THURSDAY])).await;
+        correct(&handler, id, text, (quote, &[THURSDAY])).await;
 
         let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
         assert!(
-            block.contains(&stated(THURSDAY)) && !block.contains(TUESDAY),
+            block.contains(&stated(THURSDAY)) && !block.contains(quote),
             "{text}: {block}"
         );
         let mut found = explicit_search(&handler, (THIRD, "s3"), &project).await;
         found.sort();
         let mut kept = [
             (stated(THURSDAY), "visible".to_owned()),
-            (stated(TUESDAY), "labeled".to_owned()),
+            (stated(quote), "labeled".to_owned()),
         ];
         kept.sort();
         assert_eq!(found, kept, "{text}");
@@ -3592,11 +3610,17 @@ async fn a_listed_correction_is_told_by_each_rule_it_named() {
 }
 
 /// An item that is stored nowhere, since the store holds its words, corrects nothing, and neither does one that is kept
-/// out, since the user rejected its words. Another item of the same message that is stored does not stand for it.
+/// out, since the user rejected its words. Another memory of the same message that is stored does not stand for it, also
+/// where it holds the words of the item.
 #[tokio::test]
 async fn an_item_that_is_not_kept_is_told_of_no_rule() {
     let nightly = "Logs rotate every night.";
-    for is_rejected in [false, true] {
+    let around = format!("{TUESDAY}\n- {nightly}");
+    let neighbors = [nightly, &around];
+    for (is_rejected, neighbor) in [false, true]
+        .into_iter()
+        .flat_map(|is_rejected| neighbors.map(|neighbor| (is_rejected, neighbor)))
+    {
         let (handler, _store, _dir, project) = two_sessions().await;
         let held = say_whole(&handler, (FIRST, "s1"), "m0", TUESDAY).await;
         if is_rejected {
@@ -3607,12 +3631,12 @@ async fn an_item_that_is_not_kept_is_told_of_no_rule() {
         enqueue(&handler, 32, "says", &messages).await;
         drain(&handler, 33, "works", &messages, |_, existing| {
             let target = offered_id(existing, &stated(THURSDAY), None);
-            vec![replacing(TUESDAY, &target), classed(nightly, "lasting")]
+            vec![replacing(TUESDAY, &target), classed(neighbor, "lasting")]
         })
         .await;
         let found = explicit_search(&handler, (THIRD, "s3"), &project).await;
         assert!(
-            found.iter().any(|row| row.0 == stated(nightly)),
+            found.iter().any(|row| row.0 == stated(neighbor)),
             "{found:?}"
         );
         assert_eq!(
@@ -3623,15 +3647,66 @@ async fn an_item_that_is_not_kept_is_told_of_no_rule() {
     }
 }
 
+/// Words that the user passes on, or that no speaker is named for, are no correction of theirs, though they are kept for
+/// search. Neither is a rule named that the user took out while the model read the correction, since it is hidden by then.
+#[tokio::test]
+async fn neither_anothers_words_nor_a_hidden_rule_is_told() {
+    for speaker in [Voice::User, Voice::Other, Voice::Absent] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let messages = [("m2", "user", LISTED)];
+        enqueue(&handler, 32, "says", &messages).await;
+        drain(&handler, 33, "works", &messages, |_, existing| {
+            let target = offered_id(existing, &stated(THURSDAY), None);
+            vec![Extracted {
+                speaker,
+                ..replacing(TUESDAY, &target)
+            }]
+        })
+        .await;
+        assert_eq!(memory_rows(&handler, &project).len(), 2);
+        let told = match speaker {
+            Voice::User => [Value::Null, json!([first])],
+            _ => UNTOLD,
+        };
+        assert_eq!(corrected(&handler, 32, "says").await, told);
+    }
+
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    enqueue(&handler, 32, "says", &[("m2", "user", LISTED)]).await;
+    let (work, prompt) = issue(&handler, 33, "works").await;
+    mark(&handler, &project, &first, "explicit_reject").await;
+    let output = json!({"version": 1, "decisions": [{
+        "message_id": prompt["messages"][0]["id"],
+        "memories": [{
+            "category": "PROJECT_RULES", "content": "The cut is on Tuesday.", "quote": TUESDAY,
+            "speaker": "user", "lifetime": "lasting",
+            "replaces": prompt["existing_memories"][0]["id"],
+        }],
+    }]});
+    submit_capture(&handler, 33, "works", &work, output.to_string()).await;
+    let found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(found, [(stated(TUESDAY), "labeled".to_owned())]);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+}
+
 /// A turn in which nothing was corrected gains no member: a new rule, a question that contests a stored one, as a
 /// sentence and as an item of a list, where it contests nothing, and a link that fails another check, from a sentence
-/// and from an item. A question corrects nothing either where the row that it names is an assistant's report.
+/// and from an item, and words in a fence, which are nobody's statement. A question corrects nothing either where the row that it names is an assistant's report.
 #[tokio::test]
 async fn a_turn_without_a_correction_is_told_nothing() {
     let question = "Did we move the release cut from Thursday to Tuesday?";
     let nightly = "- Logs rotate at midnight.";
     let listed_question = format!("- {question}");
     let cut_question = "the release cut from Thursday to Tuesday";
+    // A dot that ends no sentence stands ahead of the question mark.
+    let dotted = "- Did we move the release cut from Thursday in v1.2 of the plan?";
+    let shortened = "- Did we move the release cut from Thursday, e.g. to a day in the U.S.?";
+    let asked = format!("{}?", TUESDAY.trim_end_matches('.'));
+    let asked_again = format!("{LISTED_ALONE}\n- {asked}");
+    let bold_question = format!("- **{question}**");
+    let fenced = format!("Look at this:\n\n```\n{TUESDAY}\n```");
     let echo = "Noted: release branches are cut from main every Thursday.";
     for (text, quote, targets, held) in [
         (TUESDAY, TUESDAY, &[][..], 2),
@@ -3646,6 +3721,18 @@ async fn a_turn_without_a_correction_is_told_nothing() {
         (&listed_question, question, &[THURSDAY], 2),
         (&listed_question, cut_question, &[THURSDAY], 2),
         (&listed_question, question, &[echo], 3),
+        (dotted, "move the release cut from Thursday", &[THURSDAY], 2),
+        (
+            shortened,
+            "move the release cut from Thursday",
+            &[THURSDAY],
+            2,
+        ),
+        (&asked_again, &asked, &[THURSDAY], 2),
+        (&bold_question, cut_question, &[THURSDAY], 2),
+        // Which of the two places it was quoted from cannot be told.
+        (&asked_again, asked.trim_end_matches('?'), &[THURSDAY], 2),
+        (&fenced, TUESDAY, &[THURSDAY], 2),
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
@@ -3798,6 +3885,27 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
     assert_eq!(
         corrected(&handler, 32, "says").await,
         [Value::Null, json!([settled])]
+    );
+}
+
+/// One correction can retire a report and leave the user's rule standing, where the Kernel refuses its approval. The
+/// session is told of each in its own member, so its notice must not say that nothing was replaced.
+#[tokio::test]
+async fn a_correction_that_replaced_one_memory_and_left_another_is_told_of_both() {
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let stored = [("m1", "user", THURSDAY), ("m2", "assistant", echo)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let rows = memory_rows(&handler, &project);
+    let report = rows.iter().find(|row| row.1.ends_with(echo)).unwrap();
+    let messages = [("m3", "user", TUESDAY)];
+    let jobs = enqueue(&handler, 32, "says", &messages).await;
+    fill_statement_lineage(&handler, &project, &jobs[0]);
+    extract_correction(&handler, &messages, (TUESDAY, &[THURSDAY, echo])).await;
+    let stands = memory_id(&handler, &project, &stated(THURSDAY));
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [json!([report.0]), json!([stands])]
     );
 }
 

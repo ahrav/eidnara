@@ -129,11 +129,13 @@ impl NativeCaptureState {
         moved: &Moves,
         erases: u64,
     ) {
-        for (.., (_, target)) in &mut self.unlinked {
-            if let Some(Some(row)) = moved.get(target) {
+        self.unlinked.retain_mut(|(.., (_, target))| {
+            let row = moved.get(target);
+            if let Some(Some(row)) = row {
                 target.clone_from(row);
             }
-        }
+            row != Some(&None)
+        });
         self.held.retain_mut(|held| {
             let row = (moved.get(&held.memory)).filter(|_| held.member == "not_replaced");
             if let Some(Some(row)) = row {
@@ -207,6 +209,8 @@ impl NativeCaptureState {
     /// holds the repeat, that its text was erased. The id still waits for its session.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
         self.erases += 1;
+        // A held link does not say what project its quotation is of, so an erase takes them all.
+        self.unlinked.clear();
         for repeat in &mut self.held {
             if repeat.key.0.split(':').next() == Some(project) {
                 (repeat.start).take_if(|_| is_erased(&repeat.memory) || is_erased(&repeat.row));
@@ -2256,7 +2260,7 @@ impl CaptureWork {
             {
                 continue;
             }
-            let decision = match decision {
+            let mut decision = match decision {
                 Ok(decision) => decision,
                 Err(reason) => {
                     reportln!("daemon: native memory capture source rejected: {reason}");
@@ -2266,7 +2270,7 @@ impl CaptureWork {
             };
             (self.native.lock())
                 .expect("native capture leases mutex")
-                .hold_unlinked(job, decision.unlinked.clone());
+                .hold_unlinked(job, std::mem::take(&mut decision.unlinked));
             let (restored, targets) = given_way_targets(&decision);
             sources.push((index, job, decision, false));
             sources.extend(restored.map(|restored| (index, job, restored, true)));

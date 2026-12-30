@@ -1552,7 +1552,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         const notice = [
             "Memory replaced this rule with what you said:",
             replaced,
-            "Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:",
+            "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
             stands,
         ].join("\n");
         const next = Promise.withResolvers<unknown>();

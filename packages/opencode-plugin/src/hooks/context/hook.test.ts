@@ -3791,16 +3791,16 @@ describe("eidnara hook", () => {
         const CORRECTION_NOTICE = [
             "Memory replaced this rule with what you said:",
             REPLACED,
-            "Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:",
+            "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
             STANDS,
         ].join("\n");
         const ELSEWHERE = [
             "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
-            "Memory kept what you said in another session for search, and it replaced nothing. Eidnara's log names the rule that still stands.",
+            "Memory kept what you said in another session for search and did not replace a rule. Eidnara's log names it.",
         ];
 
-        // Rejects a toast that covers the other member's, a later turn that takes an unseen notice's place, and a fallback
-        // that names a memory to every terminal.
+        // Rejects a toast that covers the other member's, an unseen notice that comes behind a later one, which can say that
+        // the same rule was replaced since, and a fallback that names a memory to every terminal.
         it("tells the session's terminal of its corrections in one toast, and the others without an id", async () => {
             __resetNotificationStateForTests();
             useTempDataHome("capture-corrected-");
@@ -3833,10 +3833,9 @@ describe("eidnara hook", () => {
                 `Memory replaced this rule with what you said:\n${later}`,
             ];
             const waiting = __waitingAnswersForTests(SESSION);
-            expect(waiting.map(({ type, payload }) => [type, payload.message])).toEqual(
-                notices.map((notice) => ["toast", notice]),
-            );
-            expect(waiting.every(({ sessionId }) => sessionId === SESSION)).toBe(true);
+            expect(waiting.map(({ type, payload }) => [type, payload.message])).toEqual([
+                ["toast", notices[1]],
+            ]);
             // No terminal is connected, so OpenCode's own toast tells of them and names no memory. Both sentences take
             // longer to read than its toast of no stated time stands.
             expect(said()).toEqual([ELSEWHERE.join(" "), ELSEWHERE[0]]);
