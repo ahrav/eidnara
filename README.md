@@ -81,14 +81,16 @@ sessions, and a long session keeps working inside its context window where the h
   status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
-  a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
-  rule that you stated after it, it replaces nothing while Eidnara still holds the record of the later rule's message:
+  a replaced rule stays in the store. Where a statement of yours still waited to be read when
+  you stated a later rule, and memory takes it as the correction of that rule, it replaces nothing while Eidnara still
+  holds the record of the later rule's message:
   it is kept for search, and the list says that it was typed before the rule that stands.
   A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
-  kept out as well, and that session says so once; a memory stored for search alone is only hidden. Where the memory has
-  no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
+  kept out as well, and that session says so once; a memory stored for search alone is only hidden, and the same words
+  are normally kept out when the agent reports them again; to have them as a rule, state them yourself. Where the memory
+  has no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
   you confirm. Otherwise, to take it back, run the command that the reply to it or that notice names, then state the
   rule again: it is normally stored as a new memory with its own id. Where the daemon could not check this, the question
   carries no such line, and the command can still be refused. Another copy of the same words
@@ -1402,8 +1404,10 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the session's
-  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text can lie on the
-  disk for some 30 days more, and for longer where another record has or cites the same text.
+  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
+  disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
+  passes behind the next rebuild of the search index. It stays for longer where another record has or cites the same text,
+  and for as long as a memory review or a backup under way holds it.
 - What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text
   of the agent's notes, and your backups. With source capture turned on, the records of commands that failed stay too,
   as memories of the project, and can quote what a command printed. The session's id stays with these memories, with
@@ -1522,8 +1526,9 @@ says. A second worktree and a folder that was moved are projects of their own, a
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
-so check the id: a mistyped one prints `done` too. A workspace or an operator whose name is spelled like an option of
-the two commands cannot be given here either.
+so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
+holds: an id under which nothing is stored reads zero there and prints `done` here. A workspace or an operator whose name
+is spelled like an option of `erase-record` or `delete-memory` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,

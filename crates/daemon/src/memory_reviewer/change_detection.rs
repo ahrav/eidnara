@@ -482,6 +482,11 @@ impl Finding {
     fn by_user(&self) -> bool {
         self.speaker == Speaker::User
     }
+
+    /// The text of the row that a pass records of the sentence.
+    fn reviewed_text(&self) -> String {
+        memory_capture::reviewed_text(self.speaker.recorded(), &self.sentence)
+    }
 }
 
 impl Speaker {
@@ -1654,7 +1659,8 @@ fn apply(
             }
             // Asked inside the commit, since the user can reject a memory between the read and the write.
             let work = states_work(target, finding);
-            if texts.may_be_rejected(envelope, store, project, &finding.sentence, work)? {
+            let said = finding.reviewed_text();
+            if texts.may_be_rejected(envelope, store, project, &said, work)? {
                 left = Some(Applied::Rejected);
                 return Err(KernelError::Conflict);
             }
@@ -2074,11 +2080,12 @@ pub async fn pass(
         // Each statement this pass rewrote, by the id the pass read, with the row that superseded it, so a finding of an earlier message that names the statement as what changed another names the live row.
         let mut renamed: HashMap<String, String> = HashMap::new();
         // One lookup for all of them. Each commit looks at what came since.
-        let sentences = findings.iter().map(|finding| finding.sentence.as_str());
+        let said: Vec<String> = findings.iter().map(Finding::reviewed_text).collect();
+        let sentences = said.iter().map(String::as_str);
         let texts = tokio::task::block_in_place(|| ReviewedTexts::read(store, project, sentences))
             .unwrap_or_else(|error| {
                 reportln!(
-                    "daemon: memory_reviewer change detection could not look up its sentences among the statement records: {error}"
+                    "daemon: memory_reviewer change detection could not look up its sentences: {error}"
                 );
                 complete = false;
                 ReviewedTexts::default()

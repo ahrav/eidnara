@@ -2721,6 +2721,58 @@ async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_user
     }
 }
 
+/// A follower's line is dated by the repeat. The rule is stated on one day, contested by the user's statement of
+/// another port a day later, and that statement is sent again two days after that, while a message of OpenCode waits.
+/// The repeat is recorded and writes the contesting statement anew, the rule follows it to its new row, and the
+/// rule's line in the block gives the day of the rule's first statement and, as its second date, a day at least three
+/// days behind it: the day of the repeat, and not the day of the contest, which lies one day behind the first, or two
+/// where midnight fell between them. The test steps the Kernel's clock in a child process of its own.
+#[tokio::test]
+async fn a_followers_line_shows_the_day_of_the_repeat() {
+    if ran_in_a_child("a_followers_line_shows_the_day_of_the_repeat") {
+        return;
+    }
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    kernel::test_clock::step(DAY_MS);
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", FIRST)).await;
+    extract_on(
+        &daemon,
+        PI_SESSION,
+        |offered| json!({"contests": [offered_id(offered, RULE)]}),
+    )
+    .await;
+    let (other, _) = record_of(&daemon, FIRST).await;
+    let (_, contested) = record_of(&daemon, RULE).await;
+    assert_eq!(contested["contested_by"]["memory"], other, "{contested}");
+    kernel::test_clock::step(2 * DAY_MS);
+    offer_on(&daemon, opencode, ("typed-3", "user", OTHER)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-4", "user", FIRST)).await;
+    extract_on(&daemon, PI_SESSION, none).await;
+    let (again, _) = record_of(&daemon, FIRST).await;
+    let (_, followed) = record_of(&daemon, RULE).await;
+    assert_ne!(
+        again, other,
+        "the repeat writes the contesting statement anew"
+    );
+    assert_eq!(followed["contested_by"]["memory"], again, "{followed}");
+    let block = next_block(&daemon).await;
+    let line = block.lines().find(|line| line.contains(RULE)).unwrap();
+    let (_, dates) = line
+        .split_once(" (stated ")
+        .expect("the rule's line is dated");
+    let (stated, rest) = dates
+        .split_once("; contested ")
+        .expect("the line shows a contest");
+    let day = |date: &str| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
+    let days = (day(&rest[..10]) - day(stated)).num_days();
+    assert!(days >= 3, "the second date is the repeat's day: {line}");
+    daemon.shutdown().await;
+}
+
 /// The message that waits last can stand in the queue that is read first. The user types an unrelated sentence in
 /// Pi, whose call reaches no provider, then the rule in OpenCode, which is stored, then another port in OpenCode,
 /// which waits, and then pastes the rule in Pi. OpenCode's other port waits behind the rule and ahead of the repeat,
