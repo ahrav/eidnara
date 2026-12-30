@@ -24,16 +24,17 @@ use serde_json::{Value, json};
 const HOST_REVISION: &str = "through-client";
 
 /// The release set gives every case the result of the run at the interface, no step leaves its route, and the
-/// counts by route are those worked by hand from the case files: 391 Bind, Find and Read steps (80, 201 and 110), of
+/// counts by route are those worked by hand from the case files: 478 Bind, Find and Read steps (103, 229 and 146), of
 /// which the four files of the host's own records hold 27 (`host-records-withheld.json` 2, 8 and 1,
 /// `host-records-beside-memory.json` 1, 4 and 0, `host-records-beside-hidden.json` 1, 5 and 0,
-/// `host-records-behind-a-restart.json` 2, 3 and 0), `retired-behind-a-restart.json` 15 (3, 4 and 8) and the others 349
-/// (71, 177 and 101). The 14 steps with a member the contract does not define are raw, the 6 of `out-of-range.json` with
-/// a limit or a deadline out of its range are refused by the client itself, and the other 371 are sent, each as one line
-/// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 377, the sent
-/// and the refused steps, and the provider behind it is called 385 times, once for each sent and each raw step: an
+/// `host-records-behind-a-restart.json` 2, 3 and 0), `retired-behind-a-restart.json` 15 (3, 4 and 8), the six files of
+/// the shared cases 63 (15, 20 and 28) and the others 373 (79, 185 and 109). The 14 steps with a member the contract does
+/// not define are raw, the 6 of `out-of-range.json` with
+/// a limit or a deadline out of its range are refused by the client itself, and the other 458 are sent, each as one line
+/// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 464, the sent
+/// and the refused steps, and the provider behind it is called 472 times, once for each sent and each raw step: an
 /// adapter that gave a raw step to the client as well, or a sent one to the provider beside its line, fails it. The
-/// provider behind it also takes the two restarts of the store that the files state, one in each of the two files that
+/// provider behind it also takes the six restarts of the store that the files state, one in each of the six files that
 /// hold one: an adapter that took that step itself would pass every file, since no file's answers show that a store
 /// stopped.
 #[test]
@@ -62,14 +63,14 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_s
             .filter(|step| step.operation == operation)
             .count()
     };
-    assert_eq!((of("bind"), of("find"), of("read")), (80, 201, 110));
+    assert_eq!((of("bind"), of("find"), of("read")), (103, 229, 146));
     assert_eq!(
         (routes.sent, routes.refused, routes.raw, routes.unavailable),
-        (371, 6, 14, 0)
+        (458, 6, 14, 0)
     );
-    assert_eq!(calls.load(Ordering::SeqCst), 377, "the client's calls");
-    assert_eq!(inner.calls, 385, "the provider's Bind, Find and Read calls");
-    assert_eq!(inner.restarts, 2, "the restarts the provider took");
+    assert_eq!(calls.load(Ordering::SeqCst), 464, "the client's calls");
+    assert_eq!(inner.calls, 472, "the provider's Bind, Find and Read calls");
+    assert_eq!(inner.restarts, 6, "the restarts the provider took");
 }
 
 /// The contract crate's client with a count of its Bind, Find and Read calls.
@@ -899,6 +900,7 @@ fn report(cases: &[(&str, CaseResult)]) -> Report {
         .collect();
     Report {
         contract_version: 1,
+        bound_versions: [1].into(),
         build: "b".to_owned(),
         host_revision: HOST_REVISION.to_owned(),
         cases,
@@ -1580,8 +1582,8 @@ fn the_next_open_retires_a_client_that_its_case_left_open() {
 /// The release set gives every case the result of the run at the interface behind far ends that send each answer
 /// line under every variation, and the client leaves no route and answers no step itself: one that discards a
 /// varied line where its case expects `unavailable` fails that count alone. A failure names each variation that
-/// fails alone, beside the order of the keys, which such a run holds too. A Bind waits 5 s, so that a client that
-/// discards every varied line fails each of the row's eleven runs in three minutes.
+/// fails alone, beside the order of the keys, which such a run holds too. A Bind waits 5 s in place of 120 s, which a
+/// client that discards every varied line spends once a case in each of the row's eleven runs.
 #[test]
 fn the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer_lines() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");

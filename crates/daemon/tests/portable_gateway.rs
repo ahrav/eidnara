@@ -170,20 +170,43 @@ impl Daemon {
 
     async fn start_with(state: tempfile::TempDir, user_file: Option<&str>) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
-        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
         std::fs::create_dir(scratch.path().join("config-home")).expect("user tier");
         if let Some(content) = user_file {
             let tier = scratch.path().join("config-home/eidnara");
             std::fs::create_dir(&tier).expect("the user file's directory");
             std::fs::write(tier.join("eidnara.jsonc"), content).expect("the user's file");
         }
-        let (fixture, client) = open_stores(state.path(), scratch.path()).await;
+        let config_home = scratch.path().join("config-home");
+        Self::start_in(state, scratch, &config_home).await
+    }
+
+    /// [`Daemon::start_over`] under the configuration directory `config_home` of the test's own, whether or not one
+    /// stands there. The path is absolute and UTF-8, and `memory_off::user_tier` names no file under it.
+    async fn start_under(state: tempfile::TempDir, config_home: &Path) -> Self {
+        let scratch = tempfile::tempdir().expect("scratch directory");
+        Self::start_in(state, scratch, config_home).await
+    }
+
+    async fn start_in(
+        state: tempfile::TempDir,
+        scratch: tempfile::TempDir,
+        config_home: &Path,
+    ) -> Self {
+        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
+        let (fixture, client) = open_stores(state.path(), config_home).await;
         Self {
             fixture,
             client,
             scratch,
             _state: state,
         }
+    }
+
+    /// Ends the daemon and gives the state it leaves to the next one.
+    async fn into_state(self) -> tempfile::TempDir {
+        self.client.close().await.expect("client closes");
+        self.fixture.shutdown();
+        self._state
     }
 
     /// A gateway on this daemon, its probe at an absent path and its home directory in the scratch directory.
@@ -390,11 +413,11 @@ impl Daemon {
     }
 }
 
-/// A fixture daemon on the state under `state`, whose user configuration tier is `scratch/config-home`, once its
+/// A fixture daemon on the state under `state`, whose user configuration tier is under `config_home`, once its
 /// stores are open, and a client on it.
-async fn open_stores(state: &Path, scratch: &Path) -> (FixtureProcess, Client) {
+async fn open_stores(state: &Path, config_home: &Path) -> (FixtureProcess, Client) {
     let fixture = Launch::at(state.to_path_buf())
-        .config_home(&scratch.join("config-home"))
+        .config_home(config_home)
         .start();
     let client = fixture.client().await;
     let route = fixture
@@ -2420,6 +2443,42 @@ fn fresh_commit(objects: &[&str]) -> Value {
         "tokens": tokens,
         "merged": [],
     })
+}
+
+/// ID3: a workspace id, a principal and a host session are each compared by their bytes, under version 1 and under
+/// version 2. For each pair of `ALIKE`, at the opening of the route each name has a session of its own, and a name sent
+/// again has its session again. The root is the workspace's, whatever the other two. Rejects a gateway that composes,
+/// trims or folds one of the three names in the session it derives.
+#[tokio::test]
+async fn names_that_read_alike_open_two_sessions() {
+    let host = ScriptedHost::start();
+    type Member = fn(&mut BindRequest) -> &mut String;
+    let members: [(&str, Member); 3] = [
+        ("workspace", |bind| &mut bind.workspace),
+        ("principal", |bind| &mut bind.principal),
+        ("host_session", |bind| &mut bind.host_session),
+    ];
+    for (version, (what, member)) in [1, 2].into_iter().flat_map(|v| members.map(|of| (v, of))) {
+        for (_, first, second) in support::gateway_process::ALIKE {
+            let mut sessions = Vec::new();
+            for name in [first, second, first] {
+                let mut request = bind_request("b-1", &[version], "ws-alpha", "p-1");
+                *member(&mut request) = name.to_owned();
+                let mut gateway = Gateway::new(host.config());
+                handle_of(&gateway.bind(&request).await);
+                gateway.close().await;
+                let (_, identity) = host.opens().pop().expect("an open");
+                let root = unmapped_root(&request.workspace);
+                assert_eq!(identity.project_root.as_os_str(), root.as_os_str());
+                sessions.push(identity.session);
+            }
+            assert_ne!(
+                sessions[0], sessions[1],
+                "{what}, {version}: {first:?}, {second:?}"
+            );
+            assert_eq!(sessions[0], sessions[2], "{what}, {version}: {first:?}");
+        }
+    }
 }
 
 /// K9, I6, ID3, CF3: what a route of the gateway carries across the daemon's admission boundary, as a scripted

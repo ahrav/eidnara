@@ -19,7 +19,7 @@ import { _resetHarnessForTesting, setHarness } from "./harness";
 import * as cache from "./models-dev-cache";
 import { type ModelLimits, resolveLimit, setOutputReserveConfig } from "./models-dev-cache";
 import { movedAddresses, openCodeAddressSource, statedAddresses } from "./provider-address";
-import { formatWindowDerivationLine } from "./window-geometry";
+import { formatWindowDerivationLine, setWindowOverlayPath } from "./window-geometry";
 
 const HERE = "/work/here";
 /** The limits of the one plugin instance that a test speaks for. */
@@ -35,13 +35,14 @@ const ofInstance =
 const getSdkContextLimit = ofInstance(cache.getSdkContextLimit);
 const getSdkInputLimit = ofInstance(cache.getSdkInputLimit);
 const getSdkWindowGeometry = ofInstance(cache.getSdkWindowGeometry);
+const getSdkWindowUnderFloor = ofInstance(cache.getSdkWindowUnderFloor);
 const modelSupportsVision = ofInstance(cache.modelSupportsVision);
 const refreshModelLimitsAfterAuthOnce = ofInstance(cache.refreshModelLimitsAfterAuthOnce);
 const refreshModelLimitsFromApi = ofInstance(cache.refreshModelLimitsFromApi);
 
 /**
  * Model context limits resolve from OpenCode's SDK only (`config.providers()`),
- * The cache bounds limits to [20k, 3M] and persists last-known-good values for cold start.
+ * The cache bounds limits to [16k, 3M] and persists last-known-good values for cold start.
  * The cache does not read OpenCode's `models.json` file.
  */
 describe("output-token reservation", () => {
@@ -324,10 +325,11 @@ describe("models-dev-cache (SDK-only)", () => {
         expect(getSdkInputLimit("ollama-cloud", "ns:model:tag")).toBe(150_000);
     });
 
-    describe("sanity bounds [20k, 3M]", () => {
+    describe("sanity bounds [16k, 3M]", () => {
         test.each([
             ["an implausibly small limit (torn-read garbage)", 6748],
             ["a below-floor num_ctx default", 8192],
+            ["the largest limit below the floor", 15_999],
             ["an impossibly large limit (> 3M)", 5_000_000],
         ])("rejects %s", async (_title, context) => {
             await refreshModelLimitsFromApi(
@@ -342,14 +344,192 @@ describe("models-dev-cache (SDK-only)", () => {
                     {
                         id: "p",
                         models: {
-                            lo: { limit: { context: 20000 } },
+                            lo: { limit: { context: 16000 } },
                             hi: { limit: { context: 3000000 } },
                         },
                     },
                 ]),
             );
-            expect(getSdkContextLimit("p", "lo")).toBe(20000);
+            expect(getSdkContextLimit("p", "lo")).toBe(16000);
             expect(getSdkContextLimit("p", "hi")).toBe(3000000);
+        });
+
+        const under = (modelID: string) => getSdkWindowUnderFloor({ providerID: "p", modelID });
+
+        test("a window under the floor takes the place of the saved one, and is not saved", async () => {
+            const answers = (context: number) =>
+                refreshModelLimitsFromApi(
+                    makeClient([
+                        {
+                            id: "p",
+                            models: {
+                                m: { limit: { context }, experimental: { modes: { fast: {} } } },
+                            },
+                        },
+                    ]),
+                );
+            await answers(32_000);
+            restart();
+            expect(getSdkContextLimit("p", "m")).toBe(32_000);
+            await answers(12_000);
+            for (const model of ["m", "m-fast"])
+                expect([getSdkContextLimit("p", model), under(model)]).toEqual([undefined, 12_000]);
+            restart();
+            expect([getSdkContextLimit("p", "m"), under("m")]).toEqual([undefined, undefined]);
+            expect(existsSync(cache.savedLimitsPath(HERE))).toBe(false);
+        });
+
+        test("a directory with windows under the floor alone takes no other one's place among the saved", async () => {
+            const save = async (directory: string, context: number) => {
+                restart(directory);
+                await refreshModelLimitsFromApi(
+                    makeClient([{ id: "p", models: { m: { limit: { context } } } }]),
+                );
+            };
+            for (let n = 0; n < cache.MAX_SAVED_DIRECTORIES; n++) await save(`/work/${n}`, 32_000);
+            const folder = dirname(cache.savedLimitsPath(HERE));
+            const saved = readdirSync(folder).sort();
+            await save("/work/small", 12_000);
+            expect(under("m")).toBe(12_000);
+            expect(readdirSync(folder).sort()).toEqual(saved);
+        });
+
+        test("an answer with a figure under the floor and no limit leaves the limit of a model that it says nothing of", async () => {
+            const both = (context: number) => ({ limit: { context } });
+            await refreshModelLimitsFromApi(
+                makeClient([{ id: "p", models: { a: both(200_000), b: both(32_000) } }]),
+            );
+            let calls = 0;
+            const degraded = (models: Record<string, object>) => ({
+                config: {
+                    providers: async () => {
+                        calls++;
+                        return { data: { providers: [{ id: "p", models }] } };
+                    },
+                },
+            });
+            // Nothing has read the saved limits ahead of the answer.
+            restart();
+            const once = { retries: 1, retryDelayMs: 1 };
+            await refreshModelLimitsFromApi(degraded({ a: {}, b: both(12_000) }), once);
+            expect(calls).toBe(2);
+            for (const start of ["warm", "cold"]) {
+                if (start === "cold") restart();
+                expect([start, getSdkContextLimit("p", "a"), getSdkContextLimit("p", "b")]).toEqual(
+                    [start, 200_000, undefined],
+                );
+                expect(under("b")).toBe(start === "warm" ? 12_000 : undefined);
+            }
+            // Each answer with usage asks again as long as that is so.
+            for (const count of [3, 4]) {
+                await refreshModelLimitsAfterAuthOnce(degraded({ a: {}, b: both(12_000) }));
+                expect(calls).toBe(count);
+            }
+            // With a figure for each model it is a whole answer.
+            await refreshModelLimitsFromApi(degraded({ a: both(8_192), b: both(12_000) }), once);
+            expect([calls, getSdkContextLimit("p", "a"), under("a")]).toEqual([
+                5,
+                undefined,
+                8_192,
+            ]);
+        });
+
+        test("such an answer leaves the modes of that model, and the figure of a tag under the floor", async () => {
+            const models = {
+                m: { limit: { context: 200_000 }, experimental: { modes: { fast: {} } } },
+                "m:tag": { limit: { context: 12_000 } },
+                b: { limit: { context: 32_000 } },
+            };
+            await refreshModelLimitsFromApi(makeClient([{ id: "p", models }]));
+            const degraded = { m: {}, "m:tag": {}, b: { limit: { context: 8_192 } } };
+            await refreshModelLimitsFromApi(makeClient([{ id: "p", models: degraded }]));
+            const read = Object.fromEntries(
+                ["m", "m-fast", "m:tag", "b"].map((model) => [
+                    model,
+                    getSdkContextLimit("p", model) ?? under(model),
+                ]),
+            );
+            expect(read).toEqual({ m: 200_000, "m-fast": 200_000, "m:tag": 12_000, b: 8_192 });
+        });
+
+        test("an answer with no limit in it leaves the limit of a model or a provider that it does not name", async () => {
+            const row = (context: number) => ({ limit: { context } });
+            const cloud = { id: "cloud", models: { x: row(200_000) } };
+            await refreshModelLimitsFromApi(
+                makeClient([cloud, { id: "p", models: { b: row(32_000), c: row(64_000) } }]),
+            );
+            // OpenCode starts with the local provider alone, and nothing has read the saved limits yet.
+            restart();
+            let calls = 0;
+            const providers = async () => {
+                calls++;
+                return { data: { providers: [{ id: "p", models: { b: row(12_000) } }] } };
+            };
+            const again = { retries: 1, retryDelayMs: 1 };
+            await refreshModelLimitsFromApi({ config: { providers } }, again);
+            for (const start of ["warm", "cold"]) {
+                if (start === "cold") restart();
+                const limitsNow = [
+                    getSdkContextLimit("cloud", "x"),
+                    getSdkContextLimit("p", "c"),
+                    getSdkContextLimit("p", "b"),
+                ];
+                expect([start, ...limitsNow]).toEqual([start, 200_000, 64_000, undefined]);
+            }
+            // The user can have taken them out, so the list is not asked for again.
+            expect(calls).toBe(1);
+        });
+
+        test("no limit that a refusal states is read for a model under the floor", async () => {
+            const models = {
+                m: { limit: { context: 12_000 } },
+                capped: { limit: { context: 12_000, input: 8_000 } },
+            };
+            await refreshModelLimitsFromApi(makeClient([{ id: "p", models }]));
+            for (const reservation of ["default", "none"] as const)
+                for (const detectedLimitProvenance of ["combined", "prompt_only"] as const) {
+                    const read = (model: string) =>
+                        getSdkContextLimit("p", model, 9_000, {
+                            reservation,
+                            detectedLimitProvenance,
+                        });
+                    expect([read("m"), read("capped")]).toEqual([undefined, 8_000]);
+                }
+        });
+
+        test("a window that the overlay states is not read for a model under the floor", async () => {
+            const path = join(process.env.XDG_DATA_HOME as string, "overlay.json");
+            const enforced = {
+                value: { kind: "stated", value: 32_000 },
+                grade: "measured",
+                units: "provider",
+                boundary: "Observed",
+                source_ref: "made up",
+                observed_at: "2026-12-29",
+            };
+            const facts = { "window.enforced": enforced };
+            const cells = ["m", "large"].map((model_id) => ({ provider_id: "p", model_id, facts }));
+            writeFileSync(
+                path,
+                JSON.stringify({
+                    schema: "fusiform-window-overlay/v1",
+                    generated_at: "2026-12-29",
+                    minted_provider_ids: [],
+                    cells,
+                }),
+            );
+            setWindowOverlayPath(path);
+            try {
+                const models = {
+                    m: { limit: { context: 12_000 } },
+                    large: { limit: { context: 200_000 } },
+                };
+                await refreshModelLimitsFromApi(makeClient([{ id: "p", models }]));
+                expect(getSdkWindowGeometry("p", "large")?.usableSoft).toBe(32_000);
+                expect([getSdkWindowGeometry("p", "m"), under("m")]).toEqual([undefined, 12_000]);
+            } finally {
+                setWindowOverlayPath(undefined);
+            }
         });
     });
 
@@ -388,8 +568,8 @@ describe("models-dev-cache (SDK-only)", () => {
         });
 
         test.each([
-            ["beside the window", { context: 32_000, input: 16_000, output: 8_000 }],
-            ["alone", { input: 16_000, output: 8_000 }],
+            ["beside the window", { context: 32_000, input: 8_000, output: 8_000 }],
+            ["alone", { input: 8_000, output: 8_000 }],
         ])("a prompt cap below the floor for a window counts %s, before and behind a restart", async (_where, limit) => {
             await refreshModelLimitsFromApi(
                 makeClient([{ id: "local", models: { m: { limit } } }]),
@@ -408,10 +588,10 @@ describe("models-dev-cache (SDK-only)", () => {
                     input: getSdkInputLimit("local", "m"),
                 }).toEqual({
                     start,
-                    soft: 16_000,
-                    hard: 16_000,
-                    unreserved: 16_000,
-                    input: 16_000,
+                    soft: 8_000,
+                    hard: 8_000,
+                    unreserved: 8_000,
+                    input: 8_000,
                 });
             }
         });
