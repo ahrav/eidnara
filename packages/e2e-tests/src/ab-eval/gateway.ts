@@ -219,7 +219,7 @@ export function turnStart(messages: Messages): number {
 }
 
 /** The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. */
-function promptAt(messages: Messages, prompt = ""): number {
+export function promptAt(messages: Messages, prompt = ""): number {
     return messages
         .map((m) => prompt !== "" && m.role === "user" && blockText(m.content).includes(prompt))
         .lastIndexOf(true);

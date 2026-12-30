@@ -14,8 +14,10 @@ import { type Arm, type ArmContext, type ArmSpec, armRoot, makeArm } from "./arm
 import { CommandArm } from "./command-arm";
 import {
     type CallRecord,
+    type ConverseBody,
     converseRequest,
     PRODUCT_CALLERS,
+    promptAt,
     type ReportedUsage,
     requestText,
     resultText,
@@ -328,14 +330,16 @@ const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean
 const NO_REQUEST = { unseen: "the agent's last request was not seen with the prompt in it" };
 
 /**
- * What the block of a session could be chosen from: a line that says what this is, the block that a task's request holds
- * and, behind it, each stored text that the daemon named as without room in a new session's block. It is `unseen` where
- * the request was not seen, which is a `block` of `undefined`, and where no answer named what has no room; an empty list
- * is an answer. It throws for an id that `texts` lacks.
+ * What an Eidnara arm could give a task: the block that the task's request holds, each stored text that the daemon named
+ * as without room in a new session's block, and what the task's searches `found`. The daemon fits that block behind the
+ * task, so it is no record of the task's own pass; no line of the text says so, since a score looks for a label's value
+ * in all of it. It is `unseen` where the request was not seen, which is a `block` of `undefined`, and where no answer
+ * named what has no room; an empty list is an answer. It throws for an id that `texts` lacks.
  */
-export function blockCandidates(
+export function retrievalStage(
     { texts, leftOut, asks }: AskedMemory,
     block: string | undefined,
+    found: readonly string[],
 ): StageText {
     const unknown = leftOut?.find((id) => !texts.has(id));
     if (unknown !== undefined) throw new Error(`the daemon's read holds no row ${unknown}`);
@@ -344,28 +348,30 @@ export function blockCandidates(
         const reason = "the daemon gave no answer on the room of a new session's block";
         return { unseen: `${reason} in ${asks} asks` };
     }
-    const line =
-        "A fit for a new session's block, asked behind the task; no record of the task's own pass:";
-    return { text: [line, block, ...leftOut.map((id) => texts.get(id))].join("\n") };
+    return { text: [block, ...leftOut.map((id) => texts.get(id)), ...found].join("\n") };
 }
 
-/** The stages of an Eidnara arm ahead of the model, by one answer of the daemon's and the block of the task's request. */
-export function eidnaraStages(memory: AskedMemory, block: string | undefined) {
-    return {
-        capture: { text: [...memory.statements.keys()].join("\n") },
-        retrieval: blockCandidates(memory, block),
-        selection: block === undefined ? NO_REQUEST : { text: block },
-    };
+/** The block that a search hint puts behind what the user typed. */
+const HINT = /<eidnara-search-hint>\n[\s\S]*?\n<\/eidnara-search-hint>/g;
+
+/** What the product's searches gave the model in `messages`: their results and then their hints. */
+function searched(messages: NonNullable<ConverseBody["messages"]>): string[] {
+    const calls = turnExchanges(messages, -1);
+    const searches = calls.filter(({ name }) => name === "eidnara_search");
+    const typed = messages.filter(({ role }) => role === "user");
+    const hints = converseRequest({ messages: typed }).messages.match(HINT) ?? [];
+    return [...searches.map(({ output }) => resultText({ text: output })), ...hints];
 }
 
 /**
  * What stood at the stages ahead of the model under the turn `key`, whose keyed calls are those behind `before`, and
  * how many distinct texts Eidnara's statements held.
  */
-async function memoryStages(
+export async function memoryStages(
     arm: Arm,
     key: string,
     before: number,
+    prompt: string,
 ): Promise<Pick<RecordRow["stages"], "capture" | "retrieval" | "selection"> & { stored?: number }> {
     const { spec, main } = arm;
     const body = main.mainRequest(key);
@@ -375,7 +381,15 @@ async function memoryStages(
         // The product puts its block ahead of the first message; one that a later message quotes is none of it.
         const first = body && { ...body, messages: body.messages?.slice(0, 1) };
         const block = first && memoryBlock({ request: converseRequest(first) });
-        return { stored: stored.statements.size, ...eidnaraStages(stored, block) };
+        const messages = body?.messages ?? [];
+        const found = searched(messages.slice(promptAt(messages, prompt)));
+        const shown = searched(messages);
+        return {
+            stored: stored.statements.size,
+            capture: { text: [...stored.statements.keys()].join("\n") },
+            retrieval: retrievalStage(stored, block, found),
+            selection: block === undefined ? NO_REQUEST : { text: [block, ...shown].join("\n") },
+        };
     }
     if (spec.memory !== "keyed") {
         return { capture: { text: "" }, retrieval: { text: "" }, selection: { text: "" } };
@@ -469,7 +483,7 @@ async function taskRow(
     if (offered !== undefined && offered !== stated) {
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
     }
-    const { stored, ...stages } = await memoryStages(arm, at.id, before);
+    const { stored, ...stages } = await memoryStages(arm, at.id, before, task.prompt);
     const isAnswered = error === undefined && answer !== "";
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);

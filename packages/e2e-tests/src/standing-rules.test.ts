@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { blockCandidates, eidnaraStages } from "./ab-eval/compare";
+import type { Arm } from "./ab-eval/arms";
+import { memoryStages, retrievalStage } from "./ab-eval/compare";
 import type { CapturedBedrockRequest } from "./bedrock-peer/server";
 import {
     ASKED,
@@ -175,8 +176,6 @@ describe("storedStatements", () => {
 
 describe("storedAndLeftOut", () => {
     const identity = { project_root: "/invented", harness: "opencode", session: "s" };
-    const LINE =
-        "A fit for a new session's block, asked behind the task; no record of the task's own pass:";
     const BLOCK = "<project-memory>\n1: An invented fact.\n";
     const row = (object_id: string, summary: string) => ({
         object: { domain_id: "memory", object_id },
@@ -208,7 +207,7 @@ describe("storedAndLeftOut", () => {
         const memory = await storedAndLeftOut(host, identity);
         expect(asked).toEqual(Array(20).fill(QUESTION));
         expect([...memory.statements.keys()]).toEqual(["A last fact."]);
-        expect(blockCandidates(memory, BLOCK)).toEqual({
+        expect(retrievalStage(memory, BLOCK, [])).toEqual({
             unseen: "the daemon gave no answer on the room of a new session's block in 20 asks",
         });
     });
@@ -219,16 +218,58 @@ describe("storedAndLeftOut", () => {
         const memory = await storedAndLeftOut(host, identity);
         expect(asked).toEqual([QUESTION, QUESTION]);
         expect([...memory.statements.keys()]).toEqual(["An invented fact.", "Another one."]);
-        expect(blockCandidates(memory, BLOCK)).toEqual({
-            text: `${LINE}\n${BLOCK}\nAnother one.\nAn invented fact.`,
+        expect(retrievalStage(memory, BLOCK, [])).toEqual({
+            text: `${BLOCK}\nAnother one.\nAn invented fact.`,
+        });
+    });
+
+    const armOf = (answer: object, request?: object) =>
+        ({
+            spec: { memory: "eidnara", harness: "opencode" },
+            ctx: { workdir: "/invented" },
+            sessionId: () => "s",
+            host: daemon(answer).host,
+            main: { mainRequest: () => request },
+        }) as unknown as Arm;
+
+    it("holds the task's searches in retrieval, all that the request shows in selection, and nothing else", async () => {
+        const typed = (text: string) => ({ role: "user", content: [{ text }] });
+        const hint = (text: string) => `<eidnara-search-hint>\n${text}\n</eidnara-search-hint>`;
+        const call = (toolUseId: string, name: string, text: string) => [
+            { role: "assistant", content: [{ toolUse: { toolUseId, name, input: {} } }] },
+            { role: "user", content: [{ toolResult: { toolUseId, content: [{ text }] } }] },
+        ];
+        const messages = [
+            typed(`${BLOCK}</project-memory>`),
+            typed(`Go on.\n\n${hint("An earlier hint.")}`),
+            ...call("1", "eidnara_search", "An earlier result."),
+            typed(`An invented prompt.\n\n${hint("A hint.")}`),
+            ...call("2", "eidnara_search", "A result."),
+            ...call("3", "bash", "No search."),
+        ];
+        const arm = armOf({ ...PAGE, block_left_out: ["b"] }, { messages });
+        expect(await memoryStages(arm, "0:0", 0, "An invented prompt.")).toEqual({
+            stored: 2,
+            capture: { text: "An invented fact.\nAnother one." },
+            retrieval: { text: [BLOCK, "Another one.", "A result.", hint("A hint.")].join("\n") },
+            selection: {
+                text: [
+                    BLOCK,
+                    "An earlier result.",
+                    "A result.",
+                    hint("An earlier hint."),
+                    hint("A hint."),
+                ].join("\n"),
+            },
         });
     });
 
     it("states no stage where the task's request was not seen, whatever the daemon answered", async () => {
         for (const answer of [PAGE, { ...PAGE, block_left_out: ["b"] }]) {
-            const memory = await storedAndLeftOut(daemon(answer).host, identity);
+            const arm = armOf(answer);
             const unseen = "the agent's last request was not seen with the prompt in it";
-            expect(eidnaraStages(memory, undefined)).toEqual({
+            expect(await memoryStages(arm, "0:0", 0, "An invented prompt.")).toEqual({
+                stored: 2,
                 capture: { text: "An invented fact.\nAnother one." },
                 retrieval: { unseen },
                 selection: { unseen },
@@ -236,18 +277,18 @@ describe("storedAndLeftOut", () => {
         }
     });
 
-    it("takes an empty list for an answer: the block alone stands behind the line", async () => {
+    it("takes an empty list for an answer: the stage is the block alone", async () => {
         const { asked, host } = daemon({ ...PAGE, block_left_out: [] });
         const memory = await storedAndLeftOut(host, identity);
         expect(asked).toHaveLength(1);
-        expect(blockCandidates(memory, BLOCK)).toEqual({ text: `${LINE}\n${BLOCK}` });
+        expect(retrievalStage(memory, BLOCK, [])).toEqual({ text: BLOCK });
     });
 
     it("throws for an id that names no row of the answer", async () => {
         const { host } = daemon({ ...PAGE, block_left_out: ["b", "c"] });
         const memory = await storedAndLeftOut(host, identity);
         for (const block of [BLOCK, undefined])
-            expect(() => blockCandidates(memory, block)).toThrow("no row c");
+            expect(() => retrievalStage(memory, block, [])).toThrow("no row c");
     });
 
     it("throws at the first answer that is refused, cut or no list of ids, and asks no more", async () => {

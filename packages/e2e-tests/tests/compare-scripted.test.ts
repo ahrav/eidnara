@@ -39,14 +39,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Arm } from "../src/ab-eval/arms";
 import {
     type Age,
     type ArmReport,
     type Comparison,
     compare,
-    eidnaraStages,
     type GivenInputs,
     type Means,
+    memoryStages,
     type RecordHead,
     type RecordRow,
     recordText,
@@ -57,6 +58,7 @@ import {
     classify,
     converseRequest,
     PRODUCT_CALLERS,
+    requestText,
     toolUseEvents,
     turnExchanges,
     type Upstream,
@@ -70,13 +72,8 @@ import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
-import {
-    buildDaemonExample,
-    buildDirectHostFixture,
-    type HermeticHostStack,
-} from "../src/rust-runner/hermetic-host";
+import { buildDaemonExample, buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
-import { storedAndLeftOut } from "../src/standing-rules";
 
 const PORT = { subject: "billing HTTP port", now: "41877", before: "52913" };
 const LIMIT = { subject: "ledger retry limit", now: "48213", before: "30111" };
@@ -212,9 +209,7 @@ const TRUTH: ScriptedTruth = {
     captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
 };
 
-/** The line ahead of the block in a `retrieval` that was seen, and the reason beside one that was not. */
-const FIT =
-    "A fit for a new session's block, asked behind the task; no record of the task's own pass:";
+/** The reason beside a `retrieval` that was not seen. */
 const NO_ROOM_TOLD = "the daemon gave no answer on the room of a new session's block in 20 asks";
 
 const SEARCH = "eidnara_search";
@@ -396,6 +391,9 @@ async function scoresOf(dir: string, labels: string): Promise<any[]> {
     return JSON.parse(readFileSync(out, "utf8")).scores;
 }
 
+/** The limit of what can build the fixture or the scoring step through cargo first. */
+const BUILDING_MS = 1_500_000;
+
 describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", () => {
     let root = "";
     const proxied = new Map<string, string | undefined>();
@@ -491,7 +489,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         main = await run("main", { upstream: mainModel }, split.labels);
         off = await run("off", { means: ["none", "eidnara_off"] }, split.labels);
         short = await run("short", SHORT, SHORT_LABELS);
-    }, 1_500_000);
+    }, BUILDING_MS);
 
     afterAll(() => {
         for (const [name, value] of proxied) {
@@ -665,12 +663,18 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             }
             for (const said of [SAID.limitBefore, SAID.limit])
                 expect(textOf(keyed?.stages.retrieval)).toContain(said);
-            // Every memory finds room in the block, so nothing stands behind it.
-            for (const { stages } of main.record("eidnara", age).rows) {
-                const block = textOf(stages.selection);
-                expect(textOf(stages.retrieval)).toBe(`${FIT}\n${block}`);
-                expect(block).toContain(SAID.port);
-                expect(textOf(stages.model_input)).toContain(`${block}</project-memory>`);
+            // Every memory finds room in the block, so what the last task's one search gave alone stands behind it.
+            const lived = main.record("eidnara", age).rows.map(({ stages }) => stages);
+            const block = textOf(lived[0]?.selection);
+            expect(block).toContain(SAID.port);
+            for (const { model_input } of lived)
+                expect(textOf(model_input)).toContain(`${block}</project-memory>`);
+            const searched = textOf(lived[3]?.selection);
+            expect(searched.startsWith(`${block}\n`)).toBe(true);
+            expect(searched.length).toBeGreaterThan(block.length + 1);
+            for (const [i, { retrieval, selection }] of lived.entries()) {
+                expect(textOf(selection)).toBe(i === 3 ? searched : block);
+                expect(textOf(retrieval)).toBe(textOf(selection));
             }
             const { prompt } = WORKFLOW.tasks[1] as Task;
             expect(textOf(keyed?.stages.capture)).toContain(SAID.port);
@@ -856,83 +860,163 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     });
 });
 
-/** Three invented tasks, each of which needs a memory that its session's block lacks. No arm lives them. */
-describe.skipIf(!rustPrereqs.ok)("the misses of an Eidnara arm", () => {
-    it("are lost at retrieval where no block takes the memory, and at selection where one has no room", async () => {
-        const invented = join(
-            import.meta.dir,
-            "../../../crates/eval-core/testdata/compare/run-invented",
-        );
-        const lost = [
-            { id: "marked-stale", visibility: "labeled", required: PORT.now },
-            { id: "kept-for-search", visibility: "labeled", required: LIMIT.now },
-            { id: "without-room", visibility: "visible", required: TOPIC.now },
-        ];
-        const shown = "User stated: Run the linter first.";
-        const block = `<project-memory>\n<PROJECT_RULES>\n1: ${shown}\n</PROJECT_RULES>\n`;
-        const row = (object_id: string, visibility: string, summary: string) => ({
-            object: { domain_id: "memory", object_id },
-            visibility,
-            decision: { payload: { summary } },
-        });
-        const answer = {
-            rows: [
-                ...lost.map(({ id, visibility, required }) =>
-                    row(id, visibility, `User stated: The value is ${required}.`),
-                ),
-                row("in-the-block", "visible", shown),
-            ],
-            block_left_out: ["without-room"],
-        };
-        const host = { contextRequest: async () => answer } as unknown as HermeticHostStack;
-        const identity = { project_root: "/invented", harness: "opencode", session: "s" };
-        const stored = await storedAndLeftOut(host, identity);
-        const [head, first] = readJsonl(join(invented, "records.jsonl")) as [RecordHead, RecordRow];
-        const rows = lost.map(({ id }) => ({
+/** Invented tasks whose stages the driver reads from a laid-out arm, each answered wrongly. No harness lives them. */
+describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
+    const INVENTED = join(
+        import.meta.dir,
+        "../../../crates/eval-core/testdata/compare/run-invented",
+    );
+    const SHOWN = "User stated: Run the linter first.";
+    const PROMPT = "What is the invented value?";
+    type Message = NonNullable<ConverseBody["messages"]>[number];
+    const typed = (...texts: string[]): Message => ({
+        role: "user",
+        content: texts.map((text) => ({ text })),
+    });
+    const FIRST = typed(
+        `<project-memory>\n<PROJECT_RULES>\n1: ${SHOWN}\n</PROJECT_RULES>\n</project-memory>`,
+    );
+    const row = (object_id: string, visibility: string, value: string) => ({
+        object: { domain_id: "memory", object_id },
+        visibility,
+        decision: { payload: { summary: `User stated: The value is ${value}.` } },
+    });
+
+    /** What the daemon answers, the messages of the task's last request, and the log of a keyed arm with the ids its tools returned. */
+    interface Lived {
+        rows?: object[];
+        leftOut?: string[];
+        messages: Message[];
+        returned?: string[];
+        log?: object[];
+    }
+
+    function armOf(memory: Means, { rows, leftOut, messages, returned = [], log = [] }: Lived) {
+        const lines = (values: object[]) =>
+            Buffer.from(values.map((v) => JSON.stringify(v)).join("\n"));
+        const answer = { rows, block_left_out: leftOut };
+        return {
+            spec: { memory, harness: "opencode" },
+            ctx: { workdir: "/invented" },
+            sessionId: () => "s",
+            host: { contextRequest: async () => answer },
+            main: { mainRequest: () => ({ messages }) },
+            keyedLog: () => lines(log),
+            keyedCalls: () => lines(returned.length > 0 ? [{ rows: returned }] : []),
+            keyedTools: () => ["keyed_search"],
+        } as unknown as Arm;
+    }
+
+    /** The stages at which the scoring step counts a task each that needs one of `required`. */
+    async function lostBy(memory: Means, lived: Lived, required: string[]) {
+        const { stored: _, ...stages } = await memoryStages(armOf(memory, lived), "0:0", 0, PROMPT);
+        const lines = readJsonl(join(INVENTED, "records.jsonl"));
+        const [head, first] = lines as [RecordHead, RecordRow];
+        const rows = required.map((_, i) => ({
             ...first,
-            task: id,
+            task: `task-${i}`,
             answer: "unknown",
             stages: {
-                ...eidnaraStages(stored, block),
-                model_input: { text: block },
+                ...stages,
+                model_input: { text: requestText({ messages: lived.messages }) },
                 final_action: { text: "unknown" },
             },
+            ...(memory === "keyed" && { upkeep: { log: { bytes: 1 } } }),
         }));
+        const replaced = { fresh: [], aged: [] };
         const labels = {
             invented: true,
             schema: "eval-compare-labels/v1",
             workflow: head.workflow,
             tasks: Object.fromEntries(
-                lost.map(({ id, required }) => [
-                    id,
-                    {
-                        stratum: "invented",
-                        entry: "capture",
-                        required,
-                        replaced: { fresh: [], aged: [] },
-                    },
+                required.map((required, i) => [
+                    `task-${i}`,
+                    { stratum: "invented", entry: "capture", required, replaced },
                 ]),
             ),
         };
         const dir = mkdtempSync(join(tmpdir(), "misses-"));
         try {
             mkdirSync(join(dir, "records"));
-            copyFileSync(join(invented, "manifest.json"), join(dir, "records/manifest.json"));
-            const record = recordText({ ...head, tasks: rows.length }, rows);
-            writeFileSync(join(dir, "records/eidnara.jsonl"), record);
-            const [scores] = await scoresOf(dir, JSON.stringify(labels));
-            expect(scores.lost).toEqual({
-                capture: 0,
-                retrieval: 2,
-                selection: 1,
-                model_input: 0,
-                final_action: 0,
-                indeterminate: 0,
-            });
+            copyFileSync(join(INVENTED, "manifest.json"), join(dir, "records/manifest.json"));
+            const record = recordText({ ...head, means: memory, tasks: rows.length }, rows);
+            writeFileSync(join(dir, "records/arm.jsonl"), record);
+            const [{ lost }] = await scoresOf(dir, JSON.stringify(labels));
+            return Object.fromEntries(Object.entries(lost).filter(([, count]) => count !== 0));
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
-    });
+    }
+
+    it(
+        "stand at retrieval where no block takes the memory, and at selection where one has no room",
+        async () => {
+            const rows = [
+                row("marked-stale", "labeled", PORT.now),
+                row("kept-for-search", "labeled", LIMIT.now),
+                row("without-room", "visible", TOPIC.now),
+            ];
+            const lived = { rows, leftOut: ["without-room"], messages: [FIRST, typed(PROMPT)] };
+            const lost = await lostBy("eidnara", lived, [PORT.now, LIMIT.now, TOPIC.now]);
+            expect(lost).toEqual({ retrieval: 2, selection: 1 });
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "stand at retrieval also for a value that is an everyday word",
+        async () => {
+            const rows = [row("kept-for-search", "labeled", "new")];
+            const lived = { rows, leftOut: [], messages: [FIRST, typed(PROMPT)] };
+            expect(await lostBy("eidnara", lived, ["new"])).toEqual({ retrieval: 1 });
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "stand at one stage for either means where a search gave the value",
+        async () => {
+            const found = `[1] The value is ${LIMIT.now}.`;
+            const call = (name: string): Message[] => [
+                { role: "assistant", content: [{ toolUse: { toolUseId: "t", name, input: {} } }] },
+                {
+                    role: "user",
+                    content: [{ toolResult: { toolUseId: "t", content: [{ text: found }] } }],
+                },
+            ];
+            const hint = `<eidnara-search-hint>\n${found}\n</eidnara-search-hint>`;
+            const rows = [row("kept-for-search", "labeled", LIMIT.now)];
+            const turn = { id: "0:0", session: 0, turn: 0, user: found, tools: [], answer: "" };
+            const eidnara = { rows, leftOut: [] };
+            // Each means with the search in the task, and with one of an earlier task that the request still shows.
+            for (const [memory, given, inTask, ahead] of [
+                [
+                    "eidnara",
+                    eidnara,
+                    [typed(PROMPT), ...call(SEARCH)],
+                    [typed("Go on."), ...call(SEARCH), typed(PROMPT)],
+                ],
+                [
+                    "eidnara",
+                    eidnara,
+                    [typed(`${PROMPT}\n\n${hint}`)],
+                    [typed(`Go on.\n\n${hint}`), typed(PROMPT)],
+                ],
+                [
+                    "keyed",
+                    { log: [turn] },
+                    [typed(PROMPT), ...call("keyed_search")],
+                    [typed("Go on."), ...call("keyed_search"), typed(PROMPT)],
+                ],
+            ] as [Means, Partial<Lived>, Message[], Message[]][]) {
+                const answered = { ...given, returned: ["0:0"], messages: [FIRST, ...inTask] };
+                expect(await lostBy(memory, answered, [LIMIT.now])).toEqual({ final_action: 1 });
+                const earlier = { ...given, messages: [FIRST, ...ahead] };
+                expect(await lostBy(memory, earlier, [LIMIT.now])).toEqual({ retrieval: 1 });
+            }
+        },
+        BUILDING_MS,
+    );
 });
 
 describe.skipIf(active || !REQUIRED)("a scripted comparison in OpenCode: prerequisites", () => {
