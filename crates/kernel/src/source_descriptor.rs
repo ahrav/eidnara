@@ -1477,6 +1477,44 @@ impl Envelope<'_> {
             .and_then(|mut statement| statement.query_map(of, standing)?.collect())
             .map_err(map_sqlite)
     }
+
+    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, or of a backup covers at `now`. The hold of a search projection does not count: it keeps the artifact's bytes and not the row. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out, and so is one that [`Self::retire_evidence`] refuses since its object is of another kind than `evidence`. At most `max_rows`, the oldest retention deadline first. One call reads the live captures of every session.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn captures_past_their_last_citation(
+        &self,
+        now: i64,
+        max_rows: usize,
+    ) -> Result<Vec<String>, KernelError> {
+        // Few captures were ever cited, so that test stands ahead of the others.
+        let sql = format!(
+            "SELECT e.object_id FROM evidence_meta e INDEXED BY idx_evidence_live_retention
+             WHERE e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
+               AND (EXISTS(SELECT 1 FROM decisions n WHERE n.evidence_id=e.evidence_id)
+                    OR EXISTS(SELECT 1 FROM decision_events c WHERE c.evidence_id=e.evidence_id))
+               AND NOT {EVIDENCE_CITED_SQL}
+               AND EXISTS(SELECT 1 FROM object_registry g WHERE g.object_id=e.object_id
+                            AND g.object_kind='evidence' AND g.invalidated_commit_seq IS NULL)
+               AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r JOIN capture_pins p USING(capture_pin_id)
+                              WHERE r.evidence_id=e.evidence_id AND p.pin_kind IN (?2,?3,'backup')
+                                AND COALESCE(r.released_at,p.released_at,p.purge_degraded_at) IS NULL
+                                AND p.expires_at>?4)
+             ORDER BY e.retain_until,e.evidence_id LIMIT ?5"
+        );
+        let of = rusqlite::params![
+            crate::HARNESS_CAPTURE_RETENTION_CLASS,
+            crate::MEMORY_REVIEWER_EXECUTION_HOLD_KIND,
+            crate::MEMORY_REVIEWER_REVIEW_HOLD_KIND,
+            now,
+            i64::try_from(max_rows).unwrap_or(i64::MAX),
+        ];
+        self.tx
+            .prepare_cached(&sql)
+            .and_then(|mut statement| statement.query_map(of, |row| row.get(0))?.collect())
+            .map_err(map_sqlite)
+    }
 }
 
 #[cfg(test)]
