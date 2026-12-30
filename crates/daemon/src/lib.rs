@@ -180,7 +180,7 @@ use memory_store::{
     NoteEvalRenewOutcome, NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput,
     PendingAgentDrop, PendingAgentDropSeedRow, PendingCompactionMarkerState,
     RecordWrapupCommandOutcome, StoredHistorySegment, StoredNote, TodoStateSetOutcome,
-    UserHintSeedRow, WrapupCommandRecord, lineage_root,
+    UserHintSeedRow, WrapupCommandRecord, lineage_root, marked_person, marked_root,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -276,7 +276,7 @@ pub struct SessionBinding {
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
-    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Of background work, the judging of the block order alone takes it.
+    /// The principal that the route names, where it names one: a claim that grants nothing, selects which records `reader` names and keeps two persons' sessions of one id apart (`HandlerCore::session_lineage`). Of background work, the judging of the block order alone takes it.
     pub principal: Option<String>,
     pub model_key: Option<String>,
     pub config: DaemonConfig,
@@ -291,7 +291,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, the lineage rule, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
         self.kernel_project
             .clone()
@@ -1081,7 +1081,7 @@ const SESSION_STATUS_HISTORY_SEGMENT_PAGE_LIMIT: usize = 50;
 const HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS: i64 =
     history_summarizer::HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS;
 const SESSION_UNRESOLVED_MESSAGE: &str = "session unresolved; launch Claude Code through the Eidnara wrapper so eidnara_* can bind to this conversation";
-/// D32: a session with transform lineage on another root alone is refused on this one. The words say nothing of what stands elsewhere.
+/// D32: a session with transform lineage on another root alone is refused on this one, and one that another person's route made on this root. The words say nothing of what stands elsewhere.
 const CROSS_ROOT_LINEAGE_MESSAGE: &str =
     "this session is not open on this route; start a new session.";
 const OPENCODE_HARNESS: &str = "opencode";
@@ -3278,7 +3278,9 @@ pub struct HandlerCore {
     /// A validated transform route maps to a session and route root; a cache row for that session cannot authenticate a facade opened on another root.
     transform_route_channels: Mutex<HashMap<RouteHandle, (String, PathBuf)>>,
     /// In-process lineage for sessions with a bound route; the durable `transform_session_roots`
-    /// table is the authority that outlives teardown and restart, and `durable_lineage`
+    /// table is the authority that outlives teardown and restart. Beside a root stands a [`marked_root`] of it for each
+    /// person whose accepted transform there this process ran or read; the store can hold marks that are missing here.
+    /// `durable_lineage`
     /// re-populates this from it, so the map stays bounded by live sessions. A `session.delete` that outlives its
     /// route and fails leaves its session's root here until the session's last route closes or a delete is served.
     transform_session_roots: Mutex<HashMap<String, HashSet<PathBuf>>>,
@@ -5801,8 +5803,36 @@ impl HandlerCore {
             .any(|(session, root)| session == session_id && root == resolved_root)
     }
 
+    /// The persons of whom this process holds an accepted transform of `session_id` on `resolved_root`, by their terms.
+    fn process_persons(&self, session_id: &str, resolved_root: &Path) -> Vec<String> {
+        let roots = self
+            .transform_session_roots
+            .lock()
+            .expect("transform session roots mutex");
+        let held = roots.get(session_id).into_iter().flatten();
+        held.filter_map(|root| marked_person(root, resolved_root))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Whether what this process holds is enough to serve `session_id` on the route of `project`: the root is proven, and
+    /// the person that the route names, where it names one, has an accepted transform there. Another person's mark can
+    /// stand in the store alone, so without the route's own the store is asked.
+    fn process_serves(
+        &self,
+        session_id: &str,
+        project: &kernel_routes::ProjectBinding,
+        cached: bool,
+    ) -> bool {
+        let root = project.root();
+        self.process_proves_session(session_id, root, cached)
+            && project.principal_term().is_none_or(|person| {
+                (self.process_persons(session_id, root).iter()).any(|held| held == person)
+            })
+    }
+
     /// What the store's lineage rows say of a session with cache state that this process does not
-    /// hold proven on the root of `project`: `Some(true)` where a row is the root, or the name that its directory
+    /// hold proven on the root of `project`, or does not hold marked there for the person that `project` names: `Some(true)` where a row is the root, or the name that its directory
     /// had where the root was bound through a link above it behind the directory's removal, `Some(false)` where
     /// they are lineage on another root, `None` with no cache state or no row. The store resolves
     /// the root and each row anew, with its connection released, and it is asked on the blocking
@@ -5813,12 +5843,14 @@ impl HandlerCore {
     /// another root, since the store cannot say whose it is. The proof of a root that was gone at its bind is not published: a
     /// route that was bound while a directory stood there has the same root and no share in it. The outer `None`: a `session.delete` ran
     /// while the store was asked, and the answer is of rows that may be gone. A read that fails is no answer of the
-    /// rows and ends in `store_unavailable`.
+    /// rows and ends in `store_unavailable`. Beside the answer stand the persons whose marks the session holds on the
+    /// root, where a row is the root, and none in every other case. They are published with the root, whoever asks, so that
+    /// no root stands in this process without the marks that it was read with.
     async fn stored_lineage(
         &self,
         session_id: &str,
         project: &kernel_routes::ProjectBinding,
-    ) -> Option<Result<Option<bool>, PreparedOutcome>> {
+    ) -> Option<Result<(Option<bool>, Vec<String>), PreparedOutcome>> {
         let resolved_root = project.root();
         let named = project.named.as_deref().unwrap_or(project).root();
         let named = named.to_path_buf();
@@ -5828,18 +5860,22 @@ impl HandlerCore {
         let root = resolved_root.to_path_buf();
         let proven = kernel_routes::blocking(move || {
             if !asked.has_cache_state(&session)? {
-                return Ok(None);
+                return Ok((None, Vec::new()));
             }
             let still_named = || lineage_root(&root) == named;
             let stood = still_named();
             let row = |root| asked.knows_transform_session_root(&session, root);
             if root.to_str().map_or(Ok(false), row)? || named.to_str().map_or(Ok(false), row)? {
-                return Ok(Some(stood && still_named()));
+                let mut persons = asked.persons_on_transform_session_root(&session, &root)?;
+                if named != root {
+                    persons.extend(asked.persons_on_transform_session_root(&session, &named)?);
+                }
+                return Ok((Some(stood && still_named()), persons));
             }
             let other = asked.knows_transform_session_root_other_than(&session, &root)?;
-            Ok::<_, MemoryStoreError>(other.then_some(false))
+            Ok::<_, MemoryStoreError>((other.then_some(false), Vec::new()))
         });
-        let Ok(Ok(proven)) = proven.await else {
+        let Ok(Ok((proven, persons))) = proven.await else {
             return Some(Err(store_unavailable_error()));
         };
         // A `session.delete` advances the delete epoch behind its commit and ahead of its purge of this map. Rows read
@@ -5855,10 +5891,12 @@ impl HandlerCore {
             if stands && proven == Some(true) && project.named.is_none() {
                 let proven_roots = roots.entry(session_id.to_string()).or_default();
                 proven_roots.insert(resolved_root.to_path_buf());
+                let marked = persons.iter().map(|term| marked_root(resolved_root, term));
+                proven_roots.extend(marked);
             }
             stands
         };
-        stands.then_some(Ok(proven))
+        stands.then_some(Ok((proven, persons)))
     }
 
     /// `stored_lineage`, asked again where a `session.delete` ran while the store was asked: [`LINEAGE_QUESTIONS`] times,
@@ -5871,7 +5909,7 @@ impl HandlerCore {
         session: &str,
         project: &kernel_routes::ProjectBinding,
         wait: Duration,
-    ) -> Result<Option<bool>, PreparedOutcome> {
+    ) -> Result<(Option<bool>, Vec<String>), PreparedOutcome> {
         let until = tokio::time::Instant::now() + wait;
         let mut asked = 0;
         loop {
@@ -5888,7 +5926,8 @@ impl HandlerCore {
 
     /// Whether this process holds `session_id` with lineage on a root other than `resolved_root`.
     fn session_lineage_on_another_root(&self, session_id: &str, resolved_root: &Path) -> bool {
-        let other = |root: &PathBuf| root != resolved_root;
+        let other =
+            |root: &PathBuf| root != resolved_root && marked_person(root, resolved_root).is_none();
         if self
             .transform_session_roots
             .lock()
@@ -5909,7 +5948,8 @@ impl HandlerCore {
     /// `ask_lineage` does. `Ok(true)`: the session is proven on `root`, also beside another root. `Ok(false)`:
     /// it is not proven here and nothing refuses it, as with no lineage on any root. A session with lineage on another
     /// root and no accepted transform held on this one is refused, and `store_unavailable` answers where deletes overtook
-    /// each question to the store or a read of it failed. The caller reads the session's cache state, `cached`, on the
+    /// each question to the store or a read of it failed. A route that names a person is refused as well where
+    /// `session_lineage` says so. The caller reads the session's cache state, `cached`, on the
     /// thread of its choice; with no store open it is `false` and the rule goes by what this process holds. `wait` is
     /// `durable_lineage`'s.
     async fn session_proven_on_root(
@@ -5927,7 +5967,10 @@ impl HandlerCore {
 
     /// What the rule of `session_proven_on_root` goes by: `Some(true)` for a session proven on the root of `project`,
     /// `Some(false)` for one with lineage on another root alone, `None` where neither the store nor this process names a
-    /// root for it: one with no lineage, or one with cache state whose lineage rows are gone.
+    /// root for it: one with no lineage, or one with cache state whose lineage rows are gone. A route that names a person
+    /// is refused where the store or this process holds another person's mark on the root and none of this one's. No window
+    /// lifts that, so it is an error here and not an answer that a transform goes on to prove. A root that this process
+    /// proves stays proven whatever the store's rows say.
     async fn session_lineage(
         &self,
         session: &str,
@@ -5936,18 +5979,26 @@ impl HandlerCore {
         wait: Duration,
     ) -> Result<Option<bool>, PreparedOutcome> {
         let root = project.root();
-        if self.process_proves_session(session, root, cached) {
+        if self.process_serves(session, project, cached) {
             return Ok(Some(true));
         }
-        let durable = if cached {
+        let (durable, mut persons) = if cached {
             self.durable_lineage(session, project, wait).await?
         } else {
-            None
+            (None, Vec::new())
         };
-        Ok(durable.or_else(|| {
+        let proven = self.process_proves_session(session, root, cached);
+        let lineage = proven.then_some(true).or(durable).or_else(|| {
             self.session_lineage_on_another_root(session, root)
                 .then_some(false)
-        }))
+        });
+        if let Some(person) = project.principal_term() {
+            persons.extend(self.process_persons(session, root));
+            if !persons.is_empty() && !persons.iter().any(|held| held == person) {
+                return Err(cross_root_lineage_error());
+            }
+        }
+        Ok(lineage)
     }
 
     /// Whether any transform lineage exists for `session_id` under any root: an in-process root,
@@ -8123,17 +8174,18 @@ impl HandlerCore {
         let Ok(Ok(cached)) = kernel_routes::blocking(read).await else {
             return Err(store_unavailable_error());
         };
-        let project = &binding.kernel_project;
+        let project = &binding.reader();
         self.session_proven_on_root(session_id, project, cached, LINEAGE_WAIT)
             .await
     }
 
-    /// The rule for a transform, which can give its root lineage. Where the rule refuses the session on the route's root,
+    /// The rule for a transform, which can give its root lineage. Where the root alone refuses the session on the route,
     /// the pass is let in by what its window shows of what `store` holds of the session (`transform::window_shows_session`).
     /// A descent copies from a prior conversation, so the plain rule is asked of each key that the copy can come from.
     /// The caller asks ahead of the pass's admission, and again once the pass has its turn in the session's lane: the pass
     /// that it waited for can have formed the session's lineage, or have put another conversation in the place of the one
-    /// that the window shows. A session that this process proves by a live route is served with no read of the store. For
+    /// that the window shows. A session that this process proves by a live route, for the person that the route names where
+    /// it names one, is served with no read of the store. For
     /// one with no cache row the store is asked nothing more, unless this process holds lineage of it on another root:
     /// then the window is looked at too. `held` is what keeps the window's bytes counted: a job that reads the window
     /// outlives a request that is dropped, so it holds a share until it is over.
@@ -8147,8 +8199,8 @@ impl HandlerCore {
             Option<Arc<PageApplyGuard>>,
         ),
     ) -> Result<(), PreparedOutcome> {
-        let (session, project) = (&binding.session, &binding.kernel_project);
-        if !self.process_proves_session(session, project.root(), false) {
+        let (session, project) = (&binding.session, &binding.reader());
+        if !self.process_serves(session, project, false) {
             let (asked, id) = (Arc::clone(store), session.clone());
             let read = move || asked.has_cache_state(&id);
             let Ok(Ok(cached)) = kernel_routes::blocking(read).await else {
@@ -11788,6 +11840,7 @@ impl HandlerCore {
             derived,
             lineage_root,
         } = start;
+        let deletes = self.source_capture.epoch();
         let result = self
             .run_transform(env, PassState::from(&pass_load), derived.as_ref(), None)
             .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
@@ -11805,6 +11858,43 @@ impl HandlerCore {
         {
             hook();
         }
+        // The commit of an accepted transform marks the session for the route's person on the root that the route's path
+        // names by then. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session
+        // to a person whom this process refuses, and so does one whose path has come to name another root than the bind
+        // resolved, or whose root was gone at the bind and had a name of its own. The store writes the root as it is handed
+        // over, so that the mark stands on it also where a link has taken its place. The gate keeps the mark off a session
+        // that was deleted since the pass began and made anew. The map takes a mark that the store took, and none behind a
+        // delete that overtook the pass: the epoch is read once the map's lock is held, and the delete advances it ahead of
+        // its purge of the map.
+        let (session, reader) = (&env.binding.session, env.binding.reader());
+        let root = reader.named.as_deref().unwrap_or(&reader).root();
+        let mut person = reader.principal_term();
+        if let Some(term) = person
+            && (!result.response.committed
+                || memory_store::canonical_root(&env.binding.project_root) != root)
+            && !self.process_serves(session, &reader, true)
+        {
+            // A publication or a delete can hold the gate for long. The mark waits for it as long as a publication does, and
+            // behind that the pass fails as it does where the store's writer stays busy.
+            let waited = Instant::now();
+            let gate = kernel_routes::wait_write_gate(
+                &|| waited.elapsed() >= memory_capture::COMMIT_WAIT,
+                || match self.capture_commit_gate.try_lock() {
+                    Err(std::sync::TryLockError::WouldBlock) => None,
+                    Err(std::sync::TryLockError::Poisoned(held)) => Some(held.into_inner()),
+                    Ok(gate) => Some(gate),
+                },
+            );
+            let (store, root) = (&env.store, root.to_string_lossy());
+            let marked = match gate {
+                None => Err(StoreError::Backend("the capture gate is held".to_owned()).into()),
+                Some(gate) if gate.deleted_since(session, deletes) => Ok(false),
+                Some(_) => store.mark_transform_session_root(session, &root, term, env.pass_now),
+            };
+            person = marked
+                .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error.into()))?
+                .then_some(term);
+        }
         // Lineage is proof that this root produced accepted session state, so it is recorded
         // only after the transform succeeds; a rejected attempt must not authorize facade
         // routes for a root the session never served. The copy of a committed descent has its row
@@ -11814,7 +11904,13 @@ impl HandlerCore {
             .expect("transform session roots mutex")
             .entry(env.binding.session.clone())
             .or_default()
-            .insert(lineage_root);
+            .extend(
+                person
+                    .filter(|_| deletes == self.source_capture.epoch())
+                    .map(|person| marked_root(&lineage_root, person))
+                    .into_iter()
+                    .chain([lineage_root.clone()]),
+            );
         // The guidance pin is stale once a pass commits; the removal moves with the commit,
         // since nothing else recomputes it before the next pass renders.
         self.forget_guidance_pin_on_commit(env, &result);
@@ -14066,7 +14162,8 @@ impl HandlerCore {
         }
 
         // A transform accepted on this root proves the session, also beside another root. A session
-        // with lineage under another root and no accepted transform on this one is refused by
+        // with lineage under another root and no accepted transform on this one, or with another person's here and none of
+        // the route's own, is refused by
         // `session_proven_on_root`, the rule that the callers of `Self::ask_lineage` ask as well.
         // A session without any transform lineage (one
         // before its first accepted transform, or one running compaction-off, has sent none)
@@ -14076,7 +14173,7 @@ impl HandlerCore {
         // both harnesses: `harness` is a client claim, not authority (§7.2).
         let harness_session_is_conversation = match binding.harness.as_str() {
             OPENCODE_HARNESS | PI_HARNESS => {
-                let project = &binding.kernel_project;
+                let project = &binding.reader();
                 let cached = self.has_cache_state(bound_session)?;
                 self.session_proven_on_root(bound_session, project, cached, Duration::ZERO)
                     .await?
@@ -18729,7 +18826,7 @@ fn tool_error_result(message: impl Into<String>) -> PreparedOutcome {
     mcp_text_result(message.into(), true)
 }
 
-/// The refusal for a session whose transform lineage is on another root alone.
+/// The refusal for a session whose transform lineage is on another root alone, or that another person's route made here.
 fn cross_root_lineage_error() -> PreparedOutcome {
     PreparedOutcome::Error {
         code: "session_unresolved".to_string(),
@@ -40552,9 +40649,7 @@ mod tests {
 
     /// An accepted transform of `ses` on route 8. It shows the messages that end the stored segments, so the segments stand behind it.
     async fn pass_at_the_second_root(handler: &Handler) {
-        let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
-        let pass = request(shown.collect());
-        let passed = call_transform_request_on_channel(handler, 8, pass).await;
+        let passed = call_transform_request_on_channel(handler, 8, stored_window()).await;
         assert_eq!(passed["committed"], json!(true), "{passed}");
     }
 
@@ -41285,23 +41380,7 @@ mod tests {
                 restarted(&store, &roots)
             };
             bind_other_harnesses_at_the_second_root(&handler);
-            let classify = json!({
-                "method": "memory_classifier.run_task",
-                "session_id": "ses",
-                "task": CLASSIFY_TASK,
-                "command_id": "classify",
-                "authority_generation": 1,
-                "payload": classify_payload(&[test_memory_id(1)], TEST_CLASSIFY_TIMEOUT_MS),
-            });
-            let search = json!({ "action": "list" });
-            for request in [
-                classify,
-                json!({ "method": "session.status", "session_id": "ses" }),
-                json!({ "name": "eidnara_note", "arguments": note_write() }),
-                json!({ "name": "eidnara_memory", "arguments": search }),
-                request(vec![ck("x1", 1, "another conversation")]),
-                delete_ses(),
-            ] {
+            for request in further_requests_of_the_session() {
                 // A facade tool asks the wrapper's session first under a harness that no plugin has.
                 let routes = if request.get("name").is_some() {
                     15..=15
@@ -41905,6 +41984,27 @@ mod tests {
         named.into_iter().chain(methods).collect()
     }
 
+    /// The requests of the methods that [`requests_of_the_session`] leaves to their own tests.
+    fn further_requests_of_the_session() -> [Value; 6] {
+        let classify = json!({
+            "method": "memory_classifier.run_task",
+            "session_id": "ses",
+            "task": CLASSIFY_TASK,
+            "command_id": "classify",
+            "authority_generation": 1,
+            "payload": classify_payload(&[test_memory_id(1)], TEST_CLASSIFY_TIMEOUT_MS),
+        });
+        let search = json!({ "action": "list" });
+        [
+            classify,
+            json!({ "method": "session.status", "session_id": "ses" }),
+            json!({ "name": "eidnara_note", "arguments": note_write() }),
+            json!({ "name": "eidnara_memory", "arguments": search }),
+            request(vec![ck("x1", 1, "another conversation")]),
+            delete_ses(),
+        ]
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn session_flush_on_a_root_without_the_sessions_lineage_arms_nothing() {
         let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
@@ -42244,6 +42344,738 @@ mod tests {
             .chain(requests)
         {
             assert_eq!(answer_on(&handler, 7, request).await, ANOTHER_ROOTS_SESSION);
+        }
+    }
+
+    // Whom a session on a project root is served to where routes name persons (Section 7.2 of the wire document). Every
+    // route of the tests from
+    // here to `a_served_pass_of_another_reader_composes_anew_and_a_refused_one_changes_nothing` is one of the id `ses`, or
+    // of `fork` for its descent, on one root unless a test says otherwise.
+
+    /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice' | sha256sum`.
+    const ALICES_TERM: &str =
+        "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+    /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob' | sha256sum`.
+    const BOBS_TERM: &str =
+        "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
+
+    const HERS: u16 = 7;
+    const HIS: u16 = 8;
+    const NOBODYS: u16 = 9;
+    const CAROLS: u16 = 10;
+    const HER_SECOND: u16 = 11;
+    const HER_FORK: u16 = 17;
+    const HIS_FORK: u16 = 18;
+
+    fn bind_persons(handler: &Handler, root: &Path, config: &DaemonConfig) {
+        for (channel, session, person) in [
+            (HERS, "ses", Some("alice")),
+            (HIS, "ses", Some("bob")),
+            (NOBODYS, "ses", None),
+            (CAROLS, "ses", Some("carol")),
+            (HER_SECOND, "ses", Some("alice")),
+            (HER_FORK, "fork", Some("alice")),
+            (HIS_FORK, "fork", Some("bob")),
+        ] {
+            let mut binding =
+                binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, session);
+            binding.principal = person.map(str::to_owned);
+            binding.config = config.clone();
+            handler.bind_route(test_route(channel), binding);
+        }
+    }
+
+    /// The messages `m1` to `m5`, which end the stored segments.
+    fn stored_window() -> Value {
+        let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
+        request(shown.collect())
+    }
+
+    async fn accepted_pass(handler: &Handler, channel: u16, window: Value) -> Value {
+        let passed = call_transform_request_on_channel(handler, channel, window).await;
+        assert_eq!(passed["status"], "ok", "{channel}: {passed}");
+        passes_settled(handler).await;
+        passed
+    }
+
+    /// A session that the route `made_by` made by two accepted passes, with two history segments that the second folds.
+    async fn session_made_by(
+        made_by: u16,
+        config: DaemonConfig,
+    ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+        let (handler, store, dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), config.clone());
+        bind_persons(&handler, &root, &config);
+        accepted_pass(&handler, made_by, request(vec![ck("m1", 1, "a")])).await;
+        let segments = [
+            stored_comp(1, 1, 2, "m2", "the first segment"),
+            stored_comp(2, 3, 4, "m4", "the second segment"),
+        ];
+        store.append_history_segments("ses", &segments).unwrap();
+        let folded = accepted_pass(&handler, made_by, stored_window()).await;
+        assert_eq!(folded["committed"], json!(true), "{folded}");
+        (handler, store, dir, root)
+    }
+
+    /// The daemon behind a restart: nothing in the process's maps, and the routes bound anew.
+    fn restarted_with_persons(store: &Arc<MemoryStore>, root: &Path) -> Handler {
+        let handler = restarted(store, &[root.to_path_buf(), root.to_path_buf()]);
+        bind_persons(&handler, root, &default_test_config());
+        handler
+    }
+
+    async fn assert_refused_to(
+        handler: &Handler,
+        store: &MemoryStore,
+        channel: u16,
+        request: Value,
+    ) {
+        passes_settled(handler).await;
+        let live = || {
+            let routes = handler.transform_route_channels.lock().unwrap();
+            routes.get(&test_route(channel)).cloned()
+        };
+        let (before, registered) = (held(handler, store), live());
+        let refused = answer_on(handler, channel, request.clone()).await;
+        passes_settled(handler).await;
+        assert_eq!(refused, ANOTHER_ROOTS_SESSION, "{channel}: {request}");
+        assert!(held(handler, store) == before, "{channel}: {request}");
+        assert_eq!(live(), registered, "{channel}: {request}");
+    }
+
+    /// The root values that the store holds for `ses`, written out: the root's own, and one for each of `terms`.
+    fn root_values(root: &Path, terms: &[&str]) -> Vec<String> {
+        let root = canonical_root(root).to_str().unwrap().to_owned();
+        let marked = terms.iter().map(|term| format!("{root}\0{term}"));
+        std::iter::once(root.clone()).chain(marked).collect()
+    }
+
+    /// Stores `term`'s mark beside those that stand.
+    fn store_mark(store: &MemoryStore, root: &Path, term: &str) {
+        let marked = root_values(root, &[term]).pop();
+        let insert = "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                      VALUES ('ses', ?1, 0)";
+        let stored = store.with_fenced_conn_for_test(|conn| conn.execute(insert, [marked]));
+        assert_eq!(stored.unwrap(), 1);
+    }
+
+    /// Behind alice's accepted pass each request of bob's that asks the lineage rule is answered its one refusal, in the
+    /// process that ran her pass and behind a restart, and her rows stand as they were, her history segments among them. It
+    /// rejects a guard at the status and the delete alone, one that a window with her stored messages lifts, and one that
+    /// a descent from her session passes by, whether the edge names it as its prior or in a constituent alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_second_person_on_a_root_is_refused_the_first_persons_session() {
+        for restart in [false, true] {
+            let (running, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
+            let handler = if restart {
+                restarted_with_persons(&store, &root)
+            } else {
+                running
+            };
+            let rows = rows_of(&store, "ses");
+            assert_eq!(rows.1, 2);
+            let descent = fork_of("ses", json!([["ses", "fork", 3]]));
+            let mut subagents = stored_window();
+            subagents["is_subagent"] = json!(true);
+            let passes = [stored_window(), subagents, status_with_segments()].into_iter();
+            for request in passes
+                .chain(further_requests_of_the_session())
+                .chain(requests_of_the_session())
+            {
+                assert_refused_to(&handler, &store, HIS, request).await;
+            }
+            let by_a_constituent = json!([["unmarked", "ses", 2], ["ses", "fork", 3]]);
+            for descent in [
+                descent.clone(),
+                fork_of("ses", json!([])),
+                fork_of("unmarked", by_a_constituent),
+            ] {
+                assert_refused_to(&handler, &store, HIS_FORK, descent).await;
+                assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+            }
+            assert_eq!(rows_of(&store, "ses"), rows);
+            assert_eq!(rows.2, root_values(&root, &[ALICES_TERM]));
+            assert_served_both_segments(&handler, HERS).await;
+            let descended = accepted_pass(&handler, HER_FORK, descent).await;
+            assert_eq!(descended["lineage_descent_disposition"], "descended");
+            let marked = root_values(&root, &[ALICES_TERM]);
+            assert_eq!(rows_of(&store, "fork").2, marked);
+            let deleted = answer_on(&handler, HERS, delete_ses()).await;
+            assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        }
+    }
+
+    /// It rejects a guard that serves the first route alone, and one that refuses a route that names nobody: that route
+    /// reads, passes and deletes a person's session as ahead of the guard, adds no mark, and lifts none.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_same_persons_second_route_and_a_route_that_names_nobody_are_served() {
+        for channel in [HER_SECOND, NOBODYS] {
+            for restart in [false, true] {
+                let (running, store, _dir, root) =
+                    session_made_by(HERS, default_test_config()).await;
+                let handler = if restart {
+                    restarted_with_persons(&store, &root)
+                } else {
+                    running
+                };
+                assert_served_both_segments(&handler, channel).await;
+                let mut longer = stored_window();
+                let messages = longer["messages"].as_array_mut().unwrap();
+                messages.push(json!(ck("m6", 6, "a")));
+                let passed = accepted_pass(&handler, channel, longer).await;
+                assert_eq!(passed["committed"], json!(true), "{passed}");
+                assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+                assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+                assert_served_both_segments(&handler, HERS).await;
+                let deleted = answer_on(&handler, channel, delete_ses()).await;
+                assert!(deleted.contains("\"ok\":true"), "{channel}: {deleted}");
+                assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+            }
+        }
+    }
+
+    /// A session that a route naming nobody made serves each person until one of them passes. That pass marks it, whoever
+    /// folds the session, also where it changes nothing else of it and so has nothing of its own to commit, and behind it
+    /// the others are refused, in the process and behind a restart. The mark of such a pass brings its root's row, a pass
+    /// of nobody that commits nothing brings none, and where the mark fails the pass does and marks nobody. A session that
+    /// holds two persons' marks serves both and no third.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_person_on_a_session_without_a_mark_is_served_and_marks_it() {
+        let without_memory = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let harness_folds = DaemonConfig {
+            compaction_enabled: false,
+            ..default_test_config()
+        };
+        for config in [default_test_config(), without_memory, harness_folds] {
+            let (handler, store, dir, root) = session_made_by(NOBODYS, config.clone()).await;
+            for channel in [HERS, HIS] {
+                assert_served_both_segments(&handler, channel).await;
+            }
+            assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
+            if !config.memory_auto_inject {
+                drop_lineage_rows(&store, Some(&root));
+                let nobodys = accepted_pass(&handler, NOBODYS, stored_window()).await;
+                assert_eq!(nobodys["committed"], json!(false));
+                assert_eq!(rows_of(&store, "ses").2, [""; 0]);
+                let beside = hold_store_writer(dir.path());
+                let fails =
+                    "ROLLBACK; CREATE TRIGGER fails BEFORE INSERT ON transform_session_roots
+                    WHEN instr(NEW.project_root, char(0)) > 0
+                    BEGIN SELECT RAISE(ABORT, 'no mark'); END";
+                beside.execute_batch(fails).unwrap();
+                let failed = answer_on(&handler, HERS, stored_window()).await;
+                assert!(failed.contains("no mark"), "{failed}");
+                assert_eq!(rows_of(&store, "ses").2, [""; 0]);
+                assert_served_both_segments(&handler, HIS).await;
+                beside.execute_batch("DROP TRIGGER fails").unwrap();
+            }
+            let passed = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(passed["committed"], json!(config.memory_auto_inject));
+            assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+            assert_refused_to(&handler, &store, HIS, stored_window()).await;
+            let anew = || {
+                let handler = restarted_with_persons(&store, &root);
+                bind_persons(&handler, &root, &config);
+                handler
+            };
+            let handler = anew();
+            assert_refused_to(&handler, &store, HIS, stored_window()).await;
+            assert_served_both_segments(&handler, HERS).await;
+
+            store_mark(&store, &root, BOBS_TERM);
+            for handler in [&handler, &anew()] {
+                for channel in [HERS, HIS] {
+                    assert_served_both_segments(handler, channel).await;
+                    accepted_pass(handler, channel, stored_window()).await;
+                }
+                assert_refused_to(handler, &store, CAROLS, status_with_segments()).await;
+                assert_refused_to(handler, &store, CAROLS, stored_window()).await;
+            }
+        }
+    }
+
+    /// The stored mark alone refuses bob behind a restart, whoever is served ahead of him, and her delete takes both rows
+    /// of the root. A mark is lineage on no root of its own: beside it another root is refused as ever, and the session's
+    /// own is served. Where the root's own row is gone, what is held for her counts as no root: the running process still
+    /// refuses him by what it holds, and behind a restart he is served and marks the session.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_persons_mark_outlives_a_restart() {
+        for ahead in [None, Some(HERS), Some(NOBODYS)] {
+            let (_, store, dir, root) = session_made_by(HERS, default_test_config()).await;
+            let handler = restarted_with_persons(&store, &root);
+            assert!(handler.transform_session_roots.lock().unwrap().is_empty());
+            if let Some(channel) = ahead {
+                assert_served_both_segments(&handler, channel).await;
+            }
+            let elsewhere = dir.path().join("other-project");
+            std::fs::create_dir_all(&elsewhere).unwrap();
+            bind_ses(&handler, 20, &elsewhere);
+            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_refused_to(&handler, &store, HIS, delete_ses()).await;
+            assert_refused_to(&handler, &store, 20, status_with_segments()).await;
+            assert_served_both_segments(&handler, NOBODYS).await;
+            assert_served_both_segments(&handler, HERS).await;
+            let deleted = answer_on(&handler, HERS, delete_ses()).await;
+            assert!(deleted.contains("\"ok\":true"), "{ahead:?}: {deleted}");
+            assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+            accepted_pass(&handler, HIS, stored_window()).await;
+            assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[BOBS_TERM]));
+        }
+
+        let (running, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
+        drop_lineage_rows(&store, Some(&root));
+        assert_refused_to(&running, &store, HIS, status_with_segments()).await;
+        let handler = restarted_with_persons(&store, &root);
+        accepted_pass(&handler, HIS, stored_window()).await;
+        assert_eq!(
+            rows_of(&store, "ses").2,
+            root_values(&root, &[BOBS_TERM, ALICES_TERM])
+        );
+    }
+
+    /// A descent commits its copy ahead of the pass's own commit, and only an accepted pass marks a session. So where that
+    /// one fails, the copy stands on its root with no mark, and each person is served it until one of them passes: a stated
+    /// limit of the guard (#2178). A change that cures it turns this test. The control: a descent whose pass is accepted
+    /// marks the session.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_copy_that_a_failed_pass_leaves_holds_no_mark() {
+        let (handler, store, dir, root) = session_made_by(HERS, default_test_config()).await;
+        let beside = hold_store_writer(dir.path());
+        beside.execute_batch("ROLLBACK").unwrap();
+        let fails = "CREATE TRIGGER fails BEFORE UPDATE ON cache_state WHEN NEW.session_id = 'fork'
+            BEGIN SELECT RAISE(ABORT, 'the pass fails'); END";
+        beside.execute_batch(fails).unwrap();
+        let descent = fork_of("ses", json!([["ses", "fork", 3]]));
+        let failed = answer_on(&handler, HER_FORK, descent.clone()).await;
+        assert!(failed.contains("the pass fails"), "{failed}");
+        beside.execute_batch("DROP TRIGGER fails").unwrap();
+        assert_eq!(rows_of(&store, "fork").2, root_values(&root, &[]));
+
+        let mut status = status_with_segments();
+        status["session_id"] = json!("fork");
+        for channel in [HIS_FORK, HER_FORK] {
+            let served = answer_on(&handler, channel, status.clone()).await;
+            assert!(served.contains("the first segment"), "{channel}: {served}");
+        }
+        accepted_pass(&handler, HER_FORK, descent).await;
+        assert_eq!(
+            rows_of(&store, "fork").2,
+            root_values(&root, &[ALICES_TERM])
+        );
+        assert_refused_to(&handler, &store, HIS_FORK, status).await;
+    }
+
+    /// A session that an earlier build made holds its cache row and its root's row and no mark, as one of a route that names
+    /// nobody: a person's descent from it is served and leaves it without a mark. Behind another person's accepted pass on
+    /// it, a descent onto a fresh session is refused and copies nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_descent_from_a_session_without_a_mark_is_served_until_another_person_marks_it() {
+        let (_, store, _dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+        let handler = restarted_with_persons(&store, &root);
+        let descent = fork_of("ses", json!([["ses", "fork", 3]]));
+        let descended = accepted_pass(&handler, HIS_FORK, descent.clone()).await;
+        assert_eq!(descended["lineage_descent_disposition"], "descended");
+        assert_eq!(rows_of(&store, "fork").1, 3);
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
+
+        accepted_pass(&handler, HERS, stored_window()).await;
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+        let mut fresh = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "fresh");
+        fresh.principal = Some("bob".to_owned());
+        handler.bind_route(test_route(19), fresh);
+        let mut onto_the_fresh = fork_of("ses", json!([["ses", "fresh", 3]]));
+        onto_the_fresh["session_id"] = json!("fresh");
+        assert_refused_to(&handler, &store, 19, onto_the_fresh).await;
+        assert_eq!(rows_of(&store, "fresh"), (None, 0, Vec::new()));
+    }
+
+    /// The guard goes by the root. At a second root bob's pass that shows the stored messages joins the session, whoever
+    /// passed at the first, and marks the second root as his: alice is refused there, and he is refused at the first.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_person_who_joins_at_a_second_root_marks_that_root() {
+        let (handler, store, dir, first) = session_made_by(HERS, default_test_config()).await;
+        let second = dir.path().join("other-project");
+        std::fs::create_dir_all(&second).unwrap();
+        let (her_other, his_other) = (20, 21);
+        for (channel, person) in [(her_other, "alice"), (his_other, "bob")] {
+            let mut binding =
+                binding_with_harness(second.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+            binding.principal = Some(person.to_owned());
+            handler.bind_route(test_route(channel), binding);
+        }
+        let theirs = request(vec![ck("x1", 1, "another conversation")]);
+        assert_refused_to(&handler, &store, his_other, theirs).await;
+        accepted_pass(&handler, his_other, stored_window()).await;
+        let mut rows = root_values(&first, &[ALICES_TERM]);
+        rows.extend(root_values(&second, &[BOBS_TERM]));
+        rows.sort();
+        assert_eq!(rows_of(&store, "ses").2, rows);
+        assert_served_both_segments(&handler, his_other).await;
+        assert_refused_to(&handler, &store, her_other, stored_window()).await;
+        assert_refused_to(&handler, &store, HIS, stored_window()).await;
+        assert_served_both_segments(&handler, HERS).await;
+    }
+
+    /// A root whose directory is gone is known by the name that it had, over a route bound through a link above it, and so
+    /// is the mark on it.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mark_stands_under_the_name_that_a_removed_root_had() {
+        let (_, store, dir, root) = session_made_by(HERS, default_test_config()).await;
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        let handler = restarted_with_persons(&store, &dir.path().join("home/project"));
+        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+        assert_served_both_segments(&handler, HERS).await;
+        assert_served_both_segments(&handler, NOBODYS).await;
+    }
+
+    /// A route bound while its root was a directory proves nothing there once a link has taken the root's place, and a
+    /// window that shows the stored messages can let its pass in. It lets none in for a person whom the marks refuse. It
+    /// rejects a guard that is asked only where the root is proven.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_window_lifts_no_persons_refusal_where_a_link_has_replaced_the_root() {
+        let (_, store, dir, root) = session_made_by(HERS, default_test_config()).await;
+        let handler = restarted_with_persons(&store, &root);
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        replace_by_link(&root, &other);
+        let status = answer_on(&handler, NOBODYS, status_with_segments()).await;
+        assert_eq!(status, ANOTHER_ROOTS_SESSION, "the root proves nothing");
+        assert_refused_to(&handler, &store, HIS, stored_window()).await;
+        accepted_pass(&handler, HERS, stored_window()).await;
+    }
+
+    /// A delete that overtakes an accepted pass takes the session and its marks, and the pass that ends behind it leaves
+    /// no mark, in the process or in the store: another person makes the session anew. The delete runs whole behind the
+    /// pass's commit, where there is one, and ahead of the mark that the pass writes by itself. A pass that commits has
+    /// stored its mark with the commit by then, and the delete takes that mark with the session's rows. One that had nothing
+    /// to commit has marked nobody yet, and a method has made the session's row anew by then, so a row that stands does not
+    /// say whose it is.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_a_delete_overtook_marks_nothing() {
+        for commits in [true, false] {
+            let config = DaemonConfig {
+                memory_auto_inject: commits,
+                ..default_test_config()
+            };
+            let (handler, store, _dir, root) = session_made_by(NOBODYS, config.clone()).await;
+            let (deleting, recreating) = (Arc::clone(&handler.core), Arc::clone(&store));
+            *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+                let deleted = std::thread::spawn(move || {
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .unwrap();
+                    runtime.block_on(
+                        deleting.handle_session_delete_value(test_route(NOBODYS), &delete_ses()),
+                    )
+                });
+                let deleted = tool_body(deleted.join().unwrap());
+                assert_eq!(deleted["ok"], json!(true), "{deleted}");
+                if !commits {
+                    let (core, meta) = (cache_stability::CoreState::empty(), ModuleMeta::default());
+                    recreating.commit("ses", None, &core, &meta).unwrap();
+                }
+            }));
+            let passed = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(passed["committed"], json!(commits));
+            let (version, segments, roots) = rows_of(&store, "ses");
+            assert_eq!(version.is_some(), !commits);
+            assert_eq!((segments, roots), (0, Vec::new()));
+            accepted_pass(&handler, HIS, stored_window()).await;
+            assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[BOBS_TERM]));
+            assert_refused_to(&handler, &store, HERS, stored_window()).await;
+        }
+    }
+
+    /// A pass that arms a pending rewrite commits its alarm alone, and it is an accepted pass of the person all the same.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_arms_a_pending_rewrite_marks_the_session() {
+        let (handler, store, _dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+        let window = request(vec![ck("x1", 1, "behind the revert")]);
+        let window = transform::tests::switched(serde_json::from_value(window).unwrap());
+        let armed = accepted_pass(&handler, HERS, json!(window)).await;
+        assert_eq!(
+            (&armed["action"], &armed["committed"]),
+            (&json!("PASSTHROUGH"), &json!(true))
+        );
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+        let handler = restarted_with_persons(&store, &root);
+        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+    }
+
+    /// A person's pass that commits nothing writes to the lineage rows where her mark is missing, and no pass behind it
+    /// does.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_commits_nothing_writes_a_mark_once() {
+        let without_memory = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _root) = session_made_by(NOBODYS, without_memory).await;
+        for writes in [true, false, false] {
+            store.start_statement_work_ledger();
+            let passed = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(passed["committed"], json!(false));
+            let wrote = store
+                .take_statement_work()
+                .into_iter()
+                .any(|work| work.sql.starts_with("INSERT INTO transform_session_roots"));
+            assert_eq!(wrote, writes);
+        }
+    }
+
+    /// A person's mark goes to the root that the route's bind resolved, which is the one the guard asks about, also where
+    /// the link that the route was opened through leads elsewhere by the time of the pass.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mark_stands_on_the_root_that_the_bind_resolved() {
+        let (_, store, dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+        let (link, other) = (dir.path().join("link"), dir.path().join("other-project"));
+        std::fs::create_dir_all(&other).unwrap();
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        let handler = restarted_with_persons(&store, &link);
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let passed = accepted_pass(&handler, HERS, stored_window()).await;
+        assert_eq!(passed["committed"], json!(true));
+        let handler = restarted_with_persons(&store, &root);
+        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+        assert_served_both_segments(&handler, HERS).await;
+    }
+
+    /// Where the project's directory is gone, a pass over a route bound through a link above it marks the session under the
+    /// name that the directory had as well, so a route bound at that name is refused as one bound through the link.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mark_through_a_link_above_a_removed_root_stands_under_its_own_name() {
+        for memory_auto_inject in [true, false] {
+            let config = DaemonConfig {
+                memory_auto_inject,
+                ..default_test_config()
+            };
+            let (_, store, dir, root) = session_made_by(NOBODYS, config.clone()).await;
+            std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
+            std::fs::remove_dir_all(&root).unwrap();
+            let through = dir.path().join("home/project");
+            let handler = restarted_with_persons(&store, &through);
+            bind_persons(&handler, &through, &config);
+            accepted_pass(&handler, HERS, stored_window()).await;
+            for bound in [&root, &through] {
+                let handler = restarted_with_persons(&store, bound);
+                assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+                assert_served_both_segments(&handler, HERS).await;
+            }
+        }
+    }
+
+    /// A link that has taken the place of a route's bound root leaves the bind's root the one that the route's pass marks,
+    /// whether the pass commits or not: with the directory back in its place, a second person is refused there behind a
+    /// restart. It rejects a mark under what the root's path names at the time of the pass alone.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mark_stands_on_the_binds_root_where_a_link_has_taken_its_place() {
+        for memory_auto_inject in [true, false] {
+            let config = DaemonConfig {
+                memory_auto_inject,
+                ..default_test_config()
+            };
+            let (_, store, _dir, root) = session_made_by(NOBODYS, config.clone()).await;
+            let handler = restarted_with_persons(&store, &root);
+            bind_persons(&handler, &root, &config);
+            let aside = root.with_file_name("aside");
+            replace_by_link(&root, &aside);
+            let passed = accepted_pass(&handler, HERS, stored_window()).await;
+            assert_eq!(passed["committed"], json!(memory_auto_inject));
+            std::fs::remove_file(&root).unwrap();
+            std::fs::rename(&aside, &root).unwrap();
+            let handler = restarted_with_persons(&store, &root);
+            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_served_both_segments(&handler, HERS).await;
+        }
+    }
+
+    /// A person's pass that commits nothing waits for the capture gate as long as a capture's publication does and no
+    /// longer. A holder keeps the gate until the test lets it go, by no time of its own. By the test's clock the pass is
+    /// answered an error within four waits of a publication, it marks nobody, and her next pass marks her. It rejects a
+    /// mark that waits longer than those four waits and a mark that waits without a bound: the test's wait for the answer
+    /// ends at that bound, and the pass is then found unanswered.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_mark_waits_for_the_capture_gate_no_longer_than_a_publication() {
+        let without_memory = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let (handler, store, _dir, root) = session_made_by(NOBODYS, without_memory).await;
+        let release = hold(&handler.capture_commit_gate);
+        let pass = answer_on(&handler, HERS, stored_window());
+        let answer = tokio::time::timeout(memory_capture::COMMIT_WAIT * 4, pass).await;
+        release();
+        let answer = answer.expect("the pass is answered within four waits of a publication");
+        assert!(answer.contains("the capture gate is held"), "{answer}");
+        passes_settled(&handler).await;
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
+        accepted_pass(&handler, HERS, stored_window()).await;
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+    }
+
+    /// What the store proves is held with the marks that it was read with, whoever asked. A session stored under a name that
+    /// a link gave is proven on its root while the link stands; once the link is gone, the store's rows name no root of the
+    /// route's, and the process still refuses the second person.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_proof_that_a_route_of_nobody_read_holds_the_marks_beside_the_root() {
+        for asks_first in [NOBODYS, HERS] {
+            let (_, store, dir, old) = session_made_by(HERS, default_test_config()).await;
+            let new = dir.path().join("moved-project");
+            std::fs::rename(&old, &new).unwrap();
+            std::os::unix::fs::symlink(&new, &old).unwrap();
+            let handler = restarted_with_persons(&store, &new);
+            assert_served_both_segments(&handler, asks_first).await;
+            std::fs::remove_file(&old).unwrap();
+            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_refused_to(&handler, &store, HIS, delete_ses()).await;
+            assert_served_both_segments(&handler, NOBODYS).await;
+        }
+    }
+
+    /// A root that this process proves stays proven for a person who holds no mark, whatever other root the store's rows
+    /// name: the store is asked for the marks alone there.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_root_that_the_process_proves_serves_a_person_where_the_rows_name_another() {
+        let (handler, store, _dir, _root) = session_made_by(NOBODYS, default_test_config()).await;
+        let moved = "UPDATE transform_session_roots SET project_root = '/elsewhere'";
+        let moved = store.with_fenced_conn_for_test(|conn| conn.execute(moved, []));
+        assert_eq!(moved.unwrap(), 1);
+        for channel in [NOBODYS, HERS, HIS] {
+            assert_served_both_segments(&handler, channel).await;
+        }
+    }
+
+    /// A pass that is passed through stores nothing of a session that has no row yet, so there is nothing to keep from
+    /// another person, and it marks nobody, in the process as in the store.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_accepted_pass_that_leaves_no_session_marks_nobody() {
+        let (handler, store, _dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        bind_persons(&handler, &root, &default_test_config());
+        let mut through = stored_window();
+        for member in ["is_subagent", "lineage_switched"] {
+            through[member] = json!(true);
+        }
+        let through = accepted_pass(&handler, HERS, through).await;
+        assert_eq!(through["committed"], json!(false), "{through}");
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+        accepted_pass(&handler, HIS, stored_window()).await;
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[BOBS_TERM]));
+        assert_refused_to(&handler, &store, HERS, stored_window()).await;
+    }
+
+    /// With no store open the guard goes by the marks that this process holds, also where no live route proves the root,
+    /// and a mark on a root is no lineage on another: her route is served, and one that names nobody.
+    #[tokio::test(flavor = "current_thread")]
+    async fn with_no_store_open_a_mark_that_the_process_holds_refuses_another_person() {
+        let dir = tempfile::tempdir().unwrap();
+        let handler = Handler::with_producer_factory_config_resolver(
+            Arc::new(TestProducerFactory {
+                state: Arc::new(ProducerState::default()),
+            }),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        bind_persons(&handler, dir.path(), &default_test_config());
+        let held = root_values(dir.path(), &[ALICES_TERM]).into_iter();
+        let held = [("ses".to_string(), held.map(PathBuf::from).collect())];
+        *handler.transform_session_roots.lock().unwrap() = held.into();
+        for (channel, served) in [(HIS, false), (HERS, true), (NOBODYS, true)] {
+            let manifest = light_surface_of_ses("manifest.get");
+            let answer = answer_on(&handler, channel, manifest).await;
+            assert_eq!(
+                answer.contains("\"ok\":true"),
+                served,
+                "{channel}: {answer}"
+            );
+            assert_eq!(
+                answer == ANOTHER_ROOTS_SESSION,
+                !served,
+                "{channel}: {answer}"
+            );
+        }
+    }
+
+    /// A pass on a person's own live route costs the guard no read of the store behind her first accepted one. The control:
+    /// ahead of it, and for a person whom a stored mark refuses, the store is asked.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_on_a_persons_own_live_route_asks_the_store_nothing_for_the_guard() {
+        let (handler, store, _dir, _root) = session_made_by(NOBODYS, default_test_config()).await;
+        let window: TransformRequest = serde_json::from_value(stored_window()).unwrap();
+        let asks = async |channel: u16| {
+            let binding = handler.facade_binding(test_route(channel)).unwrap();
+            let held = (Arc::from(Vec::new()), None);
+            passes_settled(&handler).await;
+            store.start_statement_work_ledger();
+            let asked = handler.ask_lineage_of_pass(&store, &binding, &window, &held);
+            let served = asked.await.is_ok();
+            (served, !store.take_statement_work().is_empty())
+        };
+        assert_eq!(asks(HERS).await, (true, true));
+        accepted_pass(&handler, HERS, stored_window()).await;
+        assert_eq!(asks(HERS).await, (true, false));
+        assert_eq!(asks(NOBODYS).await, (true, false));
+        assert_eq!(asks(HIS).await, (false, true));
+    }
+
+    /// What a pass composed for one reader is composed anew for the next one who is served, for m0 and for a folding
+    /// subagent's block, also where the next one's read shows every line of it; and a pass that is refused composes nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_served_pass_of_another_reader_composes_anew_and_a_refused_one_changes_nothing() {
+        const SHARED: &str = "Keep the public contract.";
+        const OWN: &str = "Name each release after a harbor.";
+        for is_subagent in [false, true] {
+            for hers_alone in [true, false] {
+                let (handler, store, _dir, root) = handler_with_store_and_kernel(
+                    Arc::new(ProducerState::default()),
+                    default_test_config(),
+                )
+                .await;
+                bind_persons(&handler, &root, &default_test_config());
+                let kernel = handler.kernel.kernel_store().unwrap();
+                let project = kernel_routes::ProjectBinding::new(&root);
+                let laid = [
+                    ("object-shared", None, SHARED),
+                    ("object-hers", Some("alice"), OWN),
+                ];
+                let laid = &laid[..1 + usize::from(hers_alone)];
+                kernel_routes::project::tests::lay(&kernel, &project, laid);
+                let mut window = request(vec![ck("m1", 1, "hello")]);
+                window["is_subagent"] = json!(is_subagent);
+                let composes = async |channel: u16| {
+                    let passed = accepted_pass(&handler, channel, window.clone()).await;
+                    let case = format!("{channel} {is_subagent} {hers_alone}: {passed}");
+                    assert_eq!(passed["committed"], json!(true), "{case}");
+                    if !is_subagent {
+                        assert_eq!(passed["action"], "HARD", "{case}");
+                    }
+                    let served = passed["messages"].to_string();
+                    let hers = hers_alone && channel == HERS;
+                    let lines = [SHARED, OWN].map(|text| served.matches(text).count());
+                    assert_eq!(lines, [1, usize::from(hers)], "{case}");
+                    store.load("ses").unwrap().meta.project_memory_reader
+                };
+                assert_eq!(composes(NOBODYS).await, None);
+                assert_eq!(composes(HERS).await.as_deref(), Some(ALICES_TERM));
+                assert_eq!(composes(NOBODYS).await, None);
+                assert_refused_to(&handler, &store, HIS, window.clone()).await;
+                assert_eq!(composes(HERS).await.as_deref(), Some(ALICES_TERM));
+                store_mark(&store, &root, BOBS_TERM);
+                assert_eq!(composes(HIS).await.as_deref(), Some(BOBS_TERM));
+                assert_eq!(composes(HERS).await.as_deref(), Some(ALICES_TERM));
+            }
         }
     }
 
