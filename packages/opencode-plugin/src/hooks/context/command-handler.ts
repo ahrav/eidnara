@@ -50,7 +50,7 @@ import {
 import { statusProjectLines } from "../../shared/memory-project";
 import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
-import type { ModelLimits } from "../../shared/models-dev-cache";
+import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
@@ -62,7 +62,7 @@ import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
 } from "../../shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "../../shared/window-geometry";
+import { formatWindowDerivationLine, noWindowLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
@@ -832,9 +832,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     const outage = summaryOutage(status);
                     result +=
                         deps.foldsNothing?.(sessionId) || outage === "key_refused"
-                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".'
+                            ? '\n\nThe model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short one behind that, such as "go on".'
                             : outage === "no_answer"
-                              ? '\n\nThe model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.'
+                              ? '\n\nThe model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Send a short message, such as "go on", once the provider answers again. Or try /compact: where it succeeds, OpenCode\'s own summary takes the place of those that Eidnara made of this session.'
                               : '\n\nThe model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
                 }
                 deps.onFlush?.(sessionId);
@@ -868,14 +868,19 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 statusRead = rustStatus !== undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);
                 const modelSlash = liveModelKey?.indexOf("/") ?? -1;
-                const windowGeometry =
+                const liveModel =
                     liveModelKey && modelSlash > 0
-                        ? resolveContextWindowGeometry(
-                              liveModelKey.slice(0, modelSlash),
-                              liveModelKey.slice(modelSlash + 1),
-                              deps.modelLimits,
-                          )
+                        ? {
+                              providerID: liveModelKey.slice(0, modelSlash),
+                              modelID: liveModelKey.slice(modelSlash + 1),
+                          }
                         : undefined;
+                const windowGeometry = resolveContextWindowGeometry(
+                    liveModel?.providerID,
+                    liveModel?.modelID,
+                    deps.modelLimits,
+                );
+                const statedWindow = getSdkWindowUnderFloor(deps.modelLimits, liveModel);
                 const rustTailHygiene = rustStatus?.tail_hygiene;
                 const tailHygiene = resolveTailHygieneStatus(
                     rustTailHygiene && typeof rustTailHygiene === "object"
@@ -912,6 +917,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             `- ${formatWindowDerivationLine(statusInputTokens(rustStatus), windowGeometry)}`,
                         );
                     }
+                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
                     const timing = formatCompactionTimingLines(
                         summarizeCompactionTiming(sessionId, projectRoot, rustStatus),
                     );
