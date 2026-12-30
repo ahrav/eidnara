@@ -1,0 +1,25 @@
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+◆  PASS OpenCode 1.19.6 installed
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 d33e95cc18c6603b08615b312a967c6083275715db2e0c927dd400b2169111af)
+◆  PASS OpenCode config: /data/tsw/tmp/h331.mE2Fqf/c/oc-1100-r1/opencode/opencode.jsonc
+◆  PASS Eidnara user config: /data/tsw/tmp/h331.mE2Fqf/c/oc-1100-r1/eidnara/eidnara.jsonc
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+◆  PASS Eidnara config loads successfully
+◆  PASS Plugin registered in opencode.jsonc (file:///data/tsw/tmp/h331.mE2Fqf/i/node_modules/@eidnara/opencode)
+●  Project: /data/tsw/tmp/h331.mE2Fqf/w/oc-1100-r1/repo. Memory is kept under this path; another worktree or clone has its own.
+●  Fold authority: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well)
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)
+●  Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: history_summarizer.disable is true. One that was kept before stays.
+●  By the files that doctor reads: What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.
+◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h331.mE2Fqf/i/node_modules/@eidnara/opencode)
+●  Log file: /data/tsw/tmp/h331.mE2Fqf/t/eidnara-1001/opencode/eidnara.log (3 KB)
+●  Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│  Summary: PASS 10 / WARN 0 / FAIL 0
+└  Everything looks good! ✨
+

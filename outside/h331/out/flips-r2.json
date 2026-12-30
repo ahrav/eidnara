@@ -1,0 +1,1499 @@
+{
+ "pi-f1111-t0111-r2": {
+  "from": "1111",
+  "to": "0111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "485:ostrava 485:ostrava 485:ostrava",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "485:ostrava 485:ostrava 485:ostrava",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "refused-host": 9,
+   "conversation": 11,
+   "memory_capture": 3
+  },
+  "captureJobs": "assistant\tstored\t3\t0\nuser\tstored\t3\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "pi-f1111-t1011-r2": {
+  "from": "1111",
+  "to": "1011",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 5,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 2",
+   "statusFold": [],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 3 by search alone",
+   "statusFold": [],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 4 by search alone",
+   "statusFold": [],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "refused-host": 9,
+   "conversation": 11,
+   "memory_capture": 11
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "pi-f1111-t1101-r2": {
+  "from": "1111",
+  "to": "1101",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "485:ostrava 485:ostrava 485:ostrava",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 10 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the ke",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "485:ostrava 485:ostrava 485:ostrava",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 16 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the ke",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] Memory capture: pending"
+   ],
+   "s2": [
+    "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+    "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara summarizes no session and takes no memory from new messages. What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody works. To keep none of it, set memory.auto_capture to false. Eidnara's log has the rest."
+   ],
+   "s3": [
+    "[setStatus] history_summarizer.disable is true: no memory is taken from new messages"
+   ]
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "refused-host": 9,
+   "conversation": 11,
+   "memory_capture": 3
+  },
+  "captureJobs": "assistant\tstored\t3\t0\nassistant\twaiting\t8\t48\nuser\tstored\t3\t0\nuser\twaiting\t8\t196",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "pi-f1111-t1110-r2": {
+  "from": "1111",
+  "to": "1110",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 2",
+   "statusFold": [],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "586:ostrava,zq17 586:ostrava,zq17 586:ostrava,zq17",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 3",
+   "statusFold": [],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 4",
+   "statusFold": [],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] Memory capture: pending"
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "refused-host": 9,
+   "conversation": 11,
+   "memory_capture": 11
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "pi-f0111-t1111-r2": {
+  "from": "0111",
+  "to": "1111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "- Memories: 0",
+   "statusFold": [],
+   "listHead": "/data/tsw/tmp/h331.mE2Fqf/w/pi-f0111-t1111-r2/repo has no memory to list. A rejected memory is not listed, and files tha",
+   "listRules": "",
+   "listLegend": "",
+   "listWaiting": "",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "- Memories: 0",
+   "statusFold": [],
+   "listHead": "/data/tsw/tmp/h331.mE2Fqf/w/pi-f0111-t1111-r2/repo has no memory to list. A rejected memory is not listed, and files tha",
+   "listRules": "",
+   "listLegend": "",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "kestrelbox",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[notify] Eidnara takes what you say into memory again. It was off, and your configuration file (most likely /data/tsw/tmp/h331.mE2Fqf/c/pi-f0111-t1111-r2/eidnara/eidnara.jsonc) turns it off no longer. Capture passes over what you said while it was off. If you want it off, set memory.auto_capture to false in that file."
+   ]
+  },
+  "D": {
+   "blocks": "490:kestrelbox 490:kestrelbox 490:kestrelbox",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 2",
+   "statusFold": [],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "quillcheck,kestrelbox",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "refused-host": 9,
+   "conversation": 11,
+   "memory_capture": 6
+  },
+  "captureJobs": "assistant\tstored\t6\t0\nuser\tstored\t6\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "pi-f1011-t1111-r2": {
+  "from": "1011",
+  "to": "1111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 1 by search alone",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+   "listWaiting": "",
+   "told": []
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 2 by search alone",
+   "statusFold": [],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "586:ostrava,zq17 586:ostrava,zq17 586:ostrava,zq17",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 3",
+   "statusFold": [],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 4",
+   "statusFold": [],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[setStatus] Memory capture: pending"
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "refused-host": 9,
+   "conversation": 11,
+   "memory_capture": 11
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "pi-f1101-t1111-r2": {
+  "from": "1101",
+  "to": "1111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key",
+   "statusMemories": "- Memories: 0",
+   "statusFold": [],
+   "listHead": "/data/tsw/tmp/h331.mE2Fqf/w/pi-f1101-t1111-r2/repo has no memory to list yet: 6 messages wait to be read for memory, the",
+   "listRules": "",
+   "listLegend": "",
+   "listWaiting": "/data/tsw/tmp/h331.mE2Fqf/w/pi-f1101-t1111-r2/repo has no memory to list yet: 6 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. /eidnara-status says why. A rejected memory is not listed, and",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "nn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled (history_summarizer.disable is true). Pi's own compaction, if it is on, owns the context window.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with",
+   "statusMemories": "- Memories: 2",
+   "statusFold": [],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "586:ostrava,zq17 586:ostrava,zq17 586:ostrava,zq17",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 3",
+   "statusFold": [],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 4",
+   "statusFold": [],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+    "[notify] To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. Earlier releases ignored it. Now Eidnara summarizes no session and takes no memory from new messages. What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody works. To keep none of it, set memory.auto_capture to false. Eidnara's log has the rest.",
+    "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] history_summarizer.disable is true: no memory is taken from new messages",
+    "[setStatus] Memory capture: pending"
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "refused-host": 9,
+   "conversation": 11,
+   "memory_capture": 9
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "pi-f1110-t1111-r2": {
+  "from": "1110",
+  "to": "1111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 1",
+   "statusFold": [],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "nn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled (compaction.enabled is false). Pi's own compaction, if it is on, owns the context window.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 2",
+   "statusFold": [],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "586:ostrava,zq17 586:ostrava,zq17 586:ostrava,zq17",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 3",
+   "statusFold": [],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "- Memories: 4",
+   "statusFold": [],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] Memory capture: pending"
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "refused-host": 9,
+   "conversation": 11,
+   "memory_capture": 11
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "oc-f1111-t0111-r2": {
+  "from": "1111",
+  "to": "0111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "485:ostrava 485:ostrava 485:ostrava",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "485:ostrava 485:ostrava 485:ostrava",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "title": 3,
+   "conversation": 11,
+   "memory_capture": 2
+  },
+  "captureJobs": "assistant\tstored\t3\t0\nuser\tstored\t3\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "oc-f1111-t1011-r2": {
+  "from": "1111",
+  "to": "1011",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "title": 3,
+   "conversation": 11,
+   "memory_capture": 10
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "oc-f1111-t1101-r2": {
+  "from": "1111",
+  "to": "1101",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own co",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "485:ostrava 485:ostrava 485:ostrava",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "title",
+   "statusCompaction": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 10 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the ke",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own co",
+    "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's o",
+    "- Daemon applied (session.status): OpenCode's native compaction folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "485:ostrava 485:ostrava 485:ostrava",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "title",
+   "statusCompaction": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 16 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the ke",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own co",
+    "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's o",
+    "- Daemon applied (session.status): OpenCode's native compaction folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: kept as it stands, without a model │ | --- exit 0",
+  "calls": {
+   "title": 3,
+   "conversation": 11,
+   "memory_capture": 2
+  },
+  "captureJobs": "assistant\tstored\t3\t0\nassistant\twaiting\t8\t48\nuser\tstored\t3\t0\nuser\twaiting\t8\t196",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "oc-f1111-t1110-r2": {
+  "from": "1111",
+  "to": "1110",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "586:ostrava,zq17 586:ostrava,zq17 586:ostrava,zq17",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `",
+    "- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)",
+    "- Daemon applied (session.status): OpenCode's native compaction folds"
+   ],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `",
+    "- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)",
+    "- Daemon applied (session.status): OpenCode's native compaction folds"
+   ],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "│ Compaction: OpenCode compaction.auto=true, compaction.prune left as found (OpenCode's native compaction folds; prune is OpenCode's own tool-output policy) │ | │ HistorySummarizer: existing chain kept │ | --- exit 0",
+  "calls": {
+   "title": 3,
+   "conversation": 11,
+   "memory_capture": 10
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "oc-f0111-t1111-r2": {
+  "from": "0111",
+  "to": "1111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "/data/tsw/tmp/h331.mE2Fqf/w/oc-f0111-t1111-r2/repo has no memory to list. A rejected memory is not listed, and files tha",
+   "listRules": "",
+   "listLegend": "",
+   "listWaiting": "",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "/data/tsw/tmp/h331.mE2Fqf/w/oc-f0111-t1111-r2/repo has no memory to list. A rejected memory is not listed, and files tha",
+   "listRules": "",
+   "listLegend": "",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 6,
+   "captureCalls": 8,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "kestrelbox",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "490:kestrelbox 490:kestrelbox 490:kestrelbox",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "quillcheck,kestrelbox",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "title": 3,
+   "conversation": 11,
+   "memory_capture": 7
+  },
+  "captureJobs": "assistant\tstored\t6\t0\nuser\tstored\t6\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "oc-f1011-t1111-r2": {
+  "from": "1011",
+  "to": "1111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+   "listWaiting": "",
+   "told": []
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "yy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "586:ostrava,zq17 586:ostrava,zq17 586:ostrava,zq17",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 6,
+   "captureCalls": 8,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "",
+  "calls": {
+   "title": 3,
+   "conversation": 11,
+   "memory_capture": 11
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "oc-f1101-t1111-r2": {
+  "from": "1101",
+  "to": "1111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 0,
+   "captureCalls": 0,
+   "otherCalls": "title",
+   "statusCompaction": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's own co",
+    "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's o",
+    "- Daemon applied (session.status): OpenCode's native compaction folds"
+   ],
+   "listHead": "/data/tsw/tmp/h331.mE2Fqf/w/oc-f1101-t1111-r2/repo has no memory to list yet: 6 messages wait to be read for memory, the",
+   "listRules": "",
+   "listLegend": "",
+   "listWaiting": "/data/tsw/tmp/h331.mE2Fqf/w/oc-f1101-t1111-r2/repo has no memory to list yet: 6 messages wait to be read for memory, the oldest since Dec 30, 2026, 11:24 AM. /eidnara-status says why. A rejected memory is not listed, and",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "nn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled at plugin startup (history_summarizer.disable is true) — the Fold Authority section shows the authority the daemon applies.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara does not fold (history_summarizer.disable is true: no memory is taken from new messages or reviewed either, and OpenCode's o",
+    "- Daemon applied (session.status): OpenCode's native compaction folds"
+   ],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "586:ostrava,zq17 586:ostrava,zq17 586:ostrava,zq17",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "│ Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere) │ | │ HistorySummarizer: existing chain kept │ | --- exit 0",
+  "calls": {
+   "title": 3,
+   "conversation": 11,
+   "memory_capture": 8
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ },
+ "oc-f1110-t1111-r2": {
+  "from": "1110",
+  "to": "1111",
+  "A": {
+   "blocks": "0: 0: 0:",
+   "reduceOffered": "nnn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 5,
+   "otherCalls": "title",
+   "statusCompaction": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` OpenCode's native compaction folds (compaction.enabled is false) `",
+    "- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)",
+    "- Daemon applied (session.status): OpenCode's native compaction folds"
+   ],
+   "listHead": "1 memory page 1 of 1.",
+   "listRules": "ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  "B": {
+   "blocks": "0: 0:",
+   "reduceOffered": "nn",
+   "captureCallsWithWord": 4,
+   "captureCalls": 4,
+   "otherCalls": "",
+   "statusCompaction": "**Compaction:** disabled at plugin startup (compaction.enabled is false) — the Fold Authority section shows the authority the daemon applies.",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: OpenCode's native compaction folds (compaction.enabled is false)",
+    "- Daemon applied (session.status): OpenCode's native compaction folds"
+   ],
+   "listHead": "2 memories page 1 of 1.",
+   "listRules": "zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "C": {
+   "blocks": "586:ostrava,zq17 586:ostrava,zq17 586:ostrava,zq17",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "3 memories page 1 of 1.",
+   "listRules": "kestrelbox,zq17,ostrava",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "D": {
+   "blocks": "690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox 690:ostrava,zq17,kestrelbox",
+   "reduceOffered": "yyy",
+   "captureCallsWithWord": 4,
+   "captureCalls": 6,
+   "otherCalls": "title",
+   "statusCompaction": "",
+   "statusMemory": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "statusMemories": "",
+   "statusFold": [
+    "- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `",
+    "- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)",
+    "- Daemon applied (session.status): Eidnara folds"
+   ],
+   "listHead": "4 memories page 1 of 2.",
+   "listRules": "quillcheck,kestrelbox,zq17",
+   "listLegend": "\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.",
+   "listWaiting": "",
+   "told": []
+  },
+  "toldAtOpen": {
+   "s1": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "s2": [],
+   "s3": []
+  },
+  "setupBehindChange": "│ Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere) │ | │ HistorySummarizer: existing chain kept │ | --- exit 0",
+  "calls": {
+   "title": 3,
+   "conversation": 11,
+   "memory_capture": 11
+  },
+  "captureJobs": "assistant\tstored\t11\t0\nuser\tstored\t11\t0",
+  "restartSaid": "Daemon restart: running (started)"
+ }
+}

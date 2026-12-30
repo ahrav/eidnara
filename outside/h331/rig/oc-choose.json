@@ -1,0 +1,1 @@
+[{"after":"Enter: confirm","send":"<DOWN>"},{"after":"Enter: confirm","send":"<ENTER>"},{"after":"type a provider/model id","send":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0<ENTER>"},{"after":"Enable context_researcher?","send":"<ENTER>"},{"after":"Apply automatic conflict fixes","send":"<ENTER>"},{"after":"?","send":"<ENTER>"}]

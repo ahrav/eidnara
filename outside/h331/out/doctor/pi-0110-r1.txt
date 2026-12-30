@@ -1,0 +1,23 @@
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h331.mE2Fqf/h/g/bin/pi
+◆  PASS Pi version meets minimum 1.8.0 requirement
+◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 d33e95cc18c6603b08615b312a967c6083275715db2e0c927dd400b2169111af)
+◆  PASS Pi settings found at /data/tsw/tmp/h331.mE2Fqf/h/.pi/agent/settings.json
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h331.mE2Fqf/i/node_modules/@eidnara/pi
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h331.mE2Fqf/c/pi-0110-r1/eidnara/eidnara.jsonc
+●  INFO Memory switches: /data/tsw/tmp/h331.mE2Fqf/c/pi-0110-r1/eidnara/eidnara.jsonc holds memory.auto_capture: false.
+●  INFO No project Eidnara config found at /data/tsw/tmp/h331.mE2Fqf/w/pi-0110-r1/repo/.eidnara/eidnara.jsonc
+◆  PASS Pi Eidnara config loads successfully
+●  INFO Project: /data/tsw/tmp/h331.mE2Fqf/w/pi-0110-r1/repo. Memory is kept under this path; another worktree or clone has its own.
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+●  INFO No other Pi extensions listed in settings.json
+●  INFO Log file: /data/tsw/tmp/h331.mE2Fqf/t/eidnara-1001/pi/eidnara.log (1 KB)
+●  INFO Last plugin log line: [2026-12-30T10:58:00.539Z] [eidnara][pi] registered context transform handler
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│  Summary: PASS 8 / WARN 0 / FAIL 0
+└  Doctor complete
+
