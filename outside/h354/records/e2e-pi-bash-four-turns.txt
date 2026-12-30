@@ -1,0 +1,9 @@
+third: {"text":"three\n","isError":false,"resultsSentToProvider":1}
+fourth: {"text":"four\n","isError":false,"resultsSentToProvider":1}
+blocks of the last request: user:text: user:text: user:text: assistant:tool_use:0 user:tool_result:0 assistant:text: user:text: assistant:text: user:text: assistant:text: user:text: assistant:tool_use:other user:tool_result:other
+first: {"text":"one\n","isError":false,"resultsSentToProvider":1}
+second: {"text":"two\n","isError":false,"resultsSentToProvider":1}
+daemon log: 2026-12-30T19:12:24Z daemon: duplicate_tool_use_id session=01a2c85e-298a-735a-94a0-a15a1565d563 duplicates=1 ids=1 first_id=0 message_index=7 block_index=0 action=drop_later
+daemon log: 2026-12-30T19:12:24Z daemon: duplicate_tool_use_id session=01a2c85e-298a-735a-94a0-a15a1565d563 duplicates=2 ids=1 first_id=0 message_index=7 block_index=0 action=drop_later
+error: expect(received).toBe(expected)
+(fail) Pi under a provider whose tool-call ids repeat > sends the provider the result of the second turn's call of Pi's own bash [1488.33ms]

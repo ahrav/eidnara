@@ -190,3 +190,4 @@ branch's head.
 | D1 | Pi, the `bash` test | passes: the provider is sent both pairs. The daemon's log holds `duplicate_tool_use_id ... action=drop_later` and then `eidnara-host handler callback panicked (details redacted)`: the debug build asserts, the pass fails, and Pi sends its own messages |
 | D2 | Pi, the memory and the note test (prototype) | pass |
 | D3 | OpenCode, all three tests (prototype) | pass |
+| D4 | Pi, four turns of `bash` under the ids `0`, `0`, `0`, `other`, release build (`records/e2e-pi-bash-four-turns.txt`) | the request behind the fourth call holds the first turn's pair and the fourth's; the second and the third turn's pairs are absent; the log counts `duplicates=1`, then `duplicates=2` |
