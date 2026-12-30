@@ -153,7 +153,8 @@ sessions, and a long session keeps working inside its context window where the h
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
   same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. It refuses a text
   that opens with `User stated: `, `Relayed text: `, `Assistant reported: ` or `From a user message: `, the words that memory capture puts ahead of
-  what was said in a session. The tool cannot
+  what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
+  tool brings it back, and the text stays stored until you erase it. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
   rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on; while it
@@ -278,7 +279,8 @@ sessions, and a long session keeps working inside its context window where the h
   [Configuration](#configuration) says how to keep two of them apart.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
-  They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
+  They can also carry what Eidnara's commands answered in it, and with an answer that says it, the name that the session
+  reads as. For `/eidnara-memory-mark list`, the Pi terminal shows
   the rows but stores only a notice in their place. In print mode (`pi -p`), every `/eidnara-memory-mark` answer goes to
   standard error, including confirmation instructions ending in `--yes`, an applied mark or a refusal, and exit status
   stays 0 regardless of the command's outcome. In RPC mode the list goes to a notification; neither mode adds a list
@@ -1397,8 +1399,10 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. There is no way back. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. Where source capture or memory review is turned on, the session's
-  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text can lie on the
-  disk for some 30 days more, and for longer where another record has or cites the same text.
+  stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
+  disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
+  passes behind the next rebuild of the search index. It stays for longer where another record has or cites the same text,
+  and for as long as a memory review or a backup under way holds it.
 - What stays: the memories made of what you typed in the session, also where other sessions were shown them, the text
   of the agent's notes, and your backups. With source capture turned on, the records of commands that failed stay too,
   as memories of the project, and can quote what a command printed. The session's id stays with these memories, with
@@ -1428,7 +1432,9 @@ There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the instal
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
 is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
-without the prefix, decoded, as one quoted argument. For a memory of a project that a harness works in, add
+without the prefix, decoded, as one quoted argument. The list shows no memory that the agent archived with
+`eidnara_memory`: its id is the `objectId` that the agent gave to that call. For a memory of a project that a harness
+works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
 project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
 its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
@@ -1515,8 +1521,9 @@ says. A second worktree and a folder that was moved are projects of their own, a
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
-so check the id: a mistyped one prints `done` too. A workspace or an operator whose name is spelled like an option of
-the two commands cannot be given here either.
+so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
+holds: an id under which nothing is stored reads zero there and prints `done` here. A workspace or an operator whose name
+is spelled like an option of `erase-record` or `delete-memory` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
@@ -1580,14 +1587,32 @@ space behind it, is another person. A name read with `{file:}` loses the white s
 file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What
 Eidnara kept under the name that it had read from such a file stays under that misread name; it comes back only where
 the name that you set reads as the misread name itself. What was captured before you set it, and what the agent writes
-with `eidnara_memory`, still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. With no name
-set, new captures belong to the project as before. In the memory block the line of a statement that is kept for you says
-`(for this user alone)` behind its id or its number.
+with `eidnara_memory`, still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route
+keeps the name it was opened with, so taking the name out of the file changes nothing by itself. A session goes by the
+name read last once its route is opened anew: behind `/reload` in Pi, or behind a restart of the daemon or a changed
+provider key in either; `/eidnara-status` says which name its captures go by, and the list of `/eidnara-memory-mark`
+says which name the memory commands read as. With no name set then, new captures of a new session belong to the project
+as before. In the memory block the line of a statement that is kept for you says `(for this user alone)` behind its id
+or its number. A name keeps your statements from other people only. A statement captured with no name set belongs to
+the project, and any of its sessions, named or not, can be given it: to be kept apart, each person sets a name before a
+first session in the project, or each uses a data root of their own.
 
-OpenCode reads the name when its server starts: restart the server after you add, change or remove it. Statements
-captured before keep the name, or none, that they were captured under. A name that cannot be read turns Eidnara off in
-that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session that was
-captured under one name, or under none, is not captured under another while what was captured of it is kept.
+A memory that belongs to the project is open to every session of the project, whatever name it has, and a mark on it
+holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a
+mark on one of the project's says before you confirm that it holds for all of them. Where it cannot be read whose a
+memory is, neither says it, and a mark can still hold for all of them. To share one rule with another named person,
+state it in a new session with the name taken out, or have the agent write it with `eidnara_memory`, which keeps it for
+search alone; a correction of another person's rule, or of what you said before you set the name, is kept for you alone
+and leaves the old memory as it is: `/eidnara-memory-mark mark_stale <object_id>` takes one of the project's out of
+everybody's block. A receipt number and `knownAsOf` count the commits of the whole store, everybody's among them.
+
+OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
+from then on goes by the name that was read last: restart the server after you add, change or remove it. Pi reads the
+name when it starts, and again whenever it opens another session (`/new`, `/resume`) and at `/reload`: until then an
+open session keeps the name it has, for what it is given and for what it captures. Statements captured before keep the
+name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
+correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
+under none, is not captured under another while what was captured of it is kept.
 
 Named statements are not indexed for ranked `eidnara_search`, but its direct reads may still find them. Where ranked
 search is set up, a named statement
@@ -1688,8 +1713,12 @@ server anew first, also one that `opencode attach` clients use, since the plugin
 In Pi a new session is enough.
 
 To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capture": false }` into the project's
-`.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
-said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
+`.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. An
+OpenCode server that opened the session's folder with the line there, and with no other no to capture, reads the file at
+each message, so there a line that is written again keeps what you say next in an open session out too. What is said
+under it can be read later once the line is out and a session of that time goes on, in Pi once the session is opened
+again, and in OpenCode with a server that is started anew where it had opened the session under the line: the last 48
+hours of it.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in OpenCode these two go, of a
 project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its

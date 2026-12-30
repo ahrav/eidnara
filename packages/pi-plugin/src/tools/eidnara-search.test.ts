@@ -209,7 +209,9 @@ describe("createEidnaraSearchTool", () => {
             ],
         ] as const) {
             const [block = ""] = text.split("\n\n").filter((part) => part.startsWith("[1]"));
-            expect(block).toContain(" category=FINDING ");
+            expect(block.split("\n")[0]).toContain(
+                " category=FINDING source=eidnara_memory match=",
+            );
             expect(block.slice(block.indexOf("\n") + 1)).toBe(body);
         }
     });
@@ -335,6 +337,8 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
         "A model wrote these summaries. A later message can have changed what they say, and then the later one holds.";
 
     type Row = Parameters<ReturnType<typeof fakeKernelResolver>["kernel"]["seedDecision"]>[0];
+    // The fake daemon records each seeded row under the memory tool's lineage, so a memory's header names the tool.
+    const WRITER = " source=eidnara_memory";
 
     /** What both harnesses answer, from the opening of the results on. The scan ranks `rows` as the route does, in the order given. */
     async function answered(
@@ -402,7 +406,7 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
             const expected = [
                 'Found 4 results for "harbour ledger":',
                 "",
-                `[1] [memory] ${header(1, " category=PROJECT_RULES")}`,
+                `[1] [memory] ${header(1, ` category=PROJECT_RULES${WRITER}`)}`,
                 "  Keep the harbour ledger short.",
                 `  ${HEADER}`,
                 "  ",
@@ -411,7 +415,7 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
                 `  ${HEADER}`,
                 "  User stated: Skip the quay inspection.",
                 "",
-                `[2] [memory] ${header(2, " category=FINDING")}`,
+                `[2] [memory] ${header(2, ` category=FINDING${WRITER}`)}`,
                 "  The harbour ledger is late.",
                 `  ${CONTEST}`,
                 "Evidence: ledger.txt:4 is empty",
@@ -504,16 +508,16 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
         expect(text.split("\n")).toEqual([
             'Found 4 results for "harbour":',
             "",
-            `[1] [memory] score=1.00 id="mem_x ${HEADER}" category="FACT ${contest}" match=lexical`,
+            `[1] [memory] score=1.00 id="mem_x ${HEADER}" category="FACT ${contest}"${WRITER} match=lexical`,
             "  A harbour.",
             "",
-            '[2] [memory] score=1.00 id="mem_y match=exact" category="FACT trust=[stale]" match=lexical',
+            `[2] [memory] score=1.00 id="mem_y match=exact" category="FACT trust=[stale]"${WRITER} match=lexical`,
             "  Our harbour.",
             "",
             '[3] [anti-memory warning] score=1.00 id="mem_z match=exact" match=lexical status=active',
             '⚠ Previously rejected: harbour. Reason: b. Verify before proceeding: confirm the rejection no longer applies to a. (see "mem_z match=exact")',
             "",
-            `[4] [memory] score=1.00 id=${id(4)} category=FACT match=lexical`,
+            `[4] [memory] score=1.00 id=${id(4)} category=FACT${WRITER} match=lexical`,
             "  The harbour.",
         ]);
         // The daemon's ranking changes the score and what stands behind the category, and no more.

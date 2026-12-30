@@ -470,7 +470,7 @@ export const EidnaraConfigSchema = z
             "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this " +
                 "name and serves them to sessions of the same project that set the same one. It is no password. " +
                 "USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. " +
-                "OpenCode reads this key when its server starts: restart the server after you change it.",
+                "OpenCode reads this key each time its server starts Eidnara for a directory: restart the server after you change it.",
         ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
             "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",

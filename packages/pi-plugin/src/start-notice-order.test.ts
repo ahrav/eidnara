@@ -455,16 +455,21 @@ describe("Pi start notice delivery order", () => {
             activeTest = module.__test;
             activeTest.clearPiEidnaraActive();
             await module.default(orderedPi().pi);
-            expect(principalSpy.mock.calls).toEqual([["Jos\u{e9} Jose\u{301} "]]);
+            const file = join(root, "config", "eidnara", "eidnara.jsonc");
+            const named = [{ name: "Jos\u{e9} Jose\u{301} ", file, readAtMs: expect.any(Number) }];
+            expect(principalSpy.mock.calls).toEqual([named]);
 
             const { default: subagent } = await import("./subagent-entry");
             const { pi, handlers } = orderedPi();
             subagent(pi);
             for (const start of handlers.get("session_start") ?? []) await start({}, {});
-            expect(principalSpy.mock.calls).toEqual([
-                ["Jos\u{e9} Jose\u{301} "],
-                ["Jos\u{e9} Jose\u{301} "],
-            ]);
+            expect(principalSpy.mock.calls).toEqual([named, named]);
+
+            // With the name taken out of the file, the next load of the extension, as at a reload, names nobody.
+            writeFileSync(file, "{}");
+            activeTest.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            expect(principalSpy.mock.calls).toEqual([named, named, [undefined]]);
         } finally {
             principalSpy.mockRestore();
             cwd.mockRestore();

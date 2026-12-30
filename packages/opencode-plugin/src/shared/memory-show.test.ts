@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ALICE } from "../testing/named-person";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -315,6 +316,31 @@ describe("the block", () => {
             [29, `${cannot} ended. ${later}: ${said}`],
         ] as const)
             expect(await h.block(n), `row ${n}`).toBe(sentence);
+        // In a session that names a person another one can have marked a memory of the project.
+        h.transport.person = ALICE;
+        expect(await h.show(id(16))).toStartWith(
+            `- ${id(16)}\n  stale, not in block, the project's: `,
+        );
+        expect(await h.block(16)).toBe(`${cannot} it was marked stale.`);
+        expect(await h.block(18)).toBe(
+            `${cannot} it was marked stale, and it was replaced by ${id(90)}.`,
+        );
+        // The whole answer is of one reader, whether the read of the row or the next question opens a route of nobody.
+        const named = h.kernel.reply.bind(h.kernel);
+        for (const opens of ["kernel.chain", "kernel.read"]) {
+            h.transport.person = ALICE;
+            h.kernel.reply = (call) => {
+                if (call.method === opens) h.transport.person = undefined;
+                return named(call);
+            };
+            h.transport.calls.length = 0;
+            const once = await h.show(id(16));
+            const reads = h.transport.methods().filter((method) => method === "kernel.read");
+            expect(reads, opens).toHaveLength(2);
+            expect(once, opens).toStartWith(`- ${id(16)}\n  stale, not in block: `);
+            expect(once, opens).toContain(`${cannot} you marked it stale.`);
+        }
+        h.kernel.reply = named;
         // Without an answer on the marks nobody is said to have made one, and the answer says that they were not read.
         const reply = h.kernel.reply.bind(h.kernel);
         h.kernel.reply = (call) =>
