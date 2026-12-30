@@ -202,6 +202,21 @@
             "name": "a key in the block that no plugin's parser hands on",
             "user": "{\"retention\":{\"__proto__\":1,\"transient_tools\":[\"vault\"]}}",
             "cause": "/retention holds a key that the schema does not hold"
+        },
+        {
+            "name": "the block twice, each with a list, so that the last alone would keep the first one's tool",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"]}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the block twice, the list in the first",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{}}",
+            "cause": "/retention stands more than once"
+        },
+        {
+            "name": "the list twice in one block",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_tools\":[]}}",
+            "cause": "/retention/transient_tools stands more than once"
         }
     ]
 }
