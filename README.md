@@ -1735,8 +1735,8 @@ ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp_
 `pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
 matches no tool. Where a script in Pi calls a listed tool, as scripts call a server's tools there unless you set it
 otherwise, all that the script prints counts as that tool's result. While you list any tool, so does the output of a
-script whose calls Pi did not record in full. What a script puts away with `store()` and a later script prints is kept,
-unless you list `codemode` too. But for the cases
+script whose calls Pi did not record in full. What a script puts away with `store()` is kept where a later
+script that calls no listed tool prints it, unless you list `codemode` too. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
