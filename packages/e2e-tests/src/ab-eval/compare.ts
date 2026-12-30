@@ -394,13 +394,21 @@ function parsed(json: string): unknown {
 }
 
 /**
+ * How a record of capture opens: with the member that stands first where the daemon writes a record's members in their
+ * order, which is `anchor` for a memory that capture wrote and one of the others for a sentence that a session review
+ * recorded. The list is a copy, and changes with the daemon's `memory_capture.rs`.
+ */
+const RECORD_OPENS = /^\{"(?:anchor|changed_by|contested_by|ended_by|lifetime)":/;
+
+/**
  * A text of a search's answer as the memory or the summary has it. The product stands each of its lines two spaces in,
  * under its head or its first line, and writes capture's own record as JSON behind a captured memory's text: from the
  * last line that begins as an object to the text's end, which is one line unless the record holds a line end that JSON
  * leaves as it is. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its
- * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one such
- * line that does not parse, in a text of the bound's length as it is shown, the `lead` and the `quote` are kept where
- * the cut left them whole. Every other text stands, a memory's own JSON with it.
+ * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one line
+ * that opens as a record does and does not parse, in a text that the product cut, the `lead` and the `quote` are kept
+ * where the cut left them whole. Every other text stands as the answer shows it, a memory's own JSON with it, whole or
+ * cut.
  */
 function ownWords(shown: string): string {
     const text = shown.replace(/^ {2}/gm, "");
@@ -408,8 +416,12 @@ function ownWords(shown: string): string {
     const at = lines.map((line) => line.startsWith('{"')).lastIndexOf(true);
     const last = lines.slice(at);
     const record = parsed(last.join(" ")) as Record<string, unknown> | undefined;
-    // A cut can leave three bytes fewer than the bound, and the line break and the two spaces ahead make them up.
-    const isCut = last.length === 1 && Buffer.byteLength(shown) >= MAX_RENDER_FIELD_BYTES;
+    // The answer shows each line end of a text as a line break and two spaces: three bytes, the most that a line end
+    // has. So this length is no less than that of the text as the product cut it, and a cut can leave three bytes
+    // fewer than the bound, ahead of a character that it would have split.
+    const stored = shown.replace(/^\n {2}|\n+$/g, "");
+    const isLong = Buffer.byteLength(stored) >= MAX_RENDER_FIELD_BYTES - 3;
+    const isCut = last.length === 1 && isLong && RECORD_OPENS.test(last[0] ?? "");
     if (at < 0 || (record ? record.source !== "memory_capture" : !isCut)) return text;
     const whole = (last[0] ?? "").matchAll(/"(?:lead|quote)":("(?:[^"\\]|\\.)*")/g);
     const said = record ? [record.lead, record.quote] : [...whole].map(([, json]) => parsed(json));

@@ -1013,11 +1013,49 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
         BUILDING_MS,
     );
 
+    /** The task's request behind one search that found a memory of capture's, as the product's own functions render it. */
+    function searched(summary: string, rationale: string) {
+        const result = memoryResultFromRow(
+            {
+                object: {
+                    object_id: "mem_invented",
+                    object_kind: "decision",
+                    domain_id: "memory",
+                    source_kind: "assistant",
+                    source_id: "memory_capture",
+                    source_revision: 1,
+                    created_commit_seq: 1,
+                    invalidated_commit_seq: null,
+                    superseded_by: null,
+                    sensitivity: "normal",
+                },
+                visibility: "labeled",
+                labeled: true,
+                scope_id: null,
+                token: { object_id: "mem_invented", known_as_of: 1 },
+                decision: { decision_kind: "PROJECT_RULES", payload: { summary, rationale } },
+            },
+            0.9,
+            "exact",
+        );
+        const text = `§3§ ${packSearchResults("indent style", [result], "/invented").text}`;
+        const toolUse = { toolUseId: "t", name: SEARCH, input: { query: "indent style" } };
+        const messages: Message[] = [
+            FIRST,
+            typed(PROMPT),
+            { role: "assistant", content: [{ toolUse }] },
+            { role: "user", content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }] },
+        ];
+        return { text, messages };
+    }
+
     it(
         "stand at retrieval for a name or a fixed value of capture's record behind a found memory, and at the answer for what its quotation says",
         async () => {
             const quote = `Indent with tabs, ${LIMIT.now} wide.`;
             const record = {
+                anchor: "head_unavailable",
+                citation: "descriptor_not_found",
                 message: "msg_invented",
                 model: "a-model",
                 quote,
@@ -1026,48 +1064,9 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
                 speaker: "user",
                 stands_alone: true,
             };
-            // The product's own function renders the captured row: its text, a line break and capture's record.
-            const result = memoryResultFromRow(
-                {
-                    object: {
-                        object_id: "mem_invented",
-                        object_kind: "decision",
-                        domain_id: "memory",
-                        source_kind: "assistant",
-                        source_id: "memory_capture",
-                        source_revision: 1,
-                        created_commit_seq: 1,
-                        invalidated_commit_seq: null,
-                        superseded_by: null,
-                        sensitivity: "normal",
-                    },
-                    visibility: "labeled",
-                    labeled: true,
-                    scope_id: null,
-                    token: { object_id: "mem_invented", known_as_of: 1 },
-                    decision: {
-                        decision_kind: "PROJECT_RULES",
-                        payload: {
-                            summary: "User stated: Indent with tabs.",
-                            rationale: JSON.stringify(record),
-                        },
-                    },
-                },
-                0.9,
-                "exact",
-            );
-            const text = `§3§ ${packSearchResults("indent style", [result], "/invented").text}`;
+            const summary = "User stated: Indent with tabs.";
+            const { text, messages } = searched(summary, JSON.stringify(record));
             expect(text).toContain(`"quote":"${quote}",`);
-            const toolUse = { toolUseId: "t", name: SEARCH, input: { query: "indent style" } };
-            const messages: Message[] = [
-                FIRST,
-                typed(PROMPT),
-                { role: "assistant", content: [{ toolUse }] },
-                {
-                    role: "user",
-                    content: [{ toolResult: { toolUseId: "t", content: [{ text }] } }],
-                },
-            ];
             const required = ["true", "memory_capture", "quote", LIMIT.now];
             const rows = required.map((value, i) => row(`kept-for-search-${i}`, "labeled", value));
             const lived = { rows, leftOut: [], messages };
@@ -1082,6 +1081,23 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
                 for (const word of ["true", "memory_capture", "stands_alone", "msg_invented"])
                     expect(held).not.toContain(word);
             }
+        },
+        BUILDING_MS,
+    );
+
+    it(
+        "stand at the answer where a found memory's own line of JSON runs past the bound at which the search cuts a text",
+        async () => {
+            const line = `{"retries":${LIMIT.now},"note":"${"n".repeat(1100)}"}`;
+            const { text, messages } = searched(`User stated: Send this payload:\n${line}`, "");
+            // The answer shows the line cut, so it is no whole JSON.
+            expect(text).toMatch(/"note":"n+$/);
+            const lived = {
+                rows: [row("kept-for-search", "labeled", LIMIT.now)],
+                leftOut: [],
+                messages,
+            };
+            expect(await lostBy("eidnara", lived, [LIMIT.now])).toEqual({ final_action: 1 });
         },
         BUILDING_MS,
     );
