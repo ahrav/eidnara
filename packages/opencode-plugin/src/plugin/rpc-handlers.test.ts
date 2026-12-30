@@ -43,6 +43,7 @@ import { closeQuietly } from "../shared/sqlite-helpers";
 import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
 import {
     checkoutTree,
+    ownFolderSentence,
     sharedFolderSentence,
     youngCheckoutSentence,
 } from "../testing/checkout-tree";
@@ -88,6 +89,9 @@ const DAEMON_STATUS: RustSessionStatus = {
 
 const ADMITTED = { status: "admitted" } as const;
 
+/** Whether the daemon holds anything under the key of a folder below a checkout's root. */
+const folder = { isUsed: false };
+
 /** Registers against a handler map: the fake server captures registrations without starting a transport. */
 function register(
     configOverrides: Record<string, unknown> = {},
@@ -112,6 +116,7 @@ function register(
     } as unknown as EidnaraRpcServer;
     const rustModeModuleClient: RustModeModuleClient = {
         async call(args) {
+            if (args.method === "memory.capture.status") return { holds: folder.isUsed };
             calls.push(args.method);
             roots.push(args.projectRoot);
             looks.push((args.body as { looks?: unknown }).looks);
@@ -988,7 +993,8 @@ describe("registerRpcHandlers", () => {
             client: null,
             liveSessionState: createLiveSessionState(),
             rustModeModuleClient: {
-                async call() {
+                async call({ method }) {
+                    if (method === "memory.capture.status") return { holds: false };
                     calls += 1;
                     await gate;
                     return { ok: true, result: DAEMON_STATUS };
@@ -1073,7 +1079,8 @@ describe("registerRpcHandlers", () => {
             client: null,
             liveSessionState: createLiveSessionState(),
             rustModeModuleClient: {
-                async call() {
+                async call({ method }) {
+                    if (method === "memory.capture.status") return { holds: false };
                     calls += 1;
                     if (calls === 3) {
                         onThirdCall?.();
@@ -1801,6 +1808,36 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         }
     });
 
+    test("names two roots where a folder below the checkout's root keeps a memory of its own, and says so in the status", async () => {
+        const tree = checkoutTree();
+        const kernels = kernelsOf(tree);
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernels.get(request.projectRoot)?.reply(request),
+        );
+        const at = [undefined, undefined, tree.below] as const;
+        const { handlers, roots } = register(CONFIG, DAEMON_STATUS, undefined, ...at);
+        folder.isUsed = true;
+        try {
+            for (const method of ["sidebar-snapshot", "status-detail"]) {
+                const answer = await handlers.get(method)?.({ sessionId: "ses-used-folder" });
+                const shown = answer as unknown as StatusDetail;
+                expect(shown.memoryCount).toBe(2);
+                isEndOf(shown.memoryRoot, tree.first);
+                isEndOf(shown.blockRoot, tree.below);
+                const isStatus = method === "status-detail";
+                expect(shown.checkoutNotice).toBe(
+                    isStatus ? ownFolderSentence(tree.first) : undefined,
+                );
+                folder.isUsed = false;
+            }
+            expect(new Set(roots)).toEqual(new Set([tree.below]));
+        } finally {
+            folder.isUsed = false;
+            call.mockRestore();
+            tree.remove();
+        }
+    });
+
     test("the status says when a young checkout with a memory for the block was made, and the sidebar never does", async () => {
         const tree = checkoutTree();
         const kernel = kernelsOf(tree).get(tree.first);
@@ -1895,16 +1932,18 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             rmSync(join(tree.below, ".git"), { recursive: true });
             atRead = () => {};
             __setProjectIdentityTestHooks({ homeDirectory: () => tree.first });
-            for (const [allow_home_project, count] of [
-                [false, 1],
-                [true, 2],
+            for (const [allow_home_project, block] of [
+                [false, tree.below],
+                [true, undefined],
             ] as const) {
                 const config = { ...CONFIG, allow_home_project };
                 const at = [undefined, undefined, tree.below] as const;
                 const home = register(config, DAEMON_STATUS, createLiveSessionState(), ...at);
                 const sessionId = `ses-home-${allow_home_project}`;
                 const shown = await home.handlers.get("sidebar-snapshot")?.({ sessionId });
-                expect((shown as unknown as SidebarSnapshot).memoryCount).toBe(count);
+                const { blockRoot } = shown as unknown as SidebarSnapshot;
+                if (block) isEndOf(blockRoot, block);
+                else expect(blockRoot).toBeUndefined();
             }
         } finally {
             __setProjectIdentityTestHooks({});

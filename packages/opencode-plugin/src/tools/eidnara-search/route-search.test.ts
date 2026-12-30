@@ -439,7 +439,7 @@ describe("eidnara_search through the fused route", () => {
         expect(methods(transport)).toEqual(["retrieval.query"]);
     });
 
-    it("goes by the checkout's root in a folder of it, and names that one alone in a ranked miss", async () => {
+    it("names both roots of a session below a checkout's root ahead of a ranked hit and a ranked miss", async () => {
         const { kernel, transport, run } = harness();
         const { first, below, remove } = checkoutTree();
         kernel.seedDecision({
@@ -448,15 +448,16 @@ describe("eidnara_search through the fused route", () => {
             decision_kind: "NAMING",
             summary: "Handlers end in Handler.",
         });
+        const lead = `Memory search and the memory tool go by the memories of ${first}; this session's block, capture and list go by ${below}.\nAn id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${first} to list and change its memories.\n\n`;
         try {
             kernel.routeReply = () => fused([{ object: id(1) }]);
             const hit = await run({ query: "handler names" }, undefined, below);
-            expect(hit.text).toStartWith(`Found 1 result for "handler names":\n\n`);
+            expect(hit.text).toStartWith(`${lead}Found 1 result for "handler names":\n\n`);
             expect(hit.text).toContain("Handlers end in Handler.");
             kernel.routeReply = () => fused([]);
             const miss = await run({ query: "handler names" }, undefined, below);
             expect(miss.text).toBe(
-                `No results found for "handler names" in the memories of ${first}.`,
+                `${lead}No results found for "handler names" in the memories of ${first}.`,
             );
             expect(methods(transport)).toEqual([
                 "retrieval.query",

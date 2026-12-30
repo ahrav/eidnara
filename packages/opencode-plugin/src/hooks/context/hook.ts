@@ -67,7 +67,7 @@ import {
     tellingOfTheSwitch,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
-import { sharedFolderNotice } from "../../shared/memory-project";
+import { folderNotice } from "../../shared/memory-project";
 import { createModelLimits } from "../../shared/models-dev-cache";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
@@ -128,6 +128,7 @@ import { createRefusals } from "./refusals";
 import { isInVain, SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showKernelRefusal, type TuiToast } from "./send-session-notification";
 import {
+    folderUse,
     knownSessionRoot,
     resolveSessionDirectory,
     type SessionDirectoryResolver,
@@ -356,6 +357,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionDirectoryBySession,
         projectRootBySession,
         withHome: deps.config.allow_home_project,
+        isFolderUsed: folderUse(deps.rustModeModuleClient),
         namedDirectoryBySession,
         sessionMetadataReadStateBySession,
         subagentSessions,
@@ -1563,7 +1565,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const isNoted = note(folderNoticed, sessionId);
         const root = namedDirectoryBySession.has(sessionId) && (await namedProjectRoot(sessionId));
         if (!root) return void folderNoticed.delete(sessionId);
-        const message = sharedFolderNotice(sessionDirectoryBySession.get(sessionId) ?? root, root);
+        const message = folderNotice(sessionDirectoryBySession.get(sessionId) ?? root, root);
         if (message === undefined || subagentSessions.has(sessionId)) return;
         const toast = { title: "Eidnara memory", message, variant: "info" } as const;
         const show = () =>

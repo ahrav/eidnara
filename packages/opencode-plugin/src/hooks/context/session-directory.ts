@@ -1,5 +1,6 @@
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
+import { isHostCallError } from "../../shared/host-client/errors";
 import { physicalSpelling } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
@@ -7,9 +8,12 @@ import {
     recordSession,
     type SessionMetadataReadState,
 } from "./live-session-state";
+import type { RustModeModuleClient } from "./transform-session-client";
 
 const MAX_SESSION_METADATA_READ_ATTEMPTS = 2;
 const SESSION_METADATA_RETRY_DELAY_MS = 1_000;
+const FOLDER_ASK_MS = 5_000;
+const FOLDER_ASK_AGAIN_MS = 250;
 let sessionMetadataRetryDelayMs = SESSION_METADATA_RETRY_DELAY_MS;
 
 export const __sessionDirectoryTest = {
@@ -31,6 +35,7 @@ export interface SessionDirectoryDeps {
     projectRootBySession?: Map<string, string>;
     /** Whether a home directory that is a checkout is a project. */
     withHome?: boolean;
+    isFolderUsed?: (sessionId: string, folder: string) => Promise<boolean>;
     /** The directory that a record of OpenCode's named; see `recordSession`. */
     namedDirectoryBySession?: Map<string, string>;
     /** The maximum attempt count denotes a completed read; failures carry the earliest retry time. */
@@ -75,6 +80,58 @@ function rootOf({ withHome }: SessionDirectoryDeps, directory: string): string {
     return resolveProjectRootDirectory(directory);
 }
 
+async function firstRootOf(
+    deps: SessionDirectoryDeps,
+    sessionId: string,
+    directory: string,
+    parent: unknown,
+): Promise<string> {
+    const { sessionDirectoryBySession: pinned, projectRootBySession: roots } = deps;
+    const from = String(parent ?? deps.sessionOrigins?.get(sessionId));
+    const settled = roots?.get(sessionId) ?? (pinned?.get(from) === directory && roots?.get(from));
+    if (settled) return settled;
+    const root = rootOf(deps, directory);
+    const folder = physicalSpelling(directory);
+    if (root === folder || !deps.isFolderUsed) return root;
+    return (await deps.isFolderUsed(sessionId, folder)) ? folder : root;
+}
+
+export function folderUse(client: Pick<RustModeModuleClient, "call">) {
+    const asked = new Map<string, Promise<boolean>>();
+    const ask = async (sessionId: string, folder: string): Promise<boolean> => {
+        const body = {
+            method: "memory.capture.status",
+            session_id: sessionId,
+            holds: true,
+        } as const;
+        const until = Date.now() + FOLDER_ASK_MS;
+        for (;;) {
+            try {
+                const timeoutMs = Math.max(1, until - Date.now());
+                const call = {
+                    sessionId,
+                    projectRoot: folder,
+                    method: body.method,
+                    body,
+                    timeoutMs,
+                };
+                const answer = (await client.call(call)) as { holds?: unknown; result?: unknown };
+                return ((answer.result ?? answer) as typeof answer).holds !== false;
+            } catch (error) {
+                const isOpening = isHostCallError(error) && error.code === "store_unavailable";
+                if (isOpening && Date.now() < until) await Bun.sleep(FOLDER_ASK_AGAIN_MS);
+                else return true;
+            }
+        }
+    };
+    return (sessionId: string, folder: string): Promise<boolean> => {
+        const answer =
+            asked.get(sessionId) ?? ask(sessionId, folder).finally(() => asked.delete(sessionId));
+        asked.set(sessionId, answer);
+        return answer;
+    };
+}
+
 /**
  * The directory of the session. All calls for one session use one, and {@link knownSessionRoot} goes by it. A missing,
  * failed, or slow read pins the fallback directory so later successful reads cannot change the daemon route. The
@@ -109,7 +166,8 @@ export async function resolveSessionDirectory(
             : knownSessionDirectory(deps, sessionId));
     if (deps.deletedSessions?.has(sessionId)) return fallback;
     const sessionClient = deps.client?.session;
-    if (!sessionClient?.get) return pin(deps, sessionId, fallback);
+    if (!sessionClient?.get)
+        return pin(deps, sessionId, fallback, await firstRootOf(deps, sessionId, fallback, null));
     const attempts = metadataState?.inFlight
         ? metadataState.attempts
         : (metadataState?.attempts ?? 0) + 1;
@@ -148,6 +206,7 @@ export async function resolveSessionDirectory(
     try {
         const session = await inFlight;
         const directory = nonEmptyDirectory(session?.directory) ?? fallback;
+        const root = await firstRootOf(deps, sessionId, directory, session?.parentID);
         if (!isLive()) return installed(directory);
         if (session) recordSession(deps, sessionId, session);
         const complete = session !== null && (deps.sessionOrigins?.has(sessionId) ?? true);
@@ -157,13 +216,14 @@ export async function resolveSessionDirectory(
                 retryAfterMs: Number.POSITIVE_INFINITY,
             });
         else settleWithoutWord();
-        return pin(deps, sessionId, directory);
+        return pin(deps, sessionId, directory, root);
     } catch {
+        const root = await firstRootOf(deps, sessionId, fallback, null);
         if (!isLive()) return installed(fallback);
         settleWithoutWord();
         // Routing falls back to the launch directory without failing the caller.
+        return pin(deps, sessionId, fallback, root);
     }
-    return pin(deps, sessionId, fallback);
 }
 
 function nonEmptyDirectory(value: unknown): string | undefined {
@@ -171,14 +231,17 @@ function nonEmptyDirectory(value: unknown): string | undefined {
 }
 
 /** The first resolution to reach `pin` wins; later resolutions return its cached directory. */
-function pin(deps: SessionDirectoryDeps, sessionId: string, directory: string): string {
+function pin(
+    deps: SessionDirectoryDeps,
+    sessionId: string,
+    directory: string,
+    root: string,
+): string {
     const cache = deps.sessionDirectoryBySession;
     if (!cache) return directory;
     const installed = cache.get(sessionId);
     if (installed !== undefined) return installed;
     cache.set(sessionId, directory);
-    const parent = String(deps.sessionOrigins?.get(sessionId));
-    const root = cache.get(parent) === directory && deps.projectRootBySession?.get(parent);
-    deps.projectRootBySession?.set(sessionId, root || rootOf(deps, directory));
+    deps.projectRootBySession?.set(sessionId, root);
     return directory;
 }

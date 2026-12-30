@@ -31,10 +31,12 @@ export function offRow(answer: SidebarSnapshot | string | null): string | undefi
         : undefined;
 }
 
-/** The row under the count of the memories: the root that it is of. */
+/** The rows under the count of the memories: the root it is of, and the root of the block where that is another one. */
 export function memoryRootRows(snapshot: SidebarSnapshot | null) {
-    const root = snapshot?.memoryRoot;
-    return root === undefined ? [] : [{ label: "Count of", root }];
+    return [
+        { label: "Count of", root: snapshot?.memoryRoot },
+        { label: "Block of", root: snapshot?.blockRoot },
+    ].flatMap(({ label, root }) => (root === undefined ? [] : [{ label, root }]));
 }
 
 /** The part of the input that the count of the history leaves. OpenCode's plugin measures no other part of it. */

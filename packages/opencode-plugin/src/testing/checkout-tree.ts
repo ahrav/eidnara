@@ -10,6 +10,10 @@ export const OWN_PROJECT_SENTENCE =
 export const sharedFolderSentence = (root: string) =>
     `This folder lies in the checkout ${root} and shares its memory.`;
 
+/** What OpenCode says in a folder of that checkout under which Eidnara already keeps something, word for word. */
+export const ownFolderSentence = (root: string) =>
+    `This folder lies in the checkout ${root} and keeps a memory of its own, apart from it.`;
+
 /** What the memory surfaces say of a checkout made `age` whose project has a memory for the block, word for word. */
 export const youngCheckoutSentence = (age: string) =>
     `This checkout was made ${age}. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.`;

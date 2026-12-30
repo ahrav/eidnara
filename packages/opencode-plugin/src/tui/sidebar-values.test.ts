@@ -67,12 +67,15 @@ describe("the sidebar's values", () => {
         expect(sidebarValues(cut).memories).toBe("4+");
     });
 
-    test("say of which root the count is", () => {
+    test("say of which root the count is, and of which one the block where that is another", () => {
         const read = snapshot({});
         const count = { label: "Count of", root: "…/repo" };
+        const block = { label: "Block of", root: "…/repo/api" };
+        const one = { ...read, memoryRoot: count.root, blockRoot: undefined };
         expect(memoryRootRows(null)).toEqual([]);
-        expect(memoryRootRows({ ...read, memoryRoot: undefined })).toEqual([]);
-        expect(memoryRootRows({ ...read, memoryRoot: count.root })).toEqual([count]);
+        expect(memoryRootRows({ ...one, memoryRoot: undefined })).toEqual([]);
+        expect(memoryRootRows(one)).toEqual([count]);
+        expect(memoryRootRows({ ...one, blockRoot: block.root })).toEqual([count, block]);
     });
 
     test("name a summary that the daemon makes behind a turn", () => {

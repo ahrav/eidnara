@@ -1,7 +1,8 @@
 /**
- * The words by which each surface names the project whose memory it read. Memory is kept under a root: that of the
- * checkout which holds the session's directory, or the directory itself outside of one. Both harnesses go by it for all
- * of a session, and in a folder below it they say so in one sentence.
+ * The words by which each surface names the project whose memory it read. Memory is kept under a root: a session of
+ * Pi reads all of it under the root of the checkout. One of OpenCode has its block, capture and list under its own
+ * directory, and the agent's memory search, its memory tool and the count under the root of the checkout. The two
+ * differ below that root alone. So a caller of Pi gives the root, and one of OpenCode the directory of the session.
  */
 
 import { resolve } from "node:path";
@@ -48,33 +49,53 @@ export function ownProjectLines(root: string, blockMemories = 0): string[] {
 }
 
 /**
- * That a session's `directory` shares the memory of the checkout that holds it, or `undefined` where it is that `root`
- * itself. A caller that has read memory passes the `root` it read under.
+ * Block, capture and list use `session`. When `root !== session`, memory search and the memory tool use `checkout`.
+ * A caller that has read memory passes the `root` it read under.
  */
-export function sharedFolderNotice(
+export function memoryRoots(
     directory: string,
     root = resolveProjectRootDirectory(directory),
-): string | undefined {
-    const own = physicalIdentityPath(directory) ?? resolve(directory);
-    if (own === root) return undefined;
-    return `This folder lies in the checkout ${shownFilePath(root)} and shares its memory.`;
+): { session: string; checkout?: string } {
+    const session = physicalIdentityPath(directory) ?? resolve(directory);
+    return root === session ? { session } : { session, checkout: root };
 }
 
-/** What stands under the root of a session in `directory`: that they share memory, and the lines of {@link ownProjectLines}. */
+export function folderNotice(directory: string, root: string): string | undefined {
+    const { session, checkout } = memoryRoots(directory);
+    const lies = "This folder lies in the checkout";
+    if (session !== root) return `${lies} ${shownFilePath(root)} and shares its memory.`;
+    if (checkout === undefined || goesByHome(session)) return undefined;
+    return `${lies} ${shownFilePath(checkout)} and keeps a memory of its own, apart from it.`;
+}
+
 export function sessionProjectLines(directory: string, root: string, blockMemories = 0): string[] {
-    const shared = sharedFolderNotice(directory, root);
-    return [...(shared === undefined ? [] : [shared]), ...ownProjectLines(root, blockMemories)];
+    return [folderNotice(directory, root) ?? [], ownProjectLines(root, blockMemories)].flat();
 }
 
-export function statusProjectLines(
-    directory: string,
-    root = resolveProjectRootDirectory(directory),
-): string[] {
+function unmarkable(checkout: string): string {
+    return `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${shownFilePath(checkout)} to list and change its memories.`;
+}
+
+export function statusProjectLines(directory: string, root?: string, folder = directory): string[] {
+    const { session, checkout } = memoryRoots(directory, root);
     return [
         "### Memory Project",
-        `- ${shownFilePath(root)}`,
-        ...sessionProjectLines(directory, root),
+        ...(checkout === undefined
+            ? [`- ${shownFilePath(session)}`, ...sessionProjectLines(folder, session)]
+            : [
+                  `- Block, capture and list: ${shownFilePath(session)}`,
+                  `- Memory search, memory tool and the count: ${shownFilePath(checkout)}`,
+                  folderNotice(folder, session) ?? [],
+                  unmarkable(checkout),
+              ].flat()),
     ];
+}
+
+/** When the root of a search and that of its session differ, the prefix of the answer says which operations use each root. */
+export function searchProjectLead(directory: string, root: string): string {
+    const { session, checkout } = memoryRoots(directory, root);
+    if (checkout === undefined) return "";
+    return `Memory search and the memory tool go by the memories of ${shownFilePath(checkout)}; this session's block, capture and list go by ${shownFilePath(session)}.\n${unmarkable(checkout)}\n\n`;
 }
 
 /** `shownFilePath` budgets the path suffix in UTF-16 units; `widthOf` measures the displayed path in columns. */
@@ -98,9 +119,13 @@ function hasProject(directory: string, allowsHome?: boolean): boolean {
 /** Nothing for a directory whose sessions have no project. */
 export function doctorProjectLines(directory: string, allowsHome?: boolean): string[] {
     if (!hasProject(directory, allowsHome)) return [];
-    const root = resolveProjectRootDirectory(directory);
+    const { session, checkout } = memoryRoots(directory);
     return [
-        `Project: ${shownFilePath(root)}. Memory is kept under this path; another worktree or clone has its own.`,
-        ...ownProjectLines(root),
+        `Project: ${shownFilePath(checkout ?? session)}. Memory is kept under this path; another worktree or clone has its own.`,
+        ...(checkout === undefined
+            ? ownProjectLines(session)
+            : [
+                  `Where Eidnara already keeps memory under ${shownFilePath(session)}, OpenCode's block, capture and list go by that there.`,
+              ]),
     ];
 }

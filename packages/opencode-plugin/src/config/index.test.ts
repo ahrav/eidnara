@@ -1281,20 +1281,14 @@ describe("tier readers name the refused file and key path", () => {
             const rootsFile = '{ "toast_duration_ms": 4321 }';
             writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), rootsFile);
             const toastOf = () => loadSessionConfigDetailed(sub).config.toast_duration_ms;
-            const memoryOf = () => loadSessionConfigDetailed(sub).config.memory;
-            fs.mkdirSync(join(sub, ".eidnara"));
-            const own = '{ "memory": { "enabled": false, "auto_capture": false } }';
-            writeFileSync(join(sub, ".eidnara", "eidnara.jsonc"), own);
             expect(sessionConfigRoot(sub)).toBe(root);
             expect(toastOf()).toBe(4321);
-            expect(memoryOf()).toMatchObject({ enabled: true });
 
             const owner = fs.statSync(root).uid;
             const user = spyOn(process, "getuid").mockReturnValue(owner + 1);
             try {
                 expect(sessionConfigRoot(sub)).toBe(sub);
                 expect(toastOf()).toBe(5000);
-                expect(memoryOf()).toMatchObject({ enabled: false, auto_capture: false });
                 writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), "{");
                 expect(loadSessionAdmission(sub)).toEqual({ status: "admitted" });
                 // The root goes between the search for it and the look at its owner.
@@ -1382,7 +1376,7 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
-    it("a session goes by the file at the checkout's root and names first, as not read, a file that the session's own directory holds beside it", () => {
+    it("a session goes by the file at the checkout's root and names first a file that the session's own directory holds beside it", () => {
         withTierDir((home) => {
             const fs = require("node:fs") as typeof import("node:fs");
             const root = join(fs.realpathSync(home), "checkout");
@@ -1401,11 +1395,14 @@ describe("tier readers name the refused file and key path", () => {
                 '"toast_duration_ms": invalid value (string, 4 chars), using default 5000.',
             );
 
-            const notRead = (dir: string) =>
-                `[config] ${join(root, dir, ".eidnara", "eidnara.jsonc")} is not read: an OpenCode session takes a project's settings from ${join(root, ".eidnara", "eidnara.jsonc")}. Put the setting there.`;
             const { config } = loadSessionConfigDetailed(join(root, "sub"));
             expect(config.memory.enabled).toBe(true);
-            expect(config.configWarnings).toEqual([notRead("sub"), ofTheRoot]);
+            expect(config.configWarnings).toEqual([
+                expect.stringContaining(
+                    `${join(root, "sub", ".eidnara", "eidnara.jsonc")} is not the project's file: the plugin goes by the checkout's root, ${root}.`,
+                ),
+                ofTheRoot,
+            ]);
             for (const start of [
                 root,
                 join(root, "bare"),
@@ -1416,12 +1413,21 @@ describe("tier readers name the refused file and key path", () => {
                 expect({ start, configWarnings }).toEqual({ start, configWarnings: [ofTheRoot] });
             }
 
-            // One that does not load changes nothing either: nothing opens it.
+            // The daemon folds no new session by a file that it refuses, so the plugin takes no fold either.
+            expect(loadSessionAdmission(join(root, "sub"))).toEqual({ status: "admitted" });
             place("sub", "{");
-            const beside = loadSessionConfigDetailed(join(root, "sub"));
-            expect(beside.config).toEqual(config);
-            for (const admission of [beside.admission, loadSessionAdmission(join(root, "sub"))])
-                expect(admission).toEqual({ status: "admitted" });
+            const refused = loadSessionConfigDetailed(join(root, "sub"));
+            const reason = `${join(root, "sub", ".eidnara", "eidnara.jsonc")}: failed to load config: Invalid JSONC`;
+            expect(refused.admission).toEqual({ status: "unresolved", reason });
+            expect(refused.config.compaction.enabled).toBe(false);
+            expect(refused.config.configWarnings?.slice(1)).toEqual([
+                `[config] ${unresolvedConfigurationWarning(reason)}`,
+                ofTheRoot,
+            ]);
+            expect(loadSessionAdmission(join(root, "sub"))).toEqual({
+                status: "unresolved",
+                reason,
+            });
             // A root's file that does not load stays the refusal, also beside a session's own file that loads.
             place(".", "{");
             place("sub", '{ "memory": { "enabled": false } }');
@@ -1437,18 +1443,29 @@ describe("tier readers name the refused file and key path", () => {
 
             // A session's own `.eidnara` that leads nowhere is no file of a root that holds none.
             fs.rmSync(join(root, ".eidnara"), { recursive: true });
-            for (const target of ["gone", ".eidnara"]) {
+            for (const [target, fault] of [
+                ["gone", "ENOENT"],
+                [".eidnara", "ELOOP"],
+            ]) {
                 fs.rmSync(join(root, "bare", ".eidnara"), { force: true });
                 fs.symlinkSync(target, join(root, "bare", ".eidnara"));
+                const ownFile = join(root, "bare", ".eidnara", "eidnara.jsonc");
                 const own = loadSessionConfigDetailed(join(root, "bare"));
-                expect(own.admission).toEqual({ status: "admitted" });
-                expect(own.config.configWarnings).toEqual([notRead("bare")]);
+                expect(own.admission.status === "unresolved" && own.admission.reason).toStartWith(
+                    `${ownFile}: failed to read config: ${fault}`,
+                );
+                expect(own.config.compaction.enabled).toBe(false);
+                expect(own.config.configWarnings?.[0]).toContain(
+                    `${ownFile} is not the project's file`,
+                );
             }
             // At the root itself such a link is the project's own, and is refused as that.
             fs.symlinkSync("gone", join(root, ".eidnara"));
             const rootsOwn = loadSessionConfigDetailed(root);
             expect(rootsOwn.admission.status).toBe("unresolved");
-            expect(rootsOwn.config.configWarnings?.join("\n")).not.toContain("is not read");
+            expect(rootsOwn.config.configWarnings?.join("\n")).not.toContain(
+                "is not the project's file",
+            );
         });
     });
 });

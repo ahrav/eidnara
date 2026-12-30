@@ -58,7 +58,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
 import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
-import { checkoutTree, sharedFolderSentence } from "../../testing/checkout-tree";
+import { checkoutTree, ownFolderSentence, sharedFolderSentence } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
@@ -240,6 +240,7 @@ function createFakeModuleClient(
     const calls: RecordedCall[] = [];
     const deleteSession = mock(async () => {});
     const closeSession = mock(() => {});
+    const folders = { asked: [] as string[], holds: (_folder: string): unknown => false };
     const client: RustModeModuleClient = {
         call: async ({ sessionId, projectRoot, method, body, signal }) => {
             if (!isModuleCallBodyValid(method, body)) {
@@ -247,6 +248,10 @@ function createFakeModuleClient(
             }
             // Discovery answers an empty page, so a first pass sends the whole array.
             if (method === "transform.boundary") return { anchors: [] };
+            if (method === "memory.capture.status" && (body as { holds?: unknown }).holds) {
+                folders.asked.push(projectRoot);
+                return { state: "available", holds: folders.holds(projectRoot) };
+            }
             const call = { sessionId, projectRoot, method, body, signal };
             calls.push(call);
             return respond(call);
@@ -254,7 +259,7 @@ function createFakeModuleClient(
         deleteSession,
         closeSession,
     };
-    return { client, calls, deleteSession, closeSession };
+    return { client, calls, deleteSession, closeSession, folders };
 }
 
 /** An error each of whose members throws where it is read. */
@@ -10061,6 +10066,87 @@ describe("eidnara hook", () => {
             }
         } finally {
             __setProjectIdentityTestHooks({});
+            tree.remove();
+        }
+    });
+
+    it("goes by a folder of a checkout for as long as a session lasts where Eidnara holds anything under it, and says so", async () => {
+        useTempDataHome("hook-used-folder-");
+        const tree = checkoutTree();
+        const fake = createFakeModuleClient(({ method, body }) =>
+            method === "transform"
+                ? recipeResponse(body, [], { decision: "PASSTHROUGH" })
+                : { ok: true, state: "accepted" },
+        );
+        const start = (sessionID: string) => {
+            const client = createClientMock(undefined, tree.below);
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            const rootsOf = () =>
+                new Set(
+                    fake.calls
+                        .filter((call) => call.sessionId === sessionID)
+                        .map(({ projectRoot }) => projectRoot),
+                );
+            const turn = async () => {
+                const message = { id: `m-${sessionID}`, role: "user" };
+                const parts = [{ type: "text", text: "Always run clippy." }];
+                await hook["chat.message"]({ sessionID }, { message, parts });
+                await runTurn(hook, sessionID);
+                await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                await hook.memoryCaptureDrain.settle();
+                const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
+                return calls.map(([{ body }]) => body.message);
+            };
+            return { hook, turn, rootsOf };
+        };
+        try {
+            fake.folders.holds = () => true;
+            const used = start("ses-in-used-folder");
+            expect(await used.turn()).toContain(ownFolderSentence(tree.first));
+            // The folder's last row goes: the session stays, and the next one has the checkout's memory.
+            fake.folders.holds = () => false;
+            await used.turn();
+            expect(used.rootsOf()).toEqual(new Set([tree.below]));
+            expect(fake.folders.asked).toEqual([tree.below]);
+            const next = start("ses-in-emptied-folder");
+            expect(await next.turn()).toContain(sharedFolderSentence(tree.first));
+            expect(next.rootsOf()).toEqual(new Set([tree.first]));
+        } finally {
+            tree.remove();
+        }
+    });
+
+    it("goes by the folder where the daemon does not say whether it holds anything there, and asks again at the next session", async () => {
+        useTempDataHome("hook-unanswered-folder-");
+        const tree = checkoutTree();
+        const fake = createFakeModuleClient();
+        const refusal = (code: string) => () => {
+            throw new HostCallError("terminal", code, code);
+        };
+        const rootOf = async (sessionID: string) => {
+            const client = createClientMock(undefined, tree.below);
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            return requireHook(createEidnaraHook(deps)).resolveSessionDirectory(sessionID);
+        };
+        try {
+            fake.folders.holds = refusal("invalid_params");
+            expect(await rootOf("ses-refused")).toBe(tree.below);
+            fake.folders.holds = () => undefined;
+            expect(await rootOf("ses-left-out")).toBe(tree.below);
+            fake.folders.holds = () => false;
+            expect(await rootOf("ses-answered")).toBe(tree.first);
+            expect(fake.folders.asked).toHaveLength(3);
+            // A store that opens is asked until it has opened.
+            const answers = [
+                refusal("store_unavailable"),
+                refusal("store_unavailable"),
+                () => false,
+            ];
+            fake.folders.holds = () => answers.shift()?.();
+            expect(await rootOf("ses-opening")).toBe(tree.first);
+            expect(answers).toEqual([]);
+        } finally {
             tree.remove();
         }
     });

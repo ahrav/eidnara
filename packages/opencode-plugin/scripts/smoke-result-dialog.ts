@@ -10,7 +10,7 @@ import {
     MEMORY_EXTRACTION_WAITS_NOTICE as EXTRACTION,
     WAITING_MESSAGES_EXPIRE,
 } from "../src/shared/memory-capture";
-import { sharedFolderSentence, youngCheckoutSentence } from "../src/testing/checkout-tree";
+import { youngCheckoutSentence } from "../src/testing/checkout-tree";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
 const WIDTH = 80;
@@ -221,6 +221,7 @@ const status = {
     memoryState: "available",
     // As long as the server cuts them.
     memoryRoot: "…worktrees/the-first-repo",
+    blockRoot: "…he-first-repo/services/a",
     conversationTokens: 5_200,
     toolCallTokens: 3_900,
     toolDefinitionTokens: 5_200,
@@ -295,8 +296,9 @@ check("the status says that a summary runs", shows(usual, summary), printed(usua
 const marked = await scrollStatus(WIDTH, {
     memoryCount: 4,
     memoryMarkedStale: { count: 2, atLeast: false },
-    // The root's row follows the count, and one between them would be the count's.
+    // The roots follow the count, and a row between them would be the count's.
     memoryRoot: undefined,
+    blockRoot: undefined,
 });
 const memories = marked.some((rows) => squeezed(rows.join("")).includes("Memories4(2markedstale)"));
 check("the status counts the memories marked stale apart", memories, printed(marked));
@@ -311,33 +313,37 @@ for (const [label, row] of [
 
 // Beside another section a long path goes on in a second row, so the rows are read as one text.
 const unfolded = await scrollStatus(WIDTH, { compaction_enabled: false });
-const roots = /12Countofworktrees\/the-first-repo(CompactionTiming|Reductions)/;
+const roots =
+    /12Countofworktrees\/the-first-repoBlockofhe-first-repo\/services\/a(CompactionTiming|Reductions)/;
 for (const [name, screens] of [
     ["80 columns", usual],
     ["40 columns", narrow],
     ["compaction off", unfolded],
 ] as const) {
     const drawn = screens.some((rows) => roots.test(squeezed(rows.join(""))));
-    check(`${name}: the root stands whole under the count`, drawn, printed(screens));
+    check(
+        `${name}: both roots stand whole under the count, and no count of the block`,
+        drawn,
+        printed(screens),
+    );
 }
-const row = /^Count of +worktrees\//;
-check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
+for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
+    check(`80 columns: a row begins as ${row}`, shows(usual, row), printed(usual));
+}
 
-const YOUNG_CHECKOUT = `${sharedFolderSentence("/srv/the-first-repo")}\n${youngCheckoutSentence("2d ago")}`;
+const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
 for (const [name, columns] of [
     ["80 columns", WIDTH],
     ["40 columns", 40],
 ] as const) {
     const screens = await scrollStatus(columns, {
+        // The server sends the notice for a session of one root alone.
+        blockRoot: undefined,
         checkoutNotice: YOUNG_CHECKOUT,
     });
     const notice = squeezed(YOUNG_CHECKOUT);
     const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
-    check(
-        `${name}: the notices on the folder and on a young checkout stand whole`,
-        drawn,
-        printed(screens),
-    );
+    check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));
 }
 
 finish("smoke-result-dialog");

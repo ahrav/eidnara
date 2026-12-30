@@ -419,7 +419,7 @@ describe("TUI entry config warnings", () => {
                 expect(fake.toast).toHaveBeenCalledTimes(shown);
                 const message = fake.toast.mock.calls[0]?.[0].message ?? "";
                 expect(message).toContain(
-                    shown ? `- [config] ${left} is not read: an OpenCode session` : "",
+                    shown ? `- [config] ${left} is not the project's file` : "",
                 );
             } finally {
                 fake.dispose();

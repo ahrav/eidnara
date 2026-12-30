@@ -119,7 +119,7 @@ import {
     tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
 import { beginsWithMemories } from "@eidnara/opencode/shared/memory-list";
-import { sharedFolderNotice } from "@eidnara/opencode/shared/memory-project";
+import { folderNotice } from "@eidnara/opencode/shared/memory-project";
 import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
@@ -1157,9 +1157,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     pi.on("session_start", (event, ctx) => {
         if (!ctx.hasUI || event.reason === "reload") return;
         try {
-            if (!resolveCurrentProjectDeps(ctx).projectIdentity) return;
-            const notice = sharedFolderNotice(ctx.cwd);
-            if (notice !== undefined) ctx.ui.notify(notice, "info");
+            const { projectIdentity, projectDir: root } = resolveCurrentProjectDeps(ctx);
+            const notice = projectIdentity && folderNotice(ctx.cwd, root);
+            if (notice) ctx.ui.notify(notice, "info");
         } catch (error) {
             warnFailed(readableSessionId(ctx), "folder notice not shown:", error);
         }

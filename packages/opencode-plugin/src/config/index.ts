@@ -9,12 +9,7 @@ import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
 import { setWindowOverlayPath } from "../shared/window-geometry";
-import {
-    eidnaraProjectConfigBasePath,
-    eidnaraUserConfigBasePath,
-    homeFault,
-    resolveEidnaraProjectConfigPath,
-} from "./config-paths";
+import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath, homeFault } from "./config-paths";
 import {
     type ConfigAdmission,
     checkNesting,
@@ -58,7 +53,6 @@ import {
     shownFilePath,
     UnknownConfigKeyError,
     unknownConfigKeyGroups,
-    unreadProjectFileText,
     writesPrincipal,
 } from "./schema/eidnara";
 import {
@@ -590,25 +584,32 @@ export function sessionOwnFile(directory: string, root: string): string | undefi
 
 /**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
- * in Pi and as the daemon's routes of the session bind it. The first warning names a file of `directory` itself, which
- * nothing reads then.
+ * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
+ * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
+ * where it is refused the plugin withdraws its fold authority, as the daemon does.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
     const left = sessionOwnFile(directory, root);
     if (left !== undefined) {
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Where the folder keeps a memory of its own, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there. While the daemon would refuse the file, no new session there takes Eidnara's folding.`;
+        const admission = loadProjectTierAdmission(directory);
+        if (loaded.admission.status === "admitted") loaded.admission = admission;
+        const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
         loaded.config.configWarnings = [
-            `[config] ${unreadProjectFileText(left, resolveEidnaraProjectConfigPath(root), "an OpenCode")}`,
+            warning,
+            ...refused.map((w) => `[config] ${w}`),
             ...(loaded.config.configWarnings ?? []),
         ];
     }
     return loaded;
 }
 
-/** Whether the plugin refuses the project's file of a session in `directory`. */
+/** Whether the plugin refuses the file at the checkout's root or, where that holds, the daemon the one of `directory`. */
 export function loadSessionAdmission(directory: string): ConfigAdmission {
-    return loadProjectTierAdmission(sessionConfigRoot(directory));
+    const admission = loadProjectTierAdmission(sessionConfigRoot(directory));
+    return admission.status === "unresolved" ? admission : loadProjectTierAdmission(directory);
 }
 
 /**

@@ -412,12 +412,12 @@ describe("collectDiagnostics Eidnara config tiers", () => {
         expect(report.projectConfig).toMatchObject({ path: atRoot, exists: true });
         expect(report.conflicts.foldAuthority.reason).toContain(`"no_such_key" in ${atRoot}.`);
 
-        // Beside the root's file nothing reads one of the session's own directory.
+        // The daemon refuses a file of the session's own directory, whatever stands at the root.
         writeFileSync(atRoot, "{}");
         mkdirSync(join(cwd, "sub", ".eidnara"));
         writeFileSync(join(cwd, "sub", ".eidnara", "eidnara.jsonc"), "{");
         const { foldAuthority } = (await collectDiagnostics(join(cwd, "sub"))).conflicts;
-        expect(foldAuthority.kind).toBe("native");
+        expect(foldAuthority.kind).toBe("unresolved");
 
         // Under another user's root the plugin keeps the session's own directory, and so does the report.
         const user = spyOn(process, "getuid").mockReturnValue(statSync(cwd).uid + 1);

@@ -9,6 +9,7 @@ export const MAX_QUERY_ATOMS = 16;
 export const DEFAULT_SEARCH_RESULT_LIMIT = 10;
 /** The fused route serves at most 32 entries. */
 export const MAX_SEARCH_RESULT_LIMIT = 32;
+/** The text of `searchProjectLead` comes on top of this budget. */
 export const MAX_RENDERED_RESULT_TOKENS = 4096;
 /** Renderers must apply the 1024-byte field limit before tokenization or compression. */
 export const MAX_RENDER_FIELD_BYTES = 1024;

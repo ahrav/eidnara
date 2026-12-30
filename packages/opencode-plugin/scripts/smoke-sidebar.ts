@@ -71,9 +71,10 @@ async function shows(row: RegExp, withinMs: number, on = screen): Promise<boolea
 const NOTICE = { short: "Last summary failed: a reason", text: "not here", first: "not here" };
 /** As long as the server cuts one. */
 const ROOT = `…${"/worktrees/the-first-repo".slice(-24)}`;
-const rootRows = (root: string, count = "12") =>
-    new RegExp(`^ *Memories +${count} *\\n *Count of +${root} *$`, "m");
-const ROOT_ROWS = rootRows(ROOT);
+const BLOCK_ROOT = `…${"/the-first-repo/services/api".slice(-24)}`;
+const rootRows = (root: string, block: string, count = "12") =>
+    new RegExp(`^ *Memories +${count} *\\n *Count of +${root} *\\n *Block of +${block} *$`, "m");
+const ROOT_ROWS = rootRows(ROOT, BLOCK_ROOT);
 const WIDE_ROOT = "…リ長い名前のディレクトリ";
 /** Longer than the sidebar waits between two looks. */
 const ONE_MORE_LOOK_MS = 6_000;
@@ -113,6 +114,7 @@ server.handle("sidebar-snapshot", async () => {
               memoryState: "available",
               ...inParts,
               memoryRoot: countRoot,
+              blockRoot: BLOCK_ROOT,
               compaction_enabled: compacts,
               ...(noSummary ? { summarizerNotice: NOTICE } : {}),
               // A limit without its percentage: the row that shows both throws.
@@ -124,11 +126,15 @@ initRpcClient(directory);
 // No event: the first look found no server and left nothing to show, and the sidebar asks again by itself.
 check("the sidebar finds a server that came later", await shows(/comparting/, 10_000), shown);
 check("the sidebar counts what the server counted", /Memories +12/.test(shown), shown);
-check("under the count stands its root, whole on a row of its own", ROOT_ROWS.test(shown), shown);
+check(
+    "under the count stand its root and the block's, each whole on a row of its own",
+    ROOT_ROWS.test(shown),
+    shown,
+);
 countRoot = WIDE_ROOT;
 check(
     "a root of wide letters stands whole on its row too",
-    await shows(rootRows(WIDE_ROOT), 10_000),
+    await shows(rootRows(WIDE_ROOT, BLOCK_ROOT), 10_000),
     shown,
 );
 countRoot = ROOT;
@@ -143,7 +149,7 @@ const FOUR_IN_PARTS = {
 };
 inParts = FOUR_IN_PARTS;
 announce();
-const parts = rootRows(ROOT, "4, 1\\+ by search alone \\(2 *\\n *marked stale\\)");
+const parts = rootRows(ROOT, BLOCK_ROOT, "4, 1\\+ by search alone \\(2 *\\n *marked stale\\)");
 check(
     "a count in parts goes on in a second row and leaves its label whole",
     await shows(parts, 10_000),
@@ -215,7 +221,7 @@ for (const folds of [true, false]) {
     compacts = folds;
     const collapsed = createSidebarContentSlot({ ...api, event: { on: () => () => undefined } });
     const view = await draw(collapsed);
-    const name = `collapsed, with compaction ${folds ? "on" : "off"}, it has its root too`;
+    const name = `collapsed, with compaction ${folds ? "on" : "off"}, it has both roots too`;
     check(name, await shows(parts, 5_000, view), shown);
     check("and is collapsed", !shown.includes("Everything else"), shown);
     collapsed.dispose();

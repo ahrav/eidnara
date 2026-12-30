@@ -5,7 +5,6 @@ import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
-import { checkoutTree } from "../../testing/checkout-tree";
 import { createEidnaraMemoryTools } from "./tools";
 import {
     EIDNARA_MEMORY_ACTIONS,
@@ -86,8 +85,7 @@ describe("eidnara_memory without a daemon", () => {
         const transport = new FakeKernelTransport(new FakeKernel());
         const routedRoots: string[] = [];
         const identityDirectories: string[] = [];
-        const tree = checkoutTree();
-        const pinnedRoot = tree.below;
+        const pinnedRoot = "/tmp/kernel-opencode-pinned";
         const sessionDirectories = new Map([[SESSION, pinnedRoot]]);
         let metadataReads = 0;
         const definition = createEidnaraMemoryTools({
@@ -130,7 +128,6 @@ describe("eidnara_memory without a daemon", () => {
             callID: "call-pinned-route",
             agent: "primary",
         } as never)) as string;
-        tree.remove();
 
         expect(text).not.toStartWith("Error:");
         expect(metadataReads).toBe(0);

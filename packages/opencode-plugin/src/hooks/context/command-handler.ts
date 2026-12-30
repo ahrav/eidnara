@@ -930,8 +930,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                const directory = deps.sessionDirectory?.(sessionId) ?? projectRoot;
-                lines.push("", ...statusProjectLines(directory, projectRoot));
+                const folder = deps.sessionDirectory?.(sessionId);
+                lines.push("", ...statusProjectLines(projectRoot, undefined, folder));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = deps.offersCapture?.() === true && !isSubagent;
                 // What is said in a subagent's session is never taken, whatever a file says.

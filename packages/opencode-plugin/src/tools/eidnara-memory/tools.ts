@@ -175,11 +175,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 }
                 const client = deps.kernelClient({
                     sessionId: toolContext.sessionID,
-                    // `deps.resolveSessionDirectory` answers with the session's root, which stays its own where a `.git` has
-                    // come above it since.
-                    projectRoot: deps.resolveSessionDirectory
-                        ? directory
-                        : resolveProjectRootDirectory(directory),
+                    projectRoot: resolveProjectRootDirectory(directory),
                 });
                 return await executeEidnaraMemory({
                     client,
