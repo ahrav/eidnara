@@ -133,6 +133,8 @@ type RootResolutionObserver = Box<dyn FnMut(&Path)>;
 
 #[cfg(test)]
 thread_local! {
+    /// Runs once at the head of a descent's transaction, under the store's connection, so it asks the store nothing.
+    static IN_DESCENT: std::cell::Cell<Option<fn(&MemoryStore)>> = const { std::cell::Cell::new(None) };
     /// A test's observer of this thread's root resolutions, called with each path ahead of its file-system call.
     static BEFORE_ROOT_RESOLUTION: std::cell::RefCell<Option<RootResolutionObserver>> =
         const { std::cell::RefCell::new(None) };
@@ -8992,8 +8994,10 @@ impl MemoryStore {
 
     /// What the rows of the session say of a root by its two names, `roots`, all of it read by one statement: `Some(true)`
     /// where a row is the root, `Some(false)` where each row is another, and `None` with no cache row or no row of a root.
-    /// Beside it stand the persons whose marks the session holds on the root, by their terms, where a row is the root, and
-    /// none in every other case. A mark stands beside its root's row and is none. The connection is released ahead of the
+    /// The names are those that the root's bind resolved. Where one of them resolves to neither by now, a link has taken its
+    /// place, and the answer is `Some(false)` as well: what the link names has been compared, and not the bound root.
+    /// Beside it stand the persons whose marks the session holds on what the names resolve to, by their terms, where a row is
+    /// that, and none in every other case. A mark stands beside its root's row and is none. The connection is released ahead of the
     /// first resolution, which can wait on a root's file system, and each root is resolved once, so that a link that
     /// changes meanwhile leaves no mark apart from its root. Behind the root's row no further root without a mark is resolved.
     pub fn session_lineage(
@@ -9014,7 +9018,9 @@ impl MemoryStore {
             let named = resolved.entry(root).or_insert_with(|| canonical_root(root));
             named.clone()
         };
+        let bound = roots;
         let roots = roots.map(&mut resolve);
+        let is_bound = roots.iter().all(|root| bound.contains(&root.as_path()));
         let (mut proven, mut persons) = (None, Vec::new());
         for row in &rows {
             match row.split_once(MARK) {
@@ -9028,11 +9034,11 @@ impl MemoryStore {
             }
         }
         persons.retain(|_| proven == Some(true));
-        Ok((proven, persons))
+        Ok((proven.map(|is_root| is_root && is_bound), persons))
     }
 
-    /// Recover the authenticated transform lineage after a module process restart. Cache state
-    /// alone is insufficient: the exact project root must have been committed with that session.
+    /// Whether a row of the session, or a mark's root value, resolves to `project_root`: one of the single reads that
+    /// [`Self::session_lineage`] replaced, kept for the tests that ask it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn knows_transform_session_root(
         &self,
@@ -14250,6 +14256,8 @@ impl MemoryStore {
         let note_caller_project = Arc::clone(&self.note_caller_project);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
+            #[cfg(test)]
+            IN_DESCENT.with(|hook| hook.take().inspect(|hook| hook(self)));
             let before = tx.total_changes();
             let outcome = (|| -> rusqlite::Result<LineageDescentTxnOutcome> {
             let current_target = tx
@@ -24699,10 +24707,44 @@ mod tests {
         BEFORE_ROOT_RESOLUTION.set(None);
         assert_eq!(during.unwrap(), hers);
 
+        // One look at the lineage tables serves the root and its mark.
+        link_to(&new);
+        store.start_statement_work_ledger();
+        let once = store.session_lineage("ses", [&new, &new]);
+        assert_eq!(once.unwrap(), hers);
+        let is_look =
+            |sql: &str| sql.contains("transform_session_roots") || sql.contains("cache_state");
+        let work = store.take_statement_work().into_iter();
+        assert_eq!(work.filter(|work| is_look(&work.sql)).count(), 1);
+
         link_to(&other);
         let ahead = |root: &Path| store.session_lineage("ses", [root, root]).unwrap();
         assert_eq!(ahead(&new), neither);
         assert_eq!(ahead(&other), hers);
+    }
+
+    /// A bound root that names another directory while the rows are compared proves nothing, also where it names itself
+    /// again behind the read, and the marks on what it named are given, so that they refuse. It rejects a read that takes
+    /// what the root names then for the root that was bound.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_names_another_during_the_read_proves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let [bound, theirs] = ["bound", "theirs"].map(|name| canonical_root(dir.path()).join(name));
+        for root in [&bound, &theirs] {
+            std::fs::create_dir(root).unwrap();
+        }
+        pass_at(&store, "ses", theirs.to_str().unwrap(), Some(HERS), 5).unwrap();
+        let ask = || store.session_lineage("ses", [&bound, &bound]).unwrap();
+        assert_eq!(ask(), (Some(false), Vec::new()));
+        let aside = bound.with_file_name("aside");
+        std::fs::rename(&bound, &aside).unwrap();
+        std::os::unix::fs::symlink(&theirs, &bound).unwrap();
+        assert_eq!(ask(), (Some(false), vec![HERS.to_owned()]));
+        std::fs::remove_file(&bound).unwrap();
+        std::fs::rename(&aside, &bound).unwrap();
+        assert_eq!(ask(), (Some(false), Vec::new()));
     }
 
     /// The count of first marks moves by one where a person's first mark on a session is written, by a pass that commits or
@@ -24748,8 +24790,9 @@ mod tests {
     }
 
     /// A descent compares the count that it carries inside its transaction: a first mark written behind the call, ahead of
-    /// that transaction, ends it with no row of its target, and with the count of then it writes one. The resolution of the
-    /// descent's root stands between the two. It rejects a compare ahead of that resolution, as at the head of the call.
+    /// that transaction, ends it with no row of its target, and so does one that moves the count at the head of it. With the
+    /// count of then it writes the row, and the replay of what is settled compares nothing. It rejects a compare anywhere ahead
+    /// of the transaction, and one ahead of the replay.
     #[test]
     fn a_descent_that_a_first_mark_overtakes_writes_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -24757,11 +24800,11 @@ mod tests {
         for session in ["prior", "marked"] {
             pass_at(&store, session, "/root-a", None, 5).unwrap();
         }
-        let descend = |first_marks| {
+        let descend = |first_marks, expected_target_row_version| {
             store.descend_lineage(LineageDescentRequest {
                 project_root: Some("/root-a"),
                 target_key: "fork",
-                expected_target_row_version: None,
+                expected_target_row_version,
                 edge_id: 1,
                 prior_key: "prior",
                 prior_epoch: 1,
@@ -24780,12 +24823,30 @@ mod tests {
             let marked = marking.mark_transform_session_root("marked", "/root-a", HERS, 6);
             assert!(marked.unwrap());
         })));
-        let overtaken = descend(Some(asked));
+        let overtaken = descend(Some(asked), None);
         BEFORE_ROOT_RESOLUTION.set(None);
         assert!(matches!(overtaken, Err(MemoryStoreError::DescentOvertaken)));
         assert_eq!(store.load("fork").unwrap().row_version, None);
-        assert!(descend(Some(store.first_marks())).is_ok());
-        assert!(store.load("fork").unwrap().row_version.is_some());
+
+        let asked = store.first_marks();
+        IN_DESCENT.set(Some(|store| {
+            store.first_marks.fetch_add(1, Ordering::SeqCst);
+        }));
+        let overtaken = descend(Some(asked), None);
+        assert!(matches!(overtaken, Err(MemoryStoreError::DescentOvertaken)));
+        assert_eq!(store.load("fork").unwrap().row_version, None);
+
+        let asked = store.first_marks();
+        assert!(descend(Some(asked), None).is_ok());
+        let settled = store.load("fork").unwrap().row_version;
+        assert!(settled.is_some());
+        store
+            .mark_transform_session_root("prior", "/root-a", HERS, 7)
+            .unwrap();
+        assert_eq!(store.first_marks(), asked + 1);
+        let replayed = descend(Some(asked), settled).unwrap();
+        assert_eq!(replayed.disposition, LineageDescentDisposition::Replay);
+        assert_eq!(store.load("fork").unwrap().row_version, settled);
     }
 
     /// Retention takes both rows of a session with a cache row at once, and no mark outlives its root's row, whatever the
