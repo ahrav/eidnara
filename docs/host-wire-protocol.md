@@ -4521,10 +4521,10 @@ is handed out, and `note.evaluation.complete` judges the hash of a new check by
 the same text. For each nonblank content or condition in an `update` of
 `eidnara_note`, the daemon compares the supplied text with these forms of the
 current field, ignoring white space at both ends of each text: the form for a
-read, in which an empty line may lack its four spaces, the masked text itself and,
-for a note created with a condition, the form
-the daemon would write into `<new-notes>` before scanning m1 as a whole; a match
-is no edit to that field, and any other nonblank text is treated as an edit. A
+read, from which the sender may omit any four spaces that stand alone between two
+line feeds, the masked text itself and, for a note created with a condition, the
+form the daemon would write into `<new-notes>` before scanning m1 as a whole; a
+match is no edit to that field, and any other nonblank text is treated as an edit. A
 ready reason (Section 7.14) is neither a content nor a condition. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The rows are the same JSON values in the
