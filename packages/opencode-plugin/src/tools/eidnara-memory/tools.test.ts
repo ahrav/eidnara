@@ -1652,7 +1652,6 @@ describe("eidnara_memory dispute", () => {
             if (refusal === late) clock.mockReturnValue(performance.now() + 60_000);
             throw refusal;
         };
-        const clock = spyOn(performance, "now");
         h.transport.call = refuseCommits;
         expect(await h.execute(byId, "call-a")).toBe(
             "Error: dispute refused at commit: Memory is busy with other calls. Nothing is wrong: send this call again by itself. (unavailable:lane_full)",
@@ -1660,18 +1659,22 @@ describe("eidnara_memory dispute", () => {
         h.transport.call = send;
         expect(JSON.parse(await h.execute(byId, "call-a"))).toMatchObject({ outcome: "applied" });
         h.transport.call = refuseCommits;
+        const clock = spyOn(performance, "now");
         const silent = { code: "startup_timeout", state: "running" };
-        for (const [error, key] of [
-            [new LaneFullError(), "lane_full"],
-            [Object.assign(new Error("refused"), silent), "daemon_silent"],
-            [late, "deadline_passed"],
-        ] as const) {
-            refusal = error;
-            expect(await h.execute(byId, "call-a")).toBe(
-                `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:${key})`,
-            );
+        try {
+            for (const [error, key] of [
+                [new LaneFullError(), "lane_full"],
+                [Object.assign(new Error("refused"), silent), "daemon_silent"],
+                [late, "deadline_passed"],
+            ] as const) {
+                refusal = error;
+                expect(await h.execute(byId, "call-a")).toBe(
+                    `Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:${key})`,
+                );
+            }
+        } finally {
+            clock.mockRestore();
         }
-        clock.mockRestore();
         expect(h.kernel.receipts.size).toBe(1);
     });
 

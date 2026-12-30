@@ -269,7 +269,7 @@ export const cancelled = (): MemoryState => ({ kind: "cancelled" });
 export const stale = (lag: LagFacts): MemoryState => ({ kind: "stale", ...lag });
 export const abstained = (lag: LagFacts): MemoryState => ({ kind: "abstained", ...lag });
 
-/** What a write reads that never got to the store. It says nothing of an earlier delivery of the same call. */
+/** The states of a write that never got to the store whose text says that nothing was written, or asks for the call again. They say nothing of an earlier delivery of the same call. `daemon_absent` and `daemon_unconfirmed` can be of such a write too, and keep their own answers. */
 export const UNSENT_WRITE_STATES: ReadonlySet<string> = new Set<StateKey>([
     "unavailable:lane_full",
     "unavailable:daemon_silent",

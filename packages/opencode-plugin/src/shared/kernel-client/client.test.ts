@@ -406,6 +406,8 @@ describe("KernelClient transport mapping", () => {
             ["refused", refused, false, passed, passed],
             // The transport says that its session closed in the place of the host's answer, which may have been to a sent write.
             ["closed", closed, false, passed, unavailable("outcome_unknown")],
+            // An abort ahead of the send can meet the closed session too.
+            ["closed, aborted", closed, true, cancelled, cancelled],
             // The end of the plugin's instance has the same code, and says that nothing was sent.
             ["ended", ended, false, passed, passed],
             // An unbound route ran nothing, and the time for a second send is over.

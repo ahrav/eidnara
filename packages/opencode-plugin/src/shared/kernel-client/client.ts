@@ -370,7 +370,7 @@ function isDaemonAbsent(error: unknown): boolean {
 
 /** The code of a call that the transport ended with its time over while it waited, ahead of any send, for a place in its lane, a connection or a route. */
 const WAIT_EXPIRED_CODE = "ETIMEDOUT";
-/** How far ahead of the call's deadline such a wait can end: the lane turns a call away that has less than this left. With more left, the code is of another wait. */
+/** How far ahead of the call's deadline such a wait can end: the lane turns a call away that has less than this left (`SERIAL_LANE_MIN_REMAINING_MS` of the module transport). With more left, the code is of another wait. */
 const WAIT_EXPIRED_EARLY_MS = 25;
 
 /** The transport's word for a call whose session closed meanwhile. It takes the place of the host's `cancelled`, so a write that ends so can have been sent. */
