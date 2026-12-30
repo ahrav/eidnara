@@ -200,6 +200,11 @@ export abstract class Arm {
     readonly closure: BedrockGateway;
     host: HermeticHostStack | null = null;
     hostDataDir: string;
+    /**
+     * A temporary directory of the arm's own. A harness names `$TMPDIR` to its model as a place for work outside the
+     * workspace, and the plugin makes its capture's directories there: the driver's own `TMPDIR` is one for every arm.
+     */
+    readonly tmpDir: string;
     /** Holds a keyed arm's log and its server's call log. */
     readonly keyedDir: string;
     readonly model: ArmModel;
@@ -226,6 +231,7 @@ export abstract class Arm {
             stripTemperature: spec.stripClosureTemperature,
         });
         this.hostDataDir = join(ctx.root, "host-data");
+        this.tmpDir = join(ctx.root, "tmp");
         this.keyedDir = join(ctx.root, "keyed");
     }
 
@@ -511,6 +517,7 @@ export class PiArm extends Arm {
             this.configDir,
             this.dataDir,
             join(ctx.root, "home/cache"),
+            this.tmpDir,
         ]) {
             mkdirSync(d, { recursive: true });
         }
@@ -572,6 +579,7 @@ export class PiArm extends Arm {
             XDG_CONFIG_HOME: this.configDir,
             XDG_DATA_HOME: this.dataDir,
             XDG_CACHE_HOME: join(this.ctx.root, "home/cache"),
+            TMPDIR: this.tmpDir,
             EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
             PI_OFFLINE: "1",
             PI_SKIP_VERSION_CHECK: "1",
@@ -712,7 +720,7 @@ export class OpencodeArm extends Arm {
             cacheDir: join(base, "cache"),
             workdir: ctx.workdir,
         };
-        for (const d of [this.env.configDir, this.env.dataDir, this.env.cacheDir])
+        for (const d of [this.env.configDir, this.env.dataDir, this.env.cacheDir, this.tmpDir])
             mkdirSync(d, { recursive: true });
     }
 
@@ -774,6 +782,7 @@ export class OpencodeArm extends Arm {
                 OPENCODE_MODELS_PATH: "/dev/null",
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
+                TMPDIR: this.tmpDir,
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
                 PATH: `${sbin}:${process.env.PATH ?? ""}`,
             },
