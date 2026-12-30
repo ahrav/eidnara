@@ -99,6 +99,20 @@ function mentionsOutsideTheTool(body: Record<string, unknown>): number {
     return JSON.stringify([body.system ?? "", tools]).split("eidnara_memory").length - 1;
 }
 
+/** The lines of the system text, and of the other tools' descriptions, that name `eidnara_memory`. */
+function sentencesOutsideTheTool(body: Record<string, unknown>): string[] {
+    const system = (Array.isArray(body.system) ? body.system : [body.system])
+        .map((block) => (typeof block === "string" ? block : String((block as { text?: unknown } | null)?.text ?? "")))
+        .join("\n");
+    const tools = (Array.isArray(body.tools) ? body.tools : [])
+        .map((tool) => tool as { name?: unknown; description?: unknown })
+        .filter((tool) => tool.name !== "eidnara_memory")
+        .flatMap((tool) => String(tool.description ?? "").split("\n").map((line) => `[${String(tool.name)}] ${line}`));
+    return [...system.split("\n").map((line) => `[system] ${line}`), ...tools].filter((line) =>
+        line.includes("eidnara_memory"),
+    );
+}
+
 function isMain(body: Record<string, unknown>): boolean {
     return JSON.stringify(body.system ?? "").includes("## Eidnara");
 }
@@ -143,7 +157,13 @@ async function call(
         if (!isMain(body)) return null;
         if (published === null) published = eidnaraTools(body);
         if (called) return null;
-        if (mentions === null) mentions = mentionsOutsideTheTool(body);
+        if (mentions === null) {
+            mentions = mentionsOutsideTheTool(body);
+            if (process.env.H373_SENTENCES) {
+                const line = { rule, call: step.label, sentences: sentencesOutsideTheTool(body) };
+                appendFileSync(process.env.H373_SENTENCES, `${JSON.stringify(line)}\n`);
+            }
+        }
         const has = toolNames(body).includes(tool);
         if (!has && !step.force) return null;
         called = true;
@@ -247,7 +267,10 @@ interface Rule {
     config: Record<string, unknown>;
     agent?: string;
     /** What the person who wrote the rule expects of it. */
-    expects: "asked" | "no write" | "written";
+    expects: "asked" | "no write" | "written" | "by action";
+    /** For a rule by action: the questions and the writes that the person expects of the five calls. */
+    questions?: number[];
+    applied?: boolean[];
 }
 
 const RULES: Rule[] = [
@@ -279,6 +302,21 @@ const RULES: Rule[] = [
         config: { permission: { eidnara_memory: { archive: "deny", "*": "allow" } } },
         expects: "written",
     },
+    // OpenCode goes by the last rule that matches, so the person writes the rule for one action behind the star.
+    {
+        name: '"permission": {"eidnara_memory": {"*": "allow", "archive": "deny"}}',
+        config: { permission: { eidnara_memory: { "*": "allow", archive: "deny" } } },
+        expects: "by action",
+        questions: [0, 0, 0, 0, 0],
+        applied: [true, true, true, true, false],
+    },
+    {
+        name: '"permission": {"eidnara_memory": {"*": "allow", "archive": "ask"}}',
+        config: { permission: { eidnara_memory: { "*": "allow", archive: "ask" } } },
+        expects: "by action",
+        questions: [0, 0, 0, 0, 1],
+        applied: [true, true, true, true, true],
+    },
     {
         name: '"agent": {"build": {"permission": {"eidnara_memory": "deny"}}}',
         config: { agent: { build: { permission: { eidnara_memory: "deny" } } } },
@@ -294,8 +332,9 @@ const RULES: Rule[] = [
         config: { agent: { build: { tools: { eidnara_memory: false } } } },
         expects: "no write",
     },
-    { name: "no rule, the plan agent", config: {}, agent: "plan", expects: "no write" },
-    { name: '"permission": {"edit": "deny"}', config: { permission: { edit: "deny" } }, expects: "no write" },
+    // Two records with no expectation of the person's: what OpenCode's read-only agent and a rule against edits leave.
+    { name: "no rule, the plan agent", config: {}, agent: "plan", expects: "written" },
+    { name: '"permission": {"edit": "deny"}', config: { permission: { edit: "deny" } }, expects: "written" },
     { name: '"permission": "deny"', config: { permission: "deny" }, expects: "no write" },
     // The README's row on `memory.auto_capture`: the switch `"tools": {"eidnara_memory": false}`, "which a `permission` of
     // yours that allows every tool undoes".
@@ -353,16 +392,25 @@ describe.skipIf(!prereqs.ok)("the person's say over the agent's eidnara_memory c
                     ? await step("archive A", { action: "archive", objectId: revisedId, reason: "no longer true" }, "once")
                     : null;
                 const cells = [first, again, second, revised, archived].filter((cell) => cell !== null);
-                const questions = cells.map((cell) => cell.asked.length);
-                const changed = cells.map((cell) => cell.before !== cell.after);
-                if (rule.expects === "asked") {
-                    // A question stands before each write that the person did not answer "always" to.
-                    expect({ rule: rule.name, questions }).toEqual({ rule: rule.name, questions: [1, 1, 0, 1, 1] });
-                } else if (rule.expects === "no write") {
-                    expect({ rule: rule.name, changed }).toEqual({ rule: rule.name, changed: cells.map(() => false) });
-                } else {
-                    expect(first.before).not.toBe(first.after);
-                }
+                const seen = {
+                    rule: rule.name,
+                    questions: cells.map((cell) => cell.asked.length),
+                    applied: cells.map((cell) => cell.told.includes('"outcome":"applied"')),
+                };
+                // A question stands before each write that the person did not answer "always" to, and the one
+                // that got no answer (revise A) is not made; a denied tool writes nothing; a rule by action holds
+                // for that action alone.
+                const wanted = {
+                    asked: { questions: [1, 1, 0, 1, 1], applied: [true, true, true, false, true] },
+                    "no write": { questions: [0, 0, 0, 0, 0], applied: [false, false, false, false, false] },
+                    written: { questions: [0, 0, 0, 0, 0], applied: [true, true, true, true, true] },
+                    "by action": { questions: rule.questions ?? [], applied: rule.applied ?? [] },
+                }[rule.expects];
+                expect(seen).toEqual({
+                    rule: rule.name,
+                    questions: wanted.questions.slice(0, cells.length),
+                    applied: wanted.applied.slice(0, cells.length),
+                });
             } finally {
                 await h.dispose();
             }

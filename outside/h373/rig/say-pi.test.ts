@@ -48,6 +48,8 @@ interface Cell {
     rule: string;
     label: string;
     published: string[];
+    /** How often the turn's first request names `eidnara_memory` outside that tool's own declaration. */
+    mentions: number;
     forced: boolean;
     asked: Asked[];
     replied: string | null;
@@ -89,6 +91,27 @@ function eidnaraTools(body: Record<string, unknown>): string[] {
         .sort();
 }
 
+/** The lines of the system text, and of the other tools' descriptions, that name `eidnara_memory`. */
+function sentencesOutsideTheTool(body: Record<string, unknown>): string[] {
+    const system = (Array.isArray(body.system) ? body.system : [body.system])
+        .map((block) => (typeof block === "string" ? block : String((block as { text?: unknown } | null)?.text ?? "")))
+        .join("\n");
+    const tools = (Array.isArray(body.tools) ? body.tools : [])
+        .map((tool) => tool as { name?: unknown; description?: unknown })
+        .filter((tool) => tool.name !== "eidnara_memory")
+        .flatMap((tool) => String(tool.description ?? "").split("\n").map((line) => `[${String(tool.name)}] ${line}`));
+    // Pi carries Eidnara's guidance in the request's messages, so the text blocks of the first message count too.
+    const first = (Array.isArray(body.messages) ? body.messages : [])[0] as { content?: unknown } | undefined;
+    const opening = (Array.isArray(first?.content) ? first.content : [first?.content])
+        .map((block) => (typeof block === "string" ? block : String((block as { text?: unknown } | null)?.text ?? "")))
+        .join("\n");
+    return [
+        ...system.split("\n").map((line) => `[system] ${line}`),
+        ...opening.split("\n").map((line) => `[first message] ${line}`),
+        ...tools,
+    ].filter((line) => line.includes("eidnara_memory"));
+}
+
 interface Step {
     label: string;
     tool?: string;
@@ -107,10 +130,26 @@ async function call(rig: Rig, rule: string, step: Step): Promise<Cell> {
     let published: string[] | null = null;
     let called = false;
     let forced = false;
+    let mentions = 0;
     h.mock.reset();
     h.mock.addMatcher((body) => {
         if (!Array.isArray(body.messages)) return null;
-        if (published === null) published = eidnaraTools(body);
+        if (published === null) {
+            published = eidnaraTools(body);
+            const sentences = sentencesOutsideTheTool(body);
+            mentions = sentences.join("\n").split("eidnara_memory").length - 1;
+            if (process.env.H373_SENTENCES) {
+                const whole = JSON.stringify(body);
+                const line = {
+                    rule,
+                    call: step.label,
+                    sentences,
+                    wholeRequestMentions: whole.split("eidnara_memory").length - 1,
+                    holdsSaveProactively: whole.includes("Save to memory proactively"),
+                };
+                appendFileSync(process.env.H373_SENTENCES, `${JSON.stringify(line)}\n`);
+            }
+        }
         if (called) return null;
         called = true;
         forced = !published.includes(tool);
@@ -154,6 +193,7 @@ async function call(rig: Rig, rule: string, step: Step): Promise<Cell> {
         rule,
         label: step.label,
         published: published ?? [],
+        mentions,
         forced,
         asked,
         replied,
