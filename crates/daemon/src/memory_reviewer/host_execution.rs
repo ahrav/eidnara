@@ -187,7 +187,7 @@ impl HostExecution {
         format!("{CHILD_SESSION_PREFIX}{}", &digest[..16])
     }
 
-    /// Runs one request to its text. The wait ends at `deadline`; the text is charged against `allowance` and passes the render check before it is released, and `accounting` records what was read whatever the outcome. An answer from another model than the route names returns at once with empty text and the reported model, whatever its body, so the caller's model check closes review.
+    /// Runs one request to its text. The wait ends at `deadline`; the text is charged against `allowance` and passes the render check of a JSON text ([`check_json`]) before it is released, and `accounting` records what was read whatever the outcome. An answer from another model than the route names returns at once with empty text and the reported model, whatever its body, so the caller's model check closes review.
     pub(crate) async fn complete(
         &self,
         session: &str,

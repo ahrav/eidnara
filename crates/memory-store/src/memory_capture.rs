@@ -2191,12 +2191,20 @@ mod tests {
     }
 
     /// A plan of the daemon's form whose one memory states and quotes `text` in place of a stored row.
+    /// It ends in a blank, which a plan that is parsed and written again would not keep.
     fn plan_stating(text: &str) -> String {
         let replaced = "mem_0123456789abcdef";
-        serde_json::json!({
+        let plan = serde_json::json!({
             "version": 3,
             "model": "test/model",
-            "existing": [{"id": replaced, "category": "PROJECT_RULES", "content": "User stated: Ask Dana."}],
+            "existing": [{
+                "id": replaced,
+                "category": "PROJECT_RULES",
+                "content": "User stated: Ask Dana.",
+                "can_replace": true,
+                "source_revision": 1,
+                "created_commit_seq": 1,
+            }],
             "memories": [{
                 "category": "PROJECT_RULES",
                 "content": format!("User stated: {text}"),
@@ -2204,13 +2212,13 @@ mod tests {
                 "replaces": replaced,
             }],
             "head": {"commit": "0123456789abcdef0123456789abcdef01234567"},
-        })
-        .to_string()
+        });
+        format!("{plan} ")
     }
 
     /// A rule that says where a key comes from holds no key, so the queue takes it as typed. JSON
-    /// puts a backslash before each of its double quotes, and the plan is taken all the same and
-    /// keeps its scan receipt.
+    /// puts a backslash before each of its double quotes, which the scan of the whole plan reads as
+    /// a value in the first three. Each plan is taken all the same and keeps its scan receipt.
     #[test]
     fn a_plan_that_says_where_a_key_comes_from_freezes_byte_for_byte() {
         let dir = tempfile::tempdir().unwrap();
@@ -2241,6 +2249,8 @@ mod tests {
             assert_eq!(queued, (id.clone(), text.to_owned()), "taken as typed");
             let row = store.capture_row_for_test("/project", &id);
             let plan = plan_stating(text);
+            let is_found_whole = !redact_durable_text(&plan).detections.is_empty();
+            assert_eq!(is_found_whole, index < 3, "{text}");
             let audited = scan_batches();
             let answered = store.prepare_memory_capture(row, &plan);
             assert!(answered.is_ok(), "{text}: {answered:?}");

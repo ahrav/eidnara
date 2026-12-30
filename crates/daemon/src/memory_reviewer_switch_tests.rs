@@ -91,6 +91,32 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
     }
 }
 
+/// Why the host route failed one request to the review model, or none where it released the answer.
+async fn failure_of_a_request(
+    state: Arc<ProducerState>,
+) -> Option<crate::memory_reviewer::host_execution::HostFailure> {
+    let host = crate::memory_reviewer::host_execution::HostExecution::new(
+        Arc::new(TestProducerFactory { state }),
+        PathBuf::from("/"),
+        "pi".to_owned(),
+        BTreeMap::new(),
+        addresses_of("pi"),
+        MODEL.to_owned(),
+    );
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    (host.unwrap())
+        .complete(
+            "a session",
+            ("", "prompt"),
+            1,
+            deadline,
+            memory_store::memory_reviewer_ledger::ResponseAllowance::FULL,
+            &mut Default::default(),
+        )
+        .await
+        .err()
+}
+
 /// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing.
 #[tokio::test(flavor = "current_thread")]
 async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
@@ -105,27 +131,53 @@ async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
         let state = Arc::new(ProducerState::default());
         let refusal = Err(host_terminal_for_test(code));
         state.start_errors.lock().unwrap().push_back(refusal);
-        let host = crate::memory_reviewer::host_execution::HostExecution::new(
-            Arc::new(TestProducerFactory { state }),
-            PathBuf::from("/"),
-            "pi".to_owned(),
-            BTreeMap::new(),
-            addresses_of("pi"),
-            MODEL.to_owned(),
-        );
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
-        let failed = host
-            .unwrap()
-            .complete(
-                "a session",
-                ("", "prompt"),
-                1,
-                deadline,
-                memory_store::memory_reviewer_ledger::ResponseAllowance::FULL,
-                &mut Default::default(),
-            )
-            .await;
-        assert_eq!(failed.err(), Some(HostFailure { error, sent }), "{code}");
+        let failed = failure_of_a_request(state).await;
+        assert_eq!(failed, Some(HostFailure { error, sent }), "{code}");
+    }
+}
+
+/// An answer that quotes a rule on where a key comes from reaches its reader, in a fence or not. One that holds a key is refused once the model has seen the request, also where the key stands beside such a rule, whose `${` keeps the scan of one text from it, in a member's name, in the first of two members of one name, or in a text that is no JSON.
+#[tokio::test(flavor = "current_thread")]
+async fn a_models_answer_is_judged_by_the_strings_of_its_json() {
+    use crate::memory_reviewer::host_execution::HostFailure;
+    use crate::memory_reviewer::model_request::SendError;
+    let sentence = memory_auto_delivery_tests::KEY_SOURCES[0];
+    let rule = json!({ "sentence": sentence }).to_string();
+    let vendor = format!(
+        "datadog = {}",
+        ["Qd6Gj5", "Cc3Ly4", "Zt8Wn2", "Rb"].concat().repeat(2)
+    );
+    let held = format!("PASSWORD={}", ["Qd6Gj5", "Cc3Ly4"].concat());
+    for (case, answer, is_released) in [
+        ("a rule", rule.clone(), true),
+        ("a fence", format!("```json\n{rule}\n```"), true),
+        ("a value", json!({ "sentence": held }).to_string(), false),
+        (
+            "a value beside a rule",
+            json!({ "sentence": sentence, "why": vendor }).to_string(),
+            false,
+        ),
+        ("a name", format!(r#"{{"{held}":1}}"#), false),
+        (
+            "two of a name",
+            format!(r#"{{"a":"{held}","a":""}}"#),
+            false,
+        ),
+        ("no JSON", format!("{rule} {held}"), false),
+    ] {
+        let state = Arc::new(ProducerState::default());
+        let output = ProducerOutput {
+            text: answer,
+            length_capped: false,
+            model: Some(ANSWERING_MODEL.to_owned()),
+        };
+        state.await_results.lock().unwrap().push_back(Ok(output));
+        let refused = HostFailure {
+            error: SendError::EgressCheck,
+            sent: true,
+        };
+        let failed = failure_of_a_request(state).await;
+        assert_eq!(failed, (!is_released).then_some(refused), "{case}");
     }
 }
 
@@ -6099,8 +6151,7 @@ async fn a_session_review_beside_rules_that_say_where_a_key_comes_from_applies_e
     let attempts = detection_attempts(&rig);
     assert_eq!(attempts.len(), 1, "the pass read session s1");
     let request: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
-    let listed = request["statements"].as_array().unwrap();
-    assert_eq!(listed.len(), 4, "{request}");
+    assert_eq!(request["statements"].as_array().unwrap().len(), 4);
     let corrections = [
         (THURSDAY, "Branches are cut on Tuesdays from now on."),
         (
@@ -6108,39 +6159,53 @@ async fn a_session_review_beside_rules_that_say_where_a_key_comes_from_applies_e
             r#"The upload job reads UPLOAD_API_TOKEN = "${DEPLOY_VAR}" from now on."#,
         ),
     ];
+    let named = |request: &Value, rule: &str| {
+        let listed = request["statements"].as_array().unwrap();
+        let of_the_rule = |statement: &&Value| statement["text"] == stated(rule);
+        listed.iter().find(of_the_rule).unwrap()["id"].clone()
+    };
     let mut changes = Vec::new();
     for (index, (rule, later)) in corrections.into_iter().enumerate() {
         let id = format!("later-{index}");
         rig.publish_later(&id, 1_700_000_000_000 + index as u64, later)
             .await;
-        let of_the_rule = |statement: &&Value| statement["text"] == stated(rule);
-        let statement = &listed.iter().find(of_the_rule).unwrap()["id"];
         changes.push(json!({
-            "statement": statement, "effect": "replaced", "message": format!("m{}", index + 1),
+            "statement": named(&request, rule), "effect": "replaced", "message": format!("m{}", index + 1),
             "sentence": later, "speaker": "user", "confidence": "high",
         }));
     }
     rig.settle_capture().await;
     rig.answers(&[&format!("```json\n{}\n```", json!({"changes": changes}))]);
     rig.drain().await;
-    assert_eq!(detection_attempts(&rig).len(), 2);
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 2);
+    let asked: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
     let block = rig.block().await;
-    for (rule, later) in corrections {
+    for (index, (rule, later)) in corrections.into_iter().enumerate() {
+        assert_eq!(named(&asked, rule), named(&request, rule));
+        assert_eq!(asked["messages"][index]["text"], later);
         assert!(
             block.contains(&stated(later)) && !block.contains(&stated(rule)),
             "{later}: {block}"
         );
+        let by = &searched(&rig, rule).await[0].2["changed_by"];
+        assert_eq!(by["message"], format!("later-{index}"), "{rule}");
+        assert_eq!(by["memory"], memory_id(&rig, &stated(later)).await);
     }
     for rule in [password, secret] {
         assert!(block.contains(&stated(rule)), "{rule}: {block}");
     }
 }
 
-/// The user names a key in one message and types its value alone in the next. The scan finds nothing in either, and the pass sends no request that holds both. Behind a message that names no key the same value is sent.
+/// The user names a key in one message and types its value alone in the next. The scan finds nothing in either, and the pass sends no request that holds both, also where the request's JSON has no finding, as behind `Bearer`. Behind a message that names no key the same value is sent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_whose_messages_hold_a_keys_name_and_then_its_value_is_not_sent() {
-    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
-    for (ahead, sent) in [("Set UPLOAD_PASSWORD=", 0), ("Look at this name:", 1)] {
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat().repeat(2);
+    for (ahead, sent) in [
+        ("Set UPLOAD_PASSWORD=", 0),
+        ("It sends Authorization: Bearer", 0),
+        ("Look at this name:", 1),
+    ] {
         let rig = thursday_stated().await;
         rig.publish_later("later-1", 1_700_000_000_000, ahead).await;
         rig.publish_later("later-2", 1_700_000_000_001, &value)
@@ -6148,7 +6213,16 @@ async fn a_session_whose_messages_hold_a_keys_name_and_then_its_value_is_not_sen
         rig.settle_capture().await;
         rig.answers(&[NO_CHANGES]);
         rig.drain().await;
-        assert_eq!(detection_attempts(&rig).len(), 1 + sent, "{ahead}");
+        let attempts = detection_attempts(&rig);
+        assert_eq!(attempts.len(), 1 + sent, "{ahead}");
+        for attempt in &attempts[1..] {
+            let request: Value = serde_json::from_str(&attempt.prompt).unwrap();
+            let texts = [
+                &request["messages"][0]["text"],
+                &request["messages"][1]["text"],
+            ];
+            assert!(texts == [ahead, value.as_str()], "both messages, in order");
+        }
     }
 }
 
@@ -6164,14 +6238,16 @@ async fn a_rule_that_says_where_a_key_comes_from_is_reviewed_on_a_later_message(
     rig.flagged(&[RETIRE_CITING_LATER]);
     assert_eq!(rig.drain().await, 1);
     let attempts = rig.attempts();
-    assert_eq!(
-        attempts.len(),
-        2,
-        "a stage-1 request and a proposal request"
-    );
+    let models: Vec<&str> = attempts.iter().map(|asked| asked.model.as_str()).collect();
+    assert_eq!(models, [SMALL, MODEL], "a stage-1 request and a proposal");
     let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
     assert_eq!(state["memory"]["text"], stated(token));
     assert_eq!(state["later"][0]["text"], later);
+    let proposal = &attempts[1].prompt;
+    assert!(
+        proposal.contains(&stated(token)) && proposal.contains(later),
+        "{proposal}"
+    );
 }
 
 /// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request.

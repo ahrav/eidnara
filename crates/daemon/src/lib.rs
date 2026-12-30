@@ -32199,12 +32199,7 @@ mod tests {
             store
                 .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
                 .unwrap();
-            let next = json!({"method":"memory.capture.next","session_id":"ses"});
-            let work = tool_body(
-                handler
-                    .handle_native_capture_next(test_route(7), &next)
-                    .await,
-            );
+            let work = capture_next(&handler, 7, "ses").await;
             assert_eq!(work["state"], "work");
             assert_eq!(work["model"], "custom-native/password=hunter-two");
             let output = json!({"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"CONFIG_VALUES","content":"Port 4321.","quote":TEXT,"speaker":"user"}]}]}).to_string();

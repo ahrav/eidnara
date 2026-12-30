@@ -594,13 +594,12 @@ pub fn request_json(
     serde_json::json!({ "statements": listed, "messages": written }).to_string()
 }
 
-/// Whether the render check keeps `request` on the host. Where it refuses the whole JSON text, a refusal stands for one string of the request, or for the user's messages read as one text: a value and its name can stand in two of them. The statements stay out of that text, or a stored one that ends in a key's name and `=` would take the text behind it for a value and stop its project's review.
-fn is_held_back(request: &str, read: &SessionRead) -> bool {
+/// Whether the render check keeps `request` on the host: for its JSON ([`check_json`]), or for the user's messages read as one text, since a key's name can end one message and its value stand in the next. The scan cannot tell that value from a word, so a message that ends in a key's name and `=` can keep the request back for an ordinary word behind it. The statements stay out of that text, or a stored one with such an end would stop its project's review.
+fn render_refuses(request: &str, read: &SessionRead) -> bool {
     let said: Vec<&str> = (read.messages.iter())
         .map(|message| message.text.as_str())
         .collect();
-    let refuses = |text: &str| check_render(text.as_bytes(), None).is_err();
-    refuses(request) && (check_json(request).is_err() || refuses(&said.join("\n")))
+    check_json(request).is_err() || check_render(said.join("\n").as_bytes(), None).is_err()
 }
 
 /// The statements of `statements` split into requests: by section, in the block's order, each request at most [`MAX_STATEMENT_BYTES`] of statement text and at most 64 statements, and at most [`MAX_REQUESTS_PER_PASS`] requests. Returns the requests and how many statements they leave out: a statement larger than one request, and every statement past the last request.
@@ -1933,7 +1932,7 @@ pub async fn pass(
                 }
             }
             let prompt = request_json(&statements, &chunk, &read, &recorded);
-            if is_held_back(&prompt, &read) {
+            if render_refuses(&prompt, &read) {
                 outcome.render_refused += 1;
                 continue;
             }
@@ -3291,30 +3290,54 @@ mod tests {
         );
     }
 
-    /// A request that quotes a rule on where a key comes from is sent, also beside a statement that ends in a key's name. One with a statement or a message that holds a key is not.
+    /// A request that quotes a rule on where a key comes from is sent, also where a statement ahead of the rule ends in a key's name or in a quote left open. One with a text that holds a key or a redaction's mark is not, and neither is one whose key stands in two texts.
     #[test]
     fn a_request_is_refused_for_a_value_in_its_texts_and_not_for_its_escaped_quotes() {
-        let rule =
-            r#"User stated: The upload job reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" on every run."#;
+        let rule = r#"User stated: Keep UPLOAD_PASSWORD = "" in the committed settings."#;
         let value = ["Qd6Gj5", "Cc3Ly4"].concat();
         let held = format!("Set UPLOAD_PASSWORD = \"{value}\" first.");
         let empty = "End the sample with UPLOAD_PASSWORD=";
-        for (stated, said, passes) in [
-            (empty, r#"Keep UPLOAD_PASSWORD = "" in the sample."#, true),
-            (&held, "Thanks.", false),
-            (empty, &held, false),
+        let block = |edge: &str| format!("-----{edge} {} PRIVATE KEY-----", "RSA");
+        let body = "MIIEowIBAAKCAQEAx3Jq1v0kq9bN8Yd2Hk5mT7uVwXyZaBcDeFgHiJkLmNoPqRsT";
+        let tail = format!("{body}\n{body}\n{}", block("END"));
+        for (case, stated, said, passes) in [
+            (
+                "a rule",
+                empty,
+                [
+                    r#"It reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" now."#,
+                    "Thanks.",
+                ],
+                true,
+            ),
+            (
+                "an open quote",
+                "Write UPLOAD_PASSWORD=\"",
+                ["Thanks.", "Bye."],
+                true,
+            ),
+            ("a statement", &held, ["Thanks.", "Bye."], false),
+            ("a message", empty, [&held, "Thanks."], false),
+            (
+                "a mark",
+                "Ask <REDACTED:secret> first.",
+                ["Thanks.", "Bye."],
+                false,
+            ),
+            ("a key block", &tail, ["Thanks.", &block("BEGIN")], false),
+            ("two messages", "Use tabs.", [empty, &value], false),
+            ("a word", "Use tabs.", [empty, "Thanks for that."], false),
+            ("no name", "Use tabs.", ["Look at this:", &value], true),
         ] {
             let statements = vec![
-                statement("mem_a", rule, "PROJECT_RULES", 10),
-                statement("mem_b", stated, "PROJECT_RULES", 11),
+                statement("mem_a", stated, "PROJECT_RULES", 10),
+                statement("mem_b", rule, "PROJECT_RULES", 11),
             ];
-            let session = read(vec![message("n2", said, 20)]);
+            let messages = said.map(|text| message(text, text, 20));
+            let session = read(messages.into());
             let request = request_json(&statements, &[0, 1], &session, &HashMap::new());
-            assert!(
-                check_render(request.as_bytes(), None).is_err(),
-                "the whole text"
-            );
-            assert_eq!(is_held_back(&request, &session), !passes);
+            assert!(check_render(request.as_bytes(), None).is_err(), "{case}");
+            assert_eq!(render_refuses(&request, &session), !passes, "{case}");
         }
     }
 

@@ -1137,6 +1137,18 @@ mod tests {
             Err(DisclosureRefusal::RenderCheck)
         );
 
+        // One reference ends in a key's name and the next holds its value: the JSON's strings pass, and the plain texts read as one do not.
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let split = user_statement(vec![
+            reference("ref-3", Writer::User, "Set UPLOAD_PASSWORD="),
+            reference("ref-4", Writer::User, &value),
+        ]);
+        assert_eq!(check_json(&split.state_json()), Ok(()));
+        assert_eq!(
+            admits_request(&split, &split.state_json()),
+            Err(DisclosureRefusal::RenderCheck)
+        );
+
         let large = user_statement(vec![StateReference {
             text: "release ".repeat(MAX_REQUEST_BYTES / 8 + 1),
             ..reference("ref-3", Writer::User, "")
