@@ -114,8 +114,9 @@ pub enum CaseResult {
     },
 }
 
-/// What a case that was not served needs and the build does not serve: a capability, or a version of the contract, the
-/// lowest of those of which the case needs one.
+/// What a case that was not served lacked: a capability that its first accepted Bind answer did not list, or a version of the
+/// contract. The version is the lowest of the first set, in the order of the case's steps, of which the case needs one
+/// and the run's answers show none served.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Lacked {
@@ -172,7 +173,7 @@ fn report(
         bound: BTreeSet::new(),
         listed: HashSet::new(),
         lacking: BTreeMap::new(),
-        served: BTreeSet::new(),
+        shown: BTreeSet::new(),
         passed_by: BTreeSet::new(),
         versions_listed: false,
         issued_handles: HashSet::new(),
@@ -188,9 +189,10 @@ fn report(
             result: run.case(number, case, needs(case)),
         })
         .collect();
-    // Behind the last case, since the answers of any case tell which versions the build serves.
+    // Behind the last case, since the answers of any case tell which versions the build serves. A failure ahead of the first
+    // step stays: the loader refused the case, or its store did not open, which can be the fault of the case before it.
     for (number, (report, case)) in reports.iter_mut().zip(cases).enumerate() {
-        if matches!(report.result, CaseResult::Fail { .. })
+        if matches!(report.result, CaseResult::Fail { step: Some(_), .. })
             && let Ok(sets) = case.needed_versions()
             && let Some(version) = run.unserved_version(&sets)
         {
@@ -247,9 +249,10 @@ struct Run<'p> {
     /// For each case that was not served, by its number in the run, every capability its Bind answer lacked, with its
     /// version, and none where the case lacks a version.
     lacking: BTreeMap<usize, Vec<(u32, Needed)>>,
-    /// The versions that a refusal listed, and version 2 where the answer to a `reach`, an `end`, a `write` or a `capture`
-    /// showed it. The build serves them, and those of `bound`, whatever another answer told.
-    served: BTreeSet<u32>,
+    /// The versions that a Bind was bound at, also where a later check of its step refused the answer, or a refusal listed, and
+    /// version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it. The build serves them, whatever
+    /// another answer told.
+    shown: BTreeSet<u32>,
     /// The versions above the bound one that the same Bind offered beside it, which the build then does not serve.
     passed_by: BTreeSet<u32>,
     /// Whether a refusal listed the versions served, so that the build serves no other.
@@ -646,33 +649,42 @@ impl Run<'_> {
 }
 
 impl Run<'_> {
-    /// Keeps what a Bind's answer tells of the versions served, whatever the case expects of it.
-    fn hear(&mut self, offered: &[u32], body: &BindBody) {
+    /// Keeps what the answer to a Bind that came to the choice of the version tells of those served, whatever the case
+    /// expects of it. A bound answer tells of the higher ones only where its handle and its scope are what the contract asks.
+    fn hear(&mut self, sent: &BindRequest, body: &BindBody) {
         match body {
-            BindBody::Bound { version, .. } => {
-                let above = offered
-                    .iter()
-                    .filter(|v| *v > version && offered.contains(version));
-                self.passed_by.extend(above);
+            BindBody::Bound {
+                version,
+                handle,
+                scope,
+                ..
+            } if sent.versions.contains(version) => {
+                self.shown.insert(*version);
+                let is_whole = (HANDLE_BYTES.0..=HANDLE_BYTES.1).contains(&handle.len())
+                    && handle != NO_BINDING
+                    && !self.issued_handles.contains(handle)
+                    && (&scope.workspace, &scope.principal) == (&sent.workspace, &sent.principal);
+                (self.passed_by).extend(sent.versions.iter().filter(|v| is_whole && *v > version));
             }
+            BindBody::Bound { .. } => {}
             BindBody::Refused { refusal, versions } => {
-                self.served.extend(versions.iter().flatten());
-                let list = served_versions(offered, *refusal, versions.as_deref());
+                self.shown.extend(versions.iter().flatten());
+                let list = served_versions(&sent.versions, *refusal, versions.as_deref());
                 self.versions_listed |= versions.is_some() && list.is_ok();
             }
         }
     }
 
-    /// An answer other than `malformed_request` shows version 2 served, and `malformed_request` tells nothing.
-    fn shows_version_2(&mut self, is_shown: bool) {
-        (self.served).extend(is_shown.then_some(CONTRACT_VERSION_2));
+    /// An answer other than `malformed_request` shows version 2 served, and `malformed_request` tells nothing. One that a
+    /// provider makes up in the place of a gateway that has ended counts too, which can keep a case failed.
+    fn saw_version_2(&mut self, is_shown: bool) {
+        (self.shown).extend(is_shown.then_some(CONTRACT_VERSION_2));
     }
 
     /// The lowest version of the first set of which the run saw every version unserved and none served.
     fn unserved_version(&self, sets: &[Vec<u32>]) -> Option<u32> {
         let told = |version: &u32| self.versions_listed || self.passed_by.contains(version);
-        let served = |version: &u32| self.served.contains(version) || self.bound.contains(version);
-        let unserved = |version: &u32| told(version) && !served(version);
+        let unserved = |version: &u32| told(version) && !self.shown.contains(version);
         let set = sets.iter().find(|set| set.iter().all(unserved))?;
         set.iter().min().copied()
     }
@@ -695,10 +707,12 @@ impl Run<'_> {
             extra: bind.extra.clone(),
         };
         let answer = self.provider.bind(&bind.gateway, &sent).map_err(failed)?;
-        self.hear(&sent.request.versions, &answer.body);
-        let (id, _) = judged(&sent.line());
+        let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
+        if !malformed && !state.grants.contains_key(&bind.gateway) {
+            self.hear(&sent.request, &answer.body);
+        }
         let request = sent.request;
         match (&bind.expect, answer.body) {
             (
@@ -930,7 +944,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.reach(&reach.gateway, &sent).map_err(failed)?;
-        self.shows_version_2(answer.body != ReachBody::Refused { refusal: MALFORMED });
+        self.saw_version_2(answer.body != ReachBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -973,7 +987,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.end(&end.gateway, &sent).map_err(failed)?;
-        self.shows_version_2(answer.body != EndBody::Refused { refusal: MALFORMED });
+        self.saw_version_2(answer.body != EndBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -1030,7 +1044,7 @@ impl Run<'_> {
         let extra = Map::new();
         let sent = Sent { request, extra };
         let answer = self.provider.write(gateway, &sent).map_err(failed)?;
-        self.shows_version_2(answer.body != WriteBody::Refused { refusal: MALFORMED });
+        self.saw_version_2(answer.body != WriteBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
@@ -1116,7 +1130,7 @@ impl Run<'_> {
         };
         let sent = capture.sent(self.request_id(), handle, &result);
         let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
-        self.shows_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
+        self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;

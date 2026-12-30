@@ -1445,31 +1445,109 @@ fn fails_behind_a_list_of_version_1(mut provider: Faulty, call: Value, words: &s
     );
 }
 
-/// Rejects a suite that takes the sign of version 2 from an expected answer alone: the wrong answer, which allows what no
-/// binding does, then reads as not served.
+/// Plants the answer to a call, which echoes the request's id or another.
+type Plant = fn(&mut Faulty, bool);
+
+/// Each call of version 2 that no binding allows, with the plants of its two answers: that of a build that allows it, and
+/// `denied`.
+fn denied_calls() -> [(Value, [Plant; 2]); 4] {
+    let entry = json!({"source": "north", "workspace": "a"});
+    let offer = case_of_a_capture(json!([2]), "denied").steps.pop();
+    [
+        (
+            json!({"reach": {"gateway": "g", "sources": [entry], "expect": "denied"}}),
+            [
+                |of, echoes| of.planted = Some((echoes, answered(ReachOutcome::Reached))),
+                |of, echoes| of.planted = Some((echoes, answered(ReachOutcome::Denied))),
+            ],
+        ),
+        (
+            json!({"end": {"gateway": "g", "expect": "denied"}}),
+            [
+                |of, echoes| {
+                    let outcome = EndOutcome::Ended;
+                    of.planted_end = Some((echoes, EndBody::Answered { outcome }));
+                },
+                |of, echoes| {
+                    let outcome = EndOutcome::Denied;
+                    of.planted_end = Some((echoes, EndBody::Answered { outcome }));
+                },
+            ],
+        ),
+        (
+            json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
+                "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}}),
+            [
+                |of, echoes| of.planted_write = Some((echoes, Box::new(|_| written()))),
+                |of, echoes| {
+                    let denied = |_: &WriteForm| WriteBody::Answered(WriteOutcome::Denied);
+                    of.planted_write = Some((echoes, Box::new(denied)));
+                },
+            ],
+        ),
+        (
+            serde_json::to_value(offer).expect("a step encodes"),
+            [
+                |of, echoes| {
+                    let accepted = CaptureBody::Answered(CaptureOutcome::Accepted);
+                    of.planted_capture = Some((echoes, accepted));
+                },
+                |of, echoes| {
+                    let denied = CaptureBody::Answered(CaptureOutcome::Denied);
+                    of.planted_capture = Some((echoes, denied));
+                },
+            ],
+        ),
+    ]
+}
+
+/// Rejects a suite that takes the sign of version 2 from an expected answer alone, or behind the check of its request id: the
+/// case with the wrong answer then reads as not served.
 #[test]
 fn a_call_that_is_answered_where_no_binding_allows_it_fails_behind_a_list_of_version_1() {
-    let hiding = || Faulty::new(Some(Fault::HidesVersion2));
-    let mut provider = hiding();
-    provider.planted = Some((true, answered(ReachOutcome::Reached)));
-    let entry = json!({"source": "north", "workspace": "a"});
-    let reach = json!({"reach": {"gateway": "g", "sources": [entry], "expect": "denied"}});
-    fails_behind_a_list_of_version_1(provider, reach, "expected the `reach`");
-    let mut provider = hiding();
-    let outcome = EndOutcome::Ended;
-    provider.planted_end = Some((true, EndBody::Answered { outcome }));
-    let end = json!({"end": {"gateway": "g", "expect": "denied"}});
-    fails_behind_a_list_of_version_1(provider, end, "expected the `end`");
-    let mut provider = hiding();
-    provider.planted_write = Some((true, Box::new(|_| written())));
-    let write = json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
-        "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}});
-    fails_behind_a_list_of_version_1(provider, write, "expected the `write`");
-    let mut provider = hiding();
-    provider.planted_capture = Some((true, CaptureBody::Answered(CaptureOutcome::Accepted)));
-    let offer = case_of_a_capture(json!([2]), "denied").steps.pop();
-    let offer = serde_json::to_value(offer).expect("a step encodes");
-    fails_behind_a_list_of_version_1(provider, offer, "expected the `capture`");
+    for (call, [allow, deny]) in denied_calls() {
+        for (plant, echoes, words) in [(allow, true, "expected the `"), (deny, false, "request id")]
+        {
+            let mut provider = Faulty::new(Some(Fault::HidesVersion2));
+            plant(&mut provider, echoes);
+            fails_behind_a_list_of_version_1(provider, call.clone(), words);
+        }
+    }
+}
+
+/// Rejects a suite that keeps the sign of version 2 for the case whose call gave it. With no answer planted the build of
+/// version 1 alone refuses the call, and neither case is served.
+#[test]
+fn an_answer_that_shows_version_2_keeps_a_refused_bind_of_another_case_failed() {
+    let case = |name: &str, step: Value| -> Case {
+        let steps = json!([{"workspace": {"name": "a"}}, step]);
+        serde_json::from_value(json!({"name": name, "steps": steps})).expect("it decodes")
+    };
+    let bind = json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [2], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}});
+    for (call, [_, deny]) in denied_calls() {
+        let mut cases = [case("bind", bind.clone()), case("call", call)];
+        for _ in 0..2 {
+            for is_planted in [true, false] {
+                let mut provider = Faulty::new(Some(Fault::ServesVersion1Alone));
+                if is_planted {
+                    deny(&mut provider, true);
+                }
+                for case in run(&mut provider, &cases, "t").cases {
+                    let capability = Lacked::Version { version: 2 };
+                    match (is_planted, case.name.as_str()) {
+                        (true, "bind") => assert!(
+                            matches!(&case.result, CaseResult::Fail { step: Some(1), .. }),
+                            "{case:?}"
+                        ),
+                        (true, _) => assert_eq!(case.result, CaseResult::Pass),
+                        (false, _) => assert_eq!(case.result, CaseResult::NotServed { capability }),
+                    }
+                }
+            }
+            cases.reverse();
+        }
+    }
 }
 
 /// The first `write` of a case, which is to be denied, is answered wrong by one thing each time, as a `reach` is above.

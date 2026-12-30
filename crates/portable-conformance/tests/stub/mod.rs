@@ -125,6 +125,8 @@ pub enum Fault {
     BindsTwice,
     OtherRefusal,
     RefusesBinds,
+    /// Each Bind refused behind the choice of the version, with a list of versions that such a refusal never holds.
+    ListsVersionsBehindTheChoice,
     Rekeys,
     KeepsRevision,
     SharedKey,
@@ -201,12 +203,18 @@ pub struct Stub {
     pub calls: usize,
     /// The call of the interface that fails, by its name.
     pub fails: Option<&'static str>,
+    /// The `open` of the run, counted from 1, that fails.
+    pub fails_open: Option<usize>,
+    opens: usize,
     pub fault: Option<Fault>,
     pub root: String,
     /// The versions the stub serves.
     pub served: Vec<u32>,
-    /// The request of the run, counted from 1, that the stub refuses for its versions, as a build of version 1 alone does.
-    pub refused: Option<usize>,
+    /// The request of the run, counted from 1, that the stub refuses for its versions, as a build of version 1 alone does, whatever
+    /// else is wrong with it.
+    pub refuses_request: Option<usize>,
+    /// The request of the run, counted from 1, that the stub answers under another request id.
+    pub misaddresses_request: Option<usize>,
     pub unwritten_keys: bool,
     pub issued_keys: Vec<String>,
     pub issued_handles: Vec<String>,
@@ -260,10 +268,13 @@ impl Stub {
             binds: 0,
             calls: 0,
             fails: None,
+            fails_open: None,
+            opens: 0,
             fault: None,
             root: "/stub/root".into(),
             served: vec![CONTRACT_VERSION],
-            refused: None,
+            refuses_request: None,
+            misaddresses_request: None,
             unwritten_keys: false,
             issued_keys: Vec::new(),
             issued_handles: Vec::new(),
@@ -359,7 +370,8 @@ impl Stub {
             }
             Err(Malformed { request_id }) => (request_id, true),
         };
-        if wrong || self.is(Fault::WrongId) {
+        let misaddressed = self.misaddresses_request == Some(self.received_ids.len());
+        if wrong || misaddressed || self.is(Fault::WrongId) {
             (id.map(|id| format!("{id}-other")), malformed)
         } else {
             (id, malformed)
@@ -402,6 +414,10 @@ impl Provider for Stub {
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.called("open")?;
+        self.opens += 1;
+        if self.fails_open == Some(self.opens) {
+            return Err(ProviderError("the stub's open broke".into()));
+        }
         self.scan_bound = scan_bound;
         self.scopes.clear();
         self.rows.clear();
@@ -547,6 +563,10 @@ impl Provider for Stub {
             body,
         };
         let refused = |refusal, versions| answer(BindBody::Refused { refusal, versions });
+        if self.refuses_request == Some(self.received_ids.len()) {
+            let versions = Some(vec![CONTRACT_VERSION]);
+            return Ok(refused(Refusal::UnsupportedVersion, versions));
+        }
         if malformed {
             return Ok(refused(Refusal::MalformedRequest, None));
         }
@@ -557,12 +577,11 @@ impl Provider for Stub {
             let versions = self.is(Fault::VersionsOnRefusal).then(|| vec![999_999]);
             return Ok(refused(Refusal::AlreadyBound, versions));
         }
+        if self.is(Fault::ListsVersionsBehindTheChoice) {
+            return Ok(refused(Refusal::DaemonUnreachable, Some(vec![1])));
+        }
         if self.is(Fault::RefusesBinds) {
             return Ok(refused(Refusal::DaemonUnreachable, None));
-        }
-        if self.refused == Some(self.received_ids.len()) {
-            let versions = Some(vec![CONTRACT_VERSION]);
-            return Ok(refused(Refusal::UnsupportedVersion, versions));
         }
         let shared = (request.versions.iter()).filter(|version| self.served.contains(version));
         let chosen = match self.fault {
