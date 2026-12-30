@@ -73,10 +73,11 @@ fn read_as_a_client(report: &str) -> Report {
     report
 }
 
-/// A case passes over an added member, which the report lists, and fails at the answer that holds an unknown word, which
-/// the report lists by the member that holds it. The case, whose expectation names no gap, passes with a word that the
-/// suite knows. Rejects a reading that passes a case over an unknown word in silence, and one that fails it over an added
-/// member.
+/// A case passes over an added member, which the report lists, and fails at the answer that holds an unknown gap, which
+/// the report lists by the member that holds it. Over an unknown outcome, which a client reads as `unavailable`, the case
+/// passes and the report lists the outcome's member. The case, whose expectation names no gap, passes with a word that
+/// the suite knows. Rejects a reading that passes a case over an unknown word in silence, one that fails it over an added
+/// member, and one that fails a call over a word whose fallback the contract sends.
 #[test]
 fn a_case_passes_over_an_added_member_and_fails_at_an_unknown_word() {
     let partial = |gap: &str, more: &str| {
@@ -99,4 +100,9 @@ fn a_case_passes_over_an_added_member_and_fails_at_an_unknown_word() {
     );
     assert_eq!(word.passed_over, ["sources[0].gap"]);
     assert!(!word.passed);
+
+    let outcome = read_as_a_client(r#""outcome":"an_outcome_of_a_later_build""#);
+    assert_eq!(outcome.cases[0].result, CaseResult::Pass);
+    assert_eq!(outcome.passed_over, ["sources[0].outcome"]);
+    assert!(outcome.passed);
 }

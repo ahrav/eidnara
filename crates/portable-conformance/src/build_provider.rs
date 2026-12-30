@@ -432,13 +432,15 @@ impl BuildProvider {
 
     /// Has the provider read each later answer line of the build's gateways as a client of the contract does, for a build
     /// later than this crate: an answer member that this crate's decoding does not keep is passed over, and an unknown word
-    /// reads as its fallback. The first such place of each line stands in
-    /// [`Report::passed_over`](crate::Report::passed_over). By default such a line fails its call, and one that does not
-    /// decode fails it in both readings. The reading passes added members alone: a word that this crate does not know in a
-    /// member that it knows is listed by that member, and its case may still fail. The suite refuses an unknown `gap`, `scope`
-    /// or `unsupported` reason and an unknown `outcome` of a `reach` or an `end`, and reads an unknown `outcome` of any other
-    /// answer as `unavailable`, as the contract has a client read it. A case that passes says nothing of what was passed
-    /// over; the report's list is the notice of it.
+    /// reads as its fallback. For each line that this crate does not know whole, the first such place, an added member or
+    /// the member that holds the word, stands in [`Report::passed_over`](crate::Report::passed_over); a place behind it
+    /// in the same line, an unknown word behind an added member among them, is read the same way and is listed nowhere.
+    /// By default such a line fails its call, and one that does not decode fails it in both readings. A case over an
+    /// unknown word may pass or fail. The suite refuses an unknown `gap`, `scope` or `unsupported` reason and an unknown
+    /// `outcome` of a `reach` or an `end`, so that case fails. An unknown `outcome` of any other answer reads as
+    /// `unavailable`, and an unknown `freshness`, `label` or `retention` as `stale`, `disputed` or `durable`, as the
+    /// contract has a client read them, so that case passes where its expectation holds for the fallback. A case that
+    /// passes says nothing of what was passed over: read the report's list before relying on a pass.
     pub fn read_as_a_client(&mut self) {
         self.passed_over.get_or_insert_default();
     }
