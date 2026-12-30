@@ -323,7 +323,9 @@ describe("eval:compare", () => {
         expectUntouched();
     });
 
-    // A home of `/` is the one mask of all, so no place stands outside the masks and these refusals have no case.
+    // A home of `/` is the one mask of all, so no place under `/dev/shm` stands outside the masks and the refusals of
+    // such a place have no case. The refusals of a place in a kept directory have one there too, and the skip leaves
+    // them out with the others.
     const outsideHome = it.skipIf(homedir() === "/");
 
     outsideHome(
