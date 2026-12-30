@@ -2502,10 +2502,17 @@ impl CaptureWork {
                     // A statement contests no row that holds its own words.
                     // The contest goes before the links are settled, so it
                     // takes the row from no other memory and gives work in
-                    // progress no class.
+                    // progress no class. A change keeps its contest in the
+                    // join and has the lead that it gives it; any other memory
+                    // gets one only once this contest is gone.
+                    let lead = if memory.stands_alone {
+                        &joined.lead
+                    } else {
+                        &memory.lead
+                    };
                     memory.contests.retain(|id| {
                         let row = approved_target(id);
-                        super::approved_copy(row, &joined.content, joined.lead.as_deref()).is_none()
+                        super::approved_copy(row, &memory.content, lead.as_deref()).is_none()
                     });
                 }
                 settle_repeat(memory, joined, false, outlives);

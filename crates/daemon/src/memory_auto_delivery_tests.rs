@@ -6029,39 +6029,45 @@ async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it()
 
 /// The extractor calls the words a request, names another rule as what they repeat and
 /// contests the live work in the same words. That contest goes first, so the reading
-/// gives the request its lasting class, and the rule is stored beside the work.
+/// gives the request its lasting class, and its lead where it names one, and the rule
+/// is stored beside the work.
 #[tokio::test]
 async fn a_request_behind_two_failures_that_contests_its_own_words_takes_the_readings_class() {
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    approve_each(&handler, [LIMIT_300]).await;
-    let message = [("m1", "user", LIMIT_500)];
-    capture(&handler, FIRST, "s1", &message, |_, _| {
-        vec![classed(LIMIT_500, "current_work")]
-    })
-    .await;
-    let read = json!([lasting(LIMIT_500, None)]);
-    let no_change = ("words of no message", "at most 300");
-    let message = (LIMIT_500, 2);
-    let plan = plan_of_a_change(
-        &handler,
-        &store,
-        &project,
-        message,
-        read,
-        no_change,
-        |rows| {
-            json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
+    for lead in [None, Some("On the production gateway.")] {
+        let text = format!("{} {LIMIT_500}", lead.unwrap_or("Note this."));
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [LIMIT_300]).await;
+        let message = [("m1", "user", LIMIT_500)];
+        capture(&handler, FIRST, "s1", &message, |_, _| {
+            vec![classed(LIMIT_500, "current_work")]
+        })
+        .await;
+        let read = json!([lasting(LIMIT_500, lead)]);
+        let no_change = ("words of no message", "at most 300");
+        let message = (text.as_str(), 2);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
             "speaker": "user", "lifetime": "request",
             "duplicate_of": offered_id(rows, &stated(LIMIT_300), None),
             "contests": [offered_id(rows, &stated(LIMIT_500), None)]}])
-        },
-    )
-    .await;
-    assert_eq!(plan["memories"][0]["lifetime"], "lasting", "{plan}");
-    assert!(plan["memories"][0]["duplicate_of"].is_null(), "{plan}");
-    let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
-    rows.retain(|row| row.0 == stated(LIMIT_500) && row.1 == "visible");
-    assert_eq!(rows.len(), 2, "the work and the rule");
+            },
+        )
+        .await;
+        assert_eq!(plan["memories"][0]["lifetime"], "lasting", "{plan}");
+        assert_eq!(plan["memories"][0]["lead"].as_str(), lead, "{plan}");
+        assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
+        assert!(plan["memories"][0]["duplicate_of"].is_null(), "{plan}");
+        let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        rows.retain(|row| row.0 == stated(LIMIT_500) && row.1 == "visible");
+        assert_eq!(rows.len(), 2, "the work and the rule");
+    }
 }
 
 /// A repeat whose own class ends with its task names a rule of another text. It gives
