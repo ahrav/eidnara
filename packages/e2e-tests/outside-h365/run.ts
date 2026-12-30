@@ -312,6 +312,16 @@ const CASES: Record<string, () => Promise<void>> = {
                 edit_bytes: 100,
             });
             await ask("retrieval.prepare, action append", { method: "retrieval.prepare", ...context, action: "append", edit_bytes: 10 });
+            // 7.8: "the daemon's routed request envelope (`method`, `session_id`, `project_root`)": the same ask without `project_root`.
+            {
+                const record: Json = { name: "retrieval.prepare without project_root", sent: { method: "retrieval.prepare", action: "append", edit_bytes: 10 } };
+                try {
+                    record.answer = await c.send({ method: "retrieval.prepare", session_id: c.consumer.session, ...context, action: "append", edit_bytes: 10 }, 20_000);
+                } catch (error) {
+                    record.error = errorOf(error);
+                }
+                c.note(JSON.stringify(record));
+            }
             await ask("retrieval.apply", {
                 method: "retrieval.apply",
                 preparation_id: hex("c"),

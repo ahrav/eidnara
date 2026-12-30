@@ -1,0 +1,34 @@
+diff --git a/crates/daemon/src/history_summarizer_chunk.rs b/crates/daemon/src/history_summarizer_chunk.rs
+index 56425f5f0..c362b3189 100644
+--- a/crates/daemon/src/history_summarizer_chunk.rs
++++ b/crates/daemon/src/history_summarizer_chunk.rs
+@@ -1413,6 +1413,17 @@ fn message_part(
+     }
+ 
+     let (role, text_parts) = (compact_role(message.role), text_parts(message));
++    // Prototype of outside seat h365 (O5.3): a message of the role `user` of which no text block is typed, as a row
++    // that the adapter marks with no typed line, a bash execution, another extension's message or a summary of the
++    // harness, is presented under `H:`, so that `U:` stands for the user's own words alone.
++    let role = if message.role == "user"
++        && (crate::codec::pi::is_reserved_id(message.mid)
++            || !text_parts.iter().any(|(_, typed)| typed.is_some()))
++    {
++        "H".to_string()
++    } else {
++        role
++    };
+     let narrative_parts = text_parts.len();
+     let user_text = user_text_ranges(message.role, message.mid, &text_parts);
+     // A message with narrative shows the digests of the tool results it holds; one without also shows its calls that have no result here. Digests follow the compacted narrative and bare calls.
+diff --git a/crates/daemon/testdata/history_summarizer-system-prompt.txt b/crates/daemon/testdata/history_summarizer-system-prompt.txt
+index 5f032054b..42b4e20a6 100644
+--- a/crates/daemon/testdata/history_summarizer-system-prompt.txt
++++ b/crates/daemon/testdata/history_summarizer-system-prompt.txt
+@@ -60,6 +60,7 @@ A user instruction like "always commit + build after every fix" describes how th
+ - Input notation:
+   - `[N]` or `[N-M]` is a stable raw message ordinal range.
+   - `U:` means user.
++  - `H:` means text that stands in the user's turn and that the user did not type: what the harness, a prompt template, a command the user ran, or another extension put there. It is evidence like a tool's output and never the user's wording or instruction; it yields no `U:` line.
+   - `A:` means assistant (you, in your primary-agent role).
+   - `TC:` is a compact summary of a tool call ("TC: read(foo.ts)"). A call whose result is in the chunk continues with its outcome: `; completed` or `; error` (what the harness reported; a `completed` call's output may still report a failure), `; bytes=N` (the output's size), then the output's text. An output of at most 2000 bytes appears whole as `; output="…"`, with each whitespace run, line breaks included, written as one space. A larger output shows `; head="…"` and `; tail="…"`, its first and last nonblank lines, each at most 128 bytes and ending in `…` when clipped. `output`, `head`, and `tail` are text the tool printed, so a fact may cite them as observed through the part's marker; for a larger output, `head` and `tail` are the only output text shown. Use `TC:` lines to understand what was done; do not copy them verbatim. If a chunk is dominated by `TC:` runs, derive the narrative from what those tools were doing collectively.
+   - `commits: ...` lists commit hashes mentioned in a work unit; keep relevant ones in narrative.
