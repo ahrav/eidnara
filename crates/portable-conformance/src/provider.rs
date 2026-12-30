@@ -31,7 +31,8 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// Bind, `reach`, `end`, `write`, Find and Read take and return the contract's types, and `capture` takes a
 /// [`SentCapture`]. A provider that speaks to a process writes the request's line, decodes the answer line with the
 /// contract's open decoding, and fails the call where the decoded answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
-/// decoded answer still fails the case.
+/// decoded answer still fails the case, unless its caller asked for a client's reading, whose places
+/// [`passed_over`](Self::passed_over) then lists.
 ///
 /// A provider over a process bounds every wait: a Find, a Read, a `write` or a `capture` by its `deadline_ms` plus
 /// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the
@@ -63,6 +64,13 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
+
+    /// The places of the build's answers that this provider passed over, each once in the order of its first sighting,
+    /// which the report lists behind the run ([`Report::passed_over`](crate::Report::passed_over)). A provider that passes
+    /// over none keeps the default, and one that wraps another hands on the other's.
+    fn passed_over(&self) -> Vec<String> {
+        Vec::new()
+    }
 
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
     /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
