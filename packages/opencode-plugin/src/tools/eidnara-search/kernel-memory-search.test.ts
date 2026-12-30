@@ -2634,6 +2634,65 @@ describe("the scan's order among rows of one score", () => {
         ]);
     });
 
+    test("a query of object ids and the daemon's own ranking keep their order", async () => {
+        const kernel = new FakeKernel();
+        const order = [id(1), id(2), id(3)];
+        // Ended work, a labeled row and an unlabeled one: the reverse of the scan's order, by the place and by the commit.
+        for (const object_id of order)
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "CONSTRAINTS",
+                summary: "User stated: Move the valve to slot four.",
+                rationale: JSON.stringify({
+                    source: "memory_capture",
+                    ...(object_id === id(1) && {
+                        lifetime: "current_work",
+                        ended_by: { memory: id(9), session: "ses_other" },
+                    }),
+                }),
+                source_id: "memory_capture",
+                labeled: object_id !== id(3),
+            });
+        const scanAlone = kernel.routeReply;
+        kernel.routeReply = () => ({
+            kind: "fused",
+            degraded: false,
+            truncated: false,
+            lanes: {
+                exact: { status: "complete" },
+                lexical: { status: "complete" },
+                dense: { status: "complete" },
+            },
+            entries: order.map((decision_object_id, index) => ({
+                occurrence_id: `occ-${index}`,
+                position: index + 1,
+                score: 1 / (index + 1),
+                lanes: { lexical: { position: index + 1, raw: 0.5 } },
+                canonical: {
+                    decision_object_id,
+                    source_revision: 1,
+                    visibility: decision_object_id === id(3) ? "visible" : "labeled",
+                    causality: "unknown",
+                },
+            })),
+        });
+        const answered = async (query: string) => {
+            const execution = await executeEidnaraSearch(
+                {
+                    kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
+                    resolveProjectPath: () => "git:paged",
+                },
+                { query },
+                { sessionID: "ses-paged", directory: "/tmp/paged" },
+            );
+            if (execution.status !== "complete") throw new Error(execution.text);
+            return execution.prePack.map(({ objectId, matchType }) => [objectId, matchType]);
+        };
+        expect(await answered("valve slot")).toEqual(order.map((object) => [object, "fused"]));
+        kernel.routeReply = scanAlone;
+        expect(await answered(order.join(" "))).toEqual(order.map((object) => [object, "exact"]));
+    });
+
     test("a rule stands ahead of newer labeled rows that say otherwise: a statement typed before it and stored later, and an agent's note", () => {
         const rows = [
             captured(
