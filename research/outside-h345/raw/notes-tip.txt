@@ -1,0 +1,6 @@
+tip: the first place writes a note: Saved session note #1.
+tip: the first place, a new session reads: ## Notes No session notes or conditional notes.
+tip: the second place, a new session reads: ## Notes No session notes or conditional notes.
+tip: the second place writes a note: Saved session note #2.
+tip: the first place again, a new session reads: ## Notes No session notes or conditional notes.
+exit=0

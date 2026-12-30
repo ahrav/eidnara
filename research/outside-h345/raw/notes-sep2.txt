@@ -1,0 +1,6 @@
+sep2: the first place writes a note: Saved session note #1.
+sep2: the first place, a new session reads: ## Notes No session notes or conditional notes.
+sep2: the second place, a new session reads: ## Notes No session notes or conditional notes.
+sep2: the second place writes a note: Saved session note #2.
+sep2: the first place again, a new session reads: ## Notes No session notes or conditional notes.
+exit=0

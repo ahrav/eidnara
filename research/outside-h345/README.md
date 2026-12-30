@@ -48,3 +48,6 @@ findings quote. The two probes of the isolation target stand in `crates/daemon/t
 
 `waiting.ts` is a message that still waits for memory in the first place when the second takes the path
 (`raw/waiting-*.txt`).
+
+`notes.ts` is the agent's note written in the first place and read in the second (`raw/notes-*.txt`): a note of a
+session is read by no later session on either build, and the second place's first note takes the number 2.
