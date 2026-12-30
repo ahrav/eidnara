@@ -689,7 +689,7 @@ pub fn parse_answer(text: &str, chunk: &[usize], messages: usize) -> Option<Vec<
     )
 }
 
-/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
+/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, or after the message that stated it again where capture recorded one on the statement's row (`memory_capture::newest_statement`), when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
 pub fn grounded(
     finding: &Finding,
     statements: &[DeliveredStatement],
@@ -701,9 +701,8 @@ pub fn grounded(
     let source = memory_capture::capture_source(&statement.decision);
     let own = source.session.as_deref() == Some(read.session.as_str())
         && source.message.as_deref() == Some(message.message_id.as_str());
-    let source_written = source
-        .session
-        .zip(source.message)
+    let source_written = memory_capture::newest_statement(&statement.decision)
+        .or(source.session.zip(source.message))
         .and_then(|key| read.written.get(&key).copied());
     let stated_ms = source_written.or_else(|| recorded_ms.get(&statement.stated_seq).copied());
     let later = match stated_ms {
@@ -3201,6 +3200,46 @@ mod tests {
         );
     }
 
+    /// The case of a rule stated again, for the session review. The rule was stored from a message of another session and stated again in a third one, and capture recorded the repeat on the rule's row. The pass reads the session in which the user typed another value between the two. That message was written before the repeat, so it grounds no change of the rule; a message written behind the repeat grounds one, and so does the message between where no repeat is recorded. A pass that orders each message against the rule's first message retires the rule that the user stated last.
+    #[test]
+    fn a_message_written_before_a_recorded_repeat_grounds_no_change() {
+        let rule = "User stated: Use port 5000 for the staging server.";
+        let stated = |again: &str| {
+            let record = format!(
+                r#"{{"source":"memory_capture","session":"pi","message":"m10","quote":"Use port 5000 for the staging server."{again}}}"#
+            );
+            let mut stated = statement("mem_a", rule, "PROJECT_RULES", 10);
+            stated.decision = decision("mem_a", rule, &record, 10);
+            vec![stated]
+        };
+        let (other, newer) = (
+            "Use port 4321 for the staging server.",
+            "Use port 6000 for the staging server.",
+        );
+        let mut session_read = read(vec![message("n20", other, 20), message("n40", newer, 40)]);
+        for (message, written) in [("m10", 10), ("m30", 30)] {
+            let session = if message == "m10" { "pi" } else { "other" };
+            let key = (session.to_string(), message.to_string());
+            session_read
+                .written
+                .insert(key, 1_700_000_000_000 + written);
+        }
+        let between = finding(0, Effect::Replaced, 0, other);
+        let behind = finding(0, Effect::Replaced, 1, newer);
+        let again = r#","stated_again":{"session":"other","message":"m30"}"#;
+        let holds =
+            |finding, again| grounded(finding, &stated(again), &session_read, &HashMap::new());
+        assert!(
+            !holds(&between, again),
+            "typed between the rule and its repeat"
+        );
+        assert!(holds(&behind, again), "typed behind the repeat");
+        assert!(
+            holds(&between, ""),
+            "typed behind a rule that no message stated again"
+        );
+    }
+
     /// The instructions tell the model to leave out a change whose sentence holds what capture's instructions exclude, in capture's words, so the two writers of capture rows state one exclusion.
     #[test]
     fn the_instructions_exclude_what_captures_instructions_exclude() {
@@ -4011,11 +4050,13 @@ mod tests {
             assert_eq!(reviewed(1_000_000.0, numbered_block, "pi").len(), RULES);
         }
 
-        let numbered = reviewed(400.0, true, "pi");
-        let by_id = reviewed(400.0, true, "claude-code");
-        assert_eq!(ids(&reviewed(400.0, true, "opencode")), ids(&numbered));
-        assert_eq!(ids(&reviewed(400.0, false, "pi")), ids(&by_id));
-        assert_eq!(ids(&reviewed(400.0, false, "opencode")), ids(&by_id));
+        let frame = crate::memory_render::delivered_memory_frame();
+        let tight = crate::token_cache::cached_estimate_tokens(frame) as f64 + 353.0;
+        let numbered = reviewed(tight, true, "pi");
+        let by_id = reviewed(tight, true, "claude-code");
+        assert_eq!(ids(&reviewed(tight, true, "opencode")), ids(&numbered));
+        assert_eq!(ids(&reviewed(tight, false, "pi")), ids(&by_id));
+        assert_eq!(ids(&reviewed(tight, false, "opencode")), ids(&by_id));
         assert!(
             by_id.len() < numbered.len() && numbered.len() < RULES,
             "{} by id, {} numbered, of {RULES}",

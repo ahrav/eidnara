@@ -391,10 +391,14 @@ repository.
 ### D25. A capture commit checks each new statement against the project's stored statements by text
 
 - State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that pull
-  request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision:
-  the queue's job rows are pruned, swept, and re-created, a target's rationale names no harness, and enqueue times are
-  wall-clock milliseconds, so those rows cannot date a target. It waits for a design that records the statement's
-  capture time with the memory at commit. Points (b) and (c) read as they were changed on 2026-12-22.
+  request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision.
+  Where the target is stored as the user's statement and a capture queue of the project still holds the row of its
+  message, the acceptance compares that row with the row of the message under extraction, by their order of arrival, and
+  takes no replacement of a statement that arrived later. Where the two statements share a content word, the earlier one
+  is kept for explicit search alone, and the list says that it was typed before the rule while that rule stands; where
+  they share none, the earlier one is stored as any other. Where the queue holds no such row (its rows are pruned and
+  swept), the ordinary replacement checks apply. A plan that waits with this record is refused by an earlier build, as
+  one with `beside` is (D81). Points (b) and (c) read as they were changed on 2026-12-22.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
   (those of D31 (d)), with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
@@ -2219,6 +2223,30 @@ repository.
 - Evidence: `packages/e2e-tests/tests/stored-credential-opencode.test.ts` and
   `packages/opencode-plugin/src/shared/provider-address.test.ts`.
 
+### D129. Behind a refusal of the start that stays, OpenCode's agent gets no rule of the project from before
+
+- State: in force with pull request #2295, for ticket #2132. It narrows the known limit of D83 on what a subagent was
+  last served.
+- Choice: where the daemon's start is refused, or its memory store does not open, for a reason that stays until somebody
+  acts, the form that OpenCode's plugin sends again goes out without the `<project-memory>` block and with its
+  summaries. A failure that passes keeps the block, so no session loses its rules for a short outage. Pi sends its own
+  messages in both cases, as before.
+- Reason: in a session left open across an update the start is refused for as long as the session lives. An outside run
+  had a retired rule followed in 5 of 5 turns there, and Pi sent no block in 3 of 3.
+- The first message that the daemon puts ahead holds a history, with the memory right behind it. So the form goes out
+  only where what is left of that message ends with the history's closing tag, or is a placeholder as a whole. Where a
+  mask of a secret has taken the end of the history or a tag of the memory along, and in a subagent of a session that
+  Eidnara folds, whose first message holds the memory alone, the harness's own messages go out.
+- Known limits: each failed request decides this for itself. One that fails for another reason in between, or that is
+  declined on its own size before the daemon is asked, has the block again. A daemon that `host.connection_file` names
+  is not started by the harness, so a closed store of it is no refused start, and the block stays. It stays as well
+  where a start is refused for a credential over 16 KiB, since no word of `answersLater` stands for that. A folding
+  subagent that meets the refusal midway sends its old tool output again and can pass the model's limit. The first
+  request behind the refusal has another first message than the one before it, so the provider's cache of the
+  conversation is written once more then, and once more when the daemon serves again.
+- Evidence: `a_refusal_that_stays_serves_the_last_form_without_the_memory_block` in
+  `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
+
 ### D98. The store keeps no second copy of what was said
 
 - State: in force from 2026-12-27.
@@ -2346,7 +2374,7 @@ exception and no precedent.
   ends, and the harness has to start it again. A call that needs nothing of the daemon, such as a Find with no term or a
   refused one, does not show the loss.
 - Evidence: `crates/daemon/tests/portable_gateway/tools.rs`, and the tool calls of `scripted.rs` beside it; the case
-  files through the mode, 30 of the 42, 6 of them not served by any build of release 1, in
+  files through the mode, 36 of the 49, 8 of them not served by any build of release 1, in
   `crates/daemon/tests/portable_build.rs`; and the servers that a signal ended in
   `crates/daemon/tests/portable_gateway_ended.rs`.
 

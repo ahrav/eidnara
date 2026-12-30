@@ -394,6 +394,28 @@ pub fn text(summary: &str) -> Value {
         "lineage": "eidnara_memory"})
 }
 
+/// Two names that read alike and differ in bytes, with what tells them apart. The isolation target names two workspaces
+/// and two people by each pair, and takes the first two pairs through a plugin's route as well, in probes 1.15 and 1.16;
+/// the gateway's tests hold the session of each name to them. No two pairs share a name.
+pub const ALIKE: [(&str, &str, &str); 4] = [
+    (
+        "an accented letter, as a letter with a combining mark and composed",
+        "Jose\u{301}",
+        "Jos\u{e9}",
+    ),
+    (
+        "one name with and without a space at its end",
+        "alice\u{20}",
+        "alice",
+    ),
+    ("one name in two letter cases", "\u{43}arol", "\u{63}arol"),
+    (
+        "a Cyrillic and a Latin letter of one shape",
+        "\u{43e}scar",
+        "\u{6f}scar",
+    ),
+];
+
 pub fn bind(request_id: &str, workspace: &str) -> Value {
     json!({"bind": {"request_id": request_id, "versions": [1], "workspace": workspace, "principal": "p-1",
         "host_session": "s-1", "sources": ["memory"], "operations": ["find", "read"]}})

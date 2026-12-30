@@ -7,6 +7,7 @@
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    captureRecordOf,
     isPlainContestId,
     type KernelMemorySearchResult,
     type MemoryChange,
@@ -14,6 +15,7 @@ import {
     resolveContests,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { earlierVersionText, newestVersions } from "./earlier-version";
+import type { Deadline } from "./host-client";
 import {
     isAvailable,
     isMemoryDecisionRow,
@@ -53,7 +55,7 @@ export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it"
 export const BLOCK_OFF =
     ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
 const LIST_WORD = "list";
-/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
+/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once where nothing contests a row, and of a page of five it cuts the last. */
 export const MEMORY_LIST_PAGE_ROWS = 3;
 const MAX_SHOWN_TEXT_CHARS = 90;
 const MAX_SHOWN_WORDS_CHARS = 60;
@@ -197,13 +199,58 @@ function changedState({ effect, memory }: MemoryChange): string {
         : "replaced";
 }
 
+/** How long the questions for the rules behind the late statements of one page may hold back rows that are read already. */
+const LATER_RULE_DEADLINE_MS = 2_000;
+
+/**
+ * The id, as the list prints it, of the rule that stands where `row` is a statement that memory read late: one that the
+ * user typed before that rule. The record names the rule as it was then, so its newest version is asked for where that
+ * one is gone. A rule that this session's read does not serve is none, and so is one that is marked stale or disputed,
+ * was replaced or ended, has no record of capture's, or was itself typed before another.
+ */
+async function laterRuleOf(
+    client: KernelClient,
+    row: ReadRow,
+    rows: readonly ReadRow[],
+    deadline: Deadline,
+    signal: AbortSignal | undefined,
+): Promise<string | undefined> {
+    const named = row.labeled ? captureRecordOf(row)?.typed_before : undefined;
+    if (typeof named !== "string" || !isPlainContestId(named)) return undefined;
+    const served = async (id: string) =>
+        rows.find(({ object }) => object.object_id === id) ??
+        (await readMemoryRow(client, id, signal, deadline.remainingMs())).row;
+    let rule = await served(named);
+    if (rule === undefined) {
+        const asked = { signal, deadlineMs: deadline.remainingMs() };
+        const newest = (await newestVersions(client, [named], asked)).get(named);
+        rule = newest === undefined ? undefined : await served(newest);
+    }
+    if (rule === undefined || !isServedMemoryDecisionRow(rule, Date.now())) return undefined;
+    const id = rule.object.object_id;
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, [rule], signal, deadline.remainingMs(), disputed);
+    const result = memoryResultFromRow(rule, 0, "exact");
+    const record = captureRecordOf(rule);
+    const stands =
+        stale?.has(id) === false &&
+        !disputed.has(id) &&
+        result.source === "memory" &&
+        result.changedBy === undefined &&
+        result.work?.state !== "ended" &&
+        record !== undefined &&
+        record.typed_before === undefined;
+    return stands ? markableId(id) : undefined;
+}
+
 /** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. */
 function listedRow(
     row: ReadRow,
     result: KernelMemorySearchResult,
     isStale: boolean,
     keptForSearch: ReadonlySet<ReadRow>,
-    withoutRoom?: ReadonlySet<string>,
+    withoutRoom: ReadonlySet<string> | undefined,
+    laterRule: string | undefined,
 ): string {
     const place = placeOf(row, withoutRoom);
     const state = [keptForSearch.has(row) ? `${place} (${KEPT_FOR_SEARCH})` : place];
@@ -219,10 +266,35 @@ function listedRow(
     }
     const text = listedText(row).replace(/\s+/g, " ").trim();
     const shown = shownPlainText(text, MAX_SHOWN_TEXT_CHARS);
-    return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
+    const late =
+        laterRule === undefined
+            ? ""
+            : `\n  kept for search: typed before the rule ${laterRule} that stands`;
+    return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}${late}`;
 }
 
-/** A memory that the list's read serves, and its two lines in the list. */
+/** What the list says of a row: `listed` and, under a contested one, a line that names the statement that contests it. */
+function withContest({ listed, result }: Pick<ListedMemory, "listed" | "result">): string {
+    const line = contestLine(result);
+    return line === undefined ? listed : `${listed}\n${line}`;
+}
+
+/** That line, where the contest was checked: the row then reads `contested`. */
+function contestLine(result: KernelMemorySearchResult): string | undefined {
+    const contest = result.source === "memory" ? result.contestedBy : undefined;
+    if (contest?.excerpt === undefined) return undefined;
+    const quote = shownPlainText(contest.excerpt, Number.POSITIVE_INFINITY);
+    return `  contested by ${markableId(contest.memory)}: ${quote}`;
+}
+
+function contestLegend(shown: readonly KernelMemorySearchResult[]): string[] {
+    if (shown.every((result) => contestLine(result) === undefined)) return [];
+    return [
+        '"contested": another stored statement says otherwise; the row names it. To settle it, reject that statement, or mark this one stale and state again what is right. Where that statement is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: if the file is wrong, change it and reject the report.',
+    ];
+}
+
+/** A memory that the list's read serves, and its lines in the list. `show` words a contest itself, so `listed` holds no line for it. */
 export interface ListedMemory {
     row: ReadRow;
     result: KernelMemorySearchResult;
@@ -231,7 +303,10 @@ export interface ListedMemory {
     isDisputed: boolean;
     /** Whether the question for the marks got no answer. */
     unread: boolean;
+    /** Whether {@link KEPT_FOR_SEARCH} is said of it, a row of the memory tool. A statement read late is none. */
     keptForSearch: boolean;
+    /** The id, as the list prints it, of the rule that stands where memory read this statement late. */
+    laterRule: string | undefined;
     /** Whether `listed` goes by a fit of the block at the row's own snapshot. */
     isRoomTold: boolean;
     listed: string;
@@ -242,9 +317,10 @@ export async function readMemoryRow(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
+    deadlineMs?: number,
 ): Promise<{ read: ReadResult; row?: ReadRow }> {
     // No read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
-    const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
+    const quiet = { cacheTokens: false, signal, deadlineMs } as const;
     const read = await client.read({
         surface: "explicit_search",
         gated: false,
@@ -257,7 +333,7 @@ export async function readMemoryRow(
 }
 
 /**
- * The named memory as the list shows it, and its row. `memory` is absent where there is no row, which `state` tells from a
+ * The named memory as the list shows it, but for the line that `withContest` adds, and its row. `memory` is absent where there is no row, which `state` tells from a
  * read that failed, and where two daemons can have answered. It waits for `readStaleMarks`, and where that gets no answer
  * the row stands without its word.
  */
@@ -279,31 +355,39 @@ export async function readListedMemory(
     const results = isStale ? [] : [result];
     const lifetime = { cacheTokens: false, signal } as const;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
+    // Without the marks the row can be one that the user marked stale, which says that alone.
+    const deadline = client.startDeadline(LATER_RULE_DEADLINE_MS);
+    const isCurrent = stale?.has(objectId) === false;
+    const laterRule = isCurrent
+        ? await laterRuleOf(client, row, read.rows, deadline, signal)
+        : undefined;
     if (client.connectionIdentity() !== connection) return { state };
     const kept = keptForSearchByTool(client, [row], stale);
     // Of another snapshot the fit can say what is not so of this row.
     const withoutRoom = room?.asOf === asOf ? room.leftOut : undefined;
-    const listed = listedRow(row, result, isStale, kept, withoutRoom);
+    const listed = listedRow(row, result, isStale, kept, withoutRoom, laterRule);
     const isRoomTold = withoutRoom !== undefined;
     const marks = {
         isStale,
         isDisputed: disputed.has(objectId),
         unread: stale === undefined,
         isRoomTold,
+        laterRule,
     };
     return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
 
-/** The lines that `readListedMemory` has for the memory, if any. */
+/** The memory as a page of the list writes it, if its read serves it, with no word on the block's room, which it does not ask. */
 export async function listedMemory(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
-    return (await readListedMemory(client, objectId, signal)).memory?.listed;
+    const { memory } = await readListedMemory(client, objectId, signal);
+    return memory && withContest(memory);
 }
 
-/** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
+/** For the id of an earlier version, the sentence that names both ids and the newest version as `readListedMemory` has it; `undefined` where the list's read serves no newest version. */
 export async function listedNewest(
     client: KernelClient,
     objectId: string,
@@ -344,7 +428,8 @@ export async function memoryMarkAnswer({
         stateKey(outcome.state) === "invalid:not_found";
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
     if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
-    const { newestId, sentence, listed } = newest;
+    const { newestId, sentence } = newest;
+    const listed = withContest(newest);
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
     const line = commandLine({ ...args, objectId: newestId });
     const rest = `Nothing was written. To mark the newest version, run:\n${line}`;
@@ -441,8 +526,9 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         if (newest !== undefined)
             return [
                 newest.sentence,
-                newest.listed,
+                withContest(newest),
                 ...roomLines([newest.row], newest.isRoomTold),
+                ...contestLegend([newest.result]),
             ].join("\n");
     }
     if (found.length === 0 && read.truncated) {
@@ -458,7 +544,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                 ? "has no memory to list."
                 : `has no memory to list yet: ${waiting}. /eidnara-status says why.`;
         return [
-            `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list.`,
+            `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list. Rules in your harness's rule file, such as AGENTS.md, are not memories and are not listed here.`,
             // A read of a route whose memory is off gives no row of any kind. A count comes with a capture that is not off.
             ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
@@ -485,6 +571,13 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const asOf = read.known_as_of;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (input.signal?.aborted) return undefined;
+    const laterRules = new Map<ReadRow, string | undefined>();
+    const deadline = client.startDeadline(LATER_RULE_DEADLINE_MS);
+    for (const { row } of listed) {
+        if (stale?.has(row.object.object_id) !== false) continue;
+        laterRules.set(row, await laterRuleOf(client, row, read.rows, deadline, input.signal));
+        if (input.signal?.aborted) return undefined;
+    }
     const keptForSearch = keptForSearchByTool(client, shown, stale);
 
     const command = `/${MEMORY_MARK_COMMAND}`;
@@ -503,14 +596,21 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const place = paged
         ? `${count}, page ${page} of ${pages}.${room}${older}`
         : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
-    const contested = results.some(
-        (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
-    );
     return [
         place,
         "",
         ...listed.map(({ row, result, isStale }) =>
-            listedRow(row, result, isStale, keptForSearch, withoutRoom),
+            withContest({
+                listed: listedRow(
+                    row,
+                    result,
+                    isStale,
+                    keptForSearch,
+                    withoutRoom,
+                    laterRules.get(row),
+                ),
+                result,
+            }),
         ),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
@@ -528,11 +628,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                   "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
               ]
             : []),
-        ...(contested
-            ? [
-                  '"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.',
-              ]
-            : []),
+        ...contestLegend(results),
         "Find one by words of its text or by its id:",
         `${command} ${LIST_WORD} WORDS`,
         "Take one out of the block. You confirm it first, and it stays listed here:",

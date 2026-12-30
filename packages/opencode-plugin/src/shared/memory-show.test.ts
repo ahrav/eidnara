@@ -268,6 +268,9 @@ describe("the block", () => {
         h.capture(29, { ...work, ended_by }, { ...out, disposition: "disputed" });
         // What contests a row stands behind the line on marks that were not read.
         h.capture(30, { contested_by: { memory: id(90), stated_seq: 1 } }, out);
+        // A statement that memory read late, and one whose later rule no read serves.
+        h.capture(31, { typed_before: id(1) }, out);
+        h.capture(32, { typed_before: id(99) }, out);
         h.capture(14, { ...work, ended_by, ...changed("moot") }, pasted);
         h.capture(15, { ...work, ended_by: { ...ended_by, memory: "" } }, pasted);
         const cannot = "It cannot enter the block:";
@@ -287,6 +290,8 @@ describe("the block", () => {
                 `${cannot} ended. The later memory is ${id(91)}: "User stated: The import is done."`,
             ],
             [10, NOT_APPROVED],
+            [31, `${cannot} it was typed before the rule ${id(1)} that stands.`],
+            [32, NOT_APPROVED],
             [11, `${cannot} written with the memory tool; a search finds it.`],
             [12, `${cannot} the block takes no memory of the kind PASTED_TEXT.`],
             [13, `${cannot} its sensitivity is sensitive, and the block takes normal alone.`],
@@ -430,6 +435,8 @@ describe("the block", () => {
         const contest = `Contested by ${id(9)}: "Assistant reported: The limit is\\u202e 500."`;
         expect(await h.block(1)).toBe(`It can enter the block.\n${contest}`);
         expect(await h.block(2)).toBe(`${NOT_APPROVED}\n${contest}`);
+        // The list's own line on the contest does not stand beside it.
+        expect((await h.show(id(1))).match(/contested by/gi)).toHaveLength(1);
 
         const reply = h.kernel.reply.bind(h.kernel);
         h.kernel.reply = (call) =>
