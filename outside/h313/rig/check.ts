@@ -23,7 +23,16 @@ export type Event = {
     life: number;
     again?: true;
 };
-export type Recorded = { kind: string; seed: number; word: string; callers: string[]; tKill: number | null; events: Event[]; build?: string };
+export type Recorded = { kind: string; seed: number; word: string; callers: string[]; tKill0?: number | null; tKill: number | null; events: Event[]; build?: string };
+
+/** What kind of answer a history without an order broke on, by the answer behind which no order is left. */
+export function classOf(recorded: Recorded, bad: Event): string {
+    const lost = recorded.tKill0 !== undefined && recorded.tKill0 !== null && bad.life === 0 && (bad.t1 as number) >= recorded.tKill0;
+    if (JSON.stringify(bad.ans).includes("[redacted:operator]")) return `${bad.op}: an erased memory answered as live, with the marker of the erase as its text`;
+    if (bad.op === "get" && bad.ans.k === "got" && Object.values(bad.ans.map as Json).some((got) => got === null))
+        return lost ? "get: a live memory answered as missing under an earlier id, the daemon lost during the call" : "get: a live memory answered as missing under an earlier id";
+    return `${bad.op}: ${bad.ans.k}`;
+}
 
 // The model: a memory is a chain of versions under the id of its first; it is live, retired or erased.
 type Version = { id: string; text: string; stale: boolean };
@@ -389,6 +398,7 @@ if (import.meta.main) {
     const quiet = process.argv.includes("--quiet");
     const files = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
     const table = new Map<string, { ordered: number; none: number; gaveUp: number; calls: number; weak: number }>();
+    const classes = new Map<string, number>();
     for (const file of files) {
         const recorded = JSON.parse(readFileSync(file, "utf8")) as Recorded;
         const ids = toldIds(recorded.events);
@@ -406,11 +416,15 @@ if (import.meta.main) {
             const found = cut(recorded, ids);
             if (found !== undefined) {
                 const origin = Math.min(...found.kept.map((event) => event.t0));
-                console.log(` shortest cut found (${found.kept.length} calls); the answer behind which no order is left is #${found.bad.i}:`);
+                const named = classOf(recorded, found.bad);
+                classes.set(`${recorded.kind}\t${named}`, (classes.get(`${recorded.kind}\t${named}`) ?? 0) + 1);
+                console.log(` shortest cut found (${found.kept.length} calls); the answer behind which no order is left is #${found.bad.i} (${named}):`);
                 for (const event of found.kept) console.log(line(event, origin));
             }
         }
     }
     console.log("kind\thistories\tone order\tno order\tgave up\tcalls\tfinds that vouch for less");
     for (const [kind, row] of table) console.log(`${kind}\t${row.ordered + row.none + row.gaveUp}\t${row.ordered}\t${row.none}\t${row.gaveUp}\t${row.calls}\t${row.weak}`);
+    if (classes.size > 0) console.log("kind\twhat the first answer without an order was\thistories");
+    for (const [named, count] of [...classes].sort()) console.log(`${named}\t${count}`);
 }

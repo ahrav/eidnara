@@ -203,6 +203,8 @@ class History {
     started = 0;
     inflight = 0;
     tKill: number | null = null;
+    /** The instant just before the kill was sent; `tKill` is the instant at which the daemon was gone. */
+    tKill0: number | null = null;
     private gate: Promise<void> | null = null;
     private openGate: (() => void) | undefined;
     readonly word: string;
@@ -413,7 +415,7 @@ async function play(daemon: Daemon, seed: number): Promise<void> {
     const kill = async (): Promise<void> => {
         await sleep(killDelay);
         history.close();
-        history.tKill = now();
+        history.tKill0 = now();
         await daemon.kill();
         history.tKill = now();
         // Answers that were already on their way are taken; then every caller's process is ended, as a harness whose daemon is gone ends its turn.
@@ -469,7 +471,7 @@ async function play(daemon: Daemon, seed: number): Promise<void> {
     const head = await command(daemon.root, ["--version"]);
     writeFileSync(
         file,
-        JSON.stringify({ kind: KIND, seed, word: history.word, project: history.project, build: head.out.split("\n")[0], callers: callers.map((caller) => caller.name), tKill: history.tKill, events: history.events }),
+        JSON.stringify({ kind: KIND, seed, word: history.word, project: history.project, build: head.out.split("\n")[0], callers: callers.map((caller) => caller.name), tKill0: history.tKill0, tKill: history.tKill, events: history.events }),
     );
     const unknown = history.events.filter((event) => event.ans.k === "unknown").length;
     console.log(`history ${KIND} seed=${seed} calls=${history.events.length} unanswered=${unknown} killed=${history.tKill !== null} file=${file}`);
