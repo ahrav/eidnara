@@ -39,6 +39,8 @@ mod files;
 mod isolation;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
+#[path = "workspace_lifecycle/roots.rs"]
+mod roots;
 #[path = "workspace_lifecycle/route.rs"]
 mod route;
 #[path = "workspace_lifecycle/scene.rs"]

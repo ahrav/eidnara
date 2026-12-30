@@ -298,6 +298,9 @@ struct DaemonResult {
     effects: Option<Effects>,
     checks: Vec<Check>,
     versions: Versions,
+    /// In the answer of `status` alone: the plugins and the CLI read `probe`, and refuse a member that they do not list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_root: Option<String>,
     /// A running daemon gave the handshake no answer inside its bound; `finish` fails the publication check on it.
     #[serde(skip)]
     unanswered: bool,
@@ -321,6 +324,7 @@ impl DaemonResult {
             effects: None,
             checks: Vec::new(),
             versions: Versions::local(),
+            data_root: None,
             unanswered: false,
         }
     }
@@ -346,6 +350,13 @@ impl DaemonResult {
 
     fn with_effects(mut self, effects: Effects) -> Self {
         self.effects = Some(effects);
+        self
+    }
+
+    /// Names the data root that the command used, where one resolves.
+    fn with_data_root(mut self) -> Self {
+        let root = host_runtime::data_dir_path(None).ok();
+        self.data_root = root.map(|root| root.to_string_lossy().into_owned());
         self
     }
 
@@ -921,7 +932,10 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
         let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
         let _ = log.write_all(notice.as_bytes());
     }
-    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let mut config = portable_gateway::GatewayConfig::new(connection_file);
+    if let Ok(root) = host_runtime::data_dir_path(None) {
+        config = config.with_data_root(&root);
+    }
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
@@ -1059,6 +1073,23 @@ fn print_line(line: &impl serde::Serialize) -> std::io::Result<()> {
     writeln!(stdout, "{line}").and_then(|()| stdout.flush())
 }
 
+/// Ends a `workspace` command with its one line on standard error: `said`, and the data root that the command used, where
+/// one resolves. The refusal of the root itself has named it already, ahead of the cause.
+fn workspace_line(said: &str) {
+    let root = host_runtime::data_dir_path(None).ok().filter(|root| {
+        // `InstanceError` writes the path that it refuses by its components, ahead of the line's first colon. A directory
+        // that the caller gave can hold the same text behind one.
+        let root: PathBuf = root.components().collect();
+        let refused = format!(" {}: ", one_line(&root));
+        (said.split_once(&refused)).is_none_or(|(ahead, _)| ahead.contains(':'))
+    });
+    let named = root.map(|root| format!("; data root: {}", one_line(&root)));
+    errln!(
+        "eidnara-host workspace: {said}{}",
+        named.unwrap_or_default()
+    );
+}
+
 /// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
 /// for an answer that says `done` alone. One line on standard error says what an applied erase leaves, or why there is
 /// no line on standard output. The command puts no value of the arguments into that line.
@@ -1082,7 +1113,7 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
         Ok(false) => (1, ERASE_PENDING.to_owned()),
         Err(line) => (1, line),
     };
-    errln!("eidnara-host workspace: {line}");
+    workspace_line(&line);
     status
 }
 
@@ -1117,7 +1148,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
         Ok((status, line)) => (status, line.to_owned()),
         Err(line) => (1, line),
     };
-    errln!("eidnara-host workspace: {line}");
+    workspace_line(&line);
     status
 }
 
@@ -1145,7 +1176,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
         Ok(()) => (0, "read".to_owned()),
         Err(reason) => (1, reason),
     };
-    errln!("eidnara-host workspace: {line}; nothing was written");
+    workspace_line(&format!("{line}; nothing was written"));
     status
 }
 
@@ -1446,7 +1477,8 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 
 // -------------------------------------------------------------------------
 // The process never serializes native error detail.
-// This covers results, which carry only closed static reasons; `instance_failure` and `refused` write to standard error.
+// This covers results, which carry only closed static reasons and, for `status`, the data root; `instance_failure` and
+// `refused` write to standard error.
 // -------------------------------------------------------------------------
 
 /// Writes one line to standard error. A standard error that is closed or that nobody reads costs no result, and holds
@@ -3851,7 +3883,7 @@ fn real_main() -> i32 {
             );
             0
         }
-        Command::Status => emit(cmd_status()),
+        Command::Status => emit(cmd_status().with_data_root()),
         Command::Probe {
             payload_manifest_digest,
         } => emit(cmd_probe(payload_manifest_digest.as_deref())),

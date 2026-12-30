@@ -658,6 +658,10 @@ isolation requires, less those that the run's tables mark `same` by a sentence o
 [registry](crates/daemon/tests/portable_isolation/findings.tsv):
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
+The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
+refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
+in the tool mode's launch line.
+
 What keeps two organizations apart is a data root each, served by a daemon that runs as a user of that organization
 alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Each probe of the six
 cases that gives the two sides a data root each gets the answer that isolation requires or that a sentence of the
@@ -974,7 +978,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. A gateway built from this
   checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
-  `outcome`, `duration_us` and `wait_us`. `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
+  `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
+  Bind, `data_root`, the directory whose memory the gateway serves.
+  `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
   least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
   it searched none), and the refusal word or the outcome word for a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, and `ended`, `denied` or the refusal word for an

@@ -1293,7 +1293,7 @@ const PENDING: &str = "eidnara-host workspace: the memories that the delete took
 /// Runs the command: its status, the member `erase` it printed, `null` for none, and its standard error.
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
     let args = [args, &["--operator", OPERATOR]].concat();
-    let (status, stdout, stderr) = ended(delete_command(root, &args));
+    let (status, stdout, stderr) = ended_under(root, delete_command(root, &args));
     (status, printed(&stdout), stderr)
 }
 
@@ -1580,7 +1580,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         "zebrine-op\u{e9}rator",
     ];
     let check = |line: &str| {
-        let (status, stdout, stderr) = ended(delete_command(&root, &args));
+        let (status, stdout, stderr) = ended_under(&root, delete_command(&root, &args));
         let line = format!("eidnara-host workspace: {line}\n");
         assert_eq!((status, stdout.as_str(), stderr), (1, "", line));
     };
@@ -1674,7 +1674,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     // An operator in the form of a reason's word is withheld as the workspace's id is.
     *host.answer.lock().unwrap() = state("conflict", "zebrine-operator");
     let worded = ["--workspace", "zebrine", "--operator", "zebrine-operator"];
-    let (status, stdout, stderr) = ended(delete_command(&root, &worded));
+    let (status, stdout, stderr) = ended_under(&root, delete_command(&root, &worded));
     let line = "eidnara-host workspace: delete rejected (conflict: reason_withheld); nothing was written\n";
     assert_eq!((status, stdout.as_str(), stderr.as_str()), (1, "", line));
     *host.answer.lock().unwrap() = answer(done());
@@ -1688,7 +1688,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let output = unread.stdout(writer).output().unwrap();
     let line =
         "eidnara-host workspace: the delete has begun, and its line was not printed: broken pipe\n";
-    let stderr = String::from_utf8(output.stderr).unwrap();
+    let stderr = without_root(&root, &String::from_utf8(output.stderr).unwrap());
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
@@ -1757,7 +1757,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         ] {
             *host.answer.lock().unwrap() = given;
             let line = format!("eidnara-host workspace: {line}\n");
-            let ended = ended(workspace_command(&root, act, &args));
+            let ended = ended_under(&root, workspace_command(&root, act, &args));
             assert_eq!(ended, (1, String::new(), line));
         }
     }

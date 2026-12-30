@@ -44,9 +44,9 @@ fn name_a_second_project(root: &Path) {
     assert_eq!(raw.execute(damage, []), Ok(1));
 }
 
-/// Runs the command: its status, its standard output and its standard error, whole.
+/// Runs the command: its status, its standard output and its standard error, less the root.
 fn show_in(root: &Path, args: &[&str]) -> (i32, String, String) {
-    ended(show_command(root, args))
+    ended_under(root, show_command(root, args))
 }
 
 fn shown(line: &str) -> (i32, String, String) {
@@ -184,7 +184,7 @@ async fn show_writes_nothing() {
     drop(reader);
     let mut unread = show_command(&root, &["--workspace", "workspace-a"]);
     let output = unread.stdout(writer).output().unwrap();
-    let stderr = String::from_utf8(output.stderr).unwrap();
+    let stderr = without_root(&root, &String::from_utf8(output.stderr).unwrap());
     let ended = (output.status.code().unwrap(), String::new(), stderr);
     assert_eq!(ended, refused("line_not_printed"));
     assert_eq!(stored(&root), before);
@@ -585,7 +585,7 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
             "--workspace requires 1 to 256 bytes",
         ),
     ] {
-        let (status, stdout, stderr) = show_in(root, &args);
+        let (status, stdout, stderr) = ended(show_command(root, &args));
         assert_eq!((status, stdout.as_str()), (2, ""), "{args:?}: {stderr}");
         let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
