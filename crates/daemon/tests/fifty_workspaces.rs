@@ -1809,12 +1809,26 @@ fn what_a_delete_costs_the_others_by_size() {
                 let bytes = |file: &str| std::fs::metadata(world.root.join(file)).map_or(0, |file| file.len());
                 (bytes(KERNEL_STORE), bytes(&format!("{KERNEL_STORE}-wal")))
             };
+            // With `FIFTY_KEEP_STORE`, a copy of the Kernel store ahead of the deletes and behind them, for a count of
+            // its bytes by table.
+            let keep = |world: &World, label: &str| {
+                if let (Some(out), true) = (&world.out, std::env::var_os("FIFTY_KEEP_STORE").is_some()) {
+                    let to = out.join(world.name).join(format!("kernel-{label}.sqlite"));
+                    let from = world.store(KERNEL_STORE);
+                    let mut copy = rusqlite::Connection::open(to).expect("a copy");
+                    let backup = rusqlite::backup::Backup::new(&from, &mut copy).expect("a backup");
+                    let whole = backup.run_to_completion(4096, Duration::ZERO, None);
+                    whole.expect("the backup runs");
+                }
+            };
+            keep(&world, "ahead");
             let ahead = store(&world);
             let least = Duration::from_secs(6);
             let idle = world.phase("idle", None, least).await;
             let loaded = world.phase("loaded", Some(roles.loaded), least).await;
             let between = store(&world);
             let alone = world.delete(roles.killed).await;
+            keep(&world, "behind");
             let last = world.look(1, &skip).await;
             let tip = |look: &Look| look.given[&2]["store-wide/commit number"][1].clone();
             let runs = |runs: &Value| -> Vec<Value> {
