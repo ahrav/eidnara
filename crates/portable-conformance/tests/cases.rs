@@ -1221,12 +1221,15 @@ const EVERY_OBJECT: &str = r#"{%"name": "t", "capability": {%"source": "derived"
   {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}},
   {"hide": {%"memory": "other"}},
   {"retire": {%"memory": "kept"}},
+  {"put": {"memory": "third", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}},
+  {"erase": {%"memory": "third"}},
+  {"delete": {%"workspace": "a"}},
   {"close": {%"gateway": "g"}}]}"#;
 
 #[test]
 fn an_unknown_member_in_any_object_of_a_case_file_is_refused() {
     let parts: Vec<&str> = EVERY_OBJECT.split('%').collect();
-    assert_eq!(parts.len(), 17, "sixteen objects");
+    assert_eq!(parts.len(), 19, "eighteen objects");
     load_text("every-object", &parts.concat()).expect("the case loads");
     for at in 1..parts.len() {
         let mut text = parts[..at].concat();
@@ -2638,12 +2641,13 @@ fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
         )
     };
     const VERSIONS: &str = "a build serves one set of versions";
-    const WRITE: &str =
-        "no put, correction, retirement, caution or hide follows the loss of the store";
+    const WRITE: &str = "no put, correction, retirement, erase, delete, caution or hide follows the loss of the store";
     let writes = [
         OTHER.to_owned(),
         r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#.to_owned(),
         r#", {"retire": {"memory": "kept"}}"#.to_owned(),
+        r#", {"erase": {"memory": "kept"}}"#.to_owned(),
+        r#", {"delete": {"workspace": "a"}}"#.to_owned(),
         r#", {"caution": {"memory": "kept", "label": "disputed"}}"#.to_owned(),
         r#", {"hide": {"memory": "kept"}}"#.to_owned(),
     ];
@@ -2853,6 +2857,86 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
         let met = format!("{LOST}{call}{RESTARTED}");
         rows_of.push((case(&format!("{met}{refused}")), Some("may have ended")));
         rows_of.push((case(&met), None));
+    }
+    rows(&rows_of);
+}
+
+/// An erase retires the memory it names and a delete each live memory of its workspace, so a later step that needs one of
+/// them live is refused and a Read of it expects `missing`. A delete of another workspace leaves them live. Rejects a
+/// loader that takes a delete for no write, one that retires the memories of every workspace, and one that lets a delete
+/// reach an existing project.
+#[test]
+fn an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it() {
+    const RETIRED: &str = "\"kept\" is retired";
+    let (erase, delete) = (
+        r#", {"erase": {"memory": "kept"}}"#,
+        r#", {"delete": {"workspace": "a"}}"#,
+    );
+    let b = r#", {"workspace": {"name": "b"}}"#;
+    let delete_b = r#", {"delete": {"workspace": "b"}}"#;
+    let project = r#", {"workspace": {"name": "w", "directory": "d", "existing_project": true}}"#;
+    let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
+    let find = find_on(
+        "g",
+        r#"["memory"]"#,
+        5,
+        r#""expect": {"includes": ["kept"]}"#,
+    );
+    let read = |outcome: &str| {
+        let expect = format!(r#""expect": {{{outcome}}}"#);
+        read_on("g", "memory", r#"{"latest": "kept"}"#, &expect)
+    };
+    let (missing, content) = (
+        read(r#""outcome": "missing""#),
+        read(r#""outcome": "content", "memory": "kept""#),
+    );
+    // Two Finds stay joined under a scan bound across a delete that takes nothing, since the one memory was gone ahead
+    // of it.
+    let without = r#""name": "x", "expect": {"excludes": ["kept"]}"#;
+    let [without, again] = [without, r#""expect": {"equal_to": "x"}"#]
+        .map(|rest| find_on("g", r#"["memory"]"#, 5, rest));
+    let bounded =
+        |text: &str| text.replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 9, "#, 1);
+    let mut rows_of = vec![
+        (base("", &format!("{b}{delete_b}{find}{content}")), None),
+        (
+            base("", &format!("{b}{delete_b}{missing}")),
+            Some("is not missing"),
+        ),
+        (base("", &format!("{OTHER}{erase}{delete}")), None),
+        (base("", &format!("{delete}{delete}")), None),
+        (
+            bounded(&base("", &format!("{erase}{without}{delete}{again}"))),
+            None,
+        ),
+        (base("", delete_b), Some("\"b\" is not declared")),
+        (
+            base("", r#", {"erase": {"memory": "m"}}"#),
+            Some("\"m\" is not declared"),
+        ),
+        (
+            base(
+                "",
+                &format!("{project}{}", delete.replace("\"a\"", "\"w\"")),
+            ),
+            Some("that is no existing project"),
+        ),
+    ];
+    let joined = [
+        r#""name": "x", "expect": {}"#,
+        r#""expect": {"equal_to": "x"}"#,
+    ]
+    .map(|rest| find_on("g", r#"["memory"]"#, 5, rest));
+    for act in [erase, delete] {
+        rows_of.push((base("", &format!("{act}{missing}")), None));
+        let across = base("", &joined.join(act));
+        rows_of.push((bounded(&across), Some("under a scan bound")));
+        let nul = |text: String| text.replace(r#""a""#, r#""a\u0000b""#);
+        rows_of.push((nul(base("", &content)), None));
+        rows_of.push((nul(base("", act)), Some("holds a NUL")));
+        for behind in [erase, correct, &find, &content] {
+            rows_of.push((base("", &format!("{act}{behind}")), Some(RETIRED)));
+        }
     }
     rows(&rows_of);
 }

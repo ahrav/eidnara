@@ -11,8 +11,10 @@ use memory_store::memory_reviewer_ledger::{
     MEMORY_REVIEWER_MAX_ATTEMPTS, MemoryReviewerAttemptTerminal,
 };
 
+use super::memory_off_tests::set_archive;
 use super::*;
 use crate::config::{MemoryReviewerConfig, ReviewApply, ReviewReads};
+use crate::kernel_routes::archive::tests::log_archive;
 use crate::memory_reviewer::classifier::CLASSIFY_WAIT;
 use crate::memory_reviewer::classifier_wire::{NEXT, SUBMIT};
 use crate::memory_reviewer::coordinator::InvestigationPermits;
@@ -253,6 +255,7 @@ impl Rig {
                 documents: None,
                 candidates: true,
                 transient_tools: Default::default(),
+                transient_answers: TransientAnswers::default(),
             })
             .expect("a charged window")
             .run();
@@ -1412,7 +1415,7 @@ async fn a_commands_body_is_no_evidence_against_the_users_statement() {
 /// The typed line of the session test below, and the command's body, which repeats it among lines of its own.
 const TYPED_LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
 const COMMAND_BODY: &str = "Release steps for v2:\nCut release branches from main every Wednesday from v2 on.\nTag the release commit and push the tag.";
-/// The command as the plugin records and offers it: its name, and the typed line as its arguments.
+/// The command as the plugin records it: its name, and the typed line as its arguments. An earlier plugin offers this line, and so does the present one where the words can need the name for the scan for secrets. It offers the arguments alone else.
 const COMMAND_LINE: &str =
     "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
 /// A body of plain prose, whose sentence capture approves as a statement where the body is offered whole.
@@ -2219,7 +2222,7 @@ async fn a_command_edited_after_its_claim_is_queued_ends_the_review_without_a_re
     }
 }
 
-/// A command whose template gives back the whole line the user typed, its slash name included, stores that line as its body, so capture finds the offered text as a stored block and cites it by the rule `block`. The typed line would be the user's later word all the same, and this change does not make it one: the reviewer tells a typed line by the rule `first` and a repository file's block, and a body offered whole is cited by `block` too. The test states what stays out of reach until capture records where an offered line came from. A template that gives back the arguments alone stores a body the offered line does not begin with, which capture cites by `first`: that typed line is the user's later word, as the second test shows.
+/// A command whose template gives back the whole line the user typed, its slash name included, stores that line as its body, so capture finds the offered text as a stored block and cites it by the rule `block`. The typed line would be the user's later word all the same, and this change does not make it one: the reviewer tells a typed line by the rule `first` and a repository file's block, and a body offered whole is cited by `block` too. The test states what stays out of reach until capture records where an offered line came from. A template that gives back the arguments alone is cited so as well where the plugin offers them without the name, as the second test shows, and by `first` where it keeps the name, as the third shows.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a limit of the claim link: a body that is the whole typed line, slash name included, is cited by the rule `block`, as a body offered whole is"]
 async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
@@ -2230,11 +2233,29 @@ async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
     assert_eq!(later["text"], stated(TYPED_LINE));
 }
 
-/// A command whose template gives back its arguments alone stores the typed sentence without the slash name. The offered line does not begin with that body, so capture cites it by the rule `first`, and the typed line is the user's later word by its own claim.
+/// A command whose template gives back its arguments alone stores the words that the plugin offers, where it offers them without the name. Capture cites that body by the rule `block`, and nobody typed the body, so the statement is stored and served and brings no earlier one to review.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_typed_line_whose_arguments_a_template_gives_back_is_the_users_later_word() {
-    let body = format!("v2\n\n{TYPED_LINE}");
-    let rig = a_later_statement_of(&body, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+async fn words_that_a_template_gives_back_as_its_body_bring_no_earlier_statement_to_review() {
+    let words = format!("v2\n\n{TYPED_LINE}");
+    let rig = a_later_statement_of(&words, Some(COMMAND_LINE), &words, "block").await;
+    assert_eq!(
+        rig.drain().await,
+        0,
+        "a block that nobody typed is no later word"
+    );
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    let block = rig.block().await;
+    for statement in [THURSDAY, TYPED_LINE] {
+        assert!(block.contains(&stated(statement)), "{statement}: {block}");
+    }
+}
+
+/// Where the words can need the command's name for the scan for secrets, as an option does, the plugin offers the whole line. It does not begin with the body that is the arguments alone, so capture cites that body by the rule `first`, and the typed line is the user's later word by its own claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_line_offered_whole_over_a_body_of_its_arguments_is_the_users_later_word() {
+    let body = format!("--tag v2\n\n{TYPED_LINE}");
+    let line = format!("/release {body}");
+    let rig = a_later_statement_of(&body, Some(&line), &line, "first").await;
     rig.decides(&[KEEP]);
     assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
     let later = reviewed_on_one_later_reference(&rig);
@@ -3753,17 +3774,13 @@ async fn a_statement_replaced_in_part_stays_delivered_and_is_marked_contested() 
             ActivationState::Open,
             "{apply:?}"
         );
-        // A row's id and the dates of its contest belong to the rig, so the two modes are compared by the statements they deliver. A delivered statement's line opens with its memory id, which starts with `mem_`, and the statement follows the first `": "`.
+        // A row's id and the dates of its contest belong to the rig, so the two modes are compared by the statements they deliver. A delivered statement's line opens with its memory id, which starts with `mem_`, and with the mark of its contest, and the statement follows the last `": User stated: "`, since a contest quotes its statement behind a quotation mark.
         let mut statements: Vec<String> = block
             .lines()
-            .filter_map(|line| line.split_once(": "))
-            .filter(|(id, _)| id.starts_with("mem_"))
-            .map(|(_, statement)| {
-                statement
-                    .split(" (stated ")
-                    .next()
-                    .unwrap_or(statement)
-                    .to_string()
+            .filter(|line| line.starts_with("mem_"))
+            .map(|line| {
+                let marked = line.rsplit_once(": User stated: ");
+                marked.map_or_else(|| line.to_owned(), |(_, statement)| stated(statement))
             })
             .collect();
         statements.sort();
@@ -4683,6 +4700,38 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
                 crate::now_ms(),
             )
         };
+        if mark.is_none() {
+            // A review that was under way as the operator archived the project writes nothing: neither a rewrite of a
+            // statement, which is rolled back here, nor what either mode makes of the proposal.
+            let linter = memory_id(&rig, &stated(LINTER)).await;
+            let rewrite = |key: &str| {
+                let tip = kernel.tip().unwrap();
+                let ids = std::slice::from_ref(&id);
+                let rows = kernel.decisions_for_objects_as_of(ids, tip).unwrap();
+                let mut written = None;
+                let undone = kernel.commit(kernel_route_fixtures::intent(key), |envelope| {
+                    let now = crate::now_ms();
+                    written = Some(crate::memory_capture::contest_reviewed_statement(
+                        envelope, &project, &rows[0], &linter, now,
+                    ));
+                    Err(kernel::KernelError::Conflict)
+                });
+                assert_eq!(undone, Err(kernel::KernelError::Conflict));
+                written.unwrap()
+            };
+            assert!(matches!(rewrite("open"), Ok(Some(_))));
+            log_archive(&kernel, project.digest(), "archived", 0);
+            assert_eq!(rewrite("archived"), Err(kernel::KernelError::Busy));
+            let tip = kernel.tip().unwrap();
+            for mode in [ReviewApply::Contest, ReviewApply::Apply] {
+                let now = crate::now_ms();
+                let applied =
+                    apply_proposal(&kernel, &rig.store, &scope, &job, mode, Some(&later), now);
+                assert!(matches!(applied, Applied::Refused(_)), "{applied:?}");
+            }
+            assert_eq!(kernel.tip().unwrap(), tip);
+            log_archive(&kernel, project.digest(), "open", 0);
+        }
         let applied = apply(&scope);
         assert_eq!(admission().0.disposition.as_str(), kept, "{mark:?}");
         if mark.is_none() {
@@ -6602,6 +6651,64 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
     }
 }
 
+/// The review worker passes an archived project over in either mode, whatever its files say, with its routes open and
+/// behind the close of the last one, and the review that waited comes behind the restore. Rejects a worker that asks the
+/// configuration files alone, and one that counts a session as read whose messages the archive kept from it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_of_an_archived_project_is_reviewed() {
+    let close = |rig: &Rig| {
+        let bindings = rig.handler.bindings.lock().unwrap();
+        let bound: Vec<RouteHandle> = bindings.by_route.keys().copied().collect();
+        drop(bindings);
+        for route in bound {
+            rig.handler.unbind_route(route);
+        }
+    };
+    for closes in [false, true] {
+        let rig = Rig::open(ReviewApply::Propose).await;
+        rig.state_rules(&[THURSDAY, LINTER]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        rig.flagged(&[RETIRE_CITING_LATER]);
+        if closes {
+            close(&rig);
+        }
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let digest = capture_key(&rig.project);
+        log_archive(&kernel, &digest, "archived", 0);
+        assert_eq!((rig.worker.projects)().len(), 1);
+        assert_eq!(rig.drain().await, 0, "listed ahead of it: {closes}");
+        log_archive(&kernel, &digest, "open", 0);
+        let archived = set_archive(&rig.handler, &rig.project, true).await;
+        assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+        assert!((rig.worker.projects)().is_empty(), "closed first: {closes}");
+        assert_eq!(rig.drain().await, 0, "closed first: {closes}");
+        assert!(rig.attempts().is_empty(), "closed first: {closes}");
+        set_archive(&rig.handler, &rig.project, false).await;
+        assert_eq!(rig.drain().await, 1, "closed first: {closes}");
+    }
+
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    // A pass that listed the project ahead of the archive reads no session of it either.
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let digest = capture_key(&rig.project);
+    log_archive(&kernel, &digest, "archived", 0);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 1, "listed ahead of it");
+    log_archive(&kernel, &digest, "open", 0);
+    close(&rig);
+    set_archive(&rig.handler, &rig.project, true).await;
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 1, "no session is read");
+    set_archive(&rig.handler, &rig.project, false).await;
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+}
+
 /// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
 /// memories wait until it is there again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -6868,15 +6975,12 @@ async fn a_replacement_typed_alone_ahead_of_a_relayed_note_replaces_the_statemen
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 2);
     let block = rig.block().await;
-    // A statement's line: its text alone, or its text and the note of a contest behind it.
+    // A statement's line ends with its text, behind the memory's id and the mark of a contest where it has one.
     let own = |sentence: &str| {
-        block.lines().any(|line| {
-            line.starts_with("mem_")
-                && line
-                    .split_once(": ")
-                    .and_then(|(_, text)| text.strip_prefix(stated(sentence).as_str()))
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(" (stated "))
-        })
+        let text = format!(": {}", stated(sentence));
+        block
+            .lines()
+            .any(|line| line.starts_with("mem_") && line.ends_with(&text))
     };
     assert!(
         own(typed),
@@ -7794,6 +7898,42 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     assert!(rig.block().await.contains(&stated(later)));
 }
 
+/// An archive that lands while the last attempt's request is with the model ends that attempt and does not count, so the session is read behind the restore. Rejects a pass that covers a session whose answer the archive kept from it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_archive_during_the_last_attempt_leaves_the_session_to_be_read() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    let rig = thursday_stated().await;
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    for _ in 1..=2 {
+        let failed = Err(HistorySummarizerProducerError::TimedOut);
+        rig.state.await_results.lock().unwrap().push_back(failed);
+        assert_eq!(rig.drain().await, 0);
+        rig.worker.end_detection_waits_for_test();
+    }
+    let answer = change("s1", "replaced", "m1", later, "user", "high");
+    rig.answers(&[&answer]);
+    rig.state.block_output.store(true, Ordering::SeqCst);
+    let worker = Arc::clone(&rig.worker);
+    let drain = tokio::spawn(async move { worker.drain(&CancellationToken::new()).await });
+    for _ in 0..1_000 {
+        if detection_attempts(&rig).len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(detection_attempts(&rig).len(), 4, "the third request");
+    set_archive(&rig.handler, &rig.project, true).await;
+    rig.state.block_output.store(false, Ordering::SeqCst);
+    rig.state.notify.notify_one();
+    assert_eq!(drain.await.unwrap(), 0, "the attempt covers nothing");
+    set_archive(&rig.handler, &rig.project, false).await;
+    rig.worker.end_detection_waits_for_test();
+    rig.answers(&[&answer]);
+    assert_eq!(rig.drain().await, 1, "behind the restore");
+    assert!(rig.block().await.contains(&stated(later)));
+}
+
 /// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
@@ -7829,6 +7969,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 documents: None,
                 candidates: true,
                 transient_tools: Default::default(),
+                transient_answers: TransientAnswers::default(),
             })
             .expect("a charged window")
             .run();

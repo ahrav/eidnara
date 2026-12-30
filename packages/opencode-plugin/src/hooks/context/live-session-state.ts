@@ -75,6 +75,9 @@ export interface LiveSessionState {
     /** What a notice said of a session whose requests go out as OpenCode made them, until one goes out with what
      * Eidnara made. OpenCode takes a notice off the screen, and each comes once. */
     standingNotices: BoundedSessionMap<string>;
+    /** The messages of each session that memory capture passed over since no listing names their command: that command's
+     * name by the message's id. */
+    unreadCommandLines: BoundedSessionMap<Map<string, string>>;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */
@@ -186,5 +189,6 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         modelLimits: createModelLimits(directory),
         unlistedReader: undefined,
         standingNotices: new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS),
+        unreadCommandLines: new BoundedSessionMap<Map<string, string>>(MAX_TRACKED_SESSIONS),
     };
 }

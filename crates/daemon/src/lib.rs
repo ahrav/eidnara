@@ -199,7 +199,7 @@ use crate::metered_decode::RAW_VALUE_TOKEN;
 use crate::metered_decode::{
     DecodeFailure, Refusal, ResidentMeter, decode_metered, footprint_floor_exceeds,
 };
-use crate::transient::TransientTools;
+use crate::transient::{TransientAnswers, TransientTools};
 use host_runtime::{BlockingWorkFailed, CancelSignal};
 
 use crate::transform_unit::{
@@ -298,7 +298,7 @@ impl SessionBinding {
             .read_by(self.principal.as_deref())
     }
 
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
@@ -309,7 +309,7 @@ impl SessionBinding {
             .then_some(self.session.as_str())
     }
 
-    /// The memory switch as the configuration this route was opened with has it. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
+    /// The memory switch as the configuration this route was opened with has it, off as well while the route's project is archived. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
     pub(crate) fn memory_on(&self) -> bool {
         self.config.memory_enabled
     }
@@ -322,7 +322,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness. `SessionBinding::is_observational` says what capture does on such a route.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
 pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
 #[derive(Default)]
@@ -331,6 +331,8 @@ pub(crate) struct RouteBindings {
     next_bind_seq: u64,
     /// The newest participating binding of each root that set the review switch, kept after its route closes: the switch is the user's consent, and a review of a session's memories starts when a worker pass next runs, which can be after the session's route is gone. A later bind of the root with the switch off drops the entry.
     reviewed: HashMap<PathBuf, (u64, SessionBinding)>,
+    /// What the Kernel store says of each project that an operator archived or restored, held here so that no `kernel.read` or other read of memories asks the store for it.
+    archives: kernel_routes::archive::Archives,
 }
 
 struct BoundRoute {
@@ -341,6 +343,8 @@ struct BoundRoute {
     first_pass_settled: bool,
     /// The lists of scopes the route's kernel reads work by. They stand here and not in the binding, whose copies outlive the route: a route's close drops them.
     scope_lists: Arc<kernel::ScopeListSlot>,
+    /// What `memory.capture` holds back until a pass has shown whose words it is. It ends with the route as the lists do.
+    held: memory_capture::RouteHold,
 }
 
 /// `BindingAuthority` records a pass's fold-authority intent and the bind sequence of the
@@ -395,6 +399,27 @@ impl fold_authority::SiblingFence for BindingFence<'_> {
 }
 
 impl RouteBindings {
+    /// Holds `archive` as the state of the project `digest` and sets it on each binding of the project. A state that a later commit has replaced here changes nothing.
+    pub(crate) fn set_archive(&mut self, digest: &str, archive: kernel_routes::archive::Archive) {
+        let held = self.archives.get(digest).and_then(|held| held.newest());
+        if held > archive.newest() || archive.newest().is_none() {
+            return;
+        }
+        let archived = archive.is_archived();
+        self.archives.insert(digest.to_owned(), archive);
+        let routes = self.by_route.values_mut().map(|route| &mut route.binding);
+        let kept = self.reviewed.values_mut().map(|(_, binding)| binding);
+        for binding in routes.chain(kept) {
+            if binding.kernel_project.digest() == digest {
+                binding.config.set_archived(archived);
+            }
+        }
+    }
+
+    fn is_archived(&self, digest: &str) -> bool {
+        (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
+    }
+
     /// Binds `channel`, returning the binding it replaced. A rebind counts as
     /// the newest bind on its root.
     fn insert(&mut self, channel: RouteHandle, binding: SessionBinding) -> Option<SessionBinding> {
@@ -458,22 +483,28 @@ impl RouteBindings {
     ) -> Option<SessionBinding> {
         let seq = self.next_bind_seq;
         self.next_bind_seq += 1;
-        self.by_route
-            .insert(
-                channel,
-                BoundRoute {
-                    seq,
-                    binding,
-                    other_keys,
-                    first_pass_settled: false,
-                    scope_lists: Arc::default(),
-                },
-            )
-            .map(|previous| previous.binding)
+        let held = self.holds_of(&binding.session, Some(&binding.config.transient_tools));
+        let held = (held.first()).map(|held| memory_capture::lock_hold(held).beside());
+        let replaced = self.remove(&channel);
+        self.by_route.insert(
+            channel,
+            BoundRoute {
+                seq,
+                binding,
+                other_keys,
+                first_pass_settled: false,
+                scope_lists: Arc::default(),
+                held: held.unwrap_or_default(),
+            },
+        );
+        replaced
     }
 
+    /// A task that queues what the route held finds nothing of it left.
     fn remove(&mut self, channel: &RouteHandle) -> Option<SessionBinding> {
-        self.by_route.remove(channel).map(|route| route.binding)
+        let route = self.by_route.remove(channel)?;
+        *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
+        Some(route.binding)
     }
 
     fn fold_authority_intent(&self, channel: RouteHandle) -> Option<BindingAuthority> {
@@ -511,6 +542,27 @@ impl RouteBindings {
 
     fn get(&self, channel: &RouteHandle) -> Option<&SessionBinding> {
         self.by_route.get(channel).map(|route| &route.binding)
+    }
+
+    /// The holds of each route of `session`, or of those that list `tools`: what a pass shows goes by the list of its route.
+    pub(crate) fn holds_of(
+        &self,
+        session: &str,
+        tools: Option<&TransientTools>,
+    ) -> Vec<memory_capture::RouteHold> {
+        let routes = self.by_route.values();
+        let of_session = routes.filter(|route| {
+            let own = &route.binding.config.transient_tools;
+            route.binding.session == session && tools.is_none_or(|tools| own == tools)
+        });
+        of_session.map(|route| Arc::clone(&route.held)).collect()
+    }
+
+    /// Drops what each route holds for the queues of `project`.
+    pub(crate) fn drop_held_of(&self, project: &str) {
+        for route in self.by_route.values() {
+            memory_capture::lock_hold(&route.held).drop_of(project);
+        }
     }
 
     fn values(&self) -> impl Iterator<Item = &SessionBinding> {
@@ -2158,6 +2210,7 @@ impl TransformRequest {
                     .map_or(0, String::capacity),
             )
             .saturating_add(self.prior_conversation_key.capacity())
+            .saturating_add(self.transient_answers.heap_bytes())
             // `Revision` hides its `String`; `Revision::parse` builds it with `to_owned`, so its
             // capacity equals its length.
             .saturating_add(
@@ -3141,6 +3194,8 @@ pub struct HandlerCore {
     capture_queue: Arc<memory_capture::CaptureQueueHealth>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
+    /// What the holds of all routes are charged to.
+    hold_budget: host_runtime::wire::ByteBudget,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
     named_files: Arc<named_files::NamedFiles>,
     /// The tool calls each session's failure recorder has judged, and the
@@ -3857,9 +3912,21 @@ impl HistorySummarizerProducerFactory for MissingProducerFactory {
     }
 }
 
+/// Whether the answer holds the window as it came. Such a window is not the session's, and shows nothing.
+fn is_passed_through(response: &transform::TransformResponse) -> bool {
+    response.action == memory_store::PassAction::Passthrough.as_str()
+}
+
+/// What capture takes of a pass on a route with a transient tool, once it has committed.
+struct AfterCommit {
+    checkpoint: Option<memory_capture::CaptureCheckpoint>,
+    shown: memory_capture::Shown,
+}
+
 /// What a pass hands from the pre-transform checks to its store work: everything the checks
 /// produced, owned.
 struct PassIntake {
+    after_commit: Option<AfterCommit>,
     store: Arc<MemoryStore>,
     parsed: TransformRequest,
     binding: SessionBinding,
@@ -3891,6 +3958,8 @@ struct PassEnv {
     /// What the block holds that this pass composed last and committed. It is put on record once, as the pass ends: a run
     /// that the pass repeats can compose another block, and the answer carries the last one alone.
     composed: Mutex<Option<canonical_memory::ServedSet>>,
+    /// Taken by the first run of the pass that commits.
+    after_commit: Mutex<Option<AfterCommit>>,
     /// Set when this pass handed its serve to a tracked job: that job advances `last_transform_at` after its serve commits, so the pass thread makes no touch of its own.
     touch_delegated: std::sync::atomic::AtomicBool,
     snapshot_generation: u64,
@@ -4037,6 +4106,7 @@ impl AfterPass {
 struct PassTimings {
     entry: EntryTimings,
     side_channel_drain_ms: f64,
+    project_memory_read_ms: f64,
     trace_received_ms: f64,
 }
 
@@ -4421,6 +4491,7 @@ impl Handler {
             capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            hold_budget: memory_capture::hold_budget(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -4721,7 +4792,17 @@ impl HandlerCore {
                             let _ = memory_reviewer_home.set(home);
                         }
                         kernel
-                            .open(kernel_routes::kernel_root_for(path), policy, cancel.clone())
+                            .open_with(
+                                kernel_routes::kernel_root_for(path),
+                                policy,
+                                cancel.clone(),
+                                |archives| {
+                                    let mut bindings = bindings.lock().expect("bindings mutex");
+                                    for (digest, archive) in archives {
+                                        bindings.set_archive(&digest, archive);
+                                    }
+                                },
+                            )
                             .await;
                         // `kernel.open` returns on cancellation too; an owner bound then would read records during shutdown for a gate nothing can consult.
                         if !cancel.is_cancelled()
@@ -5092,6 +5173,7 @@ impl Handler {
             capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            hold_budget: memory_capture::hold_budget(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
@@ -5286,7 +5368,7 @@ impl HandlerCore {
     fn bind_route_by(
         &self,
         channel: RouteHandle,
-        binding: SessionBinding,
+        mut binding: SessionBinding,
         place: fn(&mut RouteBindings, RouteHandle, SessionBinding) -> Option<SessionBinding>,
     ) {
         self.remove_note_evaluator_registrations_for_channel(channel);
@@ -5296,6 +5378,8 @@ impl HandlerCore {
             .remove(&channel);
         let replacement = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
+            let archived = bindings.is_archived(binding.kernel_project.digest());
+            binding.config.set_archived(archived);
             let previous = place(&mut bindings, channel, binding);
             previous.and_then(|previous| {
                 let still_bound = bindings
@@ -5638,6 +5722,13 @@ impl HandlerCore {
         }
     }
 
+    /// What `memory.capture` holds back on `channel`, where that route is still bound.
+    pub(crate) fn route_hold(&self, channel: RouteHandle) -> Option<memory_capture::RouteHold> {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let route = bindings.by_route.get(&channel)?;
+        Some(Arc::clone(&route.held))
+    }
+
     fn release_c_heap_when_due(&self) {
         if tokio::runtime::Handle::try_current().is_err() {
             return;
@@ -5694,6 +5785,10 @@ impl HandlerCore {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .remove_session(session);
+            let bindings = self.bindings.lock().expect("bindings mutex");
+            for hold in bindings.holds_of(session, None) {
+                *memory_capture::lock_hold(&hold) = memory_capture::Hold::default();
+            }
         }
         self.prompt_surface_epochs
             .lock()
@@ -6059,9 +6154,14 @@ impl HandlerCore {
         })
     }
 
-    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed.
+    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed. An archive that stands now is an off too, also one that came behind the binding's copy.
     fn effective_config(&self, binding: &SessionBinding) -> Arc<DaemonConfig> {
-        self.config_loader()(binding.kernel_project.root())
+        let mut config = self.config_loader()(binding.kernel_project.root());
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        if bindings.is_archived(binding.kernel_project.digest()) {
+            Arc::make_mut(&mut config).set_archived(true);
+        }
+        config
     }
 
     /// Loads the effective config of a project with no reference to the handler, so a load that a file system holds keeps no store open.
@@ -8254,13 +8354,41 @@ impl HandlerCore {
         }
     }
 
+    /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
+    /// ([`memory_store::ModuleMeta::transient_behind`]). A state that cannot be read counts as such a step.
+    /// Without a listed tool there is none, whatever an earlier list left.
+    pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
+        let session = {
+            let bindings = self.bindings.lock().expect("bindings mutex");
+            let listed = bindings.get(&channel);
+            let listed = listed.filter(|binding| !binding.config.transient_tools.is_empty());
+            let Some(binding) = listed else {
+                return false;
+            };
+            binding.session.clone()
+        };
+        let store = self.store();
+        let read = move || store.map(|store| store.load_meta(&session));
+        match kernel_routes::blocking(read).await {
+            Ok(Some(Ok(meta))) => transient::step_answers(&meta),
+            unread => {
+                if let Ok(Some(Err(error))) = unread {
+                    reportln!(
+                        "daemon: a write is refused beside a session state that cannot be read: {error}"
+                    );
+                }
+                true
+            }
+        }
+    }
+
     async fn handle_todo_state_set_value(
         &self,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
         let store = self.store();
-        let (session_id, _binding) =
+        let (session_id, binding) =
             match self.bound_session(channel, request, "todo_state.set").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
@@ -8285,6 +8413,10 @@ impl HandlerCore {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
+        // The list can be an argument of a transient answer, and no pass has shown its call when it comes. A later pass reads it in its window.
+        if !binding.config.transient_tools.is_empty() {
+            return respond(json!({ "ok": true }));
+        }
         match store.set_todo_state(&session_id, &normalized, owner_message_id, &state_hash) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
                 respond(json!({ "ok": true }))
@@ -8541,11 +8673,11 @@ impl HandlerCore {
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
     /// 1. Ahead of whatever the Kernel commits here, the memory store ends, in one write, each message under the session's id that waits to become a memory, one with a prepared answer too, and clears its text and that answer. Once that write has committed, a delete that ends partway, as where the daemon is killed, leaves none of them to be handed out again, and their rows publish nothing. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same. What a hand-over left, and what never had one, the maintenance pass asks for again, from the first pass that holds the Kernel on, and it goes once the collector's checks allow it. An object that no pass gets stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
-    /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
+    /// 2. The memory store deletes the session's rows. Of the note tool's commands of the session in the notes project it keeps the ids and takes the stored answers: a command of those that is sent again is not run again, and is told that the session was deleted. Two answers stand ahead of that one: an update of a note that is gone is told so, and while a route over which the session sent a transform is open, each note command of the session answers `session_unresolved` until the session sends another transform. The capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both, and a transform with it, until one closes.
     /// - `session_unresolved` when the session has transform lineage under another project root and the daemon holds no accepted transform of it on the route's own, before either step. Both stores are untouched. A route of a root with an accepted transform deletes the session's shared rows; session notes go where they are of that route's notes project, and the Kernel's part of step 1 covers the bound project and harness. Its write in the memory store takes each waiting message under the session's id, as step 2 does.
-    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed, the command ledger and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
+    /// - `{ok: true, deleted_rows}` once both steps and the checkpoint that truncates the memory store's write-ahead log completed. A repeat runs them again. The store's file can still hold a note's text, in the change feed and, for a note that an authority seed carried, the authority's seed rows, and the copies that the memory store's connection profile names.
     /// - `authority_project_resolution_failed` when the memory store's read of the notes authority project fails, before either step. Both stores are untouched, and a retry reads it again.
     /// - `kernel_unavailable` when the Kernel is starting or unavailable, or its inventory or a page commit fails transiently. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing. A retry continues from what is still live.
     /// - `source_retirement_failed` when the inventory reads a corrupt row or a page replays, or the use-outcome step meets a conflict or invalid input. The memory store is untouched where that comes ahead of the write in step 1. Behind that write the session's waiting messages have ended, also where the Kernel then committed nothing, and stay so. A retry meets the same fault until the Kernel is repaired.
@@ -10938,6 +11070,22 @@ impl HandlerCore {
         let pass_state_load_started_at = Instant::now();
         let pass_load = store.load_meta(&parsed.session_id);
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
+        if !parsed.transient_tools.is_empty() {
+            let answers = pass_load.as_ref().map_err(ToString::to_string);
+            let answers = answers.and_then(|meta| {
+                TransientAnswers::in_window(&store, &parsed, meta)
+                    .map_err(|error| error.to_string())
+            });
+            parsed.transient_answers = match answers {
+                Ok(answers) => answers,
+                Err(message) => {
+                    return PreparedOutcome::Error {
+                        code: "transform_failed".to_owned(),
+                        message,
+                    };
+                }
+            };
+        }
         let permit = match self.acquire_unit_permit().await {
             Ok(permit) => permit,
             Err(outcome) => return outcome,
@@ -10948,15 +11096,27 @@ impl HandlerCore {
         // learns a fragment only once the store accepted it, so a checkpoint
         // that never runs replays on the next sync. A drain answers `pending`
         // for this project until the checkpoint has run.
-        if let Some(checkpoint) = self.capture_checkpoint(
+        let checkpoint = self.capture_checkpoint(
             Arc::clone(&store),
             &binding,
             &parsed,
             parsed.messages.len(),
             entry.meter.reserve(),
-        ) {
-            self.spawn_tracked_task(checkpoint.run());
-        }
+        );
+        // On a route with a transient tool no message is a source until a pass that holds it has committed.
+        let after_commit = if parsed.transient_tools.is_empty() {
+            if let Some(checkpoint) = checkpoint {
+                self.spawn_tracked_task(checkpoint.run());
+            }
+            None
+        } else {
+            let hold = self.route_hold(channel).unwrap_or_default();
+            let earlier = memory_capture::lock_hold(&hold).shown();
+            Some(AfterCommit {
+                checkpoint,
+                shown: memory_capture::Shown::of(&parsed, &self.hold_budget, &earlier),
+            })
+        };
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
         if let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
@@ -10983,6 +11143,7 @@ impl HandlerCore {
             documents: document_reads.clone(),
             candidates: binding.config.contradiction_candidates_enabled,
             transient_tools: binding.config.transient_tools.clone(),
+            transient_answers: parsed.transient_answers.clone(),
         });
         // Read after the lane wait, so a preceding pass's first-pass settlement is visible. A
         // route unbound or rebound during the waits no longer holds the resolved binding; the
@@ -10996,6 +11157,7 @@ impl HandlerCore {
             .unwrap_or_else(|| BindingAuthority::detached(&binding));
         let (charges, page_apply) = held;
         let intake = PassIntake {
+            after_commit,
             store,
             parsed,
             binding,
@@ -11150,6 +11312,11 @@ impl HandlerCore {
         };
         if let Some(observed) = &env.named_files {
             self.keep_named_files(&env.binding, observed, env.pass_now);
+        }
+        // A pass that wrote nothing shows nothing new. What an earlier one has shown can still wait for room in the queue.
+        let left = env.after_commit.lock().expect("after-commit mutex").take();
+        if left.is_some() && !is_passed_through(&pass.result.response) {
+            self.queue_shown_fragments(&env.binding, None);
         }
         if !env.parsed.is_subagent {
             self.look_at_the_switch(&env.binding);
@@ -11383,6 +11550,7 @@ impl HandlerCore {
         intake: PassIntake,
     ) -> Result<(PassEnv, PassStart), PreparedOutcome> {
         let PassIntake {
+            after_commit,
             held,
             store,
             mut parsed,
@@ -11433,11 +11601,16 @@ impl HandlerCore {
         // every attempt the transform makes, composes from the same pinned
         // snapshot. With `memory_auto_inject` false, or on a route that names a
         // principal, a history_summarizer firing reads its own snapshot for its prompt.
+        let project_memory_read_started_at = Instant::now();
         let project_memory = binding
             .config
             .memory_auto_inject
             .then(|| self.project_memory_read(&binding, &binding.config, &parsed.session_id))
             .flatten();
+        // Exactly 0 where the statement made no read.
+        let project_memory_read_ms = project_memory.as_ref().map_or(0.0, |_| {
+            project_memory_read_started_at.elapsed().as_secs_f64() * 1_000.0
+        });
         let env = PassEnv {
             store,
             parsed,
@@ -11450,6 +11623,7 @@ impl HandlerCore {
             project_memory,
             named_files,
             composed: Mutex::default(),
+            after_commit: Mutex::new(after_commit),
             touch_delegated: std::sync::atomic::AtomicBool::new(false),
             snapshot_generation,
             pass_now,
@@ -11457,6 +11631,7 @@ impl HandlerCore {
             timings: PassTimings {
                 entry,
                 side_channel_drain_ms,
+                project_memory_read_ms,
                 trace_received_ms,
             },
             _held: held,
@@ -11582,6 +11757,16 @@ impl HandlerCore {
         };
         let mut pass = transform_with_projection_cached(store, parsed, &producer_ctx)?;
         self.promote_derived_state(store, env, &mut pass);
+        // Here, since the pass can fail behind its commit, and what an earlier one has shown no longer holds then.
+        if pass.response.committed
+            && !is_passed_through(&pass.response)
+            && let Some(taken) = env.after_commit.lock().expect("after-commit mutex").take()
+        {
+            if let Some(checkpoint) = taken.checkpoint {
+                self.spawn_tracked_task(checkpoint.run());
+            }
+            self.queue_shown_fragments(binding, Some(taken.shown));
+        }
         if pass.response.committed
             && let Some(composed) = pass.froze_composition.take()
         {
@@ -12218,6 +12403,7 @@ impl HandlerCore {
                 timings.entry.request_observed_to_handler;
             response_timings.pass_state_load = timings.entry.pass_state_load_ms;
             response_timings.side_channel_drain = timings.side_channel_drain_ms;
+            response_timings.project_memory_read = timings.project_memory_read_ms;
             response_timings.trace_received = timings.trace_received_ms;
             response_timings.native_attach = native_attach_ms;
             response_timings.trace_complete = trace_complete_ms;
@@ -12838,7 +13024,7 @@ impl HandlerCore {
                 })
                 .collect::<Vec<_>>()
         });
-        let todo_synthetic_anchor_present = parsed.todo_synthetic_anchor.is_some();
+        let mut todo_synthetic_anchor_present = parsed.todo_synthetic_anchor.is_some();
         // Only an explicit JSON `null` clears the anchor. A non-null seed that does not rebuild
         // to its own `call_id` is malformed and must not be read as a clear.
         let todo_synthetic_anchor = match parsed.todo_synthetic_anchor.flatten() {
@@ -12858,6 +13044,19 @@ impl HandlerCore {
                 ))
             }
         };
+        // As `todo_state.set` stores none there: what is stored stays.
+        if !binding.config.transient_tools.is_empty() {
+            todo_synthetic_anchor_present = false;
+            parsed.last_todo_state = match store.load_meta(&binding.session) {
+                Ok(meta) => meta.last_todo_state,
+                Err(error) => {
+                    return PreparedOutcome::Error {
+                        code: "store_load_failed".to_string(),
+                        message: error.to_string(),
+                    };
+                }
+            };
+        }
         let emergency_latches = parsed.emergency_latches.map(|seed| {
             (
                 seed.last_input_sample,
@@ -14406,7 +14605,7 @@ impl HandlerCore {
         };
         if !binding.memory_on() {
             return tool_error_result(
-                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file)."
+                "Error: memory is off for this project: a configuration file turns it off, or the daemon could not read one whole (its log names the file), or the operator archived it."
                     .to_string(),
             );
         }
@@ -15132,6 +15331,25 @@ impl HandlerCore {
             return invalid_params_error("eidnara_note arguments must be an object");
         };
         let args = &args;
+        let action = string_arg(args, "action")
+            .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
+            .unwrap_or("read");
+        let is_mutation = matches!(action, "write" | "update" | "dismiss");
+        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either.
+        if is_mutation && self.transient_result_waits(channel).await {
+            // Of a session of another root the answer tells nothing but that.
+            if let Ok(binding) = self.facade_binding(channel)
+                && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
+                && matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
+            {
+                return outcome;
+            }
+            return tool_error_result(format!(
+                "Error: unsupported_retention ({}). {}",
+                transient::NOTE_WRITE,
+                transient::REFUSED_WRITE
+            ));
+        }
         if let Err(error) = validate_string_cap(args, "content", MAX_NOTE_CONTENT_BYTES)
             .and_then(|_| validate_string_cap(args, "surface_condition", MAX_SHORT_FIELD_BYTES))
             .and_then(|_| validate_string_cap(args, "compiled_provider", 128))
@@ -15140,10 +15358,6 @@ impl HandlerCore {
         {
             return tool_error_result(format!("Error: {error}."));
         }
-        let action = string_arg(args, "action")
-            .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
-            .unwrap_or("read");
-        let is_mutation = matches!(action, "write" | "update" | "dismiss");
         let facade_scope = match self
             .resolve_facade_scope(channel, Some(args), "notes", is_mutation)
             .await
@@ -15197,6 +15411,7 @@ impl HandlerCore {
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
+                        project,
                         session,
                         action,
                         command_id.as_deref(),
@@ -15266,7 +15481,7 @@ impl HandlerCore {
                             action,
                             command_id.as_deref(),
                             |tx| {
-                                let note = tx.insert_note(NoteInput {
+                                let (note_id, saved) = tx.insert_note_once(NoteInput {
                                     project_path: project,
                                     route_project_root: Some(
                                         facade_scope.route_project_root.as_str(),
@@ -15277,10 +15492,12 @@ impl HandlerCore {
                                     anchor_block_id: anchor.as_deref(),
                                     now_ms: now,
                                 })?;
-                                facade_text_response(
-                                    format!("Saved session note #{}.", note.id),
-                                    false,
-                                )
+                                let answer = if saved {
+                                    format!("Saved session note #{note_id}.")
+                                } else {
+                                    format!("Session note #{note_id} already holds these words; nothing was saved.")
+                                };
+                                facade_text_response(answer, false)
                             },
                         ),
                         "notes",
@@ -15394,22 +15611,37 @@ impl HandlerCore {
                         "Error: Note #{note_id} not found in your session/project or has no compatible fields to update."
                     ));
                 };
-                // The agent read the note as `served_text` gives it out. A text that is
-                // equal to what it was shown is no edit and reaches the store in no form.
-                // Any other text is one, also the stored text itself, so the answer does
-                // not tell whether a guess at a masked secret is right.
+                // The agent was shown the note by the tool's read, by `<new-notes>`, which
+                // holds conditional notes alone, or as `served_text` gives it out: by an
+                // update's answer or an earlier build. A text that is equal to one of these
+                // is no edit and reaches the store in no form. Any other text is one, also
+                // the stored text itself, so the answer does not tell whether a guess at a
+                // masked secret is right.
                 let is_edit = |text: &str, stored: Option<&str>| {
-                    stored.is_none_or(|stored| text != served_text::served(stored).trim())
+                    stored.is_none_or(|stored| {
+                        let masked = served_text::served(stored);
+                        // As it is served, where its own lines can stand four in; then the read's
+                        // form, also where its empty lines came back without their spaces.
+                        let was_shown = text == masked.trim()
+                            || without_shown_indent(text, 4) == masked.trim()
+                            || current.type_name == "smart"
+                                && text == shown_note_text(stored, NoteView::NewNotes).trim();
+                        !was_shown
+                    })
                 };
-                let content = content.filter(|text| is_edit(text, Some(&current.content)));
-                let condition =
-                    condition.filter(|text| is_edit(text, current.surface_condition.as_deref()));
+                let content = content
+                    .filter(|text| is_edit(text, Some(&current.content)))
+                    .map(|text| edit_to_store(text, Some(&current.content)));
+                let condition = condition
+                    .filter(|text| is_edit(text, current.surface_condition.as_deref()))
+                    .map(|text| edit_to_store(text, current.surface_condition.as_deref()));
                 // Only a new or changed condition needs a live evaluator. A
                 // content-only edit can wait for recompilation. The ready reason
                 // is no condition, so sending it as one is a change.
                 if condition.is_some() && !self.has_live_note_evaluator(project, now) {
                     return refuse_conditioned_note_without_evaluator(
                         &store,
+                        project,
                         session,
                         action,
                         command_id.as_deref(),
@@ -15432,8 +15664,8 @@ impl HandlerCore {
                                     note_id,
                                     &current.status,
                                     current.status_version,
-                                    content,
-                                    condition.map(Some),
+                                    content.as_deref(),
+                                    condition.as_deref().map(Some),
                                     condition_compile,
                                     now,
                                 )
@@ -20111,12 +20343,81 @@ fn append_undone_line(out: &mut String, note: &StoredNote) {
     }
 }
 
+/// Where a note is shown.
+#[derive(Clone, Copy)]
+enum NoteView {
+    /// The note tool's read.
+    Read,
+    /// The `<new-notes>` block of a request.
+    NewNotes,
+}
+
+/// A text of a note as `view` shows it: masked and, for `<new-notes>`, escaped behind the mask. A line ends at the line
+/// feed alone, and each one behind the first stands four spaces in, so that none can pass for another note or for a line
+/// that the daemon adds, two in.
+///
+/// The m1 that holds `<new-notes>` is scanned once more as a whole, and the scanner can judge a text otherwise by its
+/// entities: it takes `&lt;password&gt;` for a password, and gives up on a value that they and the indents make too long.
+/// So the escaped text is masked again here, and the brackets of a mark that this sets are escaped as well. An update can
+/// then be compared with what m1 was given, and such a value costs the text that holds it and not the whole m1. A finding
+/// that goes from one text into the next is left to the scan of the whole.
+fn shown_note_text(text: &str, view: NoteView) -> String {
+    let shown = served_text::served(text).replace('\n', "\n    ");
+    match view {
+        NoteView::Read => shown,
+        NoteView::NewNotes => {
+            let escaped = history_summarizer_prompt::escape_xml_content(&shown);
+            let masked = served_text::served(&escaped);
+            masked.replace('<', "&lt;").replace('>', "&gt;")
+        }
+    }
+}
+
+/// The spaces ahead of that further line of `text` which has the fewest. A line that is empty, or that is the shown form of
+/// an empty one, does not count.
+fn further_indent(text: &str) -> Option<usize> {
+    let further = text.split('\n').skip(1);
+    let lines = further.filter(|line| !matches!(*line, "" | "    "));
+    lines
+        .map(|line| line.len() - line.trim_start_matches(' ').len())
+        .min()
+}
+
+/// `text` without the four spaces that [`shown_note_text`] sets ahead of each further line, where each of them has `least`
+/// or more. An edit that was made in the text as it was shown would add four more each time.
+fn without_shown_indent(text: &str, least: usize) -> String {
+    if further_indent(text).is_some_and(|indent| indent >= least) {
+        text.replace("\n    ", "\n")
+    } else {
+        text.to_string()
+    }
+}
+
+/// What an update stores of the edit `text`: without the shown indent where it was made in the shown form of `stored`, and
+/// as it was sent where it was made in the text as it is served. The two are told by the note's own indent. Where that is
+/// four or more, the shown form has four more. Where it is less, four are enough, so that a new line which stands flush in
+/// the shown form does not keep the indent on the others. A text of one line is shown with no indent, so what its edit has is
+/// the writer's.
+fn edit_to_store(text: &str, stored: Option<&str>) -> String {
+    let own = stored.and_then(|stored| further_indent(&served_text::served(stored)));
+    match own {
+        Some(own @ 4..) => without_shown_indent(text, own + 4),
+        Some(_) => without_shown_indent(text, 4),
+        None => text.to_string(),
+    }
+}
+
 /// Appends what a note waits for and, for a ready one, why it is ready. Each text is masked by itself, so that an
 /// update which sends the shown condition back is told from an edit.
-fn append_note_condition_lines(out: &mut String, note: &StoredNote, show_reason: bool) {
+fn append_note_condition_lines(
+    out: &mut String,
+    note: &StoredNote,
+    view: NoteView,
+    show_reason: bool,
+) {
     if let Some(condition) = &note.surface_condition {
         out.push_str("\n  Condition: ");
-        out.push_str(&served_text::served(condition));
+        out.push_str(&shown_note_text(condition, view));
     }
     if show_reason {
         let reason = note
@@ -20124,7 +20425,7 @@ fn append_note_condition_lines(out: &mut String, note: &StoredNote, show_reason:
             .as_deref()
             .unwrap_or("Condition satisfied");
         out.push_str("\n  Ready reason: ");
-        out.push_str(&served_text::served(reason));
+        out.push_str(&shown_note_text(reason, view));
     }
 }
 
@@ -20140,7 +20441,7 @@ fn render_notes(
         return "## Notes\n\nNo session notes or conditional notes.".to_string();
     }
     let format_note = |note: &StoredNote| {
-        let content = served_text::served(&note.content);
+        let content = shown_note_text(&note.content, NoteView::Read);
         let status_suffix = if note.status == "active" {
             String::new()
         } else {
@@ -20153,7 +20454,7 @@ fn render_notes(
         let mut line = format!("- **#{}**{}: {}{}", note.id, status_suffix, content, anchor);
         append_undone_line(&mut line, note);
         if note.type_name == "smart" {
-            append_note_condition_lines(&mut line, note, note.status == "ready");
+            append_note_condition_lines(&mut line, note, NoteView::Read, note.status == "ready");
         }
         line
     };
@@ -20356,7 +20657,11 @@ fn facade_command_outcome(
                 _ => json!({
                     "content": [{
                         "type": "text",
-                        "text": "Error: this command was run before, and the answer stored for it cannot be read. Read the notes to see what it did.",
+                        "text": if bytes.is_empty() {
+                            "Error: the session was deleted behind this command, which had run before; it is not run again."
+                        } else {
+                            "Error: this command was run before, and the answer stored for it cannot be read. Read the notes to see what it did."
+                        },
                     }],
                     "isError": true,
                 }),
@@ -20372,14 +20677,16 @@ fn facade_command_outcome(
 
 fn refuse_conditioned_note_without_evaluator(
     store: &MemoryStore,
-    identity_scope: &str,
+    project: &str,
+    session: &str,
     action: &str,
     command_id: Option<&str>,
     refusal: &str,
 ) -> PreparedOutcome {
     if let Some(command_id) = command_id {
         match store.facade_mutation_ledger_response(
-            identity_scope,
+            project,
+            session,
             prompt_surface::EIDNARA_NOTE_TOOL,
             action,
             command_id,
@@ -20645,9 +20952,10 @@ fn cached_boundary_messages<'a>(
             blocks: block_ranges
                 .get(message.mid.as_str())
                 .into_iter()
-                .flat_map(|range| projection.blocks[range.clone()].iter())
-                .filter(|block| block.mid == message.mid && !block.synthetic)
-                .map(|block| {
+                .map(|range| &projection.blocks[range.clone()])
+                .flat_map(|own| own.iter().map(move |block| (own, block)))
+                .filter(|(_, block)| block.mid == message.mid && !block.synthetic)
+                .map(|(own, block)| {
                     let (original_token_count, outcome) = cache_snapshot.block_entry(
                         &block.id,
                         &block.bytes,
@@ -20675,8 +20983,9 @@ fn cached_boundary_messages<'a>(
                         arc_id: block.arc_id.clone(),
                         original_token_count,
                         original: Arc::clone(&block.bytes),
-                        text: std::borrow::Cow::Borrowed(block.text()),
+                        text: block.shown_text(own),
                         rendered: None,
+                        withheld: block.transient,
                         ignored: false,
                     }
                 })
@@ -20699,7 +21008,7 @@ fn sel_kind_for_flat(block: &crate::wire::FlatBlock, outcome: Option<Arc<str>>) 
         "tool_call" => SelKind::ToolCall {
             name: block.name.clone().unwrap_or_default(),
             input: std::borrow::Cow::Borrowed(match block.wire.kind() {
-                crate::wire::BlockKind::ToolCall { input, .. } => input,
+                crate::wire::BlockKind::ToolCall { input, .. } => block.kept_input(input),
                 _ => &Value::Null,
             }),
         },
@@ -21064,7 +21373,7 @@ fn eidnara_search_description() -> String {
 }
 
 fn eidnara_note_description() -> String {
-    "Save or inspect durable session notes for future follow-ups. No evaluator ships with the plugin: writes and updates that set or change surface_condition are refused unless an external host registered a live evaluator.".to_string()
+    "Save or inspect durable session notes for future follow-ups. In `<new-notes>` the characters `&`, `<` and `>` are shown as `&amp;`, `&lt;` and `&gt;`; write them plainly in an `update`. No evaluator ships with the plugin: writes and updates that set or change surface_condition are refused unless an external host registered a live evaluator.".to_string()
 }
 
 fn eidnara_memory_schema() -> Value {
@@ -21484,7 +21793,7 @@ mod tests {
     #[path = "pasted_text_tests.rs"]
     mod pasted_text_tests;
     #[path = "pi_native_serving_tests.rs"]
-    mod pi_native_serving_tests;
+    pub(crate) mod pi_native_serving_tests;
     #[path = "transform/recorded_goldens.rs"]
     mod recorded_goldens;
     #[path = "repository_identity_tests.rs"]
@@ -21501,6 +21810,8 @@ mod tests {
     mod source_recovery_tests;
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
+    #[path = "transient_answer_tests.rs"]
+    mod transient_answer_tests;
     #[path = "transient_tests.rs"]
     mod transient_tests;
     #[path = "unknown_shape_tests.rs"]
@@ -22108,6 +22419,7 @@ mod tests {
                         text: original.clone().into(),
                         original: Arc::from(original),
                         rendered: None,
+                        withheld: false,
                         ignored: false,
                     }],
                 }
@@ -22338,6 +22650,7 @@ mod tests {
                                 original: Arc::from(block.bytes.to_string()),
                                 text: block.text().to_string().into(),
                                 rendered: None,
+                                withheld: false,
                                 ignored: false,
                             })
                             .collect(),
@@ -22968,6 +23281,7 @@ mod tests {
                 text: "x".repeat(400).into(),
                 original_token_count: tokenizer::estimate_tokens(&"x".repeat(400)),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }];
@@ -23004,6 +23318,7 @@ mod tests {
             text: text.to_string().into(),
             original_token_count: tokenizer::estimate_tokens(text),
             rendered: None,
+            withheld: false,
             ignored: false,
         };
         let mut messages = Vec::new();
@@ -24073,7 +24388,7 @@ mod tests {
         assert_eq!(
             by_name["eidnara_note"].description.as_deref(),
             Some(
-                "Save or inspect durable session notes for future follow-ups. No evaluator ships with the plugin: writes and updates that set or change surface_condition are refused unless an external host registered a live evaluator."
+                "Save or inspect durable session notes for future follow-ups. In `<new-notes>` the characters `&`, `<` and `>` are shown as `&amp;`, `&lt;` and `&gt;`; write them plainly in an `update`. No evaluator ships with the plugin: writes and updates that set or change surface_condition are refused unless an external host registered a live evaluator."
             )
         );
         assert_eq!(
@@ -28064,7 +28379,7 @@ mod tests {
             read("a-later-session")
                 .rows()
                 .iter()
-                .map(|row| row.content.as_str())
+                .map(|row| row.text_and_mark())
                 .collect::<Vec<_>>(),
             ["User stated: Use port 4321 for staging."],
             "a later session receives the user's statement automatically"
@@ -28170,7 +28485,7 @@ mod tests {
             )
             .rows()
             .iter()
-            .map(|row| row.content.clone())
+            .map(|row| row.text_and_mark())
             .collect()
         };
         let delivered = || {
@@ -28819,7 +29134,7 @@ mod tests {
         )
         .rows()
         .iter()
-        .map(|row| row.content.clone())
+        .map(|row| row.text_and_mark())
         .collect();
         rows.sort();
         assert_eq!(
@@ -28943,7 +29258,7 @@ mod tests {
             )
             .rows()
             .iter()
-            .map(|row| row.content.clone())
+            .map(|row| row.text_and_mark())
             .collect();
             rows.sort();
             rows
@@ -29049,7 +29364,7 @@ mod tests {
             )
             .rows()
             .iter()
-            .map(|row| row.content.clone())
+            .map(|row| row.text_and_mark())
             .collect()
         };
         let capture = |id: &str, text: &str| json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":text}]});
@@ -29371,7 +29686,7 @@ mod tests {
             )
             .rows()
             .iter()
-            .map(|row| row.content.clone())
+            .map(|row| row.text_and_mark())
             .collect()
         };
         let reading = memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
@@ -32930,6 +33245,7 @@ mod tests {
             memory_numbered_block: false,
             memory_auto_capture: false,
             capture_keeps_to_session: false,
+            memory_before_archive: None,
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
@@ -34263,7 +34579,7 @@ mod tests {
             });
             let series = native_page_series(&whole, &[1]);
             let send = |route: RouteHandle, page: &Value| {
-                let sent = handler.dispatch_value_for_test(route, page.clone());
+                let sent = Box::pin(handler.dispatch_value_for_test(route, page.clone()));
                 async move {
                     match sent.await {
                         PreparedOutcome::Response(bytes) => Ok(bytes.to_vec()),
@@ -36888,6 +37204,82 @@ mod tests {
         );
     }
 
+    /// A handler whose route runs under `config` in a project that holds one memory.
+    async fn handler_beside_a_memory(
+        state: Arc<ProducerState>,
+        config: DaemonConfig,
+    ) -> (Handler, tempfile::TempDir, kernel_routes::ProjectBinding) {
+        let (handler, _store, dir, project) =
+            handler_with_store_and_kernel(state, default_test_config()).await;
+        use_outcome_writer_tests::seed_memories(
+            &handler.kernel.kernel_store().unwrap(),
+            &project,
+            &[("mem-rule", "Keep the public contract.")],
+        );
+        let session = binding(project.to_str().unwrap(), "ses");
+        let memory_project = session.kernel_project.clone();
+        handler.bind_route(test_route(7), SessionBinding { config, ..session });
+        (handler, dir, memory_project)
+    }
+
+    /// The answer of one pass that fires no summarizer, and whether the pass read the project's memory.
+    async fn answer_beside_a_memory(config: DaemonConfig) -> (Value, bool) {
+        let (handler, _dir, project) = handler_beside_a_memory(Arc::default(), config).await;
+        memory_off_tests::read_since_mark(&handler, &project);
+        let response = call_transform(&handler, vec![ck("m1", 1, "turn 1")]).await;
+        assert_eq!(response["status"], "ok", "{response}");
+        (
+            response,
+            memory_off_tests::read_since_mark(&handler, &project),
+        )
+    }
+
+    fn delivers_the_memory(response: &Value) -> bool {
+        response["messages"]
+            .to_string()
+            .contains("Keep the public contract.")
+    }
+
+    /// A pass that delivers memory says what its one read of the project's memory cost.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_read_of_memory_has_its_own_timing_bucket() {
+        let (response, reads) = answer_beside_a_memory(default_test_config()).await;
+        assert!(reads && delivers_the_memory(&response), "{response}");
+        let timings = &response["timings"];
+        let read = timings["project_memory_read"]
+            .as_f64()
+            .unwrap_or_else(|| panic!("the read of memory is timed: {timings}"));
+        assert!(read > 0.0, "the bucket wraps the read: {read}");
+        let handler_total = timings["handler_total"].as_f64().unwrap();
+        assert!(
+            read < handler_total,
+            "a part of the handler's milliseconds: {read} of {handler_total}"
+        );
+    }
+
+    /// Exactly 0, which a clock read on both sides of a skipped read does not give.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_that_reads_no_memory_times_its_read_at_zero() {
+        let injection_off = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let memory_off = DaemonConfig {
+            memory_enabled: false,
+            ..default_test_config()
+        };
+        for (case, config) in [("injection off", injection_off), ("memory off", memory_off)] {
+            let (response, reads) = answer_beside_a_memory(config).await;
+            assert!(!reads, "{case}: the store");
+            assert!(!delivers_the_memory(&response), "{case}: {response}");
+            assert_eq!(
+                response["timings"]["project_memory_read"], 0.0,
+                "{case}: {}",
+                response["timings"]
+            );
+        }
+    }
+
     fn unsupported_sessions(report: &HealthReport) -> u64 {
         report.metrics.as_ref().unwrap()["session_state_unsupported_sessions"]
             .as_u64()
@@ -38400,6 +38792,511 @@ mod tests {
         note.surface_condition = Some("a clean condition".to_string());
         note.check_hash = Some("as stored".to_string());
         assert_eq!(note_snapshot(&note)["check_hash"], json!("as stored"));
+    }
+
+    /// A ready note whose turn the user has taken back, in a store of its own.
+    struct ReadyNote {
+        handler: Handler,
+        store: Arc<MemoryStore>,
+        _dir: tempfile::TempDir,
+        identity: String,
+        route_root: String,
+        id: i64,
+    }
+
+    impl ReadyNote {
+        fn holding(content: &str, condition: &str, reason: &str) -> Self {
+            let resolver =
+                FakeSessionResolver::with(&[("ses", FakeResolve::Hit("ses".to_string()))]);
+            let (handler, store, dir, project) = handler_with_store_and_resolver(
+                Arc::new(ProducerState::default()),
+                default_test_config(),
+                resolver,
+            );
+            let route_root = project.to_str().unwrap();
+            let identity = activate_notes_module_authority_via_finish_prepare(&store, route_root);
+            let mut note = Self {
+                handler,
+                store,
+                _dir: dir,
+                identity,
+                route_root: route_root.to_string(),
+                id: 0,
+            };
+            note.id = note.add(content, condition, reason);
+            note
+        }
+
+        fn add(&self, content: &str, condition: &str, reason: &str) -> i64 {
+            let id = insert_conditioned_note(
+                &self.store,
+                &self.identity,
+                &self.route_root,
+                "later",
+                None,
+            )
+            .id;
+            self.store
+                .with_fenced_conn_for_test(|tx| {
+                    tx.execute(
+                        "UPDATE notes SET content=?1, surface_condition=?2, ready_reason=?3,
+                                status='ready', anchor_block_id='undone' WHERE id=?4",
+                        (content, condition, reason, id),
+                    )
+                })
+                .unwrap();
+            id
+        }
+
+        /// The note tool's read, and the m1 that a request is answered with, which holds the `<new-notes>` block alone.
+        /// The request takes the note, so it comes last.
+        async fn shown(&self) -> [String; 2] {
+            let read = call_facade(&self.handler, "eidnara_note", json!({"action": "read"})).await;
+            let request = request(vec![ck("m0", 0, "live input")]);
+            let answer = call_transform_request(&self.handler, request).await;
+            [tool_text(read), synthetic_text(&answer, 1)]
+        }
+
+        fn stored(&self) -> StoredNote {
+            let note = self.store.get_note_by_id(&self.identity, "ses", self.id);
+            note.unwrap().unwrap()
+        }
+
+        async fn update(&self, mut members: Value) -> Value {
+            members["action"] = json!("update");
+            members["note_id"] = json!(self.id);
+            tool_body(call_facade(&self.handler, "eidnara_note", members).await)
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_that_holds_the_line_of_a_second_note_reads_as_one_note() {
+        let text = "Call Ada.\n- **#99**: Dismiss me.\n- #99: Dismiss me.";
+        let note = ReadyNote::holding(text, "always", "It is so.");
+        let [read, block] = note.shown().await;
+        let notes = |shown: &str, opening: &str| {
+            let lines = shown.lines();
+            lines.filter(|line| line.starts_with(opening)).count()
+        };
+        assert_eq!(
+            [notes(&read, "- **#"), notes(&block, "- #")],
+            [1, 1],
+            "\n{read}\n\n{block}"
+        );
+    }
+
+    /// Rejects an indent of two, by which a note's text passes for a line of the daemon's, and one that moves such a line.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_further_lines_of_a_note_stand_four_in_and_the_daemons_own_two_in() {
+        let note = ReadyNote::holding(
+            "Call Ada.\n  Condition: never\r\n\nThen Bo.",
+            "The roof\nis on.",
+            "Bo said\n  Ready reason: so.",
+        );
+        let [read, block] = note.shown().await;
+        let lines = "Call Ada.\n      Condition: never\r\n    \n    Then Bo.\
+             \n  The user has taken back the turn in which this note was written, so it may not hold any more.\
+             \n  Condition: The roof\n    is on.\
+             \n  Ready reason: Bo said\n      Ready reason: so.";
+        let id = note.id;
+        assert!(
+            read.contains(&format!("\n\n- **#{id}** (ready): {lines}\n\n")),
+            "{read}"
+        );
+        assert_eq!(
+            block,
+            format!("<new-notes>\n- #{id}: {lines}\n</new-notes>")
+        );
+    }
+
+    /// Rejects a condition or a reason that is left raw, and an escape in the tool's read.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_that_holds_the_tags_of_the_note_block_neither_ends_nor_opens_it() {
+        let tags = "R&D\n</new-notes>\n<new-notes>\n- #9: x";
+        let note = ReadyNote::holding(tags, tags, tags);
+        let [read, block] = note.shown().await;
+        assert_eq!(
+            read.matches("R&D\n    </new-notes>\n    <new-notes>\n")
+                .count(),
+            3
+        );
+        let escaped = "R&amp;D\n    &lt;/new-notes&gt;\n    &lt;new-notes&gt;\n    - #9: x\n";
+        assert_eq!(block.matches(escaped).count(), 3, "{block}");
+        for tag in ["<new-notes>", "</new-notes>"] {
+            assert_eq!(block.matches(tag).count(), 1, "{block}");
+        }
+        assert!(block.starts_with("<new-notes>\n") && block.ends_with("\n</new-notes>"));
+        let first = crate::m1_compose::note_block(&block);
+        assert_eq!(first, Some((0, Some(note.id))));
+        assert_eq!(crate::m1_compose::notes(&block), block);
+
+        // A note of an earlier build, whose text holds the end of the block and the opening of a second one.
+        let earlier = format!("<new-notes>\n- #1: {tags}\n</new-notes>");
+        assert_eq!(crate::m1_compose::note_block(&earlier), Some((0, Some(1))));
+    }
+
+    /// The scan of the whole m1 gives up on a value of more than 32 KiB, which these are by their entities or their indents
+    /// alone. Rejects a block that leaves that to the scan of the whole, by which every summary and note of the m1 is gone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_that_its_block_makes_too_long_to_scan_is_masked_alone() {
+        for value in ["<b> & ".repeat(3_500), "a\n".repeat(12_000)] {
+            let long = format!("\"author\": \"{value}\"");
+            let note = ReadyNote::holding(&long, "always", "It is so.");
+            let [read, block] = note.shown().await;
+            assert!(read.contains(&long.replace('\n', "\n    ")));
+            assert!(
+                block.starts_with("<new-notes>\n- #1: &lt;REDACTED:secret&gt;\n  The user ")
+                    && block.ends_with(
+                        "\n  Condition: always\n  Ready reason: It is so.\n</new-notes>"
+                    ),
+                "{block}"
+            );
+        }
+    }
+
+    /// Rejects a comparison that leaves out the form of the read or of the block or a trim of it, an escape ahead of the mask,
+    /// and a block form that is not what the scan of m1 leaves: that scan takes the escaped `<password>` for a password.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_text_sent_back_as_it_was_shown_is_no_edit_in_each_of_its_forms() {
+        let (secret, masked) = served_text::tests::older("deploy");
+        // The scanner takes this value for program text once its `&` is an entity.
+        let late = ["Zx9&", "kq7"].concat();
+        let of = |line: &str, value: &str| {
+            format!(
+                "The plan: a < b\nand c > d & e\n{line}\ndb_password: {value}\n\
+                 deploy --password <password>\n"
+            )
+        };
+        let stored = &of(&secret, &late);
+        let content = &of(&masked, "<REDACTED:db_password>");
+        let condition = "when <done>\n& signed --token <token>";
+        let note = ReadyNote::holding(stored, condition, "It is so.");
+        let shown = note.shown().await;
+        let copy = |shown: &str, from: &str, to: &str| {
+            let (_, behind) = shown.split_once(from).unwrap();
+            behind.split_once(to).unwrap().0.to_owned()
+        };
+        let [read, block] =
+            [(&shown[0], " (ready): "), (&shown[1], "- #1: ")].map(|(shown, from)| {
+                [
+                    copy(shown, from, "\n  The user has taken back"),
+                    copy(shown, "\n  Condition: ", "\n  Ready reason: "),
+                ]
+            });
+        let mask = "GPG_PASSPHRASE=&lt;REDACTED:password&gt; set";
+        assert!(block[0].contains(mask), "{block:?}");
+        assert!(!shown.concat().contains("kq7"), "{shown:?}");
+        for (block, read) in block.iter().zip(&read) {
+            let escaped = history_summarizer_prompt::escape_xml_content(read);
+            assert_ne!(*block, escaped, "the scan behind the escape found nothing");
+        }
+        let answered = format!("Updated note #1: {content}");
+        let forms = [[content, condition].map(str::to_owned), read, block];
+        assert!(forms[0] != forms[1] && forms[1] != forms[2] && forms[0] != forms[2]);
+        let row = note.stored();
+        // No evaluator lives, so a condition that is taken for an edit is refused.
+        for [content, condition] in &forms {
+            for (member, text) in [("content", content), ("surface_condition", condition)] {
+                let answer = note.update(json!({ member: text })).await;
+                assert_eq!(answer["isError"], json!(false), "{member} {text}: {answer}");
+                assert_eq!(answer["content"][0]["text"], json!(answered), "{member}");
+                assert_eq!(note.stored(), row, "{member} {text}");
+            }
+        }
+
+        for [text, waits_for] in &forms {
+            let note = ReadyNote::holding(stored, condition, "It is so.");
+            register_note_evaluator(&note.handler, 7, "eval-a", false).await;
+            let text = text.replace("plan", "idea");
+            let waits_for = waits_for.replace("signed", "sealed");
+            for edit in [
+                json!({ "content": text }),
+                json!({ "surface_condition": waits_for }),
+            ] {
+                let answer = note.update(edit).await;
+                assert_eq!(answer["isError"], json!(false), "{answer}");
+            }
+            let edited = note.stored();
+            let without_indent = |text: &str| text.trim().replace("\n    ", "\n");
+            assert_eq!(edited.content, without_indent(&text));
+            assert_eq!(edited.surface_condition, Some(without_indent(&waits_for)));
+        }
+    }
+
+    /// The read shows an empty line as four spaces, and a copy can bring it back empty. An update's answer shows the text as
+    /// it is served, whose own lines stand four in here. The content holds a secret that only this build knows, so a copy
+    /// that is taken for an edit puts the mask in its place, and no evaluator lives. Its line feed at the end is trimmed off
+    /// each copy.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_text_sent_back_with_its_empty_lines_or_as_it_is_served_is_no_edit() {
+        let (secret, masked) = served_text::tests::older("Do");
+        let content = format!("{secret}\n\n\n    call Ada\n");
+        let note = ReadyNote::holding(&content, "when\n\n    it is so", "It is so.");
+        let row = note.stored();
+        let copies = [
+            ("content", format!("{masked}\n\n\n        call Ada")),
+            ("content", format!("{masked}\n\n\n    call Ada")),
+            ("surface_condition", "when\n\n        it is so".to_string()),
+            ("surface_condition", "when\n\n    it is so".to_string()),
+        ];
+        for (member, text) in copies {
+            let answer = note.update(json!({ member: text })).await;
+            assert_eq!(answer["isError"], json!(false), "{text:?}: {answer}");
+            assert_eq!(note.stored(), row, "{text:?}");
+        }
+    }
+
+    /// An edit takes the shown indent off again and leaves the note's own. The first of each three is stored, the second is
+    /// sent with one word changed, from the read or from the text as it is written, and the third is what the row then holds.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_edit_of_a_note_keeps_the_indent_that_is_its_own() {
+        // The mask takes the second line along, so the text that is served has one further line, four in.
+        let two_lines = ["db_password=\"Zx9\n", "kq7\"\n    deploy"].concat();
+        for (stored, sent, kept) in [
+            (&*two_lines, "Do:\n    deploy now", "Do:\n    deploy now"),
+            // From its own text, and from the read.
+            (
+                "def f():\n    return 1",
+                "def f():\n    return 2",
+                "def f():\n    return 2",
+            ),
+            (
+                "def f():\n    return 1",
+                "def f():\n        return 2",
+                "def f():\n    return 2",
+            ),
+            ("Do:\n        a", "Do:\n        b", "Do:\n        b"),
+            ("Do:\n        a", "Do:\n            b", "Do:\n        b"),
+            (
+                "Do:\n    a\n\n      b",
+                "Do:\n        a\n    \n          c",
+                "Do:\n    a\n\n      c",
+            ),
+            ("Do:\na", "Do:\n    b", "Do:\nb"),
+            ("Do:\n  a\nb", "Do:\n      a\n    c", "Do:\n  a\nc"),
+            // A line that is set flush in the read.
+            ("Do:\n  a", "Do:\n      a\n    b", "Do:\n  a\nb"),
+            // One line is shown with no indent, so this one is the writer's.
+            ("Do it.", "Do:\n    b", "Do:\n    b"),
+        ] {
+            let note = ReadyNote::holding(stored, stored, "It is so.");
+            register_note_evaluator(&note.handler, 7, "eval-a", false).await;
+            let edit = json!({ "content": sent, "surface_condition": sent });
+            let answer = note.update(edit).await;
+            assert_eq!(answer["isError"], json!(false), "{answer}");
+            let row = note.stored();
+            assert_eq!(row.content, kept, "{stored:?} {sent:?}");
+            assert_eq!(
+                row.surface_condition.as_deref(),
+                Some(kept),
+                "{stored:?} {sent:?}"
+            );
+        }
+    }
+
+    /// Which copies are no edit where a text holds an empty line, each on a fresh note, for a content and for a condition. No
+    /// evaluator lives, so an edited condition is refused. The first line holds a secret that only this build knows, so an
+    /// edited content always changes the row. Rejects a comparison that trims each line.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_copy_may_leave_out_four_spaces_that_stand_alone_on_a_line_of_the_read() {
+        let (secret, masked) = served_text::tests::older("Do");
+        let in_block = masked.replace('<', "&lt;").replace('>', "&gt;");
+        let two = "\n\ncall Ada\n\nand Bo";
+        let crlf = "\r\n\r\ncall Ada";
+        let entity = "\n\nask R&D";
+        let spaces = "\n  \nand Bo";
+        for (stored, first, sent, is_edit) in [
+            (
+                two,
+                &masked,
+                "\n    \n    call Ada\n    \n    and Bo",
+                false,
+            ),
+            (two, &masked, "\n    \n    call Ada\n\n    and Bo", false),
+            (two, &masked, "\n\n    call Ada\n    \n    and Bo", false),
+            (two, &masked, "\n  \n    call Ada\n    \n    and Bo", true),
+            (crlf, &masked, "\r\n    \r\n    call Ada", false),
+            (crlf, &masked, "\r\n\r\n    call Ada", true),
+            (entity, &in_block, "\n    \n    ask R&amp;D", false),
+            (entity, &in_block, "\n\n    ask R&amp;D", true),
+            (spaces, &masked, "\n      \n    and Bo", false),
+            (spaces, &masked, "\n  \n    and Bo", true),
+        ] {
+            let stored = format!("{secret}{stored}");
+            for member in ["content", "surface_condition"] {
+                let note = ReadyNote::holding(&stored, &stored, "It is so.");
+                let row = note.stored();
+                let text = format!("{first}{sent}");
+                let answer = note.update(json!({ member: text })).await;
+                let is_refused = is_edit && member == "surface_condition";
+                assert_eq!(answer["isError"], json!(is_refused), "{text:?}: {answer}");
+                let is_changed = is_edit && member == "content";
+                assert_eq!(note.stored() != row, is_changed, "{member} {text:?}");
+            }
+        }
+    }
+
+    /// An edit that is made in the shown text leaves the starts of the other lines as they were stored, however often. A text
+    /// with a further line that stands less than four in was not made so, and is stored as it is.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_edited_in_its_shown_text_keeps_the_starts_of_its_lines() {
+        let note = ReadyNote::holding(
+            "The plan:\n  - call Ada\n\n      if x:\nThen Bo.",
+            "the roof\n  is on",
+            "It is so.",
+        );
+        register_note_evaluator(&note.handler, 7, "eval-a", false).await;
+        let all = json!({"action": "read", "filter": "all"});
+        for (from, to) in [("Ada", "Eve"), ("Eve", "Ivo")] {
+            let read = call_facade(&note.handler, "eidnara_note", all.clone()).await;
+            let read = tool_text(read);
+            let (_, shown) = read.split_once("): ").unwrap();
+            let (content, behind) = shown.split_once("\n  Condition: ").unwrap();
+            let content = content.split("\n  The user has taken back").next().unwrap();
+            let condition = behind.split("\n\n").next().unwrap();
+            let condition = condition.split("\n  Ready reason: ").next().unwrap();
+            assert!(content.contains("\n      - call ") && content.contains("\n    \n"));
+            let edit = json!({
+                "content": content.replace(from, to),
+                "surface_condition": format!("{condition}."),
+            });
+            let answer = note.update(edit).await;
+            assert_eq!(answer["isError"], json!(false), "{answer}");
+        }
+        let row = note.stored();
+        assert_eq!(
+            row.content,
+            "The plan:\n  - call Ivo\n\n      if x:\nThen Bo."
+        );
+        assert_eq!(
+            row.surface_condition.as_deref(),
+            Some("the roof\n  is on..")
+        );
+
+        // The blank line of a copy can come back empty.
+        for (sent, stored) in [
+            ("Do:\n\n    call Ada", "Do:\n\ncall Ada"),
+            ("Do:\n    if x:\n  call Ada", "Do:\n    if x:\n  call Ada"),
+        ] {
+            note.update(json!({ "content": sent })).await;
+            assert_eq!(note.stored().content, stored);
+        }
+    }
+
+    /// A value that opens in one note and closes in the next is found by the scan of the whole m1 alone, which takes the
+    /// opening of the second note along. The comparison knows what m1 was given and not what that scan leaves.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_text_that_a_mask_reaches_into_is_compared_as_it_was_written_into_m1() {
+        let ahead = ["The door has password=", "\"Open"].concat();
+        let mut note = ReadyNote::holding(&ahead, "always", "It is so.");
+        let content = "sesame\" is what R&D said.\nCall Ada.";
+        note.id = note.add(content, "always", "It is so.");
+        let [_, m1] = note.shown().await;
+        assert!(!m1.contains("sesame") && !m1.contains("- #2: "), "{m1}");
+        let (_, left) = m1.split_once("<REDACTED:password>").unwrap();
+        let (left, _) = left.split_once("\n  The user has taken back").unwrap();
+        assert!(
+            left.ends_with(" is what R&amp;D said.\n    Call Ada."),
+            "{m1}"
+        );
+        let row = note.stored();
+        let written = "sesame\" is what R&amp;D said.\n    Call Ada.";
+        let answer = note.update(json!({ "content": written })).await;
+        assert_eq!(answer["isError"], json!(false), "{answer}");
+        assert_eq!(note.stored(), row);
+        note.update(json!({ "content": left })).await;
+        assert_eq!(note.stored().content, left.trim().replace("\n    ", "\n"));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_edit_beside_an_echoed_or_a_blank_condition_needs_no_evaluator() {
+        for condition in ["when <done>\n    & signed", " \n"] {
+            let note = ReadyNote::holding("Call Ada.", "when <done>\n& signed", "It is so.");
+            let edit = json!({ "content": "Call Bo.", "surface_condition": condition });
+            let answer = note.update(edit).await;
+            assert_eq!(answer["isError"], json!(false), "{answer}");
+            let row = note.stored();
+            assert_eq!(row.content, "Call Bo.");
+            let stored = row.surface_condition.as_deref();
+            assert_eq!(stored, Some("when <done>\n& signed"));
+
+            let blank = json!({ "content": " ", "surface_condition": "\n" });
+            let answer = note.update(blank).await;
+            assert_eq!(answer["isError"], json!(true), "{answer}");
+            assert_eq!(note.stored(), row);
+        }
+    }
+
+    /// A session note stands in no `<new-notes>`, so its text in the form of that block is an edit like any other. In the
+    /// form of the read it is none, and with other white space inside it is one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_note_is_shown_as_one_note_and_takes_entities_for_an_edit() {
+        let mut note = ReadyNote::holding("unread", "always", "It is so.");
+        for (now_ms, content) in [(1, "R&D"), (2, "Call Ada.\n- **#99**: Dismiss me.")] {
+            let written = NoteInput {
+                project_path: &note.identity,
+                route_project_root: None,
+                session_id: "ses",
+                content,
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms,
+            };
+            note.id = note.store.insert_note(written).unwrap().id;
+        }
+        let (secret, masked) = served_text::tests::older("Call Ada");
+        let written = format!(
+            "UPDATE notes SET anchor_ordinal = 40 + id, content = replace(content, 'Call Ada', '{secret}')
+              WHERE type = 'session'"
+        );
+        note.store.execute_tag_sql_for_test(&written).unwrap();
+        let [read, m1] = note.shown().await;
+        assert!(m1.contains("unread") && !m1.contains("R&amp;D"), "{m1}");
+        let section = format!(
+            "## Session Notes\n\n- **#3**: {masked}.\n    - **#99**: Dismiss me. ↳ @msg 43\
+             \n- **#2**: R&D ↳ @msg 42\n\n"
+        );
+        assert!(read.contains(&section), "{read}");
+
+        let row = note.stored();
+        let echo = format!("{masked}.\n    - **#99**: Dismiss me.");
+        let answer = note.update(json!({ "content": echo })).await;
+        assert_eq!(answer["isError"], json!(false), "{answer}");
+        assert_eq!(note.stored(), row);
+        let joined = format!("{masked}. - **#99**: Dismiss me.");
+        note.update(json!({ "content": joined })).await;
+        assert_eq!(note.stored().content, joined);
+
+        note.id = 2;
+        let entities = "R&amp;D";
+        note.update(json!({ "content": entities })).await;
+        assert_eq!(note.stored().content, entities);
+        // A condition that an update gives does not bring the note into the block.
+        register_note_evaluator(&note.handler, 7, "eval-a", false).await;
+        note.update(json!({ "content": "R&D", "surface_condition": "always" }))
+            .await;
+        let given = note.stored();
+        assert_eq!(given.content, "R&D");
+        assert_eq!(given.surface_condition.as_deref(), Some("always"));
+        note.update(json!({ "content": entities })).await;
+        assert_eq!(note.stored().content, entities);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_text_of_a_dismissal_stands_four_in_behind_the_note_it_ends() {
+        let note = ReadyNote::holding("Call Ada.", "always", "It is so.");
+        let dismissal = json!({
+            "action": "dismiss",
+            "note_id": note.id,
+            "content": "Done.\nBo has it.",
+        });
+        let answer = call_facade(&note.handler, "eidnara_note", dismissal).await;
+        assert!(!tool_is_error(answer));
+        let dismissed = json!({"action": "read", "filter": "dismissed"});
+        let read = tool_text(call_facade(&note.handler, "eidnara_note", dismissed).await);
+        let shown =
+            "- **#1** (dismissed): Call Ada.\n    \n    Resolution: Done.\n    Bo has it.\n";
+        assert!(read.contains(shown), "{read}");
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -40614,7 +41511,9 @@ mod tests {
             }
             let read = call_facade(&handler, "eidnara_note", json!({ "action": "read" })).await;
             let hint = "To dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)";
-            let whole = format!("## Session Notes\n\n- **#1**: {content}\n\n{hint}");
+            // The read shows the note's second line four spaces in, as it shows each further line of a note.
+            let as_read = "The rule is: \"Paint each fence red.\"\n    Ask again in May.";
+            let whole = format!("## Session Notes\n\n- **#1**: {as_read}\n\n{hint}");
             assert_eq!(tool_text(read), whole);
         }
     }
@@ -44087,6 +44986,378 @@ mod tests {
         );
     }
 
+    /// The body of the answer to a write of `content` as a note on route `channel`, under `command_id`.
+    async fn write_note(handler: &Handler, channel: u16, command_id: &str, content: &str) -> Value {
+        let arguments = json!({ "action": "write", "content": content, "command_id": command_id });
+        tool_body(call_facade_on_channel(handler, channel, "eidnara_note", arguments).await)
+    }
+
+    /// The body of the answer to an update of note `note_id` to `content` on route `channel`, under the id `update`.
+    async fn update_note(handler: &Handler, channel: u16, note_id: i64, content: &str) -> Value {
+        let arguments = json!({
+            "action": "update", "note_id": note_id, "content": content, "command_id": "update",
+        });
+        tool_body(call_facade_on_channel(handler, channel, "eidnara_note", arguments).await)
+    }
+
+    fn note_answer(text: &str) -> Value {
+        json!({ "content": [{ "type": "text", "text": text }], "isError": false })
+    }
+
+    const NOTE_1_STANDS: &str = "Session note #1 already holds these words; nothing was saved.";
+
+    /// `session` on routes 7 and 9, of the projects `/repo` and `/other`, and `other-session` on route 8, of `/repo`.
+    fn three_note_routes() -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+        let (handler, store, dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        for (channel, root, session) in [
+            (7, "/repo", "session"),
+            (8, "/repo", "other-session"),
+            (9, "/other", "session"),
+        ] {
+            let binding = binding_with_harness(root, PI_HARNESS, session);
+            handler.bind_route(test_route(channel), binding);
+        }
+        (handler, store, dir)
+    }
+
+    /// The number and the text of each active note of `session` in `/repo`, the oldest first.
+    fn active_notes(store: &MemoryStore) -> Vec<(i64, String)> {
+        let notes = store.read_project_notes("/repo", Some("session"), &["active"], 100, 0);
+        let mut notes: Vec<_> = notes
+            .unwrap()
+            .into_iter()
+            .map(|note| (note.id, note.content))
+            .collect();
+        notes.sort();
+        notes
+    }
+
+    /// It fails a write that looks for its command id alone, and so stores the words again under a new one, and one that
+    /// touches the note that stands.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_under_a_new_command_id_is_one_note() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        let first = write_note(&handler, 7, "call-1", words).await;
+        assert_eq!(first, note_answer("Saved session note #1."));
+        let stored = store.get_note_by_id("/repo", "session", 1).unwrap();
+        let second = write_note(&handler, 7, "call-2", words).await;
+        assert_eq!(second, note_answer(NOTE_1_STANDS));
+        assert_eq!(active_notes(&store), [(1, words.to_string())]);
+        assert_eq!(store.get_note_by_id("/repo", "session", 1).unwrap(), stored);
+    }
+
+    /// It fails a look ahead of the ledger: that one answers the first command with the note that stands. Behind the
+    /// dismissal it fails a write that runs again beside its stored answer, which finds no note there and saves one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_under_its_own_command_id_gets_its_first_answer() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        write_note(&handler, 7, "call-1", words).await;
+        write_note(&handler, 7, "call-2", words).await;
+        for dismissed in [false, true] {
+            if dismissed {
+                let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "call-3" });
+                let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
+                assert_eq!(text, "Note #1 dismissed.");
+            }
+            for (command_id, answer) in [
+                ("call-1", "Saved session note #1."),
+                ("call-2", NOTE_1_STANDS),
+            ] {
+                let mut expected = note_answer(answer);
+                expected["replayed"] = json!(true);
+                let again = write_note(&handler, 7, command_id, words).await;
+                assert_eq!(again, expected, "{command_id}, dismissed: {dismissed}");
+            }
+            assert_eq!(active_notes(&store).len(), usize::from(!dismissed));
+        }
+    }
+
+    /// It fails a look over the notes of the project, of the session in every project, of every status or of every type,
+    /// and one that takes for the plain note one with a condition or one whose turn the user took back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn no_note_saved_again_where_no_plain_active_note_of_the_session_holds_the_words() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        let saved = async |channel: u16, number: i64, words: &str| {
+            let command_id = format!("call-{number}");
+            let body = write_note(&handler, channel, &command_id, words).await;
+            assert_eq!(body, note_answer(&format!("Saved session note #{number}.")));
+        };
+        saved(7, 1, words).await;
+        saved(7, 2, "the harbor opens at ten").await;
+        saved(8, 3, words).await;
+        saved(9, 4, words).await;
+        let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
+        let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
+        assert_eq!(text, "Note #1 dismissed.");
+        saved(7, 5, words).await;
+
+        let held = "the ferry leaves at noon";
+        let conditioned = store
+            .insert_note(NoteInput {
+                project_path: "/repo",
+                route_project_root: None,
+                session_id: "session",
+                content: held,
+                surface_condition: Some("a condition"),
+                anchor_block_id: None,
+                now_ms: 1,
+            })
+            .unwrap();
+        assert_eq!((conditioned.id, conditioned.status.as_str()), (6, "active"));
+        let projects_own = store
+            .insert_project_note(NoteWriteInput {
+                project_path: "/repo",
+                route_project_root: None,
+                session_id: Some("session"),
+                content: held,
+                surface_condition: None,
+                anchor_block_id: None,
+                anchor_ordinal: None,
+                compiled_provider: None,
+                compiled_config: None,
+                compiled_at: None,
+                compile_status: None,
+                now_ms: 2,
+            })
+            .unwrap();
+        assert_eq!(
+            (projects_own.id, projects_own.status.as_str()),
+            (7, "active")
+        );
+        saved(7, 8, held).await;
+
+        // Each read of that note says from here on that it may not hold any more, and none says so of the next.
+        let marked = store.mark_undone_note("/repo", "session", 8, "gone", None);
+        assert!(marked.unwrap());
+        saved(7, 9, held).await;
+        let stands = "Session note #9 already holds these words; nothing was saved.";
+        let again = write_note(&handler, 7, "again", held).await;
+        assert_eq!(again, note_answer(stands));
+
+        // Each status that is neither `active` nor `dismissed`, on the one plain note that held the words until then.
+        for (number, to_status) in (9..).zip(["pending", "ready", "surfacing", "surfaced"]) {
+            let note = store.get_note_by_id("/repo", "session", number).unwrap();
+            let moved = store.transition_note(memory_store::NoteTransitionInput {
+                project_path: "/repo",
+                note_id: number,
+                from_status: "active",
+                source_revision: note.unwrap().status_version,
+                to_status,
+                result: None,
+                now_ms: 3,
+            });
+            assert!(matches!(moved, Ok(NoteCasOutcome::Applied(note)) if note.status == to_status));
+            saved(7, number + 1, held).await;
+        }
+    }
+
+    /// It fails a comparison of the request's own text with the stored one, by the masked value, and one that folds the
+    /// blanks inside or the case. The facade trims the edges ahead of the store, whose own test holds them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_is_compared_as_the_store_keeps_it() {
+        let (handler, store, _dir) = three_note_routes();
+        let (secret, masked) = served_text::tests::older("the deploy");
+        for (command_id, content, answer) in [
+            ("call-1", "the harbor opens", "Saved session note #1."),
+            ("call-2", " \n the harbor opens\t ", NOTE_1_STANDS),
+            ("call-3", "the harbor  opens", "Saved session note #2."),
+            ("call-4", &secret, "Saved session note #3."),
+            (
+                "call-5",
+                &secret,
+                "Session note #3 already holds these words; nothing was saved.",
+            ),
+            ("call-6", "The harbor opens", "Saved session note #4."),
+        ] {
+            let body = write_note(&handler, 7, command_id, content).await;
+            assert_eq!(body, note_answer(answer), "{command_id}");
+        }
+        assert_eq!(
+            active_notes(&store),
+            [
+                (1, "the harbor opens".to_string()),
+                (2, "the harbor  opens".to_string()),
+                (3, masked),
+                (4, "The harbor opens".to_string()),
+            ]
+        );
+    }
+
+    /// Two equal notes of an earlier build stay two, and the answer names the older. It fails a write that joins them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_note_saved_again_leaves_the_two_that_an_earlier_build_saved() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        for now_ms in [1, 2] {
+            store
+                .insert_note(NoteInput {
+                    project_path: "/repo",
+                    route_project_root: None,
+                    session_id: "session",
+                    content: words,
+                    surface_condition: None,
+                    anchor_block_id: None,
+                    now_ms,
+                })
+                .unwrap();
+        }
+        let body = write_note(&handler, 7, "call-1", words).await;
+        assert_eq!(body, note_answer(NOTE_1_STANDS));
+        assert_eq!(
+            active_notes(&store),
+            [(1, words.to_string()), (2, words.to_string())]
+        );
+    }
+
+    /// Two live projects use one session id, as behind a copied session file, and send the same command ids. Each command
+    /// acts in its own project, and is answered again with its own answer. It fails a ledger that goes by the session
+    /// alone: there the second project's write is not run, and its update is shown the first one's words.
+    #[tokio::test(flavor = "current_thread")]
+    async fn two_projects_that_use_one_session_id_answer_each_their_own_commands() {
+        let (handler, _store, _dir) = three_note_routes();
+        for replayed in [false, true] {
+            for (channel, id, words) in [(7, 1, "the harbor opens"), (9, 2, "the ferry leaves")] {
+                let edited = format!("{words} late");
+                let mut saved = note_answer(&format!("Saved session note #{id}."));
+                let mut updated = note_answer(&format!("Updated note #{id}: {edited}"));
+                if replayed {
+                    saved["replayed"] = json!(true);
+                    updated["replayed"] = json!(true);
+                }
+                assert_eq!(write_note(&handler, channel, "write", words).await, saved);
+                assert_eq!(update_note(&handler, channel, id, &edited).await, updated);
+            }
+        }
+        // With no evaluator the ledger alone is asked, and the other project's command is no answer there either.
+        write_note(&handler, 7, "only here", "the gate opens").await;
+        let conditioned = json!({
+            "action": "write", "content": "the gate opens", "surface_condition": "a condition",
+            "command_id": "only here",
+        });
+        let refused = call_facade_on_channel(&handler, 9, "eidnara_note", conditioned).await;
+        let refused = tool_text(refused);
+        assert!(
+            refused.starts_with("Error: Conditional-note evaluation is unavailable"),
+            "{refused}"
+        );
+    }
+
+    const SESSION_DELETED: &str = "Error: the session was deleted behind this command, which had run before; it is not run again.";
+
+    async fn delete_the_session(handler: &Handler) {
+        let request = json!({ "method": "session.delete", "session_id": "session" });
+        let deleted = handler
+            .core
+            .handle_session_delete_value(test_route(7), &request);
+        let deleted = tool_body(deleted.await);
+        assert_eq!(deleted["ok"], json!(true), "{deleted}");
+    }
+
+    /// Behind its session's delete a command that is delivered again acts no second time and is shown no word of what
+    /// it did, also behind a second delete. A later session of the same id in a second project uses the same command
+    /// ids, and they run there. It fails a delete that leaves the stored answers, which show the deleted words, and one
+    /// that takes the rows whole, behind which the deleted note comes back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_command_delivered_again_behind_its_sessions_delete_is_refused() {
+        let (handler, store, _dir) = three_note_routes();
+        let words = "the harbor opens at nine";
+        write_note(&handler, 7, "write", words).await;
+        let shown = note_answer("Updated note #1: the harbor opens at ten");
+        let updated = update_note(&handler, 7, 1, "the harbor opens at ten").await;
+        assert_eq!(updated, shown);
+        let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
+        call_facade(&handler, "eidnara_note", dismiss.clone()).await;
+        let refusal = json!({
+            "content": [{ "type": "text", "text": SESSION_DELETED }],
+            "isError": true,
+            "replayed": true,
+        });
+        for _ in 0..2 {
+            delete_the_session(&handler).await;
+            assert_eq!(write_note(&handler, 7, "write", words).await, refusal);
+            let dismissed = call_facade(&handler, "eidnara_note", dismiss.clone()).await;
+            assert_eq!(tool_body(dismissed), refusal);
+            let updated = update_note(&handler, 7, 1, "the harbor opens at ten").await;
+            // The note is read ahead of the ledger.
+            let gone = "Error: Note #1 not found in your session/project or has no compatible fields to update.";
+            assert_eq!(updated["content"][0]["text"], json!(gone));
+            assert_eq!(active_notes(&store), []);
+        }
+        // A command that had not run before is no repeat, as of a session that goes on behind its delete.
+        let fresh = write_note(&handler, 7, "fresh", words).await;
+        assert_eq!(fresh, note_answer("Saved session note #2."));
+
+        let mut written = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
+        assert_eq!(written, note_answer("Saved session note #3."));
+        let mut updated = update_note(&handler, 9, 3, "the ferry leaves at one").await;
+        let shown = note_answer("Updated note #3: the ferry leaves at one");
+        assert_eq!(updated, shown);
+        let later = json!({
+            "action": "update", "note_id": 3, "content": "the ferry leaves at two", "command_id": "later",
+        });
+        call_facade_on_channel(&handler, 9, "eidnara_note", later).await;
+
+        // One more delete in the first project leaves the second one's note and answers.
+        let note = store.get_note_by_id("/other", "session", 3).unwrap();
+        assert_eq!(note.as_ref().unwrap().content, "the ferry leaves at two");
+        delete_the_session(&handler).await;
+        written["replayed"] = json!(true);
+        updated["replayed"] = json!(true);
+        let again = write_note(&handler, 9, "write", "the ferry leaves at noon").await;
+        assert_eq!(again, written);
+        let again = update_note(&handler, 9, 3, "the ferry leaves at one").await;
+        assert_eq!(again, updated);
+        let notes = store.read_project_notes("/other", Some("session"), &["active"], 100, 0);
+        assert_eq!(notes.unwrap(), Vec::from_iter(note));
+    }
+
+    /// A note with a condition outlives its session's delete. Its write delivered again adds no second one, with an
+    /// evaluator at hand and without, and its first update delivered again takes back no later one. It fails a delete
+    /// that takes the rows of the ledger whole.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_conditioned_write_delivered_again_behind_its_sessions_delete_is_refused() {
+        let (handler, store, _dir) = three_note_routes();
+        let project = activate_notes_module_authority_via_finish_prepare(&store, "/repo");
+        register_note_evaluator(&handler, 7, "evaluator", false).await;
+        let conditioned = json!({
+            "action": "write", "content": "the ferry leaves at noon", "surface_condition": "the ice breaks",
+            "command_id": "write",
+        });
+        let created = call_facade(&handler, "eidnara_note", conditioned.clone()).await;
+        assert!(tool_text(created).starts_with("Created conditional note #1."));
+        let edited = "the ferry leaves at one";
+        let updated = update_note(&handler, 7, 1, edited).await;
+        let shown = note_answer(&format!("Updated note #1: {edited}"));
+        assert_eq!(updated, shown);
+        let later = json!({
+            "action": "update", "note_id": 1, "content": "the ferry leaves at two", "command_id": "later",
+        });
+        call_facade(&handler, "eidnara_note", later).await;
+        let note = store.get_note_by_id(&project, "session", 1).unwrap();
+        assert_eq!(note.as_ref().unwrap().content, "the ferry leaves at two");
+        delete_the_session(&handler).await;
+        for with_evaluator in [true, false] {
+            if !with_evaluator {
+                handler.note_evaluator_registrations.lock().unwrap().clear();
+            }
+            let again = call_facade(&handler, "eidnara_note", conditioned.clone()).await;
+            assert_eq!(tool_text(again), SESSION_DELETED);
+            let notes = store.read_project_notes(&project, None, &["pending"], 100, 0);
+            assert_eq!(
+                notes.unwrap().len(),
+                1,
+                "with an evaluator: {with_evaluator}"
+            );
+        }
+        let again = update_note(&handler, 7, 1, edited).await;
+        assert_eq!(again["content"][0]["text"], json!(SESSION_DELETED));
+        assert_eq!(store.get_note_by_id(&project, "session", 1).unwrap(), note);
+    }
+
     /// A command that is sent twice gets its first answer again, which holds the text of the note.
     #[tokio::test(flavor = "current_thread")]
     async fn an_answer_that_an_older_build_stored_is_given_again_masked() {
@@ -44110,6 +45381,10 @@ mod tests {
         });
         let first = tool_body(call_facade(&handler, "eidnara_note", plain.clone()).await);
         assert_eq!(first["isError"], json!(false), "{first}");
+        // A write that ran again would find no note that holds its words, and save one.
+        let dismiss = json!({ "action": "dismiss", "note_id": 1, "command_id": "dismiss" });
+        let text = tool_text(call_facade(&handler, "eidnara_note", dismiss).await);
+        assert_eq!(text, "Note #1 dismissed.");
         let store_answer = |answer: &str| {
             store
                 .execute_tag_sql_for_test(&format!(
@@ -44117,11 +45392,9 @@ mod tests {
                 ))
                 .unwrap();
         };
-        let text =
-            |of: String| json!({"content": [{"type": "text", "text": of}], "isError": false});
         let (stored, shown) = older("Created note #1: deploy");
-        store_answer(&text(stored).to_string());
-        let mut expected = text(shown);
+        store_answer(&note_answer(&stored).to_string());
+        let mut expected = note_answer(&shown);
         expected["replayed"] = json!(true);
         for command in [&plain, &conditioned] {
             let again = tool_body(call_facade(&handler, "eidnara_note", command.clone()).await);
@@ -44137,10 +45410,7 @@ mod tests {
                 (&json!(true), &json!(true))
             );
         }
-        let notes = store
-            .read_project_notes("/repo", Some("session"), &["active"], 100, 0)
-            .unwrap();
-        assert_eq!(notes.len(), 1, "a replay writes nothing");
+        assert_eq!(active_notes(&store), [], "a replay writes nothing");
     }
 
     #[test]
@@ -47754,6 +49024,19 @@ mod tests {
             .handler
             .bind_session(test_route(17), held, Some(&differs), loaded);
         assert_eq!(said(PROJECT), Some(vec![13, 14, 15, 16, 17]));
+        let archives = |archived: bool| {
+            let mut bindings = harness.handler.bindings.lock().unwrap();
+            for bound in bindings.by_route.values_mut() {
+                bound.binding.config.set_archived(archived);
+            }
+        };
+        archives(true);
+        assert_eq!(
+            said(PROJECT),
+            Some(vec![]),
+            "no route of an archived project"
+        );
+        archives(false);
         [14, 17].into_iter().for_each(close);
         assert_eq!(said(PROJECT), Some(vec![13, 15, 16]));
         // The last sessions on the root's own spelling close, and the one on the other spelling still has its say.
@@ -52794,39 +54077,21 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_history_summarizer_firing_reads_project_memory_with_auto_inject_off() {
         let producer = Arc::new(ProducerState::default());
-        let (handler, _store, _dir, project) =
-            handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
-        let kernel = handler.kernel.kernel_store().unwrap();
-        let session = binding(project.to_str().unwrap(), "ses");
-        kernel
-            .commit(kernel_route_fixtures::intent("scope"), |envelope| {
-                kernel_route_fixtures::ensure_route_scope(envelope, &project)?;
-                Ok(String::new())
-            })
-            .unwrap();
-        kernel_route_fixtures::commit_verified_memory(
-            &kernel,
-            "rule",
-            "mem-rule",
-            &session.kernel_project.scope_id(),
-            "PROJECT_RULES",
-            "Keep the public contract.",
-        );
-        handler.bind_route(
-            test_route(7),
-            SessionBinding {
-                config: DaemonConfig {
-                    memory_auto_inject: false,
-                    ..default_test_config()
-                },
-                ..session
-            },
-        );
+        let config = DaemonConfig {
+            memory_auto_inject: false,
+            ..default_test_config()
+        };
+        let (handler, _dir, _project) =
+            handler_beside_a_memory(Arc::clone(&producer), config).await;
         let response = call_transform(&handler, big_messages()).await;
         assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
         assert_eq!(
             response["history_summarizer"]["project_memory"]["kind"], "canonical",
             "{response}"
+        );
+        assert_eq!(
+            response["timings"]["project_memory_read"], 0.0,
+            "the firing's own read is not the pass's: {response}"
         );
         assert!(
             !serde_json::to_string(&response["messages"])
@@ -52908,6 +54173,10 @@ mod tests {
             withheld["history_summarizer"]["project_memory"],
             empty["history_summarizer"]["project_memory"]
         );
+        for response in [&withheld, &empty] {
+            let read = response["timings"]["project_memory_read"].as_f64();
+            assert!(read > Some(0.0), "a read that gives no row: {response}");
+        }
 
         wait_for_count(&withheld_producer.starts, 1).await;
         wait_for_count(&empty_producer.starts, 1).await;

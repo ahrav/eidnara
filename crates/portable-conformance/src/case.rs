@@ -32,8 +32,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::provider::{
-    BIND_FIELDS, Caution, FIND_FIELDS, OWN_WITHOUT_AUTHOR, READ_FIELDS, Sent, SentCapture,
-    StoreState,
+    BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
+    READ_FIELDS, Sent, SentCapture, StoreState,
 };
 use crate::suite::{REQUEST_IDS, unleased};
 
@@ -224,6 +224,8 @@ pub enum Step {
     Put(PutStatement),
     Correct(CorrectStatement),
     Retire(RetireStatement),
+    Erase(EraseStatement),
+    Delete(DeleteStatement),
     Caution(CautionStatement),
     Hide(HideStatement),
     Store(StoreState),
@@ -290,6 +292,26 @@ pub struct CorrectStatement {
 #[serde(deny_unknown_fields)]
 pub struct RetireStatement {
     pub memory: String,
+}
+
+/// An operator's erase of one memory, held as its retirement is. It names no principal, so a memory that is a principal's
+/// `own` is refused. The loader takes it beside a bound gateway; a case for a real build closes each one ahead of it, since
+/// beside a reader of its store that build's erase can stay `pending`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EraseStatement {
+    pub memory: String,
+}
+
+/// An operator's delete of the memory of one workspace, held as the retirement of each live memory put in it, a
+/// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
+/// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase. Behind it
+/// no `again` sends a `write` of one of its memories: the contract refuses a `put` or a `correct` with `write_id_reused`
+/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work`, or end a lease.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteStatement {
+    pub workspace: String,
 }
 
 /// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
@@ -1010,7 +1032,8 @@ struct Declared {
     /// The version of that Bind, or version 2 where the case leaves open whether it is.
     first_version: Option<u32>,
     step: usize,
-    /// The step of each correction, retirement, caution and hide, with its memory and what it does to it.
+    /// The step of each correction, retirement, erase, delete, caution and hide, with each memory it takes and what it
+    /// does to it.
     writes: Vec<(usize, String, Write)>,
     /// The case's scan bound, where it states one.
     scan_bound: Option<usize>,
@@ -1054,7 +1077,7 @@ struct Declared {
 #[derive(Clone)]
 struct NamedWrite {
     expect: WriteExpect,
-    /// `None` where the binding does not allow it, or it is malformed.
+    /// `None` where the binding does not allow it, or it is malformed, or a delete took its memory's workspace since.
     identity: Option<WriteIdentity>,
 }
 
@@ -2236,11 +2259,17 @@ impl Case {
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {
         let write = matches!(
             step,
-            Step::Put(_) | Step::Correct(_) | Step::Retire(_) | Step::Caution(_) | Step::Hide(_)
+            Step::Put(_)
+                | Step::Correct(_)
+                | Step::Retire(_)
+                | Step::Erase(_)
+                | Step::Delete(_)
+                | Step::Caution(_)
+                | Step::Hide(_)
         );
         if write && declared.unavailable {
             return Err(
-                "no put, correction, retirement, caution or hide follows the loss of the store"
+                "no put, correction, retirement, erase, delete, caution or hide follows the loss of the store"
                     .into(),
             );
         }
@@ -2337,6 +2366,40 @@ impl Case {
             Step::Retire(retire) => {
                 declared.seeded(&retire.memory)?;
                 declared.retire(&retire.memory);
+            }
+            Step::Erase(erase) => {
+                declared.seeded(&erase.memory)?;
+                if declared.readers.contains_key(&erase.memory) {
+                    return Err(format!("{:?}: {ERASES_NO_OWN}", erase.memory));
+                }
+                argued(&declared.homes[&erase.memory])?;
+                declared.retire(&erase.memory);
+            }
+            Step::Delete(delete) => {
+                let stated = (declared.workspaces.get(&delete.workspace))
+                    .ok_or_else(|| undeclared(&delete.workspace))?;
+                if stated.existing_project {
+                    return Err(format!("{:?}: {DELETES_NO_PROJECT}", delete.workspace));
+                }
+                argued(&delete.workspace)?;
+                let mut taken: Vec<String> = (declared.homes.iter())
+                    .filter(|(memory, home)| {
+                        **home == delete.workspace && declared.live(memory).is_ok()
+                    })
+                    .map(|(memory, _)| memory.clone())
+                    .collect();
+                // In the order of their names, since the first write that a check of joined Finds refuses gives its words.
+                taken.sort_unstable();
+                for memory in &taken {
+                    declared.retire(memory);
+                }
+                for named in declared.named_writes.values_mut() {
+                    if let WriteExpect::Written { memory } = &named.expect
+                        && declared.homes[memory] == delete.workspace
+                    {
+                        named.identity = None;
+                    }
+                }
             }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory, Write::Caution)?;
@@ -3141,7 +3204,7 @@ impl AgainCall {
         }) = declared.named_writes.get(&self.again)
         else {
             return Err(format!(
-                "{:?} names no earlier `write` that was written, which alone is sent again",
+                "{:?} names no earlier `write` that was written, and whose workspace no delete took since, which alone is sent again",
                 self.again
             ));
         };
@@ -4122,6 +4185,14 @@ fn known(names: &HashSet<String>, name: &str) -> Result<(), String> {
     } else {
         Err(undeclared(name))
     }
+}
+
+/// Refuses an operator's act on a workspace whose name no argument of a command can hold. A Bind takes such a name.
+fn argued(workspace: &str) -> Result<(), String> {
+    if workspace.contains('\0') {
+        return Err(format!("{workspace:?} holds a NUL, which no command takes"));
+    }
+    Ok(())
 }
 
 fn undeclared(name: &str) -> String {
