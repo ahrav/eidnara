@@ -2451,6 +2451,7 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         let queued = queued(&dir);
         assert_eq!(queued.is_empty(), hands_through, "{queued:?}");
         let stored = store.all_block_identities_for_test(SESSION);
-        assert_eq!(stored.contains_key("m4"), !hands_through, "{action}");
+        let newest = if hands_through { "m9" } else { "m4" };
+        assert_eq!(stored.contains_key(newest), !hands_through);
     }
 }
