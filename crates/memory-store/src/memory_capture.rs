@@ -1954,8 +1954,9 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// The roots and the queues of every project, in one snapshot that ends with [`StoreError::Deadline`] at `deadline`.
-    /// The counts are read from the pending index alone, and no text is read.
+    /// The roots and the queues of every project, in one snapshot. The wait for the connection and the running statement end
+    /// with [`StoreError::Deadline`] at `deadline`; a lock of SQLite's can outlast it. The pending index lists the sources,
+    /// and each row that it lists says itself whose it is and that it waits. No text is read.
     pub fn project_traces(&self, deadline: Instant) -> Result<ProjectTraces, MemoryStoreError> {
         let is_over = move || Instant::now() >= deadline;
         let traces = self
@@ -1966,7 +1967,7 @@ impl MemoryStore {
                     .query_map([], |row| row.get(0))?
                     .collect::<Result<_, _>>()?;
                 let waiting = conn
-                    .prepare_cached("SELECT project,harness,COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL GROUP BY project,harness")?
+                    .prepare_cached("SELECT job.project,job.harness,COUNT(*) FROM memory_capture_jobs AS listed INDEXED BY idx_memory_capture_pending CROSS JOIN memory_capture_jobs AS job ON job.rowid=listed.rowid WHERE listed.commit_seq IS NULL AND listed.abandoned_at_ms IS NULL AND +job.commit_seq IS NULL AND +job.abandoned_at_ms IS NULL GROUP BY job.project,job.harness")?
                     .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
                     .collect::<Result<_, _>>()?;
                 Ok(ProjectTraces { roots, waiting })
@@ -2315,6 +2316,18 @@ mod tests {
                  UPDATE memory_capture_jobs SET abandoned_at_ms=7,text='',last_error='source_expired' WHERE job_id='{}';",
                 ids[0], ids[2], ids[3], ids[4], ids[6]
             ),
+        );
+        // The counts by project are of the rows as well, and go by whose they are now.
+        let traces = store.project_traces(Instant::now() + Duration::from_secs(30));
+        let waiting = traces.unwrap().waiting;
+        let count = |project: &str, harness: &str, count| (project.into(), harness.into(), count);
+        assert_eq!(
+            waiting,
+            [
+                count("/other", "pi", 2),
+                count("/project", "opencode", 1),
+                count("/project", "pi", 2)
+            ]
         );
         assert_eq!(
             store

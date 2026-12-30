@@ -1006,6 +1006,8 @@ pub struct StubComponent {
     dispatches: Arc<AtomicUsize>,
     projects: StubProjects,
     project_reads: Arc<AtomicUsize>,
+    project_deadline: Arc<Mutex<Option<std::time::Instant>>>,
+    binds: Arc<AtomicUsize>,
 }
 
 /// What a [`StubComponent`] does with `host.projects`.
@@ -1018,6 +1020,17 @@ pub enum StubProjects {
     Panic,
 }
 
+impl StubProjects {
+    pub async fn answer(&self) -> Option<host_runtime::ProjectList> {
+        match self {
+            Self::Unavailable => None,
+            Self::List(list) => Some(list.clone()),
+            Self::Hang => std::future::pending().await,
+            Self::Panic => panic!("the stub's list panics"),
+        }
+    }
+}
+
 impl StubComponent {
     pub fn new(id: &'static str, role: &'static str) -> Self {
         Self {
@@ -1027,7 +1040,18 @@ impl StubComponent {
             dispatches: Arc::new(AtomicUsize::new(0)),
             projects: StubProjects::default(),
             project_reads: Arc::new(AtomicUsize::new(0)),
+            project_deadline: Arc::default(),
+            binds: Arc::new(AtomicUsize::new(0)),
         }
+    }
+
+    pub fn bind_count(&self) -> usize {
+        self.binds.load(Ordering::SeqCst)
+    }
+
+    /// The deadline that the newest `host.projects` was asked with.
+    pub fn project_deadline(&self) -> Option<std::time::Instant> {
+        *self.project_deadline.lock().expect("deadline lock")
     }
 
     pub fn with_projects(mut self, projects: StubProjects) -> Self {
@@ -1064,6 +1088,7 @@ impl CompositeComponent for StubComponent {
     }
 
     async fn bind(&self, _route: RouteHandle, _identity: RouteIdentity) -> BindOutcome {
+        self.binds.fetch_add(1, Ordering::SeqCst);
         BindOutcome::Accept
     }
 
@@ -1092,16 +1117,8 @@ impl CompositeComponent for StubComponent {
 impl PrimaryComponent for StubComponent {
     async fn projects(&self, deadline: std::time::Instant) -> Option<host_runtime::ProjectList> {
         self.project_reads.fetch_add(1, Ordering::SeqCst);
-        assert!(
-            deadline <= std::time::Instant::now() + Duration::from_secs(1),
-            "the handler is told the host's own bound"
-        );
-        match &self.projects {
-            StubProjects::Unavailable => None,
-            StubProjects::List(list) => Some(list.clone()),
-            StubProjects::Hang => std::future::pending().await,
-            StubProjects::Panic => panic!("the stub's list panics"),
-        }
+        *self.project_deadline.lock().expect("deadline lock") = Some(deadline);
+        self.projects.answer().await
     }
 
     async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {

@@ -861,6 +861,7 @@ describe("HostClient", () => {
                 { ...project, waiting: [] },
                 { ...project, waiting: null },
                 { ...project, waiting: { pi: "1" } },
+                { ...project, waiting: { pi: 0 } },
             ].map((one) => ({ ...list, projects: [project, one] })),
         ];
         for (const body of broken)

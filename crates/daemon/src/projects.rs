@@ -1,4 +1,4 @@
-//! `host.projects`: every project that the stores of the data root hold, for the user's own command line. A session's
+//! `host.projects`: the projects that the stores of the data root hold, for the user's own command line. A session's
 //! list shows the project of that session alone.
 //!
 //! `docs/host-wire-protocol.md` states the answer in Section 7.20.
@@ -30,8 +30,15 @@ impl HandlerCore {
         let (kernel, memory) = (self.kernel.kernel_store().ok()?, self.store()?);
         // The line is written on the job's own thread: this future can be gone by the end of the read.
         let failed = |error| reportln!("daemon: the data root's projects were not read: {error}");
-        let read = move || read_stores(&kernel, &memory, deadline).map_err(failed);
-        let mut list = blocking(read).await.ok()?.ok()?;
+        // The turn goes with the job, which can outlive this future too.
+        let read = move || {
+            (
+                turn,
+                read_stores(&kernel, &memory, deadline).map_err(failed),
+            )
+        };
+        let (turn, list) = blocking(read).await.ok()?;
+        let mut list = list.ok()?;
         // No store is held here: a stop waits for every job that holds one.
         let look = tokio::task::spawn_blocking(move || {
             let _turn = turn;
@@ -52,16 +59,16 @@ impl HandlerCore {
     }
 }
 
-/// The projects without a look at their directories. Each statement ends at `deadline`.
+/// The projects without a look at their directories. The waits for the stores and the running statements end at `deadline`,
+/// but for a lock of SQLite's or a page that the disk does not give. The two stores are read one behind the other.
 fn read_stores(
     kernel: &KernelStore,
     memory: &MemoryStore,
     deadline: Instant,
 ) -> Result<ProjectList, String> {
     let mut found: BTreeMap<String, StoredProject> = BTreeMap::new();
-    let traces = memory
-        .project_traces(deadline)
-        .map_err(|error| error.to_string())?;
+    let traces = memory.project_traces(deadline);
+    let traces = traces.map_err(|error| error.to_string())?;
     for root in traces.roots {
         // The stored text, as the bind that wrote it took it: a link that stands at the path by now names another project.
         let digest = root_digest(Path::new(&root));
@@ -82,9 +89,8 @@ fn read_stores(
         let mut projects = Vec::new();
         for (digest, mut project) in found.into_iter().take(MAX_LISTED) {
             let scope = ProjectScope::new(&digest)?;
-            project.memories = preview
-                .count_project_decisions(&scope, MEMORY_DOMAIN_ID)?
-                .live;
+            let count = preview.count_project_decisions(&scope, MEMORY_DOMAIN_ID)?;
+            project.memories = count.live;
             project.digest = digest;
             projects.push(project);
         }

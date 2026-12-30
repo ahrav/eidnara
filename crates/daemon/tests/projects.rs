@@ -128,6 +128,15 @@ fn at_path(root: &Path, directory: &str, memories: usize, waiting: Value) -> Val
         "waiting": waiting})
 }
 
+fn memory_path(daemon: &KernelDaemon) -> String {
+    let path = daemon.memory_store().unwrap().with_conn_for_test(|conn| {
+        conn.query_row("SELECT file FROM pragma_database_list", [], |row| {
+            row.get(0)
+        })
+    });
+    path.unwrap()
+}
+
 fn home(daemon: &KernelDaemon) -> PathBuf {
     std::fs::canonicalize(daemon.data_home()).unwrap()
 }
@@ -248,17 +257,17 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
 }
 
 /// A root whose session row the store pruned at its next open, one that only a tool's route wrote to, which never had a
-/// row, and one that holds one principal's memory alone. A root whose one memory was retired and which holds a row of
+/// row, one that holds one principal's memory alone, and one of which nothing but messages that wait is stored. A root whose one memory was retired and which holds a row of
 /// another domain is no project of the list.
 ///
-/// Rejects a join from the session roots, which loses the first three, and a list of the scopes, which shows the last.
+/// Rejects a join from the session roots, which loses the first four, and a list of the scopes, which shows the last.
 #[tokio::test]
 async fn a_project_without_a_path_is_named_by_its_digest() {
     let daemon = KernelDaemon::start().await;
     let base = home(&daemon);
-    let names = ["pruned", "tool", "kept", "ended", "recent"];
-    let [pruned, tool, kept, ended, recent] = names.map(|name| base.join(name));
-    for root in [&pruned, &tool, &kept, &ended, &recent] {
+    let names = ["pruned", "tool", "kept", "ended", "recent", "queued"];
+    let [pruned, tool, kept, ended, recent, queued] = names.map(|name| base.join(name));
+    for root in [&pruned, &tool, &kept, &ended, &recent, &queued] {
         std::fs::create_dir(root).unwrap();
     }
     open(&daemon, &pruned, "old", "pi", None).await;
@@ -288,6 +297,8 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
     .await;
     open(&daemon, &tool, "of-the-tool", "cli", None).await;
     commit(&daemon, &tool, "of-the-tool", "tool", memories("tool", 3)).await;
+    open(&daemon, &queued, "queued", "opencode", None).await;
+    wait(&daemon, "queued", 2).await;
     open(&daemon, &recent, "recent", "pi", None).await;
     pass(&daemon, "recent").await;
     let store = daemon.memory_store().unwrap();
@@ -309,6 +320,7 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
         without_path(&pruned, 2, json!({"pi": 1})),
         without_path(&tool, 3, json!({})),
         without_path(&kept, 1, json!({})),
+        without_path(&queued, 0, json!({"opencode": 2})),
         at_path(&recent, "present", 0, json!({})),
     ];
     assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
@@ -355,13 +367,7 @@ async fn the_read_writes_to_no_store() {
     pass(&daemon, "waits").await;
     wait(&daemon, "waits", 2).await;
     commit(&daemon, &root, "waits", "one", memories("one", 1)).await;
-    let memory_path: String = (daemon.memory_store().unwrap())
-        .with_conn_for_test(|conn| {
-            conn.query_row("SELECT file FROM pragma_database_list", [], |row| {
-                row.get(0)
-            })
-        })
-        .unwrap();
+    let memory_path = memory_path(&daemon);
     let kernel_path = daemon.store().db_path_for_test().to_owned();
     let watched =
         [Connection::open(memory_path), Connection::open(kernel_path)].map(Result::unwrap);
@@ -388,7 +394,7 @@ async fn the_read_writes_to_no_store() {
 type Hold<'a> = &'a (dyn Fn(&dyn Fn()) + Sync);
 
 /// No list, and so no count that a person could take for the whole: where either store's read is held past the deadline,
-/// where a scope of the Kernel's store is damaged, and with the stores closed. That one closed store is enough stands in
+/// with the Memory Store alone closed, and with both. The Kernel's store alone is closed in
 /// `a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable` of `kernel_routes.rs`.
 #[tokio::test(flavor = "multi_thread")]
 async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
@@ -431,19 +437,115 @@ async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
     }
     drop(memory);
 
-    let raw = Connection::open(daemon.store().db_path_for_test()).unwrap();
-    let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
-                  SELECT scope_id,1,'project','exact','another' FROM scope_term";
-    assert_eq!(raw.execute(damage, []), Ok(1));
-    assert_eq!(listed(&daemon).await, None);
-    assert_eq!(
-        raw.execute("DELETE FROM scope_term WHERE ordinal=1", []),
-        Ok(1)
-    );
     assert!(listed(&daemon).await.is_some());
-
     daemon.handler().shutdown().await.unwrap();
     assert_eq!(listed(&daemon).await, None);
+}
+
+/// A read whose caller is gone, as behind the host's bound, keeps its turn and stays a job of the stores until it ends. So
+/// a client that asks again holds no second thread, and a stop waits for the store that the read holds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_whose_caller_is_gone_keeps_its_turn_until_it_ends() {
+    let daemon = KernelDaemon::start().await;
+    let kernel = daemon.store();
+    let (held, release) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+    let moment = Duration::from_millis(200);
+    let far = Instant::now() + Duration::from_secs(60);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            kernel.with_readers_held_for_test(|| {
+                held.wait();
+                release.wait();
+            });
+        });
+        held.wait();
+        let left = async {
+            let gone = tokio::time::timeout(moment, daemon.handler().projects(far)).await;
+            // With its turn free, the read of a past deadline would end at once.
+            let next = daemon.handler().projects(Instant::now());
+            let next = tokio::time::timeout(moment, next).await;
+            let jobs =
+                tokio::time::timeout(moment, daemon::kernel_routes::store_jobs_ended()).await;
+            (gone.is_err(), next.is_err(), jobs.is_err())
+        };
+        let runtime = tokio::runtime::Handle::current();
+        let left = tokio::task::block_in_place(|| runtime.block_on(left));
+        release.wait();
+        assert_eq!(left, (true, true, true));
+    });
+    assert_eq!(listed(&daemon).await, Some((Vec::new(), 0)));
+    daemon.shutdown().await;
+}
+
+/// A read that fails gives no list, and the daemon's log says why, where the command sends its user. The daemon runs in a
+/// child, whose standard error is read whole.
+#[tokio::test]
+async fn a_read_that_fails_gives_no_list_and_a_line_in_the_log() {
+    const CHILD: &str = "EIDNARA_TEST_PROJECTS_FAILED_READ_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let test = stringify!(a_read_that_fails_gives_no_list_and_a_line_in_the_log);
+        let child = support::user_tier_child::run_with_user_tier(test, CHILD, "{}");
+        let log = String::from_utf8_lossy(&child.stderr);
+        let line = "the data root's projects were not read";
+        assert_eq!(
+            log.lines().filter(|said| said.contains(line)).count(),
+            4,
+            "{log}"
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start().await;
+    let base = home(&daemon);
+    for name in ["one", "two", "three"] {
+        open(&daemon, &base.join(name), name, "cli", None).await;
+        commit(&daemon, &base.join(name), name, name, memories(name, 1)).await;
+    }
+    let list = |names: &[&str]| {
+        let object =
+            |name| json!({"digest": digest(&base.join(name)), "memories": 1, "waiting": {}});
+        Some((in_digest_order(names.iter().map(object).collect()), 0))
+    };
+    assert_eq!(listed(&daemon).await, list(&["one", "two", "three"]));
+    let raw = Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let row = |sql: &str| assert_eq!(raw.execute(sql, []), Ok(1), "{sql}");
+
+    // A scope that names a second project makes neither the owner of its rows.
+    row(&format!(
+        "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+         SELECT scope_id,1,'project','exact','{}' FROM decisions WHERE object_id='two-0'",
+        "0".repeat(64)
+    ));
+    assert_eq!(listed(&daemon).await, None);
+    row("DELETE FROM scope_term WHERE ordinal=1");
+    // A term of another form than a digest, which no route writes, names no project of the list.
+    row("UPDATE scope_term SET exact_value='another'
+         WHERE scope_id=(SELECT scope_id FROM decisions WHERE object_id='three-0')");
+    assert_eq!(listed(&daemon).await, list(&["one", "two"]));
+    // A decision that one of its two tables alone holds as ended is neither counted nor passed over. It is ended once
+    // both hold it so.
+    for (name, first, then, left) in [
+        ("one", "decisions", "object_registry", &["two"][..]),
+        ("two", "object_registry", "decisions", &[]),
+    ] {
+        let end = |table: &str| {
+            row(&format!(
+                "UPDATE {table} SET invalidated_commit_seq=created_commit_seq+1
+                 WHERE object_id='{name}-0'"
+            ));
+        };
+        end(first);
+        assert_eq!(listed(&daemon).await, None, "{first}");
+        end(then);
+        assert_eq!(listed(&daemon).await, list(left));
+    }
+    // A statement of the Memory Store that fails, well ahead of the deadline.
+    let renamed = Connection::open(memory_path(&daemon))
+        .unwrap()
+        .execute_batch("ALTER TABLE transform_session_roots RENAME TO taken");
+    renamed.unwrap();
+    assert_eq!(listed(&daemon).await, None);
+    // The end of the process is the end of this store: its schema is another one now.
+    std::mem::forget(daemon);
 }
 
 /// What waits under a root whose directory is gone is given to no session that is opened elsewhere on the machine. The

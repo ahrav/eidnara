@@ -774,7 +774,7 @@ export class HostClient {
         return parseHostStatusResponse(parsed);
     }
 
-    /** Every project that the stores of the data root hold. The daemon reads it without a route. */
+    /** The projects that the stores of the data root hold, up to the answer's bounds: `more` counts the others. */
     async hostProjects(options: ControlCallOptions = {}): Promise<HostProjectsSnapshot> {
         const deadline = Deadline.start(options.timeoutMs ?? this.requestTimeoutMs, this.clock);
         const active = await this.ensureConnection(deadline, options.expectedDaemonId);
@@ -1872,7 +1872,7 @@ function isStoredProject(value: unknown): value is StoredProject {
             : typeof path === "string" && (directory === "present" || directory === "absent");
     if (!isPlaced || !isCount(memories)) return false;
     if (typeof waiting !== "object" || waiting === null || Array.isArray(waiting)) return false;
-    return Object.values(waiting).every(isCount);
+    return Object.values(waiting).every((count) => isCount(count) && count > 0);
 }
 
 function parseHostProjectsResponse(parsed: Record<string, unknown>): HostProjectsSnapshot {

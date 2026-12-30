@@ -9,13 +9,19 @@ mod support;
 
 use std::time::Duration;
 
-use host_runtime::{ProjectList, StoredProject};
+use host_runtime::{
+    BindOutcome, HealthReport, HostHandler, HostInit, InitError, ManifestSnapshot, ProjectList,
+    RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget, StoredProject,
+};
 use support::raw_client::{
     self, CLIENT_DOMAIN, FLAGS_INTERACTIVE, FLAGS_PURE_HEADER, HEADER_LEN, RawClient,
     SERVER_DOMAIN, TY_ERROR, TY_GOODBYE, TY_HELLO, TY_HELLO_ACK, TY_PING, TY_PUSH, TY_REQUEST,
     TY_RESPONSE, TY_STREAM_DATA, TY_STREAM_END,
 };
-use support::{CompositeTestHost, LINKED_MODULE_ID, StubComponent, StubProjects, TestHost};
+use support::{
+    CompositeTestHost, LINKED_MODULE_ID, StubComponent, StubProjects, TestHandler, TestHost,
+};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 const BUDGET: Duration = Duration::from_secs(5);
 const VECTOR_DAEMON_VER: &str = "eidnara-host/0.1.0";
@@ -914,6 +920,7 @@ async fn projects_answer(client: &mut RawClient) -> Vec<u8> {
         .expect("send");
     let frame = client.frame_within(BUDGET).await.expect("answer");
     assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr));
+    assert_eq!(raw_client::control_response_violation(&frame), None);
     frame.body
 }
 
@@ -943,6 +950,9 @@ async fn v57_projects_stop_at_the_channel_0_bound_and_count_the_rest() {
         (vec![32_601, 32_601], 0, 2),
         (vec![32_601, 32_602], 0, 1),
         (vec![whole, 10], 9, 0),
+        // Ten are one digit longer than the nine that are left once the object is held.
+        (vec![whole], 9, 1),
+        (vec![whole + 1], 9, 0),
         (vec![4_096; 256], 0, 15),
         (vec![4_096; 256], 44, 15),
     ] {
@@ -966,7 +976,8 @@ async fn v57_projects_stop_at_the_channel_0_bound_and_count_the_rest() {
         let expected: Vec<_> = (0..held).map(|at| format!("{at:064x}")).collect();
         assert_eq!(digests, expected);
         assert_eq!(answer["more"], paths.len() + left_out - held);
-        // The read is of `context` alone, and no route is dispatched to.
+        // The read is of `context` alone, and no route is bound or dispatched to.
+        assert_eq!(stubs.each_ref().map(StubComponent::bind_count), [0, 0, 0]);
         assert_eq!(
             stubs.each_ref().map(StubComponent::project_read_count),
             [1, 0, 0]
@@ -1019,11 +1030,93 @@ async fn v57_projects_ask_nothing_of_a_handler_without_a_list_or_for_a_peer_with
     host.shutdown_gracefully().await;
 
     let (host, stubs) = projects_host(StubProjects::List(ProjectList::default()), None).await;
-    let mut info = host.info.clone();
-    info.key[0] ^= 1;
-    assert!(RawClient::connect(&info).await.is_err());
+    // The request itself on the setup socket, in the place of the proof: the host ends the connection.
+    let mut keyless = raw_client::connect_unauthenticated(&host.info)
+        .await
+        .expect("connects");
+    let len = u32::try_from(PROJECTS.len()).unwrap();
+    let mut request = raw_client::header(len, TY_REQUEST, FLAGS_INTERACTIVE, 0, 0, 1);
+    request.extend_from_slice(PROJECTS);
+    let _ = keyless.write_all(&request).await;
+    let mut answered = Vec::new();
+    let read = tokio::time::timeout(BUDGET, keyless.read_to_end(&mut answered)).await;
+    assert!(read.is_ok(), "the host ends the connection");
+    let answered = String::from_utf8_lossy(&answered);
+    assert!(!answered.contains("host.projects"), "{answered}");
     assert_eq!(stubs[0].project_read_count(), 0);
-    projects_answer(&mut host.client().await).await;
+    // A peer with the key is answered, and the handler is told the deadline of one second.
+    let ahead = std::time::Instant::now();
+    let mut client = host.client().await;
+    projects_answer(&mut client).await;
     assert_eq!(stubs[0].project_read_count(), 1);
+    let (one, told) = (Duration::from_secs(1), stubs[0].project_deadline().unwrap());
+    assert!(ahead + one <= told && told <= std::time::Instant::now() + one);
+    // The bind count rises with a route, so its zeros above say something.
+    let route = client
+        .route_open("context", "/made-up", "opencode", "s")
+        .await;
+    route.expect("route");
+    assert_eq!(stubs[0].bind_count(), 1);
+    host.shutdown().await.expect("graceful shutdown");
+}
+
+/// A handler that is no composite, whose projects are `answer`.
+struct Direct {
+    inner: TestHandler,
+    answer: StubProjects,
+}
+
+impl HostHandler for Direct {
+    fn manifests(&self) -> Vec<ManifestSnapshot> {
+        self.inner.manifests()
+    }
+
+    async fn initialize(&self, init: HostInit) -> Result<(), InitError> {
+        self.inner.initialize(init).await
+    }
+
+    async fn bind(
+        &self,
+        route: RouteHandle,
+        target: RouteTarget,
+        identity: RouteIdentity,
+    ) -> BindOutcome {
+        self.inner.bind(route, target, identity).await
+    }
+
+    async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
+        self.inner.handle(ctx).await
+    }
+
+    async fn route_gone(&self, route: RouteHandle) {
+        self.inner.route_gone(route).await;
+    }
+
+    async fn projects(&self, _deadline: std::time::Instant) -> Option<ProjectList> {
+        self.answer.answer().await
+    }
+
+    async fn health(&self) -> HealthReport {
+        self.inner.health().await
+    }
+
+    async fn shutdown(&self) {
+        self.inner.shutdown().await;
+    }
+}
+
+/// V57: the host itself takes the panic of a handler. Rejects one that leaves it to a composite, whose request then ends
+/// with no answer.
+#[tokio::test]
+async fn v57_projects_are_unavailable_where_a_handler_that_is_no_composite_panics() {
+    let answer = StubProjects::Panic;
+    let inner = TestHandler::new();
+    let host = CompositeTestHost::start(Direct { inner, answer }, |_config| {}).await;
+    let mut client = host.client().await;
+    for _ in 0..2 {
+        let body = projects_answer(&mut client).await;
+        let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+        assert_eq!(answer["state"], "unavailable");
+    }
     host.shutdown().await.expect("graceful shutdown");
 }

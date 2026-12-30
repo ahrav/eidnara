@@ -194,7 +194,7 @@ pub(crate) fn discard_payload(payload: Box<dyn std::any::Any + Send + 'static>) 
 /// setup of a `fn -> impl Future` callback is caught as well as a panic while polling or
 /// dropping the future. Every panic during callback setup, polling, or future drop returns
 /// `Err(ChildPanic)`.
-async fn catch_child_panic<F: Future>(
+pub(crate) async fn catch_child_panic<F: Future>(
     callback: impl FnOnce() -> F,
 ) -> Result<F::Output, ChildPanic> {
     let future = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Box::pin(callback())))
@@ -399,8 +399,7 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
     }
 
     async fn projects(&self, deadline: std::time::Instant) -> Option<ProjectList> {
-        let read = catch_child_panic(|| self.primary.projects(deadline)).await;
-        read.ok().flatten()
+        self.primary.projects(deadline).await
     }
 
     async fn health(&self) -> HealthReport {

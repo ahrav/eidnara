@@ -304,7 +304,7 @@ export function failureText(subject: string, error: unknown): string {
     return `${subject} failed before a response could be formed (${printableLine(typeof name === "string" ? name : "error", 64)}).`;
 }
 
-export function rootFailureText(subject: string, reason: string): string {
+export function rootFailureText(subject: string, reason: "data_dir_insecure" | "no_data_dir") {
     const cause =
         reason === "data_dir_insecure"
             ? "the data directory is insecure"

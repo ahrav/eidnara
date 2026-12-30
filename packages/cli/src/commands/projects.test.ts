@@ -209,7 +209,7 @@ describe("eidnara projects", () => {
     });
 
     // Rejects a list that a daemon of another build gives, which took the place of the one that was asked for its build.
-    test("asks the daemon that it dialed for both answers, and closes the connection", async () => {
+    test("dials the daemon of the data root, asks that one for both answers, and closes the connection", async () => {
         const daemonId = Uint8Array.of(7);
         const calls: unknown[] = [];
         const connection: ProjectsConnection = {
@@ -227,14 +227,18 @@ describe("eidnara projects", () => {
             },
         };
         const deps = {
-            connect: async () => connection,
-            env: { HOME: "/home/made-up" },
+            connect: async (file: string) => {
+                calls.push(file);
+                return connection;
+            },
+            env: { HOME: "/home/made-up", XDG_DATA_HOME: "/data/made-up" },
             stdout: () => {},
             stderr: () => {},
         };
         expect(await runProjectsCommand([], deps)).toBe(1);
         const fence = { expectedDaemonId: daemonId };
-        expect(calls).toEqual([fence, fence, "closed"]);
+        const dialed = "/data/made-up/eidnara/run/connection.json";
+        expect(calls).toEqual([dialed, fence, fence, "closed"]);
     });
 
     test("takes --json alone, and dials nothing where no data root or no connection file is there", async () => {

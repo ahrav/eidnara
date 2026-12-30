@@ -744,15 +744,19 @@ impl Envelope<'_> {
         Ok(count)
     }
 
-    /// The digest of each project of which [`Self::count_project_decisions`] counts a decision of the domain `domain_id`.
-    /// That count checks the scopes, and this read does not.
+    /// The digest of each project of which [`Self::count_project_decisions`] counts a decision of the domain `domain_id`,
+    /// or refuses one that one table holds as live alone. That count checks the scopes, and this read does not. A term of
+    /// another form than a digest, which no route writes, names no project.
     pub fn projects_with_decisions(&self, domain_id: &str) -> Result<Vec<String>, KernelError> {
         self.tx
             .prepare_cached(
                 "SELECT DISTINCT t.exact_value FROM scope_term t
-                 WHERE t.dimension='project' AND t.operator='exact' AND EXISTS(
+                 WHERE t.dimension='project' AND t.operator='exact'
+                   AND length(t.exact_value)=64 AND t.exact_value NOT GLOB '*[^0-9a-f]*'
+                   AND EXISTS(
                      SELECT 1 FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
-                     WHERE d.scope_id=t.scope_id AND o.domain_id=?1 AND o.invalidated_commit_seq IS NULL)",
+                     WHERE d.scope_id=t.scope_id AND o.domain_id=?1
+                       AND (o.invalidated_commit_seq IS NULL OR d.invalidated_commit_seq IS NULL))",
             )
             .and_then(|mut statement| statement.query_map([domain_id], |row| row.get(0))?.collect())
             .map_err(map_sqlite)

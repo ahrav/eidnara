@@ -7,8 +7,10 @@ use serde_json::json;
 use crate::control::OP_HOST_PROJECTS;
 use crate::wire::MAX_CONTROL_BODY_LEN;
 
+/// A project of the list. The managed client refuses the whole answer where a digest or a count is of another form.
 #[derive(Clone, Default, serde::Serialize)]
 pub struct StoredProject {
+    /// 64 lowercase hexadecimal digits.
     pub digest: String,
     /// `None` where the stores hold no session root of the digest.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -16,6 +18,7 @@ pub struct StoredProject {
     /// `present` or `absent`, beside a `path` alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub directory: Option<&'static str>,
+    /// The stored memories, never below zero.
     pub memories: i64,
     /// The pending capture sources by their harness.
     pub waiting: BTreeMap<String, i64>,
@@ -30,26 +33,26 @@ pub struct ProjectList {
 
 /// Of `list` the answer holds the first projects whose objects fit the bound of a channel-0 body, and it counts the
 /// others in `more`. With no list it says that there is none.
-pub(crate) fn response_json(list: Option<ProjectList>) -> Vec<u8> {
-    let encoded = |body| serde_json::to_vec(&body).expect("a project list serializes");
+pub(crate) fn response_json(list: Option<ProjectList>) -> String {
     let Some(ProjectList { projects, more }) = list else {
-        return encoded(json!({"op": OP_HOST_PROJECTS, "state": "unavailable"}));
+        return json!({"op": OP_HOST_PROJECTS, "state": "unavailable"}).to_string();
     };
+    let all = more + projects.len();
     let answer = |held: &[StoredProject]| {
-        let more = more + projects.len() - held.len();
-        encoded(
-            json!({"op": OP_HOST_PROJECTS, "state": "available", "projects": held, "more": more}),
-        )
+        let more = all - held.len();
+        json!({"op": OP_HOST_PROJECTS, "state": "available", "projects": held, "more": more})
+            .to_string()
     };
-    // With no project held `more` is at its longest. A comma stands ahead of each object but the first.
-    let mut room = MAX_CONTROL_BODY_LEN as usize + 1 - answer(&[]).len();
-    let mut held = 0;
+    // The body's bytes but for the digits of `more`, which can lose one with each project held. A comma stands ahead of
+    // each object but the first.
+    let digits = |more: usize| more.to_string().len();
+    let (mut held, mut bytes) = (0, answer(&[]).len() - digits(all) - 1);
     for project in &projects {
-        let object = serde_json::to_vec(project).expect("a project serializes");
-        let Some(left) = room.checked_sub(object.len() + 1) else {
+        bytes += json!(project).to_string().len() + 1;
+        if bytes + digits(all - held - 1) > MAX_CONTROL_BODY_LEN as usize {
             break;
-        };
-        (room, held) = (left, held + 1);
+        }
+        held += 1;
     }
     answer(&projects[..held])
 }
