@@ -232,13 +232,34 @@ async fn case5_a_revoked_membership() {
         assert!(files.iter().all(copied), "{files:?}");
     }
     site.hook("5-before-erase");
-    site.erase("team-x", &rota.object_id).await;
+    // Seat h324: with `H324_OPEN_BINDING` bob's gateway stays bound across the erase, having read the note, and is asked
+    // again behind the erase's `done`: what a revoked person's open session still holds. It prints what it is answered.
+    let open = match std::env::var_os("H324_OPEN_BINDING") {
+        Some(_) => {
+            let (mut his, handle) = site.bound(1, &bob).await;
+            content(&mut his, &handle, &rota, said);
+            site.erase_beside(2, "team-x", &rota.object_id).await;
+            let again = his.exchange(&find("open-f", &handle, "rotation"));
+            let read = his.exchange(&read("open-r", &handle, &rota.object_id, rota.revision));
+            println!("h324 open: behind the erase's done the open binding's Find answers {again}");
+            println!("h324 open: behind the erase's done the open binding's Read answers {read}");
+            site.hook("5-open-erased");
+            Some(his)
+        }
+        None => {
+            site.erase("team-x", &rota.object_id).await;
+            None
+        }
+    };
     site.hook("5-erased");
     for text in texts {
         assert_eq!(site.rows_holding(KERNEL_STORE, text), []);
     }
     assert_eq!(site.holding(&texts), [Vec::<String>::new(), Vec::new()]);
     site.hook("5-after-erase");
+    if let Some(his) = open {
+        ended(his);
+    }
     let (mut hers, handle) = site.bound(1, &alice).await;
     (site.finds_nothing("5.8", &mut hers, &handle, "rotation", TEAM_X_ROOT.as_ref())).await;
     assert_missing(&mut hers, &handle, &rota);
@@ -370,6 +391,30 @@ async fn case5_a_revoked_membership() {
     assert_missing(&mut hers, &handle, &note);
     ended(hers);
     site.hook("5-end");
+    // Seat h324: with `H324_RESTART` a real build's daemon is stopped and started behind the two erases, and the data
+    // root and a new binding are asked once more: a later moment, which no probe of the set has.
+    if std::env::var_os("H324_RESTART").is_some() && site.restart_build() {
+        let erased = [said, "staging password rotation", red, green];
+        println!(
+            "h324 restart: behind the restart the erased texts stand at {:?}",
+            site.holding(&erased)
+        );
+        for text in [said, red, green] {
+            println!(
+                "h324 restart: the scan of {text:?} with its digest finds {:?}",
+                site.scan(text, &[])
+            );
+        }
+        let mut hers = site.gateway_now();
+        let bind = alice.request("b-1");
+        let handle = handle_of(&hers.exchange(&json!({ "bind": bind })), "b-1");
+        let again = hers.exchange(&find("restart-f", &handle, "rotation"));
+        let read = hers.exchange(&read("restart-r", &handle, &rota.object_id, rota.revision));
+        println!("h324 restart: a new binding's Find answers {again}");
+        println!("h324 restart: a new binding's Read of the erased note answers {read}");
+        site.hook("5-restarted");
+        ended(hers);
+    }
     table.same(
         "5.12",
         "team y corrects a note once, and its operator then erases it by the key of its first revision",

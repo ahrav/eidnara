@@ -667,6 +667,12 @@ impl Site {
     /// The fixture daemon answers `done` at once. A real build's publishes copies of a memory for its search, so there
     /// the operator does what the README says of a `pending` until the same command says `done`.
     pub async fn erase(&self, workspace: &str, key: &str) {
+        self.erase_beside(1, workspace, key).await;
+    }
+
+    /// [`Self::erase`], each run while the daemon holds at most `held` connections. Seat h324: with 2, one gateway
+    /// stays bound across the erase, which no probe of the set has.
+    pub async fn erase_beside(&self, held: u64, workspace: &str, key: &str) {
         let deadline = Instant::now() + Duration::from_secs(60);
         let args = [
             "--workspace",
@@ -677,7 +683,7 @@ impl Site {
             "operator",
         ];
         loop {
-            self.settled(1).await;
+            self.settled(held).await;
             let (status, stdout, stderr) = run(erase_command(&self.root, &args));
             let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
             if erase == json!({"state": "done", "joined": []}) {
@@ -692,6 +698,26 @@ impl Site {
             );
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
+    }
+
+    /// Seat h324: stops a real build's daemon and starts it again, and answers whether it runs. The site's own client is
+    /// lost behind the stop, so nothing that asks the daemon through it can follow.
+    pub fn restart_build(&self) -> bool {
+        let scene = self
+            .daemon
+            .downcast_ref::<super::support::held_calls::Scene>();
+        let Some(scene) = scene else {
+            return false;
+        };
+        let stopped = scene.lifecycle(&["stop"]);
+        let started = scene.start();
+        println!("h324 restart: stop answers {stopped}; start answers {started}");
+        started["state"] == "running"
+    }
+
+    /// Seat h324: a gateway process under the site's data root, started without a look at the daemon's connections.
+    pub fn gateway_now(&self) -> Process {
+        Process::start(&self.root, &[])
     }
 
     /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.
