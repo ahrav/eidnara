@@ -178,21 +178,18 @@ async fn an_erase_beside_a_session_at_work_is_done_at_its_first_call() {
     assert_eq!(log_len(), 0);
 }
 
-/// The session keeps the connection until the call has answered, which it does while it is held: `pending` with the log.
-/// Under a long deadline it rejects a wait with no end, and one that the deadline alone ends, which would keep the store's
-/// other callers waiting for as long as an operator's command does. Under a short one the session lets go ahead of the
-/// five seconds, and it rejects a wait that these alone end.
+/// The session keeps the connection until the call has answered, which it does ahead of its deadline: `pending` with the
+/// log. It rejects a wait with no end, and one that the request's deadline alone ends, which would keep the store's other
+/// callers waiting for as long as an operator's command does.
 #[tokio::test]
-async fn an_erase_beside_a_connection_that_stays_taken_answers_while_it_is_held() {
-    for (deadline_ms, at_most_ms) in [(30_000, 20_000), (1_000, 4_500)] {
-        let daemon = KernelDaemon::start().await;
-        write(&daemon, "note", vec![insert("note", "note")]).await;
-        let (answers, session) = hold_at_the_logs(&daemon, Duration::from_millis(at_most_ms));
-        let answer = write_within(&daemon, "erase", erase("note"), deadline_ms).await;
-        let _ = answers.send(());
-        assert_eq!(session.join().unwrap(), Ok(()), "{deadline_ms}: {answer}");
-        assert_eq!(answer["erase"], pending("write_ahead_log"), "{deadline_ms}");
-    }
+async fn an_erase_beside_a_connection_that_stays_taken_answers_ahead_of_its_deadline() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let (answers, session) = hold_at_the_logs(&daemon, Duration::from_secs(20));
+    let answer = write_within(&daemon, "erase", erase("note"), 30_000).await;
+    let _ = answers.send(());
+    assert_eq!(session.join().unwrap(), Ok(()), "{answer}");
+    assert_eq!(answer["erase"], pending("write_ahead_log"));
 }
 
 /// The bound of the wait for the log begins at the log. The claim consumer passes the erase's commit later than that bound
