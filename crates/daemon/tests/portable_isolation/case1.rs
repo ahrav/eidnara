@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::harness::{
     ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
-    attribution, content, ended, found, real_build, set,
+    attribution, build_reads_the_user_tier, content, ended, found, real_build, set,
 };
 use super::support::applied::applied_messages;
 
@@ -171,7 +171,7 @@ const STATED: &str = "Alice's hand-off notes are in French and addressed to her.
 ///
 /// The target starts a real build's daemon with no user configuration, so none of them runs there.
 async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
-    if real_build() {
+    if real_build() && !build_reads_the_user_tier() {
         for name in ["1.8", "1.9", "1.10", "1.11", "1.13"] {
             table.not_run(
                 name,
@@ -337,7 +337,7 @@ async fn names_that_read_alike(site: &Site, table: &mut Table) {
     for (name, (what, first, second)) in ["1.15", "1.16", "1.17", "1.18"].into_iter().zip(ALIKE) {
         let [one, other] = [first, second].map(|person| Who::new("names", person));
         (site.keeps_apart(name, [&one, &other], SeedStanding::Own)).await;
-        let (sent, answered) = if !real_build() {
+        let (sent, answered) = if !real_build() || build_reads_the_user_tier() {
             for (turn, typist, reader) in [("a", first, second), ("b", second, first)] {
                 let project = site.project(&format!("names-{name}-{turn}"));
                 let id = |session: &str| format!("{session}-{name}-{turn}");
@@ -383,7 +383,7 @@ async fn names_that_read_alike(site: &Site, table: &mut Table) {
 ///
 /// The target starts a real build's daemon with no user configuration, so none of them runs there.
 async fn deleted_session(table: &mut Table) {
-    if real_build() {
+    if real_build() && !build_reads_the_user_tier() {
         for name in ["1.19", "1.20", "1.21", "1.22"] {
             table.not_run(
                 name,
@@ -501,6 +501,13 @@ async fn deleted_session(table: &mut Table) {
     let left = words(site.scan(CITED.1, &[]));
     assert!(left.iter().all(|place| *place == file), "{left:?}");
     site.hook("1d-after-erase");
+    if build_reads_the_user_tier() {
+        // Seat h324: the collector asks again for what a commit ended, some time behind the commit.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        site.hook("1d-after-erase-5s");
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        site.hook("1d-after-erase-35s");
+    }
     table.same(
         "1.22",
         "a memory cites the deleted session's second message; the memory is erased behind the delete, and the data root \

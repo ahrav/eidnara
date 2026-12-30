@@ -51,7 +51,7 @@ type Fixture = (FixtureProcess, tempfile::TempDir);
 /// under the data root, as a real build's does.
 fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     if real_build() {
-        return start_build();
+        return start_build(config_home);
     }
     let state = private_dir();
     // The fixture daemon closes its root at its start, so the mode it was made with shows ahead of that alone.
@@ -74,10 +74,15 @@ fn mode_of(directory: &Path) -> u32 {
     metadata.permissions().mode() & 0o777
 }
 
-/// A daemon that `eidnara-host start` started with a development payload.
+/// A daemon that `eidnara-host start` started with a development payload. Seat h324: with `H324_BUILD_USER_TIER`
+/// in the environment it is started with the site's user tier as its `XDG_CONFIG_HOME`, which the target leaves out.
 #[cfg(target_os = "linux")]
-fn start_build() -> (Box<dyn Any>, PathBuf) {
+fn start_build(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     let scene = super::support::held_calls::Scene::new();
+    let scene = match build_reads_the_user_tier() {
+        true => scene.with_config_home(config_home),
+        false => scene,
+    };
     let root = scene.data_root();
     let started = scene.start();
     assert_eq!(
@@ -89,8 +94,14 @@ fn start_build() -> (Box<dyn Any>, PathBuf) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn start_build() -> (Box<dyn Any>, PathBuf) {
+fn start_build(_config_home: &Path) -> (Box<dyn Any>, PathBuf) {
     panic!("{DAEMON_VARIABLE}=build serves Linux x64 gnu alone");
+}
+
+/// Seat h324: whether a real build's daemon is given the site's user tier, so that the probes of a deleted session run
+/// on it.
+pub fn build_reads_the_user_tier() -> bool {
+    real_build() && std::env::var_os("H324_BUILD_USER_TIER").is_some()
 }
 
 /// A route at `root` with a plugin's harness name, which names `person` as its principal where one is given.
@@ -367,6 +378,29 @@ impl Site {
     /// carries the message offers it again, so the pass is sent again here, as a harness sends its window with each pass.
     pub async fn await_capture(&self, session: &Session<'_>, said: &[(&str, &str)]) {
         let deadline = Instant::now() + Duration::from_secs(20);
+        if real_build() {
+            // Seat h324: a real build's daemon has no control channel, so the rows alone say that a message is captured.
+            let deadline = Instant::now() + Duration::from_secs(60);
+            let mut sent = Instant::now();
+            while !said
+                .iter()
+                .all(|(_, text)| self.capture(session, text).is_some())
+            {
+                assert!(
+                    Instant::now() < deadline,
+                    "{}: {said:?} never captured",
+                    session.id
+                );
+                if sent.elapsed() > Duration::from_secs(2) {
+                    let again = session.send(session.window(said)).await;
+                    let again = again.unwrap_or_else(|error| panic!("{}: {error}", session.id));
+                    assert_eq!(again["status"], "ok", "{}: {again}", session.id);
+                    sent = Instant::now();
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            return;
+        }
         let daemon = self.daemon.downcast_ref::<Fixture>();
         let (daemon, _) = daemon.expect("the fixture daemon");
         loop {

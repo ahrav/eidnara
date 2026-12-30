@@ -18,6 +18,8 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 /// A data root, a development payload and the commands of this crate's binary over them; no daemon runs at first.
 pub struct Scene {
     pub scratch: tempfile::TempDir,
+    /// Seat h324: the directory of the user's configuration that each command of the scene is given, where it has one.
+    config_home: Option<PathBuf>,
 }
 
 impl Scene {
@@ -33,10 +35,19 @@ impl Scene {
         let mut data = std::fs::DirBuilder::new();
         let made = data.mode(0o700).create(scratch.path().join("data"));
         made.expect("the data root");
-        let scene = Self { scratch };
+        let scene = Self {
+            scratch,
+            config_home: None,
+        };
         host_runtime::data_dir_path(Some(&scene.data_root()))
             .unwrap_or_else(|error| panic!("{error}; set TMPDIR to a shorter directory"));
         scene
+    }
+
+    /// Seat h324: the same scene, whose commands, the daemon's start among them, get `home` as `XDG_CONFIG_HOME`.
+    pub fn with_config_home(mut self, home: &Path) -> Self {
+        self.config_home = Some(home.to_path_buf());
+        self
     }
 
     pub fn data_root(&self) -> PathBuf {
@@ -51,6 +62,9 @@ impl Scene {
             .env("XDG_DATA_HOME", self.data_root())
             .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
             .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+        if let Some(home) = &self.config_home {
+            command.env("XDG_CONFIG_HOME", home);
+        }
         command
     }
 
