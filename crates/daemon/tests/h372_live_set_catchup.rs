@@ -118,6 +118,69 @@ fn inspect(path: &Path) -> Connection {
     Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
 }
 
+/// One source of any class: the key its identity is minted from, its revision and its text.
+#[derive(Debug, Clone)]
+struct Source {
+    class: OccurrenceClass,
+    key: String,
+    revision: u32,
+    text: String,
+}
+
+impl Source {
+    fn message(message_id: &str, revision: u32, text: &str) -> Self {
+        Self {
+            class: OccurrenceClass::Messages,
+            key: message_id.to_string(),
+            revision,
+            text: text.to_string(),
+        }
+    }
+
+    /// An identity the descriptor encoder accepts, as `crates/kernel/tests/source_fixture` mints one for a class.
+    fn identity(&self) -> Vec<(&'static str, String)> {
+        let key = &self.key;
+        match self.class {
+            OccurrenceClass::Messages => vec![
+                ("project_id", "proj-a".into()),
+                ("harness", "opencode".into()),
+                ("session_id", "sess-01".into()),
+                ("message_id", key.clone()),
+                ("block_index", "0".into()),
+            ],
+            OccurrenceClass::CanonicalClaims => vec![("object_id", format!("obj-{key}"))],
+            OccurrenceClass::PromotedMemory => vec![("decision_object_id", format!("dec-{key}"))],
+            OccurrenceClass::GitCommits => vec![
+                ("repository_id", "repo-1".into()),
+                ("object_format", "sha1".into()),
+                (
+                    "oid",
+                    format!(
+                        "{:040x}",
+                        key.bytes().fold(0u128, |acc, byte| acc
+                            .wrapping_mul(31)
+                            .wrapping_add(u128::from(byte)))
+                    ),
+                ),
+            ],
+            OccurrenceClass::RawToolSpans => vec![
+                ("project_id", "proj-a".into()),
+                ("harness", "pi".into()),
+                ("session_id", "sess-01".into()),
+                ("parent_message_id", "msg-2".into()),
+                ("tool_call_id", format!("call-{key}")),
+                ("result_revision", "1".into()),
+                ("block_index", "0".into()),
+            ],
+            OccurrenceClass::RepositoryDocuments => vec![
+                ("project_id", "proj-a".into()),
+                ("repository_id", "repo-1".into()),
+                ("relative_path", format!("docs/{key}.md")),
+            ],
+        }
+    }
+}
+
 /// A kernel store with one domain and two registered consumers, and what the test did to it: each text's descriptor
 /// object and evidence object.
 struct Corpus {
@@ -167,13 +230,13 @@ impl Corpus {
             .unwrap()
     }
 
-    /// Publishes every `(message_id, revision, text)` in one commit; a message whose lineage has a live revision
-    /// supersedes it in that commit.
-    fn publish(&self, key: &str, messages: &[(String, String, String)]) -> i64 {
-        let handles: Vec<_> = messages
+    /// Publishes every source in one commit; a source whose lineage has a live revision supersedes it in that commit.
+    fn publish(&self, key: &str, sources: &[Source]) -> i64 {
+        let handles: Vec<_> = sources
             .iter()
             .enumerate()
-            .map(|(index, (_, _, text))| {
+            .map(|(index, source)| {
+                let text = &source.text;
                 self.kernel
                     .ingest_exact_artifact(ArtifactIngestRequest {
                         intent: intent(&format!("artifact-{key}-{index}")),
@@ -203,24 +266,28 @@ impl Corpus {
             .kernel
             .commit(intent(&format!("publish-{key}")), |envelope| {
                 published.clear();
-                for (index, ((message_id, revision, text), handle)) in
-                    messages.iter().zip(&handles).enumerate()
-                {
-                    let identity = [
-                        ("project_id", "proj-a"),
-                        ("harness", "opencode"),
-                        ("session_id", "sess-01"),
-                        ("message_id", message_id.as_str()),
-                        ("block_index", "0"),
-                    ];
+                for (index, (source, handle)) in sources.iter().zip(&handles).enumerate() {
+                    let identity = source.identity();
+                    let identity: Vec<(&str, &str)> = identity
+                        .iter()
+                        .map(|(name, value)| (*name, value.as_str()))
+                        .collect();
+                    let revision = source.revision.to_string();
+                    let text = &source.text;
                     let outcome = envelope
                         .publish_source_descriptor(&SourceDescriptorRequest {
-                            source_policy: kernel::SourceDescriptorPolicy::Native,
+                            source_policy: if source.class == OccurrenceClass::GitCommits {
+                                kernel::SourceDescriptorPolicy::Git {
+                                    version: POLICY.to_string(),
+                                }
+                            } else {
+                                kernel::SourceDescriptorPolicy::Native
+                            },
                             occurrence: Occurrence {
-                                class: "messages",
+                                class: source.class.code(),
                                 identity: &identity,
-                                revision,
-                                representation: "text",
+                                revision: &revision,
+                                representation: source.class.representations()[0],
                                 span: None,
                             },
                             domain_id: "domain",
@@ -230,7 +297,10 @@ impl Corpus {
                             buffer: text,
                             sensitivity: Sensitivity::Normal,
                             observed_at: 1,
-                            expected_head: None,
+                            // A repository document names the head it saw; its first revision saw none.
+                            expected_head: (source.class == OccurrenceClass::RepositoryDocuments
+                                && source.revision > 1)
+                                .then(|| i64::from(source.revision) - 1),
                             outcome: None,
                         })
                         .unwrap();
@@ -457,15 +527,16 @@ impl Lcg {
     }
 }
 
-/// Eight generated histories of 36 commits each beyond the build (new messages, corrections, retirements, empty and
-/// control commits), caught up by the daemon's episodes six commits at a time, two commits a window. At every
-/// acknowledged window the family's kept set is the scanned one and the one the kernel states for that commit; at the
-/// tip it is also the set of a family built from the kernel there.
+/// Eight generated histories of 36 commits each beyond a build of six sources: new sources of the six classes by the
+/// generator's turns, corrections, retirements, empty commits and control commits, caught up by the daemon's episodes
+/// six commits at a time, two commits a window. At every acknowledged window the family's kept set is the scanned one
+/// and the one the kernel states for that commit; at the tip it is also the set of a family built from the kernel
+/// there.
 #[test]
 fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_build_at_the_tip_holds()
  {
     println!(
-        "| seed | rows published | corrections | retirements | empty commits | control commits | windows acknowledged | windows whose kept set is the kernel's | live at the tip | family built at the tip holds the same set |"
+        "| seed | rows published | corrections | retirements | empty commits | control commits | windows acknowledged | windows whose kept set is the kernel's | live at the tip: messages/canonical_claims/promoted_memory/git_commits/raw_tool_spans/repository_documents | family built at the tip holds the same set |"
     );
     println!("|---|---|---|---|---|---|---|---|---|---|");
     let (mut all_windows, mut all_equal) = (0, 0);
@@ -473,23 +544,27 @@ fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_bui
         let dir = tempfile::tempdir().unwrap();
         let corpus = Corpus::open(dir.path());
         let mut rng = Lcg(seed);
-        // Each live message: its revision and its text.
-        let mut live: BTreeMap<String, (u32, String)> = BTreeMap::new();
+        // Each live source by its class and key.
+        let mut live: BTreeMap<(usize, String), Source> = BTreeMap::new();
         let mut minted = 0u32;
-        let mut mint = |live: &mut BTreeMap<String, (u32, String)>, many: u64| {
+        let mut mint = |rng: &mut Lcg, live: &mut BTreeMap<(usize, String), Source>, many: u64| {
             (0..many)
                 .map(|_| {
                     minted += 1;
-                    let (id, text) = (
-                        format!("msg-{minted}"),
-                        format!("message {minted} first zq{minted}r1"),
-                    );
-                    live.insert(id.clone(), (1, text.clone()));
-                    (id, "1".to_string(), text)
+                    let at = rng.next(OccurrenceClass::ALL.len() as u64) as usize;
+                    let class = OccurrenceClass::ALL[at];
+                    let source = Source {
+                        class,
+                        key: format!("k{minted}"),
+                        revision: 1,
+                        text: format!("{} {minted} first zq{minted}r1", class.code()),
+                    };
+                    live.insert((at, source.key.clone()), source.clone());
+                    source
                 })
                 .collect::<Vec<_>>()
         };
-        corpus.publish("built", &mint(&mut live, 3));
+        corpus.publish("built", &mint(&mut rng, &mut live, 6));
         let caught_home = dir.path().join("caught");
         std::fs::create_dir_all(&caught_home).unwrap();
         let (projection, consumer, hold) = corpus.build(&caught_home, "search");
@@ -499,31 +574,39 @@ fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_bui
         let (mut published, mut corrected, mut retired, mut empty, mut control) = (0, 0, 0, 0, 0);
         let (mut windows, mut equal) = (0, 0);
         for step in 0..36i64 {
-            let pick = |rng: &mut Lcg, live: &BTreeMap<String, (u32, String)>| {
-                let at = rng.next(live.len() as u64) as usize;
-                live.keys().nth(at).unwrap().clone()
-            };
+            // A commit of a git object has one revision; every other class takes a correction.
+            let correctable: Vec<(usize, String)> = live
+                .keys()
+                .filter(|(at, _)| OccurrenceClass::ALL[*at] != OccurrenceClass::GitCommits)
+                .cloned()
+                .collect();
             match rng.next(20) {
                 0..=5 => {
-                    let rows = mint(&mut live, 1 + rng.next(3));
+                    let many = 1 + rng.next(3);
+                    let rows = mint(&mut rng, &mut live, many);
                     published += rows.len();
                     corpus.publish(&format!("new-{step}"), &rows);
                 }
-                6..=10 if !live.is_empty() => {
-                    let id = pick(&mut rng, &live);
-                    let revision = live[&id].0 + 1;
-                    let text = format!("{id} corrected zq{id}r{revision}");
-                    live.insert(id.clone(), (revision, text.clone()));
-                    corpus.publish(
-                        &format!("correct-{step}"),
-                        &[(id, revision.to_string(), text)],
+                6..=10 if !correctable.is_empty() => {
+                    let id = correctable[rng.next(correctable.len() as u64) as usize].clone();
+                    let mut source = live[&id].clone();
+                    source.revision += 1;
+                    source.text = format!(
+                        "{} {} corrected zq{}r{}",
+                        source.class.code(),
+                        source.key,
+                        source.key,
+                        source.revision
                     );
+                    live.insert(id, source.clone());
+                    corpus.publish(&format!("correct-{step}"), &[source]);
                     corrected += 1;
                 }
                 11..=14 if !live.is_empty() => {
-                    let id = pick(&mut rng, &live);
-                    let (_, text) = live.remove(&id).unwrap();
-                    corpus.retire(&format!("retire-{step}"), &text);
+                    let at = rng.next(live.len() as u64) as usize;
+                    let id = live.keys().nth(at).unwrap().clone();
+                    let source = live.remove(&id).unwrap();
+                    corpus.retire(&format!("retire-{step}"), &source.text);
                     retired += 1;
                 }
                 15..=17 => {
@@ -585,12 +668,21 @@ fn a_caught_up_family_holds_what_the_kernel_states_at_each_window_and_what_a_bui
         }
         let tip = corpus.tip();
         let (kept, _) = kept_and_scanned(&projection);
-        let at_tip = kept.class(OccurrenceClass::Messages).live;
-        assert_eq!(
-            at_tip as usize,
-            live.len(),
-            "seed {seed}: the test's own count of live messages"
-        );
+        let at_tip: Vec<String> = OccurrenceClass::ALL
+            .iter()
+            .enumerate()
+            .map(|(at, class)| {
+                let held = kept.class(*class).live;
+                assert_eq!(
+                    held as usize,
+                    live.keys().filter(|(of, _)| *of == at).count(),
+                    "seed {seed}: the test's own count of live {}",
+                    class.code()
+                );
+                held.to_string()
+            })
+            .collect();
+        let at_tip = at_tip.join("/");
         let rebuilt_home = dir.path().join("rebuilt");
         std::fs::create_dir_all(&rebuilt_home).unwrap();
         let (rebuilt, _, rebuilt_hold) = corpus.build(&rebuilt_home, "search-rebuilt");
@@ -654,19 +746,17 @@ impl Hole {
 fn real_window(hole: Hole, through_statement: bool) -> String {
     let dir = tempfile::tempdir().unwrap();
     let corpus = Corpus::open(dir.path());
-    let message = |id: &str, revision: &str, text: &str| {
-        (id.to_string(), revision.to_string(), text.to_string())
-    };
+    let message = Source::message;
     corpus.publish(
         "first",
         &[
-            message("msg-a", "1", "first message"),
-            message("msg-b", "1", "second message"),
+            message("msg-a", 1, "first message"),
+            message("msg-b", 1, "second message"),
         ],
     );
     let (projection, consumer, hold) = corpus.build(dir.path(), "search");
-    corpus.publish("new", &[message("msg-c", "1", "third message")]);
-    corpus.publish("revise", &[message("msg-a", "2", "first message, revised")]);
+    corpus.publish("new", &[message("msg-c", 1, "third message")]);
+    corpus.publish("revise", &[message("msg-a", 2, "first message, revised")]);
     corpus.retire("second", "second message");
     corpus.publish_outbox();
     let through = corpus.tip();
@@ -824,21 +914,19 @@ fn a_real_window_with_a_hole_is_acknowledged_today_and_refused_through_the_state
 fn an_artifact_deletion_stops_the_family_and_a_build_at_the_tip_holds_the_kernels_set() {
     let dir = tempfile::tempdir().unwrap();
     let corpus = Corpus::open(dir.path());
-    let message = |id: &str, revision: &str, text: &str| {
-        (id.to_string(), revision.to_string(), text.to_string())
-    };
+    let message = Source::message;
     corpus.publish(
         "first",
         &[
-            message("msg-a", "1", "first message"),
-            message("msg-b", "1", "second message"),
-            message("msg-c", "1", "third message"),
+            message("msg-a", 1, "first message"),
+            message("msg-b", 1, "second message"),
+            message("msg-c", 1, "third message"),
         ],
     );
     let caught_home = dir.path().join("caught");
     std::fs::create_dir_all(&caught_home).unwrap();
     let (projection, consumer, hold) = corpus.build(&caught_home, "search");
-    corpus.publish("new", &[message("msg-d", "1", "fourth message")]);
+    corpus.publish("new", &[message("msg-d", 1, "fourth message")]);
     let before_deletion = corpus.tip();
     let digest: String = inspect(&dir.path().join("kernel").join("kernel.sqlite"))
         .query_row(
@@ -860,8 +948,8 @@ fn an_artifact_deletion_stops_the_family_and_a_build_at_the_tip_holds_the_kernel
         })
         .unwrap();
     let deletion = corpus.tip();
-    corpus.publish("later", &[message("msg-e", "1", "fifth message")]);
-    corpus.publish("revise", &[message("msg-a", "2", "first message, revised")]);
+    corpus.publish("later", &[message("msg-e", 1, "fifth message")]);
+    corpus.publish("revise", &[message("msg-a", 2, "first message, revised")]);
     corpus.retire("third", "third message");
     corpus.publish_outbox();
     let tip = corpus.tip();
