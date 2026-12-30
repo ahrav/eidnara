@@ -6,8 +6,9 @@
 //! its own schedule, and every such run starts a harness that sends the request several times more by its own
 //! retries. [`ProviderBreakerBackend`] stands at the one place all of those runs pass: after a run that the provider
 //! refused or did not answer, the next runs of the same harness and provider end at once, with no harness started,
-//! as a transient failure whose `retry_after_secs` is the rest of the pause. The producers already read that field,
-//! so no wire shape changes.
+//! with the refused run's own failure and the rest of the pause as its `retry_after_secs`. So each producer and each
+//! surface reads a paused run as the refusal it stands for, the producers already read that field, and no wire shape
+//! changes.
 //!
 //! The pause is the provider's own `retry_after_secs` where the refused run carried one, and otherwise
 //! [`BASE_PAUSE`], doubled for each further refused run in a row and held at [`MAX_PAUSE`]. Behind the pause the next
@@ -39,6 +40,8 @@ pub const MAX_PROVIDER_WAIT: Duration = Duration::from_secs(60 * 60);
 struct Breaker {
     refused_in_a_row: u32,
     paused_until: Option<Instant>,
+    /// What the provider last refused with, which each paused run ends with in its turn.
+    refusal: Option<BackendError>,
 }
 
 type Breakers = Mutex<HashMap<(Harness, String), Breaker>>;
@@ -91,6 +94,7 @@ fn record(breakers: &Breakers, key: (Harness, String), terminal: &BackendTermina
             breaker.refused_in_a_row = breaker.refused_in_a_row.saturating_add(1);
             breaker.paused_until =
                 Some(now + pause_for(breaker.refused_in_a_row, error.retry_after_secs));
+            breaker.refusal = Some(error.clone());
         }
         BackendTerminal::Failed(_)
         | BackendTerminal::FailedUnresolved(_)
@@ -98,16 +102,11 @@ fn record(breakers: &Breakers, key: (Harness, String), terminal: &BackendTermina
     }
 }
 
-fn paused(harness: Harness, refused_in_a_row: u32, rest: Duration) -> BackendTerminal {
+fn paused(refusal: BackendError, rest: Duration) -> BackendTerminal {
     BackendTerminal::Failed(BackendError {
-        class: ErrorClass::Transient,
-        message: format!(
-            "{} model runs are paused: the provider refused or did not answer {refused_in_a_row} in a row",
-            harness.as_str()
-        ),
         // Rounded up, so that a caller who waits this long finds the breaker past its pause.
         retry_after_secs: Some(rest.as_secs() + u64::from(rest.subsec_nanos() > 0)),
-        provider_code: None,
+        ..refusal
     })
 }
 
@@ -122,11 +121,11 @@ impl LlmExecutionBackend for ProviderBreakerBackend {
         let now = Instant::now();
         let standing = lock(&self.breakers).get(&key).and_then(|breaker| {
             let rest = breaker.paused_until?.checked_duration_since(now)?;
-            (!rest.is_zero()).then_some((breaker.refused_in_a_row, rest))
+            let refusal = breaker.refusal.clone()?;
+            (!rest.is_zero()).then_some((refusal, rest))
         });
-        if let Some((refused_in_a_row, rest)) = standing {
-            let harness = request.harness;
-            return Box::pin(async move { paused(harness, refused_in_a_row, rest) });
+        if let Some((refusal, rest)) = standing {
+            return Box::pin(async move { paused(refusal, rest) });
         }
         let run = self.inner.execute(request, events, cancel.clone());
         let breakers = Arc::clone(&self.breakers);
@@ -242,12 +241,10 @@ mod tests {
         backend.execute(request, sink, cancel).await
     }
 
-    /// The class and the wait of a run that the breaker ended without the backend.
-    fn pause_of(terminal: &BackendTerminal) -> Option<(ErrorClass, Option<u64>)> {
+    /// The class and the wait of a failed run. A run that the breaker ended has the rest of its pause as the wait.
+    fn failure_of(terminal: &BackendTerminal) -> Option<(ErrorClass, Option<u64>)> {
         match terminal {
-            BackendTerminal::Failed(error) if error.message.contains("are paused") => {
-                Some((error.class, error.retry_after_secs))
-            }
+            BackendTerminal::Failed(error) => Some((error.class, error.retry_after_secs)),
             _ => None,
         }
     }
@@ -264,12 +261,19 @@ mod tests {
             DONE,
         ]);
         assert_eq!(
-            pause_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
-            None
+            failure_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
+            Some((ErrorClass::Transient, None))
         );
+        // The run behind it ends with the refusal's own failure, and the pause as its wait.
+        let paused = run(&backend, Harness::Pi, "amazon-bedrock").await;
         assert_eq!(
-            pause_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
-            Some((ErrorClass::Transient, Some(60)))
+            paused,
+            BackendTerminal::Failed(BackendError {
+                class: ErrorClass::Transient,
+                message: "the provider refused".to_owned(),
+                retry_after_secs: Some(60),
+                provider_code: None,
+            })
         );
         assert_eq!(scripted.reached.load(Ordering::SeqCst), 1);
         assert_eq!(run(&backend, Harness::Pi, "anthropic").await, DONE);
@@ -277,18 +281,18 @@ mod tests {
 
         tokio::time::advance(Duration::from_secs(59)).await;
         assert_eq!(
-            pause_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
+            failure_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
             Some((ErrorClass::Transient, Some(1)))
         );
         tokio::time::advance(Duration::from_secs(1)).await;
         // The probe goes out and is refused: the second pause is twice the first.
         assert_eq!(
-            pause_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
-            None
+            failure_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
+            Some((ErrorClass::Transient, None))
         );
         assert_eq!(scripted.reached.load(Ordering::SeqCst), 3);
         assert_eq!(
-            pause_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
+            failure_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
             Some((ErrorClass::Transient, Some(120)))
         );
 
@@ -306,7 +310,7 @@ mod tests {
             let (backend, scripted) = breaker(vec![refused(ErrorClass::Transient, Some(stated))]);
             run(&backend, Harness::OpenCode, "amazon-bedrock").await;
             assert_eq!(
-                pause_of(&run(&backend, Harness::OpenCode, "amazon-bedrock").await),
+                failure_of(&run(&backend, Harness::OpenCode, "amazon-bedrock").await),
                 Some((ErrorClass::Transient, Some(pause))),
                 "a provider's wait of {stated} s"
             );
@@ -321,8 +325,8 @@ mod tests {
         let (backend, scripted) = breaker(vec![refused(ErrorClass::AuthRequired, None)]);
         run(&backend, Harness::Pi, "amazon-bedrock").await;
         assert_eq!(
-            pause_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
-            Some((ErrorClass::Transient, Some(60)))
+            failure_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
+            Some((ErrorClass::AuthRequired, Some(60)))
         );
         assert_eq!(scripted.reached.load(Ordering::SeqCst), 1);
 
@@ -339,11 +343,9 @@ mod tests {
             refused(ErrorClass::Transient, None),
             DONE,
         ]);
-        for _ in 0..3 {
-            assert_eq!(
-                pause_of(&run(&backend, Harness::Pi, "amazon-bedrock").await),
-                None
-            );
+        for reached in 1..=3 {
+            run(&backend, Harness::Pi, "amazon-bedrock").await;
+            assert_eq!(scripted.reached.load(Ordering::SeqCst), reached);
         }
         let cancelled = CancellationToken::new();
         cancelled.cancel();
