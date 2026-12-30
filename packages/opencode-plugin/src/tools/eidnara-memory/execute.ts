@@ -468,8 +468,10 @@ function refuseCapturedRewrite(
               `${ids}, and, in a session that names no person or where the memory is kept for the session's own person, a revise that states its category alone`,
           ]
         : ["merge or rewrite what capture recorded", "each"];
-    // A note of this tool's is kept for the whole project where its call says `forProject`, so a memory that is kept for one person gets no advice to state it there.
-    const advice = captured.some((row) => row.decision?.payload.applies_to !== undefined)
+    // A note of this tool's is kept for the whole project where its call says `forProject`, so a call that names a memory kept for one person, capture's or this tool's own, gets no advice to state it there.
+    const advice = targetRows.some(
+        (row) => isOwnRow(row) || row.decision?.payload.applies_to !== undefined,
+    )
         ? ""
         : " To correct it, create a memory of your own, unless one with those words stands already; where this session's route names the user, set forProject to true for it, or it is kept for this user alone.";
     throw new MemoryInputError(

@@ -1263,6 +1263,23 @@ describe("a memory that capture recorded and keeps for search", () => {
         expect((refused as MemoryInputError).message).toBe(refusal.replace(advice, ""));
     });
 
+    // Rejects a check of the captured targets alone: the advice names `forProject`, and a create that followed it would store the words of the person's own note for the whole project.
+    test("a merge of a person's own note of the tool's with a captured memory of the project is advised no note", async () => {
+        const { kernel, transport, client } = project();
+        transport.person = ALICE;
+        kernel.scopeIds.set("mem_note", aliceScopeId(PROJECT));
+        const args = { objectIds: ["mem_note", "mem_a"], content: TEXT };
+        const call = run(client, "merge", rawArgs({ ...args }), "call-own-note");
+        const refused = await call.catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(MemoryInputError);
+        const { message } = refused as MemoryInputError;
+        expect(message).not.toContain("forProject");
+        expect(message).toBe(
+            "memory capture recorded mem_a from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.",
+        );
+        expect(transport.methods()).not.toContain("kernel.commit");
+    });
+
     // Rejects a check of capture's source id alone: a row of capture's has its source kind as well (`isCaptureRow`).
     test("a row under capture's source id of another source kind takes a revise", async () => {
         const { kernel, client } = project();
