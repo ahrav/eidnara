@@ -2997,27 +2997,34 @@ async fn a_statement_is_left_out_until_a_fold_finds_its_message_gone() {
 /// fold brought in: the session knows when it was made.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates_the_others() {
-    let mut s = OwnSession::new().await;
+    let s = OwnSession::new().await;
     s.state(99, json!({ "session": "another", "message": "m1" }));
+    s.state(1, OwnSession::said_in(1));
     s.0.use_file("another", "docs/release-notes.md", 1_000);
-    for turn in 1..=4 {
-        s.turn(turn, turn == 1).await;
-    }
-    s.summarize(1, (1, 4));
-    let folded = s.flushed().await;
-    let [lead, _] = OwnSession::parts(&folded);
-    assert!(lead.contains("docs/release-notes.md"), "{lead}");
+    let canonical_memory::CanonicalMemoryRead::Available(common) = s.common() else {
+        panic!("a withheld read");
+    };
+    // A statement that stands in the block is read again without the time limit of the look for new ones.
+    let block = canonical_memory::with_own_statements(
+        &s.0.handler.kernel,
+        &s.0.bound.kernel_project,
+        "ses",
+        4_000.0,
+        &common,
+        &[OwnSession::id(1)],
+        None,
+    );
+    let block = memory_render::render_delivered_memory_block(block.unwrap().rows());
+    assert!(block.contains("docs/release-notes.md"), "{block}");
     let of = |turn: usize| {
         let text = format!(": User stated: {}", OwnSession::rule(turn));
-        let mut lines = lead.lines().filter_map(|line| line.strip_suffix(&text));
+        let mut lines = block.lines().filter_map(|line| line.strip_suffix(&text));
         lines.next().unwrap().to_owned()
     };
     assert_eq!(of(1), OwnSession::id(1));
     let opens = format!("{} [", OwnSession::id(99));
-    assert!(
-        of(99).starts_with(&opens) && of(99).ends_with("Z]"),
-        "{lead}"
-    );
+    assert!(of(99).starts_with(&opens), "{block}");
+    assert!(of(99).ends_with("Z]"), "{block}");
 }
 
 /// A statement in the block is read as any other from then on: withdrawn, it goes with the next pass and by one more m0.
