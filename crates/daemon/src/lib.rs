@@ -3959,7 +3959,7 @@ struct PassIntake {
     lineage_root: PathBuf,
     /// The count of deletes ahead of the pass's last lineage question, for [`PassStart`].
     deletes: u64,
-    /// What `ask_priors` gave for the pass's descent.
+    /// The store's count ahead of the pass's last lineage questions, as `ask_lineage_of_pass` gave it.
     first_marks: Option<u64>,
     pass_load: Result<ModuleMeta, MemoryStoreError>,
     snapshot_generation: u64,
@@ -3985,7 +3985,8 @@ struct PassEnv {
     /// What the block holds that this pass composed last and committed. It is put on record once, as the pass ends: a run
     /// that the pass repeats can compose another block, and the answer carries the last one alone.
     composed: Mutex<Option<canonical_memory::ServedSet>>,
-    /// What the pass's descent compares, as the last question about its prior conversations gave it.
+    /// What the pass's descent compares, and a pass that commits nothing: the store's count ahead of the last questions, of
+    /// the prior conversations alone behind an overtaken copy.
     first_marks: Mutex<Option<u64>>,
     /// Taken by the first run of the pass that commits.
     after_commit: Mutex<Option<AfterCommit>>,
@@ -8408,7 +8409,8 @@ impl HandlerCore {
     /// it names one, is served with no read of the store. For
     /// one with no cache row the store is asked nothing more, unless this process holds lineage of it on another root:
     /// then the window is looked at too. `held` is what keeps the window's bytes counted: a job that reads the window
-    /// outlives a request that is dropped, so it holds a share until it is over.
+    /// outlives a request that is dropped, so it holds a share until it is over. `Ok` gives the store's count ahead of all
+    /// these questions, `None` with no store open: the descent's copy compares it, and so does a pass that commits nothing.
     async fn ask_lineage_of_pass(
         &self,
         store: &Arc<MemoryStore>,
@@ -8419,6 +8421,7 @@ impl HandlerCore {
             Option<Arc<PageApplyGuard>>,
         ),
     ) -> Result<Option<u64>, PreparedOutcome> {
+        let first_marks = self.first_marks();
         let (session, project) = (&binding.session, &binding.reader());
         if !self.process_serves(session, project, false) {
             let (asked, id) = (Arc::clone(store), session.clone());
@@ -8443,7 +8446,8 @@ impl HandlerCore {
                 }
             }
         }
-        self.ask_priors(binding, request).await
+        self.ask_priors(binding, request).await?;
+        Ok(first_marks)
     }
 
     /// The plain rule for each conversation that the pass's descent can copy from, and what the copy compares inside its
@@ -12348,6 +12352,19 @@ impl HandlerCore {
             .take()
         {
             hook();
+        }
+        // A pass that commits nothing meets no other version of the session's row, so a first row that another project's call
+        // made behind the pass's question is asked about here, ahead of the mark and the proof that the pass would leave on
+        // it. A pass that is refused leaves no receipt.
+        let asked = *env.first_marks.lock().expect("first marks mutex");
+        if !result.response.committed && asked != self.first_marks() {
+            let held = &env._held;
+            let held = (Arc::clone(&held._charges), held._page_apply.clone());
+            let asked = self.ask_lineage_of_pass(&env.store, &env.binding, &env.parsed, &held);
+            let asked = tokio::runtime::Handle::current().block_on(asked);
+            asked.inspect_err(|_| {
+                env.receipt.take();
+            })?;
         }
         // The commit of an accepted transform marks the session for the route's person on the root that the route's path
         // names by then. One that had nothing to commit marks it here, or a daemon that starts anew would serve the session

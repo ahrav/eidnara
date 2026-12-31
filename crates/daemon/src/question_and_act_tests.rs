@@ -888,6 +888,54 @@ async fn refuse_a_descent_that_captures(transient_tools: transient::TransientToo
     assert!(served.contains("\"ok\":true"), "{served}");
 }
 
+/// The first project's first row stands behind the last question of a pass of the other project that commits nothing: the
+/// pass is refused, leaves neither a proof in the process nor, on a route that names a person, a root and a mark in the
+/// store, and the other project's next status and delete are refused. The control: behind the first row of another session
+/// the pass is accepted and proves its root. It rejects a pass that asks no more, and one that is refused wherever the
+/// count has moved.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_its_question() {
+    for (person, made) in [
+        (None, "ses"),
+        (Some("alice"), "ses"),
+        (None, "another"),
+        (Some("alice"), "another"),
+    ] {
+        let (handler, store, _dir, root) = two_projects_of_one_id();
+        let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
+        binding.principal = person.map(str::to_owned);
+        handler.bind_route(test_route(OTHER), binding);
+        let (core, stored, at) = (Arc::clone(&handler.core), Arc::clone(&store), root.clone());
+        // A pass asks ahead of its turn in the lane, and again once it has it.
+        leave_at(&handler, ASKED, move || {
+            leave_at(&core, ASKED, move || first_row(&stored, made, &at));
+        });
+        let mut window = request(vec![ck("m1", 1, "a")]);
+        window["lineage_switched"] = json!(true);
+        window["is_subagent"] = json!(true);
+        let answer = answer_on(&handler, OTHER, window).await;
+        passes_settled(&handler).await;
+        assert_eq!(store.first_marks(), 1, "the hook ran");
+        let holds_a_root = || {
+            let roots = handler.transform_session_roots.lock().unwrap();
+            roots.get("ses").is_some_and(|roots| !roots.is_empty())
+        };
+        if made == "another" {
+            assert!(answer.contains("\"committed\":false"), "{answer}");
+            assert!(holds_a_root(), "{person:?}");
+            continue;
+        }
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{person:?}");
+        assert!(!holds_a_root(), "{person:?}");
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[]));
+        let stands = held(&handler, &store);
+        for act in [status_with_segments(), delete_ses()] {
+            assert_eq!(answer_on(&handler, OTHER, act).await, ANOTHER_ROOTS_SESSION);
+        }
+        assert!(held(&handler, &store) == stands, "{person:?}");
+    }
+}
+
 /// A route that names nobody, and whose session this process holds proven on the root, asks no second question, whatever
 /// moves
 /// the count: the stored state that a second question reads first is out of reach by then, and the status is served. Where

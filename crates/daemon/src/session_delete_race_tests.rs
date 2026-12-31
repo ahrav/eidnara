@@ -995,20 +995,21 @@ fn holds_a_root(handler: &Handler) -> bool {
 }
 
 /// A pass is held while a delete takes the session, its route closes and a call of another project, which takes no turn in
-/// the session's lane as a pass would, begins a session of the id. It is held behind its commit, or behind its last lineage
-/// question, as a pass that commits nothing, also of a route that names a person, whose mark such a pass writes by itself.
-/// It ends behind them, and the process holds no root of its project then: that project's next status and delete are
-/// refused, and the rows and the message that waits stand. It is so too where the process held the root ahead of the pass,
-/// by an earlier one: the delete was of that session. It rejects a root that is written with no look at the count of
-/// deletes, by which that delete takes both, a count that is read behind the question, for the root or for the mark, and a
-/// proof held ahead of the pass that is written back behind it.
+/// the session's lane as a pass would, begins a session of the id. It ends behind them, and the process holds no root of its
+/// project then: that project's next status and delete are refused, and the rows and the message that waits stand. It is so
+/// too where the process held the root ahead of the pass, by an earlier one: the delete was of that session. A pass that
+/// commits nothing is held behind its last lineage question. There it is refused, also on a route that names a person,
+/// whose mark such a pass writes by itself; and where no other session has begun, it is accepted and leaves no root. It
+/// rejects a root that is written with no look at the count of deletes, by which that delete takes both, a count of deletes
+/// that is read behind the question, and a proof held ahead of the pass that is written back behind it.
 #[test]
 fn a_pass_that_a_delete_overtook_leaves_no_proof() {
-    for (is_held, commits, person) in [
-        (false, true, None),
-        (false, false, None),
-        (false, false, Some("alice")),
-        (true, true, None),
+    for (is_held, commits, begins, person) in [
+        (false, true, true, None),
+        (true, true, true, None),
+        (false, false, true, None),
+        (false, false, true, Some("alice")),
+        (false, false, false, None),
     ] {
         let runtime = a_runtime();
         let (handler, store, _dir, project) =
@@ -1028,6 +1029,9 @@ fn a_pass_that_a_delete_overtook_leaves_no_proof() {
         let (stored, root, waits_in) = (Arc::clone(&store), other.clone(), queue.clone());
         let beside: Beside = Box::new(move |runtime, handler| {
             answered_ok(runtime, handler, DELETING, delete_ses());
+            if !begins {
+                return;
+            }
             handler.unbind_route(test_route(DELETING));
             bind_ses(handler, OTHER, &root);
             answered_ok(runtime, handler, OTHER, todo_of_ses());
@@ -1043,12 +1047,21 @@ fn a_pass_that_a_delete_overtook_leaves_no_proof() {
             let core = Arc::clone(&handler.core);
             leave_at(&handler, ASKED, move || leave_at(&core, ASKED, beside));
         }
-        let passed = runtime.block_on(accepted_pass(&handler, DELETING, window));
-        assert_eq!(passed["committed"], json!(commits), "{passed}");
+        let passed = runtime.block_on(answer_on(&handler, DELETING, window));
+        runtime.block_on(passes_settled(&handler));
+        if begins && !commits {
+            assert_eq!(passed, ANOTHER_ROOTS_SESSION, "{person:?}");
+        } else {
+            let committed = format!("\"committed\":{commits}");
+            assert!(passed.contains(&committed), "{passed}");
+        }
         assert!(
             !holds_a_root(&handler),
-            "held: {is_held}, commits: {commits}, {person:?}"
+            "held: {is_held}, commits: {commits}, begins: {begins}, {person:?}"
         );
+        if !begins {
+            continue;
+        }
         assert_eq!(
             rows_of(&store, "ses").2,
             root_values(&other, &[]),
