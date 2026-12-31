@@ -927,6 +927,14 @@ fn a_correction_kept_under_a_name_beside_the_project_s_decision() {
                     .map(|ended| ended.said);
                 assert_eq!(ended, None, "{name}: a first half");
             }
+            // Seat h447's arm: a task of its own with the mark.
+            let mark_state = scratch.join(format!("{name}.mark"));
+            let marking = Task {
+                state_file: &mark_state,
+                ..task
+            };
+            let begun = first_half_with(&marking, &["--since"]);
+            assert!(begun.is_ok(), "{name}: the first half with the mark");
             let own = Memory {
                 content: MemoryContent {
                     category: "DECISION".to_owned(),
@@ -946,6 +954,7 @@ fn a_correction_kept_under_a_name_beside_the_project_s_decision() {
             stated.expect("her correction is seeded");
             let resumed = second_start(&task, false);
             let listed = second_start(&listing, true);
+            let marked = second_start_with(&marking, &["--since"]);
             let clean = clean_run(&Task {
                 state_file: &clean_state,
                 ..task
@@ -957,9 +966,11 @@ fn a_correction_kept_under_a_name_beside_the_project_s_decision() {
                 "resumed": {"code": resumed.code, "told": resumed.told(), "shows": resumed.shows()},
                 "listed": {"code": listed.code, "told": listed.told(), "shows": listed.shows(),
                     "since": listed.since(false), "since_ahead": listed.since(true), "alike": listed.alike()},
+                "marked": {"code": marked.code, "told": marked.told(), "shows": marked.shows(),
+                    "made": marked.made(), "alike": marked.made_alike(), "cut": marked.made_cut()},
                 "clean": {"code": clean.code, "shows": clean.shows()},
             });
-            println!("H399 {line}");
+            println!("H447 {line}");
             world.lines.push(line.to_string());
         }
     }
